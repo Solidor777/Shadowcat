@@ -237,6 +237,19 @@ export class WalkSession {
   }
 
   /**
+   * The outcome of the most recent step, or `null` before any step has run.
+   * @returns The last step's outcome.
+   * @example
+   * ```ts
+   * declare const session: import("./session").WalkSession;
+   * const last = session.lastOutcome;
+   * ```
+   */
+  get lastOutcome(): StepRecord["outcome"] | null {
+    return this.steps.at(-1)?.outcome ?? null;
+  }
+
+  /**
    * Adds an observation about the whole walk.
    * @param text The observation.
    * @example

@@ -318,6 +318,29 @@ async function detachCdp(page: Page): Promise<void> {
 }
 
 /**
+ * Wheels the page at the pointer. Mobile WebKit has no wheel input, and a tablet there would scroll
+ * by swiping, which that engine cannot perform either, so the swipe is reported unavailable.
+ * @param page The page.
+ * @param deltaY The vertical distance; positive scrolls down.
+ * @throws GestureUnavailableError When the engine has no wheel input.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await wheelBy(page, 120);
+ * ```
+ */
+async function wheelBy(page: Page, deltaY: number): Promise<void> {
+  try {
+    await page.mouse.wheel(0, deltaY);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("not supported in mobile WebKit")) {
+      throw new GestureUnavailableError("swipe");
+    }
+    throw error;
+  }
+}
+
+/**
  * Brings a control to a point a coordinate input can reach. The hit test comes first: when the
  * control is what is on top at its centre, that centre is the aim. Otherwise a centre inside the
  * clipped-in viewport means another element covers the control; any other centre is out of view, so
@@ -357,7 +380,7 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
     }
     const at = centerOf(scroller);
     await page.mouse.move(at.x, at.y);
-    await page.mouse.wheel(0, delta);
+    await wheelBy(page, delta);
     await page.waitForTimeout(SCROLL_SETTLE_MS);
     previous = probe.box;
     wheels += 1;
@@ -592,7 +615,7 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
       }
       if (touch) sink.note("wheel stood in for a swipe");
       await page.mouse.move(point.x, point.y);
-      await page.mouse.wheel(0, deltaY);
+      await wheelBy(page, deltaY);
     },
   };
 }
