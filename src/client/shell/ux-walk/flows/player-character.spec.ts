@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
-import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { isPressed, settledCanvasBox } from "../../e2e-support/ux-walk/stage-cells";
-import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { SEED_ACCOUNTS, SEED_NAMES, SEED_TOKEN_CELLS, seedWorld } from "../../e2e-support/ux-walk/seed-world";
+import { GRID_PX } from "../../e2e-support/ux-walk/synthetic-art";
+import { UnreachableControlError } from "../../e2e-support/ux-walk/input";
+import { isPressed, reachableStagePoint, settledCanvasBox } from "../../e2e-support/ux-walk/stage-cells";
+import { enterWorldSteps, openPanelSteps, stageHost } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // A player looks for their own character: opens the actors panel, searches by name, opens the
@@ -12,21 +14,70 @@ import { test } from "../../e2e-support/ux-walk/walk-fixture";
 /** The search text that finds the player's own character. */
 const ACTOR_SEARCH = "Hero";
 
-/** How far the sheet is wheeled or swiped in one step, in pixels; far enough to reach any sheet's end. */
-const SHEET_SCROLL_PX = 5_000;
+/** The fraction of the sheet body's visible height one swipe or wheel step covers. */
+const SCROLL_STEP_FRACTION = 0.8;
+
+/** The most scroll inputs the sheet step sends before it gives up reaching the end. */
+const MAX_SCROLL_INPUTS = 20;
+
+/** The heights of one scroll container. */
+interface Heights {
+  /** The visible height. */
+  clientHeight: number;
+  /** The full content height. */
+  scrollHeight: number;
+  /** How far it is scrolled. */
+  scrollTop: number;
+}
 
 /**
- * Reports whether a scroll container is at the end of its content, within one pixel.
- * @param container The scroll container.
- * @returns True when nothing is left to scroll down to.
+ * Reads the heights of a scroll container.
+ * @param container The container.
+ * @returns Its visible height, content height and scroll offset.
  * @example
  * ```ts
  * declare const container: import("@playwright/test").Locator;
- * const done = await atEnd(container);
+ * const heights = await heightsOf(container);
  * ```
  */
-async function atEnd(container: Locator): Promise<boolean> {
-  return container.evaluate((element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1);
+async function heightsOf(container: Locator): Promise<Heights> {
+  return container.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    scrollTop: element.scrollTop,
+  }));
+}
+
+/**
+ * Formats heights for a note.
+ * @param name The container's name.
+ * @param heights Its heights.
+ * @returns The note text.
+ * @example
+ * ```ts
+ * const text = describeHeights(".sheet-body", { clientHeight: 300, scrollHeight: 900, scrollTop: 0 });
+ * ```
+ */
+function describeHeights(name: string, heights: Heights): string {
+  return `${name} clientHeight ${heights.clientHeight}, scrollHeight ${heights.scrollHeight}`;
+}
+
+/** The distance, in scene units, within which the camera counts as standing on a token. */
+const CAMERA_TOLERANCE = 1;
+
+/**
+ * Reads the camera centre the stage host reports.
+ * @param host The stage host.
+ * @returns The centre in scene units.
+ * @example
+ * ```ts
+ * declare const host: import("@playwright/test").Locator;
+ * const centre = await cameraCentre(host);
+ * ```
+ */
+async function cameraCentre(host: Locator): Promise<{ x: number; y: number }> {
+  const [x, y] = ((await host.getAttribute("data-camera-center")) ?? "NaN,NaN").split(",").map(Number);
+  return { x, y };
 }
 
 test.use({ walkServerKind: "seeded" });
@@ -53,7 +104,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
     { dependsOn: panelDeps },
   );
 
-  const row = page.locator("li").filter({ has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }) });
+  const row = page.locator('[data-tour="actors.list"] li').filter({ has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }) });
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });
   await session.step(
     "open-own-sheet",
@@ -63,11 +114,32 @@ test("player-character", async ({ openWalk, walkServer }) => {
     },
     { dependsOn: ["search-own-actor"] },
   );
+  // The sheet host's body is the element that scrolls; the sheet inside it is as tall as its content.
+  const sheetBody = page.locator(".sheet-body").filter({ has: sheet });
   await session.step(
     "scroll-sheet",
-    (io) => io.scrollWithin(sheet, SHEET_SCROLL_PX),
+    async (io) => {
+      const body = await heightsOf(sheetBody);
+      const inner = await heightsOf(sheet);
+      const measured = `${describeHeights(".sheet-body", body)}; ${describeHeights(".sheet", inner)}`;
+      session.note(`scroll-sheet measured: ${measured}`);
+      if (body.scrollHeight <= body.clientHeight) {
+        throw new UnreachableControlError("offscreen", null, `the sheet body does not scroll: ${measured}`);
+      }
+      const stepPx = Math.max(1, Math.floor(body.clientHeight * SCROLL_STEP_FRACTION));
+      for (let sent = 0; sent < MAX_SCROLL_INPUTS; sent += 1) {
+        await io.scrollWithin(sheetBody, stepPx);
+        const now = await heightsOf(sheetBody);
+        if (now.scrollTop + now.clientHeight >= now.scrollHeight - 1) break;
+      }
+    },
     async () => {
-      await expect.poll(() => atEnd(sheet), { message: "the sheet did not scroll to its end" }).toBe(true);
+      await expect
+        .poll(async () => {
+          const now = await heightsOf(sheetBody);
+          return now.scrollTop > 0 && now.scrollTop + now.clientHeight >= now.scrollHeight - 1;
+        }, { message: "the sheet body did not scroll to its end" })
+        .toBe(true);
     },
     { dependsOn: ["open-own-sheet"] },
   );
@@ -80,11 +152,24 @@ test("player-character", async ({ openWalk, walkServer }) => {
     { dependsOn: ["open-own-sheet"] },
   );
 
+  const host = stageHost(page);
+  const tokenX = (SEED_TOKEN_CELLS.heroA.col + 0.5) * GRID_PX;
+  const tokenY = (SEED_TOKEN_CELLS.heroA.row + 0.5) * GRID_PX;
+  const onToken = async (): Promise<boolean> => {
+    const centre = await cameraCentre(host);
+    return Math.hypot(centre.x - tokenX, centre.y - tokenY) <= CAMERA_TOLERANCE;
+  };
+  let alreadyOnToken = false;
   await session.step(
     "find-own-token",
-    (io) => io.tap(row.getByRole("button", { name: "Locate on scene" })),
+    async (io) => {
+      alreadyOnToken = await onToken();
+      if (alreadyOnToken) session.note("find-own-token: the camera already stood on the token; the tap cannot be shown to move it");
+      await io.tap(row.getByRole("button", { name: "Locate on scene" }));
+    },
     async () => {
-      await expect(row.getByRole("button", { name: "Locate on scene" })).toBeEnabled();
+      if (alreadyOnToken) return;
+      await expect.poll(onToken, { message: "the camera did not reach the token" }).toBe(true);
     },
     { dependsOn: ["search-own-actor"] },
   );
@@ -96,7 +181,9 @@ test("player-character", async ({ openWalk, walkServer }) => {
     "select-own-token",
     async (io) => {
       const box = await settledCanvasBox(session);
-      await io.tapAt({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, "the canvas centre, where the located token stands");
+      const label = "the canvas centre, where the located token stands";
+      const point = await reachableStagePoint(session, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, label);
+      await io.tapAt(point, label);
     },
     page.getByTestId("token-quick-edit"),
     { dependsOn: ["find-own-token", "choose-select-tool"] },

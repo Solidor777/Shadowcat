@@ -83,8 +83,26 @@ export async function settledCanvasBox(session: WalkSession): Promise<CanvasBox>
  */
 export async function cellPoint(session: WalkSession, gridPx: number, cell: Cell): Promise<ViewportPoint> {
   const box = await settledCanvasBox(session);
-  const label = `cell (${cell.col},${cell.row})`;
   const point = { x: box.x + (cell.col + 0.5) * gridPx, y: box.y + (cell.row + 0.5) * gridPx };
+  return reachableStagePoint(session, point, `cell (${cell.col},${cell.row})`);
+}
+
+/**
+ * Proves a viewport point is on the stage canvas: the topmost element there is the canvas. A point
+ * outside the viewport, or covered by a panel, toast or window, is not reachable, so the step is
+ * recorded blocked rather than aimed elsewhere.
+ * @param session The walk session.
+ * @param point The viewport point.
+ * @param label What the point stands for, used in the failure message.
+ * @returns The same point, once proved reachable.
+ * @throws UnreachableControlError When the point is outside the viewport or something covers the canvas there.
+ * @example
+ * ```ts
+ * declare const session: import("./session").WalkSession;
+ * const point = await reachableStagePoint(session, { x: 400, y: 300 }, "the canvas centre");
+ * ```
+ */
+export async function reachableStagePoint(session: WalkSession, point: ViewportPoint, label: string): Promise<ViewportPoint> {
   const hit = await session.page.evaluate(({ x, y }): ElementParts | null => {
     const element = document.elementFromPoint(x, y);
     return element === null
