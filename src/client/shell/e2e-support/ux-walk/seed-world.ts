@@ -447,20 +447,19 @@ export async function seedWorld(baseURL: string, options: SeedOptions = {}): Pro
     const heroB = heroDoc(worldId, SEED_NAMES.heroB, tokenArt, playerB.id, true);
     const foe = heroDoc(worldId, SEED_NAMES.foe, tokenArt, null, false);
     const unit = { w: GRID_PX, h: GRID_PX };
-    const tokens: Record<"heroA" | "heroB" | "foe", string> = { heroA: "", heroB: "", foe: "" };
-    const placements = [
-      ["heroA", heroA, 3, 7],
-      ["heroB", heroB, 4, 8],
-      ["foe", foe, 15, 7],
-    ] as const;
-    for (const [key, actor, column, row] of placements) {
+    const placeToken = async (actor: WireDocument, column: number, row: number): Promise<string> => {
       await createDocument(gmApi, worldId, actor);
-      tokens[key] = await createDocument(
+      return createDocument(
         gmApi,
         worldId,
         buildTokenFromActor(worldId, keepSceneId, actor, "link", { x: cellCentre(column), y: cellCentre(row) }, unit),
       );
-    }
+    };
+    const tokens = {
+      heroA: await placeToken(heroA, 3, 7),
+      heroB: await placeToken(heroB, 4, 8),
+      foe: await placeToken(foe, 15, 7),
+    };
 
     const noteId = await createDocument(
       gmApi,

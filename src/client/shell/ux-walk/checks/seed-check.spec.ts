@@ -15,6 +15,50 @@ interface MemberRow {
   username: string;
 }
 
+/** The part of a world-settings document these checks read. */
+interface SettingsRow {
+  /** The engine body. */
+  engine?: {
+    /** The active scene's id. */
+    activeScene?: string | null;
+  };
+}
+
+/**
+ * The usernames of a world's members.
+ * @param api A request context logged in as the GM.
+ * @param worldId The world.
+ * @returns The usernames.
+ * @example
+ * ```ts
+ * declare const api: import("@playwright/test").APIRequestContext;
+ * const names = await listMembers(api, "world-1");
+ * ```
+ */
+async function listMembers(api: APIRequestContext, worldId: string): Promise<string[]> {
+  const response = await api.get(`/api/worlds/${worldId}/members`);
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as MemberRow[]).map((member) => member.username);
+}
+
+/**
+ * The world's active scene id, or `null` when none is set.
+ * @param api A request context logged in as the GM.
+ * @param worldId The world.
+ * @returns The active scene id or `null`.
+ * @example
+ * ```ts
+ * declare const api: import("@playwright/test").APIRequestContext;
+ * const active = await activeSceneOf(api, "world-1");
+ * ```
+ */
+async function activeSceneOf(api: APIRequestContext, worldId: string): Promise<string | null> {
+  const response = await api.get(`/api/worlds/${worldId}/documents?type=world-settings`);
+  expect(response.ok(), await response.text()).toBe(true);
+  const settings = (await response.json()) as SettingsRow[];
+  return settings[0]?.engine?.activeScene ?? null;
+}
+
 /**
  * A request context logged in as the seeded GM.
  * @param baseURL The server's origin.
@@ -53,10 +97,10 @@ test("the default seed lists every document and seats both players, and the GM e
     ]) {
       expect(names).toContain(expected);
     }
-    const members = (await (await api.get(`/api/worlds/${seeded.worldId}/members`)).json()) as MemberRow[];
-    const usernames = members.map((member) => member.username);
+    const usernames = await listMembers(api, seeded.worldId);
     expect(usernames).toContain(SEED_ACCOUNTS.playerA.username);
     expect(usernames).toContain(SEED_ACCOUNTS.playerB.username);
+    expect(await activeSceneOf(api, seeded.worldId)).toBe(seeded.keepSceneId);
   } finally {
     await api.dispose();
   }
@@ -65,17 +109,17 @@ test("the default seed lists every document and seats both players, and the GM e
   await expect(stageHost(session.page)).toHaveAttribute("data-render-ready", "true");
 });
 
-test("an unseated second player gets an invite and is not a member", async ({ walkServer, profile }) => {
+test("an unseated second player gets an invite, is not a member, and the keep stays inactive", async ({ walkServer, profile }) => {
   test.skip(profile.id !== CHECK_PROFILE, "the seed check runs on one profile");
   const seeded = await seedWorld(walkServer.url, { seatPlayerB: false, activateScene: false });
   expect(seeded.inviteCode).toEqual(expect.any(String));
   expect(seeded.inviteCode?.length ?? 0).toBeGreaterThan(0);
   const api = await gmContext(walkServer.url);
   try {
-    const members = (await (await api.get(`/api/worlds/${seeded.worldId}/members`)).json()) as MemberRow[];
-    const usernames = members.map((member) => member.username);
+    const usernames = await listMembers(api, seeded.worldId);
     expect(usernames).toContain(SEED_ACCOUNTS.playerA.username);
     expect(usernames).not.toContain(SEED_ACCOUNTS.playerB.username);
+    expect(await activeSceneOf(api, seeded.worldId)).toBeNull();
   } finally {
     await api.dispose();
   }
