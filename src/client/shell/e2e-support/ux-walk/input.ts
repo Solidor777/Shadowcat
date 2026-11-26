@@ -17,7 +17,8 @@ const DEFAULT_TOUCH_HOLD_MS = 450;
 const GESTURE_STEPS = 12;
 
 /** How long a dragging touch rests at its end point before it lifts, in milliseconds. A touch that lifts
- * while still moving starts a fling, and the browser drops the next tap because it only stops the fling. */
+ * while still moving may start a fling; a tap right after a touch drag was dropped without this rest.
+ * The likely cause is that the browser spends the next tap stopping the fling. */
 const DRAG_SETTLE_MS = 150;
 
 /** How long a select may take to offer the requested option, in milliseconds. */
@@ -182,10 +183,13 @@ export interface WalkInput {
    */
   press(key: string): Promise<void>;
   /**
-   * Taps a select, then picks the option with the given label.
+   * Taps a select, then picks the option with the given label. When no such option becomes
+   * selectable within the choose timeout (it is missing, disabled or not stable), the step is
+   * recorded blocked with reason `no-option`.
    * @param select The select control.
    * @param optionLabel The option's label.
    * @returns Resolves when the option is chosen.
+   * @throws UnreachableControlError With reason `no-option` when the option is not selectable in time.
    */
   choose(select: Locator, optionLabel: string): Promise<void>;
   /**
@@ -634,7 +638,11 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
         await select.selectOption({ label: optionLabel }, { timeout: CHOOSE_TIMEOUT_MS });
       } catch (error) {
         if (error instanceof Error && error.name === "TimeoutError") {
-          throw new UnreachableControlError("no-option", null, `the select offers no option "${optionLabel}"`);
+          throw new UnreachableControlError(
+            "no-option",
+            null,
+            `the select offers no usable option "${optionLabel}" within ${CHOOSE_TIMEOUT_MS} ms: it is missing, disabled or not stable`,
+          );
         }
         throw error;
       }
