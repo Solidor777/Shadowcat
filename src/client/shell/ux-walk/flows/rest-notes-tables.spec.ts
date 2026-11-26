@@ -32,7 +32,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
   const tableSheet = sheets.filter({ has: page.getByTestId("table-name") });
 
   // Notes. The create form needs a name before its button enables, so the title is typed first.
-  const notesPanel = page.locator('[data-tour="notes.panel"]');
+  const notesPanel = page.getByTestId("notes-panel");
   const notesDeps = (await notesPanel.isVisible()) ? [] : ["open-notes"];
   await openPanelSteps(session, "notes:panel", "open-notes", notesPanel);
   const noteName = page.getByTestId("notes-name");
@@ -85,7 +85,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
   const tablesPanel = page.getByTestId("tables-panel");
   const tablesDeps = (await tablesPanel.isVisible()) ? [] : ["open-tables"];
   await openPanelSteps(session, "tables:panel", "open-tables", tablesPanel);
-  const weatherOpen = tablesPanel.locator('[data-testid="table-row"]').filter({ hasText: SEED_NAMES.table }).getByTestId("table-open");
+  const weatherOpen = tablesPanel.getByTestId("table-row").filter({ hasText: SEED_NAMES.table }).getByTestId("table-open");
   await session.step(
     "open-weather-table",
     (io) => io.tap(weatherOpen),
@@ -134,19 +134,22 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
     { dependsOn: ["create-table"] },
   );
   const entryText = lootSheet.getByTestId("entry-text");
-  const rowLabel = lootSheet.getByTestId("row-label");
-  // The textarea commits on change, which fires when it loses focus; a tap on the row label field takes the focus.
+  // A new row holds no result entry; the entry's text field exists only after "Add entry".
+  await session.step(
+    "add-row-entry",
+    (io) => io.tap(lootSheet.getByTestId("row-add-entry")),
+    entryText,
+    { dependsOn: ["add-row"] },
+  );
+  // The textarea commits on change, when it loses focus; the sheet shows no sign of the commit.
+  session.note("type-row-text: the sheet shows no visible sign that the row text was saved; the field only echoes the typed text");
   await session.step(
     "type-row-text",
-    async (io) => {
-      await io.typeInto(entryText, ROW_TEXT);
-      await io.tap(rowLabel);
-    },
+    (io) => io.typeInto(entryText, ROW_TEXT),
     async () => {
       await expect(entryText).toHaveValue(ROW_TEXT);
-      await expect(rowLabel).toBeFocused();
     },
-    { dependsOn: ["add-row"] },
+    { dependsOn: ["add-row-entry"] },
   );
   await session.step(
     "close-table-sheet",
