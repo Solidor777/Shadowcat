@@ -321,23 +321,32 @@ async function detachCdp(page: Page): Promise<void> {
  * Wheels the page at the pointer. Mobile WebKit has no wheel input, and a tablet there would scroll
  * by swiping, which that engine cannot perform either, so the swipe is reported unavailable.
  * @param page The page.
+ * @param canWheel Whether the profile's engine has wheel input.
  * @param deltaY The vertical distance; positive scrolls down.
  * @throws GestureUnavailableError When the engine has no wheel input.
  * @example
  * ```ts
  * declare const page: import("@playwright/test").Page;
- * await wheelBy(page, 120);
+ * await wheelBy(page, true, 120);
  * ```
  */
-async function wheelBy(page: Page, deltaY: number): Promise<void> {
-  try {
-    await page.mouse.wheel(0, deltaY);
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("not supported in mobile WebKit")) {
-      throw new GestureUnavailableError("swipe");
-    }
-    throw error;
-  }
+async function wheelBy(page: Page, canWheel: boolean, deltaY: number): Promise<void> {
+  if (!canWheel) throw new GestureUnavailableError("swipe");
+  await page.mouse.wheel(0, deltaY);
+}
+
+/**
+ * Tells whether a profile's engine has wheel input: mobile WebKit does not.
+ * @param profile The device profile.
+ * @returns `true` when wheel input exists.
+ * @example
+ * ```ts
+ * declare const profile: import("./profiles").WalkProfile;
+ * const can = hasWheel(profile);
+ * ```
+ */
+function hasWheel(profile: WalkProfile): boolean {
+  return !(profile.browserName === "webkit" && profile.isMobile);
 }
 
 /**
@@ -346,16 +355,18 @@ async function wheelBy(page: Page, deltaY: number): Promise<void> {
  * clipped-in viewport means another element covers the control; any other centre is out of view, so
  * the nearest scrollable ancestor is wheeled toward it.
  * @param page The page.
+ * @param canWheel Whether the profile's engine has wheel input.
  * @param target The control.
  * @returns Where the input should go.
  * @throws UnreachableControlError When the control has no box, stays out of view, or is covered.
+ * @throws GestureUnavailableError When the control needs a scroll and the engine has no wheel input.
  * @example
  * ```ts
  * declare const page: import("@playwright/test").Page;
- * const aim = await aimAt(page, page.getByRole("button", { name: "Save" }));
+ * const aim = await aimAt(page, true, page.getByRole("button", { name: "Save" }));
  * ```
  */
-export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
+export async function aimAt(page: Page, canWheel: boolean, target: Locator): Promise<AimResult> {
   await target.waitFor({ state: "attached" });
   let wheels = 0;
   let previous: Box | null = null;
@@ -380,7 +391,7 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
     }
     const at = centerOf(scroller);
     await page.mouse.move(at.x, at.y);
-    await wheelBy(page, delta);
+    await wheelBy(page, canWheel, delta);
     await page.waitForTimeout(SCROLL_SETTLE_MS);
     previous = probe.box;
     wheels += 1;
@@ -391,17 +402,18 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
  * Aims at a control and reports the aim to the step.
  * @param page The page.
  * @param sink Receives the aim.
+ * @param canWheel Whether the profile's engine has wheel input.
  * @param target The control.
  * @returns The aim.
  * @example
  * ```ts
  * declare const page: import("@playwright/test").Page;
  * declare const sink: StepSink;
- * const aim = await aimRecorded(page, sink, page.getByRole("button"));
+ * const aim = await aimRecorded(page, sink, true, page.getByRole("button"));
  * ```
  */
-async function aimRecorded(page: Page, sink: StepSink, target: Locator): Promise<AimResult> {
-  const result = await aimAt(page, target);
+async function aimRecorded(page: Page, sink: StepSink, canWheel: boolean, target: Locator): Promise<AimResult> {
+  const result = await aimAt(page, canWheel, target);
   sink.aim(result);
   return result;
 }
@@ -426,18 +438,19 @@ async function tapAt(page: Page, touch: boolean, point: ViewportPoint): Promise<
  * Resolves a drag endpoint: a point is used as is, a control is aimed at.
  * @param page The page.
  * @param sink Receives the aim of a control.
+ * @param canWheel Whether the profile's engine has wheel input.
  * @param end The control or point.
  * @returns The point.
  * @example
  * ```ts
  * declare const page: import("@playwright/test").Page;
  * declare const sink: StepSink;
- * const point = await endpoint(page, sink, { x: 1, y: 2 });
+ * const point = await endpoint(page, sink, true, { x: 1, y: 2 });
  * ```
  */
-async function endpoint(page: Page, sink: StepSink, end: Locator | ViewportPoint): Promise<ViewportPoint> {
+async function endpoint(page: Page, sink: StepSink, canWheel: boolean, end: Locator | ViewportPoint): Promise<ViewportPoint> {
   if ("x" in end && "y" in end) return end;
-  return (await aimRecorded(page, sink, end)).point;
+  return (await aimRecorded(page, sink, canWheel, end)).point;
 }
 
 /**
@@ -511,14 +524,15 @@ async function touchGesture(page: Page, body: () => Promise<void>): Promise<void
  */
 export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink): WalkInput {
   const touch = profile.input === "touch";
+  const canWheel = hasWheel(profile);
   return {
     async tap(target) {
       sink.input("tap");
-      await tapAt(page, touch, (await aimRecorded(page, sink, target)).point);
+      await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, target)).point);
     },
     async doubleTap(target) {
       sink.input("double-tap");
-      const { point } = await aimRecorded(page, sink, target);
+      const { point } = await aimRecorded(page, sink, canWheel, target);
       if (touch) {
         await tapAt(page, touch, point);
         await page.waitForTimeout(DOUBLE_TAP_GAP_MS);
@@ -530,7 +544,7 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     async contextPress(target) {
       sink.input("context-press");
       if (touch && !profile.touchGestures) throw new GestureUnavailableError("long-press");
-      const { point } = await aimRecorded(page, sink, target);
+      const { point } = await aimRecorded(page, sink, canWheel, target);
       if (!touch) {
         await page.mouse.click(point.x, point.y, { button: "right" });
         return;
@@ -543,10 +557,10 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     async drag(from, to, opts) {
       sink.input("drag");
       if (touch && !profile.touchGestures) throw new GestureUnavailableError("touch-drag");
-      await endpoint(page, sink, from);
-      const end = await endpoint(page, sink, to);
+      await endpoint(page, sink, canWheel, from);
+      const end = await endpoint(page, sink, canWheel, to);
       // Aiming the end can wheel a scroller, so the start is read again after it.
-      const start = await endpoint(page, sink, from);
+      const start = await endpoint(page, sink, canWheel, from);
       if (!touch) {
         await page.mouse.move(start.x, start.y);
         await page.mouse.down();
@@ -566,7 +580,7 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     async typeInto(target, text, opts) {
       sink.input("type");
       sink.typed();
-      const { point } = await aimRecorded(page, sink, target);
+      const { point } = await aimRecorded(page, sink, canWheel, target);
       const replace = opts?.replace === true;
       if (replace && touch) {
         // A tablet has no shortcut keys: a tap near the right inner edge puts the caret at the end
@@ -593,19 +607,19 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     },
     async choose(select, optionLabel) {
       sink.input("choose");
-      await tapAt(page, touch, (await aimRecorded(page, sink, select)).point);
+      await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, select)).point);
       sink.note("native picker emulated");
       await select.selectOption({ label: optionLabel });
     },
     async upload(trigger, files) {
       sink.input("upload");
-      const { point } = await aimRecorded(page, sink, trigger);
+      const { point } = await aimRecorded(page, sink, canWheel, trigger);
       const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tapAt(page, touch, point)]);
       await chooser.setFiles(files);
     },
     async scrollWithin(container, deltaY) {
       sink.input("scroll");
-      const { point } = await aimRecorded(page, sink, container);
+      const { point } = await aimRecorded(page, sink, canWheel, container);
       if (touch && profile.touchGestures) {
         await touchGesture(page, async () => {
           await touchEvent(page, "touchStart", point);
@@ -613,9 +627,9 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
         });
         return;
       }
-      if (touch) sink.note("wheel stood in for a swipe");
       await page.mouse.move(point.x, point.y);
-      await wheelBy(page, deltaY);
+      await wheelBy(page, canWheel, deltaY);
+      if (touch) sink.note("wheel stood in for a swipe");
     },
   };
 }

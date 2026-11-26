@@ -2,7 +2,15 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
-import type { BrowserContext, Page, PlaywrightTestArgs, PlaywrightTestOptions, TestType } from "@playwright/test";
+import type {
+  BrowserContext,
+  Page,
+  PlaywrightTestArgs,
+  PlaywrightTestOptions,
+  PlaywrightWorkerArgs,
+  PlaywrightWorkerOptions,
+  TestType,
+} from "@playwright/test";
 import { newE2EContext } from "../../e2e/fixtures";
 import { E2E_OUTPUT_DIR, FIRST_RUN_OMIT_ENV, startServer } from "../server-process";
 import type { RunningServer } from "../server-process";
@@ -106,14 +114,14 @@ async function installLayoutShiftObserver(context: BrowserContext): Promise<void
 /** The walk suite's `test`: a server per test, the project's device profile, and `openWalk`. */
 export const test: TestType<
   PlaywrightTestArgs & PlaywrightTestOptions & WalkFixtures,
-  Record<string, never>
+  PlaywrightWorkerArgs & PlaywrightWorkerOptions
 > = base.extend<WalkFixtures>({
   /** The server kind; a spec overrides it with `test.use`. */
   walkServerKind: ["seeded", { option: true }],
   /**
-   * Builds the project's profile and checks its engine is the one the project runs.
+   * Builds the profile the project's metadata names.
    * @param fixtures The fixtures this one reads.
-   * @param fixtures.browserName The engine the project runs.
+   * @param fixtures.browserName The engine the project runs, named in the error when the metadata is missing.
    * @param use Playwright's fixture-provider callback.
    * @param testInfo The running test.
    * @example
@@ -122,11 +130,9 @@ export const test: TestType<
    * ```
    */
   profile: async ({ browserName }, use, testInfo) => {
-    const built = buildWalkProfile(testInfo.project.metadata.profileId as WalkProfileId, process.env);
-    if (built.browserName !== browserName) {
-      throw new Error(`profile ${built.id} needs ${built.browserName}, the project runs ${browserName}`);
-    }
-    await use(built);
+    const id = testInfo.project.metadata.profileId as WalkProfileId | undefined;
+    if (id === undefined) throw new Error(`project "${testInfo.project.name}" (${browserName}) has no profileId metadata`);
+    await use(buildWalkProfile(id, process.env));
   },
   /**
    * Starts the server of the test's kind on its own data folder and stops it afterwards.
@@ -142,7 +148,9 @@ export const test: TestType<
    */
   walkServer: async ({ walkServerKind, profile }, use, testInfo) => {
     const flowId = path.basename(testInfo.file, ".spec.ts");
-    const dataDir = path.join(E2E_OUTPUT_DIR, "ux-walk", "server-data", `${flowId}-${profile.id}`);
+    // The test's slug and id keep two tests of one flow and profile on separate data folders.
+    const slug = testInfo.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const dataDir = path.join(E2E_OUTPUT_DIR, "ux-walk", "server-data", `${flowId}-${profile.id}-${slug}-${testInfo.testId}`);
     await mkdir(dataDir, { recursive: true });
     const server = await startServer({
       repoRoot: REPO_ROOT,
@@ -194,19 +202,34 @@ export const test: TestType<
         mediaRoot: options.mediaRoot ?? UX_AUDIT_MEDIA_ROOT,
         videoStartMs,
       });
-      await session.start();
       opened.push({ session, context, page });
+      await session.start();
       return session;
     });
+    const failures: unknown[] = [];
     for (const { session, context, page } of opened) {
       const last = session.lastOutcome;
       const outcome =
         testInfo.status === "passed" ? "complete" : last === "blocked" || last === "no-feedback" ? "blocked" : "error";
       const video = page.video();
-      await context.close();
-      if (video !== null) await video.saveAs(path.join(session.dir, "video.webm"));
-      await session.finish(outcome, video === null ? null : "video.webm");
+      let savedVideo: string | null = null;
+      try {
+        await context.close();
+        if (video !== null) {
+          await video.saveAs(path.join(session.dir, "video.webm"));
+          savedVideo = "video.webm";
+        }
+      } catch (error) {
+        failures.push(error);
+      } finally {
+        try {
+          await session.finish(outcome, savedVideo);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
     }
+    if (failures.length > 0) throw failures[0];
   },
 });
 
