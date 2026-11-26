@@ -11,6 +11,7 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "e2e/**/*.ts",
-    "e2e-support/**/*.ts"
+    "e2e-support/**/*.ts",
+    "ux-walk/**/*.ts"
   ]
 }

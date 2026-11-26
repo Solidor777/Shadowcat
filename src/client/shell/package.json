@@ -50,7 +50,9 @@
     "test": "vitest run",
     "e2e:build": "pnpm -w run clean && vite build --mode e2e && cargo build -p shadowcat --bin shadowcat",
     "e2e:build:release": "pnpm -w run clean && vite build --mode e2e && cargo build --release -p shadowcat --bin shadowcat",
-    "e2e": "pnpm e2e:build && playwright test"
+    "e2e": "pnpm e2e:build && playwright test",
+    "ux:walk": "pnpm e2e:build:release && playwright test --config ux-walk/playwright.config.ts",
+    "ux:walk:run": "playwright test --config ux-walk/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.0",

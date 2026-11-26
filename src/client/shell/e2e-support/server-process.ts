@@ -151,7 +151,21 @@ export interface StartServerOptions {
   dataDir: string;
   /** Environment layered over `E2E_SERVER_ENV` (the bind address is set by `startServer`). */
   env?: Record<string, string>;
+  /** Keys absent from the server's environment: dropped from `startedServerEnv`'s result and from the
+   * spawned process's environment, even when the parent environment carries them. */
+  omitEnv?: readonly string[];
+  /** The build whose binary starts; it replaces `SHADOWCAT_E2E_PROFILE` for this server. */
+  profile?: "debug" | "release";
 }
+
+/** The keys a server started without a seeded admin and with the first-use tour offers on leaves out
+ * of `E2E_SERVER_ENV`. Both the Playwright config's onboarding server and `StartServerOptions.omitEnv`
+ * read this one list. */
+export const FIRST_RUN_OMIT_ENV: readonly string[] = [
+  "SHADOWCAT_ADMIN_USER",
+  "SHADOWCAT_ADMIN_PASSWORD",
+  "SHADOWCAT_ONBOARDING_ENABLED",
+];
 
 /**
  * The environment of a server a spec starts itself: `E2E_SERVER_ENV` over a file-backed database
@@ -165,13 +179,58 @@ export interface StartServerOptions {
  * ```
  */
 export function startedServerEnv(options: StartServerOptions, port: number): Record<string, string> {
-  return {
+  const env: Record<string, string> = {
     ...E2E_SERVER_ENV,
     ...serverDataEnv(options.dataDir),
     SHADOWCAT_DB: `sqlite:${path.join(options.dataDir, "shadowcat.db").replaceAll("\\", "/")}`,
     ...options.env,
     SHADOWCAT_BIND: `127.0.0.1:${port}`,
   };
+  for (const key of options.omitEnv ?? []) delete env[key];
+  return env;
+}
+
+/**
+ * The environment of the spawned server process: the parent's variables under `startedServerEnv`,
+ * with every `omitEnv` key removed afterwards so a parent that carries one cannot leak it in.
+ * @param options The data folder, extra environment and omitted keys.
+ * @param port The loopback port the server binds.
+ * @param parent The parent process's environment.
+ * @returns The complete process environment.
+ * @example
+ * ```
+ * const env = startedProcessEnv({ repoRoot: "/repo", dataDir: "/data", omitEnv: FIRST_RUN_OMIT_ENV }, 41234, process.env);
+ * ```
+ */
+export function startedProcessEnv(
+  options: StartServerOptions,
+  port: number,
+  parent: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  const env = { ...parent, ...startedServerEnv(options, port) };
+  for (const key of options.omitEnv ?? []) delete env[key];
+  return env;
+}
+
+/**
+ * The binary a started server runs: `options.profile` when given, otherwise the profile
+ * `SHADOWCAT_E2E_PROFILE` selects.
+ * @param options The repository root and optional profile.
+ * @param parent The parent process's environment.
+ * @param platform The platform whose executable suffix applies.
+ * @returns The absolute path of the binary.
+ * @example
+ * ```
+ * const bin = startedServerBinaryPath({ repoRoot: "/repo", dataDir: "/data", profile: "release" }, {}, "linux");
+ * ```
+ */
+export function startedServerBinaryPath(
+  options: StartServerOptions,
+  parent: Record<string, string | undefined>,
+  platform: string = process.platform,
+): string {
+  const env = options.profile === undefined ? parent : { SHADOWCAT_E2E_PROFILE: options.profile };
+  return serverBinaryPath(options.repoRoot, env, platform);
 }
 
 /**
@@ -188,10 +247,10 @@ export function startedServerEnv(options: StartServerOptions, port: number): Rec
  */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const port = await freePort();
-  const child: ChildProcess = spawn(serverBinaryPath(options.repoRoot, process.env), [], {
+  const child: ChildProcess = spawn(startedServerBinaryPath(options, process.env), [], {
     cwd: options.repoRoot,
     stdio: "ignore",
-    env: { ...process.env, ...startedServerEnv(options, port) },
+    env: startedProcessEnv(options, port, process.env),
   });
   const exited = new Promise<number | null>((resolve) => {
     child.once("exit", (code) => resolve(code));

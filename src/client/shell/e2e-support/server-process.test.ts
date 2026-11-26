@@ -6,8 +6,11 @@ import {
   E2E_OUTPUT_DIR,
   E2E_SERVER_DATA_DIR,
   E2E_SERVER_ENV,
+  FIRST_RUN_OMIT_ENV,
   freePort,
   serverBinaryPath,
+  startedProcessEnv,
+  startedServerBinaryPath,
   startedServerEnv,
 } from "./server-process";
 
@@ -83,4 +86,34 @@ test("a server a spec starts itself keeps its database, uploads and trash in the
 test("E2E_SERVER_ENV seeds the admin the specs log in as and turns the setup token off", () => {
   expect(E2E_SERVER_ENV.SHADOWCAT_ADMIN_USER).toBe("ops");
   expect(E2E_SERVER_ENV.SHADOWCAT_SETUP_TOKEN).toBe("off");
+});
+
+test("a started server's environment drops every omitted key and keeps the rest", () => {
+  const env = startedServerEnv({ repoRoot: "/repo", dataDir: "/repo/data", omitEnv: FIRST_RUN_OMIT_ENV }, 41234);
+  for (const key of FIRST_RUN_OMIT_ENV) expect(env).not.toHaveProperty(key);
+  expect(env.SHADOWCAT_BIND).toBe("127.0.0.1:41234");
+  expect(env.SHADOWCAT_SETUP_TOKEN).toBe("off");
+});
+
+test("an omitted key is absent from the process environment even when the parent environment carries it", () => {
+  const parent = { SHADOWCAT_ADMIN_USER: "parent-user", SHADOWCAT_ONBOARDING_ENABLED: "false", KEEP_ME: "yes" };
+  const env = startedProcessEnv({ repoRoot: "/repo", dataDir: "/repo/data", omitEnv: FIRST_RUN_OMIT_ENV }, 41234, parent);
+  for (const key of FIRST_RUN_OMIT_ENV) expect(env).not.toHaveProperty(key);
+  expect(env.KEEP_ME).toBe("yes");
+  expect(env.SHADOWCAT_BIND).toBe("127.0.0.1:41234");
+  const kept = startedProcessEnv({ repoRoot: "/repo", dataDir: "/repo/data" }, 41234, parent);
+  expect(kept.SHADOWCAT_ADMIN_USER).toBe("ops");
+});
+
+test("the profile option selects the binary in place of the environment variable", () => {
+  const options = { repoRoot: "/repo", dataDir: "/repo/data" };
+  expect(startedServerBinaryPath({ ...options, profile: "release" }, { SHADOWCAT_E2E_PROFILE: "debug" }, "linux")).toBe(
+    path.join("/repo", "target", "release", "shadowcat"),
+  );
+  expect(startedServerBinaryPath({ ...options, profile: "debug" }, { SHADOWCAT_E2E_PROFILE: "release" }, "linux")).toBe(
+    path.join("/repo", "target", "debug", "shadowcat"),
+  );
+  expect(startedServerBinaryPath(options, { SHADOWCAT_E2E_PROFILE: "release" }, "linux")).toBe(
+    path.join("/repo", "target", "release", "shadowcat"),
+  );
 });

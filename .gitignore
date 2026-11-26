@@ -62,3 +62,6 @@ dist-docs/
 .docs-tmp/
 docs/site/.vitepress/cache/
 docs/site/.vitepress/dist/
+
+# The UX walk suite regenerates this folder; its label comes from UX_WALK_LABEL (POSIX: UX_WALK_LABEL=before pnpm ux:walk:run; PowerShell: $env:UX_WALK_LABEL="before"; pnpm ux:walk:run).
+/docs/ux-audit/media/

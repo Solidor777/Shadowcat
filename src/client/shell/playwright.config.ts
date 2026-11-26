@@ -5,11 +5,13 @@ import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { MEDIA_RANGE_EGRESS_WINDOW_SECS } from "./e2e-support/egress-window";
 import { pickLanAddress } from "./e2e-support/lan-address";
+import { BASE_LAUNCH_ARGS, CHROMIUM_LAUNCH } from "./e2e-support/launch-args";
 import { resolveE2ePorts } from "./e2e-support/ports";
 import {
   E2E_OUTPUT_DIR,
   E2E_SERVER_DATA_DIR,
   E2E_SERVER_ENV,
+  FIRST_RUN_OMIT_ENV,
   serverBinaryPath,
   serverDataEnv,
   sharedServerEnv,
@@ -131,19 +133,6 @@ function resolveLanIp(): string | undefined {
  * an engine sees a real hostname rather than an address literal. */
 const UPGRADE_HOST = "upgrade.shadowcat.example";
 
-/** Chromium launch flags shared by the Chromium projects (Firefox and WebKit projects never
- * receive them). `--use-gl=angle` selects the platform's real GL backend instead of the CPU
- * rasterizer, and ANGLE falls back to SwiftShader by itself where no device exists, so the flag is safe on a GPU-less runner rather than something to gate per
- * environment. `--autoplay-policy=no-user-gesture-required`: the audio engine's `AudioContext`
- * is constructed before any click, and Chromium's default gesture requirement would otherwise
- * keep it suspended for the rest of the test no matter what gets clicked afterward. */
-const BASE_LAUNCH_ARGS = ["--use-gl=angle", "--autoplay-policy=no-user-gesture-required"];
-
-/** The `use` fragment that gives a Chromium project `BASE_LAUNCH_ARGS`. It is applied per project,
- * never in the top-level `use`: Firefox and WebKit receive the same `args` array as command-line
- * switches, and WebKit exits on an unknown one (`Unknown option --use-gl=angle`). */
-const CHROMIUM_LAUNCH = { launchOptions: { args: BASE_LAUNCH_ARGS } };
-
 /** Environment shared by every test server process; each server adds its own `SHADOWCAT_BIND`. The
  * record is `E2E_SERVER_ENV`, shared with the servers a spec starts itself. */
 const SERVER_ENV = E2E_SERVER_ENV;
@@ -157,8 +146,7 @@ const SERVER_ENV = E2E_SERVER_ENV;
  * ```
  */
 function onboardingServerEnv(): Record<string, string> {
-  const omitted = ["SHADOWCAT_ADMIN_USER", "SHADOWCAT_ADMIN_PASSWORD", "SHADOWCAT_ONBOARDING_ENABLED"];
-  const kept = Object.entries(SERVER_ENV).filter(([key]) => !omitted.includes(key));
+  const kept = Object.entries(SERVER_ENV).filter(([key]) => !FIRST_RUN_OMIT_ENV.includes(key));
   return {
     ...Object.fromEntries(kept),
     ...serverDataEnv(path.join(E2E_SERVER_DATA_DIR, "onboarding")),
