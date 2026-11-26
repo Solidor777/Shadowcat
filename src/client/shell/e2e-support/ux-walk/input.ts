@@ -1,6 +1,6 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
-import { centerOf, describeElement, insideBox, wheelDeltaToward } from "./geometry";
-import type { Box, ElementParts, ViewportPoint } from "./geometry";
+import { centerOf, describeElement, insideBox, insideViewport, wheelDeltaToward } from "./geometry";
+import type { Box, ElementParts, Size, ViewportPoint } from "./geometry";
 import type { WalkProfile } from "./profiles";
 import type { InputKind } from "./records";
 
@@ -18,6 +18,9 @@ const GESTURE_STEPS = 12;
 
 /** The pause between the two taps of a touch double tap, in milliseconds. */
 const DOUBLE_TAP_GAP_MS = 80;
+
+/** How far inside a field's right edge a caret-placing tap lands, in CSS pixels. */
+const FIELD_EDGE_INSET_PX = 6;
 
 /** The pause that lets a wheel scroll settle before the next read, in milliseconds. */
 const SCROLL_SETTLE_MS = 120;
@@ -190,13 +193,15 @@ export interface WalkInput {
 interface Probe {
   /** The element's box, or `null` when it has none. */
   box: Box | null;
-  /** The area of the viewport no ancestor's overflow clips. */
+  /** Whether the element, or one of its descendants, is what is on top at the element's centre. */
+  reachable: boolean;
+  /** The viewport size. */
+  viewport: Size;
+  /** The area of the viewport that no ancestor able to clip the element clips. */
   clip: Box;
-  /** The visible area of the nearest scrollable ancestor, or `null` when nothing scrolls. */
+  /** The visible area of the nearest scrollable clipping ancestor, or `null` when nothing scrolls. */
   scroller: Box | null;
-  /** Whether another element is on top at the element's centre. */
-  covered: boolean;
-  /** The covering element, or `null`. */
+  /** The element on top at the centre when it is not the target, or `null`. */
   hit: ElementParts | null;
   /** The element itself. */
   target: ElementParts;
@@ -204,7 +209,9 @@ interface Probe {
 
 /**
  * Reads, inside the page, where an element is and what is on top of it. It reads only: geometry,
- * computed overflow and `elementFromPoint`.
+ * computed position and overflow, and `elementFromPoint`. An ancestor's overflow clips the element
+ * only when the element's containing-block chain passes through it: a fixed element is clipped by
+ * no ancestor, and an absolute element only by its positioned ancestors and above.
  * @param element The element to probe.
  * @returns The probe.
  * @example
@@ -227,13 +234,20 @@ function probeElement(element: Element): Probe {
     width: Math.max(0, right - left),
     height: Math.max(0, bottom - top),
   });
+  const placement = (style: CSSStyleDeclaration): "fixed" | "absolute" | "flow" =>
+    style.position === "fixed" ? "fixed" : style.position === "absolute" ? "absolute" : "flow";
   let left = 0;
   let top = 0;
   let right = vw;
   let bottom = vh;
   let scrollRect: DOMRect | null = null;
+  let tracked = placement(getComputedStyle(element));
   for (let a = element.parentElement; a !== null; a = a.parentElement) {
+    if (tracked === "fixed") break;
     const style = getComputedStyle(a);
+    const positioned = style.position !== "static" || style.transform !== "none";
+    if (tracked === "absolute" && !positioned) continue;
+    tracked = placement(style);
     if (style.overflowX === "visible" && style.overflowY === "visible") continue;
     const rect = a.getBoundingClientRect();
     left = Math.max(left, rect.left);
@@ -252,19 +266,18 @@ function probeElement(element: Element): Probe {
   }
   const rect = element.getBoundingClientRect();
   const box = rect.width <= 0 || rect.height <= 0 ? null : { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-  let covered = false;
+  let reachable = false;
   let hit: ElementParts | null = null;
   if (box !== null) {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    const inside = cx >= clip.x && cx < clip.x + clip.width && cy >= clip.y && cy < clip.y + clip.height;
-    const onTop = inside ? document.elementFromPoint(cx, cy) : null;
-    if (inside && !(onTop !== null && (onTop === element || element.contains(onTop)))) {
-      covered = true;
-      hit = onTop === null ? null : parts(onTop);
+    if (cx >= 0 && cx < vw && cy >= 0 && cy < vh) {
+      const onTop = document.elementFromPoint(cx, cy);
+      reachable = onTop !== null && (onTop === element || element.contains(onTop));
+      hit = reachable || onTop === null ? null : parts(onTop);
     }
   }
-  return { box, clip, scroller, covered, hit, target: parts(element) };
+  return { box, reachable, viewport: { width: vw, height: vh }, clip, scroller, hit, target: parts(element) };
 }
 
 /** The CDP session of each page, created on first use. */
@@ -290,8 +303,25 @@ function cdpOf(page: Page): Promise<CDPSession> {
 }
 
 /**
- * Brings a control to a point a coordinate input can reach, wheeling its nearest scrollable ancestor
- * when the control's centre is out of view, then checks that the control is what is on top there.
+ * Detaches the page's DevTools session and forgets it, so the next use opens a fresh one.
+ * @param page The page.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await detachCdp(page);
+ * ```
+ */
+async function detachCdp(page: Page): Promise<void> {
+  const session = cdpSessions.get(page);
+  cdpSessions.delete(page);
+  if (session !== undefined) await (await session).detach().catch(() => undefined);
+}
+
+/**
+ * Brings a control to a point a coordinate input can reach. The hit test comes first: when the
+ * control is what is on top at its centre, that centre is the aim. Otherwise a centre inside the
+ * clipped-in viewport means another element covers the control; any other centre is out of view, so
+ * the nearest scrollable ancestor is wheeled toward it.
  * @param page The page.
  * @param target The control.
  * @returns Where the input should go.
@@ -311,12 +341,10 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
     const name = describeElement(probe.target);
     if (probe.box === null) throw new UnreachableControlError("no-box", null, `${name} has no box`);
     const point = centerOf(probe.box);
-    if (insideBox(point, probe.clip)) {
-      if (probe.covered) {
-        const coveredBy = probe.hit === null ? "nothing" : describeElement(probe.hit);
-        throw new UnreachableControlError("covered", coveredBy, `${name} is covered by ${coveredBy}`);
-      }
-      return { point, scrolled: wheels > 0, target: name };
+    if (probe.reachable) return { point, scrolled: wheels > 0, target: name };
+    if (insideViewport(point, probe.viewport) && insideBox(point, probe.clip)) {
+      const coveredBy = probe.hit === null ? "nothing" : describeElement(probe.hit);
+      throw new UnreachableControlError("covered", coveredBy, `${name} is covered by ${coveredBy}`);
     }
     const scroller = probe.scroller;
     const moved = previous === null || previous.x !== probe.box.x || previous.y !== probe.box.y;
@@ -337,6 +365,115 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
 }
 
 /**
+ * Aims at a control and reports the aim to the step.
+ * @param page The page.
+ * @param sink Receives the aim.
+ * @param target The control.
+ * @returns The aim.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * declare const sink: StepSink;
+ * const aim = await aimRecorded(page, sink, page.getByRole("button"));
+ * ```
+ */
+async function aimRecorded(page: Page, sink: StepSink, target: Locator): Promise<AimResult> {
+  const result = await aimAt(page, target);
+  sink.aim(result);
+  return result;
+}
+
+/**
+ * Sends one tap or click to a point.
+ * @param page The page.
+ * @param touch Whether the profile uses touch input.
+ * @param point The point.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await tapAt(page, true, { x: 10, y: 10 });
+ * ```
+ */
+async function tapAt(page: Page, touch: boolean, point: ViewportPoint): Promise<void> {
+  if (touch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+}
+
+/**
+ * Resolves a drag endpoint: a point is used as is, a control is aimed at.
+ * @param page The page.
+ * @param sink Receives the aim of a control.
+ * @param end The control or point.
+ * @returns The point.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * declare const sink: StepSink;
+ * const point = await endpoint(page, sink, { x: 1, y: 2 });
+ * ```
+ */
+async function endpoint(page: Page, sink: StepSink, end: Locator | ViewportPoint): Promise<ViewportPoint> {
+  if ("x" in end && "y" in end) return end;
+  return (await aimRecorded(page, sink, end)).point;
+}
+
+/**
+ * Sends a touch event through the DevTools protocol.
+ * @param page The page.
+ * @param type The touch event type.
+ * @param at The touch point, or `null` for none.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await touchEvent(page, "touchEnd", null);
+ * ```
+ */
+async function touchEvent(page: Page, type: "touchStart" | "touchMove" | "touchEnd", at: ViewportPoint | null): Promise<void> {
+  const cdp = await cdpOf(page);
+  await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at === null ? [] : [at] });
+}
+
+/**
+ * Moves a touch from one point to another in even steps.
+ * @param page The page.
+ * @param from The start.
+ * @param to The end.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await touchTravel(page, { x: 0, y: 0 }, { x: 0, y: 100 });
+ * ```
+ */
+async function touchTravel(page: Page, from: ViewportPoint, to: ViewportPoint): Promise<void> {
+  for (let step = 1; step <= GESTURE_STEPS; step += 1) {
+    const f = step / GESTURE_STEPS;
+    await touchEvent(page, "touchMove", { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f });
+  }
+}
+
+/**
+ * Runs the body of a touch gesture and ends the touch afterwards. When the body fails, the touch is
+ * released and the DevTools session is detached so no touch stays active on the page.
+ * @param page The page.
+ * @param body The gesture: a touch start, any holds and any moves.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await touchGesture(page, async () => touchEvent(page, "touchStart", { x: 5, y: 5 }));
+ * ```
+ */
+async function touchGesture(page: Page, body: () => Promise<void>): Promise<void> {
+  try {
+    await body();
+  } catch (error) {
+    await touchEvent(page, "touchEnd", null).catch(() => undefined);
+    await detachCdp(page);
+    throw error;
+  }
+  await touchEvent(page, "touchEnd", null);
+}
+
+/**
  * Builds the input object a step's script drives.
  * @param page The page.
  * @param profile The device profile; it decides pointer or touch events.
@@ -351,91 +488,18 @@ export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
  */
 export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink): WalkInput {
   const touch = profile.input === "touch";
-
-  /**
-   * Aims at a control and records the aim.
-   * @param target The control.
-   * @returns The aim.
-   * @example
-   * ```ts
-   * const aim = await aimRecorded(page.getByRole("button"));
-   * ```
-   */
-  const aimRecorded = async (target: Locator): Promise<AimResult> => {
-    const result = await aimAt(page, target);
-    sink.aim(result);
-    return result;
-  };
-
-  /**
-   * Sends one tap or click to a point.
-   * @param point The point.
-   * @example
-   * ```ts
-   * await tapAt({ x: 10, y: 10 });
-   * ```
-   */
-  const tapAt = async (point: ViewportPoint): Promise<void> => {
-    if (touch) await page.touchscreen.tap(point.x, point.y);
-    else await page.mouse.click(point.x, point.y);
-  };
-
-  /**
-   * Resolves a drag endpoint: a point is used as is, a control is aimed at.
-   * @param end The control or point.
-   * @returns The point.
-   * @example
-   * ```ts
-   * const point = await endpoint({ x: 1, y: 2 });
-   * ```
-   */
-  const endpoint = async (end: Locator | ViewportPoint): Promise<ViewportPoint> => {
-    if ("x" in end && "y" in end) return end;
-    return (await aimRecorded(end)).point;
-  };
-
-  /**
-   * Sends a touch event through the DevTools protocol.
-   * @param type The touch event type.
-   * @param at The touch point, or `null` for none.
-   * @example
-   * ```ts
-   * await touchEvent("touchEnd", null);
-   * ```
-   */
-  const touchEvent = async (type: "touchStart" | "touchMove" | "touchEnd", at: ViewportPoint | null): Promise<void> => {
-    const cdp = await cdpOf(page);
-    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at === null ? [] : [at] });
-  };
-
-  /**
-   * Moves a touch from one point to another in even steps.
-   * @param from The start.
-   * @param to The end.
-   * @example
-   * ```ts
-   * await touchTravel({ x: 0, y: 0 }, { x: 0, y: 100 });
-   * ```
-   */
-  const touchTravel = async (from: ViewportPoint, to: ViewportPoint): Promise<void> => {
-    for (let step = 1; step <= GESTURE_STEPS; step += 1) {
-      const f = step / GESTURE_STEPS;
-      await touchEvent("touchMove", { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f });
-    }
-  };
-
   return {
     async tap(target) {
       sink.input("tap");
-      await tapAt((await aimRecorded(target)).point);
+      await tapAt(page, touch, (await aimRecorded(page, sink, target)).point);
     },
     async doubleTap(target) {
       sink.input("double-tap");
-      const { point } = await aimRecorded(target);
+      const { point } = await aimRecorded(page, sink, target);
       if (touch) {
-        await tapAt(point);
+        await tapAt(page, touch, point);
         await page.waitForTimeout(DOUBLE_TAP_GAP_MS);
-        await tapAt(point);
+        await tapAt(page, touch, point);
       } else {
         await page.mouse.dblclick(point.x, point.y);
       }
@@ -443,20 +507,23 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     async contextPress(target) {
       sink.input("context-press");
       if (touch && !profile.touchGestures) throw new GestureUnavailableError("long-press");
-      const { point } = await aimRecorded(target);
+      const { point } = await aimRecorded(page, sink, target);
       if (!touch) {
         await page.mouse.click(point.x, point.y, { button: "right" });
         return;
       }
-      await touchEvent("touchStart", point);
-      await page.waitForTimeout(LONG_PRESS_MS);
-      await touchEvent("touchEnd", null);
+      await touchGesture(page, async () => {
+        await touchEvent(page, "touchStart", point);
+        await page.waitForTimeout(LONG_PRESS_MS);
+      });
     },
     async drag(from, to, opts) {
       sink.input("drag");
       if (touch && !profile.touchGestures) throw new GestureUnavailableError("touch-drag");
-      const start = await endpoint(from);
-      const end = await endpoint(to);
+      await endpoint(page, sink, from);
+      const end = await endpoint(page, sink, to);
+      // Aiming the end can wheel a scroller, so the start is read again after it.
+      const start = await endpoint(page, sink, from);
       if (!touch) {
         await page.mouse.move(start.x, start.y);
         await page.mouse.down();
@@ -467,26 +534,30 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
         await page.mouse.up();
         return;
       }
-      await touchEvent("touchStart", start);
-      await page.waitForTimeout(opts?.holdMs ?? DEFAULT_TOUCH_HOLD_MS);
-      await touchTravel(start, end);
-      await touchEvent("touchEnd", null);
+      await touchGesture(page, async () => {
+        await touchEvent(page, "touchStart", start);
+        await page.waitForTimeout(opts?.holdMs ?? DEFAULT_TOUCH_HOLD_MS);
+        await touchTravel(page, start, end);
+      });
     },
     async typeInto(target, text, opts) {
       sink.input("type");
       sink.typed();
-      await tapAt((await aimRecorded(target)).point);
-      if (opts?.replace === true) {
-        if (touch) {
-          // A tablet has no shortcut keys: the field is emptied the way a user empties it.
-          const length = await target.evaluate((el) =>
-            el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.length : (el.textContent ?? "").length,
-          );
-          await page.keyboard.press("End");
-          for (let i = 0; i < length; i += 1) await page.keyboard.press("Backspace");
-        } else {
-          await page.keyboard.press("ControlOrMeta+A");
-        }
+      const { point } = await aimRecorded(page, sink, target);
+      const replace = opts?.replace === true;
+      if (replace && touch) {
+        // A tablet has no shortcut keys: a tap near the right inner edge puts the caret at the end
+        // of the text, and the field is emptied with Backspace presses, as a user empties it.
+        const box = await target.boundingBox();
+        const inset = box === null ? 0 : Math.min(FIELD_EDGE_INSET_PX, box.width / 2);
+        await tapAt(page, touch, box === null ? point : { x: box.x + box.width - inset, y: point.y });
+        const length = await target.evaluate((el) =>
+          el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.length : (el.textContent ?? "").length,
+        );
+        for (let i = 0; i < length; i += 1) await page.keyboard.press("Backspace");
+      } else {
+        await tapAt(page, touch, point);
+        if (replace) await page.keyboard.press("ControlOrMeta+A");
       }
       await page.keyboard.type(text);
     },
@@ -499,23 +570,24 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     },
     async choose(select, optionLabel) {
       sink.input("choose");
-      await tapAt((await aimRecorded(select)).point);
+      await tapAt(page, touch, (await aimRecorded(page, sink, select)).point);
       sink.note("native picker emulated");
       await select.selectOption({ label: optionLabel });
     },
     async upload(trigger, files) {
       sink.input("upload");
-      const { point } = await aimRecorded(trigger);
-      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tapAt(point)]);
+      const { point } = await aimRecorded(page, sink, trigger);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tapAt(page, touch, point)]);
       await chooser.setFiles(files);
     },
     async scrollWithin(container, deltaY) {
       sink.input("scroll");
-      const { point } = await aimRecorded(container);
+      const { point } = await aimRecorded(page, sink, container);
       if (touch && profile.touchGestures) {
-        await touchEvent("touchStart", point);
-        await touchTravel(point, { x: point.x, y: point.y - deltaY });
-        await touchEvent("touchEnd", null);
+        await touchGesture(page, async () => {
+          await touchEvent(page, "touchStart", point);
+          await touchTravel(page, point, { x: point.x, y: point.y - deltaY });
+        });
         return;
       }
       if (touch) sink.note("wheel stood in for a swipe");

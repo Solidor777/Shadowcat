@@ -29,7 +29,7 @@ export interface StepRecord {
   index: number;
   /** The step's name, as it appears in the screenshot file name. */
   name: string;
-  /** The step's screenshot file name. */
+  /** The step's screenshot file name; empty when the screenshot could not be written. */
   file: string;
   /** Further files the step wrote, such as the keyboard-overlay screenshot. */
   extraFiles: string[];

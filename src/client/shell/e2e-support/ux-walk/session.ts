@@ -13,7 +13,7 @@ import type { InputKind, RunRecord, StepRecord } from "./records";
 interface LayoutShiftSlot {
   /** Whether the engine reports layout-shift entries. */
   supported: boolean;
-  /** The summed \`value\` of entries without recent input since the last read. */
+  /** The summed `value` of entries without recent input since the last read. */
   sum: number;
 }
 
@@ -149,6 +149,13 @@ export class WalkSession {
     feedback: Locator | (() => Promise<void>),
     options: StepOptions = {},
   ): Promise<void> {
+    const earlier = new Map<string, StepRecord>();
+    for (const prior of this.steps) earlier.set(prior.name, prior);
+    const dependencies = (options.dependsOn ?? []).map((dep) => {
+      const found = earlier.get(dep);
+      if (found === undefined) throw new Error(`step "${name}" depends on "${dep}", which has not run`);
+      return found;
+    });
     this.counter += 1;
     const index = this.counter;
     const file = stepFileName(index, name);
@@ -185,13 +192,11 @@ export class WalkSession {
       },
     });
 
-    const blocker = (options.dependsOn ?? [])
-      .map((dep) => this.steps.find((s) => s.name === dep && s !== record))
-      .find((s) => s !== undefined && (s.outcome === "blocked" || s.outcome === "skipped"));
+    const blocker = dependencies.find((s) => s.outcome === "blocked" || s.outcome === "skipped");
     if (blocker !== undefined) {
       record.outcome = "skipped";
       record.notes.push(`depends on step "${blocker.name}", which was ${blocker.outcome}`);
-      await this.shoot(file);
+      await this.capture(record);
       return;
     }
 
@@ -202,15 +207,18 @@ export class WalkSession {
         record.outcome = "blocked";
         record.coveredBy = error.coveredBy;
         record.notes.push(`${error.reason}: ${error.message}`);
-        await this.shoot(file);
+        await this.capture(record);
         return;
       }
       if (error instanceof GestureUnavailableError) {
         record.outcome = "skipped";
         record.notes.push(`${error.gesture} not available on ${this.profile.browserName}`);
-        await this.shoot(file);
+        await this.capture(record);
         return;
       }
+      record.outcome = "blocked";
+      record.notes.push(`error: ${error instanceof Error ? error.message : String(error)}`);
+      await this.captureBestEffort(record);
       throw error;
     }
 
@@ -220,12 +228,11 @@ export class WalkSession {
     } catch (error) {
       record.outcome = "no-feedback";
       record.notes.push(`no feedback within ${FEEDBACK_TIMEOUT_MS} ms`);
-      await this.shoot(file);
+      await this.capture(record);
       throw error;
     }
     record.feedbackMs = Date.now() - began;
-    record.layoutShift = await takeLayoutShift(this.page);
-    await this.shoot(file);
+    await this.capture(record);
     if (typed && this.profile.input === "touch") await this.shootKeyboard(record);
   }
 
@@ -273,6 +280,40 @@ export class WalkSession {
   }
 
   /**
+   * Reads and resets the layout shift, then writes the step's screenshot. Every path that takes a
+   * screenshot goes through here, so one step's shift is never counted in the next.
+   * @param record The step's record.
+   * @example
+   * ```ts
+   * declare const record: import("./records").StepRecord;
+   * await this.capture(record);
+   * ```
+   */
+  private async capture(record: StepRecord): Promise<void> {
+    record.layoutShift = await takeLayoutShift(this.page);
+    await this.shoot(record.file);
+  }
+
+  /**
+   * Captures after an unexpected failure without hiding that failure: when the page cannot be read
+   * or photographed, the record names no file, so `run.json` lists only files that exist.
+   * @param record The step's record.
+   * @example
+   * ```ts
+   * declare const record: import("./records").StepRecord;
+   * await this.captureBestEffort(record);
+   * ```
+   */
+  private async captureBestEffort(record: StepRecord): Promise<void> {
+    try {
+      await this.capture(record);
+    } catch {
+      record.notes.push("screenshot not written");
+      record.file = "";
+    }
+  }
+
+  /**
    * Writes a viewport screenshot at CSS pixel scale into the session folder.
    * @param file The file name.
    * @example
@@ -290,6 +331,7 @@ export class WalkSession {
    * @param record The step's record.
    * @example
    * ```ts
+   * declare const record: import("./records").StepRecord;
    * await this.shootKeyboard(record);
    * ```
    */
