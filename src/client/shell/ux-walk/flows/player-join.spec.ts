@@ -1,14 +1,10 @@
-import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { enterWorldSteps, loginSteps, stageHost } from "../../e2e-support/ux-walk/steps";
-import { test } from "../../e2e-support/ux-walk/walk-fixture";
+import { enterWorldSteps, loginSteps, STAGE_READY_TIMEOUT_MS, stageHost } from "../../e2e-support/ux-walk/steps";
+import { expect, test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // A player joins a world with an invite code, answers the first-use tour offer, and a second player
 // who is already seated enters the same world. The world is seeded with player B unseated and an
 // invite minted for them; the tour offers are on.
-
-/** How long the stage may take to become ready after the invite is redeemed, in milliseconds. */
-const STAGE_READY_TIMEOUT_MS = 30_000;
 
 test.use({ walkServerKind: "seeded-with-tours" });
 
@@ -24,6 +20,7 @@ test("player-join", async ({ openWalk, walkServer }) => {
   // The invite form sits on the world list beside the create form; tapping its field is how a
   // player opens the invite entry.
   const inviteField = page.getByLabel("Invite code");
+  joiner.note("open-invite-entry: no separate entry control; the invite form is always on the world list");
   await joiner.step("open-invite-entry", (io) => io.tap(inviteField), async () => {
     await expect(inviteField).toBeFocused();
   });

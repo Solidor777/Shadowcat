@@ -1,6 +1,6 @@
 import { errors } from "@playwright/test";
 import type { Locator } from "@playwright/test";
-import { stageHost, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { stageHost, openPanelSteps, STAGE_READY_TIMEOUT_MS } from "../../e2e-support/ux-walk/steps";
 import { test, expect } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The first-run story of a new host on a fresh server: create the admin, read the welcome screen,
@@ -72,7 +72,7 @@ test("gm-first-run", async ({ openWalk }) => {
   await session.step("log-in", (io) => io.tap(page.getByRole("button", { name: "Log in" })), worldName);
   await session.step("type-world-name", (io) => io.typeInto(worldName, WORLD_NAME), hasValue(worldName, WORLD_NAME));
   await session.step("create-world", (io) => io.tap(page.getByRole("button", { name: "Create world" })), async () => {
-    await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: STAGE_READY_TIMEOUT_MS });
   });
 
   const offer = page.getByTestId("tour-offer");

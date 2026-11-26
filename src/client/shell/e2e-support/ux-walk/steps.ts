@@ -11,7 +11,7 @@ export interface Credentials {
 }
 
 /** How long the stage may take to become ready, in milliseconds. */
-const STAGE_READY_TIMEOUT_MS = 30_000;
+export const STAGE_READY_TIMEOUT_MS = 30_000;
 
 /**
  * The stage's host element.
