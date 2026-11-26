@@ -1,9 +1,13 @@
+/** The UX walk suite is optional and is never a gate: it is absent from the gate manifest and the
+ * CI workflow. It walks user flows at each device profile and captures screenshots and video. The
+ * config has no `webServer`. */
 import { defineConfig } from "@playwright/test";
 import type { PlaywrightTestConfig } from "@playwright/test";
 import path from "node:path";
 import { CHROMIUM_LAUNCH } from "../e2e-support/launch-args";
 import { E2E_OUTPUT_DIR } from "../e2e-support/server-process";
 import { REST_MATRIX, WALK_PROFILE_IDS, walkProfile } from "../e2e-support/ux-walk/profiles";
+import type { WalkProfileId } from "../e2e-support/ux-walk/profiles";
 
 /** One Playwright project definition. */
 type Project = NonNullable<PlaywrightTestConfig["projects"]>[number];
@@ -21,7 +25,7 @@ const REST_FLOW = /flows[\\/]rest-[^\\/]*\.spec\.ts$/;
  * const project = walkProject("desktop-1920");
  * ```
  */
-function walkProject(id: (typeof WALK_PROFILE_IDS)[number]): Project {
+function walkProject(id: WalkProfileId): Project {
   const profile = walkProfile(id, process.env);
   return {
     name: id,
@@ -31,9 +35,6 @@ function walkProject(id: (typeof WALK_PROFILE_IDS)[number]): Project {
   };
 }
 
-// The UX walk suite is optional and is never a gate: it is absent from the gate manifest and the
-// CI workflow. It walks user flows at each device profile and captures screenshots and video. The
-// config has no `webServer`.
 export default defineConfig({
   testDir: ".",
   testMatch: ["flows/**/*.spec.ts", "checks/**/*.spec.ts"],

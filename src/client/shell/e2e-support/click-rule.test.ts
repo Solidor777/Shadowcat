@@ -124,8 +124,8 @@ function findBypasses(source: string): Bypass[] {
   return found.sort((a, b) => a.line - b.line);
 }
 
-/** The tracked e2e specs and e2e-support sources the rule covers, as repository-relative paths:
- * every `.ts` file tracked under the shell package's `e2e/` and `e2e-support/` except `*.test.ts`
+/** The tracked e2e specs, e2e-support and walk-suite sources the rule covers, as repository-relative paths:
+ * every `.ts` file tracked under the shell package's `e2e/`, `e2e-support/` and `ux-walk/` except `*.test.ts`
  * (unit tests of the support code, which hold bypass specimens as data).
  * @returns The paths.
  * @example
@@ -162,14 +162,40 @@ const LOCATOR_ACTIONS = [
   "pressSequentially",
   "type",
   "focus",
+  "clear",
+  "blur",
+  "scrollIntoViewIfNeeded",
 ];
 
 /** The one file allowed to call `selectOption`, only after a coordinate tap proved the select reachable. */
 const SELECT_OPTION_FILE = "src/client/shell/e2e-support/ux-walk/input.ts";
 
-/** Receivers that are not Playwright Locators: the page's coordinate-input objects, the walk's own
- * input object (`io`), and typed arrays. A call on one of them is not a locator action. */
-const NON_LOCATOR_RECEIVERS = new Set(["mouse", "touchscreen", "keyboard", "io", "buffer", "samples", "pixels", "bytes", "data"]);
+/** Receiver names that are not Playwright Locators: the page's coordinate-input objects, the walk's
+ * own input object (`io`), and a typed array held in `pixels`. A call on one of them is not a locator action. */
+const NON_LOCATOR_RECEIVERS = new Set(["mouse", "touchscreen", "keyboard", "io", "pixels"]);
+
+/** Whether the call chained at `dot` has a constructed array as its receiver: `new Uint8Array(n)` or
+ * `Array(n)`, whose `fill` is the array method, not a locator action.
+ * @param code Comment-blanked source.
+ * @param dot Index of the `.` that starts the chained call.
+ * @returns True when the receiver is a `new` expression or an `Array(...)` call.
+ * @example
+ * ```ts
+ * isConstructedReceiver("new Uint8Array(4).fill(0)", 17); // => true
+ * ```
+ */
+function isConstructedReceiver(code: string, dot: number): boolean {
+  let i = dot - 1;
+  while (i >= 0 && /\s/.test(code[i])) i -= 1;
+  if (code[i] !== ")") return false;
+  let depth = 0;
+  for (; i >= 0; i -= 1) {
+    if (code[i] === ")") depth += 1;
+    else if (code[i] === "(" && --depth === 0) break;
+  }
+  const head = code.slice(0, i).trimEnd();
+  return /(?:\bnew\s+[\w$.]+|\bArray)$/.test(head);
+}
 
 /** Finds every locator action in a walk source.
  * @param source The TypeScript source text.
@@ -187,10 +213,12 @@ function findLocatorActions(source: string, path: string): Bypass[] {
   for (const m of code.matchAll(pattern)) {
     const receiver = m[1];
     const action = m[2];
+    const dot = m.index + m[0].indexOf(".");
     if (receiver !== undefined && NON_LOCATOR_RECEIVERS.has(receiver)) continue;
+    if (receiver === undefined && isConstructedReceiver(code, dot)) continue;
     if (action === "selectOption" && path === SELECT_OPTION_FILE) continue;
     // A receiver-less match is a call chained on a previous call or a line start (`).getByRole(..).click()`).
-    found.push({ kind: `locator ${action}`, line: lineOf(code, m.index + m[0].indexOf(".")) });
+    found.push({ kind: `locator ${action}`, line: lineOf(code, dot) });
   }
   return found.sort((a, b) => a.line - b.line);
 }
@@ -248,6 +276,10 @@ describe("e2e click rule", () => {
     expect(findLocatorActions("await page.keyboard.press('Enter'); await page.keyboard.type('x');", "f.ts")).toEqual([]);
     expect(findLocatorActions("await io.tap(box); await io.press('Enter');", "f.ts")).toEqual([]);
     expect(findLocatorActions("pixels.fill(0);", "f.ts")).toEqual([]);
+    expect(findLocatorActions("new Uint8Array(4).fill(0); Array(3).fill(0);", "f.ts")).toEqual([]);
+    expect(findLocatorActions("await page.locator('a').scrollIntoViewIfNeeded();", "f.ts")).toEqual([
+      { kind: "locator scrollIntoViewIfNeeded", line: 1 },
+    ]);
     expect(findLocatorActions("await page.getByRole('button').click();", "f.ts")).toEqual([{ kind: "locator click", line: 1 }]);
     expect(findLocatorActions("\nawait field.fill('x');", "f.ts")).toEqual([{ kind: "locator fill", line: 2 }]);
     expect(findLocatorActions("await field.focus();", "f.ts")).toEqual([{ kind: "locator focus", line: 1 }]);
@@ -258,16 +290,14 @@ describe("e2e click rule", () => {
   });
 
   it("finds no locator action in any tracked walk source", () => {
-    // The list is empty until walk files exist; the specimens above prove the detector fires, and
-    // once a walk file is tracked this check must see it.
     const files = trackedWalkSources();
+    expect(files).toContain("src/client/shell/e2e-support/ux-walk/profiles.ts");
+    expect(files).toContain("src/client/shell/ux-walk/playwright.config.ts");
     const report: string[] = [];
     for (const file of files) {
       for (const b of findLocatorActions(readFileSync(join(REPO_ROOT, file), "utf8"), file)) report.push(`${file}:${b.line} ${b.kind}`);
     }
-    expect(report, "locator actions in walk sources").toEqual([]);
-    if (files.length > 0) expect(files.every((p) => p.endsWith(".ts"))).toBe(true);
-  });
+    expect(report, "locator actions in walk sources").toEqual([]);  });
 
   it("finds no bypass in any tracked e2e spec or support file", () => {
     const report: string[] = [];

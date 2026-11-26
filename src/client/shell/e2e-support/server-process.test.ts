@@ -88,6 +88,10 @@ test("E2E_SERVER_ENV seeds the admin the specs log in as and turns the setup tok
   expect(E2E_SERVER_ENV.SHADOWCAT_SETUP_TOKEN).toBe("off");
 });
 
+test("FIRST_RUN_OMIT_ENV names the seeded admin and the tour-offer switch", () => {
+  expect(FIRST_RUN_OMIT_ENV).toEqual(["SHADOWCAT_ADMIN_USER", "SHADOWCAT_ADMIN_PASSWORD", "SHADOWCAT_ONBOARDING_ENABLED"]);
+});
+
 test("a started server's environment drops every omitted key and keeps the rest", () => {
   const env = startedServerEnv({ repoRoot: "/repo", dataDir: "/repo/data", omitEnv: FIRST_RUN_OMIT_ENV }, 41234);
   for (const key of FIRST_RUN_OMIT_ENV) expect(env).not.toHaveProperty(key);

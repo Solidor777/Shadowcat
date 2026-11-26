@@ -159,8 +159,8 @@ export interface StartServerOptions {
 }
 
 /** The keys a server started without a seeded admin and with the first-use tour offers on leaves out
- * of `E2E_SERVER_ENV`. Both the Playwright config's onboarding server and `StartServerOptions.omitEnv`
- * read this one list. */
+ * of `E2E_SERVER_ENV`. The Playwright config's onboarding server reads it, and a caller of
+ * `startServer` passes it as `StartServerOptions.omitEnv`. */
 export const FIRST_RUN_OMIT_ENV: readonly string[] = [
   "SHADOWCAT_ADMIN_USER",
   "SHADOWCAT_ADMIN_PASSWORD",
@@ -236,7 +236,8 @@ export function startedServerBinaryPath(
 /**
  * Starts a server process on a free loopback port and waits until its `/health` answers.
  * The process inherits no output; a spec that needs to read its logs starts it another way.
- * @param options The repository root, data folder and extra environment.
+ * @param options The repository root, data folder, extra environment, omitted environment keys
+ * (`omitEnv`) and binary profile (`profile`).
  * @returns The running server.
  * @throws When the process exits before it is ready or `/health` never answers.
  * @example
