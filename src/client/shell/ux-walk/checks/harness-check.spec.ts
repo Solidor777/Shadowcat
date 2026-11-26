@@ -141,6 +141,41 @@ test("touch drag: performed where the engine can, skipped with a note where it c
   }
 });
 
+test("tap after touch drag: the first tap after a touch drag registers", async ({ openWalk, profile }, testInfo) => {
+  test.skip(!profile.touchGestures, "only an engine that performs touch drags can leave touch state behind");
+  const session = await openWalk("check", { mediaRoot: testInfo.outputDir });
+  const page = session.page;
+  await page.setContent(
+    `${VIEWPORT_META}<script>window.taps = 0;</script>
+     <div id="area" style="position:fixed;left:50px;top:50px;width:400px;height:300px;touch-action:none;background:#ddd"></div>
+     <button id="first" style="position:fixed;left:50px;top:400px">First</button>
+     <button id="second" style="position:fixed;left:200px;top:400px" onclick="window.taps += 1">Second</button>`,
+  );
+  const taps = (): Promise<number> => page.evaluate(() => (window as unknown as { taps: number }).taps);
+  await session.step("drag-area", (io) => io.drag({ x: 100, y: 100 }, { x: 350, y: 250 }), async () => undefined);
+  await session.step(
+    "tap-second",
+    (io) => io.tap(page.locator("#second")),
+    async () => {
+      await expect.poll(taps, { timeout: 2_000, message: "the first tap after the drag did not register" }).toBe(1);
+    },
+  );
+  const record = await finishAndRead(session);
+  expect(record.steps.map((step) => step.outcome)).toEqual(["ok", "ok"]);
+});
+
+test("missing option: choosing an option a select lacks is blocked within seconds, not hung", async ({ openWalk }, testInfo) => {
+  const session = await openWalk("check", { mediaRoot: testInfo.outputDir });
+  const page = session.page;
+  await page.setContent(`${VIEWPORT_META}<select id="s" aria-label="Pick"><option>One</option></select>`);
+  const began = Date.now();
+  await session.step("choose-missing", (io) => io.choose(page.locator("#s"), "Two"), async () => undefined);
+  const step = onlyStep(await finishAndRead(session));
+  expect(step.outcome).toBe("blocked");
+  expect(step.notes.join(" ")).toContain("no-option");
+  expect(Date.now() - began).toBeLessThan(20_000);
+});
+
 test("keyboard estimate: a low field on a touch profile records the keyboard overlap and its screenshot", async ({ openWalk, profile }, testInfo) => {
   test.skip(profile.input !== "touch", "pointer profiles have no on-screen keyboard");
   const session = await openWalk("check", { mediaRoot: testInfo.outputDir });

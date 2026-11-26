@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import { UnreachableControlError } from "../../e2e-support/ux-walk/input";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
 import { cellPoint, dragCells, isPressed, watchHost } from "../../e2e-support/ux-walk/stage-cells";
 import { enterWorldSteps, openPanelSteps, stageHost } from "../../e2e-support/ux-walk/steps";
@@ -20,6 +19,9 @@ const DRAG_TARGET_CELL = { col: 6, row: 7 } as const;
 
 /** The cell the ping lands on. */
 const PING_CELL = { col: 10, row: 7 } as const;
+
+/** How long the see-as option's text may take to read, in milliseconds. */
+const OPTION_READ_TIMEOUT_MS = 1_000;
 
 /** The text of the chat message. */
 const CHAT_MESSAGE = "Synthetic session message.";
@@ -82,10 +84,9 @@ test("gm-session-table", async ({ openWalk, walkServer }) => {
   await session.step(
     "view-as-hero-a",
     async (io) => {
-      if ((await heroPlayerOption.count()) === 0) {
-        throw new UnreachableControlError("no-box", null, "the GM vision select has no option for Mock Hero A's player");
-      }
-      await io.choose(gmView, (await heroPlayerOption.textContent())?.trim() ?? "");
+      // An absent option leaves the label empty, which the choose input records as a blocked step.
+      const label = await heroPlayerOption.textContent({ timeout: OPTION_READ_TIMEOUT_MS }).catch(() => "");
+      await io.choose(gmView, (label ?? "").trim());
     },
     async () => {
       await expect(host).toHaveAttribute("data-gm-view", /^as:/);

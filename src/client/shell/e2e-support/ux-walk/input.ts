@@ -16,6 +16,13 @@ const DEFAULT_TOUCH_HOLD_MS = 450;
 /** The number of pointer or touch moves a drag or swipe is split into. */
 const GESTURE_STEPS = 12;
 
+/** How long a dragging touch rests at its end point before it lifts, in milliseconds. A touch that lifts
+ * while still moving starts a fling, and the browser drops the next tap because it only stops the fling. */
+const DRAG_SETTLE_MS = 150;
+
+/** How long a select may take to offer the requested option, in milliseconds. */
+const CHOOSE_TIMEOUT_MS = 3_000;
+
 /** The pause between the two taps of a touch double tap, in milliseconds. */
 const DOUBLE_TAP_GAP_MS = 80;
 
@@ -28,8 +35,8 @@ const SCROLL_SETTLE_MS = 120;
 /** Thrown when a control cannot be reached by a coordinate input. */
 export class UnreachableControlError extends Error {
   /** Why the control is unreachable: another element covers its centre, its centre lies outside the
-   * visible area, or it has no box. */
-  readonly reason: "covered" | "offscreen" | "no-box";
+   * visible area, it has no box, or it is a select that lacks the requested option. */
+  readonly reason: "covered" | "offscreen" | "no-box" | "no-option";
   /** A description of the covering element, or `null` unless the reason is `covered`. */
   readonly coveredBy: string | null;
 
@@ -43,7 +50,7 @@ export class UnreachableControlError extends Error {
    * const error = new UnreachableControlError("covered", "div.toast", "covered by div.toast");
    * ```
    */
-  constructor(reason: "covered" | "offscreen" | "no-box", coveredBy: string | null, message: string) {
+  constructor(reason: "covered" | "offscreen" | "no-box" | "no-option", coveredBy: string | null, message: string) {
     super(message);
     this.name = "UnreachableControlError";
     this.reason = reason;
@@ -588,6 +595,7 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
         await touchEvent(page, "touchStart", start);
         await page.waitForTimeout(opts?.holdMs ?? DEFAULT_TOUCH_HOLD_MS);
         await touchTravel(page, start, end);
+        await page.waitForTimeout(DRAG_SETTLE_MS);
       });
     },
     async typeInto(target, text, opts) {
@@ -622,7 +630,14 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
       sink.input("choose");
       await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, select)).point);
       sink.note("native picker emulated");
-      await select.selectOption({ label: optionLabel });
+      try {
+        await select.selectOption({ label: optionLabel }, { timeout: CHOOSE_TIMEOUT_MS });
+      } catch (error) {
+        if (error instanceof Error && error.name === "TimeoutError") {
+          throw new UnreachableControlError("no-option", null, `the select offers no option "${optionLabel}"`);
+        }
+        throw error;
+      }
     },
     async upload(trigger, files) {
       sink.input("upload");
