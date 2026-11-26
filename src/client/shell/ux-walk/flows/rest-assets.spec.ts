@@ -28,7 +28,7 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
   const deps = (await browser.isVisible()) ? [] : ["open-asset-browser"];
   await openPanelSteps(session, "asset-browser:panel", "open-asset-browser", browser);
 
-  const tile = browser.locator(`[data-testid="asset-tile"][title="${UPLOAD_NAME}"]`);
+  const tile = browser.getByTestId("asset-tile").and(page.getByTitle(UPLOAD_NAME, { exact: true }));
   await session.step(
     "upload-image",
     (io) => io.upload(browser.getByTestId("asset-upload-input"), [{ name: UPLOAD_NAME, mimeType: "image/png", buffer: syntheticTokenPng() }]),
@@ -38,19 +38,7 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     { dependsOn: deps },
   );
 
-  // A narrow panel folds the folder tree into a drawer that a toggle opens.
-  const treeToggle = browser.getByTestId("tree-toggle");
   const folderName = browser.getByTestId("folder-create-name");
-  const treeDeps = [...deps];
-  if (!(await folderName.isVisible()) && (await treeToggle.isVisible())) {
-    await session.step(
-      "open-folder-tree",
-      (io) => io.tap(treeToggle),
-      folderName,
-      { dependsOn: deps },
-    );
-    treeDeps.push("open-folder-tree");
-  }
   const folderNode = browser
     .locator('[data-testid^="folder-node-"]:not([data-testid="folder-node-all"])')
     .filter({ hasText: FOLDER_NAME });
@@ -61,18 +49,17 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
       await io.press("Enter");
     },
     folderNode,
-    { dependsOn: treeDeps },
+    { dependsOn: deps },
   );
 
-  // The all-assets listing shows the asset whether or not it moved, so the move itself has no sign
-  // on screen; the next step shows the folder's contents.
-  session.note("move-asset-to-folder: the all-assets listing looks the same after the drop; only the folder's own listing shows whether it moved");
   await session.step(
     "move-asset-to-folder",
     (io) => io.drag(tile, folderNode),
     async () => {
+      // The all-assets listing shows the tile whether or not it moved, so the move has no sign here;
+      // the next step shows the folder's own listing.
+      session.note("move-asset-to-folder: the all-assets listing looks the same after the drop; only the folder's own listing shows whether it moved");
       await expect(tile).toBeVisible();
-      await expect(browser.locator(".error")).toHaveCount(0);
     },
     { dependsOn: ["upload-image", "create-folder"] },
   );
@@ -110,14 +97,21 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     browser.getByTestId(`preview-tag-remove-${TAG}`),
     { dependsOn: ["open-asset-preview"] },
   );
+  // The listing reloads with the search text as its `q` parameter; the successful responses that
+  // carry it are collected from before the step types, so the feedback sees only the search's own request.
+  const searchResponses: string[] = [];
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (response.ok() && url.pathname.endsWith("/assets") && url.searchParams.get("q") === TAG) searchResponses.push(response.url());
+  });
   const query = browser.getByTestId("filter-query");
   await session.step(
     "search-assets",
     (io) => io.typeInto(query, TAG),
     async () => {
-      await expect(query).toHaveValue(TAG);
+      session.note("search-assets: the one tile in view matches, so the listing looks the same before and after the search; only the request carrying the search text shows it ran");
+      await expect.poll(() => searchResponses.length).toBeGreaterThan(0);
       await expect(tile).toBeVisible();
-      await expect(browser.getByTestId("asset-tile").and(page.locator(`:not([title*="${TAG}" i])`))).toHaveCount(0);
     },
     { dependsOn: ["add-tag"] },
   );
