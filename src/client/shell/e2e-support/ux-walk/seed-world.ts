@@ -116,6 +116,28 @@ export interface SeedWorld {
   inviteCode: string | null;
 }
 
+/** A grid cell, by column and row. */
+export interface SeedCell {
+  /** The column. */
+  readonly col: number;
+  /** The row. */
+  readonly row: number;
+}
+
+/** The grid cell each seeded token starts on. */
+export const SEED_TOKEN_CELLS: {
+  /** Mock Hero A's cell. */
+  readonly heroA: SeedCell;
+  /** Mock Hero B's cell. */
+  readonly heroB: SeedCell;
+  /** Mock Foe's cell. */
+  readonly foe: SeedCell;
+} = {
+  heroA: { col: 3, row: 7 },
+  heroB: { col: 4, row: 8 },
+  foe: { col: 15, row: 7 },
+};
+
 /** The length of each seeded ambience track, in seconds. */
 const TRACK_SECONDS = 30;
 
@@ -456,9 +478,9 @@ export async function seedWorld(baseURL: string, options: SeedOptions = {}): Pro
       );
     };
     const tokens = {
-      heroA: await placeToken(heroA, 3, 7),
-      heroB: await placeToken(heroB, 4, 8),
-      foe: await placeToken(foe, 15, 7),
+      heroA: await placeToken(heroA, SEED_TOKEN_CELLS.heroA.col, SEED_TOKEN_CELLS.heroA.row),
+      heroB: await placeToken(heroB, SEED_TOKEN_CELLS.heroB.col, SEED_TOKEN_CELLS.heroB.row),
+      foe: await placeToken(foe, SEED_TOKEN_CELLS.foe.col, SEED_TOKEN_CELLS.foe.row),
     };
 
     const noteId = await createDocument(

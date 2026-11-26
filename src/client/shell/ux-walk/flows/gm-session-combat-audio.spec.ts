@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
+import { SEED_ACCOUNTS, SEED_NAMES, SEED_TOKEN_CELLS, seedWorld } from "../../e2e-support/ux-walk/seed-world";
+import { GRID_PX } from "../../e2e-support/ux-walk/synthetic-art";
 import { cellPoint, isPressed } from "../../e2e-support/ux-walk/stage-cells";
 import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
@@ -9,14 +10,11 @@ import { test } from "../../e2e-support/ux-walk/walk-fixture";
 // and stop a playlist, change a channel's volume, and pause and resume the session. The world is
 // seeded with the keep active and the tour offers are off.
 
-/** The seeded grid cell size, in pixels. */
-const GRID_PX = 70;
-
-/** The scene's tokens, each with the cell it stands on. */
-const TOKEN_CELLS = [
-  { step: "add-hero-a", cell: { col: 3, row: 7 } },
-  { step: "add-hero-b", cell: { col: 4, row: 8 } },
-  { step: "add-foe", cell: { col: 15, row: 7 } },
+/** The scene's tokens: the step names and the cell each token stands on. */
+const TOKEN_STEPS = [
+  { select: "select-hero-a", add: "add-hero-a", cell: SEED_TOKEN_CELLS.heroA },
+  { select: "select-hero-b", add: "add-hero-b", cell: SEED_TOKEN_CELLS.heroB },
+  { select: "select-foe", add: "add-foe", cell: SEED_TOKEN_CELLS.foe },
 ] as const;
 
 /** The search text that finds the seeded playlist. */
@@ -31,33 +29,43 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
   await enterWorldSteps(session, SEED_ACCOUNTS.gm, SEED_NAMES.world);
 
   const tracker = page.locator(".combat-tracker");
+  // The helper records the open step only when the panel was closed.
+  const trackerDeps = (await tracker.isVisible()) ? [] : ["open-combat-tracker"];
   await openPanelSteps(session, "combat-tracker:panel", "open-combat-tracker", tracker);
+  const addSelected = page.getByTestId("combat-tracker:add-selected");
   const create = page.getByTestId("combat-tracker:create");
-  await session.step("create-combat", (io) => io.tap(create), page.getByTestId("combat-tracker:add-selected"), {
-    dependsOn: ["open-combat-tracker"],
-  });
+  await session.step("create-combat", (io) => io.tap(create), addSelected, { dependsOn: trackerDeps });
 
   // Adding a token needs it selected, and the select tool must be chosen first. A plain tap
   // replaces the selection, so each token is selected and added in turn.
   const selectTool = page.getByTestId("tool-select");
   await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool));
-  const addSelected = page.getByTestId("combat-tracker:add-selected");
   const rows = page.locator('[data-testid^="combat-tracker:row-"]');
-  for (const [index, token] of TOKEN_CELLS.entries()) {
+  let rowsBefore = 0;
+  for (const token of TOKEN_STEPS) {
     await session.step(
-      token.step,
+      token.select,
       async (io) => {
         await io.tapAt(await cellPoint(session, GRID_PX, token.cell), `cell (${token.cell.col},${token.cell.row})`);
-        await expect(addSelected).toBeEnabled();
-        await io.tap(addSelected);
       },
       async () => {
-        await expect(rows).toHaveCount(index + 1);
+        await expect(addSelected).toBeEnabled();
       },
       { dependsOn: ["create-combat", "choose-select-tool"] },
     );
+    await session.step(
+      token.add,
+      async (io) => {
+        rowsBefore = await rows.count();
+        await io.tap(addSelected);
+      },
+      async () => {
+        await expect(rows).toHaveCount(rowsBefore + 1);
+      },
+      { dependsOn: [token.select] },
+    );
   }
-  session.note("add-combatants: one step per token; a tap on the token selects it, then Add selected adds it");
+  session.note("add-combatants: one select and one add step per token; a tap on the token selects it, then Add selected adds it");
 
   const initiative = page.getByLabel("Initiative", { exact: true }).first();
   await session.step(
@@ -72,12 +80,11 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
     dependsOn: ["roll-initiative"],
   });
 
-  const current = page.locator('[aria-current="true"]');
+  const current = tracker.locator('[aria-current="true"]');
   const advance = page.getByTestId("combat-tracker:advance");
-  // The clock moved when the current row or the round readout changes; a combat holding a single
-  // combatant keeps its row and advances only the round.
-  const round = tracker.locator("header span").first();
-  const clock = async (): Promise<string> => `${await current.getAttribute("data-testid")}|${await round.textContent()}`;
+  // The clock moved when the tracker's text or the current row changes; a combat holding a single
+  // combatant keeps its row and advances only the round readout.
+  const clock = async (): Promise<string> => `${await current.getAttribute("data-testid")}|${await tracker.innerText()}`;
   let clockBefore = "";
   for (const name of ["next-turn", "next-turn-again"]) {
     await session.step(
@@ -97,24 +104,23 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
   await session.step("end-combat", (io) => io.tap(end), page.getByTestId("combat-tracker:end").getByText("Really end?"), {
     dependsOn: ["begin-combat"],
   });
+  // The product disarms the first tap after its confirm window, so this tap must land inside it;
+  // no wait is added.
   await session.step("confirm-end-combat", (io) => io.tap(end), page.getByText("No combat running on this scene."), {
     dependsOn: ["end-combat"],
   });
 
   const audioPanel = page.getByTestId("audio-panel");
+  const audioDeps = (await audioPanel.isVisible()) ? [] : ["open-audio"];
   await openPanelSteps(session, "audio:panel", "open-audio", audioPanel);
   const unlock = page.getByTestId("audio-unlock");
   await session.step("unlock-audio", (io) => io.tap(unlock), page.getByTestId("audio-mute-toggle"));
 
   // The playlist list is search-first, so the playlist is searched for before it can be played.
   const search = page.getByTestId("playlists-search");
-  await session.step(
-    "search-playlists",
-    (io) => io.typeInto(search, PLAYLIST_SEARCH),
-    page.getByTestId("playlist-row").filter({ hasText: SEED_NAMES.playlist }),
-    { dependsOn: ["open-audio"] },
-  );
-  await session.step("play-playlist", (io) => io.tap(page.getByTestId("playlist-play")), async () => {
+  const playlistRow = page.getByTestId("playlist-row").filter({ hasText: SEED_NAMES.playlist });
+  await session.step("search-playlists", (io) => io.typeInto(search, PLAYLIST_SEARCH), playlistRow, { dependsOn: audioDeps });
+  await session.step("play-playlist", (io) => io.tap(playlistRow.getByTestId("playlist-play")), async () => {
     await expect(audioPanel).toHaveAttribute("data-audio-playing", "1");
   }, { dependsOn: ["search-playlists"] });
 
@@ -129,7 +135,7 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
     async () => {
       await expect(volume).not.toHaveValue(volumeBefore);
     },
-    { dependsOn: ["open-audio"] },
+    { dependsOn: audioDeps },
   );
   await session.step("stop-playlist", (io) => io.tap(page.getByTestId("playing-stop")), async () => {
     await expect(audioPanel).toHaveAttribute("data-audio-playing", "0");

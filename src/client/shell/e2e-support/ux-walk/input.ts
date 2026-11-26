@@ -17,8 +17,8 @@ const DEFAULT_TOUCH_HOLD_MS = 450;
 const GESTURE_STEPS = 12;
 
 /** How long a dragging touch rests at its end point before it lifts, in milliseconds. A touch that lifts
- * while still moving may start a fling; a tap right after a touch drag was dropped without this rest.
- * The likely cause is that the browser spends the next tap stopping the fling. */
+ * while still moving may start a fling; a tap right after a touch drag is dropped unless the touch first rests.
+ * The likely cause is that the browser spends that tap stopping the fling. */
 const DRAG_SETTLE_MS = 150;
 
 /** How long a select may take to offer the requested option, in milliseconds. */
@@ -641,7 +641,7 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
           throw new UnreachableControlError(
             "no-option",
             null,
-            `the select offers no usable option "${optionLabel}" within ${CHOOSE_TIMEOUT_MS} ms: it is missing, disabled or not stable`,
+            `the select offers no usable option "${optionLabel}" within ${CHOOSE_TIMEOUT_MS} ms: the option is missing, disabled or not stable`,
           );
         }
         throw error;
