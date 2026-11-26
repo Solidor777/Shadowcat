@@ -1,3 +1,5 @@
+import { errors } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { stageHost, openPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test, expect } from "../../e2e-support/ux-walk/walk-fixture";
 
@@ -23,6 +25,26 @@ const PLAYER_B = "ux-new-player-b";
 /** The most tour steps the walk advances one at a time before it finishes the tour. */
 const MAX_NAMED_NEXT_STEPS = 4;
 
+/**
+ * Builds a step's feedback: it resolves once the field holds the given text.
+ * @param field The text field.
+ * @param value The text the field must hold.
+ * @returns The feedback function a step waits on.
+ * @example
+ * ```ts
+ * declare const field: import("@playwright/test").Locator;
+ * const feedback = hasValue(field, "ux-first-gm");
+ * ```
+ */
+function hasValue(field: Locator, value: string): () => Promise<void> {
+  return async () => {
+    await expect(field).toHaveValue(value);
+  };
+}
+
+/** How long the walk waits for the tour hint to appear, in milliseconds. */
+const HINT_WAIT_MS = 5_000;
+
 test.use({ walkServerKind: "empty-with-tours" });
 
 test("gm-first-run", async ({ openWalk }) => {
@@ -32,12 +54,8 @@ test("gm-first-run", async ({ openWalk }) => {
   const password = page.getByLabel("Password");
 
   await session.step("open-app", async () => { await page.goto("/"); }, page.getByRole("button", { name: "Create admin" }));
-  await session.step("type-admin-name", (io) => io.typeInto(username, ADMIN.username), async () => {
-    await expect(username).toHaveValue(ADMIN.username);
-  });
-  await session.step("type-admin-password", (io) => io.typeInto(password, ADMIN.password), async () => {
-    await expect(password).toHaveValue(ADMIN.password);
-  });
+  await session.step("type-admin-name", (io) => io.typeInto(username, ADMIN.username), hasValue(username, ADMIN.username));
+  await session.step("type-admin-password", (io) => io.typeInto(password, ADMIN.password), hasValue(password, ADMIN.password));
   await session.step(
     "create-admin",
     (io) => io.tap(page.getByRole("button", { name: "Create admin" })),
@@ -48,17 +66,11 @@ test("gm-first-run", async ({ openWalk }) => {
     (io) => io.tap(page.getByTestId("entry-welcome").getByRole("button", { name: "Continue" })),
     page.getByRole("button", { name: "Log in" }),
   );
-  await session.step("type-username", (io) => io.typeInto(username, ADMIN.username), async () => {
-    await expect(username).toHaveValue(ADMIN.username);
-  });
-  await session.step("type-password", (io) => io.typeInto(password, ADMIN.password), async () => {
-    await expect(password).toHaveValue(ADMIN.password);
-  });
+  await session.step("type-username", (io) => io.typeInto(username, ADMIN.username), hasValue(username, ADMIN.username));
+  await session.step("type-password", (io) => io.typeInto(password, ADMIN.password), hasValue(password, ADMIN.password));
   const worldName = page.getByLabel("New world name");
   await session.step("log-in", (io) => io.tap(page.getByRole("button", { name: "Log in" })), worldName);
-  await session.step("type-world-name", (io) => io.typeInto(worldName, WORLD_NAME), async () => {
-    await expect(worldName).toHaveValue(WORLD_NAME);
-  });
+  await session.step("type-world-name", (io) => io.typeInto(worldName, WORLD_NAME), hasValue(worldName, WORLD_NAME));
   await session.step("create-world", (io) => io.tap(page.getByRole("button", { name: "Create world" })), async () => {
     await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   });
@@ -68,36 +80,61 @@ test("gm-first-run", async ({ openWalk }) => {
   const card = page.getByTestId("tour-card");
   await session.step("start-tour", (io) => io.tap(page.getByTestId("tour-offer-start")), card);
 
+  const startedTour = session.lastOutcome === "ok";
   const count = page.getByTestId("tour-count");
-  const total = Number(/of (\d+)/.exec(await count.innerText())?.[1] ?? "1");
   const next = page.getByTestId("tour-next");
   const overlay = page.getByTestId("tour-overlay");
-  for (let shown = 1; shown <= Math.min(MAX_NAMED_NEXT_STEPS, total - 1); shown += 1) {
-    await session.step(`tour-next-${shown}`, (io) => io.tap(next), async () => {
-      await expect(count).toContainText(`Step ${shown + 1} of ${total}`);
-    });
+  let total = 0;
+  if (startedTour) {
+    const parsed = /of (\d+)/.exec(await count.innerText());
+    if (parsed === null) throw new Error("the tour count text does not name the number of steps");
+    total = Number(parsed[1]);
+  }
+  const named = Math.max(0, Math.min(MAX_NAMED_NEXT_STEPS, total - 1));
+  for (let shown = 1; shown <= named; shown += 1) {
+    await session.step(
+      `tour-next-${shown}`,
+      (io) => io.tap(next),
+      async () => {
+        await expect(count).toContainText(`Step ${shown + 1} of ${total}`);
+      },
+      { dependsOn: ["start-tour"] },
+    );
   }
   await session.step(
     "finish-tour",
     async (io) => {
-      while (await overlay.isVisible()) await io.tap(next);
+      // The taps left to reach "Done" from the step after the named ones.
+      for (let left = total - named; left > 0 && (await overlay.isVisible()); left -= 1) await io.tap(next);
     },
     async () => {
       await expect(overlay).toHaveCount(0);
     },
+    { dependsOn: ["start-tour"] },
   );
 
   const hint = page.getByTestId("tour-hint");
-  const hintShown = await hint.waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
-  if (hintShown) {
-    await session.step("dismiss-tour-hint", (io) => io.tap(page.getByTestId("tour-hint-dismiss")), async () => {
+  await session.step(
+    "dismiss-tour-hint",
+    async (io) => {
+      try {
+        await hint.waitFor({ state: "visible", timeout: HINT_WAIT_MS });
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+        session.note("dismiss-tour-hint: the hint did not appear after the tour");
+        return;
+      }
+      await io.tap(page.getByTestId("tour-hint-dismiss"));
+    },
+    async () => {
       await expect(hint).toHaveCount(0);
-    });
-  } else {
-    session.note("dismiss-tour-hint: no hint was shown after the tour");
-  }
+    },
+    { dependsOn: ["start-tour"] },
+  );
 
   const settings = page.locator('[data-tour="settings.panel"]');
+  // The panel-opening steps record nothing when the panel is already open.
+  const settingsDeps = (await settings.isVisible()) ? [] : ["open-settings"];
   await openPanelSteps(session, "settings:panel", "open-settings", settings);
 
   const accountName = page.getByLabel("Account name");
@@ -106,18 +143,14 @@ test("gm-first-run", async ({ openWalk }) => {
   await session.step(
     "type-account-name",
     (io) => io.typeInto(accountName, PLAYER_A),
-    async () => {
-      await expect(accountName).toHaveValue(PLAYER_A);
-    },
-    { dependsOn: ["open-settings"] },
+    hasValue(accountName, PLAYER_A),
+    { dependsOn: settingsDeps },
   );
   await session.step(
     "type-account-password",
     (io) => io.typeInto(accountPassword, PLAYER_PASSWORD),
-    async () => {
-      await expect(accountPassword).toHaveValue(PLAYER_PASSWORD);
-    },
-    { dependsOn: ["open-settings"] },
+    hasValue(accountPassword, PLAYER_PASSWORD),
+    { dependsOn: settingsDeps },
   );
   await session.step("create-account", (io) => io.tap(createAccount), page.getByText(`Created account ${PLAYER_A}.`), {
     dependsOn: ["type-account-name", "type-account-password"],
@@ -135,11 +168,14 @@ test("gm-first-run", async ({ openWalk }) => {
 
   const createInvite = page.getByRole("button", { name: "Create invite" });
   const invitesTitle = page.getByRole("heading", { name: "World invites" });
-  await session.step("open-members", (io) => io.tap(invitesTitle), invitesTitle, { dependsOn: ["open-settings"] });
+  await session.step("open-members", (io) => io.tap(invitesTitle), invitesTitle, { dependsOn: settingsDeps });
   await session.step("create-invite", (io) => io.tap(createInvite), page.getByLabel("Invite code"), {
     dependsOn: ["open-members"],
   });
-  session.note(`seat-existing-account: no such control; the settings panel seats a player only through an invite code the player redeems from their own login`);
+  session.note(
+    "seat-existing-account: no such control; the settings panel seats a player only through an invite code " +
+      "the player redeems from their own login",
+  );
   await session.step("view-member-list", async () => undefined, page.getByRole("heading", { name: "Current members" }), {
     dependsOn: ["open-members"],
   });
