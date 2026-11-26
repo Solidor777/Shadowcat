@@ -133,6 +133,14 @@ export interface WalkInput {
    */
   tap(target: Locator): Promise<void>;
   /**
+   * Taps or clicks a viewport point that is not a control, such as a stage cell. No hit test runs
+   * before the input: the caller proves the point is reachable.
+   * @param point The viewport point.
+   * @param name What the point stands for, recorded as the step's target.
+   * @returns Resolves when the input is sent.
+   */
+  tapAt(point: ViewportPoint, name: string): Promise<void>;
+  /**
    * Double-taps or double-clicks a control at its centre.
    * @param target The control.
    * @returns Resolves when the input is sent.
@@ -529,6 +537,11 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     async tap(target) {
       sink.input("tap");
       await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, target)).point);
+    },
+    async tapAt(point, name) {
+      sink.input("tap");
+      sink.aim({ point, scrolled: false, target: name });
+      await tapAt(page, touch, point);
     },
     async doubleTap(target) {
       sink.input("double-tap");
