@@ -241,7 +241,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
       (await current.count()) === 0
         ? "no row marked current"
         : `the current row reads "${(await current.first().innerText()).replace(/\s+/g, " ").trim()}"`;
-    gm.note(`advance-to-hero-a: Mock Hero A was not found as the current row; ${observed}`);
+    gm.note(`advance-to-hero-a: recorded ${gm.lastOutcome}; Mock Hero A was not found as the current row; ${observed}`);
   }
 
   // A step cannot depend on another role's step, so what the player's screen shows gates the player's steps here.
@@ -251,12 +251,18 @@ test("player-play", async ({ openWalk, walkServer }) => {
       () => true,
       () => false,
     ));
-  if (combatBegan && !turnOffered) {
+  // The offer can only be judged when the GM's step confirmed Mock Hero A is current.
+  const turnConfirmed = combatBegan && gm.lastOutcome === "ok";
+  if (turnConfirmed && !turnOffered) {
     player.note(
       "see-my-turn, end-my-turn: the player's tracker did not offer end-my-turn after the GM's advances; cause inferred from source: the control checks the combatant's owner field, while the seed grants ownership through permissions.users",
     );
   } else if (!combatBegan) {
     player.note("see-my-turn, end-my-turn: not run; the GM's begin-combat did not complete");
+  } else if (!turnConfirmed) {
+    player.note(
+      "see-my-turn, end-my-turn: the turn was not confirmed to be Mock Hero A's, so whether end-my-turn is offered could not be judged",
+    );
   }
   if (turnOffered) {
     await player.step(
