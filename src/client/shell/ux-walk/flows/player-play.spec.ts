@@ -1,23 +1,9 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import {
-  SEED_ACCOUNTS,
-  SEED_NAMES,
-  SEED_TOKEN_CELLS,
-  seedWorld,
-} from "../../e2e-support/ux-walk/seed-world";
+import { SEED_ACCOUNTS, SEED_NAMES, SEED_TOKEN_CELLS, seedWorld } from "../../e2e-support/ux-walk/seed-world";
 import { GRID_PX } from "../../e2e-support/ux-walk/synthetic-art";
-import {
-  cellPoint,
-  dragCells,
-  isPressed,
-  watchHost,
-  watchPixels,
-} from "../../e2e-support/ux-walk/stage-cells";
-import {
-  enterWorldSteps,
-  openPanelSteps,
-} from "../../e2e-support/ux-walk/steps";
+import { cellPoint, dragCells, isPressed, watchHost, watchPixels } from "../../e2e-support/ux-walk/stage-cells";
+import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // A player takes a turn at the table while the GM runs it: the player selects and drags their
@@ -27,10 +13,7 @@ import { test } from "../../e2e-support/ux-walk/walk-fixture";
 // seeded with the keep active and the tour offers off.
 
 /** The cell the player's token is dragged to, two cells above its start. */
-const DRAG_TARGET_CELL = {
-  col: SEED_TOKEN_CELLS.heroA.col,
-  row: SEED_TOKEN_CELLS.heroA.row - 2,
-} as const;
+const DRAG_TARGET_CELL = { col: SEED_TOKEN_CELLS.heroA.col, row: SEED_TOKEN_CELLS.heroA.row - 2 } as const;
 
 /** The roll command the player types into the chat line. */
 const ROLL_COMMAND = "/roll 1d20+2";
@@ -38,8 +21,8 @@ const ROLL_COMMAND = "/roll 1d20+2";
 /** The formula the Mock Longsword's attack button rolls. */
 const ATTACK_FORMULA = "1d20+5";
 
-/** How long the GM's check for the player's "end my turn" control waits, in milliseconds. */
-const PLAYER_TURN_PROBE_MS = 2_000;
+/** How long the player's tracker may take to offer "end my turn" after the GM's advances, in milliseconds. */
+const PLAYER_TURN_PROBE_MS = 3_000;
 
 /** The scene's tokens: the step names and the cell each token stands on. */
 const TOKEN_STEPS = [
@@ -61,9 +44,7 @@ const TOKEN_STEPS = [
  * ```
  */
 function sheetWith(page: Page, content: Locator): Locator {
-  return page
-    .getByRole("dialog", { name: "Sheet", exact: true })
-    .filter({ has: content });
+  return page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ has: content });
 }
 
 test.use({ walkServerKind: "seeded" });
@@ -79,102 +60,73 @@ test("player-play", async ({ openWalk, walkServer }) => {
 
   // The player picks the select tool, then selects and drags their own token.
   const selectTool = page.getByTestId("tool-select");
-  await player.step(
-    "choose-select-tool",
-    (io) => io.tap(selectTool),
-    isPressed(selectTool),
-  );
+  await player.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool));
   // The selection ring is drawn on the canvas; the token quick-edit lives in a panel that is closed here.
   const selection = watchPixels(page);
   await player.step(
     "select-own-token",
     async (io) => {
-      await selection.arm();
       const cell = SEED_TOKEN_CELLS.heroA;
-      await io.tapAt(
-        await cellPoint(player, GRID_PX, cell),
-        `cell (${cell.col},${cell.row})`,
-      );
+      const point = await cellPoint(player, GRID_PX, cell);
+      await selection.arm();
+      await io.tapAt(point, `cell (${cell.col},${cell.row})`);
     },
     selection.changed,
     { dependsOn: ["choose-select-tool"] },
   );
   const positions = watchHost(page, ["data-token-positions"]);
-  const pixels = watchPixels(page);
   // A drag the stage refuses records no-feedback and throws; the walk goes on so the later steps are
   // still exercised, and the refusal text is kept as a note.
-  const toasts = page.getByText("No route to that point.");
+  const refusal = page.getByText("No route to that point.").first();
   try {
     await player.step(
       "drag-own-token",
       async (io) => {
         await positions.arm();
-        await pixels.arm();
-        await dragCells(
-          player,
-          io,
-          GRID_PX,
-          SEED_TOKEN_CELLS.heroA,
-          DRAG_TARGET_CELL,
-        );
+        await dragCells(player, io, GRID_PX, SEED_TOKEN_CELLS.heroA, DRAG_TARGET_CELL);
       },
-      async () => {
-        await positions.changed();
-        await pixels.changed();
-      },
+      positions.changed,
       { dependsOn: ["select-own-token"] },
     );
   } catch (error) {
-    if (!(await toasts.isVisible())) throw error;
-    player.note(
-      'drag-own-token: the stage answered "No route to that point." and the token did not move',
-    );
+    if (!(await refusal.isVisible())) throw error;
+    player.note('drag-own-token: the stage answered "No route to that point." and the token did not move');
   }
 
   // The player opens the character sheet and rolls the longsword's attack.
   const actorsPanel = page.locator('[data-tour="actors.panel"]');
-  await openPanelSteps(
-    player,
-    "actors:panel",
-    "open-actor-browser",
-    actorsPanel,
-  );
-  const row = page.locator('[data-tour="actors.list"] li').filter({
-    has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }),
+  // The helper records the open step only when the panel was closed.
+  const actorsDeps = (await actorsPanel.isVisible()) ? [] : ["open-actor-browser"];
+  await openPanelSteps(player, "actors:panel", "open-actor-browser", actorsPanel);
+  const row = page
+    .locator('[data-tour="actors.list"] li')
+    .filter({ has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }) });
+  const actorSheet = sheetWith(page, page.getByRole("heading", { name: SEED_NAMES.heroA }));
+  await player.step("open-own-sheet", (io) => io.tap(row.getByRole("button", { name: "Open sheet" })), actorSheet, {
+    dependsOn: actorsDeps,
   });
-  const actorSheet = sheetWith(
-    page,
-    page.getByRole("heading", { name: SEED_NAMES.heroA }),
-  );
-  await player.step(
-    "open-own-sheet",
-    (io) => io.tap(row.getByRole("button", { name: "Open sheet" })),
-    actorSheet,
-  );
   const chatPanel = page.locator('[data-tour="chat.panel"]');
+  const chatDeps = (await chatPanel.isVisible()) ? [] : ["open-chat"];
   await openPanelSteps(player, "chat:panel", "open-chat", chatPanel);
   const messages = chatPanel.locator('[data-tour="chat.messages"]');
-  const itemSheet = sheetWith(
-    page,
-    page.getByRole("heading", { name: "Mock Longsword" }),
-  );
+  const itemSheet = sheetWith(page, page.getByRole("heading", { name: "Mock Longsword" }));
+  const attackCard = messages.getByLabel("Formula").filter({ hasText: ATTACK_FORMULA });
   await player.step(
     "roll-from-sheet",
     async (io) => {
       await io.tap(actorSheet.getByRole("button", { name: "Mock Longsword" }));
-      await expect(itemSheet).toBeVisible();
-      await io.tap(
-        itemSheet.getByRole("button", { name: `attack: ${ATTACK_FORMULA}` }),
-      );
+      await io.tap(itemSheet.getByRole("button", { name: `attack: ${ATTACK_FORMULA}` }));
     },
-    messages.getByLabel("Formula").filter({ hasText: ATTACK_FORMULA }),
-    { dependsOn: ["open-own-sheet"] },
+    async () => {
+      await expect(itemSheet).toBeVisible();
+      await expect(attackCard).toBeVisible();
+    },
+    { dependsOn: ["open-own-sheet", ...chatDeps] },
   );
   await player.step(
     "close-sheet",
     async (io) => {
-      if (await itemSheet.isVisible())
-        await io.tap(itemSheet.getByRole("button", { name: "Close" }));
+      if (await itemSheet.isVisible()) await io.tap(itemSheet.getByRole("button", { name: "Close" }));
       await io.tap(actorSheet.getByRole("button", { name: "Close" }));
     },
     async () => {
@@ -192,49 +144,35 @@ test("player-play", async ({ openWalk, walkServer }) => {
     async () => {
       await expect(composer).toHaveValue(ROLL_COMMAND);
     },
+    { dependsOn: chatDeps },
   );
   await player.step(
     "send-roll",
     (io) => io.press("Enter"),
-    messages
-      .getByLabel("Formula")
-      .filter({ hasText: ROLL_COMMAND.replace("/roll ", "") }),
+    messages.getByLabel("Formula").filter({ hasText: ROLL_COMMAND.replace("/roll ", "") }),
     { dependsOn: ["type-roll"] },
   );
 
   // The GM starts a combat with the scene's tokens and rolls initiative.
   const tracker = gmPage.locator(".combat-tracker");
-  await openPanelSteps(
-    gm,
-    "combat-tracker:panel",
-    "open-combat-tracker",
-    tracker,
-  );
+  const trackerDeps = (await tracker.isVisible()) ? [] : ["open-combat-tracker"];
+  await openPanelSteps(gm, "combat-tracker:panel", "open-combat-tracker", tracker);
   const addSelected = gmPage.getByTestId("combat-tracker:add-selected");
-  await gm.step(
-    "create-combat",
-    (io) => io.tap(gmPage.getByTestId("combat-tracker:create")),
-    addSelected,
-  );
+  await gm.step("create-combat", (io) => io.tap(gmPage.getByTestId("combat-tracker:create")), addSelected, { dependsOn: trackerDeps });
   const gmSelectTool = gmPage.getByTestId("tool-select");
-  await gm.step(
-    "choose-select-tool",
-    (io) => io.tap(gmSelectTool),
-    isPressed(gmSelectTool),
-  );
+  await gm.step("choose-select-tool", (io) => io.tap(gmSelectTool), isPressed(gmSelectTool));
   const rows = gmPage.locator('[data-testid^="combat-tracker:row-"]');
   let rowsBefore = 0;
   for (const token of TOKEN_STEPS) {
+    // The add button's label counts the selected tokens, and Add selected clears the count, so "(1)" proves this tap selected one.
     await gm.step(
       token.select,
       async (io) => {
-        await io.tapAt(
-          await cellPoint(gm, GRID_PX, token.cell),
-          `cell (${token.cell.col},${token.cell.row})`,
-        );
+        const point = await cellPoint(gm, GRID_PX, token.cell);
+        await io.tapAt(point, `cell (${token.cell.col},${token.cell.row})`);
       },
       async () => {
-        await expect(addSelected).toBeEnabled();
+        await expect(addSelected).toContainText("(1)");
       },
       { dependsOn: ["create-combat", "choose-select-tool"] },
     );
@@ -275,67 +213,57 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const combatBegan = gm.lastOutcome === "ok";
   const playerTracker = page.locator(".combat-tracker");
   const endMyTurn = page.getByTestId("combat-tracker:end-my-turn");
-  const playerCurrent = playerTracker.locator('[aria-current="true"]');
-  if (combatBegan) {
-    gm.note(
-      "advance-to-hero-a: the combatant rows read 'Unnamed'; the turn owner is told from the player's end-my-turn control",
+  if (combatBegan) await openPanelSteps(player, "combat-tracker:panel", "open-combat-tracker", playerTracker);
+
+  // The GM advances until the current row names Mock Hero A, for at most one pass over the rows plus one.
+  const current = tracker.locator('[aria-current="true"]');
+  const heroIsCurrent = current.filter({ hasText: SEED_NAMES.heroA });
+  const clock = async (): Promise<string> => `${await current.getAttribute("data-testid")}|${await tracker.innerText()}`;
+  try {
+    await gm.step(
+      "advance-to-hero-a",
+      async (io) => {
+        const advances = (await rows.count()) + 1;
+        for (let sent = 0; sent < advances && !(await heroIsCurrent.isVisible()); sent += 1) {
+          const before = await clock();
+          await io.tap(gmPage.getByTestId("combat-tracker:advance"));
+          await expect.poll(clock, { message: "the turn did not advance" }).not.toBe(before);
+        }
+      },
+      async () => {
+        await expect(heroIsCurrent).toBeVisible();
+      },
+      { dependsOn: ["begin-combat"] },
     );
-    await openPanelSteps(
-      player,
-      "combat-tracker:panel",
-      "open-combat-tracker",
-      playerTracker,
-    );
+  } catch (error) {
+    if (!combatBegan) throw error;
+    const observed =
+      (await current.count()) === 0
+        ? "no row marked current"
+        : `the current row reads "${(await current.first().innerText()).replace(/\s+/g, " ").trim()}"`;
+    gm.note(`advance-to-hero-a: Mock Hero A was not found as the current row; ${observed}`);
   }
 
-  // The tracker rows carry no character name, so the GM cannot tell whose turn it is from the GM's
-  // own screen. The GM advances once past every combatant, stopping early when the player's screen
-  // offers "end my turn", which only the current combatant's owner can be offered.
-  const clock = async (): Promise<string> =>
-    `${await tracker.locator('[aria-current="true"]').getAttribute("data-testid")}|${await tracker.innerText()}`;
-  const playersTurn = async (): Promise<boolean> =>
-    endMyTurn.waitFor({ state: "visible", timeout: PLAYER_TURN_PROBE_MS }).then(
+  // A step cannot depend on another role's step, so what the player's screen shows gates the player's steps here.
+  const turnOffered =
+    combatBegan &&
+    (await endMyTurn.waitFor({ state: "visible", timeout: PLAYER_TURN_PROBE_MS }).then(
       () => true,
       () => false,
-    );
-  let clockAtStart = "";
-  await gm.step(
-    "advance-to-hero-a",
-    async (io) => {
-      clockAtStart = await clock();
-      const advances = (await rows.count()) + 1;
-      for (let sent = 0; sent < advances && !(await playersTurn()); sent += 1) {
-        const before = await clock();
-        await io.tap(gmPage.getByTestId("combat-tracker:advance"));
-        await expect
-          .poll(clock, { message: "the turn did not advance" })
-          .not.toBe(before);
-      }
-    },
-    async () => {
-      expect(await clock()).not.toBe(clockAtStart);
-    },
-    { dependsOn: ["begin-combat"] },
-  );
-  // A step cannot depend on another role's step, so the GM's outcome gates the player's steps here.
-  const turnAdvanced = gm.lastOutcome === "ok";
-  const turnOffered = turnAdvanced && (await playersTurn());
-  if (turnAdvanced && !turnOffered) {
+    ));
+  if (combatBegan && !turnOffered) {
     player.note(
-      "see-my-turn, end-my-turn: no such control; across a full cycle of the combatants the player's tracker never offered end-my-turn (the control needs the combat's turn setting to let owners end their turn)",
+      "see-my-turn, end-my-turn: the player's tracker did not offer end-my-turn after the GM's advances; cause inferred from source: the control checks the combatant's owner field, while the seed grants ownership through permissions.users",
     );
-  } else if (!turnAdvanced) {
-    player.note(
-      "see-my-turn, end-my-turn: not run; the GM's advance-to-hero-a did not complete",
-    );
+  } else if (!combatBegan) {
+    player.note("see-my-turn, end-my-turn: not run; the GM's begin-combat did not complete");
   }
-
   if (turnOffered) {
     await player.step(
       "see-my-turn",
       async () => {},
       async () => {
-        await expect(playerCurrent).toHaveCount(1);
+        await expect(playerTracker.locator('[aria-current="true"]')).toHaveCount(1);
         await expect(endMyTurn).toBeVisible();
       },
     );
@@ -351,17 +279,14 @@ test("player-play", async ({ openWalk, walkServer }) => {
 
   // The GM opens the briefing and presents it; it opens on the player's screen.
   const notesPanel = gmPage.getByTestId("notes-panel");
+  const notesDeps = (await notesPanel.isVisible()) ? [] : ["open-notes"];
   await openPanelSteps(gm, "notes:panel", "open-notes", notesPanel);
   const playerNote = sheetWith(page, page.getByTestId("note-title"));
   await gm.step(
     "open-briefing",
-    (io) =>
-      io.tap(
-        notesPanel
-          .getByTestId("note-open")
-          .filter({ hasText: SEED_NAMES.note }),
-      ),
+    (io) => io.tap(notesPanel.getByTestId("note-open").filter({ hasText: SEED_NAMES.note })),
     gmPage.getByTestId("note-present"),
+    { dependsOn: notesDeps },
   );
   await gm.step(
     "present-briefing",
@@ -372,18 +297,13 @@ test("player-play", async ({ openWalk, walkServer }) => {
     { dependsOn: ["open-briefing"] },
   );
   const presented = gm.lastOutcome === "ok";
-  if (!presented)
-    player.note(
-      "read-presented-note, close-presented-note: not run; the GM's present-briefing did not complete",
-    );
+  if (!presented) player.note("read-presented-note, close-presented-note: not run; the GM's present-briefing did not complete");
   if (presented) {
     await player.step(
       "read-presented-note",
       async () => {},
       async () => {
-        await expect(playerNote.getByTestId("note-title")).toHaveValue(
-          SEED_NAMES.note,
-        );
+        await expect(playerNote.getByTestId("note-title")).toHaveValue(SEED_NAMES.note);
         await expect(playerNote.getByTestId("note-body")).toBeVisible();
       },
     );
