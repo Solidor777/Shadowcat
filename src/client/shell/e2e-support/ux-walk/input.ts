@@ -1,0 +1,526 @@
+import type { CDPSession, Locator, Page } from "@playwright/test";
+import { centerOf, describeElement, insideBox, wheelDeltaToward } from "./geometry";
+import type { Box, ElementParts, ViewportPoint } from "./geometry";
+import type { WalkProfile } from "./profiles";
+import type { InputKind } from "./records";
+
+/** The most wheel steps aiming spends bringing one control into view. */
+const MAX_AIM_WHEELS = 10;
+
+/** How long a long press holds, in milliseconds. */
+const LONG_PRESS_MS = 800;
+
+/** How long a touch drag holds before it moves, in milliseconds; it clears the drag controller's touch arm. */
+const DEFAULT_TOUCH_HOLD_MS = 450;
+
+/** The number of pointer or touch moves a drag or swipe is split into. */
+const GESTURE_STEPS = 12;
+
+/** The pause between the two taps of a touch double tap, in milliseconds. */
+const DOUBLE_TAP_GAP_MS = 80;
+
+/** The pause that lets a wheel scroll settle before the next read, in milliseconds. */
+const SCROLL_SETTLE_MS = 120;
+
+/** Thrown when a control cannot be reached by a coordinate input. */
+export class UnreachableControlError extends Error {
+  /** Why the control is unreachable: another element covers its centre, its centre lies outside the
+   * visible area, or it has no box. */
+  readonly reason: "covered" | "offscreen" | "no-box";
+  /** A description of the covering element, or `null` unless the reason is `covered`. */
+  readonly coveredBy: string | null;
+
+  /**
+   * Builds the error.
+   * @param reason Why the control is unreachable.
+   * @param coveredBy The covering element's description, or `null`.
+   * @param message The error message.
+   * @example
+   * ```ts
+   * const error = new UnreachableControlError("covered", "div.toast", "covered by div.toast");
+   * ```
+   */
+  constructor(reason: "covered" | "offscreen" | "no-box", coveredBy: string | null, message: string) {
+    super(message);
+    this.name = "UnreachableControlError";
+    this.reason = reason;
+    this.coveredBy = coveredBy;
+  }
+}
+
+/** Thrown when the profile's engine cannot perform a touch gesture. */
+export class GestureUnavailableError extends Error {
+  /** The gesture that is unavailable. */
+  readonly gesture: "touch-drag" | "long-press" | "swipe";
+
+  /**
+   * Builds the error.
+   * @param gesture The gesture that is unavailable.
+   * @example
+   * ```ts
+   * const error = new GestureUnavailableError("long-press");
+   * ```
+   */
+  constructor(gesture: "touch-drag" | "long-press" | "swipe") {
+    super(`${gesture} is not available on this engine`);
+    this.name = "GestureUnavailableError";
+    this.gesture = gesture;
+  }
+}
+
+/** Where aiming at a control ended up. */
+export interface AimResult {
+  /** The point the input is sent to. */
+  point: ViewportPoint;
+  /** Whether aiming wheeled a scroll container. */
+  scrolled: boolean;
+  /** A description of the target element. */
+  target: string;
+}
+
+/** What the session reads back from a step's inputs. */
+export interface StepSink {
+  /**
+   * Records the kind of input the step used.
+   * @param kind The input kind.
+   */
+  input(kind: InputKind): void;
+  /**
+   * Records where aiming ended up.
+   * @param result The aim.
+   */
+  aim(result: AimResult): void;
+  /**
+   * Adds a note to the step.
+   * @param text The note.
+   */
+  note(text: string): void;
+  /** Marks that the step typed into a field. */
+  typed(): void;
+}
+
+/** Options of a drag. */
+export interface DragOptions {
+  /** How long a touch drag holds before it moves, in milliseconds. */
+  holdMs?: number;
+}
+
+/** Options of typing into a field. */
+export interface TypeOptions {
+  /** Whether to empty the field before typing. */
+  replace?: boolean;
+}
+
+/** One file a walk supplies to a file chooser. */
+export interface UploadFile {
+  /** The file name. */
+  name: string;
+  /** The media type. */
+  mimeType: string;
+  /** The file's bytes. */
+  buffer: Buffer;
+}
+
+/** The inputs a walk step performs, all through coordinate pointer or touch events. */
+export interface WalkInput {
+  /**
+   * Taps or clicks a control at its centre.
+   * @param target The control.
+   * @returns Resolves when the input is sent.
+   */
+  tap(target: Locator): Promise<void>;
+  /**
+   * Double-taps or double-clicks a control at its centre.
+   * @param target The control.
+   * @returns Resolves when the input is sent.
+   */
+  doubleTap(target: Locator): Promise<void>;
+  /**
+   * Opens the context menu: a right click, or a long press on a touch profile.
+   * @param target The control.
+   * @returns Resolves when the input is sent.
+   */
+  contextPress(target: Locator): Promise<void>;
+  /**
+   * Drags from one control or point to another.
+   * @param from The start: a control or a viewport point.
+   * @param to The end: a control or a viewport point.
+   * @param opts Drag options.
+   * @returns Resolves when the drag ends.
+   */
+  drag(from: Locator | ViewportPoint, to: Locator | ViewportPoint, opts?: DragOptions): Promise<void>;
+  /**
+   * Taps a field, optionally clears it, then types.
+   * @param target The field.
+   * @param text The text to type.
+   * @param opts Typing options.
+   * @returns Resolves when the text is typed.
+   */
+  typeInto(target: Locator, text: string, opts?: TypeOptions): Promise<void>;
+  /**
+   * Presses one key; a touch profile accepts only Enter and Backspace.
+   * @param key The key name.
+   * @returns Resolves when the key is pressed.
+   */
+  press(key: string): Promise<void>;
+  /**
+   * Taps a select, then picks the option with the given label.
+   * @param select The select control.
+   * @param optionLabel The option's label.
+   * @returns Resolves when the option is chosen.
+   */
+  choose(select: Locator, optionLabel: string): Promise<void>;
+  /**
+   * Taps a control that opens a file chooser, then supplies files.
+   * @param trigger The control.
+   * @param files The files to supply.
+   * @returns Resolves when the files are set.
+   */
+  upload(trigger: Locator, files: UploadFile[]): Promise<void>;
+  /**
+   * Scrolls a container by wheel or swipe.
+   * @param container The container.
+   * @param deltaY The vertical distance; positive scrolls down.
+   * @returns Resolves when the scroll input is sent.
+   */
+  scrollWithin(container: Locator, deltaY: number): Promise<void>;
+}
+
+/** What the in-page probe reports about one element. */
+interface Probe {
+  /** The element's box, or `null` when it has none. */
+  box: Box | null;
+  /** The area of the viewport no ancestor's overflow clips. */
+  clip: Box;
+  /** The visible area of the nearest scrollable ancestor, or `null` when nothing scrolls. */
+  scroller: Box | null;
+  /** Whether another element is on top at the element's centre. */
+  covered: boolean;
+  /** The covering element, or `null`. */
+  hit: ElementParts | null;
+  /** The element itself. */
+  target: ElementParts;
+}
+
+/**
+ * Reads, inside the page, where an element is and what is on top of it. It reads only: geometry,
+ * computed overflow and `elementFromPoint`.
+ * @param element The element to probe.
+ * @returns The probe.
+ * @example
+ * ```ts
+ * declare const locator: import("@playwright/test").Locator;
+ * const probe = await locator.evaluate(probeElement);
+ * ```
+ */
+function probeElement(element: Element): Probe {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const parts = (e: Element): ElementParts => ({
+    tag: e.tagName,
+    testId: e.getAttribute("data-testid"),
+    className: e.getAttribute("class"),
+  });
+  const toBox = (left: number, top: number, right: number, bottom: number): Box => ({
+    x: left,
+    y: top,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  });
+  let left = 0;
+  let top = 0;
+  let right = vw;
+  let bottom = vh;
+  let scrollRect: DOMRect | null = null;
+  for (let a = element.parentElement; a !== null; a = a.parentElement) {
+    const style = getComputedStyle(a);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const rect = a.getBoundingClientRect();
+    left = Math.max(left, rect.left);
+    top = Math.max(top, rect.top);
+    right = Math.min(right, rect.right);
+    bottom = Math.min(bottom, rect.bottom);
+    const scrolls = (style.overflowY === "auto" || style.overflowY === "scroll") && a.scrollHeight > a.clientHeight;
+    if (scrollRect === null && scrolls) scrollRect = rect;
+  }
+  const clip = toBox(left, top, right, bottom);
+  let scroller: Box | null = null;
+  if (scrollRect !== null) {
+    scroller = toBox(Math.max(0, scrollRect.left), Math.max(0, scrollRect.top), Math.min(vw, scrollRect.right), Math.min(vh, scrollRect.bottom));
+  } else if (document.scrollingElement !== null && document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight) {
+    scroller = toBox(0, 0, vw, vh);
+  }
+  const rect = element.getBoundingClientRect();
+  const box = rect.width <= 0 || rect.height <= 0 ? null : { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  let covered = false;
+  let hit: ElementParts | null = null;
+  if (box !== null) {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const inside = cx >= clip.x && cx < clip.x + clip.width && cy >= clip.y && cy < clip.y + clip.height;
+    const onTop = inside ? document.elementFromPoint(cx, cy) : null;
+    if (inside && !(onTop !== null && (onTop === element || element.contains(onTop)))) {
+      covered = true;
+      hit = onTop === null ? null : parts(onTop);
+    }
+  }
+  return { box, clip, scroller, covered, hit, target: parts(element) };
+}
+
+/** The CDP session of each page, created on first use. */
+const cdpSessions = new WeakMap<Page, Promise<CDPSession>>();
+
+/**
+ * Gets the page's DevTools session, creating it once.
+ * @param page The page.
+ * @returns The session.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * const cdp = await cdpOf(page);
+ * ```
+ */
+function cdpOf(page: Page): Promise<CDPSession> {
+  let session = cdpSessions.get(page);
+  if (session === undefined) {
+    session = page.context().newCDPSession(page);
+    cdpSessions.set(page, session);
+  }
+  return session;
+}
+
+/**
+ * Brings a control to a point a coordinate input can reach, wheeling its nearest scrollable ancestor
+ * when the control's centre is out of view, then checks that the control is what is on top there.
+ * @param page The page.
+ * @param target The control.
+ * @returns Where the input should go.
+ * @throws UnreachableControlError When the control has no box, stays out of view, or is covered.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * const aim = await aimAt(page, page.getByRole("button", { name: "Save" }));
+ * ```
+ */
+export async function aimAt(page: Page, target: Locator): Promise<AimResult> {
+  await target.waitFor({ state: "attached" });
+  let wheels = 0;
+  let previous: Box | null = null;
+  for (;;) {
+    const probe = await target.evaluate(probeElement);
+    const name = describeElement(probe.target);
+    if (probe.box === null) throw new UnreachableControlError("no-box", null, `${name} has no box`);
+    const point = centerOf(probe.box);
+    if (insideBox(point, probe.clip)) {
+      if (probe.covered) {
+        const coveredBy = probe.hit === null ? "nothing" : describeElement(probe.hit);
+        throw new UnreachableControlError("covered", coveredBy, `${name} is covered by ${coveredBy}`);
+      }
+      return { point, scrolled: wheels > 0, target: name };
+    }
+    const scroller = probe.scroller;
+    const moved = previous === null || previous.x !== probe.box.x || previous.y !== probe.box.y;
+    const delta =
+      scroller === null
+        ? 0
+        : wheelDeltaToward({ x: point.x - scroller.x, y: point.y - scroller.y }, { width: scroller.width, height: scroller.height });
+    if (scroller === null || delta === 0 || wheels >= MAX_AIM_WHEELS || !moved) {
+      throw new UnreachableControlError("offscreen", null, `${name} is outside the visible area`);
+    }
+    const at = centerOf(scroller);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, delta);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    previous = probe.box;
+    wheels += 1;
+  }
+}
+
+/**
+ * Builds the input object a step's script drives.
+ * @param page The page.
+ * @param profile The device profile; it decides pointer or touch events.
+ * @param sink Receives what each input did.
+ * @returns The input object.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * declare const profile: import("./profiles").WalkProfile;
+ * const io = createWalkInput(page, profile, { input() {}, aim() {}, note() {}, typed() {} });
+ * ```
+ */
+export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink): WalkInput {
+  const touch = profile.input === "touch";
+
+  /**
+   * Aims at a control and records the aim.
+   * @param target The control.
+   * @returns The aim.
+   * @example
+   * ```ts
+   * const aim = await aimRecorded(page.getByRole("button"));
+   * ```
+   */
+  const aimRecorded = async (target: Locator): Promise<AimResult> => {
+    const result = await aimAt(page, target);
+    sink.aim(result);
+    return result;
+  };
+
+  /**
+   * Sends one tap or click to a point.
+   * @param point The point.
+   * @example
+   * ```ts
+   * await tapAt({ x: 10, y: 10 });
+   * ```
+   */
+  const tapAt = async (point: ViewportPoint): Promise<void> => {
+    if (touch) await page.touchscreen.tap(point.x, point.y);
+    else await page.mouse.click(point.x, point.y);
+  };
+
+  /**
+   * Resolves a drag endpoint: a point is used as is, a control is aimed at.
+   * @param end The control or point.
+   * @returns The point.
+   * @example
+   * ```ts
+   * const point = await endpoint({ x: 1, y: 2 });
+   * ```
+   */
+  const endpoint = async (end: Locator | ViewportPoint): Promise<ViewportPoint> => {
+    if ("x" in end && "y" in end) return end;
+    return (await aimRecorded(end)).point;
+  };
+
+  /**
+   * Sends a touch event through the DevTools protocol.
+   * @param type The touch event type.
+   * @param at The touch point, or `null` for none.
+   * @example
+   * ```ts
+   * await touchEvent("touchEnd", null);
+   * ```
+   */
+  const touchEvent = async (type: "touchStart" | "touchMove" | "touchEnd", at: ViewportPoint | null): Promise<void> => {
+    const cdp = await cdpOf(page);
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at === null ? [] : [at] });
+  };
+
+  /**
+   * Moves a touch from one point to another in even steps.
+   * @param from The start.
+   * @param to The end.
+   * @example
+   * ```ts
+   * await touchTravel({ x: 0, y: 0 }, { x: 0, y: 100 });
+   * ```
+   */
+  const touchTravel = async (from: ViewportPoint, to: ViewportPoint): Promise<void> => {
+    for (let step = 1; step <= GESTURE_STEPS; step += 1) {
+      const f = step / GESTURE_STEPS;
+      await touchEvent("touchMove", { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f });
+    }
+  };
+
+  return {
+    async tap(target) {
+      sink.input("tap");
+      await tapAt((await aimRecorded(target)).point);
+    },
+    async doubleTap(target) {
+      sink.input("double-tap");
+      const { point } = await aimRecorded(target);
+      if (touch) {
+        await tapAt(point);
+        await page.waitForTimeout(DOUBLE_TAP_GAP_MS);
+        await tapAt(point);
+      } else {
+        await page.mouse.dblclick(point.x, point.y);
+      }
+    },
+    async contextPress(target) {
+      sink.input("context-press");
+      if (touch && !profile.touchGestures) throw new GestureUnavailableError("long-press");
+      const { point } = await aimRecorded(target);
+      if (!touch) {
+        await page.mouse.click(point.x, point.y, { button: "right" });
+        return;
+      }
+      await touchEvent("touchStart", point);
+      await page.waitForTimeout(LONG_PRESS_MS);
+      await touchEvent("touchEnd", null);
+    },
+    async drag(from, to, opts) {
+      sink.input("drag");
+      if (touch && !profile.touchGestures) throw new GestureUnavailableError("touch-drag");
+      const start = await endpoint(from);
+      const end = await endpoint(to);
+      if (!touch) {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        for (let step = 1; step <= GESTURE_STEPS; step += 1) {
+          const f = step / GESTURE_STEPS;
+          await page.mouse.move(start.x + (end.x - start.x) * f, start.y + (end.y - start.y) * f);
+        }
+        await page.mouse.up();
+        return;
+      }
+      await touchEvent("touchStart", start);
+      await page.waitForTimeout(opts?.holdMs ?? DEFAULT_TOUCH_HOLD_MS);
+      await touchTravel(start, end);
+      await touchEvent("touchEnd", null);
+    },
+    async typeInto(target, text, opts) {
+      sink.input("type");
+      sink.typed();
+      await tapAt((await aimRecorded(target)).point);
+      if (opts?.replace === true) {
+        if (touch) {
+          // A tablet has no shortcut keys: the field is emptied the way a user empties it.
+          const length = await target.evaluate((el) =>
+            el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.length : (el.textContent ?? "").length,
+          );
+          await page.keyboard.press("End");
+          for (let i = 0; i < length; i += 1) await page.keyboard.press("Backspace");
+        } else {
+          await page.keyboard.press("ControlOrMeta+A");
+        }
+      }
+      await page.keyboard.type(text);
+    },
+    async press(key) {
+      sink.input("key");
+      if (touch && key !== "Enter" && key !== "Backspace") {
+        throw new Error(`a touch profile has no shortcut keys; only Enter and Backspace are accepted, got "${key}"`);
+      }
+      await page.keyboard.press(key);
+    },
+    async choose(select, optionLabel) {
+      sink.input("choose");
+      await tapAt((await aimRecorded(select)).point);
+      sink.note("native picker emulated");
+      await select.selectOption({ label: optionLabel });
+    },
+    async upload(trigger, files) {
+      sink.input("upload");
+      const { point } = await aimRecorded(trigger);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tapAt(point)]);
+      await chooser.setFiles(files);
+    },
+    async scrollWithin(container, deltaY) {
+      sink.input("scroll");
+      const { point } = await aimRecorded(container);
+      if (touch && profile.touchGestures) {
+        await touchEvent("touchStart", point);
+        await touchTravel(point, { x: point.x, y: point.y - deltaY });
+        await touchEvent("touchEnd", null);
+        return;
+      }
+      if (touch) sink.note("wheel stood in for a swipe");
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.wheel(0, deltaY);
+    },
+  };
+}
