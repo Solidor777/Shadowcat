@@ -656,7 +656,6 @@
     flex-direction: column;
     gap: var(--gap-group);
     padding: var(--space-1);
-    border-radius: var(--radius-1);
   }
   .roll-formula {
     font-family: monospace;
@@ -686,7 +685,6 @@
     align-items: baseline;
     gap: 4px;
     padding: 0 6px;
-    border-radius: var(--radius-1);
     font-variant-numeric: tabular-nums;
   }
   .die-chip.dropped {

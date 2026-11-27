@@ -314,3 +314,9 @@
     <button type="button" class="btn-primary" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
   {/if}
 </section>
+
+<style lang="scss">
+  .audio-panel .section-title {
+    margin-block: var(--gap-section) var(--gap-group);
+  }
+</style>

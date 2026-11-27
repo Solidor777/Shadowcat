@@ -492,6 +492,8 @@
     gap: var(--gap-group);
   }
   .tabs {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: var(--gap-group);

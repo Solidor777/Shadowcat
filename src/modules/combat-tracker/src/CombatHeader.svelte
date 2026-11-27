@@ -130,16 +130,11 @@
     align-items: center;
     gap: var(--gap-group);
 
-    button,
-    input {
-      min-height: 32px;
-    }
-
-    // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
-    @media (pointer: coarse) {
+    // The compact floor is scoped to a fine pointer: a scoped min-height outranks the global coarse-pointer rule, which sets the touch size.
+    @media (pointer: fine) {
       button,
-      input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]) {
-        min-height: var(--input-height-coarse);
+      input {
+        min-height: 32px;
       }
     }
 

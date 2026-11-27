@@ -203,6 +203,19 @@ describe("CombatHeader buttons", () => {
     expect(primary[0].textContent?.trim()).toBe("combatTracker.advance");
   });
 
+  it("a player's End my turn is the one primary button once a round runs", () => {
+    const store = new DocumentStore();
+    const engine = newCombatEngine("scene-1");
+    engine.active = true;
+    engine.round = 1;
+    const c = buildCombatDoc("w1", engine, "c1");
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+    const { container } = renderHeader({ combat: c, store, role: "player", canAct: { advance: true } });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("combatTracker.endMyTurn");
+  });
+
   it("combat header's delete button is the danger outline", () => {
     const store = new DocumentStore();
     const c = combat("c1", false);

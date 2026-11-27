@@ -56,4 +56,13 @@ describe("CombatTrackerPanel compact sizing", () => {
       expect(ruleMatch?.[1]).toMatch(/min-height:\s*44px/);
     }
   });
+
+  it("the 32px floor of the header and the rows sits inside a fine-pointer query, so the global coarse rule sets the touch size", () => {
+    for (const source of [combatHeaderSource, combatantRowSource]) {
+      const fine = source.match(/@media \(pointer: fine\)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
+      expect(fine, source.slice(0, 40)).toBeTruthy();
+      expect(fine?.[1]).toMatch(/min-height:\s*32px/);
+      expect(source.replace(fine![0], "")).not.toMatch(/min-height:\s*32px/);
+    }
+  });
 });
