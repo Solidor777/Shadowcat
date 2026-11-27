@@ -215,7 +215,7 @@ describe("ConditionsPanel", () => {
 });
 
 describe("ConditionsPanel — buttons and title", () => {
-  it("conditions panel has exactly one primary button", () => {
+  it("conditions panel has no primary button", () => {
     const { container } = render(ConditionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });

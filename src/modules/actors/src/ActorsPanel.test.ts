@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { setAppContextForTest, fakeSceneHost } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildActorDoc, buildTokenDoc, buildTokenFromActor, type WireDocument, type WireOperation } from "@shadowcat/core";
-import { TokenSelection, SceneInteractionBridge } from "@shadowcat/ui-kit";
+import { TokenSelection, SceneInteractionBridge, ActorSelection } from "@shadowcat/ui-kit";
 import ActorsPanel from "./ActorsPanel.svelte";
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
@@ -1049,6 +1049,41 @@ describe("ActorsPanel — buttons and title", () => {
     const primary = container.querySelectorAll(".btn-primary");
     expect(primary).toHaveLength(1);
     expect(primary[0].textContent?.trim()).toBe("actors.create");
+  });
+
+  it("actors panel keeps exactly one primary button with a token selected and its quick edit mounted", () => {
+    const actor = buildActorDoc(
+      "w1",
+      "Goblin",
+      { displayName: "Goblin", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
+      "act1",
+    );
+    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
+    const tokenSelection = new TokenSelection();
+    tokenSelection.set(["tok1"]);
+    const { container } = render(ActorsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent: vi.fn(), tokenSelection, canEdit: () => true, canDelete: () => true }),
+    });
+    expect(screen.getByTestId("token-quick-edit")).toBeTruthy();
+    expect(screen.getByTestId("token-delete")).toBeTruthy();
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("actors.create");
+  });
+
+  it("selecting an actor sets aria-pressed on that actor's button only", async () => {
+    const mk = (id: string, name: string) =>
+      buildActorDoc("w1", name, { displayName: name, visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, id);
+    const actorSelection = new ActorSelection();
+    render(ActorsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(mk("act1", "Goblin"), mk("act2", "Ogre")), dispatchIntent: vi.fn(), actorSelection }),
+    });
+    const goblin = screen.getByRole("button", { name: /^Goblin$/ });
+    const ogre = screen.getByRole("button", { name: /^Ogre$/ });
+    expect(goblin.getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(ogre);
+    expect(ogre.getAttribute("aria-pressed")).toBe("true");
+    expect(goblin.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("actors panel title carries the panel-title class", () => {

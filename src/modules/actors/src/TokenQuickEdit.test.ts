@@ -143,7 +143,7 @@ describe("TokenQuickEdit", () => {
 });
 
 describe("TokenQuickEdit — buttons and title", () => {
-  it("token quick edit has exactly one primary button", () => {
+  it("token quick edit has no primary button", () => {
     const { container } = render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), canEdit: () => true, canDelete: () => true }), props: { tokenId: "tok1" } });
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });

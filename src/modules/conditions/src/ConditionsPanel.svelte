@@ -177,7 +177,7 @@
   .overlay {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     font-size: var(--font-size-label);
     color: var(--text-muted);
   }
@@ -188,5 +188,12 @@
   input,
   button {
     min-height: 32px;
+  }
+  // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+  @media (pointer: coarse) {
+    input,
+    button {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

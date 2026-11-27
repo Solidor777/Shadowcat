@@ -159,7 +159,7 @@
   .error {
     flex-basis: 100%;
     margin: 0;
-    color: var(--danger, #f85149);
+    color: var(--danger);
     font-size: var(--font-size-label);
   }
   .hint {

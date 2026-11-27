@@ -42,6 +42,18 @@ describe("FaceSwapPalette", () => {
     expect(screen.getByRole("button", { name: "bloodied" })).toBeTruthy();
   });
 
+  it("the token's stored face is the only button with aria-pressed true", async () => {
+    const actor = facesActor();
+    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
+    token.engine = { ...(token.engine as object), face: "bloodied" };
+    render(FaceSwapPalette, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent: vi.fn(), canEdit: () => true }),
+      props: { tokenId: "tok1" },
+    });
+    expect(screen.getByRole("button", { name: "bloodied" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "normal" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("clicking a face dispatches an /engine/face update reading the raw stored value for `old`", async () => {
     const dispatchIntent = vi.fn();
     const actor = facesActor();

@@ -140,6 +140,7 @@
   .list li {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: var(--gap-group);
   }
   .swatch {
@@ -153,5 +154,13 @@
   select,
   button {
     min-height: 32px;
+  }
+  // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+  @media (pointer: coarse) {
+    input,
+    select,
+    button {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

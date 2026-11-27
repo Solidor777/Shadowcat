@@ -71,7 +71,7 @@
   .token-identity-hidden label {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     min-height: 44px;
   }
 </style>

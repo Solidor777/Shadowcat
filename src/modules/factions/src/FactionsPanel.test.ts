@@ -75,7 +75,7 @@ describe("FactionsPanel movement tags", () => {
 });
 
 describe("FactionsPanel — buttons and title", () => {
-  it("factions panel has exactly one primary button", () => {
+  it("factions panel has no primary button", () => {
     const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
     const { container } = render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent: vi.fn() }) });
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);

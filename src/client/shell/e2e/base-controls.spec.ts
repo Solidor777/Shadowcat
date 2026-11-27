@@ -487,4 +487,22 @@ test.describe("on a coarse pointer", () => {
     const fb = await probeElement(page, '<input type="file">', "::file-selector-button");
     expect(parseFloat(fb.height)).toBeGreaterThanOrEqual(44);
   });
+
+  test("the actors, conditions and factions panels keep their buttons and fields at least 44px tall", async ({ page, account }) => {
+    await enterFreshWorld(page, `Touch Panels ${Date.now().toString(36)}`, account);
+    const targets: [string, string[]][] = [
+      ["actors:panel", [".actors button[type=submit]", ".actors .actor-search", ".actors form input"]],
+      ["conditions:panel", [".conditions > button", ".conditions input"]],
+      ["factions:panel", [".factions > button", ".factions input"]],
+    ];
+    for (const [panelId, selectors] of targets) {
+      await page.getByTestId("launcher-trigger").click();
+      await page.getByTestId(`launcher-item-${panelId}`).click();
+      for (const selector of selectors) {
+        const box = await page.locator(selector).first().boundingBox();
+        expect(box, selector).not.toBeNull();
+        expect(box!.height, selector).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
 });
