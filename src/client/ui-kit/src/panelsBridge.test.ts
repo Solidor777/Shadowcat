@@ -22,6 +22,7 @@ function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[] } {
     minimized: ["a"],
     metaMap: meta,
     restore: (id) => calls.push(`restore:${id}`),
+    resetLayout: () => calls.push("resetLayout"),
   };
 }
 
@@ -44,6 +45,7 @@ test("PanelsBridge.open before bind warns once through the injected logger, not 
   expect(() => bridge.focus("a")).not.toThrow();
   expect(() => bridge.toggle("a")).not.toThrow();
   expect(() => bridge.restore("a")).not.toThrow();
+  expect(() => bridge.resetLayout()).not.toThrow();
 
   expect(logger.warnings).toHaveLength(1); // warns once, not per call
 });
@@ -65,8 +67,9 @@ test("PanelsBridge delegates to the bound implementation", () => {
   bridge.focus("c");
   bridge.toggle("d");
   bridge.restore("e");
+  bridge.resetLayout();
 
-  expect(impl.calls).toEqual(["open:a", "close:b", "focus:c", "toggle:d", "restore:e"]);
+  expect(impl.calls).toEqual(["open:a", "close:b", "focus:c", "toggle:d", "restore:e", "resetLayout"]);
   expect(logger.warnings).toHaveLength(0);
 });
 

@@ -9,7 +9,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 1 | 14 | 0 | 0 | 25 | 40 |
+| Major | 4 | 11 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
@@ -18,7 +18,7 @@ Functional bugs (separate from the table): 10 (3 fixed, 2 approved, 5 open), tra
 ### Top issues
 
 - **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 is fixed on desktop-1366 and the scroll part of gm-session-combat-audio-01 is fixed, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
-- **The default dock arrangement squeezes the working area.** Chat takes half the dock or screen, leaving the stage under half the width and the working panel in clipped slivers (gm-first-run-04, gm-scene-prep-03, gm-session-table-03, gm-session-combat-audio-05).
+- **The default dock arrangement squeezed the working area (fixed where checked).** The default is now a large map with the side panels as full-height tabs of one group (stacked under the map in portrait), a panel opened from the launcher joins that group as a tab, and the Panels menu has a Reset layout item. gm-first-run-04, gm-session-combat-audio-05 and player-play-05 are fixed; the other findings of this family (gm-scene-prep-03, gm-session-table-03, player-join-15, player-character-17, rest-notes-tables-04, rest-assets-02, rest-settings-keys-02, rest-backups-02, rest-panels-04) still need their own check runs.
 - **Inviting players is hard to find.** The first-run path never says where invites live (gm-first-run-02).
 - **The GM could not pick a player's view (fixed).** The See as list now names every player who owns a token, through the token or its actor (gm-session-table-04 is fixed; the audit seed now sets the actor owner, so "Center on my token" enables for the owning player, player-character-BUG-01).
 - **The combat tracker hides whose turn it is.** No name or highlight, and combatants read "Unnamed" (gm-session-combat-audio-02, gm-session-combat-audio-03).
@@ -80,11 +80,13 @@ Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-first-run-04 before](screenshots/gm-first-run-04-before.webp)
 
 Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet/gm/video.webm) @ 00:02
+
+Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** After Settings opens, the right dock splits evenly between Chat (empty message area) and Settings. The Chat half is empty while Settings is cut off (Settings header at y 344 on android, visible content ends at 608; at 1366 Settings starts at y=388 of 768 and shows about 350 px). Opening a panel does not replace or enlarge the existing one. At 1366 the Chat panel (about 650 px wide) is wider than the stage's visible work area share.  **Fix:** change the default arrangement: open a new panel as a tab in the same group or at full dock height when the viewport is under about 700 px high, or collapse an empty Chat. [proposal](findings/gm.md#p-gm-first-run-04)
 
@@ -838,11 +840,13 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-05 before](screenshots/gm-session-combat-audio-05-before.webp)
 
 Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-combat-audio/android-tablet/gm/video.webm) @ 00:04
+
+Checked on: android-tablet (gm-session-combat-audio check run).
 
 **Observed:** Opening Combat then Audio shrinks Chat to a sliver (the "Reroll this die" buttons and the second message are cut mid-row) and Combat to its heading plus "No combat running on this scene." (the Create combat button is sliced by the Audio panel header at y of about 410 on android; in landscape iPad the combat panel shrinks to "No combat" with Audio taking the rest). Three panels share a 570 px column; at 1366 the dock is 48 percent of the width split in three so each shows about a third of its content (chat clipped to one card in steps 20-30, audio 1.5 channels). Panels do not rebalance relative to 1920, and the empty "No combat running" block keeps about 200 px.  **Fix:** tabs for the right column on narrow screens, or collapse the other panels when one is opened; give each docked panel a minimum height. [proposal](findings/gm.md#p-gm-session-combat-audio-05)
 
@@ -1750,11 +1754,13 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-05 before](screenshots/player-play-05-before.webp)
 
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
+
+Checked on: ipad-portrait (player-play check run).
 
 **Observed:** At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.  **Fix:** Narrower default dock (about 30 percent) so the stage keeps most of the window, fit the scene on entry with a recentre control, and a tabbed or collapsed dock on tablets. [proposal](findings/player.md#p-player-play-05)
 

@@ -1,12 +1,17 @@
-import { test, expect, afterEach } from "vitest";
+import { test, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { PanelsBridge } from "@shadowcat/ui-kit";
+import { PanelsBridge, confirmDialog } from "@shadowcat/ui-kit";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import LauncherMenu from "./LauncherMenu.svelte";
+
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
 
 afterEach(() => cleanup());
 
@@ -14,8 +19,9 @@ afterEach(() => cleanup());
  * metaMap — no `module-panels` import (seam boundary). */
 function bridgeWith(
   meta: [string, PanelMeta][],
-): { bridge: PanelsBridge; toggles: string[]; openIds: SvelteSet<string> } {
+): { bridge: PanelsBridge; toggles: string[]; resets: number[]; openIds: SvelteSet<string> } {
   const toggles: string[] = [];
+  const resets: number[] = [];
   const bridge = new PanelsBridge(silentLogger);
   // `SvelteSet`, not a plain `Set`: `isOpen`'s doc comment says a caller reading it inside a
   // template establishes a reactive dependency the same way `metaMap` does (see
@@ -33,11 +39,12 @@ function bridgeWith(
     },
     isOpen: (id) => openIds.has(id),
     restore: () => {},
+    resetLayout: () => resets.push(resets.length),
     minimized: [],
     metaMap: new Map(meta),
   };
   bridge.bind(impl);
-  return { bridge, toggles, openIds };
+  return { bridge, toggles, resets, openIds };
 }
 
 const META: [string, PanelMeta][] = [
@@ -160,6 +167,7 @@ function reactiveBridgeWith(meta: [string, PanelMeta][]): { bridge: PanelsBridge
     toggle: () => {},
     isOpen: () => false,
     restore: () => {},
+    resetLayout: () => {},
     minimized: [],
     metaMap: live,
   };
@@ -229,4 +237,58 @@ test("the trigger's aria-controls references the open menu's id", async () => {
   const menu = screen.getByTestId("launcher-menu");
   expect(trigger.getAttribute("aria-controls")).toBe(menu.id);
   expect(menu.id).toBeTruthy();
+});
+
+test("the menu ends with a Reset layout item after the panel items", async () => {
+  const { bridge } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const reset = screen.getByTestId("launcher-reset-layout");
+  expect(reset.getAttribute("role")).toBe("menuitem");
+  expect(reset.textContent).toContain("panels.resetLayout");
+  const items = [...screen.getByTestId("launcher-menu").querySelectorAll("button")];
+  expect(items[items.length - 1]).toBe(reset);
+});
+
+test("Reset layout asks for confirmation first, and a declined dialog resets nothing", async () => {
+  vi.mocked(confirmDialog).mockReset();
+  vi.mocked(confirmDialog).mockResolvedValueOnce(false);
+  const { bridge, resets } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  await fireEvent.click(screen.getByTestId("launcher-reset-layout"));
+  await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+  expect(confirmDialog).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      titleKey: "panels.resetLayoutTitle",
+      messageKey: "panels.resetLayoutConfirm",
+      confirmLabelKey: "panels.resetLayout",
+      cancelLabelKey: "panels.resetLayoutCancel",
+      danger: true,
+    }),
+  );
+  await tick();
+  expect(resets).toEqual([]);
+  expect(screen.queryByTestId("launcher-menu")).toBeNull();
+});
+
+test("a confirmed Reset layout restores the default arrangement through the bridge", async () => {
+  vi.mocked(confirmDialog).mockReset();
+  vi.mocked(confirmDialog).mockResolvedValue(true);
+  const { bridge, resets } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  await fireEvent.click(screen.getByTestId("launcher-reset-layout"));
+  await vi.waitFor(() => expect(resets).toHaveLength(1));
+});
+
+test("ArrowDown from the last panel item reaches Reset layout", async () => {
+  const { bridge } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const last = screen.getByTestId("launcher-item-assets:panel");
+  last.focus();
+  await fireEvent.keyDown(last, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByTestId("launcher-reset-layout"));
 });

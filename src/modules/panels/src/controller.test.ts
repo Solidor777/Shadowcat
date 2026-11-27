@@ -5,7 +5,7 @@ import { test, expect, vi } from "vitest";
 import { ContributionRegistry, PANEL_CONTRACT, silentLogger } from "@shadowcat/core";
 import type { PanelsApi } from "@shadowcat/ui-kit";
 import { PanelsController, regsForRole, type PanelsBridgeLike } from "./controller.svelte";
-import { applyOp, defaultLayout, locate, type Rect } from "./layout/tree";
+import { applyOp, defaultLayout, locate, type Rect, type ViewportSize } from "./layout/tree";
 import { encodeLayout } from "./layout/persist";
 
 function registry(): ContributionRegistry {
@@ -730,4 +730,133 @@ test("isOpen tracks every PanelLocation the layout can produce, driven through t
   ctrl.close("a:panel");
   expect(locate(ctrl.layout, "a:panel").where).toBe("closed");
   expect(ctrl.isOpen("a:panel")).toBe(false);
+});
+
+/** Builds a controller over `registry()` with an injectable viewport.
+ * @param viewport The viewport the controller arranges for.
+ * @param blob The persisted layout blob to start from (`null` for a first launch).
+ * @returns The controller and its persistence spy.
+ */
+function controllerAt(viewport: ViewportSize, blob: unknown = null) {
+  const setPanelLayout = vi.fn();
+  const ctrl = new PanelsController({
+    contributions: registry(),
+    role: "gm",
+    getPanelLayout: () => blob,
+    setPanelLayout,
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    viewport: () => viewport,
+  });
+  return { ctrl, setPanelLayout };
+}
+
+test("a first launch sizes the side zone to the viewport", () => {
+  const { ctrl } = controllerAt({ width: 1920, height: 1080 });
+  expect(ctrl.layout.expanded.zones.right.size).toBe(576);
+});
+
+test("a first launch in portrait docks every default panel as a tab of the bottom zone", () => {
+  const { ctrl } = controllerAt({ width: 768, height: 1024 });
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+  expect(ctrl.layout.expanded.zones.bottom.groups.map((g) => g.tabs)).toEqual([["a:panel", "b:panel"]]);
+});
+
+test("a launcher open in portrait lands as a tab of the bottom zone, not in a right group", () => {
+  const { ctrl } = controllerAt({ width: 768, height: 1024 });
+  ctrl.close("b:panel");
+  ctrl.open("b:panel");
+  const loc = locate(ctrl.layout, "b:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("bottom");
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+});
+
+test("a launcher open in landscape joins the existing right group as the focused tab", () => {
+  const { ctrl } = controllerAt({ width: 1366, height: 768 });
+  ctrl.close("b:panel");
+  ctrl.open("b:panel");
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([{ tabs: ["b:panel"], active: "b:panel", size: 1 }]);
+  ctrl.open("a:panel");
+  expect(ctrl.layout.expanded.zones.bottom.groups).toEqual([{ tabs: ["a:panel"], active: "a:panel", size: 1 }]);
+});
+
+test("a saved layout is not touched by the viewport", () => {
+  const saved = applyOp(defaultLayout([{ id: "a:panel" }, { id: "b:panel", placement: { kind: "docked", zone: "left" } }]), {
+    op: "resizeZone",
+    zone: "left",
+    size: 555,
+  });
+  const { ctrl, setPanelLayout } = controllerAt({ width: 768, height: 1024 }, encodeLayout(saved));
+  expect(ctrl.layout.expanded.zones.left.groups.map((g) => g.tabs)).toEqual([["b:panel"]]);
+  expect(ctrl.layout.expanded.zones.left.size).toBe(555);
+  expect(setPanelLayout).not.toHaveBeenCalled();
+});
+
+test("resetLayout replaces the user's arrangement with the default for the current shape and persists it", () => {
+  const { ctrl, setPanelLayout } = controllerAt({ width: 1366, height: 768 });
+  const rect: Rect = { x: 10, y: 10, w: 300, h: 300 };
+  ctrl.dispatch({ op: "float", id: "a:panel", rect });
+  ctrl.dispatch({ op: "minimize", id: "b:panel" });
+  setPanelLayout.mockClear();
+
+  ctrl.resetLayout();
+
+  const expected = defaultLayout(
+    [
+      { id: "a:panel", placement: { kind: "docked", zone: "bottom" } },
+      { id: "b:panel", placement: { kind: "docked", zone: "right" } },
+    ],
+    { width: 1366, height: 768 },
+  );
+  expect(ctrl.layout).toEqual(expected);
+  expect(setPanelLayout).toHaveBeenCalledTimes(1);
+  expect(setPanelLayout).toHaveBeenCalledWith(encodeLayout(expected));
+});
+
+test("resetLayout builds the arrangement for the shape the viewport has now", () => {
+  let viewport: ViewportSize = { width: 1366, height: 768 };
+  const ctrl = new PanelsController({
+    contributions: registry(),
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    viewport: () => viewport,
+  });
+  expect(ctrl.layout.expanded.zones.right.groups).toHaveLength(1);
+  viewport = { width: 768, height: 1024 };
+  ctrl.resetLayout();
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+  expect(ctrl.layout.expanded.zones.bottom.groups.map((g) => g.tabs)).toEqual([["a:panel", "b:panel"]]);
+});
+
+test("resetLayout drops the saved arrangement a late registration would otherwise restore", () => {
+  const saved = defaultLayout([{ id: "a:panel" }, { id: "b:panel", placement: { kind: "docked", zone: "left" } }]);
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "a:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "a", labelKey: "a.tab", defaultPlacement: { kind: "minimized" } },
+  });
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => encodeLayout(saved),
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    viewport: () => ({ width: 1366, height: 768 }),
+  });
+  ctrl.resetLayout();
+  contributions.contribute({
+    id: "b:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "b", labelKey: "b.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  ctrl.syncRegistrations(ctrl.visibleRegs);
+  const loc = locate(ctrl.layout, "b:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("right");
 });

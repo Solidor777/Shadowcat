@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { getAppContext, sizeClass, createMenuKeyboard } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog } from "@shadowcat/ui-kit";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -78,6 +78,31 @@
   function activate(id: string): void {
     ctx.panels.toggle(id);
     closeMenu();
+  }
+  /**
+   * Asks for confirmation, then replaces the whole panel arrangement with the default for the
+   * current device shape (`ctx.panels.resetLayout`). The menu closes first so the confirm
+   * dialog takes focus from a closed menu; a dismissed dialog changes nothing.
+   * @returns Resolves once the dialog is answered and, on confirmation, the layout is reset.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Reset layout item's onclick
+   * await resetLayout();
+   * ```
+   */
+  async function resetLayout(): Promise<void> {
+    closeMenu();
+    const confirmed = await confirmDialog(
+      { t },
+      {
+        titleKey: "panels.resetLayoutTitle",
+        messageKey: "panels.resetLayoutConfirm",
+        confirmLabelKey: "panels.resetLayout",
+        cancelLabelKey: "panels.resetLayoutCancel",
+        danger: true,
+      },
+    );
+    if (confirmed) ctx.panels.resetLayout();
   }
   // Focus recovery: a live module unload can remove the currently-focused menu item's
   // panel from `metaMap` while the menu is open (`panels`'s own $derived above already
@@ -195,6 +220,19 @@
           <span>{t(p.meta.labelKey)}</span>
         </button>
       {/each}
+      <div class="sc-launcher-separator" role="separator"></div>
+      <button
+        type="button"
+        role="menuitem"
+        class="sc-launcher-item"
+        data-testid="launcher-reset-layout"
+        bind:this={itemEls[panels.length]}
+        onclick={resetLayout}
+        onkeydown={(e) => onItemKeydown(e, panels.length)}
+      >
+        <span class="sc-launcher-icon" aria-hidden="true">↺</span>
+        <span>{t("panels.resetLayout")}</span>
+      </button>
     </div>
   {/if}
 </div>
@@ -266,6 +304,10 @@
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
+  }
+  .sc-launcher-separator {
+    margin: var(--space-1) 0;
+    border-top: 1px solid var(--border);
   }
   .sc-launcher-icon {
     width: 1.25rem;

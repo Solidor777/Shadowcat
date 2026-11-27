@@ -3,9 +3,9 @@ import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/
 import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
-// The GM rearranges panels: opens notes and chat from the launcher, drags the notes tab into the
-// chat dock group, floats it, moves the floating window, resizes the dock split, docks it back and
-// closes it. The seeded world uses the default panel layout.
+// The GM rearranges panels: opens notes from the launcher (it joins the chat dock group as a tab),
+// switches between the chat and notes tabs, floats notes, moves the floating window, resizes the
+// dock split, docks it back and closes it. The seeded world uses the default panel layout.
 
 test.use({ walkServerKind: "seeded" });
 
@@ -18,22 +18,15 @@ test("rest-panels", async ({ openWalk, walkServer }) => {
   const notesPanel = page.getByTestId("notes-panel");
   const notesDeps = (await notesPanel.isVisible()) ? [] : ["open-notes"];
   await openPanelSteps(session, "notes:panel", "open-notes", notesPanel);
-  // The launcher item toggles a panel, so a tap on an open panel's item would close it. Chat is
-  // docked in the default layout, which leaves its launcher item unused.
+  // Chat is docked in the default layout and notes joins its group as the active tab, so chat is
+  // reached through its tab; the launcher item would toggle it closed.
   const chatPanel = page.locator('[data-tour="chat.panel"]');
-  await openPanelSteps(session, "chat:panel", "open-chat", chatPanel);
-
   const notesTab = page.locator(".dv-tab").filter({ hasText: "Notes" });
   const chatTab = page.locator(".dv-tab").filter({ hasText: "Chat" });
-  const chatGroup = page.locator(".dv-groupview").filter({ has: chatTab });
-  await session.step(
-    "drag-tab-to-other-dock",
-    (io) => io.drag(notesTab, chatGroup.locator(".dv-content-container")),
-    async () => {
-      await expect(chatGroup.filter({ has: notesTab })).toBeVisible();
-    },
-    { dependsOn: notesDeps },
-  );
+  await session.step("switch-to-chat-tab", (io) => io.tap(chatTab), chatPanel, { dependsOn: notesDeps });
+  await session.step("switch-to-notes-tab", (io) => io.tap(notesTab), notesPanel, {
+    dependsOn: ["switch-to-chat-tab"],
+  });
 
   const floating = page.getByRole("dialog", { name: /Notes — floating window/ });
   await session.step(
@@ -100,5 +93,5 @@ test("rest-panels", async ({ openWalk, walkServer }) => {
     { dependsOn: ["dock-panel-back"] },
   );
 
-  session.note("reset-layout: no such control; no panel or settings control restores the default arrangement, so the step is left out");
+  session.note("reset-layout: the launcher menu's Reset layout item restores the default arrangement; no step in this flow taps it");
 });

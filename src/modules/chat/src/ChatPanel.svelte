@@ -444,6 +444,9 @@
   {/if}
 
   <div class="messages" data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom}>
+    {#if visibleDocs.length === 0}
+      <p class="empty" data-testid="chat-empty">{t("chat.empty")}</p>
+    {/if}
     {#if windowed.start > 0}
       <div class="row-spacer" style="height: {windowed.start * avgRowHeight}px" aria-hidden="true"></div>
     {/if}
@@ -518,6 +521,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+  .empty {
+    margin: 0;
+    padding: var(--space-2);
+    color: var(--text-muted);
   }
   .new-messages-pill {
     align-self: center;

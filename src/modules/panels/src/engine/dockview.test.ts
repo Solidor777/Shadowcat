@@ -2425,3 +2425,40 @@ test("popout geometry capture: an event whose popout entry is already gone from 
   }
 });
 
+test("apply() creates a side zone's first group at the zone's px width, later groups without a size", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat", "assets"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+
+  let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }]);
+  layout = applyOp(layout, { op: "resizeZone", zone: "right", size: 410 });
+  layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map());
+
+  const calls = addGroupSpy.mock.calls.map(([options]) => options);
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toEqual(expect.objectContaining({ direction: "right", initialWidth: 410, initialHeight: 410 }));
+  expect(calls[1]).toEqual(expect.objectContaining({ direction: "below" }));
+  expect(calls[1]).not.toHaveProperty("initialWidth");
+  expect(calls[1]).not.toHaveProperty("initialHeight");
+});
+
+test("apply() creates the bottom zone's first group at the zone's px height", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+
+  let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "bottom" } }]);
+  layout = applyOp(layout, { op: "resizeZone", zone: "bottom", size: 358 });
+  engine.apply(layout.expanded, new Map());
+
+  expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ direction: "below", initialWidth: 358, initialHeight: 358 }));
+});

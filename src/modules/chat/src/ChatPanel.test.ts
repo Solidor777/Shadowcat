@@ -477,3 +477,30 @@ describe("ChatPanel — unread tab badge", () => {
     await vi.waitFor(() => expect(chatUnreadBadge.get()).toBe(1)); // only m2 is newer than the persisted marker
   });
 });
+
+describe("ChatPanel — empty state", () => {
+  it("shows a short empty-state line above the composer when there are no messages", () => {
+    const store = storeWith();
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    const empty = screen.getByTestId("chat-empty");
+    expect(empty.textContent).toBe("chat.empty");
+    const composerSlot = document.querySelector(".composer-slot");
+    expect(composerSlot).not.toBeNull();
+    // The composer is the last block of the panel, so it sits at the bottom of the panel.
+    expect(composerSlot?.parentElement?.lastElementChild).toBe(composerSlot);
+    expect(empty.compareDocumentPosition(composerSlot as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("drops the empty-state line once a message is visible", () => {
+    const store = storeWith(publicMsg("m1", 1));
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    expect(screen.queryByTestId("chat-empty")).toBeNull();
+  });
+
+  it("shows the line in a view that holds no messages even when other views do", async () => {
+    const store = storeWith(publicMsg("m1", 1));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    await fireEvent.click(screen.getByText("chat.gmChannel"));
+    expect(screen.getByTestId("chat-empty")).toBeTruthy();
+  });
+});

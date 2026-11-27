@@ -26,6 +26,8 @@ export interface PanelsApi {
    * @param id - The panel id to query.
    * @returns `true` iff `id` is open. */
   isOpen(id: string): boolean;
+  /** Replace the whole panel arrangement with the default for the current device shape. */
+  resetLayout(): void;
 }
 
 /** Read-only live view of the bound panel host's layout, for a surface that
@@ -122,6 +124,15 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
   toggle(id: string): void {
     if (!this.#impl) return this.#warnOnce();
     this.#impl.toggle(id);
+  }
+
+  /** Forward to the bound host; warns once and no-ops before `bind()`.
+   * @returns Nothing.
+   * @example panelsBridge.resetLayout();
+   */
+  resetLayout(): void {
+    if (!this.#impl) return this.#warnOnce();
+    this.#impl.resetLayout();
   }
 
   /** Read-through to the bound host's live layout, like `minimized`/`metaMap` below —

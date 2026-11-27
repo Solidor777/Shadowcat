@@ -489,12 +489,13 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
   }
 }
 
-/** Places a detached panel per an explicit or defaulted placement. Falls back to a new
- * docked group in "right" when no zone is given — used by op-driven `open`/`restore`,
+/** Places a detached panel per an explicit or defaulted placement. Falls back to the
+ * "right" zone when no zone is given — used by op-driven `open`/`restore`,
  * where the caller is actively surfacing the panel (unlike `defaultLayout`, where an
  * absent `PanelMeta.defaultPlacement` means launcher-only/closed).
  * `DefaultPlacement.order` is not consumed here: callers pass registrations pre-sorted
- * by contribution order; a docked default always opens its own group.
+ * by contribution order; a docked default joins the zone's first group as a focused tab, or
+ * opens the zone's first group when the zone is empty.
  * @param l The layout to place `id` into. Caller guarantees `id` is already detached (not
  * present in any zone/floating/minimized/popped-out location).
  * @param id The panel id to place.
@@ -523,7 +524,13 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
   }
   const zone: ZoneId = placement?.kind === "docked" ? placement.zone : "right";
   const zoneNode = l.expanded.zones[zone];
-  const groups = renormalize([...zoneNode.groups, { tabs: [id], active: id, size: 0 }]);
+  // A zone that already has a group takes the panel as a focused tab of its first group: a
+  // new group per opened panel would split the zone into slivers. Only an empty zone starts
+  // a group (an explicit `dock` op with `group: "new"` is the way to ask for a separate one).
+  const groups =
+    zoneNode.groups.length > 0
+      ? zoneNode.groups.map((g, i) => (i === 0 ? { ...g, tabs: [...g.tabs, id], active: id } : g))
+      : renormalize([{ tabs: [id], active: id, size: 0 }]);
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [zone]: { ...zoneNode, groups } } } };
 }
 
@@ -1073,10 +1080,86 @@ export function placeNewRegistrations(
   return changed ? out : l;
 }
 
+/** A viewport's size in CSS px — the only environment input the default arrangement reads. */
+export interface ViewportSize {
+  /** Viewport width in CSS px. */
+  width: number;
+  /** Viewport height in CSS px. */
+  height: number;
+}
+
+/** The device shape the default arrangement is built for: `landscape` keeps the side zone
+ * beside the stage, `portrait` stacks a bottom zone below it. */
+export type LayoutShape = "landscape" | "portrait";
+
+// Share of the viewport the default side zone takes: the stage keeps the rest (~70% wide).
+const SIDE_ZONE_FRACTION = 0.3;
+// Bounds for the default side zone's px width: narrow enough to leave the stage its share on a
+// 1024 px tablet, wide enough to stay usable on a 4K desktop.
+const SIDE_ZONE_MIN = 320;
+const SIDE_ZONE_MAX = 640;
+// Share of the viewport height the default bottom zone takes in portrait: the stage keeps the
+// larger share above it.
+const BOTTOM_ZONE_FRACTION = 0.35;
+const BOTTOM_ZONE_MIN = 240;
+
+/** Classifies a viewport as portrait (strictly taller than wide) or landscape.
+ * @param viewport The viewport to classify.
+ * @returns `"portrait"` when `height > width`, else `"landscape"`.
+ * @example
+ * ```ts
+ * import { layoutShape } from "@shadowcat/module-panels";
+ *
+ * layoutShape({ width: 768, height: 1024 }); // "portrait"
+ * ```
+ */
+export function layoutShape(viewport: ViewportSize): LayoutShape {
+  return viewport.height > viewport.width ? "portrait" : "landscape";
+}
+
+/** Maps a panel's declared placement onto the device shape: in portrait every docked zone
+ * becomes `bottom` (the only side a portrait stage leaves room for); every other placement,
+ * and every landscape placement, is returned as given.
+ * @param placement The panel's declared placement, if any.
+ * @param shape The device shape to place for.
+ * @returns The placement to use on that shape.
+ * @example
+ * ```ts
+ * import { placementForShape } from "@shadowcat/module-panels";
+ *
+ * placementForShape({ kind: "docked", zone: "right" }, "portrait"); // { kind: "docked", zone: "bottom" }
+ * ```
+ */
+export function placementForShape(placement: DefaultPlacement | undefined, shape: LayoutShape): DefaultPlacement | undefined {
+  if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
+    return { kind: "docked", zone: "bottom" };
+  }
+  return placement;
+}
+
+/** The px basis each dock zone starts at for `viewport`: ~30% of the width (clamped) for the
+ * side zones, ~35% of the height for the bottom zone.
+ * @param viewport The viewport to size against.
+ * @returns A fresh size per zone.
+ * @example
+ * ```
+ * // private function; not part of the public API — used only by defaultLayout
+ * viewportZoneSizes({ width: 1920, height: 1080 });
+ * ```
+ */
+function viewportZoneSizes(viewport: ViewportSize): Record<ZoneId, number> {
+  const side = Math.min(SIDE_ZONE_MAX, Math.max(SIDE_ZONE_MIN, Math.round(viewport.width * SIDE_ZONE_FRACTION)));
+  const bottom = Math.max(BOTTOM_ZONE_MIN, Math.round(viewport.height * BOTTOM_ZONE_FRACTION));
+  return { right: side, bottom, left: side };
+}
+
 /** Builds the initial layout for a module set at first launch — every `regs` entry is
  * "new" against an empty layout, so this is `placeNewRegistrations` applied to the empty
  * starting tree.
  * @param regs The panel registrations to seed the fresh layout with.
+ * @param viewport The viewport to arrange for: sizes the zones to it and, in portrait, redirects
+ * docked placements to the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
+ * placements.
  * @returns A new `PanelLayoutV1` with every one of `regs` placed per its `placement`.
  * @example
  * ```ts
@@ -1092,11 +1175,21 @@ export function defaultLayout(
     /** Its static default placement; see `placeByPlacement`. */
     placement?: DefaultPlacement;
   }[],
+  viewport?: ViewportSize,
 ): PanelLayoutV1 {
+  const zones = emptyZones();
+  if (viewport) {
+    const sizes = viewportZoneSizes(viewport);
+    for (const z of ZONE_IDS) zones[z] = { ...zones[z], size: sizes[z] };
+  }
   const empty: PanelLayoutV1 = {
     version: 1,
-    expanded: { zones: emptyZones(), floating: [], minimized: [], popouts: [] },
+    expanded: { zones, floating: [], minimized: [], popouts: [] },
     compact: { activeView: null, order: [] },
   };
-  return placeNewRegistrations(empty, regs);
+  const shape = viewport ? layoutShape(viewport) : "landscape";
+  return placeNewRegistrations(
+    empty,
+    regs.map((r) => ({ ...r, placement: placementForShape(r.placement, shape) })),
+  );
 }

@@ -5,11 +5,23 @@
 // adapter and the compact/expanded presentation switch; this class owns
 // nothing but layout state, registration visibility, and the persistence
 // round-trip, so it is usable and testable without mounting any component.
-import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type Logger, type PanelMeta } from "@shadowcat/core";
+import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
-import { applyOp, defaultLayout, locate, placeNewRegistrations, prune, type LayoutOp, type PanelLayoutV1, type PopoutWindowLayout } from "./layout/tree";
+import {
+  applyOp,
+  defaultLayout,
+  layoutShape,
+  locate,
+  placeNewRegistrations,
+  placementForShape,
+  prune,
+  type LayoutOp,
+  type PanelLayoutV1,
+  type PopoutWindowLayout,
+  type ViewportSize,
+} from "./layout/tree";
 import { decodeLayout, encodeLayout } from "./layout/persist";
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
@@ -73,6 +85,11 @@ export interface PanelsControllerDeps {
   bridge: PanelsBridgeLike;
   /** Diagnostic sink for recoverable failures. */
   logger: Logger;
+  /** Reads the current viewport size. The default arrangement (first launch and
+   * `PanelsController.resetLayout`) sizes its zones to it, and a portrait viewport docks
+   * panels in the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
+   * placements. */
+  viewport?: () => ViewportSize;
   /** Fired with the `panels.layoutReset` i18n key when a persisted layout blob
    * was rejected and the default was substituted in its place; the caller
    * resolves + surfaces it (e.g. a statusbar live-region toast). */
@@ -185,7 +202,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
 
     const regs = regsForRole(deps.contributions.contributionsFor(PANEL_CONTRACT), deps.role);
     const known = new Set(regs.map((c) => c.id));
-    const buildDefault = () => defaultLayout(regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })));
+    const buildDefault = () =>
+      defaultLayout(
+        regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+        deps.viewport?.(),
+      );
     const { layout, reset, source } = decodeLayout(deps.getPanelLayout(), known, buildDefault);
     this.#layout = layout;
     this.#persistedSource = source;
@@ -459,12 +480,28 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     let next = prune(this.#layout, known);
     next = placeNewRegistrations(
       next,
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: this.#placementFor(c) })),
       this.#persistedSource,
     );
     if (next === this.#layout) return;
     this.#layout = next;
     this.#persist(next);
+  }
+
+  /** A registration's default placement on the viewport's current shape (see
+   * `placementForShape`); the declared placement when no viewport reader is configured.
+   * @param reg The registration to place.
+   * @returns The placement to hand the reducer.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from open/syncRegistrations
+   * this.#placementFor(reg);
+   * ```
+   */
+  #placementFor(reg: Contribution): DefaultPlacement | undefined {
+    const viewport = this.#deps.viewport?.();
+    const declared = reg.panel?.defaultPlacement;
+    return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
   }
 
   /** Encodes `l` and hands it to `deps.setPanelLayout` — the sole write path
@@ -501,7 +538,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   open(id: string): void {
     const reg = this.visibleRegs.find((c) => c.id === id);
-    this.dispatch({ op: "open", id, placement: reg?.panel?.defaultPlacement });
+    this.dispatch({ op: "open", id, placement: reg ? this.#placementFor(reg) : undefined });
   }
 
   /** Closes a panel — removes it from whatever zone/floating/minimized
@@ -584,6 +621,32 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   isOpen(id: string): boolean {
     const where = locate(this.#layout, id).where;
     return where !== "minimized" && where !== "closed";
+  }
+
+  /** Replaces the whole arrangement — docked, floating, minimized and popped-out panels and
+   * the compact order — with the default for the viewport's current shape, and persists it.
+   * The retained persisted source is dropped, so a panel that registers later is placed by
+   * its default rather than restored to a spot the discarded arrangement had given it.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.resetLayout();
+   * ```
+   */
+  resetLayout(): void {
+    const regs = this.visibleRegs;
+    const next = defaultLayout(
+      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      this.#deps.viewport?.(),
+    );
+    this.#persistedSource = null;
+    this.#pendingNotice = null;
+    this.#layout = next;
+    this.#persist(next);
   }
 
   // --- PanelsChipsView ---

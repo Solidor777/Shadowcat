@@ -2007,9 +2007,28 @@ export class DockviewEngine implements EngineAdapter {
 
           let group = api.getGroup(groupId);
           if (!group) {
+            // dockview holds a placeholder size until its own resize observer first fires, and
+            // a group's initial px size is clamped into that placeholder. Laying it out to the
+            // host's real size before a group is created lets a zone's first group open at its
+            // px size. Only a creation does this: laying out on every reconcile resets a
+            // dragged sash.
+            const hostSize = this.#floatingContainerSize();
+            if (hostSize) api.layout(hostSize.w, hostSize.h);
             group = previousGroupIdInZone
               ? api.addGroup({ id: groupId, referenceGroup: previousGroupIdInZone, direction: "below" })
-              : api.addGroup({ id: groupId, referenceGroup: STAGE_GROUP_ID, direction: ZONE_EDGE_DIRECTION[zone] });
+              : api.addGroup({
+                  id: groupId,
+                  referenceGroup: STAGE_GROUP_ID,
+                  direction: ZONE_EDGE_DIRECTION[zone],
+                  // The zone's px size seeds the first group's extent along the split axis;
+                  // without it dockview splits the stage and the dock evenly. Both fields
+                  // carry it because `DockviewComponent._doAddGroup` picks one by the
+                  // location's depth parity, which does not follow the edge, and reads only
+                  // the split-axis one. Later groups stack inside this extent, so they carry
+                  // no size. Re-verify against the vendored source on a dockview-core bump.
+                  initialWidth: zoneNode.size,
+                  initialHeight: zoneNode.size,
+                });
             this.#groupResizeSubs.set(
               groupId,
               group.api.onDidDimensionsChange(() => this.#handleGroupDimensionsChange(groupId)),
@@ -2327,7 +2346,7 @@ export class DockviewEngine implements EngineAdapter {
    * its measured size is zero-area.
    * @example
    * ```
-   * // private method; not part of the public API — invoked only from apply()'s floating loop
+   * // private method; not part of the public API — invoked only from apply(), by its group-creation layout and its floating loop
    * this.#floatingContainerSize();
    * ```
    */

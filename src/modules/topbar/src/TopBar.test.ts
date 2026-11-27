@@ -18,6 +18,7 @@ function boundBridge(): { bridge: PanelsBridge; toggles: string[] } {
     toggle: (id) => toggles.push(id),
     isOpen: () => false,
     restore: () => {},
+    resetLayout: () => {},
     minimized: [],
     metaMap: new Map([["chat:panel", { icon: "💬", labelKey: "chat.tab" }]]),
   };

@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyOp,
   defaultLayout,
+  layoutShape,
   locate,
+  placementForShape,
   placeNewRegistrations,
   prune,
   type LayoutOp,
@@ -895,5 +897,92 @@ describe("op: updatePopoutGeometry", () => {
     l = applyOp(l, { op: "updatePopoutGeometry", key: "w1", rect: RECT });
     const l2 = applyOp(l, { op: "updatePopoutGeometry", key: "w1", rect: null });
     expect(l2.expanded.popouts[0].rect).toBeNull();
+  });
+});
+
+describe("docked open joins the zone's existing group as a tab", () => {
+  it("open of a closed panel adds a focused tab to the zone's first group instead of a new group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "settings" }]);
+    l = applyOp(l, { op: "open", id: "settings", placement: { kind: "docked", zone: "right" } });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["chat", "settings"], active: "settings", size: 1 }]);
+  });
+
+  it("three launcher opens stack as three tabs in one full-height group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    for (const id of ["assets", "actors", "settings"]) {
+      l = applyOp(l, { op: "open", id, placement: { kind: "docked", zone: "right" } });
+    }
+    expect(l.expanded.zones.right.groups).toHaveLength(1);
+    expect(l.expanded.zones.right.groups[0].tabs).toEqual(["chat", "assets", "actors", "settings"]);
+    expect(l.expanded.zones.right.groups[0].active).toBe("settings");
+  });
+
+  it("open into an empty zone still creates its first group", () => {
+    const l = applyOp(defaultLayout([{ id: "settings" }]), { op: "open", id: "settings", placement: { kind: "docked", zone: "right" } });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["settings"], active: "settings", size: 1 }]);
+  });
+
+  it("restore of a minimized panel joins the right zone's existing group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets", placement: { kind: "minimized" } }]);
+    l = applyOp(l, { op: "restore", id: "assets" });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["chat", "assets"], active: "assets", size: 1 }]);
+  });
+
+  it("an explicit dock op with group \"new\" still opens a fresh group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets", placement: { kind: "minimized" } }]);
+    l = applyOp(l, { op: "dock", id: "assets", zone: "right", group: "new" });
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"], ["assets"]]);
+  });
+});
+
+describe("defaultLayout for a viewport", () => {
+  const regs = [
+    { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+    { id: "assets", placement: { kind: "minimized" as const } },
+  ];
+
+  it("landscape: the right zone is about 30% of the width, so the stage keeps about 70%", () => {
+    const l = defaultLayout(regs, { width: 1920, height: 1080 });
+    expect(l.expanded.zones.right.size).toBe(576);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"]]);
+  });
+
+  it("landscape: the side zone never drops below 320 px", () => {
+    expect(defaultLayout(regs, { width: 1024, height: 640 }).expanded.zones.right.size).toBe(320);
+  });
+
+  it("landscape: the side zone never passes 640 px", () => {
+    expect(defaultLayout(regs, { width: 3840, height: 2160 }).expanded.zones.right.size).toBe(640);
+  });
+
+  it("portrait: right-docked panels land in the bottom zone, which is 35% of the height", () => {
+    const l = defaultLayout(regs, { width: 768, height: 1024 });
+    expect(l.expanded.zones.right.groups).toEqual([]);
+    expect(l.expanded.zones.bottom.groups.map((g) => g.tabs)).toEqual([["chat"]]);
+    expect(l.expanded.zones.bottom.size).toBe(358);
+  });
+
+  it("without a viewport the legacy zone sizes stay", () => {
+    expect(defaultLayout(regs).expanded.zones.right.size).toBe(320);
+  });
+});
+
+describe("layoutShape / placementForShape", () => {
+  it("is portrait only when the viewport is taller than wide", () => {
+    expect(layoutShape({ width: 768, height: 1024 })).toBe("portrait");
+    expect(layoutShape({ width: 1024, height: 768 })).toBe("landscape");
+    expect(layoutShape({ width: 800, height: 800 })).toBe("landscape");
+  });
+
+  it("portrait redirects every docked zone to bottom and leaves other kinds alone", () => {
+    expect(placementForShape({ kind: "docked", zone: "right" }, "portrait")).toEqual({ kind: "docked", zone: "bottom" });
+    expect(placementForShape({ kind: "docked", zone: "left" }, "portrait")).toEqual({ kind: "docked", zone: "bottom" });
+    expect(placementForShape({ kind: "floating" }, "portrait")).toEqual({ kind: "floating" });
+    expect(placementForShape(undefined, "portrait")).toBeUndefined();
+  });
+
+  it("landscape returns the placement unchanged", () => {
+    const p = { kind: "docked" as const, zone: "left" as const };
+    expect(placementForShape(p, "landscape")).toBe(p);
   });
 });
