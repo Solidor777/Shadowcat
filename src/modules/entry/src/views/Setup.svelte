@@ -46,7 +46,7 @@
     </label>
     <label>{t("setup.token")} <input bind:value={token} /></label>
     {#if error}<p role="alert">{error}</p>{/if}
-    <button type="submit" disabled={busy}>{t("setup.submit")}</button>
+    <button type="submit" class="btn-primary" disabled={busy}>{t("setup.submit")}</button>
   </form>
 </main>
 
@@ -63,12 +63,12 @@
   }
   form {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--gap-row);
   }
   label {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
 </style>

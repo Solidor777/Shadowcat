@@ -101,3 +101,24 @@ test("returns to login when the post-login identity fetch fails", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
   expect(screen.queryByText("Your worlds")).toBeNull();
 });
+
+test("Setup has exactly one primary button", async () => {
+  vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: false, tls: TLS, onboardingEnabled: true });
+  vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
+  const { container } = render(Entry, props);
+  await screen.findByText("Create the admin account");
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0].textContent?.trim()).toBe("Create admin");
+});
+
+test("Welcome has exactly one primary button", async () => {
+  vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: false, tls: TLS, onboardingEnabled: true });
+  vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
+  const { container } = render(Entry, props);
+  await submitSetup();
+  await screen.findByText("Your server is ready");
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0].textContent?.trim()).toBe("Continue");
+});

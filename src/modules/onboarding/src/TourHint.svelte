@@ -16,7 +16,7 @@
      focus, and goes away only through its button. -->
 <section class="hint" data-testid="tour-hint" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.hint.message")}</p>
-  <button type="button" data-testid="tour-hint-dismiss" onclick={() => controller.acknowledgeHowTo()}>
+  <button type="button" class="btn-primary" data-testid="tour-hint-dismiss" onclick={() => controller.acknowledgeHowTo()}>
     {t("onboarding.hint.dismiss")}
   </button>
 </section>
@@ -30,7 +30,7 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-3);
     background: var(--surface-raised);
     color: var(--text-primary);
@@ -45,10 +45,7 @@
     align-self: flex-start;
     min-height: 44px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--accent);
-    color: var(--on-accent);
     font: inherit;
     cursor: pointer;
   }

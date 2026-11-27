@@ -56,3 +56,12 @@ describe("TourOffer", () => {
     expect(view.getByTestId("tour-offer-never").textContent?.trim()).toBe("onboarding.offer.never");
   });
 });
+
+describe("TourOffer primary", () => {
+  it("Tour offer has exactly one primary button", async () => {
+    const { view } = await offered();
+    const primary = view.container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("onboarding.offer.start");
+  });
+});

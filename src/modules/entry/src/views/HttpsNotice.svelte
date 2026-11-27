@@ -84,12 +84,12 @@
     max-width: min(22rem, calc(100% - 2 * var(--space-4)));
     margin: var(--space-4) auto var(--space-4);
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-4);
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
   ul {
     margin: 0;

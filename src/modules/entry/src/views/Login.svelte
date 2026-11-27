@@ -44,7 +44,7 @@
       <input type="password" bind:value={password} autocomplete="current-password" />
     </label>
     {#if error}<p role="alert">{t("login.error")}</p>{/if}
-    <button type="submit" disabled={busy}>{t("login.submit")}</button>
+    <button type="submit" class="btn-primary" disabled={busy}>{t("login.submit")}</button>
   </form>
 </main>
 
@@ -61,12 +61,12 @@
   }
   form {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--gap-row);
   }
   label {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
 </style>

@@ -161,7 +161,7 @@
             {world.name} <small>({world.role})</small>
           </button>
           {#if world.role === "gm"}
-            <button class="danger-outline" onclick={() => armDelete(world.id)}>
+            <button class="btn-danger" onclick={() => armDelete(world.id)}>
               {t("worlds.delete")}
             </button>
           {/if}
@@ -178,7 +178,7 @@
               {t("worlds.deleteTypeName")}
               <input bind:value={deleteName} placeholder={world.name} />
             </label>
-            <button type="submit" class="danger" disabled={deleteName !== world.name || deleting}>
+            <button type="submit" class="btn-danger-filled" disabled={deleteName !== world.name || deleting}>
               {t("worlds.deleteConfirm")}
             </button>
           </form>
@@ -190,7 +190,7 @@
   {#if error}<p role="alert">{error}</p>{/if}
   <form onsubmit={create}>
     <input bind:value={newName} placeholder={t("worlds.newName")} aria-label={t("worlds.newName")} />
-    <button type="submit">{t("worlds.create")}</button>
+    <button type="submit" class="btn-primary">{t("worlds.create")}</button>
   </form>
   <form onsubmit={redeem}>
     <input
@@ -214,45 +214,26 @@
     list-style: none;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   li .row {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: stretch;
   }
   li .row .enter {
     flex: 1;
     text-align: left;
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-  }
-  li .row .enter:hover {
-    border-color: var(--accent);
-    background: var(--surface-overlay);
   }
   .confirm-delete {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: end;
-    margin-top: var(--space-2);
-  }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
-  }
-  button.danger {
-    background: var(--danger);
-    border: 1px solid var(--danger);
-    color: var(--on-danger);
-  }
-  button.danger:disabled {
-    opacity: 0.5;
+    margin-top: var(--gap-group);
   }
   @media (pointer: coarse) {
-    button.danger,
-    button.danger-outline {
+    button.btn-danger-filled,
+    button.btn-danger {
       min-height: var(--input-height-coarse);
     }
   }
@@ -261,6 +242,6 @@
   }
   form {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
 </style>

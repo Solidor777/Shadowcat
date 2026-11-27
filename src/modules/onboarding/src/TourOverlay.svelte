@@ -136,7 +136,7 @@
       ></div>
     {/if}
     <div
-      class="card"
+      class="card sc-enter-drop"
       class:sheet={compact}
       role="dialog"
       aria-modal="true"
@@ -153,7 +153,7 @@
       onpointerup={onPointerUp}
       onpointercancel={() => (swipeStartY = null)}
     >
-      <h2 id={titleId}>{t(step.titleKey)}</h2>
+      <h2 id={titleId} class="panel-title">{t(step.titleKey)}</h2>
       <p id={bodyId}>{t(step.bodyKey)}</p>
       <p class="count" data-testid="tour-count">{t("onboarding.step", { n: position, total })}</p>
       <div class="actions">
@@ -161,7 +161,7 @@
         <button type="button" data-testid="tour-back" disabled={isFirst} onclick={() => controller.back()}>
           {t("onboarding.back")}
         </button>
-        <button type="button" class="next" data-testid="tour-next" bind:this={nextEl} onclick={() => controller.next()}>
+        <button type="button" class="btn-primary" data-testid="tour-next" bind:this={nextEl} onclick={() => controller.next()}>
           {isLast ? t("onboarding.done") : t("onboarding.next")}
         </button>
       </div>
@@ -196,7 +196,7 @@
     width: min(22rem, calc(100vw - var(--space-3) * 2));
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-3);
     background: var(--surface-raised);
     color: var(--text-primary);
@@ -212,41 +212,30 @@
     width: auto;
     border-radius: var(--radius-2) var(--radius-2) 0 0;
   }
-  h2 {
-    margin: 0;
-    font-size: var(--font-size-md);
-  }
   p {
     margin: 0;
   }
   .count {
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   button {
     min-height: 44px;
     min-width: 44px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
     font: inherit;
     cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .next {
-    background: var(--accent);
-    color: var(--on-accent);
   }
   button:focus-visible {
     outline: 2px solid var(--accent);
@@ -255,13 +244,13 @@
   /* The spotlight and card jump between steps by default; the move only animates for users who
    * have not asked for reduced motion. */
   @media (prefers-reduced-motion: no-preference) {
-    .spotlight,
-    .card:not(.sheet) {
+    :global(:root:not([data-reduced-motion])) .spotlight,
+    :global(:root:not([data-reduced-motion])) .card:not(.sheet) {
       transition:
-        left 0.2s ease,
-        top 0.2s ease,
-        width 0.2s ease,
-        height 0.2s ease;
+        left var(--motion-panel) var(--motion-ease),
+        top var(--motion-panel) var(--motion-ease),
+        width var(--motion-panel) var(--motion-ease),
+        height var(--motion-panel) var(--motion-ease);
     }
   }
 </style>

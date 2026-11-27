@@ -29,3 +29,10 @@ test("shows an error and does not call onAuthed on failure", async () => {
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(onAuthed).not.toHaveBeenCalled();
 });
+
+test("Login has exactly one primary button", () => {
+  const { container } = render(Login, { props: { onAuthed: vi.fn() } });
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0].textContent?.trim()).toBe("Log in");
+});

@@ -94,3 +94,19 @@ test("an unusable invite reports one generic failure and enters nothing", async 
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That invite code is not usable."));
   expect(onEnter).not.toHaveBeenCalled();
 });
+
+test("World select has exactly one primary button", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
+  const { container } = render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await screen.findByText("Alpha");
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0].textContent?.trim()).toBe("Create world");
+});
+
+test("World select's Delete button is the danger outline", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  const del = await screen.findByRole("button", { name: "Delete" });
+  expect(del.classList.contains("btn-danger")).toBe(true);
+});

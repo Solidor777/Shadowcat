@@ -137,3 +137,20 @@ describe("TourOverlay keyboard and focus", () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe("TourOverlay shared styles", () => {
+  it("Tour card has exactly one primary button", () => {
+    mountAnchor("example.a");
+    mountAnchor("example.b");
+    const { view } = open();
+    const primary = view.container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("onboarding.next");
+  });
+
+  it("the tour card enters with the shared drop entrance", () => {
+    mountAnchor("example.a");
+    const { view } = open(tour());
+    expect(view.getByTestId("tour-card").classList.contains("sc-enter-drop")).toBe(true);
+  });
+});

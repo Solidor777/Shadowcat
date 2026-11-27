@@ -53,7 +53,7 @@
 <style lang="scss">
   .tours {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -62,7 +62,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .name {
     flex: 1 1 8rem;

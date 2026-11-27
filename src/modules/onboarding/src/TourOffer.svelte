@@ -17,7 +17,7 @@
 <section class="offer" data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
   <div class="actions">
-    <button type="button" class="start" data-testid="tour-offer-start" onclick={() => controller.startOffer()}>
+    <button type="button" class="btn-primary" data-testid="tour-offer-start" onclick={() => controller.startOffer()}>
       {t("onboarding.offer.start")}
     </button>
     <button type="button" data-testid="tour-offer-later" onclick={() => controller.dismissOffer()}>
@@ -38,7 +38,7 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-3);
     background: var(--surface-raised);
     color: var(--text-primary);
@@ -52,21 +52,14 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   button {
     min-height: 44px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
     font: inherit;
     cursor: pointer;
-  }
-  .start {
-    background: var(--accent);
-    color: var(--on-accent);
   }
   button:focus-visible {
     outline: 2px solid var(--accent);

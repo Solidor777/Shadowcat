@@ -17,7 +17,7 @@
   <h1>{t("entry.welcome.title")}</h1>
   <p>{t("entry.welcome.body")}</p>
   <p><a href={HOSTING_GUIDE_URL} target="_blank" rel="noopener noreferrer">{t("entry.welcome.guide")}</a></p>
-  <button type="button" onclick={onContinue}>{t("entry.welcome.continue")}</button>
+  <button type="button" class="btn-primary" onclick={onContinue}>{t("entry.welcome.continue")}</button>
 </main>
 
 <style lang="scss">
