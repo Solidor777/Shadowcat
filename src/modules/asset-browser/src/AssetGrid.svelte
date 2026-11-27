@@ -241,14 +241,14 @@
     padding: 0;
     user-select: none;
     -webkit-touch-callout: none;
-    // The image fills the padding box, so the shared selected bar is hidden; an outline drawn over
-    // the image marks the selection.
-    // An overlay draws the selection ring above the image; it is a box shadow, not an outline, so it
-    // stays visible together with the focus ring below.
+    // The image fills the padding box, so the shared selected bar is hidden; an overlay draws the
+    // selection ring above the image. The ring is a box shadow, not an outline, so it stays visible
+    // together with the focus ring below.
     &[aria-pressed="true"]::after {
       content: "";
       position: absolute;
       inset: 0;
+      border-radius: inherit;
       box-shadow: inset 0 0 0 2px var(--accent);
       pointer-events: none;
     }

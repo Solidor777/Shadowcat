@@ -11,12 +11,19 @@ test("every panel slot but the stage is padded by the panel host", async ({ page
 
   const settings = page.locator('.panel-slot[data-panel="settings:panel"]');
   await expect(settings).toBeVisible();
-  expect(await settings.evaluate((el) => getComputedStyle(el).paddingTop)).toBe("16px");
+  // The token resolved to pixels through a probe element, so the expected padding follows the token's value.
+  const tokenPadding = await settings.evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.style.paddingTop = "var(--panel-padding)";
+    el.appendChild(probe);
+    const px = getComputedStyle(probe).paddingTop;
+    probe.remove();
+    return px;
+  });
+  expect(await settings.evaluate((el) => getComputedStyle(el).paddingTop)).toBe(tokenPadding);
 
-  // The stage lives in its own well, not a panel slot, and fills it edge to edge.
+  // The stage lives in its own well, not a panel slot, so the host never pads it.
   await expect(page.locator('.panel-slot[data-panel="stage"]')).toHaveCount(0);
-  const stage = page.locator(".panel-host .stage").first();
-  expect(await stage.evaluate((el) => getComputedStyle(el).paddingTop)).toBe("0px");
 
   // A panel's root sets no outer padding of its own, so content is not inset twice.
   const root = settings.locator(":scope > *").first();

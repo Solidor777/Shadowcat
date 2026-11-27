@@ -75,8 +75,9 @@
     /* Same growth cap as `.toolrail`/`.main`: this row hosts arbitrary contributions (the
      * panel dock's chips carry a 44px touch-target floor), so the cap must be structural
      * here rather than re-applied per contribution — zeroing the automatic minimum size plus
-     * a non-visible overflow is what keeps a tall child from growing this fixed `--statusbar-height` row (and
-     * with it the whole grid) past 100vh. `Layout.test` enumerates the row's items against
+     * a non-visible overflow is what keeps a tall child from growing this row (and with it the
+     * whole grid) past 100vh. The row is `--statusbar-height` tall, or the coarse touch height
+     * (`--input-height-coarse`) on a coarse pointer when that is larger. `Layout.test` enumerates the row's items against
      * this cap alongside `.toolrail`'s. */
     min-height: 0;
     overflow: hidden;

@@ -6,8 +6,8 @@ First-run guided tours. Any module contributes a tour as plain data; this module
 is the engine that offers the eligible one, draws it as a spotlight plus a step
 card, remembers which tours each account finished, and lists every tour in a
 "Replay tours" settings section. A tour is always optional: the offer is a
-dismissible toast, never a modal, and the user can skip a running tour, disable
-all tours, or replay a tour later.
+dismissible toast, never a modal, and the user can skip a running tour, turn off
+tours, or replay a tour later.
 
 To ship a tour from your own module, see
 [Contributing a guided tour](/guides/creating-a-module#contributing-a-guided-tour).

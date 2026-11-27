@@ -130,7 +130,7 @@
     align-items: center;
     gap: var(--gap-group);
 
-    // The compact floor is scoped to a fine pointer: a scoped min-height outranks the global coarse-pointer rule, which sets the touch size.
+    // The 32px height floor applies to a fine pointer only: a scoped min-height outranks the global coarse-pointer rule, which sets the touch size.
     @media (pointer: fine) {
       button,
       input {

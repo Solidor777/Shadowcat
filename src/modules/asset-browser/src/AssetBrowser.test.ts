@@ -304,8 +304,11 @@ test("a selected grid tile draws a ring over the image that coexists with the fo
   await fireEvent.click(tiles[0]);
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")[0].getAttribute("aria-pressed")).toBe("true"));
   expect(screen.getAllByTestId("asset-tile")[1].getAttribute("aria-pressed")).toBe("false");
-  // jsdom does not apply component styles, so the outline rule on the pressed state is read from the source.
+  // jsdom does not apply component styles, so the selection ring on the pressed state is read from the source.
   expect(gridSource).toMatch(/&\[aria-pressed="true"\]::after\s*\{[^}]*box-shadow:\s*inset 0 0 0 2px var\(--accent\)/);
+  // The ring is not an outline: the focus ring owns the outline property.
+  const pressedRule = gridSource.slice(gridSource.indexOf('&[aria-pressed="true"]::after'));
+  expect(pressedRule.slice(0, pressedRule.indexOf("}"))).not.toContain("outline");
 });
 
 test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {
@@ -315,6 +318,6 @@ test("the narrow-panel tree strip applies only outside the compact layout, which
   expect(browserSource.indexOf(".tree {")).toBeLessThan(browserSource.indexOf("@container (max-width: 44rem)"));
 });
 
-test("a focused grid tile draws a ring distinct from the selection outline", () => {
+test("a focused grid tile draws an outline ring distinct from the selection box shadow", () => {
   expect(gridSource).toMatch(/&:focus-visible\s*\{\s*outline:\s*2px solid var\(--text-primary\)/);
 });

@@ -894,9 +894,9 @@ export class DockviewEngine implements EngineAdapter {
       // whole subtree under any non-dark active theme. A named, style-free
       // theme class keeps the cascade with the token bridge.
       theme: { name: "shadowcat", className: "sc-dockview-theme" },
-      floatingGroupDragHandle: "tabbar",
       // Dockview's `tabbar` handle: the tab row's empty space moves a floating window, so no
       // separate drag strip sits above the tabs.
+      floatingGroupDragHandle: "tabbar",
       createComponent: (options: CreateComponentOptions) =>
         options.name === "sc-stage"
           ? new AdoptingContentRenderer(() => stageEl, "sc-dockview-stage-content")
@@ -1646,8 +1646,9 @@ export class DockviewEngine implements EngineAdapter {
    * translation layer cannot classify: a null layout (pre-first-`apply()`) or
    * a payload `#toDropSite`/`#handleGroupWillDrop` cannot resolve into a
    * `DropSite` are vetoed outright rather than let through unpoliced. A
-   * whole-GROUP transfer (`PanelTransfer.panelId` null for a shift-drag of
-   * a tab row's empty space moving an entire group, per `GroupDragSource`) is translated into one `dock`
+   * whole-GROUP transfer (`PanelTransfer.panelId` null, from a drag of a tab row's empty space:
+   * shift-drag when floating, long-press on touch; see `GroupDragSource`) is translated into one
+   * `dock`
    * op per tab of the dragged group (`#handleGroupWillDrop`), classified
    * against the group's FIRST tab as a representative subject — the same
    * `classifyDrop` rules apply, so a whole-group drop targeting the
@@ -1864,8 +1865,9 @@ export class DockviewEngine implements EngineAdapter {
    * time would instead create ANOTHER new group), computed as the target
    * zone's CURRENT group count in `layout` (the tree as it stood before any
    * of these ops apply). This assumes the dragged group is not already a
-   * member of the target zone (the overwhelmingly common real gesture — a
-   * shift-drag of a tab row's empty space to a DIFFERENT zone's edge); a same-zone whole-group
+   * member of the target zone (the overwhelmingly common real gesture — a drag of the tab row's
+   * empty space (shift-drag when floating, long-press on touch) to a DIFFERENT zone's edge); a
+   * same-zone whole-group
    * reorder is a residual approximation, matching `DockviewEngine`'s
    * documented fidelity limits (see `#toDropSite`'s target-group-outside-our-
    * zone-bookkeeping approximation). An existing-group target (`group` a
@@ -2471,7 +2473,9 @@ export class DockviewEngine implements EngineAdapter {
    * itself carries no such check, so this is the one place that decides "unmeasurable".
    * It also sizes dockview before a zone's first group is created and clamps the zone's px size
    * (`clampZoneSize`), so a `null` read leaves that group at dockview's even split.
-   * Callers: `apply()`'s group creation, its floating re-clamp loop and `#syncZoneSizes`.
+   * Callers: `apply()`'s group creation, its floating re-clamp loop and `#syncZoneSizes`. Group
+   * creation and the creation of a floating window both also call `api.layout` with this size, so
+   * dockview's root is measured before it places the new group or window.
    * @returns The current width/height (always positive), or `null` when there is no host or
    * its measured size is zero-area.
    * @example
