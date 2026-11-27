@@ -569,8 +569,8 @@ interface FloatingWindowEntry {
   /** The window's anchor group (`DockviewFloatingGroupPanel.group`). */
   readonly group: IDockviewGroupPanel;
   /** The window's overlay chrome (`DockviewFloatingGroupPanel.overlay`) — its
-   * element's rendered box IS the floating window's outer frame, titlebar
-   * included. */
+   * element's rendered box IS the floating window's outer frame: the
+   * group's tab row and content, with no separate drag strip above them. */
   readonly overlay: {
     /** The overlay's root element (`Overlay`'s own element). */
     readonly element: HTMLElement;
@@ -894,6 +894,9 @@ export class DockviewEngine implements EngineAdapter {
       // whole subtree under any non-dark active theme. A named, style-free
       // theme class keeps the cascade with the token bridge.
       theme: { name: "shadowcat", className: "sc-dockview-theme" },
+      floatingGroupDragHandle: "tabbar",
+      // Dockview's `tabbar` handle: the tab row's empty space moves a floating window, so no
+      // separate drag strip sits above the tabs.
       createComponent: (options: CreateComponentOptions) =>
         options.name === "sc-stage"
           ? new AdoptingContentRenderer(() => stageEl, "sc-dockview-stage-content")
@@ -1643,8 +1646,8 @@ export class DockviewEngine implements EngineAdapter {
    * translation layer cannot classify: a null layout (pre-first-`apply()`) or
    * a payload `#toDropSite`/`#handleGroupWillDrop` cannot resolve into a
    * `DropSite` are vetoed outright rather than let through unpoliced. A
-   * whole-GROUP transfer (`PanelTransfer.panelId` null for a titlebar drag of
-   * an entire group, per `GroupDragSource`) is translated into one `dock`
+   * whole-GROUP transfer (`PanelTransfer.panelId` null for a shift-drag of
+   * a tab row's empty space moving an entire group, per `GroupDragSource`) is translated into one `dock`
    * op per tab of the dragged group (`#handleGroupWillDrop`), classified
    * against the group's FIRST tab as a representative subject — the same
    * `classifyDrop` rules apply, so a whole-group drop targeting the
@@ -1862,7 +1865,7 @@ export class DockviewEngine implements EngineAdapter {
    * zone's CURRENT group count in `layout` (the tree as it stood before any
    * of these ops apply). This assumes the dragged group is not already a
    * member of the target zone (the overwhelmingly common real gesture — a
-   * titlebar drag to a DIFFERENT zone's edge); a same-zone whole-group
+   * shift-drag of a tab row's empty space to a DIFFERENT zone's edge); a same-zone whole-group
    * reorder is a residual approximation, matching `DockviewEngine`'s
    * documented fidelity limits (see `#toDropSite`'s target-group-outside-our-
    * zone-bookkeeping approximation). An existing-group target (`group` a
@@ -2171,6 +2174,11 @@ export class DockviewEngine implements EngineAdapter {
               this.#floatTransitionIds.delete(f.id);
             }
           }
+          // dockview's root holds a placeholder size until its resize observer first
+          // fires, and `Overlay` clamps a new window's box to that root at construction, which
+          // would pin a saved rect to the origin. Sizing the root to the measured host first
+          // makes the saved rect land where it was saved.
+          if (containerSize) api.layout(containerSize.w, containerSize.h);
           api.addPanel({
             id: f.id,
             component: "sc-panel",
@@ -2342,14 +2350,14 @@ export class DockviewEngine implements EngineAdapter {
     );
   }
 
-  /** Reads a floating window's live OUTER box (overlay frame, titlebar
-   * included), relative to the panel host — the same coordinate
+  /** Reads a floating window's live OUTER box (overlay frame: tab row
+   * plus content), relative to the panel host — the same coordinate
    * space `addPanel`'s `floating` option places a new floating window in, so
    * creation, this read, and `#reconcileFloating`'s write all speak one rect
    * language. (The group-level `boundingBox` is deliberately NOT used: it
-   * measures the group's content element BELOW the titlebar, so a rect
-   * round-tripped through it drifts by `Overlay.headerHeight` on every
-   * gesture→persist→recreate cycle.) Reads `#host` (the caller-supplied
+   * measures the group's content element BELOW the tab row, so a rect
+   * round-tripped through it would drift by the tab row's height on every
+   * gesture→persist→recreate cycle; `Overlay.headerHeight` is 0 with the `tabbar` drag handle.) Reads `#host` (the caller-supplied
    * container) rather than `component.element` (dockview's OWN internally-created root) for
    * its origin, for the SAME reason `#hostSize` does — see that method's own doc:
    * dockview's root is assigned a placeholder size/position at construction and only corrected
@@ -2485,9 +2493,9 @@ export class DockviewEngine implements EngineAdapter {
    * an arrangement restore, a layout reset). The write target is the overlay's
    * OUTER box via `DockviewFloatingGroupPanel.position` — NOT
    * `group.api.setSize`, whose size request is CONTENT-sized:
-   * `FloatingGroupService.add`'s `onDidChange` wiring inflates it by the
-   * titlebar (`Overlay.headerHeight`) before applying it to the overlay, so
-   * the two routes disagree by exactly that header. A programmatic write fires
+   * `FloatingGroupService.add`'s `onDidChange` wiring inflates it by
+   * `Overlay.headerHeight` (0 with the `tabbar` drag handle) before applying it to the overlay, so
+   * the two routes agree only while that header is 0. A programmatic write fires
    * the overlay's `onDidChange` but never `onDidChangeEnd`, so no
    * `onDidLayoutChange` follows and nothing echoes back through
    * `#handleFloatingLayoutChange`; `apply()`'s caller-side `#lastFloatingRect`
@@ -2549,7 +2557,7 @@ export class DockviewEngine implements EngineAdapter {
       if (!panel || panel.group.api.location.type !== "floating") continue;
       // Read the window's OUTER overlay box (see `#floatingOverlayRect`), so a
       // persisted rect round-trips byte-identically through create → gesture →
-      // persist → recreate instead of drifting by the titlebar's height each
+      // persist → recreate instead of drifting by any header height each
       // cycle.
       const entry = this.#floatingEntryFor(panel.group);
       const rect = entry ? this.#floatingOverlayRect(entry) : null;

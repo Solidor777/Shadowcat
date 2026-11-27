@@ -333,7 +333,7 @@ test("a whole-group drag translates into ordered per-tab dock ops instead of bei
   engine.onOp((op) => ops.push(op));
 
   // Real dockview group id for the "right" zone's single group, derived from
-  // its first tab (`groupIdFor`) — a titlebar drag of that whole group to the
+  // its first tab (`groupIdFor`) — a shift-drag of that group's tab row to the
   // (empty) "left" edge.
   const event = fireWillDrop(engine, { kind: "edge", position: "left", panelId: null, groupId: "sc-group:tab-1" });
 
@@ -483,8 +483,8 @@ test("group-onto-group: a whole-group transfer targeting an existing group's con
     position: "center",
     panel: undefined,
     group: chatGroup,
-    // panelId: null — a whole-GROUP transfer (a titlebar drag of the
-    // "assets" group) dropped onto "chat"'s group content area.
+    // panelId: null — a whole-GROUP transfer (a shift-drag of the
+    // "assets" group's tab row) dropped onto "chat"'s group content area.
     getData: () => ({ viewId: "v", groupId: "sc-group:assets", panelId: null }),
     get defaultPrevented() {
       return prevented;
@@ -535,7 +535,7 @@ test("group-onto-group: a whole-group transfer targeting a SPECIFIC tab-strip po
     // over, at index 1 within chat's group ([chat, p2, p3]).
     panel: p2Panel,
     group: chatGroup,
-    // panelId: null — a whole-GROUP transfer (a titlebar drag of the "left"
+    // panelId: null — a whole-GROUP transfer (a shift-drag of the "left"
     // zone's ["tab-1", "tab-2"] group) dropped at "p2"'s tab-strip position.
     getData: () => ({ viewId: "v", groupId: "sc-group:tab-1", panelId: null }),
     get defaultPrevented() {
@@ -767,6 +767,51 @@ test("apply() leaves an in-bounds floating rect untouched (same values, not a cl
   expect(addPanelSpy).toHaveBeenCalledWith(
     expect.objectContaining({ id: "chat", floating: { x: 10, y: 10, width: 200, height: 150 } }),
   );
+});
+
+test("a floating window draws no separate drag strip and moves by its tab row", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+  host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 100, y: 50, w: 300, h: 200 } });
+  engine.apply(layout.expanded, new Map());
+
+  const frame = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
+  expect(frame.querySelector(".dv-floating-titlebar")).toBeNull();
+  expect(frame.querySelector(".dv-void-container")).not.toBeNull();
+});
+
+test("apply() sizes dockview's root to the host before creating a floating window so its saved position is not clamped to the root's placeholder size", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+  host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
+  const order: string[] = [];
+  const api = engine.debugApi!;
+  const layoutSpy = vi.spyOn(api, "layout").mockImplementation(() => {
+    order.push("layout");
+  });
+  const addPanel = api.addPanel.bind(api);
+  vi.spyOn(api, "addPanel").mockImplementation((options) => {
+    order.push("addPanel");
+    return addPanel(options);
+  });
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 216, y: 176, w: 360, h: 280 } });
+  engine.apply(layout.expanded, new Map());
+
+  expect(layoutSpy).toHaveBeenCalledWith(1400, 900);
+  expect(order.indexOf("layout")).toBeLessThan(order.lastIndexOf("addPanel"));
 });
 
 test("apply() re-clamps an already-floating panel once the container shrinks so its persisted rect goes entirely off-screen", () => {

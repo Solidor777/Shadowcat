@@ -1,6 +1,6 @@
 // Skin: imports dockview's base stylesheet, then maps its CSS custom
 // properties onto our design tokens so ALL docking chrome — tab strips, drop
-// overlays, tab-group chips, and the floating titlebar/window frame — follows
+// overlays, tab-group chips, and the floating window frame — follows
 // the active theme instead of dockview's shipped themes. The mapping lives on
 // `.sc-dockview-root` and works only because `DockviewEngine.init` passes a
 // style-free `sc-dockview-theme` class to `createDockview`: dockview's default
@@ -41,13 +41,11 @@
   --dv-drag-over-background-color: var(--drop-overlay);
   --dv-drag-over-border-color: var(--accent);
 
-  // Floating groups (window frame + titlebar): the frame's background comes
+  // Floating groups (window frame): the frame's background comes
   // from `--dv-group-view-background-color`; here it gains the app's border,
-  // elevated shadow, and a raised-surface titlebar.
+  // and elevated shadow.
   --dv-floating-border: 1px solid var(--border);
   --dv-floating-box-shadow: var(--shadow-elevated);
-  --dv-floating-titlebar-background-color: var(--surface-raised);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--border);
 
   // Tab-group accent chips/underlines: dockview's JS resolves a group's
   // accent through this palette (`tabGroupAccent`) and sets it inline as

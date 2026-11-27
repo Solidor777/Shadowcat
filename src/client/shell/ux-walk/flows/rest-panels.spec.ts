@@ -45,7 +45,7 @@ test("rest-panels", async ({ openWalk, walkServer }) => {
     async (io) => {
       const box = await floating.boundingBox();
       floatingBefore = { x: box?.x ?? 0, y: box?.y ?? 0 };
-      await io.drag(page.locator(".dv-floating-titlebar"), { x: 700, y: 300 });
+      await io.drag(floating.locator(".dv-void-container"), { x: 700, y: 300 });
     },
     async () => {
       await expect.poll(async () => (await floating.boundingBox())?.x ?? 0).not.toBe(floatingBefore.x);

@@ -73,6 +73,66 @@ function chatFloating(layout: unknown): FloatingEntry | undefined {
   return expanded?.floating?.find((f) => f.id === "chat:panel");
 }
 
+// A floating window has no separate drag strip: its tab row's empty space
+// moves it, and the moved rect keeps its size and survives a reload.
+test("dragging a floating window by its tab row moves it, keeps its size, and survives a reload", async ({
+  page,
+  account,
+}) => {
+  await enterFreshWorld(page, "Floating Drag World", account);
+
+  const floatPut = layoutPut(page, (l) => chatFloating(l) !== undefined);
+  await chatTabMenu(page, "panel-menu-float");
+  const dialog = page.locator('[role="dialog"]');
+  await expect(dialog).toBeVisible();
+  const floated = ((await floatPut).request().postDataJSON() as {
+    worlds: Record<string, { panelLayout: unknown }>;
+  }).worlds;
+  const initial = Object.values(floated)
+    .map((w) => chatFloating(w.panelLayout))
+    .find((r) => r !== undefined)!;
+  const before = (await dialog.boundingBox())!;
+  const handle = (await dialog.locator(".dv-void-container").boundingBox())!;
+  const startX = handle.x + handle.width / 2;
+  const startY = handle.y + handle.height / 2;
+
+  const dragPut = layoutPut(page, (l) => {
+    const f = chatFloating(l);
+    return f !== undefined && Math.abs(f.rect.x - initial.rect.x - 120) < 1;
+  });
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  // The window follows the pointer's travel from the first move event after the press, so a
+  // zero-distance move first pins that origin to the press point.
+  await page.mouse.move(startX, startY);
+  await page.mouse.move(startX + 120, startY + 80, { steps: 10 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await dialog.boundingBox())!.x)
+    .toBeCloseTo(before.x + 120, 0);
+  const after = (await dialog.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y + 80, 0);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  expect(after.height).toBeCloseTo(before.height, 0);
+  await dragPut;
+
+  await page.reload();
+  await expect(page.locator(".stage-host")).toHaveAttribute(
+    "data-render-ready",
+    "true",
+    {
+      timeout: 30_000,
+    },
+  );
+  const restoredDialog = page.locator('[role="dialog"]');
+  await expect(restoredDialog).toBeVisible();
+  await expect
+    .poll(async () => (await restoredDialog.boundingBox())!.x)
+    .toBeCloseTo(after.x, 0);
+  const restored = (await restoredDialog.boundingBox())!;
+  expect(restored.y).toBeCloseTo(after.y, 0);
+});
+
 // Keyboard resize is a command path over the same `resizeFloating` op a
 // pointer drag emits: the focused floating dialog turns Ctrl+ArrowRight into
 // an 8px width step, the op round-trips through the tree, and the persisted
