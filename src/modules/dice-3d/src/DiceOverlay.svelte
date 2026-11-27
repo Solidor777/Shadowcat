@@ -376,12 +376,39 @@
     return e.target instanceof HTMLCanvasElement && !!stage && stage.contains(e.target);
   }
 
-  /** Takes a primary press on the stage while dice are showing: it dismisses the dice and goes no
-   * further, so the stage never sees it. Any other pointerdown (a right or middle press, a press
-   * off the stage, a press during an earlier gesture) is left untouched; a primary one is
-   * recorded so the gesture that owns it is never taken. Listening on the window in the capture
-   * phase puts this ahead of every stage handler, and the dice cover nothing, so a right press
-   * and its contextmenu reach the stage exactly as with no dice.
+  /** A take listener registered on the stage host (a named interface so both members can be documented). */
+  interface PendingTake {
+    /** The stage host the listener is registered on. */
+    stage: Element;
+    /** The one-shot capture listener. */
+    listener: (e: Event) => void;
+  }
+
+  /** The stage host a taken press is being delivered through, with the one-shot capture listener
+   * that takes it there; both are cleared once the listener runs or the next press starts. */
+  let pendingTake: PendingTake | null = null;
+
+  /** Drops a take listener whose press never reached the stage host (stopped earlier in the path).
+   * @example
+   * ```
+   * // private helper; not part of the public API — called when the next press starts and on teardown
+   * cancelPendingTake();
+   * ```
+   */
+  function cancelPendingTake(): void {
+    if (!pendingTake) return;
+    pendingTake.stage.removeEventListener("pointerdown", pendingTake.listener, true);
+    pendingTake = null;
+  }
+
+  /** Decides a window-level pointerdown. A primary press on the stage while dice show is taken:
+   * a one-shot capture listener on the stage host (the closest ancestor of the stage canvas, so
+   * it runs after every window and document capture listener, such as an open popover's
+   * outside-press closer, and before the canvas's own listeners) dismisses the dice and stops
+   * the press there, so the stage never sees it. Any other pointerdown (a right or middle press,
+   * a press off the stage, a press during an earlier gesture) is left untouched; a primary one
+   * is recorded so the gesture that owns it is never taken. The dice cover nothing, so a right
+   * press and its contextmenu reach the stage exactly as with no dice.
    * @param e The window-level pointerdown event.
    * @example
    * ```
@@ -391,12 +418,19 @@
    * ```
    */
   function trackPointerDown(e: PointerEvent): void {
+    cancelPendingTake();
     swallowClick = false;
     if (pressDismissesDice(e)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      swallowClick = true;
-      ctx.dice3d.clear();
+      const stage = host.closest(".stage-host")!;
+      const listener = (taken: Event): void => {
+        pendingTake = null;
+        taken.preventDefault();
+        taken.stopImmediatePropagation();
+        swallowClick = true;
+        ctx.dice3d.clear();
+      };
+      stage.addEventListener("pointerdown", listener, { capture: true, once: true });
+      pendingTake = { stage, listener };
       return;
     }
     if (e.button === 0) earlyPointerIds.add(e.pointerId);
@@ -457,6 +491,7 @@
       window.removeEventListener("pointercancel", trackPointerEnd, true);
       window.removeEventListener("click", swallowTakenClick, true);
       window.removeEventListener("blur", forgetAllPointers);
+      cancelPendingTake();
     };
   });
 </script>

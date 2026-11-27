@@ -32,6 +32,23 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   `DiceOverlay.test.ts`. Walk check: the die renders lit with numerals and is gone from the stage
   by the end of gm-session-combat-audio.
 
+## UX audit — the 3D dice overlay swallowed taps while a roll tumbled and for 2.5 s after it settled
+
+- [Medium, FIXED] While a roll tumbled, and for 2.5 s after it settled, a transparent full-stage
+  dismiss button covered the stage and swallowed every press meant for tokens and tools, right and
+  middle buttons included (player-play-BUG-01). Resolution (owner rule: the dice block only a new
+  left press): `DiceOverlay` no longer covers the stage; its dismiss button is keyboard-only
+  (`pointer-events: none`). A window capture listener decides each `pointerdown`: a primary press
+  (left button, touch or pen tip) on the stage canvas, with no earlier primary pointer still down,
+  is taken by a one-shot capture listener on `.stage-host`, which dismisses the dice and stops the
+  press there. The click that press synthesizes is swallowed too. Right and middle presses, their
+  `contextmenu`, and a gesture already in progress when the dice appear reach the stage as with no
+  dice. A taken press still reaches document-level capture listeners such as an open panel menu's
+  outside-press closer. Tests: `DiceOverlay.test.ts` (lifecycle cases for taken, right, middle,
+  early-gesture, popover-closer and keyboard-click behavior) and the `dice-3d-gesture.spec.ts`
+  e2e (right click reaches the stage with dice showing, a left click dismisses, mouse and touch
+  drags in progress finish, a touch tap spanning a roll does not dismiss).
+
 ## Gate gap — `svelte-ignore` suppressions were not scanned
 
 - [Medium, FIXED] `pnpm lint:allowances` read Rust and TypeScript suppressions but not Svelte

@@ -50,15 +50,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   preceding actions were blocked. A "No background" tap that fell through or a stage re-render on
   scene view are possible causes. Report id gm-scene-prep-BUG-01 in `docs/ux-audit/ux-audit.md`.
 
-## UX audit — the 3D dice overlay swallows taps while a roll tumbles and for 2.5 s after it settles
-
-- [Medium] While a roll tumbles, and for 2.5 s after it settles, a transparent full-stage dismiss
-  button covers the stage and swallows taps meant for tokens and tools; nothing visible says it is
-  there. The black die itself is fixed (see CLOSED_BUGS). Report id player-play-BUG-01 in
-  `docs/ux-audit/ux-audit.md`: the check run still records GM select-hero steps blocked by
-  `button.dice3d-dismiss` right after a player's roll. A narrower layer (pass taps through, with
-  a small visible close control) changes an interaction pattern, so it waits for the owner.
-
 ## UX audit — combat tracker status text "Current turn" ends without a name (suspected)
 
 - [Medium, UNDIAGNOSED — product defect not excluded] After Start the summary reads "Round 1

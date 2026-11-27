@@ -13,7 +13,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
-Functional bugs (separate from the table): 10 (3 fixed, 2 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (4 fixed, 1 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 ### Top issues
 
@@ -2014,15 +2014,17 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-BUG-01 before](screenshots/player-play-BUG-01-before.webp)
 
 Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:20
 
-The black die is fixed (lit and cleared after each roll); the full-stage dismiss layer still blocks taps during a roll and for 2.5 s after, which needs an owner decision.
+Checked on: the `dice-3d-gesture.spec.ts` e2e (right click reaches the stage with dice showing, left click dismisses, mouse and touch drags in progress finish) and the `DiceOverlay.test.ts` unit tests; no ux:walk check run.
 
-**Observed:** After the player rolls, a solid black hexagon with no faces or numerals covers the centre of the stage (150-230 px on iPad, hiding the player's token); the whole stage goes near black on desktop and stays through the note and its close. For the GM it persists through the combat steps and covered the cells the script tapped: GM step 10 was blocked by button.dice3d-dismiss on desktop, iPad portrait and android, and every dependent step (add tokens, roll initiative, begin combat, advance) was skipped, so no player reached a combat turn. No visible dismiss control appears in any screenshot. It may be a software-WebGL artefact of the emulated or headless runs (unverified); desktop is real Chromium. Evidence on the three device families: media/before/player-play/desktop-1920/player-a/15-send-roll.png and media/before/player-play/desktop-1920/gm/10-select-hero-a.png (desktop); media/before/player-play/ipad-portrait/player-a/15-send-roll.png and media/before/player-play/ipad-portrait/gm/10-select-hero-a.png (ipad-portrait); media/before/player-play/android-tablet/gm/10-select-hero-a.png and media/before/player-play/android-tablet/gm/09-choose-select-tool.png (android-tablet).  **Steps to reproduce:** 1. Log in as the player and as the GM in the same world. 2. As the player send /roll 1d20+2. 3. Look at the stage on both screens: the black hexagon covers the centre. 4. As the GM choose Select and tap a token under it; the tap lands on button.dice3d-dismiss and nothing is selected.  **Related:** Same cause as gm-session-combat-audio-BUG-01 (the hexagon after Roll all).  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Resolution:** The black die is fixed (lit and cleared after each roll). The dismiss layer no longer covers the stage: only a new left press (left button, touch or pen tip) on the stage canvas dismisses the dice; right and middle presses, their context menu, and a press or drag already in progress reach the map as with no dice.
+
+**Observed:** After the player rolls, a solid black hexagon with no faces or numerals covers the centre of the stage (150-230 px on iPad, hiding the player's token); the whole stage goes near black on desktop and stays through the note and its close. For the GM it persists through the combat steps and covered the cells the script tapped: GM step 10 was blocked by button.dice3d-dismiss on desktop, iPad portrait and android, and every dependent step (add tokens, roll initiative, begin combat, advance) was skipped, so no player reached a combat turn. No visible dismiss control appears in any screenshot. It may be a software-WebGL artefact of the emulated or headless runs (unverified); desktop is real Chromium. Evidence on the three device families: media/before/player-play/desktop-1920/player-a/15-send-roll.png and media/before/player-play/desktop-1920/gm/10-select-hero-a.png (desktop); media/before/player-play/ipad-portrait/player-a/15-send-roll.png and media/before/player-play/ipad-portrait/gm/10-select-hero-a.png (ipad-portrait); media/before/player-play/android-tablet/gm/10-select-hero-a.png and media/before/player-play/android-tablet/gm/09-choose-select-tool.png (android-tablet).  **Steps to reproduce:** 1. Log in as the player and as the GM in the same world. 2. As the player send /roll 1d20+2. 3. Look at the stage on both screens: the black hexagon covers the centre. 4. As the GM choose Select and tap a token under it; the tap lands on button.dice3d-dismiss and nothing is selected.  **Related:** Same cause as gm-session-combat-audio-BUG-01 (the hexagon after Roll all).  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 #### player-play-BUG-02: End-my-turn is unconfirmed for a player whose combatant comes from an app-placed token (not seen on screen)
 

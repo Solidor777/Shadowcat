@@ -138,6 +138,13 @@ describe("DiceOverlay", () => {
       return ev;
     }
 
+    /** The stage hosts a test mounted, removed after each test. */
+    const stages: HTMLElement[] = [];
+    afterEach(() => {
+      for (const stage of stages) stage.remove();
+      stages.length = 0;
+    });
+
     /** Mounts the overlay inside a stage host holding a canvas, counting what reaches the canvas. */
     function mountOnStage(store: DocumentStore): {
       container: HTMLElement;
@@ -150,6 +157,7 @@ describe("DiceOverlay", () => {
       const stageCanvas = document.createElement("canvas");
       stage.append(stageCanvas, container.querySelector(".dice3d-overlay")!);
       document.body.append(stage);
+      stages.push(stage);
       const reached = { pointerdown: 0, contextmenu: 0, click: 0 };
       for (const type of ["pointerdown", "contextmenu", "click"] as const) {
         stageCanvas.addEventListener(type, () => { reached[type] += 1; });
@@ -180,6 +188,36 @@ describe("DiceOverlay", () => {
       expect(showing(container)).toBe(false);
       expect(down.defaultPrevented).toBe(true);
       expect(reached).toEqual({ pointerdown: 0, contextmenu: 0, click: 0 });
+    });
+
+    it("a taken press still reaches a document capture listener, such as an open popover's outside-press closer", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      let closerSaw = 0;
+      const closer = (): void => { closerSaw += 1; };
+      document.addEventListener("pointerdown", closer, true);
+      try {
+        deliver(store, 1, "r1");
+        await vi.advanceTimersByTimeAsync(10);
+        pointer(stageCanvas, "pointerdown", 1);
+        await vi.advanceTimersByTimeAsync(0);
+      } finally {
+        document.removeEventListener("pointerdown", closer, true);
+      }
+      expect(closerSaw).toBe(1);
+      expect(reached.pointerdown).toBe(0);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("a keyboard click that follows a taken press is not swallowed", async () => {
+      const store = new DocumentStore();
+      const { stageCanvas, reached } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 1);
+      stageCanvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reached.click).toBe(1);
     });
 
     it("a right or middle press and the contextmenu reach the stage untouched and the dice stay", async () => {

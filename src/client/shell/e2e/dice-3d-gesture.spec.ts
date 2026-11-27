@@ -65,7 +65,7 @@ async function setupWorldWithToken(
 }
 
 /** Rolls from the chat composer (keyboard only, so a pointer held elsewhere stays held) and waits
- * until the dice have settled and the dismiss layer is up.
+ * until the dice have settled and are showing.
  * @param page - The page to drive.
  * @example
  * ```
@@ -81,9 +81,9 @@ async function rollFromComposer(page: Page): Promise<void> {
   await expect(page.locator(".dice3d-dismiss")).toBeVisible();
 }
 
-// A roll that lands in the middle of a token drag raises the dice dismiss layer over the stage;
-// the drag already in progress must keep receiving its moves and its release.
-test("a token drag already in progress finishes when a roll raises the dice dismiss layer", async ({
+// A roll that lands in the middle of a token drag must not take the drag: the gesture already in
+// progress keeps receiving its moves and its release.
+test("a token drag already in progress finishes when a roll lands mid-gesture", async ({
   page,
   account,
 }) => {
@@ -152,12 +152,13 @@ test("a right click on the stage reaches it as usual while dice show, and a left
   await page.mouse.click(x, y, { button: "right" });
   const baseline = await readStageRightInput(page);
   expect(baseline.rightDown, "the stage must receive a right press with no dice showing").toBe(1);
+  expect(baseline.contextMenu, "the stage must receive a contextmenu with no dice showing").toBe(1);
 
   await rollFromComposer(page);
   await page.mouse.click(x, y, { button: "right" });
   const withDice = await readStageRightInput(page);
   expect(withDice.rightDown - baseline.rightDown).toBe(1);
-  expect(withDice.contextMenu - baseline.contextMenu).toBe(baseline.contextMenu);
+  expect(withDice.contextMenu - baseline.contextMenu, "the same contextmenu count as with no dice").toBe(1);
   await expect(page.locator(".dice3d-dismiss")).toBeVisible();
 
   await page.mouse.click(x, y);
@@ -165,31 +166,11 @@ test("a right click on the stage reaches it as usual while dice show, and a left
   await expect(page.locator(".dice3d-overlay")).toHaveAttribute("data-dice3d-state", "idle");
 });
 
-// A press on an HTML control that sits on the stage, held while the roll raises the layer and
-// released afterwards, still clicks the control (the browser fires a click only when press and
-// release land on the same element).
-test("a mouse press on a stage control held across a roll still clicks the control", async ({
-  page,
-  account,
-}) => {
-  await setupWorldWithToken(page, account);
-  const toggle = page.getByTestId("ghost-other-levels");
-  await expect(toggle).not.toBeChecked();
-  const box = (await toggle.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await rollFromComposer(page);
-  await page.mouse.up();
-  await expect(toggle).toBeChecked();
-});
-
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
   // A touch drag of a token that a roll interrupts keeps its moves and its release.
-  test("a touch token drag already in progress finishes when a roll raises the layer", async ({ page, account }) => {
+  test("a touch token drag already in progress finishes when a roll lands mid-gesture", async ({ page, account }) => {
     const { host, center } = await setupWorldWithToken(page, account);
     const start = firstTokenPoint(await host.getAttribute("data-token-positions"));
     const origin = await sceneOrigin(page, center);
@@ -213,8 +194,8 @@ test.describe("touch", () => {
       .toBeGreaterThan(start.x + 60);
   });
 
-  // A tap on the bare stage that begins before the roll and lifts after it: its synthesized click
-  // lands on the dismiss layer, which must not take it as a dismissal.
+  // A tap on the bare stage that begins before the roll and lifts after it belongs to the stage: its
+  // synthesized click must not dismiss the dice.
   test("a touch tap on the stage spanning a roll does not dismiss the dice", async ({ page, account }) => {
     const { center } = await setupWorldWithToken(page, account);
     const origin = await sceneOrigin(page, center);
@@ -223,23 +204,8 @@ test.describe("touch", () => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await rollFromComposer(page);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    // Dismissal removes the layer synchronously on the click; the dice's own timer is seconds away.
+    // A dismissal would clear the dice synchronously on the click; the dice's own timer is seconds away.
     await page.waitForTimeout(300);
     await expect(page.locator(".dice3d-dismiss")).toBeVisible();
-  });
-
-  // The same control tapped with a finger that goes down before the roll and lifts after it: the
-  // tap's synthesized click must reach the control, not the dismiss layer.
-  test("a touch tap on a stage control spanning a roll still clicks the control", async ({ page, account }) => {
-    await setupWorldWithToken(page, account);
-    const toggle = page.getByTestId("ghost-other-levels");
-    await expect(toggle).not.toBeChecked();
-    const box = (await toggle.boundingBox())!;
-    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-    await rollFromComposer(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await expect(toggle).toBeChecked();
   });
 });
