@@ -32,10 +32,12 @@ interface Calls {
   typed: string[];
   /** How many times the layout-shift slot was read. */
   shiftReads: number;
+  /** The entrance-settle waits and screenshots, in call order. */
+  order: string[];
 }
 
 /** The calls the current test's stub page recorded. */
-let calls: Calls = { shots: [], taps: [], keys: [], typed: [], shiftReads: 0 };
+let calls: Calls = { shots: [], taps: [], keys: [], typed: [], shiftReads: 0, order: [] };
 
 /**
  * Builds a page stub that satisfies the session's and the input layer's reads and records its calls.
@@ -50,7 +52,13 @@ function stubPage(): Page {
   const cdp = { send: async () => undefined, detach: async () => undefined };
   return {
     locator: () => body,
+    // The entrance-settle wait resolves at once: the stub has no animations.
+    waitForFunction: async () => {
+      calls.order.push("settle");
+      return undefined;
+    },
     screenshot: async (options: { path: string }) => {
+      calls.order.push("shot");
       calls.shots.push(options.path);
       return Buffer.alloc(0);
     },
@@ -141,7 +149,7 @@ function lastRun(): RunRecord {
 
 beforeEach(() => {
   written.length = 0;
-  calls = { shots: [], taps: [], keys: [], typed: [], shiftReads: 0 };
+  calls = { shots: [], taps: [], keys: [], typed: [], shiftReads: 0, order: [] };
 });
 
 describe("walk records", () => {
@@ -176,6 +184,12 @@ describe("walk records", () => {
     await second.finish("complete", null);
     expect(lastRun().steps.map((s) => s.file)).toEqual(["01-only.png"]);
     expect(calls.shots).toHaveLength(4);
+  });
+
+  it("waits for entrance animations to settle before it takes a screenshot", async () => {
+    const session = await startSession();
+    await session.step("one", async () => undefined, immediately);
+    expect(calls.order.slice(0, 2)).toEqual(["settle", "shot"]);
   });
 
   it("records a blocked step and goes on, skipping a step that depends on it", async () => {
