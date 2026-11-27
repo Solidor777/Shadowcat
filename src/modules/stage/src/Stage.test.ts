@@ -144,7 +144,7 @@ test("see-as picker lists nobody for a linked token whose actor has no owner", a
     appliedSeq: 0,
   } as unknown as ReadableDocuments;
   const createBackend = vi.fn(async () => fakeBackend());
-  const { getByTestId } = render(Stage, {
+  const { getByTestId, container } = render(Stage, {
     props: { createBackend },
     context: setAppContextForTest({
       role: "gm",
@@ -154,7 +154,8 @@ test("see-as picker lists nobody for a linked token whose actor has no owner", a
     }),
   });
   const select = getByTestId("gm-view-select") as HTMLSelectElement;
-  await vi.waitFor(() => expect(createBackend).toHaveBeenCalled());
+  // The ready marker is set after the first document projection, which assigns the see-as options.
+  await vi.waitFor(() => expect(container.querySelector("[data-render-ready='true']")).not.toBeNull());
   expect(Array.from(select.options).map((o) => o.value)).toEqual(["all", "fog"]);
 });
 
