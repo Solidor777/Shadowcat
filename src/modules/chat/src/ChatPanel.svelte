@@ -483,7 +483,6 @@
     height: 100%;
     min-height: 0;
     gap: var(--space-1);
-    padding: var(--space-1);
   }
   .strip {
     display: flex;

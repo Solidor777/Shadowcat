@@ -315,7 +315,7 @@ under a different theme.
   - `--gap-group`: between controls in one group.
   - `--gap-row`: between rows of a form or list.
   - `--gap-section`: between sections of a panel.
-  - `--panel-padding`: the panel host's inner padding.
+  - `--panel-padding`: the panel host's inner padding. The host pads every panel by `--panel-padding`, so a panel's root element sets no outer padding.
 - **Buttons and motion.** A bare `<button>` is quiet (raised surface, thin border).
   Add `btn-primary` to the one main action of a view, `btn-danger` to a destructive
   action, and `btn-danger-filled` only to the confirm button of a destructive confirm.

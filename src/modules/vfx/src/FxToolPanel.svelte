@@ -87,7 +87,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-2);
   }
   .fx-row {
     display: flex;

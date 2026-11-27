@@ -82,8 +82,10 @@
   height: 100%;
   min-height: 0;
   overflow: auto;
+  // The host insets every panel; a panel's root element sets no outer padding of its own. The stage
+  // is not a `.panel-slot` (PanelHost's `.stage` well), so it stays edge to edge.
+  padding: var(--panel-padding);
 }
-
 // The custom tab component (`PanelTabRenderer`) — icon +
 // label + menu button, rendered as the CONTENT of dockview's own `.dv-tab`
 // wrapper (which supplies `role="tab"` + roving tabindex, whose OWN focus/selection

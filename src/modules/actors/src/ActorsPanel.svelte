@@ -759,7 +759,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-1);
   }
   .actor-search {
     min-height: 44px;

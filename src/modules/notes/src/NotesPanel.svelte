@@ -92,7 +92,7 @@
 </section>
 
 <style lang="scss">
-  .notes { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); }
+  .notes { display: flex; flex-direction: column; gap: var(--space-1); }
   .search { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); }
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }
