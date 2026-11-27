@@ -275,7 +275,7 @@
     {@const ref = docLinkOpenRef(s.target)}
     {@const text = docLinkText(s.target, s.label)}
     {#if ref}
-      <button type="button" class="doc-link" onclick={() => ctx.openDocument(ref)}>{text}</button>
+      <button type="button" class="doc-link btn-ghost" onclick={() => ctx.openDocument(ref)}>{text}</button>
     {:else}
       <span class="seg-text">{text}</span>
     {/if}
@@ -355,7 +355,7 @@
   }
   .secret-label {
     // Small caps-style badge naming the block as restricted.
-    font-size: 0.75em;
+    font-size: var(--font-size-label);
     text-transform: uppercase;
     opacity: 0.7;
     margin-inline-end: var(--space-1);
@@ -395,7 +395,7 @@
   .link-preview {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--gap-group);
     min-height: 44px;
     padding: var(--space-1);
     border: 1px solid var(--border);
@@ -417,7 +417,7 @@
     overflow: hidden;
   }
   .link-preview-host {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     opacity: 0.6;
   }
   .link-preview-thumb,
@@ -431,7 +431,7 @@
   .oembed-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
@@ -439,17 +439,15 @@
     color: inherit;
   }
   .oembed-provider {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     opacity: 0.7;
     text-transform: uppercase;
   }
   .oembed-open {
-    font-size: 0.8em;
+    font-size: var(--font-size-label);
     opacity: 0.6;
   }
   .doc-link {
-    background: none;
-    border: none;
     padding: 0;
     color: var(--accent);
     cursor: pointer;
@@ -475,12 +473,9 @@
     border-radius: var(--radius-1, 4px);
   }
   .table-draw-button {
-    background: none;
-    border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
     padding: 0 var(--space-1);
     min-height: 44px;
-    color: inherit;
     cursor: pointer;
     font: inherit;
   }
@@ -498,7 +493,7 @@
     opacity: 0.7;
   }
   .table-draw-nested {
-    margin-top: var(--space-1);
+    margin-top: var(--gap-group);
     padding-left: var(--space-2, 1rem);
     border-left: 2px solid var(--border);
   }

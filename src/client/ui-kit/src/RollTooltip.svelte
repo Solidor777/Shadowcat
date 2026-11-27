@@ -79,7 +79,7 @@
 <span class="roll-tooltip">
   <button
     type="button"
-    class="roll-tooltip-trigger"
+    class="roll-tooltip-trigger btn-ghost"
     aria-label={t("chat.roll.details")}
     aria-describedby={open ? popoverId : undefined}
     onfocus={show}
@@ -135,10 +135,8 @@
     position: relative;
     display: inline-flex;
     padding: 0 6px;
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
     font-weight: 700;
-    background: none;
     color: inherit;
     font: inherit;
     cursor: pointer;
@@ -164,7 +162,7 @@
     outline-offset: 1px;
   }
   .chip.recalculated {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     padding: 0 4px;
     border-radius: var(--radius-1);
     border: 1px solid var(--border);
@@ -181,7 +179,7 @@
     border-radius: var(--radius-1);
     background: var(--surface-raised);
     box-shadow: var(--shadow-elevated);
-    font-size: 0.9em;
+    font-size: var(--font-size-sm);
     white-space: nowrap;
   }
   .roll-tooltip-popover table {
@@ -203,11 +201,11 @@
     border-left: 3px solid var(--danger);
   }
   .nat-tag {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     opacity: 0.8;
   }
   .dropped-tag {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     text-decoration: none;
     opacity: 0.8;
   }

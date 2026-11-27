@@ -46,6 +46,7 @@
     {tag}
     <button
       type="button"
+      class="btn-ghost"
       data-testid={testIdPrefix + "-remove-" + tag}
       aria-label={removeLabel(tag)}
       onclick={() => onChange(tags.filter((x) => x !== tag))}
@@ -74,12 +75,10 @@
     padding: 0.125rem 0.375rem;
     border: 1px solid var(--border);
     border-radius: 1rem;
-    font-size: 0.8rem;
+    font-size: var(--font-size-label);
     button {
       min-width: 44px;
       min-height: 44px;
-      border: none;
-      background: none;
       cursor: pointer;
       color: var(--text-muted);
     }

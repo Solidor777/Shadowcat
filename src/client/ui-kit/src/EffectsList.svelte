@@ -51,9 +51,9 @@
 {/if}
 
 <style lang="scss">
-  .effects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .effects.compact { flex-direction: row; flex-wrap: wrap; gap: var(--space-1); }
-  .effect { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: baseline; }
+  .effects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .effects.compact { flex-direction: row; flex-wrap: wrap; gap: var(--gap-group); }
+  .effect { display: flex; flex-wrap: wrap; gap: var(--gap-group); align-items: baseline; }
   .effect.inactive .effect-name { opacity: 0.5; text-decoration: line-through; }
-  .effect-origin, .effect-state { opacity: 0.7; font-size: 0.85em; }
+  .effect-origin, .effect-state { opacity: 0.7; font-size: var(--font-size-label); }
 </style>

@@ -135,12 +135,12 @@
   .vision-assignments {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .vision-row {
     display: flex;
     flex-direction: row;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: center;
   }
   .vision-assignments input,

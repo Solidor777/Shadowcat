@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
+import PromptDialog from "./PromptDialog.svelte";
 import DialogHost from "./DialogHost.svelte";
 import { promptDialog, type PromptOptions } from "./promptDialog";
 import { dialogQueue } from "./dialogQueue.svelte";
@@ -86,5 +87,27 @@ describe("promptDialog", () => {
     await screen.findByTestId("prompt-dialog");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(await result).toBeNull();
+  });
+});
+
+describe("PromptDialog shared layer", () => {
+  const base = { title: "T", message: "M", confirmLabel: "Go", cancelLabel: "Back", onConfirm: () => {}, onCancel: () => {} };
+
+  it("the confirm button is the primary variant and the cancel button is quiet", () => {
+    render(PromptDialog, { props: { ...base } });
+    expect(screen.getByRole("button", { name: "Go" }).classList.contains("btn-primary")).toBe(true);
+    expect(screen.getByTestId("prompt-dialog-cancel").className).not.toMatch(/btn-/);
+  });
+
+  it("a danger dialog's confirm button is the filled danger variant", () => {
+    render(PromptDialog, { props: { ...base, confirmLabel: "Delete", danger: true } });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    expect(confirm.classList.contains("btn-danger-filled")).toBe(true);
+    expect(confirm.classList.contains("btn-primary")).toBe(false);
+  });
+
+  it("the dialog enters with the shared fade", () => {
+    render(PromptDialog, { props: { ...base } });
+    expect(screen.getByRole("dialog").classList.contains("sc-enter")).toBe(true);
   });
 });

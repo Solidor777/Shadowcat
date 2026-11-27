@@ -301,7 +301,7 @@
   .light-emission-editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .light-emission-editor input,
   .light-emission-editor select {

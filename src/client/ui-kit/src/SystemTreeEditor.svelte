@@ -258,8 +258,8 @@
 </ul>
 
 <style lang="scss">
-  .tree { list-style: none; margin: 0; padding-left: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
-  .node { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+  .tree { list-style: none; margin: 0; padding-left: var(--space-2); display: flex; flex-direction: column; gap: var(--gap-row); }
+  .node { display: flex; align-items: center; gap: var(--gap-group); flex-wrap: wrap; }
   .key { font-family: monospace; opacity: 0.8; }
   input.key { max-width: 12ch; }
   .null { opacity: 0.6; font-style: italic; }

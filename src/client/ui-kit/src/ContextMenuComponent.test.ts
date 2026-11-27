@@ -124,6 +124,12 @@ describe("ContextMenu", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("the open menu enters with the shared drop entrance", () => {
+    render(ContextMenu, { props: { items: items().list, x: 0, y: 0, onClose: () => {} } });
+
+    expect(screen.getByTestId("context-menu").classList.contains("sc-enter-drop")).toBe(true);
+  });
+
   it("positions at the gesture point", () => {
     render(ContextMenu, { props: { items: items().list, x: 40, y: 50, onClose: () => {} } });
 

@@ -34,14 +34,14 @@
 
 <div class="sc-notify-host" aria-live="polite">
   {#each items as n (n.id)}
-    <div class="sc-notify sc-notify-{n.level}" role="status">
+    <div class="sc-notify sc-notify-{n.level} sc-enter-drop" role="status">
       {#if !n.progress}
         <!-- The message area is a real button that fills the row, so the body is a large
              pointer and touch target and is reachable by keyboard. A progress row has no such
              button: an accidental tap cannot hide a running operation. -->
         <button
           type="button"
-          class="sc-notify-body sc-notify-body-button"
+          class="sc-notify-body sc-notify-body-button btn-ghost"
           aria-label={t("notifications.dismissMessage", { message: n.message })}
           onclick={() => notifications.dismiss(n.id)}
         >
@@ -72,7 +72,7 @@
       {#if n.action}
         <button
           type="button"
-          class="sc-notify-action"
+          class="sc-notify-action btn-ghost"
           onclick={() => {
             // The action IS the user's response to this notification — run it
             // and dismiss together, so an already-acted-on notice can't be
@@ -86,7 +86,7 @@
       {/if}
       <button
         type="button"
-        class="sc-notify-dismiss"
+        class="sc-notify-dismiss btn-ghost"
         aria-label={t("notifications.dismiss")}
         onclick={() => notifications.dismiss(n.id)}
       >
@@ -104,14 +104,14 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     max-width: 24rem;
     pointer-events: none;
   }
   .sc-notify {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border);
     border-left: 4px solid var(--accent);
@@ -130,7 +130,7 @@
   .sc-notify-body {
     flex: 1;
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     min-width: 0;
   }
   // The message button fills the row's free width; it is restyled to read as plain text.
@@ -138,24 +138,19 @@
     align-items: center;
     min-height: 44px; /* touch target (mobile invariant) */
     padding: 0;
-    border: none;
     border-radius: var(--radius-1);
-    background: transparent;
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
     overflow-wrap: anywhere;
-    &:hover {
-      background: var(--surface-base);
-    }
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
   }
   .sc-notify-message {
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
   }
   .sc-notify-progress {
     position: relative;
@@ -168,24 +163,26 @@
     height: 100%;
     background: var(--accent);
   }
+  // Without motion the indeterminate bar is a static half-opacity fill. The sliding segment runs
+  // only when both the OS setting and the in-app "Reduce motion" setting allow motion.
   .sc-notify-progress-indeterminate::after {
     content: "";
     position: absolute;
     inset: 0 auto 0 0;
-    width: 40%;
+    width: 100%;
+    opacity: 0.5;
     background: var(--accent);
-    animation: sc-notify-slide 1.2s ease-in-out infinite alternate;
   }
   @keyframes sc-notify-slide {
     to {
       transform: translateX(150%);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .sc-notify-progress-indeterminate::after {
-      animation: none;
-      width: 100%;
-      opacity: 0.5;
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-reduced-motion])) .sc-notify-progress-indeterminate::after {
+      width: 40%;
+      opacity: 1;
+      animation: sc-notify-slide 1.2s ease-in-out infinite alternate;
     }
   }
   .sc-notify-action {
@@ -194,16 +191,11 @@
     justify-content: center;
     min-height: 44px; /* touch target (mobile invariant); >=24px a11y floor */
     padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
     border-radius: var(--radius-1);
-    background: transparent;
     color: var(--accent);
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     cursor: pointer;
     white-space: nowrap;
-    &:hover {
-      background: var(--surface-base);
-    }
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
@@ -215,14 +207,9 @@
     justify-content: center;
     min-width: 44px; /* touch target (mobile invariant); >=24px a11y floor */
     min-height: 44px;
-    border: none;
     border-radius: var(--radius-1);
-    background: transparent;
     color: var(--text-muted);
     cursor: pointer;
-    &:hover {
-      background: var(--surface-base);
-    }
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;

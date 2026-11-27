@@ -106,7 +106,7 @@
   }}
 ></div>
 <div
-  class="sc-context-menu"
+  class="sc-context-menu sc-enter-drop"
   role="menu"
   aria-label={t("contextMenu.label")}
   data-testid="context-menu"
@@ -118,7 +118,7 @@
     <button
       type="button"
       role="menuitem"
-      class="sc-context-item"
+      class="sc-context-item btn-ghost"
       data-testid={"context-menu-item-" + item.id}
       disabled={item.disabled}
       bind:this={itemEls[i]}
@@ -150,15 +150,10 @@
   .sc-context-item {
     min-height: 44px;
     padding: 0 var(--space-2);
-    border: none;
     border-radius: var(--radius-1);
-    background: transparent;
     color: var(--text-primary);
     text-align: left;
     cursor: pointer;
-    &:hover:not(:disabled) {
-      background: var(--surface-base);
-    }
     &:disabled {
       opacity: 0.5;
       cursor: default;

@@ -91,7 +91,7 @@
   {@const offer = current}
   <div class="sc-portal-scrim" class:compact role="presentation">
     <div
-      class="sc-portal"
+      class="sc-portal sc-enter"
       role="dialog"
       aria-modal={compact ? "true" : undefined}
       aria-labelledby={titleId}
@@ -161,7 +161,7 @@
     overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   h2 {
     margin: 0;
@@ -170,13 +170,13 @@
   .options {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .more {
     margin-right: auto;
@@ -195,10 +195,7 @@
   button {
     min-height: 44px;
     padding: var(--space-1) var(--space-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
     text-align: left;
   }
   .actions button {

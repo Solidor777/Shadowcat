@@ -203,6 +203,12 @@ test("the dismiss button still dismisses a notification on its own", async () =>
   expect(notifications.items.find((n) => n.id === id)).toBeUndefined();
 });
 
+test("a toast enters with the shared drop entrance", () => {
+  notifications.push("info", "Saved.");
+  const { container } = render(NotificationHost);
+  expect(container.querySelector(".sc-notify")?.classList.contains("sc-enter-drop")).toBe(true);
+});
+
 test("a notification pushed AFTER the host mounts renders (the live push path every runtime notice takes)", async () => {
   render(NotificationHost);
   expect(screen.queryByText("It's your turn!")).toBeNull();

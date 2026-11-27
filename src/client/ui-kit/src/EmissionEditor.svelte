@@ -207,7 +207,7 @@
   .emission-editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .emission-toggle {
     display: flex;
@@ -218,7 +218,7 @@
   .emission-fields {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
     padding-left: var(--space-2);
   }
   .emission-fields label {

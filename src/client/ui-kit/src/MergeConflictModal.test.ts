@@ -115,6 +115,25 @@ describe("MergeConflictModal", () => {
     await waitFor(() => expect(applyBtn.disabled).toBe(false));
   });
 
+  it("apply is the primary button and cancel is quiet", () => {
+    const context = setAppContextForTest();
+    const { getByText } = render(MergeConflictModal, {
+      props: { groups: [{ key: "C", label: null, conflicts }], onApply: () => {}, onCancel: () => {} },
+      context,
+    });
+    expect(getByText("templates.conflict.apply").classList.contains("btn-primary")).toBe(true);
+    expect(getByText("templates.conflict.cancel").className).not.toMatch(/btn-/);
+  });
+
+  it("the merge dialog enters with the shared fade", () => {
+    const context = setAppContextForTest();
+    const { getByRole } = render(MergeConflictModal, {
+      props: { groups: [{ key: "C", label: null, conflicts }], onApply: () => {}, onCancel: () => {} },
+      context,
+    });
+    expect(getByRole("dialog").classList.contains("sc-enter")).toBe(true);
+  });
+
   it("groups rows under a per-instance label when provided (push)", () => {
     const context = setAppContextForTest();
     const { getByText } = render(MergeConflictModal, {

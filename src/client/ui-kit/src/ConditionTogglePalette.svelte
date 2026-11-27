@@ -89,7 +89,7 @@
   <p class="hint">{t("conditions.toggleHint")}</p>
   <div class="palette">
     {#each conditionEntries as [id, c] (id)}
-      <button type="button" class:active={isActive(id)} aria-pressed={isActive(id)} title={c.name} onclick={() => toggle(id)}>{c.icon}</button>
+      <button type="button" aria-pressed={isActive(id)} title={c.name} onclick={() => toggle(id)}>{c.icon}</button>
     {/each}
   </div>
 {:else}
@@ -100,24 +100,18 @@
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
   .palette {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .palette button {
     min-width: 44px;
     min-height: 44px;
-    font-size: 1.1em;
-    border: 1px solid var(--border);
+    font-size: var(--font-size-icon);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
     cursor: pointer;
-  }
-  .palette button.active {
-    border-color: var(--accent);
-    background: var(--accent);
   }
 </style>

@@ -62,7 +62,7 @@
 <!-- The scrim is inert: only the two buttons or Escape dismiss, never an accidental outside click. -->
 <div class="sc-dialog-scrim" role="presentation">
   <div
-    class="sc-dialog"
+    class="sc-dialog sc-enter"
     role={danger ? "alertdialog" : "dialog"}
     aria-modal="true"
     aria-labelledby={titleId}
@@ -71,14 +71,13 @@
     data-testid="confirm-dialog"
     bind:this={dialogEl}
   >
-    <h2 id={titleId}>{title}</h2>
+    <h2 id={titleId} class="panel-title">{title}</h2>
     <p id={messageId}>{message}</p>
     <div class="actions">
       <button type="button" data-testid="confirm-dialog-cancel" onclick={onCancel}>{cancelLabel}</button>
       <button
         type="button"
-        class="confirm"
-        class:danger
+        class={danger ? "btn-danger-filled" : "btn-primary"}
         data-testid="confirm-dialog-confirm"
         bind:this={confirmEl}
         onclick={onConfirm}
@@ -106,11 +105,7 @@
     max-width: min(90vw, 28rem);
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--font-size-md);
+    gap: var(--gap-row);
   }
   p {
     margin: 0;
@@ -118,28 +113,13 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
+    gap: var(--gap-group);
+    margin-top: var(--gap-row);
   }
   /* Touch-target floor (mobile invariant). */
   button {
     min-height: 44px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
-  }
-  .confirm {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .confirm.danger {
-    background: var(--danger);
-    color: var(--on-accent);
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
 </style>

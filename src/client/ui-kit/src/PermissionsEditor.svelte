@@ -141,7 +141,7 @@
 {/if}
 
 <style lang="scss">
-  .permissions-editor { display: flex; flex-direction: column; gap: var(--space-1); }
-  label { display: flex; flex-direction: column; gap: 2px; }
+  .permissions-editor { display: flex; flex-direction: column; gap: var(--gap-row); }
+  label { display: flex; flex-direction: column; gap: var(--gap-group); }
   select { min-height: 44px; }
 </style>
