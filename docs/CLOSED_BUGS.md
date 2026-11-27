@@ -892,3 +892,16 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   canvas never grow past 100vh" asserts the real-layout property with a positive control (the
   rail genuinely overflowing its cell) and then reaches a below-the-fold rail control without
   moving the canvas rect or the document. `hex-movement.spec` remains the end-to-end witness.
+
+## UX audit — Settings panel did not scroll, so account, Members and invite controls could not be reached
+
+- [High, FIXED] A panel's slot element had no height or overflow, so its content grew past
+  dockview's overflow-hidden group (the Settings body measured about 4,478 px inside a 308 px
+  container and a wheel changed no `scrollTop`). The same defect clipped the docked panels, the
+  Audio panel and the floating sheet windows, and let chat's `scrollIntoView` scroll the clipping
+  group itself. Fixed in `panels.scss`: `.sc-dockview-panel-content > .panel-slot` takes the
+  content box's height with `overflow: auto`, so each docked panel scrolls inside its group with the
+  tab strip fixed, chat's composer stays in view, and a floating window bounds its sheet body.
+  Report id gm-first-run-BUG-01 in `docs/ux-audit/ux-audit.md`. Tests: three Playwright specs in
+  `panel-scroll.spec.ts` (Settings scrolls to Members; the actor sheet scrolls inside its window;
+  chat keeps its composer and tab strip in view after the list overflows), red before the change.

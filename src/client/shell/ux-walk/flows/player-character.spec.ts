@@ -114,31 +114,29 @@ test("player-character", async ({ openWalk, walkServer }) => {
     },
     { dependsOn: ["search-own-actor"] },
   );
-  // The sheet host's body is the element that scrolls; the sheet inside it is as tall as its content.
-  const sheetBody = page.locator(".sheet-body").filter({ has: sheet });
+  // The sheet's own root is the scroll container, bounded by the sheet host's body inside the window.
   await session.step(
     "scroll-sheet",
     async (io) => {
-      const body = await heightsOf(sheetBody);
-      const inner = await heightsOf(sheet);
-      const measured = `${describeHeights(".sheet-body", body)}; ${describeHeights(".sheet", inner)}`;
+      const body = await heightsOf(sheet);
+      const measured = describeHeights(".sheet", body);
       session.note(`scroll-sheet measured: ${measured}`);
       if (body.scrollHeight <= body.clientHeight) {
-        throw new UnreachableControlError("offscreen", null, `the sheet body does not scroll: ${measured}`);
+        throw new UnreachableControlError("offscreen", null, `the sheet does not scroll: ${measured}`);
       }
       const stepPx = Math.max(1, Math.floor(body.clientHeight * SCROLL_STEP_FRACTION));
       for (let sent = 0; sent < MAX_SCROLL_INPUTS; sent += 1) {
-        await io.scrollWithin(sheetBody, stepPx);
-        const now = await heightsOf(sheetBody);
+        await io.scrollWithin(sheet, stepPx);
+        const now = await heightsOf(sheet);
         if (now.scrollTop + now.clientHeight >= now.scrollHeight - 1) break;
       }
     },
     async () => {
       await expect
         .poll(async () => {
-          const now = await heightsOf(sheetBody);
+          const now = await heightsOf(sheet);
           return now.scrollTop > 0 && now.scrollTop + now.clientHeight >= now.scrollHeight - 1;
-        }, { message: "the sheet body did not scroll to its end" })
+        }, { message: "the sheet did not scroll to its end" })
         .toBe(true);
     },
     { dependsOn: ["open-own-sheet"] },

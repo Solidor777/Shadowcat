@@ -70,6 +70,19 @@
   height: 100%;
 }
 
+// A panel's slot fills its group's content box and is the panel's scroll container: dockview's
+// content container is bounded (flex child with a definite height) but clips with
+// `overflow: hidden` on the group, so a slot sized by its content would grow past the box and be
+// cut off rather than scroll. `min-height: 0` lets the slot shrink below its content height inside
+// that flex chain. A panel that scrolls its own inner list (chat) fills the slot at 100% height,
+// so only the list scrolls and the slot never overflows. Floating windows share this content
+// container, so a floating sheet's body is bounded by the window the same way.
+.sc-dockview-panel-content > .panel-slot {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
 // The custom tab component (`PanelTabRenderer`) — icon +
 // label + menu button, rendered as the CONTENT of dockview's own `.dv-tab`
 // wrapper (which supplies `role="tab"` + roving tabindex, whose OWN focus/selection

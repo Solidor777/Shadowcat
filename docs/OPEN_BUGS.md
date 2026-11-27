@@ -43,13 +43,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
 
-## UX audit — Settings panel does not scroll, so account, Members and invite controls cannot be reached
-
-- [High] The Settings panel body is about 4,478 px tall inside a 308 px container and a wheel
-  changed no `scrollTop` (measured on desktop-1920, desktop-1366 and android-tablet). Controls
-  past the fold cannot be reached. The same defect clips the docked panels and the Audio panel.
-  Report id gm-first-run-BUG-01 in `docs/ux-audit/ux-audit.md`. Approved for fixing.
-
 ## UX audit — map background disappears between set-grid-size and choose-wall-tool (suspected)
 
 - [Medium, UNDIAGNOSED — product defect not excluded] On the iPad profiles the viewed scene shows tan background tiles

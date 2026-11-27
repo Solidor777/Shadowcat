@@ -8,12 +8,12 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
-| Blocker | 0 | 11 | 0 | 0 | 0 | 11 |
+| Blocker | 3 | 8 | 0 | 0 | 0 | 11 |
 | Major | 0 | 15 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
-Functional bugs (separate from the table): 10 (5 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (1 fixed, 4 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 ### Top issues
 
@@ -42,7 +42,7 @@ Functional bugs (separate from the table): 10 (5 approved, 5 open), tracked in [
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366, android-tablet, ipad-portrait, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, desktop-1366, android-tablet, ipad-portrait, ipad-landscape |
 
 ![gm-first-run-01 before](screenshots/gm-first-run-01-before.webp)
 
@@ -224,7 +224,7 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Blocker | approved | desktop-1920, desktop-1366, android-tablet |
+| Blocker | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-first-run-BUG-01 before](screenshots/gm-first-run-BUG-01-before.webp)
 
@@ -782,7 +782,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-01 before](screenshots/gm-session-combat-audio-01-before.webp)
 
@@ -1358,7 +1358,7 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-01 before](screenshots/player-character-01-before.webp)
 
