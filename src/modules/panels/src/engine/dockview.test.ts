@@ -2462,3 +2462,66 @@ test("apply() creates the bottom zone's first group at the zone's px height", ()
 
   expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ direction: "below", initialWidth: 358, initialHeight: 358 }));
 });
+
+/** Builds an engine whose host reports a measurable size.
+ * @param ids The panel ids the slot factory serves.
+ * @param width The host width in CSS px.
+ * @param height The host height in CSS px.
+ * @returns The engine, already initialised.
+ */
+function engineOnHost(ids: string[], width: number, height: number): DockviewEngine {
+  const host = document.createElement("div");
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}),
+  });
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(ids), document.createElement("div"));
+  return engine;
+}
+
+test("apply() clamps a persisted zone size to the host it opens on", () => {
+  const eng = engineOnHost(["chat"], 1024, 768);
+  const addGroupSpy = vi.spyOn(eng.debugApi!, "addGroup");
+  const layout = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {
+    op: "resizeZone",
+    zone: "right",
+    size: 960,
+  });
+  eng.apply(layout.expanded, new Map());
+  expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ initialWidth: 512, initialHeight: 512 }));
+});
+
+test("apply() re-sizes an existing zone group when the tree changes the zone size", () => {
+  const eng = engineOnHost(["chat"], 1366, 768);
+  const first = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {
+    op: "resizeZone",
+    zone: "right",
+    size: 500,
+  });
+  eng.apply(first.expanded, new Map());
+  const group = eng.debugApi!.getGroup("sc-group:chat")!;
+  const setSize = vi.spyOn(group.api, "setSize");
+  vi.spyOn(group.api, "width", "get").mockReturnValue(500);
+
+  // Same tree again: nothing to push, so a dragged sash is left alone.
+  eng.apply(first.expanded, new Map());
+  expect(setSize).not.toHaveBeenCalled();
+
+  const reset = applyOp(first, { op: "resizeZone", zone: "right", size: 410 });
+  eng.apply(reset.expanded, new Map());
+  expect(setSize).toHaveBeenCalledWith({ width: 410 });
+});
+
+test("apply() recreates a group in the tree's zone when its reused id was in another zone", () => {
+  const eng = engineOnHost(["chat"], 1366, 768);
+  const right = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+  eng.apply(right.expanded, new Map());
+  const stale = eng.debugApi!.getGroup("sc-group:chat")!;
+
+  const bottom = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "bottom" } }]);
+  eng.apply(bottom.expanded, new Map());
+
+  const live = eng.debugApi!.getGroup("sc-group:chat")!;
+  expect(live).not.toBe(stale);
+  expect(live.panels.map((p) => p.id)).toEqual(["chat"]);
+});

@@ -860,3 +860,62 @@ test("resetLayout drops the saved arrangement a late registration would otherwis
   const loc = locate(ctrl.layout, "b:panel");
   expect(loc.where === "docked" && loc.zone).toBe("right");
 });
+
+/** Builds a controller over a registry whose second panel declares no placement.
+ * @param viewport The viewport the controller arranges for.
+ * @returns The controller.
+ */
+function controllerWithUndeclared(viewport: ViewportSize) {
+  const r = registry();
+  r.contribute({
+    id: "u:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "u", labelKey: "u.tab" },
+  });
+  return new PanelsController({
+    contributions: r,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    viewport: () => viewport,
+  });
+}
+
+test("a launcher open of a panel with no declared placement joins the bottom group in portrait", () => {
+  const ctrl = controllerWithUndeclared({ width: 768, height: 1024 });
+  ctrl.open("u:panel");
+  const loc = locate(ctrl.layout, "u:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("bottom");
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+  expect(ctrl.layout.expanded.zones.bottom.groups).toHaveLength(1);
+});
+
+test("a launcher open of a panel with no declared placement joins the right group in landscape", () => {
+  const ctrl = controllerWithUndeclared({ width: 1366, height: 768 });
+  ctrl.open("u:panel");
+  const loc = locate(ctrl.layout, "u:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("right");
+  expect(ctrl.layout.expanded.zones.right.groups).toHaveLength(1);
+});
+
+test("restoring a minimized panel in portrait docks it in the bottom group, not a new right column", () => {
+  const ctrl = controllerWithUndeclared({ width: 768, height: 1024 });
+  ctrl.dispatch({ op: "minimize", id: "b:panel" });
+  ctrl.restore("b:panel");
+  const loc = locate(ctrl.layout, "b:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("bottom");
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+  expect(ctrl.layout.expanded.zones.bottom.groups).toHaveLength(1);
+});
+
+test("a pop-in in portrait docks the panel in the bottom group", () => {
+  const ctrl = controllerWithUndeclared({ width: 768, height: 1024 });
+  ctrl.dispatch({ op: "popOut", id: "b:panel", key: "w-b", rect: null });
+  ctrl.dispatch({ op: "popIn", id: "b:panel" });
+  const loc = locate(ctrl.layout, "b:panel");
+  expect(loc.where === "docked" && loc.zone).toBe("bottom");
+  expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
+});

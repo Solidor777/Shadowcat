@@ -19,6 +19,7 @@ import { mount, unmount } from "svelte";
 import { consoleLogger, randomUuid, type Logger, type PanelMeta, type ZoneId } from "@shadowcat/core";
 import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
+import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
 import { classifyDrop, opForMenuCommand, MENU_FLOAT_RECT, STAGE_ID, type DropSite, type MenuCommand } from "./policy";
 import PanelMenu from "../PanelMenu.svelte";
@@ -109,14 +110,14 @@ function clampScreenRectToAvailable(rect: ScreenRect): ScreenRect {
  * user can never reach or drag back. A rect with ANY overlap is returned unchanged: `Rect`'s own
  * contract permits a panel dragged legitimately PARTWAY off-screen, and a continuous re-clamp on
  * every reconcile must never undo that deliberate placement.
- * INVARIANT: an unmeasurable (zero-area) container is `#floatingContainerSize`'s OWN
+ * INVARIANT: an unmeasurable (zero-area) container is `#hostSize`'s OWN
  * degenerate-bounds guard, decided there and there alone (that resolver returns `null`, and its
  * one caller skips this function entirely) — `containerW`/`containerH` here are always positive.
  * This function carries no degenerate-bounds check of its own, so the decision has exactly one
  * owner; do not reintroduce one here.
  * @param rect The floating panel's host-relative rect, as read from the layout tree.
  * @param containerW The panel host's current content width, in CSS px; always positive (see
- * `#floatingContainerSize`).
+ * `#hostSize`).
  * @param containerH The panel host's current content height, in CSS px; always positive.
  * @returns `rect` unchanged when it already overlaps the container, otherwise a same-sized rect
  * pinned to the container's top-left-most reachable slot.
@@ -136,7 +137,7 @@ function clampFloatingRectToContainer(rect: Rect, containerW: number, containerH
   return { x: 0, y: 0, w, h };
 }
 
-/** The dockview root element's current measurable content box — `#floatingContainerSize`'s
+/** The dockview root element's current measurable content box — `#hostSize`'s
  * return shape. */
 interface FloatingContainerSize {
   /** Current content width, in CSS px. */
@@ -622,7 +623,7 @@ export class DockviewEngine implements EngineAdapter {
   /** The live dockview API; `null` before `init` runs or after `destroy`. */
   #api: DockviewApi | null = null;
   /** The container element `init` was given — the app's own page-layout element dockview
-   * mounts into, `null` before `init` runs or after `destroy`. `#floatingContainerSize` reads
+   * mounts into, `null` before `init` runs or after `destroy`. `#hostSize` reads
    * ITS box rather than `component.element`'s (see that method's own doc for why). */
   #host: HTMLElement | null = null;
   /** Subscribers registered via `onOp`. */
@@ -636,6 +637,16 @@ export class DockviewEngine implements EngineAdapter {
   #logger: Logger;
   /** The layout last passed to `apply`; `null` before the first `apply` call. */
   #expanded: ExpandedLayout | null = null;
+  /** The zone each live dockview zone group was created in, keyed by group id. A group id
+   * derives from its first tab, so a rebuilt arrangement can name an existing group for another
+   * zone; the mismatch is how `apply()` knows to recreate it. */
+  #groupZone = new Map<string, ZoneId>();
+
+  /** The tree zone size `#syncZoneSizes` last pushed onto each zone's live group, so a size is
+   * pushed only when the tree changed it (a reset, a restored arrangement) and never fights a
+   * sash drag that the tree is merely following. */
+  #lastTreeZoneSize = new Map<ZoneId, number>();
+
   /** dockview group id -> our (zone, index) for that group, as of the last `apply()`. Used
    * to translate a drop event's target group back into our vocabulary; rebuilt fresh on
    * every `apply()` call. */
@@ -2006,14 +2017,25 @@ export class DockviewEngine implements EngineAdapter {
           this.#zoneOfGroup.set(groupId, { zone, index });
 
           let group = api.getGroup(groupId);
+          // A group id is derived from its first tab, so a rebuilt arrangement (Reset layout, a
+          // zone change) can reuse the id of a group that lives in another zone. Dockview cannot
+          // move a group between zones, so the stale group is removed (its panels re-adopt
+          // their slots in the loop below) and a fresh one is created in the right zone.
+          if (group && this.#groupZone.get(groupId) !== undefined && this.#groupZone.get(groupId) !== zone) {
+            this.#disposeZoneGroup(api, group);
+            group = undefined;
+          }
           if (!group) {
             // dockview holds a placeholder size until its own resize observer first fires, and
             // a group's initial px size is clamped into that placeholder. Laying it out to the
             // host's real size before a group is created lets a zone's first group open at its
             // px size. Only a creation does this: laying out on every reconcile resets a
             // dragged sash.
-            const hostSize = this.#floatingContainerSize();
+            const hostSize = this.#hostSize();
             if (hostSize) api.layout(hostSize.w, hostSize.h);
+            const zonePx = hostSize
+              ? clampZoneSize(zone, zoneNode.size, { width: hostSize.w, height: hostSize.h })
+              : zoneNode.size;
             group = previousGroupIdInZone
               ? api.addGroup({ id: groupId, referenceGroup: previousGroupIdInZone, direction: "below" })
               : api.addGroup({
@@ -2026,9 +2048,10 @@ export class DockviewEngine implements EngineAdapter {
                   // location's depth parity, which does not follow the edge, and reads only
                   // the split-axis one. Later groups stack inside this extent, so they carry
                   // no size. Re-verify against the vendored source on a dockview-core bump.
-                  initialWidth: zoneNode.size,
-                  initialHeight: zoneNode.size,
+                  initialWidth: zonePx,
+                  initialHeight: zonePx,
                 });
+            this.#groupZone.set(groupId, zone);
             this.#groupResizeSubs.set(
               groupId,
               group.api.onDidDimensionsChange(() => this.#handleGroupDimensionsChange(groupId)),
@@ -2088,7 +2111,7 @@ export class DockviewEngine implements EngineAdapter {
       // Read ONCE per reconcile (same host container for every floating panel this pass
       // touches) — the CURRENT viewport `clampFloatingRectToContainer` re-clamps every
       // persisted rect against below.
-      const containerSize = this.#floatingContainerSize();
+      const containerSize = this.#hostSize();
       for (const f of expanded.floating) {
         seenPanelIds.add(f.id);
         // Same in-flight pop-out gap as the zone loop above: the tree still
@@ -2172,8 +2195,10 @@ export class DockviewEngine implements EngineAdapter {
           this.#groupWillDropSubs.get(group.id)?.dispose();
           this.#groupWillDropSubs.delete(group.id);
           this.#lastGroupPx.delete(group.id);
+          this.#groupZone.delete(group.id);
         }
       }
+      this.#syncZoneSizes(api, expanded);
     } finally {
       this.#applying = false;
     }
@@ -2300,7 +2325,7 @@ export class DockviewEngine implements EngineAdapter {
    * round-tripped through it drifts by `Overlay.headerHeight` on every
    * gesture→persist→recreate cycle.) Reads `#host` (the caller-supplied
    * container) rather than `component.element` (dockview's OWN internally-created root) for
-   * its origin, for the SAME reason `#floatingContainerSize` does — see that method's own doc:
+   * its origin, for the SAME reason `#hostSize` does — see that method's own doc:
    * dockview's root is assigned a placeholder size/position at construction and only corrected
    * once its internal `ResizeObserver` first fires, so a read taken against it before that can
    * be wrong even though `#host` is already laid out correctly.
@@ -2326,6 +2351,66 @@ export class DockviewEngine implements EngineAdapter {
     };
   }
 
+  /** Removes a zone group the tree now places in another zone, so `apply()` recreates it there.
+   * Its panels leave with it; the zone loop re-adds them to the new group, and each panel's
+   * content slot is re-adopted rather than rebuilt.
+   * @param api The dockview API.
+   * @param group The stale group.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()
+   * declare const api: import("dockview-core").DockviewApi;
+   * declare const group: import("dockview-core").IDockviewGroupPanel;
+   * this.#disposeZoneGroup(api, group);
+   * ```
+   */
+  #disposeZoneGroup(api: DockviewApi, group: IDockviewGroupPanel): void {
+    api.removeGroup(group);
+    this.#groupResizeSubs.get(group.id)?.dispose();
+    this.#groupResizeSubs.delete(group.id);
+    this.#groupWillDropSubs.get(group.id)?.dispose();
+    this.#groupWillDropSubs.delete(group.id);
+    this.#lastGroupPx.delete(group.id);
+    this.#groupZone.delete(group.id);
+  }
+
+  /** Pushes a tree-side zone size change onto the zone's live first group. A group is sized only
+   * when created, and a group's id is reused when the tree is rebuilt, so a size the tree changed
+   * since the last pass (Reset layout, a restored arrangement) would otherwise never reach a
+   * group that already exists. A size equal to the last pushed one is skipped: a sash drag
+   * changes the live size first and the tree follows, and re-sizing then would fight the drag.
+   * @param api The dockview API.
+   * @param expanded The tree this `apply()` reconciled.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()
+   * declare const api: import("dockview-core").DockviewApi;
+   * declare const expanded: import("../layout/tree").ExpandedLayout;
+   * this.#syncZoneSizes(api, expanded);
+   * ```
+   */
+  #syncZoneSizes(api: DockviewApi, expanded: ExpandedLayout): void {
+    const host = this.#hostSize();
+    for (const zone of ZONE_IDS) {
+      const zoneNode = expanded.zones[zone];
+      const firstId = [...this.#zoneOfGroup].find(([, info]) => info.zone === zone && info.index === 0)?.[0];
+      const previous = this.#lastTreeZoneSize.get(zone);
+      this.#lastTreeZoneSize.set(zone, zoneNode.size);
+      if (previous === undefined || previous === zoneNode.size || !firstId || !host) continue;
+      const group = api.getGroup(firstId);
+      if (!group) continue;
+      const target = clampZoneSize(zone, zoneNode.size, { width: host.w, height: host.h });
+      if (zone === "bottom") {
+        const stacked = [...this.#zoneOfGroup]
+          .filter(([, info]) => info.zone === zone)
+          .reduce((sum, [id]) => sum + (api.getGroup(id)?.api.height ?? 0), 0);
+        if (Math.abs(stacked - target) >= 1) group.api.setSize({ height: group.api.height + target - stacked });
+      } else if (Math.abs(group.api.width - target) >= 1) {
+        group.api.setSize({ width: target });
+      }
+    }
+  }
+
   /** The panel host's current content box, in the same coordinate space `#floatingOverlayRect`/
    * `addPanel`'s `floating` option use — the CURRENT viewport `apply()`'s floating loop
    * re-clamps every persisted floating rect against. Reads `#host` (the container element
@@ -2342,15 +2427,17 @@ export class DockviewEngine implements EngineAdapter {
    * "no host" (pre-`init`/post-`destroy`) and an unmeasurable (zero-area) read, mirroring
    * `clampScreenRectToAvailable`'s own degenerate-bounds fallback — `clampFloatingRectToContainer`
    * itself carries no such check, so this is the one place that decides "unmeasurable".
+   * It also sizes dockview before a zone's first group is created and clamps the zone's px size
+   * (`clampZoneSize`), so a `null` read leaves that group at dockview's even split.
    * @returns The current width/height (always positive), or `null` when there is no host or
    * its measured size is zero-area.
    * @example
    * ```
    * // private method; not part of the public API — invoked only from apply(), by its group-creation layout and its floating loop
-   * this.#floatingContainerSize();
+   * this.#hostSize();
    * ```
    */
-  #floatingContainerSize(): FloatingContainerSize | null {
+  #hostSize(): FloatingContainerSize | null {
     if (!this.#host) return null;
     const root = this.#host.getBoundingClientRect();
     if (root.width <= 0 || root.height <= 0) return null;

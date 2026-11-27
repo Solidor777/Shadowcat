@@ -147,8 +147,8 @@ export type LayoutOp =
       /** The panel to surface. */
       id: string;
       /** Where to place `id` when it is currently minimized or closed; ignored when `id`
-       * is already docked or floating. Absent falls back to a new docked group in zone
-       * `"right"` (see `placeByPlacement`). */
+       * is already docked or floating. Absent docks it in zone `"right"`, joining that
+       * zone's first group as a focused tab (see `placeByPlacement`). */
       placement?: DefaultPlacement;
     }
   | {
@@ -188,11 +188,14 @@ export type LayoutOp =
       id: string;
     }
   | {
-      /** Restore a minimized `id` to a new docked `"right"` group; a no-op if `id` is not
-       * currently minimized. */
+      /** Restore a minimized `id` into a docked zone (joining the zone's first group as a
+       * focused tab); a no-op if `id` is not currently minimized. */
       op: "restore";
       /** The panel to restore. */
       id: string;
+      /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
+       * zone for the device shape. */
+      placement?: DefaultPlacement;
     }
   | {
       /** Activate one tab within a docked group; a no-op if `id` is not a member of that
@@ -277,11 +280,14 @@ export type LayoutOp =
       key: string;
     }
   | {
-      /** Return a popped-out `id` to a new docked `"right"` group; a no-op if `id` is not
-       * currently popped-out. */
+      /** Return a popped-out `id` into a docked zone (joining the zone's first group as a
+       * focused tab); a no-op if `id` is not currently popped-out. */
       op: "popIn";
       /** The panel returning from a popped-out window. */
       id: string;
+      /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
+       * zone for the device shape. */
+      placement?: DefaultPlacement;
     };
 
 /** Where a single panel id currently lives, as returned by `locate`. Mutually exclusive
@@ -499,8 +505,8 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
  * @param l The layout to place `id` into. Caller guarantees `id` is already detached (not
  * present in any zone/floating/minimized/popped-out location).
  * @param id The panel id to place.
- * @param placement The explicit or defaulted placement; `undefined` falls back to a new
- * docked group in zone "right".
+ * @param placement The explicit or defaulted placement; `undefined` docks the panel in zone
+ * "right" (a focused tab of that zone's first group, or a new group when the zone is empty).
  * @returns The resulting layout, with `id` placed per `placement`.
  * @example
  * ```
@@ -661,7 +667,7 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
       const loc = locate(l, o.id);
       if (loc.where !== "minimized") return l;
       const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, { kind: "docked", zone: "right" });
+      return placeByPlacement(l1, o.id, o.placement ?? { kind: "docked", zone: "right" });
     }
 
     case "activeTab": {
@@ -764,15 +770,14 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
     }
 
     case "popIn": {
-      // Returns a popped-out panel to a new docked "right" group (mirrors
-      // "restore"). Emitted by the engine when a popout window closes; the
-      // menu's dock/float/minimize commands pop a panel in via their own ops
+      // Returns a popped-out panel to a docked zone (mirrors "restore"). Emitted by the engine
+      // when a popout window closes; the menu's dock/float/minimize commands pop a panel in via their own ops
       // (detach handles the "popped-out" source location, dropping the window
       // entry entirely when its `panels` list empties).
       const loc = locate(l, o.id);
       if (loc.where !== "popped-out") return l;
       const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, { kind: "docked", zone: "right" });
+      return placeByPlacement(l1, o.id, o.placement ?? { kind: "docked", zone: "right" });
     }
   }
 }
@@ -1023,8 +1028,8 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * `compact.order` and left otherwise unplaced — never re-opened via `reg.placement`. An id
  * genuinely absent from `persistedSource` (never seen by the user's saved session) falls
  * back to `reg.placement` exactly as before. `DefaultPlacement.order` is not consumed here:
- * callers pass registrations pre-sorted by contribution order; a docked default always
- * opens its own group.
+ * callers pass registrations pre-sorted by contribution order; a docked default joins the
+ * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1151,6 +1156,31 @@ function viewportZoneSizes(viewport: ViewportSize): Record<ZoneId, number> {
   const side = Math.min(SIDE_ZONE_MAX, Math.max(SIDE_ZONE_MIN, Math.round(viewport.width * SIDE_ZONE_FRACTION)));
   const bottom = Math.max(BOTTOM_ZONE_MIN, Math.round(viewport.height * BOTTOM_ZONE_FRACTION));
   return { right: side, bottom, left: side };
+}
+
+// Largest share of the host's extent along a zone's split axis a persisted zone size may take:
+// the stage keeps at least the other half.
+const MAX_ZONE_SHARE = 0.5;
+
+/** Clamps a zone's px size to the host it is applied to, so a size saved on a wide window cannot
+ * crowd out the stage on a narrow one: at least the zone's minimum, at most half the host's
+ * extent along the zone's split axis (width for a side zone, height for the bottom zone), and
+ * never below the minimum even on a host smaller than twice that minimum.
+ * @param zone The zone whose size is clamped.
+ * @param size The px size to clamp.
+ * @param host The host container's size in CSS px.
+ * @returns The size to apply.
+ * @example
+ * ```ts
+ * import { clampZoneSize } from "@shadowcat/module-panels";
+ *
+ * clampZoneSize("right", 960, { width: 1024, height: 640 }); // 512
+ * ```
+ */
+export function clampZoneSize(zone: ZoneId, size: number, host: ViewportSize): number {
+  const floor = zone === "bottom" ? BOTTOM_ZONE_MIN : SIDE_ZONE_MIN;
+  const extent = zone === "bottom" ? host.height : host.width;
+  return Math.min(Math.max(floor, Math.round(extent * MAX_ZONE_SHARE)), Math.max(floor, size));
 }
 
 /** Builds the initial layout for a module set at first launch — every `regs` entry is

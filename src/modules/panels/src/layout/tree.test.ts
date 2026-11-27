@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyOp,
+  clampZoneSize,
   defaultLayout,
   layoutShape,
   locate,
@@ -985,4 +986,16 @@ describe("layoutShape / placementForShape", () => {
     const p = { kind: "docked" as const, zone: "left" as const };
     expect(placementForShape(p, "landscape")).toBe(p);
   });
+});
+
+test("clampZoneSize caps a side zone at half the host width and keeps the zone minimum", () => {
+  expect(clampZoneSize("right", 960, { width: 1024, height: 768 })).toBe(512);
+  expect(clampZoneSize("right", 400, { width: 1920, height: 1080 })).toBe(400);
+  expect(clampZoneSize("left", 100, { width: 1920, height: 1080 })).toBe(320);
+  expect(clampZoneSize("right", 960, { width: 500, height: 800 })).toBe(320);
+});
+
+test("clampZoneSize caps the bottom zone at half the host height and keeps its minimum", () => {
+  expect(clampZoneSize("bottom", 900, { width: 768, height: 1024 })).toBe(512);
+  expect(clampZoneSize("bottom", 100, { width: 768, height: 1024 })).toBe(240);
 });

@@ -9,7 +9,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 4 | 11 | 0 | 0 | 25 | 40 |
+| Major | 3 | 12 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
@@ -1754,13 +1754,13 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-05 before](screenshots/player-play-05-before.webp)
 
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
 
-Checked on: ipad-portrait (player-play check run).
+Checked on: ipad-portrait (player-play check run). The layout part is fixed (a large map with the side panels as tabs of one group). Fit on entry and a recentre control are not built, so this finding stays approved.
 
 **Observed:** At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.  **Fix:** Narrower default dock (about 30 percent) so the stage keeps most of the window, fit the scene on entry with a recentre control, and a tabbed or collapsed dock on tablets. [proposal](findings/player.md#p-player-play-05)
 

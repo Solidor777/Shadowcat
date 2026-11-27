@@ -7,6 +7,63 @@ const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
 /** Smallest content height every opened panel keeps, in CSS px. */
 const MIN_PANEL_CONTENT_HEIGHT = 300;
 
+/** The launcher panels the default-layout proofs open. */
+const PANEL_IDS = ["settings:panel", "asset-browser:panel", "actors:panel"];
+
+/** Asserts the opened panels are tabs of one dockview group rather than a column per panel: exactly
+ * one `.dv-groupview` holds more than one tab, and it holds at least `count` of them (the stage's
+ * own group holds a single tab).
+ * @param page - The page to drive.
+ * @param count - The least number of tabs the shared group must hold.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await expectOneGroup(page, 3);
+ * ```
+ */
+async function expectOneGroup(page: Page, count: number): Promise<void> {
+  const tabCounts = await page.evaluate(() =>
+    [...document.querySelectorAll(".dv-groupview")].map((v) => v.querySelectorAll(".dv-tab").length),
+  );
+  const shared = tabCounts.filter((n) => n > 1);
+  expect(shared).toHaveLength(1);
+  expect(shared[0]).toBeGreaterThanOrEqual(count);
+}
+
+/** Drags the sash between the stage and the side column to the left.
+ * @param page - The page to drive.
+ * @param distance - How far to drag, in CSS px.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await dragSash(page, 150);
+ * ```
+ */
+async function dragSash(page: Page, distance: number): Promise<void> {
+  const sash = page.locator(".dv-sash").first();
+  const before = await sash.boundingBox();
+  if (!before) throw new Error("the split has no sash");
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before.x - distance, before.y + before.height / 2, { steps: 10 });
+  await page.mouse.up();
+}
+
+/** Reads the stage's current width.
+ * @param page - The page to drive.
+ * @returns The stage width in CSS px.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const width = await stageWidth(page);
+ * ```
+ */
+async function stageWidth(page: Page): Promise<number> {
+  const box = await page.locator(".stage-host").boundingBox();
+  if (!box) throw new Error("stage has no box");
+  return box.width;
+}
+
 /** Creates a fresh world as the worker's account and waits for the stage to render.
  * @param page - The page to drive.
  * @param name - The new world's name.
@@ -36,7 +93,7 @@ test("three launcher panels each keep at least 300px of content height at 1366x7
 }) => {
   await enterFreshWorld(page, "Default Layout World", account);
 
-  for (const id of ["settings:panel", "asset-browser:panel", "actors:panel"]) {
+  for (const id of PANEL_IDS) {
     await openPanel(page, id);
     const slot = page.locator(`[data-panel="${id}"]`);
     await expect(slot).toBeVisible();
@@ -45,25 +102,40 @@ test("three launcher panels each keep at least 300px of content height at 1366x7
     expect(box.height).toBeGreaterThanOrEqual(MIN_PANEL_CONTENT_HEIGHT);
   }
 
-  // The panels are tabs of one group: the side column holds one tab strip.
-  await expect(page.locator(".dv-tabs-container")).toHaveCount(2);
+  await expectOneGroup(page, PANEL_IDS.length);
   const stage = await page.locator(".stage-host").boundingBox();
   if (!stage) throw new Error("stage has no box");
   expect(stage.width / LAPTOP_VIEWPORT.width).toBeGreaterThan(0.6);
 });
 
-// A reconcile after the first layout must not reset the user's split: dragging the sash between
-// the stage and the side column moves it and the new position holds.
-test("dragging the stage and side column sash resizes the split", async ({ page, account }) => {
+// The drag changes the live size, the layout tree follows it and reconciles; the new position
+// must survive that reconcile instead of snapping back to the default.
+test("a sash drag survives the reconcile it triggers", async ({ page, account }) => {
   await enterFreshWorld(page, "Sash World", account);
   const sash = page.locator(".dv-sash").first();
   const before = await sash.boundingBox();
   if (!before) throw new Error("the split has no sash");
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(before.x - 150, before.y + before.height / 2, { steps: 10 });
-  await page.mouse.up();
+  await dragSash(page, 150);
   await expect
     .poll(async () => (await sash.boundingBox())?.x ?? before.x)
     .toBeLessThan(before.x - 100);
+});
+
+// Reset layout rebuilds the default arrangement even though the dragged group keeps its id: the
+// stage returns to the default width and every opened panel is a tab of one group again.
+test("Reset layout restores the default split and one group of tabs", async ({ page, account }) => {
+  await enterFreshWorld(page, "Reset World", account);
+  const defaultWidth = await stageWidth(page);
+  await dragSash(page, 150);
+  await expect.poll(async () => (await stageWidth(page)) < defaultWidth - 100).toBe(true);
+  for (const id of PANEL_IDS) await openPanel(page, id);
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-reset-layout").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reset layout" }).click();
+
+  await expect.poll(async () => Math.abs((await stageWidth(page)) - defaultWidth) < 8).toBe(true);
+  await expect(page.locator(`[data-panel="chat:panel"]`)).toBeVisible();
+  await openPanel(page, PANEL_IDS[0]);
+  await expectOneGroup(page, 2);
 });

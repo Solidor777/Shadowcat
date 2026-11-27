@@ -443,11 +443,16 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   dispatch(op: LayoutOp): void {
     const prev = this.#layout;
-    const next = applyOp(prev, op);
+    // A restore or pop-in without a placement lands in the zone the device shape docks to.
+    const routed =
+      (op.op === "restore" || op.op === "popIn") && op.placement === undefined
+        ? { ...op, placement: this.#openPlacementFor(undefined) }
+        : op;
+    const next = applyOp(prev, routed);
     if (next === prev) return;
     this.#layout = next;
     this.#persist(next);
-    this.#deps.onOp?.(op, prev);
+    this.#deps.onOp?.(routed, prev);
   }
 
   /** Drops any panel id no longer present among current registrations
@@ -495,6 +500,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * @example
    * ```
    * // private method; not part of the public API — invoked from open/syncRegistrations
+   * declare const reg: import("@shadowcat/core").Contribution;
    * this.#placementFor(reg);
    * ```
    */
@@ -502,6 +508,25 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     const viewport = this.#deps.viewport?.();
     const declared = reg.panel?.defaultPlacement;
     return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
+  }
+
+  /** Where a panel opened from the launcher, restored from a chip or popped back in docks on the
+   * viewport's current shape: its declared placement, or zone `"right"` when it declares none,
+   * mapped through `placementForShape` (portrait redirects a docked zone to the bottom).
+   * @param reg The registration being opened, or `undefined` for a panel with no registration
+   * (a restore or pop-in).
+   * @returns The placement to hand the reducer.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from open and dispatch
+   * declare const reg: import("@shadowcat/core").Contribution;
+   * this.#openPlacementFor(reg);
+   * ```
+   */
+  #openPlacementFor(reg: Contribution | undefined): DefaultPlacement {
+    const declared = reg?.panel?.defaultPlacement ?? { kind: "docked", zone: "right" };
+    const viewport = this.#deps.viewport?.();
+    return (viewport ? placementForShape(declared, layoutShape(viewport)) : declared) ?? declared;
   }
 
   /** Encodes `l` and hands it to `deps.setPanelLayout` — the sole write path
@@ -521,7 +546,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   // --- PanelsApi ---
 
   /** Surfaces a panel using its OWN `PanelMeta.defaultPlacement` — the same
-   * placement `defaultLayout` would have used at first launch — regardless
+   * placement `defaultLayout` would have used at first launch (a panel declaring none docks in
+   * the device shape's zone) — regardless
    * of whether it is currently closed, minimized, or already docked/floating
    * (in the latter two cases `applyOp`'s `open` op is a focus operation:
    * activates its tab, or bumps a floating window to the front).
@@ -538,7 +564,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   open(id: string): void {
     const reg = this.visibleRegs.find((c) => c.id === id);
-    this.dispatch({ op: "open", id, placement: reg ? this.#placementFor(reg) : undefined });
+    this.dispatch({ op: "open", id, placement: this.#openPlacementFor(reg) });
   }
 
   /** Closes a panel — removes it from whatever zone/floating/minimized
@@ -651,8 +677,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
 
   // --- PanelsChipsView ---
 
-  /** Restores a minimized panel (docks it to a new "right" group, mirroring
-   * `applyOp`'s `restore` op) — the `panel-dock` chip strip's click handler.
+  /** Restores a minimized panel (docks it as a focused tab of the first group of the zone the
+   * device shape docks to, mirroring `applyOp`'s `restore` op) — the `panel-dock` chip strip's click handler.
    * @param id The panel id to restore.
    * @example
    * ```ts
