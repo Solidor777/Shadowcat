@@ -742,9 +742,13 @@
     position: absolute;
     top: var(--space-2);
     right: var(--space-2);
+    max-width: calc(100% - var(--space-4));
     display: flex;
     align-items: center;
     gap: var(--gap-group);
+  }
+  .stage-controls > * {
+    min-width: 0;
   }
   .ghost-toggle {
     display: flex;

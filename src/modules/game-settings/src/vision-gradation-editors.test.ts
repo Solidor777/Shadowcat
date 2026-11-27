@@ -8,6 +8,10 @@ import {
   VISION_TREATMENT_CONTRACT,
   buildLightGradationDoc,
   buildVisionModesDoc,
+  buildWorldSettingsDoc,
+  buildSceneDoc,
+  buildDiceSettingsDoc,
+  buildChatSettingsDoc,
   type LightGradationEngine,
   type VisionModesEngine,
   type WireDocument,
@@ -50,9 +54,21 @@ function renderPanel(dispatchIntent: (ops: WireOperation[]) => void, docs: WireD
 }
 
 describe("gradation band editor", () => {
-  it("game settings has no primary button", () => {
-    const { container } = renderPanel(vi.fn(), [buildLightGradationDoc("w1", undefined, "lg1")]);
-    expect(container.querySelectorAll("button").length).toBeGreaterThan(0);
+  it("game settings has no primary button in any section", () => {
+    const chatEngine = { markdown: null, html: null, images: null, hyperlinks: null, emails: null, link_previews: null, blind_visible_to_players: null, blind_visible_to_actor_owner: null };
+    const { container } = renderPanel(vi.fn(), [
+      buildWorldSettingsDoc("w1", { activeScene: "scene1" }, "ws1"),
+      buildSceneDoc("w1", {}, "scene1"),
+      buildLightGradationDoc("w1", undefined, "lg1"),
+      buildVisionModesDoc("w1", undefined, "vm1"),
+      buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1"),
+      buildChatSettingsDoc("w1", chatEngine, "chat1"),
+    ]);
+    // World defaults, gradation, vision modes, dice, chat, audio and scene all render: six fieldsets
+    // plus the unframed world-defaults rows above them.
+    expect(container.querySelectorAll("fieldset").length).toBeGreaterThanOrEqual(6);
+    expect(container.querySelector('select[aria-label="Movement restriction"]')).not.toBeNull();
+    expect(container.querySelectorAll("button").length).toBeGreaterThan(3);
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });
 
