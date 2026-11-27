@@ -185,7 +185,6 @@
     font-size: 0.8rem;
     cursor: pointer;
     background: none;
-    color: var(--text);
     &.active {
       background: var(--accent);
       color: var(--on-accent);

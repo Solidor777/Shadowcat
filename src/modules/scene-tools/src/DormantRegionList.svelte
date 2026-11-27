@@ -146,7 +146,7 @@
     font-weight: 600;
   }
   .hint {
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
   .row {
     display: flex;

@@ -267,12 +267,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    color: var(--text);
-
-    button,
-    select {
-      min-height: var(--input-height, 32px);
-    }
+    color: var(--text-primary);
 
     &.compact {
       button,

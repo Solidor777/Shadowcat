@@ -180,7 +180,7 @@
     align-items: center;
     gap: var(--space-1);
     font-size: 0.85em;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
   .glyph {
     font-size: 1.1em;

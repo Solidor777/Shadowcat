@@ -221,7 +221,7 @@
     padding: 0 0.5rem;
     border: none;
     background: var(--surface-raised);
-    color: var(--text);
+    color: var(--text-primary);
     text-align: left;
     cursor: pointer;
     user-select: none;

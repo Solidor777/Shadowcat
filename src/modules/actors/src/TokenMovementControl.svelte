@@ -131,6 +131,6 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
     background: var(--surface-raised);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 </style>

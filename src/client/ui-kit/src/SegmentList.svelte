@@ -433,7 +433,7 @@
     flex-direction: column;
     gap: var(--space-1);
     padding: var(--space-1);
-    border: 1px solid var(--border-color, #444);
+    border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
     text-decoration: none;
     color: inherit;
@@ -476,7 +476,7 @@
   }
   .table-draw-button {
     background: none;
-    border: 1px solid var(--border-color, #444);
+    border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
     padding: 0 var(--space-1);
     min-height: 44px;
@@ -487,7 +487,7 @@
   .table-draw {
     display: block;
     padding: var(--space-1);
-    border: 1px solid var(--border-color, #444);
+    border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
   }
   .table-draw-row-label {
@@ -500,6 +500,6 @@
   .table-draw-nested {
     margin-top: var(--space-1);
     padding-left: var(--space-2, 1rem);
-    border-left: 2px solid var(--border-color, #444);
+    border-left: 2px solid var(--border);
   }
 </style>

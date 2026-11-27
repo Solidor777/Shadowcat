@@ -259,7 +259,7 @@
     }
 
     &.grouped {
-      border-inline-end: 4px solid var(--group-color, var(--text));
+      border-inline-end: 4px solid var(--group-color, var(--text-primary));
     }
 
     &.turn {
