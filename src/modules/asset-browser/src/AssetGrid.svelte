@@ -243,12 +243,17 @@
     -webkit-touch-callout: none;
     // The image fills the padding box, so the shared selected bar is hidden; an outline drawn over
     // the image marks the selection.
-    &[aria-pressed="true"] {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
+    // An overlay draws the selection ring above the image; it is a box shadow, not an outline, so it
+    // stays visible together with the focus ring below.
+    &[aria-pressed="true"]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 0 2px var(--accent);
+      pointer-events: none;
     }
     // Keyboard focus draws a ring in the text color outside the box, distinct from the accent
-    // selection outline inside it.
+    // selection ring inside it.
     &:focus-visible {
       outline: 2px solid var(--text-primary);
       outline-offset: 1px;

@@ -297,7 +297,7 @@ test("pick view has exactly one primary button, the confirm", async () => {
   expect(primary[0]).toBe(screen.getByTestId("pick-confirm"));
 });
 
-test("a selected grid tile draws an outline the image cannot hide", async () => {
+test("a selected grid tile draws a ring over the image that coexists with the focus ring", async () => {
   stubPrefs({});
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   const tiles = await screen.findAllByTestId("asset-tile");
@@ -305,7 +305,7 @@ test("a selected grid tile draws an outline the image cannot hide", async () => 
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")[0].getAttribute("aria-pressed")).toBe("true"));
   expect(screen.getAllByTestId("asset-tile")[1].getAttribute("aria-pressed")).toBe("false");
   // jsdom does not apply component styles, so the outline rule on the pressed state is read from the source.
-  expect(gridSource).toMatch(/&\[aria-pressed="true"\]\s*\{\s*outline:\s*2px solid var\(--accent\)/);
+  expect(gridSource).toMatch(/&\[aria-pressed="true"\]::after\s*\{[^}]*box-shadow:\s*inset 0 0 0 2px var\(--accent\)/);
 });
 
 test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {
