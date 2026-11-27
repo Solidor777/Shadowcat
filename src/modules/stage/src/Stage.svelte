@@ -696,24 +696,26 @@
     onSelect={(id) => ctx.setViewedLevel(id)}
   />
   {#if role === "gm"}
-    <label class="ghost-toggle">
-      <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
-      {t("levels.ghostOtherLevels")}
-    </label>
-    <select
-      class="gm-view"
-      data-testid="gm-view-select"
-      data-tour="stage.gm-view"
-      aria-label="GM vision mode"
-      bind:value={gmView}
-      onchange={applyGmView}
-    >
-      <option value="all">See all</option>
-      <option value="fog">Preview fog</option>
-      {#each playerOptions as owner (owner)}
-        <option value={`as:${owner}`}>See as {members.get(owner) ?? owner.slice(0, 8)}</option>
-      {/each}
-    </select>
+    <div class="stage-controls">
+      <label class="ghost-toggle">
+        <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
+        {t("levels.ghostOtherLevels")}
+      </label>
+      <select
+        class="gm-view"
+        data-testid="gm-view-select"
+        data-tour="stage.gm-view"
+        aria-label="GM vision mode"
+        bind:value={gmView}
+        onchange={applyGmView}
+      >
+        <option value="all">See all</option>
+        <option value="fog">Preview fog</option>
+        {#each playerOptions as owner (owner)}
+          <option value={`as:${owner}`}>See as {members.get(owner) ?? owner.slice(0, 8)}</option>
+        {/each}
+      </select>
+    </div>
   {/if}
 </div>
 
@@ -734,10 +736,17 @@
   canvas {
     display: block;
   }
-  .ghost-toggle {
+  /* The GM's control row: one right-aligned flex row, so a long select label pushes the toggle
+   * left instead of overlapping it. */
+  .stage-controls {
     position: absolute;
     top: var(--space-2);
-    right: calc(var(--space-2) + 10.5rem);
+    right: var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .ghost-toggle {
     display: flex;
     align-items: center;
     gap: var(--gap-group);
@@ -750,9 +759,6 @@
     cursor: pointer;
   }
   .gm-view {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
     @media (pointer: fine) {
       min-height: 2.25rem;
     }

@@ -24,8 +24,4 @@ describe("GameSettingsPanel touch sizing", () => {
     const selectorMatch = gameSettingsPanelSource.match(/\binput\s*,\s*button\s*\{/);
     expect(selectorMatch).toBeTruthy();
   });
-
-  it("game settings has no primary button", () => {
-    expect(gameSettingsPanelSource).not.toContain("btn-primary");
-  });
 });

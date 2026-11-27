@@ -269,7 +269,7 @@
   <div class="picker">
     <button type="button" class="clear" onclick={() => onPick(null)}>{t("sceneBrowser.backgroundClear")}</button>
     {#each assetList as a (a.id)}
-      <button type="button" class="btn-ghost" aria-pressed={selected === a.id} title={a.original_name} onclick={() => onPick(a.id)}>
+      <button type="button" aria-pressed={selected === a.id} title={a.original_name} onclick={() => onPick(a.id)}>
         <img src={ctx.assets.url(a.id)} alt={a.original_name} />
       </button>
     {/each}
@@ -339,12 +339,10 @@
   }
   .picker button {
     padding: 0;
-    border-width: 2px;
     border-radius: var(--radius-1);
   }
   .picker button.clear {
     padding: var(--space-1) var(--space-2);
-    border-width: 1px;
     min-height: 44px;
   }
   .picker img {

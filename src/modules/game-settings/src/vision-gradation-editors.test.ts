@@ -50,6 +50,12 @@ function renderPanel(dispatchIntent: (ops: WireOperation[]) => void, docs: WireD
 }
 
 describe("gradation band editor", () => {
+  it("game settings has no primary button", () => {
+    const { container } = renderPanel(vi.fn(), [buildLightGradationDoc("w1", undefined, "lg1")]);
+    expect(container.querySelectorAll("button").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
   it("add appends a uniquely-named band via a whole-array write with the raw stored bands as old", async () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1")]);

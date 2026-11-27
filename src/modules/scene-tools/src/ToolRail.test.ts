@@ -1807,11 +1807,29 @@ test("tool rail has no primary button", async () => {
   expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
 });
 
-test("tool rail's delete buttons are the danger outline", async () => {
+/** Pointer positions that open each entity editor with the select tool, with the delete button's test id. */
+const EDITOR_DELETES: { editor: string; remove: string; at: { x: number; y: number } }[] = [
+  { editor: "wall-editor", remove: "wall-delete", at: { x: 200, y: 700 } },
+  { editor: "region-editor", remove: "region-delete", at: { x: 1050, y: 1050 } },
+  { editor: "drawing-editor", remove: "drawing-delete", at: { x: 1350, y: 1350 } },
+  { editor: "template-editor", remove: "template-delete", at: { x: 1600, y: 1600 } },
+];
+
+test.each(EDITOR_DELETES)("tool rail's $remove button is the danger outline", async ({ editor, remove, at }) => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: editorStore() }) });
   await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
-  await screen.findByTestId("region-editor");
-  expect(screen.getByTestId("region-delete").classList.contains("btn-danger")).toBe(true);
+  tools.at(-1)!.onPointerDown(at, { shiftKey: false } as PointerEvent);
+  await screen.findByTestId(editor);
+  expect(screen.getByTestId(remove).classList.contains("btn-danger")).toBe(true);
+});
+
+test("tool rail's light-delete button is the danger outline", async () => {
+  const { scene, tools } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: editorStore() }) });
+  await fireEvent.click(screen.getByTestId("tool-light"));
+  tools.at(-1)!.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
+  tools.at(-1)!.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
+  await screen.findByTestId("light-editor");
+  expect(screen.getByTestId("light-delete").classList.contains("btn-danger")).toBe(true);
 });

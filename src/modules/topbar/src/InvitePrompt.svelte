@@ -80,9 +80,9 @@
 
 <style lang="scss">
   .invite-prompt {
-    /* Clears the stage's top control row (a 2.25rem select plus its inset). Implicit coupling:
-       tracks the `.gm-view` size in Stage. */
-    --invite-prompt-offset: 3.5rem;
+    /* Clears the stage's top control row (the select's height plus its inset). Implicit coupling:
+       tracks the `.stage-controls` row in Stage. */
+    --invite-prompt-offset: 3.75rem;
     position: fixed;
     left: 50%;
     top: var(--invite-prompt-offset);

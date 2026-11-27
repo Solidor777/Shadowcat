@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS } from "@shadowcat/core";
+import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
 import { SceneSelection } from "@shadowcat/ui-kit";
 
 // Suppress listAssets fetch: the panel calls listAssets in an $effect which hits /api/... in jsdom.
@@ -210,6 +210,23 @@ describe("SceneBrowserPanel buttons", () => {
     const primaries = container.querySelectorAll(".btn-primary");
     expect(primaries).toHaveLength(1);
     expect(primaries[0].textContent?.trim()).toMatch(/^(New scene|sceneBrowser\.create)$/);
+  });
+
+  it("the background picker marks the scene's current image with aria-pressed and leaves its buttons quiet", async () => {
+    vi.mocked(listAssets).mockResolvedValueOnce([
+      { id: "existing-asset-id", content_type: "image/png", original_name: "one.png" },
+      { id: "other-asset-id", content_type: "image/png", original_name: "two.png" },
+    ] as unknown as Awaited<ReturnType<typeof listAssets>>);
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container, getAllByRole, findByTitle } = render(SceneBrowserPanel, { context });
+    // The second scene (sB) has background "existing-asset-id"; open its picker.
+    await fireEvent.click(getAllByRole("button", { name: /background/i })[1]);
+    const current = await findByTitle("one.png");
+    const other = await findByTitle("two.png");
+    expect(current.getAttribute("aria-pressed")).toBe("true");
+    expect(other.getAttribute("aria-pressed")).toBe("false");
+    expect(container.querySelectorAll(".picker .btn-ghost")).toHaveLength(0);
   });
 
   it("an open background picker keeps one primary button and offers a clear button", async () => {

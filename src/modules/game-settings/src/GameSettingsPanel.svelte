@@ -1413,6 +1413,7 @@
   fieldset,
   .ambience {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-row);
     justify-items: start;
   }
@@ -1428,12 +1429,23 @@
     padding: 0;
     list-style: none;
   }
-  /* A label's text and its control sit one group gap apart, wrapping when the panel is narrow. */
+  /* A label's text and its control sit one group gap apart, wrapping when the panel is narrow;
+   * a control never grows past the label, so a long option text cannot run off the panel. */
   label {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
+    max-width: 100%;
+  }
+  label :where(select, input) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* A provenance hint (and its reset button) belongs to the control above it: one group gap, not a row gap. */
+  label + .hint,
+  .hint + .reset-to-system {
+    margin-top: calc(var(--gap-group) - var(--gap-row));
   }
   .band-row,
   .mode-row {
