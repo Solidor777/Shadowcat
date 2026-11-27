@@ -162,7 +162,11 @@
 <style lang="scss">
   .panel {
     display: grid;
-    gap: var(--gap-section);
+    gap: var(--gap-row);
+  }
+  // A section that opens with a heading sits a section gap below the controls above it.
+  .panel > :global(section) {
+    margin-block-start: calc(var(--gap-section) - var(--gap-row));
   }
   .panel p {
     color: var(--text-muted);

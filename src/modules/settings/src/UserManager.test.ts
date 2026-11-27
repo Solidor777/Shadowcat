@@ -152,7 +152,7 @@ describe("UserManager", () => {
 });
 
 describe("UserManager buttons", () => {
-  it("Users has exactly one primary button", async () => {
+  it("Users has no primary button", async () => {
     const { container } = render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
     await screen.findByText("root-admin");
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);

@@ -125,6 +125,7 @@
   .perf-editor {
     display: grid;
     gap: var(--gap-row);
+    justify-items: start;
   }
   .preset-row {
     display: flex;

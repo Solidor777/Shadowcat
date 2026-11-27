@@ -222,8 +222,12 @@
   .error {
     color: var(--danger);
   }
+  p {
+    margin: 0;
+  }
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: grid;
     gap: var(--gap-row);

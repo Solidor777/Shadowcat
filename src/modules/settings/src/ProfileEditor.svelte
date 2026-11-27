@@ -197,6 +197,9 @@
   .error {
     color: var(--danger);
   }
+  p {
+    margin: 0;
+  }
   @media (pointer: fine) {
     input,
     button {

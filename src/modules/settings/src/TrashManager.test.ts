@@ -199,7 +199,7 @@ describe("TrashManager buttons", () => {
     vi.mocked(core.listTrash).mockResolvedValue(ENTRIES);
   });
 
-  it("Trash has exactly one primary button", async () => {
+  it("Trash has no primary button", async () => {
     const { container } = render(TrashManager, { context: setAppContextForTest({ serverRole: "admin" }) });
     await screen.findByText("/data/assets/b.png");
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);

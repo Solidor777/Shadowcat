@@ -227,15 +227,21 @@
   .invite-manager {
     display: grid;
     gap: var(--gap-row);
+    justify-items: start;
   }
   form {
     display: grid;
     gap: var(--gap-group);
+    justify-items: start;
+  }
+  p {
+    margin: 0;
   }
   .error {
     color: var(--danger);
   }
   .code {
+    justify-self: stretch;
     font-family: monospace;
   }
   .empty {
@@ -243,7 +249,9 @@
   }
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
+    justify-self: stretch;
     display: grid;
     gap: var(--gap-row);
   }

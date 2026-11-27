@@ -186,10 +186,12 @@ describe("Settings buttons and titles", () => {
     for (const id of Object.keys(theme.customThemes)) theme.deleteCustom(id);
   });
 
-  it("Theme editor has exactly one primary button", () => {
+  it("Theme editor has no primary button", async () => {
     theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
     const { container } = render(Settings, { context: setAppContextForTest({ role: "player" }) });
-    expect(container.querySelectorAll(".custom-themes .btn-primary")).toHaveLength(0);
+    await fireEvent.click(screen.getByText("settings.theme.editor.edit"));
+    expect(container.querySelectorAll(".theme-editor button").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".theme-editor .btn-primary, .custom-themes .btn-primary")).toHaveLength(0);
   });
 
   it("Theme editor's delete button is the danger outline", () => {

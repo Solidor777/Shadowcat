@@ -185,6 +185,9 @@
     display: grid;
     gap: var(--gap-row);
   }
+  p {
+    margin: 0;
+  }
   form {
     display: grid;
     gap: var(--gap-row);
@@ -202,6 +205,7 @@
   }
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: grid;
     gap: var(--gap-row);

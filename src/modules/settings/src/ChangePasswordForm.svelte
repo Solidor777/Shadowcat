@@ -90,6 +90,10 @@
   form {
     display: grid;
     gap: var(--gap-row);
+    justify-items: start;
+  }
+  p {
+    margin: 0;
   }
   .error {
     color: var(--danger);
