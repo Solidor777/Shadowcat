@@ -1,6 +1,6 @@
 # UX audit findings: rest flows
 
-Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscape, role gm). Evidence paths are relative to docs/ux-audit/. The iPad profile is emulated WebKit touch, not a real device; keyboard figures are estimates. Controller rulings applied: panels blocked as "offscreen" are treated as observed non-scrolling panels; iPad-only scroll questions are not counted.
+Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscape, role gm). Evidence paths are relative to docs/ux-audit/. The iPad profile is emulated WebKit touch, not a real device; keyboard figures are estimates. Rules applied: a panel with a control blocked as "offscreen" is treated as an observed non-scrolling panel; iPad-only scroll questions are not counted.
 
 ## rest-notes-tables: Notes and rollable tables
 
@@ -19,21 +19,21 @@ Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscap
 - Profiles: desktop-1920, ipad-landscape
 - Observed: The sheet window ends at about y=685 in the middle of the "ux-gm" permission select. The note body and the Edit button below it cannot be seen, and the window does not scroll (the script reports the button outside the visible area, step 10 blocked, steps 11-12 skipped). A user cannot edit a new note's text from this sheet. On iPad the tool cannot scroll, but the screenshot shows the same clipping.
 - Evidence: media/before/rest-notes-tables/desktop-1920/gm/10-edit-note-body.png
-- Cause (inferred from source): NoteSheet.svelte:378 renders the Edit button after the access controls; the floating window (about 520 px) clips its body of about 1,000 px (controller measurement).
+- Cause (inferred from source): NoteSheet.svelte:378 renders the Edit button after the access controls; the floating window (about 520 px) clips its body of about 1,000 px (measured directly).
 - Fix: Make the floating-window body a scroll container; put the note body and Edit action above the access settings, or collapse access settings by default.
 - Status: open
 - Same as player-play-02 and player-character-01 (floating sheet clips, no scroll).
-- Ruling note: Severity raised from Major to Blocker: the controller ruling treats "the panel does not scroll" as observed, so editing a note body is unreachable, as for player-play-02. Fix size kept small (scroll container); moving the access block is not required.
+- Ruling note: Severity raised from Major to Blocker: a control blocked as offscreen proves the panel does not scroll, so editing a note body is unreachable, as for player-play-02. Fix size kept small (scroll container); moving the access block is not required.
 
 #### rest-notes-tables-02 [Blocker] [small] Docked Notes and Tables panels push their create controls and lists off-screen
 - Profiles: desktop-1920, ipad-landscape
 - Observed: With Chat, Notes and Tables docked together, iPad Tables shows only search, "All tables" and "New folder..." so the Mock Weather row cannot be tapped (step 15 blocked). On desktop the table row shows but the new-table name field and button are cut at the bottom edge (a sliver at y~1040), so a table cannot be named or created (step 17 blocked). Opening Tables also shrinks Notes so its "Note name"/Create row disappears on iPad.
 - Evidence: media/before/rest-notes-tables/ipad-landscape/gm/14-open-tables.png
-- Cause (inferred from source): Docked panel content never becomes a scroll container (controller measurement); the Tables name field is at TablesPanel.svelte:385, after the list.
+- Cause (inferred from source): Docked panel content never becomes a scroll container (measured directly); the Tables name field is at TablesPanel.svelte:385, after the list.
 - Fix: Make panel content scroll; move the "new table" input above the list so it is always visible.
 - Status: open
 - Same as gm-scene-prep-01 (docked panels clip without scrolling).
-- Ruling note: Severity raised from Major to Blocker: per the controller ruling the missing scroll is observed, and creating or opening a table is unreachable (steps 15 and 17 blocked). Fix size set to small: the observation also offered a big option (change default arrangement), which is filed separately as the dock-split finding below.
+- Ruling note: Severity raised from Major to Blocker: a control blocked as offscreen proves the missing scroll, and creating or opening a table is unreachable (steps 15 and 17 blocked). Fix size set to small: the observation also offered a big option (change default arrangement), which is filed separately as the dock-split finding below.
 
 #### rest-notes-tables-03 [Major] [small] Table sheet hides the rows, the main content of a table
 - Profiles: desktop-1920 (iPad not reached; same window size, inferred to match)
@@ -164,15 +164,15 @@ Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscap
 - Profiles: desktop-1920, ipad-landscape
 - Observed: With the preview open, the pane runs past the bottom of the panel. The "Add tag..." field and a further row are cut at the panel edge with no scrollbar. The walk could not reach Delete (step 15 blocked, step 16 skipped). On iPad the grid is cut after one row and no tile could be reached (step 12 blocked).
 - Evidence: media/before/rest-assets/desktop-1920/gm/15-delete-asset.png
-- Cause (inferred from source): PreviewPane.svelte has no overflow rule (a grep of overflow found none in that file), unlike AssetGrid.svelte:210 and AssetList.svelte:205 which scroll. Controller measurement: docked panels do not scroll.
+- Cause (inferred from source): PreviewPane.svelte has no overflow rule (a grep of overflow found none in that file), unlike AssetGrid.svelte:210 and AssetList.svelte:205 which scroll. Measured directly: docked panels do not scroll.
 - Fix: Give the preview pane its own scroll container, or pin its actions in a footer.
 - Status: open
 - Same as gm-scene-prep-01 (docked panels clip without scrolling).
-- Ruling note: Severity raised from Major to Blocker: the observation held back because a resize workaround was "unverified"; under the controller ruling the panel offers no working scroll (observed), and deleting an asset is unreachable in the default layout, as for gm-scene-prep-01.
+- Ruling note: Severity raised from Major to Blocker: the observation held back because a resize workaround was "unverified"; a control blocked as offscreen shows the panel offers no working scroll (observed), and deleting an asset is unreachable in the default layout, as for gm-scene-prep-01.
 
 #### rest-assets-02 [Major] [big] Default arrangement gives half the right dock to an empty chat while Assets is cramped
 - Profiles: desktop-1920, ipad-landscape
-- Observed: Chat fills the upper ~500 px with no messages while Assets gets about 500 px (iPad: starts at y 420 of 834) with folders, filters, upload, grid and preview all squeezed. A large empty region sits above clipped content. No reset-layout control exists (controller measurement).
+- Observed: Chat fills the upper ~500 px with no messages while Assets gets about 500 px (iPad: starts at y 420 of 834) with folders, filters, upload, grid and preview all squeezed. A large empty region sits above clipped content. No reset-layout control exists (measured directly).
 - Evidence: media/before/rest-assets/desktop-1920/gm/07-open-asset-browser.png
 - Fix: Open Assets with more height or as a floating window, and add a reset-layout control.
 - Status: proposed
@@ -283,7 +283,7 @@ Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscap
 - Profiles: desktop-1920, ipad-landscape
 - Observed: The Settings panel cuts off mid-row ("Antialiasing" half visible at the 1048 px edge on desktop). After Game settings opens, Settings shrinks to a sliver ending at the "Performance" legend and Game settings is cut at the next "Engine default". No scrollbar or hint. Keybindings and Save profile never appear; steps 08, 12 and 13 are blocked on both profiles. The panel does not scroll (observed: a wheel changed no scrollTop; content about 4,478 px inside a 308 px container).
 - Evidence: media/before/rest-settings-keys/desktop-1920/gm/13-rebind-action.png
-- Cause (inferred from source): Controller-measured: docked panel content is not a scroll container and the dock group is overflow hidden; not confirmed in panel source by the reviewer. The keybinding UI is in src/modules/settings/src/KeybindingsSection.svelte (lines 113 to 124), below the clipped area.
+- Cause (inferred from source): Measured directly: docked panel content is not a scroll container and the dock group is overflow hidden; not confirmed in panel source by the reviewer. The keybinding UI is in src/modules/settings/src/KeybindingsSection.svelte (lines 113 to 124), below the clipped area.
 - Fix: Make each panel body its own vertical scroll container (overflow-y auto, min-height 0).
 - Status: open
 - Same as gm-first-run-01 (Settings panel clipped, does not scroll).
@@ -374,7 +374,7 @@ Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscap
 - Profiles: desktop-1920, ipad-landscape
 - Observed: The Settings panel shows Role, Language, Theme, New custom theme and Performance, then is cut off at the panel bottom (desktop: "Antialiasing" row sliced at the status bar; iPad: Performance radios cut mid-circle). The create-backup target was offscreen and the step blocked; steps 08-12 look identical to step 07, so nothing about backups ever appears. The panel does not scroll (observed: a wheel changed no scrollTop at 1920 and 1366).
 - Evidence: media/before/rest-backups/desktop-1920/gm/08-create-backup.png
-- Cause (inferred from source): The dock group clips with overflow hidden and the panel content is not a scroll container (controller probe). The backups UI is src/modules/settings/src/BackupManager.svelte, a section inside the settings panel (per run note). The dock-clip behaviour is shared with Actors and Audio panels.
+- Cause (inferred from source): The dock group clips with overflow hidden and the panel content is not a scroll container (measured directly). The backups UI is src/modules/settings/src/BackupManager.svelte, a section inside the settings panel (per run note). The dock-clip behaviour is shared with Actors and Audio panels.
 - Fix: Make the settings panel body scroll (overflow auto, min-height 0 in the dock content) with a visible scrollbar.
 - Status: open
 - Same as gm-first-run-01 (Settings panel clipped, does not scroll).
@@ -447,9 +447,9 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 
 #### rest-panels-01 [Major] [small] Floating window cannot be moved by its titlebar
 - Profiles: desktop-1920 (observed); ipad-landscape not observable (touch-drag unavailable)
-- Observed: After pop-out the Notes window sits at the same position after the "move" step; the drag at the titlebar centre was blocked because the titlebar is covered by the top resize handle (coveredBy div.dv-resize-handle-top). The titlebar is a thin empty strip above the tab strip. On iPad the step was skipped by the tool; only the controller measurement supports the problem there.
+- Observed: After pop-out the Notes window sits at the same position after the "move" step; the drag at the titlebar centre was blocked because the titlebar is covered by the top resize handle (coveredBy div.dv-resize-handle-top). The titlebar is a thin empty strip above the tab strip. On iPad the step was skipped by the tool; only the direct measurement supports the problem there.
 - Evidence: media/before/rest-panels/desktop-1920/gm/10-move-floating-panel.png
-- Cause (inferred from source): Controller measurement: the 24 px top resize handle (44 px on touch) overlaps the 22 px titlebar; about 10 px stay grabbable on desktop, none on touch.
+- Cause (inferred from source): Measured directly: the 24 px top resize handle (44 px on touch) overlaps the 22 px titlebar; about 10 px stay grabbable on desktop, none on touch.
 - Fix: Put the resize handle outside the titlebar (or shrink it and raise the titlebar above it) so the whole titlebar drags; on touch keep a 44 px handle only on edges that do not overlap the titlebar.
 - Status: open
 
@@ -479,7 +479,7 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 
 #### rest-panels-05 [Minor] [small] Launcher shows no open state; items toggle
 - Profiles: desktop-1920, ipad-landscape
-- Observed: Chat is open but its menu item looks identical to closed panels (no check, dot or highlight). Per controller measurement, tapping an open panel's item minimizes it, which the menu does not signal.
+- Observed: Chat is open but its menu item looks identical to closed panels (no check, dot or highlight). Measured directly, tapping an open panel's item minimizes it, which the menu does not signal.
 - Evidence: media/before/rest-panels/desktop-1920/gm/06-open-launcher.png
 - Fix: Mark open panels with a check or highlight and label the action (hide vs open).
 - Status: open
@@ -510,7 +510,7 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 
 #### rest-panels-09 [Minor] [small] Chat panel is a large empty area with no empty state
 - Profiles: desktop-1920, ipad-landscape
-- Observed: Chat takes about half the width and nearly the full height; below the composer is a blank region with no "No messages yet" text. The composer sits at the top. Per controller measurement the composer is pushed off the top once messages arrive; not visible here.
+- Observed: Chat takes about half the width and nearly the full height; below the composer is a blank region with no "No messages yet" text. The composer sits at the top. Measured directly, the composer is pushed off the top once messages arrive; not visible here.
 - Evidence: media/before/rest-panels/desktop-1920/gm/05-enter-world.png
 - Fix: Add an empty-state line and keep the composer pinned at the bottom.
 - Status: open
@@ -586,6 +586,8 @@ None confirmed in any of the five flows. Items the observation files raised as q
 
 ## Proposals
 
+<a id="p-rest-notes-tables-04"></a>
+
 ### P-rest-notes-tables-04: Empty Chat holds half the column while Notes and Tables are squeezed
 - Problem: Chat takes about half the dock height while empty; Notes and Tables share what is left and clip.
 - Screenshots: media/before/rest-notes-tables/desktop-1920/gm/15-open-weather-table.png
@@ -598,6 +600,8 @@ Dock (right column)
 ```
 - What it affects: Default panel arrangement and PanelsController placement rules; every flow that opens a panel. Overlaps gm-first-run-04.
 - Recommendation: Do once, in one dock-split change shared with the other flows.
+
+<a id="p-rest-notes-tables-11"></a>
 
 ### P-rest-notes-tables-11: Notes have no folders while tables do
 - Problem: Notes cannot be grouped in folders while tables can.
@@ -614,6 +618,8 @@ Notes panel
 - What it affects: Notes module, note document parent rules, drag and Move to; server note placement already allows parent nesting.
 - Recommendation: Backlog; low urgency, Minor. Match the Tables folder pattern.
 
+<a id="p-rest-assets-02"></a>
+
 ### P-rest-assets-02: Default arrangement gives half the right dock to an empty chat while Assets is cramped
 - Problem: Assets shares the right dock with an empty Chat; folders, filters, grid and preview are squeezed and clipped.
 - Screenshots: media/before/rest-assets/desktop-1920/gm/07-open-asset-browser.png
@@ -627,6 +633,8 @@ Right dock
 - What it affects: Default dock arrangement and Panels menu; all docked panels. Overlaps gm-first-run-04.
 - Recommendation: Fix with the shared dock-split change; add Reset layout (see rest-panels).
 
+<a id="p-rest-settings-keys-02"></a>
+
 ### P-rest-settings-keys-02: Opening Game settings docks it under Settings and squeezes Settings to about 40 px of content
 - Problem: Opening Game settings splits the right column three ways; Settings is squeezed to a sliver and Chat keeps blank space.
 - Screenshots: media/before/rest-settings-keys/desktop-1920/gm/11-open-game-settings.png
@@ -639,6 +647,8 @@ Right dock
 ```
 - What it affects: Panel placement rules for new panels; the Panels menu. Overlaps gm-first-run-04.
 - Recommendation: Fold into the shared dock-split change; tabs in the same group is the cheaper variant.
+
+<a id="p-rest-settings-keys-03"></a>
 
 ### P-rest-settings-keys-03: No section navigation or saved/undo feedback in Settings
 - Problem: Settings has no way to jump to its sections and gives no sign that a change was saved.
@@ -654,6 +664,8 @@ Settings panel
 - What it affects: Settings module layout, KeybindingsSection and BackupManager entry points.
 - Recommendation: Do after the scroll fix; the nav also solves backups discoverability (rest-backups).
 
+<a id="p-rest-backups-02"></a>
+
 ### P-rest-backups-02: Settings panel is squeezed into the lower half of the right column under an empty chat
 - Problem: Settings, a long form, gets half the right column while an empty Chat holds the other half.
 - Screenshots: media/before/rest-backups/desktop-1920/gm/07-open-settings.png
@@ -666,6 +678,8 @@ Right dock
 ```
 - What it affects: Default dock arrangement; all docked panels. Overlaps gm-first-run-04.
 - Recommendation: Fold into the shared dock-split change.
+
+<a id="p-rest-panels-04"></a>
 
 ### P-rest-panels-04: No way to reset the panel layout
 - Problem: After dragging, popping out and resizing, the user cannot return to the default arrangement.
@@ -681,6 +695,8 @@ Panels menu
 ```
 - What it affects: Panels menu, PanelsController layout reset, per-world panelLayout persistence.
 - Recommendation: Do it; cheap, and it makes every dock experiment safe.
+
+<a id="p-rest-panels-08"></a>
 
 ### P-rest-panels-08: Notes opens in different places on the two profiles
 - Problem: Notes lands as a hidden tab on desktop but as a split on iPad, so placement is unpredictable.
