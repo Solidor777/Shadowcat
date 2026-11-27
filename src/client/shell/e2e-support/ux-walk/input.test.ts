@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { createWalkInput } from "./input";
 import type { AimResult, StepSink } from "./input";
 import { walkProfile } from "./profiles";
@@ -63,5 +63,32 @@ describe("walk input tapAt", () => {
     expect(f.tap).toHaveBeenCalledWith(40, 60);
     expect(f.click).not.toHaveBeenCalled();
     expect(f.kinds).toEqual(["tap"]);
+  });
+});
+
+describe("walk input tap aim", () => {
+  it("waits for the control to come to rest before it reads where to press", async () => {
+    const f = fakes();
+    const calls: string[] = [];
+    const probe = {
+      box: { x: 238, y: 433, width: 149, height: 44 },
+      reachable: true,
+      viewport: { width: 1920, height: 1080 },
+      clip: { x: 0, y: 0, width: 1920, height: 1080 },
+      scroller: null,
+      hit: null,
+      target: { tag: "BUTTON", testId: null, className: null },
+    };
+    const control = {
+      waitFor: async () => undefined,
+      evaluate: async (fn: { name: string }) => {
+        calls.push(fn.name);
+        return fn.name === "probeElement" ? probe : undefined;
+      },
+    } as unknown as Locator;
+    const io = createWalkInput(f.page, walkProfile("desktop-1920", {}), f.sink);
+    await io.tap(control);
+    expect(calls).toEqual(["waitForRest", "probeElement"]);
+    expect(f.click).toHaveBeenCalledWith(312.5, 455);
   });
 });

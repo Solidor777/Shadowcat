@@ -33,6 +33,12 @@ const FIELD_EDGE_INSET_PX = 6;
 /** The pause that lets a wheel scroll settle before the next read, in milliseconds. */
 const SCROLL_SETTLE_MS = 120;
 
+/** How many animation frames in a row a control's box must hold still before it is pressed. */
+const REST_FRAMES = 3;
+
+/** The most animation frames `waitForRest` waits; a control that never rests is probed as it is. */
+const MAX_REST_FRAMES = 90;
+
 /** Thrown when a control cannot be reached by a coordinate input. */
 export class UnreachableControlError extends Error {
   /** Why the control is unreachable: another element covers its centre, its centre lies outside the
@@ -206,6 +212,45 @@ export interface WalkInput {
    * @returns Resolves when the scroll input is sent.
    */
   scrollWithin(container: Locator, deltaY: number): Promise<void>;
+}
+
+/** The rest condition `waitForRest` waits for, and its bound. */
+interface RestLimits {
+  /** The number of still frames in a row that count as rest. */
+  frames: number;
+  /** The most frames to wait. */
+  max: number;
+}
+
+/**
+ * Waits, inside the page, until an element's box has not changed for `frames` animation frames, or
+ * `max` frames have passed. A control that is still sliding in or reflowing (a panel finishing its
+ * first layout) has a centre that is stale by the time the press arrives, so the aim reads only after it.
+ * @param element The element to watch.
+ * @param limits The rest condition and its bound.
+ * @returns Resolves when the box is at rest or the wait is spent.
+ * @example
+ * ```ts
+ * declare const locator: import("@playwright/test").Locator;
+ * await locator.evaluate(waitForRest, { frames: 3, max: 90 });
+ * ```
+ */
+function waitForRest(element: Element, limits: RestLimits): Promise<void> {
+  return new Promise((resolve) => {
+    let still = 0;
+    let waited = 0;
+    let last = "";
+    const look = (): void => {
+      const r = element.getBoundingClientRect();
+      const now = `${r.x},${r.y},${r.width},${r.height}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+      waited += 1;
+      if (still >= limits.frames || waited >= limits.max) resolve();
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
 }
 
 /** What the in-page probe reports about one element. */
@@ -390,6 +435,7 @@ export async function aimAt(page: Page, canWheel: boolean, target: Locator): Pro
   let wheels = 0;
   let previous: Box | null = null;
   for (;;) {
+    await target.evaluate(waitForRest, { frames: REST_FRAMES, max: MAX_REST_FRAMES });
     const probe = await target.evaluate(probeElement);
     const name = describeElement(probe.target);
     if (probe.box === null) throw new UnreachableControlError("no-box", null, `${name} has no box`);
