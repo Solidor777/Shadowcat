@@ -172,7 +172,6 @@
           <button
             type="button"
             class="tile"
-            class:selected={selected.includes(a.id)}
             data-testid="asset-tile"
             aria-pressed={selected.includes(a.id)}
             title={a.original_name}
@@ -190,7 +189,7 @@
           {#if onToggleFavorite}
             <button
               type="button"
-              class="star"
+              class="star btn-ghost"
               class:on={favorites.includes(a.id)}
               data-testid="asset-favorite"
               aria-pressed={favorites.includes(a.id)}
@@ -214,8 +213,8 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 0.25rem;
-    padding: 0.25rem;
+    gap: var(--gap-group);
+    padding: var(--space-1);
   }
   .cell {
     position: relative;
@@ -228,11 +227,8 @@
     min-width: 44px;
     min-height: 44px;
     padding: 0;
-    border: none;
-    background: transparent;
     color: var(--text-muted);
-    font-size: 1.1rem;
-    cursor: pointer;
+    font-size: var(--font-size-icon);
     &.on {
       color: var(--accent);
     }
@@ -243,15 +239,8 @@
     min-height: 44px;
     aspect-ratio: 1;
     padding: 0;
-    border: 1px solid var(--border);
-    background: var(--surface-raised);
-    cursor: pointer;
     user-select: none;
     -webkit-touch-callout: none;
-    &.selected {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
     img {
       width: 100%;
       height: 100%;
@@ -266,7 +255,7 @@
       border-radius: 0.55rem;
       background: var(--accent);
       color: var(--on-accent);
-      font-size: 0.7rem;
+      font-size: var(--font-size-caption);
       text-align: center;
     }
   }

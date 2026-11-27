@@ -33,17 +33,22 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.375rem;
+    gap: var(--gap-group);
+    padding: var(--space-2);
     border-top: 1px solid var(--border);
     button {
       min-height: 2.25rem;
       min-width: 44px;
     }
+    @media (pointer: coarse) {
+      button {
+        min-height: var(--input-height-coarse);
+      }
+    }
   }
   .count {
     margin-right: auto;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
   }
 </style>

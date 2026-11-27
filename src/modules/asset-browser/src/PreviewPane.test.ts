@@ -193,3 +193,14 @@ test("an audio asset renders the inline play button and duration; an image rende
   expect(screen.queryByTestId("preview-audio-play")).toBeNull();
   unmount();
 });
+
+test("preview pane's delete button is the danger outline", () => {
+  pane(asset());
+  expect(screen.getByTestId("preview-delete").classList.contains("btn-danger")).toBe(true);
+});
+
+test("preview pane's tag remove and rename buttons are ghost buttons", () => {
+  pane(asset());
+  expect(screen.getByTestId("preview-tag-remove-hero").classList.contains("btn-ghost")).toBe(true);
+  expect(screen.getByTestId("preview-rename").classList.contains("btn-ghost")).toBe(true);
+});

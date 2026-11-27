@@ -51,7 +51,6 @@
     type="button"
     data-testid="filter-regex-toggle"
     class="regex"
-    class:active={filter.queryIsRegex}
     aria-pressed={filter.queryIsRegex}
     title={t("assetBrowser.filterRegex")}
     onclick={() => onChange({ ...filter, queryIsRegex: !filter.queryIsRegex })}
@@ -62,7 +61,6 @@
       type="button"
       class="chip quick"
       data-testid="filter-vfx"
-      class:active={filter.tags.includes("vfx")}
       aria-pressed={filter.tags.includes("vfx")}
       onclick={() => toggleTag("vfx")}
     >{t("assetBrowser.vfxFilter")}</button>
@@ -104,7 +102,6 @@
     type="button"
     class="toggle"
     data-testid="filter-favorites"
-    class:active={filter.favoritesOnly}
     aria-pressed={filter.favoritesOnly}
     onclick={() => onChange({ ...filter, favoritesOnly: !filter.favoritesOnly })}
   >{t("assetBrowser.favoritesOnly")}</button>
@@ -115,7 +112,6 @@
         type="button"
         class="toggle"
         data-testid="view-mode-grid"
-        class:active={viewMode === "grid"}
         aria-pressed={viewMode === "grid"}
         aria-label={t("assetBrowser.viewGrid")}
         title={t("assetBrowser.viewGrid")}
@@ -125,7 +121,6 @@
         type="button"
         class="toggle"
         data-testid="view-mode-list"
-        class:active={viewMode === "list"}
         aria-pressed={viewMode === "list"}
         aria-label={t("assetBrowser.viewList")}
         title={t("assetBrowser.viewList")}
@@ -140,8 +135,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem;
+    gap: var(--gap-group);
+    padding: var(--space-2);
     border-bottom: 1px solid var(--border);
 
     input,
@@ -152,43 +147,34 @@
   }
   .regex {
     font-family: monospace;
-    padding: 0 0.5rem;
-    &.active {
-      background: var(--accent);
-      color: var(--on-accent);
-    }
+    padding: 0 var(--space-2);
   }
   .toggle {
     min-width: 44px;
-    padding: 0 0.5rem;
-    &.active {
-      background: var(--accent);
-      color: var(--on-accent);
-    }
+    padding: 0 var(--space-2);
   }
   .view-modes {
     display: inline-flex;
-    gap: 0.125rem;
+    gap: var(--gap-group);
   }
   .tags {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    gap: var(--gap-group);
     align-items: center;
   }
   button.chip.quick {
     display: inline-flex;
     align-items: center;
     padding: 0.125rem 0.375rem;
-    border: 1px solid var(--border);
     border-radius: 1rem;
-    font-size: 0.8rem;
-    cursor: pointer;
-    background: none;
-    &.active {
-      background: var(--accent);
-      color: var(--on-accent);
-      border-color: var(--accent);
+    font-size: var(--font-size-label);
+  }
+  @media (pointer: coarse) {
+    .filter-bar input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]),
+    .filter-bar select,
+    .filter-bar button {
+      min-height: var(--input-height-coarse);
     }
   }
 </style>

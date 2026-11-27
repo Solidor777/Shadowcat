@@ -258,3 +258,23 @@ test("favorites-only mode with no favorites sends no request and shows the empty
   await screen.findByTestId("asset-browser-empty");
   expect(query.mock.calls.length).toBe(before);
 });
+
+test("asset browser has exactly one primary button", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  const { container } = render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0]?.textContent?.trim()).toMatch(/upload/i);
+});
+
+test("the favorite star is a ghost button that reports its pressed state", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({
+    items: [{ ...row("a1") }],
+    next_cursor: null,
+  } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  const star = await screen.findByTestId("asset-favorite");
+  expect(star.classList.contains("btn-ghost")).toBe(true);
+  expect(star.getAttribute("aria-pressed")).toBe("false");
+});

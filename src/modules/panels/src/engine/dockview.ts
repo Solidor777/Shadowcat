@@ -441,7 +441,7 @@ class PanelTabRenderer implements ITabRenderer {
     this.#badgeEl.className = "sc-tab-badge";
     this.#menuBtn = document.createElement("button");
     this.#menuBtn.type = "button";
-    this.#menuBtn.className = "sc-tab-menu-btn";
+    this.#menuBtn.className = "sc-tab-menu-btn btn-ghost";
     this.#menuBtn.setAttribute("aria-haspopup", "menu");
     this.#menuBtn.setAttribute("aria-expanded", "false");
     this.#menuBtn.textContent = "⋮";

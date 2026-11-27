@@ -165,7 +165,6 @@
         <button
           type="button"
           class="row"
-          class:selected={selected.includes(a.id)}
           data-testid="asset-row"
           aria-pressed={selected.includes(a.id)}
           title={a.original_name}
@@ -186,7 +185,7 @@
         {#if onToggleFavorite}
           <button
             type="button"
-            class="star"
+            class="star btn-ghost"
             class:on={favorites.includes(a.id)}
             data-testid="asset-favorite"
             aria-pressed={favorites.includes(a.id)}
@@ -218,18 +217,11 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0 0.5rem;
-    border: none;
-    background: var(--surface-raised);
-    color: var(--text-primary);
+    padding: 0 var(--space-2);
     text-align: left;
     cursor: pointer;
     user-select: none;
     -webkit-touch-callout: none;
-    &.selected {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
     .name {
       flex: 1;
       min-width: 0;
@@ -254,17 +246,14 @@
       border-radius: 0.55rem;
       background: var(--accent);
       color: var(--on-accent);
-      font-size: 0.7rem;
+      font-size: var(--font-size-caption);
       text-align: center;
     }
   }
   .star {
     min-width: 44px;
-    border: none;
-    background: transparent;
     color: var(--text-muted);
-    font-size: 1.1rem;
-    cursor: pointer;
+    font-size: var(--font-size-icon);
     &.on {
       color: var(--accent);
     }

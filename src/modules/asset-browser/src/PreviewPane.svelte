@@ -137,12 +137,12 @@
       bind:this={renameEl}
     />
   {:else}
-    <h3 class="name">
+    <h3 class="name section-title">
       {asset.original_name}
       {#if mutable}
         <button
           type="button"
-          class="mini"
+          class="mini btn-ghost"
           data-testid="preview-rename"
           title={t("assetBrowser.rename")}
           onclick={() => {
@@ -180,7 +180,7 @@
         {#if mutable}
           <button
             type="button"
-            data-testid={"preview-tag-remove-" + tag}
+            class="btn-ghost" data-testid={"preview-tag-remove-" + tag}
             aria-label={t("assetBrowser.removeTag", { tag })}
             onclick={() =>
               void run(() =>
@@ -252,7 +252,7 @@
       {#if confirmingDelete}
         <button
           type="button"
-          class="danger"
+          class="btn-danger"
           data-testid="preview-delete-confirm"
           disabled={busy}
           onclick={() => {
@@ -266,7 +266,7 @@
       {:else}
         <button
           type="button"
-          class="danger"
+          class="btn-danger"
           data-testid="preview-delete"
           disabled={busy}
           onclick={() => (confirmingDelete = true)}
@@ -280,8 +280,8 @@
   .preview-pane {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.5rem;
+    gap: var(--gap-row);
+    padding: var(--space-2);
   }
   .preview {
     max-width: 100%;
@@ -290,16 +290,14 @@
     background: var(--surface-raised);
   }
   .name {
-    margin: 0;
-    font-size: 0.95rem;
     word-break: break-all;
   }
   .meta {
     margin: 0;
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 0.125rem 0.5rem;
-    font-size: 0.8rem;
+    gap: var(--gap-group);
+    font-size: var(--font-size-label);
     dt {
       color: var(--text-muted);
     }
@@ -310,46 +308,47 @@
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    gap: var(--gap-group);
     align-items: center;
   }
   .chip {
     display: inline-flex;
     align-items: center;
+    // Spacing inside one chip, between its label and its remove control.
     gap: 0.125rem;
     padding: 0.125rem 0.375rem;
     border: 1px solid var(--border);
     border-radius: 1rem;
-    font-size: 0.8rem;
+    font-size: var(--font-size-label);
     &.derived {
       opacity: 0.65;
       border-style: dashed;
     }
     button {
-      border: none;
-      background: none;
-      cursor: pointer;
+      padding: 0 var(--space-1);
       color: var(--text-muted);
     }
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.375rem;
+    gap: var(--gap-group);
     button,
     a {
       min-height: 2rem;
     }
   }
   .mini {
-    border: none;
-    background: none;
-    cursor: pointer;
-  }
-  .danger {
-    color: var(--danger);
+    padding: 0 var(--space-1);
   }
   input {
     min-height: 2rem;
+  }
+  @media (pointer: coarse) {
+    .actions button,
+    .actions a,
+    input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]) {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

@@ -42,18 +42,14 @@
   .dock-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
-    padding: 0.25rem;
+    gap: var(--gap-group);
+    padding: var(--space-1);
   }
   .chip {
     /* Touch target floor (mobile invariant). */
     min-height: 44px;
     padding: 0 0.75rem;
-    border: 1px solid var(--border);
     border-radius: 999px;
-    background: var(--surface-overlay);
-    color: var(--text-primary);
-    font-size: 0.85rem;
-    cursor: pointer;
+    font-size: var(--font-size-label);
   }
 </style>

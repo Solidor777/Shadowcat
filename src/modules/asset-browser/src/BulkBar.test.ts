@@ -77,3 +77,8 @@ test("bulk delete confirms, then deletes every selected id", async () => {
   expect(del).toHaveBeenCalledWith("a2");
   expect(changed).toHaveBeenCalled();
 });
+
+test("bulk bar's delete button is the danger outline", () => {
+  render(BulkBar, { props: { selected: SELECTED, onChanged: vi.fn() }, context: bulkCtx() });
+  expect(screen.getByTestId("bulk-delete").classList.contains("btn-danger")).toBe(true);
+});

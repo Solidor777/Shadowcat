@@ -305,6 +305,7 @@
 </script>
 
 <div class="asset-browser" class:compact data-testid="asset-browser">
+<div class="layout">
   {#if !compact || treeOpen}
     <aside class="tree" data-testid="asset-browser-tree">
       <FolderTree
@@ -352,7 +353,7 @@
       onViewModeChange={(mode) => void chooseViewMode(mode)}
     />
     {#if mutable}
-      <label class="upload-fallback">
+      <label class="upload-fallback btn-primary">
         {t("assetBrowser.upload")}
         <input
           type="file"
@@ -417,43 +418,104 @@
     {/if}
   </aside>
 </div>
+</div>
 
 <style lang="scss">
+  // The root is the size container: the layout reads its own panel's width, not the window's, so
+  // a narrow docked panel stacks the preview under the listing instead of squeezing the middle column.
   .asset-browser {
-    display: grid;
-    grid-template-columns: 12rem 1fr 16rem;
-    gap: 0.5rem;
+    container-type: inline-size;
+    position: relative;
     height: 100%;
     min-height: 0;
-    // Compact (<48rem): single column; the tree becomes a toggleable drawer
-    // overlaying the content column, the preview stacks below.
-    &.compact {
-      grid-template-columns: 1fr;
-      .tree {
-        position: absolute;
-        inset: 0 30% 0 0;
-        z-index: 10;
-        background: var(--surface-raised);
-        border-right: 1px solid var(--border);
-      }
-      .preview {
-        border-left: none;
-        border-top: 1px solid var(--border);
-      }
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr) 16rem;
+    height: 100%;
+    min-height: 0;
+  }
+  @container (max-width: 44rem) {
+    .layout {
+      grid-template-columns: 10rem minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
     }
-    position: relative;
+    .preview {
+      grid-column: 1 / -1;
+      // A percentage would resolve against the auto-sized row itself; the viewport bounds the pane so
+      // its own scroll shows the rest.
+      max-height: 55vh;
+      border-left: none;
+      border-top: 1px solid var(--border);
+    }
+  }
+  // Compact (<48rem): single column; the tree becomes a toggleable drawer
+  // overlaying the content column, the preview stacks below.
+  .asset-browser.compact {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tree {
+      position: absolute;
+      inset: 0 30% 0 0;
+      z-index: 10;
+      background: var(--surface-raised);
+      border-right: 1px solid var(--border);
+    }
+    .preview {
+      border-left: none;
+      border-top: 1px solid var(--border);
+    }
   }
   .tree-toggle {
     align-self: flex-start;
     min-width: 44px;
     min-height: 2rem;
-    margin: 0.25rem;
+    margin: var(--space-1);
+  }
+  // The Upload label is the view's one primary: it takes the button box, and the native file input
+  // is an invisible layer over the whole box, so a click or tap lands on the input itself and the
+  // label draws the focus ring.
+  .upload-fallback {
+    position: relative;
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    margin: 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-1);
+    font-weight: var(--font-weight-label);
+    line-height: var(--line-height-tight);
+    cursor: pointer;
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    &:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+  @media (pointer: coarse) {
+    .tree-toggle {
+      min-height: var(--input-height-coarse);
+    }
+    .upload-fallback {
+      min-height: var(--input-height-coarse);
+    }
   }
   .tree {
     overflow-y: auto;
+    padding-right: var(--gap-group);
     border-right: 1px solid var(--border);
   }
   .content {
+    padding-inline: var(--gap-group);
     display: flex;
     flex-direction: column;
     min-height: 0;

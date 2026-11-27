@@ -45,13 +45,13 @@
     max-height: 8rem;
     overflow-y: auto;
     border-top: 1px solid var(--border);
-    padding: 0.25rem 0.375rem;
-    font-size: 0.8rem;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--font-size-label);
   }
   .entry {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: var(--gap-group);
     min-height: 1.75rem;
     .name {
       flex: 1;

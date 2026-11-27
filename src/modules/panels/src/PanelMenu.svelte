@@ -62,12 +62,12 @@
   }
 </script>
 
-<div class="sc-panel-menu" role="menu">
+<div class="sc-panel-menu sc-enter-drop" role="menu">
   {#each items as item, i (item.cmd)}
     <button
       type="button"
       role="menuitem"
-      class="sc-panel-menu-item"
+      class="sc-panel-menu-item btn-ghost"
       data-testid="panel-menu-{item.cmd}"
       bind:this={itemEls[i]}
       onclick={() => onCommand(item.cmd)}
@@ -85,34 +85,33 @@
     display: flex;
     flex-direction: column;
     min-width: 9rem;
-    padding: 0.25rem;
+    // The menu is painted --surface-overlay, so a ghost item's default hover fill would match it.
+    --ghost-hover-fill: var(--surface-base);
+    padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: 0.375rem;
     background: var(--surface-overlay);
     box-shadow: var(--shadow-elevated);
   }
   .sc-panel-menu-hint {
-    margin-top: 0.25rem;
+    margin-top: var(--gap-group);
     padding: 0.375rem 0.75rem 0.25rem;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--font-size-label);
   }
   .sc-panel-menu-item {
     /* Touch target floor (mobile invariant); comfortably above the 24px a11y floor too. */
     min-height: 36px;
-    padding: 0 0.75rem;
-    border: none;
-    border-radius: 0.25rem;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.85rem;
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-      background: var(--surface-base);
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
     }
+    padding: 0 0.75rem;
+    border-radius: 0.25rem;
+    color: var(--text-primary);
+    font-size: var(--font-size-label);
+    text-align: left;
+
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
