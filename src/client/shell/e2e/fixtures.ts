@@ -91,6 +91,10 @@ export async function login(
   await page.getByRole("button", { name: "Log in" }).click();
 }
 
+/** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a
+ * background tab. Covers the layout settling after a panel opens, not a product wait. */
+const OPEN_PANEL_SETTLE_MS = 1_500;
+
 /** Idempotently shows a launcher panel by its contribution id: opens the launcher, then clicks the
  * panel's item only when the panel's slot is not visible on screen. A panel that is minimized,
  * closed, or docked as a background tab is not visible, and the launcher item brings it to the
@@ -109,7 +113,19 @@ export async function login(
 export async function openPanel(page: Page, contributionId: string): Promise<void> {
   await page.getByTestId("launcher-trigger").click();
   const item = page.getByTestId(`launcher-item-${contributionId}`);
-  if (!(await page.locator(`[data-panel="${contributionId}"]`).isVisible())) {
+  const slot = page.locator(`[data-panel="${contributionId}"]`);
+  // The item's aria-checked reads the layout, which a just-opened panel updates before its slot
+  // is on screen. An open panel is given the layout's settling time to appear; one that stays
+  // hidden is a background tab, which the item brings forward. Clicking the item of an open panel
+  // that is about to appear would minimize it.
+  const open = (await item.getAttribute("aria-checked")) === "true";
+  const visible = open
+    ? await slot.waitFor({ state: "visible", timeout: OPEN_PANEL_SETTLE_MS }).then(
+        () => true,
+        () => false,
+      )
+    : false;
+  if (!visible) {
     await item.click();
   } else {
     // Already visible: dismiss the menu we just opened via Escape rather than re-clicking the
