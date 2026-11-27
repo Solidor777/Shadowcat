@@ -100,7 +100,7 @@ Scope: flow rest-panels (panel layout and arrangement), profiles desktop-1920 an
 - Observed: on desktop, opening Notes adds a tab behind Chat, which hides the chat composer and message area; on iPad it opens as a split under Chat.
 - Evidence: media/before/rest-panels/desktop-1920/gm/07-open-notes.png (step 07); media/before/rest-panels/ipad-landscape/gm/07-open-notes.png (step 07).
 - Fix size: big (default arrangement). Rule: changing panel layout or default arrangement.
-- Suggested change: choose one default placement rule and show a highlight on the new panel.
+- Suggested change: choose one default placement rule and show a highlight on the new panel. (Withdrawn later: the screenshots show the same split on both profiles.)
 
 ### O11 Chat panel is a large empty area with no empty state
 - Profiles: both

@@ -428,6 +428,8 @@ Source: observation files rest-*-desktop-ipad.md (desktop-1920 and ipad-landscap
 - Same as gm-first-run-15 / gm-session-table-22 (small layout shift on first paint).
 - Ruling note: Evidence is run.json step 01 (no screenshot shows the shift); the enter-world screenshot is the nearest frame.
 
+### Not judged
+
 Not judged (no finding): backup action feedback, create progress, restore and delete confirmations and empty states could not be judged because no screenshot reaches the Backups section. Source suggests a progress toast and a restore confirmation with "Restore and stop" (BackupManager.svelte lines 86 and 121-125, read via grep only); unverified. Re-run after the scroll fix.
 
 ## rest-panels: Panel layout and arrangement
@@ -500,12 +502,11 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 - Status: open
 - Same as gm-scene-prep-08 (blank stage, no loading state).
 
-#### rest-panels-08 [Minor] [big] Notes opens in different places on the two profiles
+#### rest-panels-08 [Minor] [big] Notes placement (withdrawn)
 - Profiles: desktop-1920, ipad-landscape
 - Observed: Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.
 - Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
 - Evidence: media/before/rest-panels/desktop-1920/gm/07-open-notes.png; media/before/rest-panels/ipad-landscape/gm/07-open-notes.png
-- Fix: Choose one default placement rule and show a highlight on the new panel.
 - Status: skipped
 - Cross-reference: Related to gm-first-run-04 (default dock arrangement).
 
@@ -516,7 +517,7 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 - Fix: Add an empty-state line and keep the composer pinned at the bottom.
 - Status: open
 - Same as gm-session-table-05 (empty chat text) and gm-first-run-04 (default dock split).
-- Ruling note: Fix size set to small: the observation gave small for the empty-state line, big for changing the default split; the split is covered by gm-first-run-04 and the placement finding above.
+- Ruling note: Fix size set to small: the observation gave small for the empty-state line, big for changing the default split; the split is covered by gm-first-run-04.
 
 #### rest-panels-10 [Minor] [small] Chat composer controls are visually inconsistent
 - Profiles: desktop-1920, ipad-landscape (worse on iPad)
@@ -699,19 +700,8 @@ Panels menu
 
 <a id="p-rest-panels-08"></a>
 
-### P-rest-panels-08: Notes opens in different places on the two profiles
-- Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
-- Problem: Notes lands as a hidden tab on desktop but as a split on iPad, so placement is unpredictable.
-- Screenshots: media/before/rest-panels/desktop-1920/gm/07-open-notes.png
-- Proposed change:
-
-```
-Open new panel
-  now:  desktop = tab behind Chat; iPad = split under Chat
-  new:  one rule on all profiles (new panel visible beside or below, highlighted for 1 s)
-```
-- What it affects: Default placement logic in module-panels; compact versus wide behaviour. Overlaps gm-first-run-04.
-- Recommendation: Decide the rule together with the shared dock-split change.
+### P-rest-panels-08: Notes placement (withdrawn)
+- Withdrawn: both profiles open Notes as a split under Chat; no change proposed.
 
 ## Harness issues
 

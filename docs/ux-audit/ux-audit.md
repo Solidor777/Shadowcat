@@ -2676,6 +2676,8 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 **Observed:** layoutShift 0.033 at step 1 (under the 0.1 "good" threshold). Not visible in the opened screenshots. Same as gm-first-run-15 / gm-session-table-22 (small layout shift on first paint).  **Fix:** None required; monitor.
 
+### Not judged
+
 Not judged (no finding): backup action feedback, create progress, restore and delete confirmations and empty states could not be judged because no screenshot reaches the Backups section. Source suggests a progress toast and a restore confirmation with "Restore and stop" (BackupManager.svelte lines 86 and 121-125, read via grep only); unverified. Re-run after the scroll fix.
 
 ## rest-panels: Panel layout and arrangement
@@ -2777,7 +2779,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** On desktop the stage shows an empty dark grid with a single dot in steps 5-9; by step 11 a beige map and two blue tokens appear with no indicator in between. On iPad the stage is solid black in every step after entering the world (may be an emulation limit, unverified). Enter-world 419 ms desktop, 618 ms iPad. Same as gm-scene-prep-08 (blank stage, no loading state).  **Fix:** Show a "Loading scene" placeholder until the scene art is drawn.
 
-#### rest-panels-08: Notes opens in different places on the two profiles
+#### rest-panels-08: Notes placement (withdrawn)
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
@@ -2787,8 +2789,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:01
 
-**Observed:** Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.  Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.  **Fix:** Choose one default placement rule and show a highlight on the new panel. [proposal](findings/rest.md#p-rest-panels-08)
-
+**Observed:** Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.  Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
 #### rest-panels-09: Chat panel is a large empty area with no empty state
 
 | Severity | Size | Status | Profiles |
