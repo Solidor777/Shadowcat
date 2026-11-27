@@ -132,7 +132,8 @@
 </div>
 
 <style lang="scss">
-  .entry { display: flex; flex-direction: column; gap: 4px; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
+  .entry { display: flex; flex-direction: column; gap: var(--gap-row); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
   .hits { list-style: none; margin: 0; padding: 0; }
   .hits button { min-height: 32px; text-align: left; }
+  @media (pointer: coarse) { .hits button { min-height: var(--input-height-coarse); } }
 </style>

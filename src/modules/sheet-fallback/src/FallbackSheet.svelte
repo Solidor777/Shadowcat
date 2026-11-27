@@ -39,7 +39,7 @@
 
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <header class="sheet-header">
-    <h2>{t("sheetFallback.title")}</h2>
+    <h2 class="panel-title">{t("sheetFallback.title")}</h2>
     <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </header>
   {#if doc}
@@ -48,7 +48,7 @@
       <dt>{t("sheetFallback.id")}</dt><dd class="mono">{doc.id}</dd>
       <dt>{t("sheetFallback.owner")}</dt><dd class="mono">{doc.owner ?? "—"}</dd>
     </dl>
-    <h3>{t("sheetFallback.system")}</h3>
+    <h3 class="section-title">{t("sheetFallback.system")}</h3>
     <SystemTreeEditor {doc} basePath={systemPrefix} root={system} {readOnly} />
   {:else}
     <p class="missing">{t("sheets.missing")}</p>
@@ -56,11 +56,11 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  .close { min-width: 44px; min-height: 44px; }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .envelope { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1); margin: 0; }
+  .envelope { display: grid; grid-template-columns: auto 1fr; gap: var(--gap-group); margin: 0; }
   dt { font-weight: 700; opacity: 0.7; }
   .mono { font-family: monospace; }
   .missing { opacity: 0.7; font-style: italic; }

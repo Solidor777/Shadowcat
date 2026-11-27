@@ -341,10 +341,10 @@
 {/if}
 
 <style lang="scss">
-  .tree { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .row { display: flex; align-items: center; gap: var(--space-1); }
+  .tree { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .row { display: flex; align-items: center; gap: var(--gap-group); }
   .row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
   .row.drop-after { box-shadow: 0 2px 0 var(--accent); }
   .drag-handle { min-width: 44px; user-select: none; }
-  .row button { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); cursor: pointer; }
+  .row button { min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
 </style>

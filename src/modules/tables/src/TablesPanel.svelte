@@ -282,7 +282,7 @@
 </script>
 
 <section class="tables" data-testid="tables-panel">
-  <h3>{t("tables.tab")}</h3>
+  <h3 class="panel-title">{t("tables.tab")}</h3>
   <input
     class="search"
     type="search"
@@ -387,7 +387,7 @@
         aria-label={t("tables.name")}
         bind:value={name}
       />
-      <button type="submit" data-testid="tables-create" disabled={!name.trim()}>{t("tables.newTable")}</button>
+      <button type="submit" class="btn-primary" data-testid="tables-create" disabled={!name.trim()}>{t("tables.newTable")}</button>
     </form>
   {/if}
 </section>
@@ -397,15 +397,15 @@
 {/if}
 
 <style lang="scss">
-  .tables { display: flex; flex-direction: column; gap: var(--space-1); }
-  .search { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); }
+  .tables { display: flex; flex-direction: column; gap: var(--gap-row); }
+  .search { min-height: 44px; }
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }
-  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  .list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-group); }
   .drag-handle { min-width: 44px; user-select: none; }
-  .move-picker { display: flex; flex-direction: column; gap: var(--space-1); flex-basis: 100%; }
-  .list button { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); cursor: pointer; }
-  form { display: flex; gap: var(--space-1); }
+  .move-picker { display: flex; flex-direction: column; gap: var(--gap-group); flex-basis: 100%; }
+  .list button { min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
+  form { display: flex; gap: var(--gap-group); }
   form input, form button { min-height: 44px; }
 </style>

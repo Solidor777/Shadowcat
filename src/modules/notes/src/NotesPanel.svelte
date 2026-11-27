@@ -63,7 +63,7 @@
 </script>
 
 <section class="notes" data-testid="notes-panel" data-tour="notes.panel">
-  <h3>{t("notes.tab")}</h3>
+  <h3 class="panel-title">{t("notes.tab")}</h3>
   <input
     class="search"
     type="search"
@@ -86,16 +86,16 @@
         aria-label={t("notes.name")}
         bind:value={name}
       />
-      <button type="submit" data-testid="notes-create" disabled={!name.trim()}>{t("notes.newNote")}</button>
+      <button type="submit" class="btn-primary" data-testid="notes-create" disabled={!name.trim()}>{t("notes.newNote")}</button>
     </form>
   {/if}
 </section>
 
 <style lang="scss">
-  .notes { display: flex; flex-direction: column; gap: var(--space-1); }
-  .search { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); }
+  .notes { display: flex; flex-direction: column; gap: var(--gap-row); }
+  .search { min-height: 44px; }
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }
-  form { display: flex; gap: var(--space-1); }
+  form { display: flex; gap: var(--gap-group); }
   form input, form button { min-height: 44px; }
 </style>

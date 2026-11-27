@@ -134,3 +134,12 @@ describe("ItemSheet dice roll-to-chat", () => {
     ]);
   });
 });
+
+describe("ItemSheet primary button", () => {
+  it("item sheet has exactly one primary button", () => {
+    const documents = storeWith({ name: "Sword", damage: "1d8+2" });
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});

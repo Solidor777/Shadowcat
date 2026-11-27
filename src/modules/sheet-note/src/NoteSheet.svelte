@@ -316,7 +316,7 @@
 
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <header class="sheet-header">
-    <h2>{name ?? t("sheetNote.title")}</h2>
+    <h2 class="panel-title">{name ?? t("sheetNote.title")}</h2>
     <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </header>
 
@@ -382,7 +382,7 @@
         {/if}
         <textarea data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft}></textarea>
         <div class="editor-actions">
-          <button type="button" data-testid="note-save" onclick={save}>{t("sheetNote.save")}</button>
+          <button type="button" class="btn-primary" data-testid="note-save" onclick={save}>{t("sheetNote.save")}</button>
           <button type="button" data-testid="note-cancel" onclick={cancelEdit}>{t("sheetNote.cancel")}</button>
           <button type="button" onclick={reload}>{t("sheetNote.reload")}</button>
         </div>
@@ -404,7 +404,7 @@
     {/if}
 
     {#if children.length > 0}
-      <h3>{t("sheetNote.children")}</h3>
+      <h3 class="section-title">{t("sheetNote.children")}</h3>
       <ul class="children">
         {#each children as child (child.id)}
           <li><button type="button" data-testid="note-child" data-note-id={child.id} onclick={() => ctx.openDocument({ docId: child.id })}>{child.name}</button></li>
@@ -421,23 +421,23 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  .close { min-width: 44px; min-height: 44px; }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  label { display: flex; flex-direction: column; gap: 2px; }
+  label { display: flex; flex-direction: column; gap: var(--gap-group); }
   // The source editor edits markup, so it stays monospace.
   textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc a { display: inline-block; min-height: 44px; line-height: 44px; }
-  .media { display: flex; flex-direction: column; gap: var(--space-1); }
+  .media { display: flex; flex-direction: column; gap: var(--gap-row); }
   .media img, .media video { max-width: 100%; height: auto; }
   .media-pdf { display: inline-flex; align-items: center; min-height: 44px; }
   .media button { min-height: 44px; }
   .media-missing { opacity: 0.7; font-style: italic; }
   .unrenderable, .missing { opacity: 0.7; font-style: italic; }
   .changed-remotely { color: var(--warning, #b45309); }
-  .editor-actions { display: flex; gap: var(--space-1); }
-  .children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  .children button { min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  .editor-actions { display: flex; gap: var(--gap-group); }
+  .children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .children button { min-height: 44px; text-align: left; }
 </style>

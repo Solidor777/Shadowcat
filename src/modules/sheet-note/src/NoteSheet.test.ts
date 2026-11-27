@@ -445,3 +445,16 @@ describe("NoteSheet present to players", () => {
     expect(notices).toEqual(["Only the GM can present a note."]);
   });
 });
+
+describe("NoteSheet primary button", () => {
+  it("note sheet has exactly one primary button", async () => {
+    const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container, getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    await fireEvent.click(getByTestId("note-edit"));
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries.length).toBe(1);
+    expect(primaries[0]?.textContent).toBe("sheetNote.save");
+  });
+});

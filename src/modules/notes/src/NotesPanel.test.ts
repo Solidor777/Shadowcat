@@ -131,3 +131,13 @@ describe("NotesPanel row gating", () => {
     expect(calls).toEqual([[{ op: "move", doc_id: "n1", parent_id: "n2", old_parent_id: null }]]);
   });
 });
+
+describe("NotesPanel primary button", () => {
+  it("notes panel has exactly one primary button", () => {
+    const context = setAppContextForTest({ documents: storeWith(), canCreate: () => true });
+    const { container } = render(NotesPanel, { context });
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries.length).toBe(1);
+    expect(primaries[0]?.textContent).toBe("notes.newNote");
+  });
+});

@@ -335,3 +335,14 @@ describe("TablesPanel folders", () => {
     expect(queryByTestId("folder-delete-fa")).toBeNull();
   });
 });
+
+describe("TablesPanel primary button", () => {
+  it("tables panel has exactly one primary button", () => {
+    const listed = buildTableDoc("w1", "Listed", engine(), { id: "t1" });
+    const context = setAppContextForTest({ documents: storeWith(listed), canCreate: () => true, canDelete: () => true });
+    const { container } = render(TablesPanel, { context });
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries.length).toBe(1);
+    expect(primaries[0]?.textContent).toBe("tables.newTable");
+  });
+});

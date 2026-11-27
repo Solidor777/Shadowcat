@@ -131,7 +131,7 @@
 
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <header class="sheet-header">
-    <h2>{name ?? t("sheetTable.title")}</h2>
+    <h2 class="panel-title">{name ?? t("sheetTable.title")}</h2>
     <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </header>
 
@@ -171,7 +171,7 @@
           value={engine.draw.notation} onchange={(e) => setDraw({ kind: "formula", notation: (e.currentTarget as HTMLInputElement).value })} /></label>
     {/if}
 
-    <h3>{t("sheetTable.rows")}</h3>
+    <h3 class="section-title">{t("sheetTable.rows")}</h3>
     {#each engine.rows as row, i (i)}
       <RowEditor
         {row}
@@ -190,12 +190,12 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  .close { min-width: 44px; min-height: 44px; }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  label { display: flex; flex-direction: column; gap: 2px; }
-  .draw-controls { display: flex; align-items: center; gap: var(--space-1); }
+  label { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .draw-controls { display: flex; align-items: center; gap: var(--gap-group); }
   .no-channel { opacity: 0.7; font-style: italic; }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

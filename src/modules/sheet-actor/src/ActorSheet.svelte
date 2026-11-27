@@ -114,7 +114,7 @@
 
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <header class="sheet-header">
-    <h2>{engine ? actorDisplayName({ name, displayName: engine.displayName }) : t("sheets.title")}</h2>
+    <h2 class="panel-title">{engine ? actorDisplayName({ name, displayName: engine.displayName }) : t("sheets.title")}</h2>
     <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </header>
 
@@ -194,7 +194,7 @@
     </div>
 
     {#if inventory.length > 0}
-      <h3>{t("sheetActor.inventory")}</h3>
+      <h3 class="section-title">{t("sheetActor.inventory")}</h3>
       <ul class="inventory">
         {#each inventory as item (item.path)}
           <li><button type="button" onclick={() => ctx.openDocument({ docId, embeddedPath: item.path })}>{item.name}</button></li>
@@ -214,15 +214,15 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  .close { min-width: 44px; min-height: 44px; }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .fields { display: flex; flex-direction: column; gap: var(--space-1); }
+  .fields { display: flex; flex-direction: column; gap: var(--gap-row); }
   .emissions { border: 1px solid var(--border); border-radius: var(--radius-1); padding: var(--space-1); }
-  label, .vision-field, .movement-field { display: flex; flex-direction: column; gap: 2px; }
-  .inventory { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  .inventory button { min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  label, .vision-field, .movement-field { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .inventory { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .inventory button { min-height: 44px; text-align: left; }
   .inventory button:focus-visible { outline: 2px solid var(--accent); }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

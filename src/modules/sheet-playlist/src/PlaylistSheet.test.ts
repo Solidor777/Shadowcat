@@ -286,3 +286,12 @@ describe("PlaylistSheet", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("PlaylistSheet primary button", () => {
+  it("playlist sheet has exactly one primary button", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});

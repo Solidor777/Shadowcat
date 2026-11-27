@@ -311,3 +311,12 @@ describe("ActorSheet movement tags", () => {
     expect((getByTestId("movement-toggle-flying") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("ActorSheet primary button", () => {
+  it("actor sheet has exactly one primary button", () => {
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
