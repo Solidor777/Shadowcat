@@ -17,12 +17,30 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: var(--line-height-body);
 }
 
+// Headings take the shared weight and tight leading. Bare headings keep the browser's margins;
+// .panel-title and .section-title drop them for headings that sit in a layout of their own.
 h1,
-h2 {
-  font-weight: 600;
+h2,
+h3,
+h4 {
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-tight);
+}
+h1 {
+  font-size: var(--font-size-figure);
+}
+.panel-title,
+.section-title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-tight);
+}
+.section-title {
+  font-size: var(--font-size-section);
 }
 
 button {
@@ -164,7 +182,11 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   }
 }
 
-input {
+// :where() keeps the field look at (0,0,1), so a component's own scoped field rules win.
+// Choice, slider, color and file inputs keep their native box and are styled below.
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])),
+select,
+textarea {
   font: inherit;
   background: var(--surface-overlay);
   color: var(--text-primary);
@@ -172,9 +194,60 @@ input {
   border-radius: var(--radius-1);
   padding: var(--space-2);
 }
-input:focus-visible {
+// A select drops the native arrow (appearance: none) and draws a chevron from two gradient
+// triangles in the muted text color, so the arrow follows the theme.
+select {
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 50%,
+    calc(100% - 9px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+input:where([type="checkbox"], [type="radio"], [type="range"]) {
+  accent-color: var(--accent);
+}
+::file-selector-button {
+  font: inherit;
+  cursor: pointer;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+  padding: var(--space-1) var(--space-3);
+  margin-inline-end: var(--space-2);
+}
+// Touch targets: a text field or select is at least --input-height-coarse tall on a coarse pointer.
+@media (pointer: coarse) {
+  select,
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+    min-height: var(--input-height-coarse);
+  }
+}
+
+// A fieldset draws no box; its legend is a muted section label.
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+legend {
+  padding: 0;
+  margin-bottom: var(--gap-group);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+  color: var(--text-muted);
 }
 
 [role="alert"] {

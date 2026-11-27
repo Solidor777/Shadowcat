@@ -107,6 +107,43 @@ async function probeAnimation(page: Page, className: string): Promise<string> {
   }, className);
 }
 
+/** Appends `html` to the body, reads the named computed properties from its first element and removes it.
+ * `height` is read from `getBoundingClientRect().height` as a string.
+ * @param page - The page to probe.
+ * @param html - Markup whose first element is measured.
+ * @returns The computed properties by name.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * const style = await probeElement(page, '<input type="text">');
+ * ```
+ */
+async function probeElement(page: Page, html: string): Promise<Record<string, string>> {
+  return page.evaluate((markup) => {
+    const host = document.createElement("div");
+    host.innerHTML = markup;
+    document.body.appendChild(host);
+    const el = host.firstElementChild!;
+    const c = getComputedStyle(el);
+    const out: Record<string, string> = {
+      backgroundColor: c.backgroundColor,
+      backgroundImage: c.backgroundImage,
+      borderTopColor: c.borderTopColor,
+      borderTopWidth: c.borderTopWidth,
+      fontSize: c.fontSize,
+      fontWeight: c.fontWeight,
+      appearance: c.appearance,
+      accentColor: c.accentColor,
+      paddingTop: c.paddingTop,
+      marginTop: c.marginTop,
+      color: c.color,
+      height: String(el.getBoundingClientRect().height),
+    };
+    host.remove();
+    return out;
+  }, html);
+}
+
 /** Logs in as the worker account, creates a world with the given name and waits for the stage to
  * report that it has rendered.
  * @param page - The page to drive.
@@ -254,6 +291,46 @@ test("turning on Reduce motion in Settings stops motion at once", async ({ page,
   expect((await probeButton(page, {})).transitionDuration).toBe("0s");
 });
 
+test("selects and text fields share the field look and a select draws its own chevron", async ({ page }) => {
+  await page.goto("/");
+  const sel = await probeElement(page, "<select><option>a</option></select>");
+  const inp = await probeElement(page, '<input type="text">');
+  expect(sel.backgroundColor).toBe(await tokenColor(page, "surface-overlay"));
+  expect(sel.backgroundColor).toBe(inp.backgroundColor);
+  expect(sel.borderTopColor).toBe(inp.borderTopColor);
+  expect(sel.fontSize).toBe(inp.fontSize);
+  expect(sel.appearance).toBe("none");
+  expect(sel.backgroundImage).toContain("linear-gradient");
+});
+
+test("checkboxes, radios and sliders take the accent color and no field padding", async ({ page }) => {
+  await page.goto("/");
+  for (const type of ["checkbox", "radio", "range"]) {
+    const s = await probeElement(page, '<input type="' + type + '">');
+    expect(s.accentColor).toBe(await tokenColor(page, "accent"));
+    expect(s.paddingTop).toBe("0px");
+  }
+});
+
+test("a fieldset draws no border and its legend reads as a section label", async ({ page }) => {
+  await page.goto("/");
+  const fs = await probeElement(page, "<fieldset><legend>L</legend></fieldset>");
+  expect(fs.borderTopWidth).toBe("0px");
+  const lg = await probeElement(page, "<legend>L</legend>");
+  expect(lg.fontSize).toBe("13px");
+  expect(lg.color).toBe(await tokenColor(page, "text-muted"));
+});
+
+test("panel and section titles take the title sizes with no margin", async ({ page }) => {
+  await page.goto("/");
+  const pt = await probeElement(page, '<h3 class="panel-title">T</h3>');
+  expect(pt.fontSize).toBe("18px");
+  expect(pt.marginTop).toBe("0px");
+  expect(pt.fontWeight).toBe("600");
+  const st = await probeElement(page, '<h4 class="section-title">S</h4>');
+  expect(st.fontSize).toBe("15px");
+});
+
 test.describe("on a coarse pointer", () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -269,5 +346,13 @@ test.describe("on a coarse pointer", () => {
       return h;
     });
     expect(height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("selects and text fields are at least 44px tall", async ({ page }) => {
+    await page.goto("/");
+    for (const html of ["<select><option>a</option></select>", '<input type="text">']) {
+      const box = await probeElement(page, html);
+      expect(parseFloat(box.height)).toBeGreaterThanOrEqual(44);
+    }
   });
 });

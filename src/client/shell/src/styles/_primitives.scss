@@ -46,7 +46,7 @@
   --input-height-coarse: 44px;
   --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
 
-  // Type scale additions: --font-size-label (13px) is the smallest running text; --font-size-caption (12px) is for count badges, the panel tab chip and the stats readout.
+  // Type scale additions: --font-size-label (13px) is the smallest text for labels, hints and chips; smaller text still exists (--font-size-caption, 12px, for count badges, the panel tab chip and the stats readout).
   --font-size-label: 0.8125rem;
   --font-size-section: 0.9375rem;
   --font-size-title: 1.125rem;
@@ -57,7 +57,7 @@
   --font-weight-label: 500;
   --font-weight-heading: 600;
 
-  // Motion durations and easing. A rule that consumes them must sit inside the reduced-motion gate (the prefers-reduced-motion media query and :root:not([data-reduced-motion])), as the motion layer in global.scss does.
+  // Motion durations and easing. A rule that consumes them must sit inside the reduced-motion gate (the prefers-reduced-motion media query and :root:not([data-reduced-motion])); the button transitions and entrance animations in global.scss do.
   --motion-in: 150ms;
   --motion-out: 120ms;
   --motion-press: 90ms;

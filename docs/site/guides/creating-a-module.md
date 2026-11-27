@@ -326,6 +326,11 @@ under a different theme.
   a global class and hides the variant. `sc-enter` and `sc-enter-drop` give a gated
   entrance. The root element carries `data-reduced-motion` while reduced motion is on,
   and the host's shared motion layer (button transitions and the `sc-enter` entrances) is gated on it and on the OS setting.
+- **Form controls and titles.** The host styles fields, selects, text areas, checkboxes,
+  radios, sliders, file buttons, fieldsets and legends globally, so a bare control already
+  matches the theme; a select draws its own chevron, and a fieldset draws no border. Put
+  `panel-title` on a panel's heading and `section-title` on a section heading. Bare
+  headings keep the browser's margins.
 - **Declare your stylesheet.** Svelte scoped `<style>` blocks compile to a CSS
   file your build emits separately from `index.js`; the host only loads it when
   the manifest's `style` field names it (see [The manifest](#the-manifest)).
