@@ -125,9 +125,6 @@
   .perf-editor {
     display: grid;
     gap: var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    padding: var(--space-3);
   }
   .preset-row {
     display: flex;
@@ -139,11 +136,6 @@
     input[type="radio"] {
       min-width: var(--input-height-coarse);
       min-height: var(--input-height-coarse);
-    }
-  }
-  @media (max-width: 400px) {
-    .perf-editor {
-      padding: var(--space-2);
     }
   }
 </style>

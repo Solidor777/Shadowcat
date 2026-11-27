@@ -50,7 +50,7 @@
 </fieldset>
 
 <style lang="scss">
-  .user-multi-select { border: 1px solid var(--border); border-radius: var(--radius-1); padding: var(--space-1); display: flex; flex-direction: column; }
+  .user-multi-select { display: flex; flex-direction: column; }
   .member { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; }
   .member input { min-width: 24px; min-height: 24px; }
 </style>

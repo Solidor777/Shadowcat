@@ -426,7 +426,8 @@
   .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   label { display: flex; flex-direction: column; gap: 2px; }
-  .body { border: 1px solid var(--border); border-radius: var(--radius-1); padding: var(--space-1); }
+  // The source editor edits markup, so it stays monospace.
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc a { display: inline-block; min-height: 44px; line-height: 44px; }
   .media { display: flex; flex-direction: column; gap: var(--space-1); }

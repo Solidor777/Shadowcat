@@ -194,9 +194,10 @@ textarea {
   border-radius: var(--radius-1);
   padding: var(--space-2);
 }
-// A select drops the native arrow (appearance: none) and draws a chevron from two gradient
-// triangles in the muted text color, so the arrow follows the theme.
-select {
+// A single-row select drops the native arrow (appearance: none) and draws a chevron from two
+// gradient triangles in the muted text color, so the arrow follows the theme. A multiple or
+// sized select is a listbox and keeps its native look.
+select:where(:not([multiple], [size])) {
   appearance: none;
   padding-right: var(--space-6);
   background-image:
@@ -207,6 +208,20 @@ select {
     calc(100% - 9px) 50%;
   background-size: 5px 5px;
   background-repeat: no-repeat;
+}
+// Forced-colors mode drops background images, so the drawn chevron would vanish; the native
+// arrow returns.
+@media (forced-colors: active) {
+  select:where(:not([multiple], [size])) {
+    appearance: auto;
+  }
+}
+// Same disabled look as a button, so an inert field reads as inert.
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 input:focus-visible,
 select:focus-visible,
@@ -227,10 +242,14 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) {
   padding: var(--space-1) var(--space-3);
   margin-inline-end: var(--space-2);
 }
-// Touch targets: a text field or select is at least --input-height-coarse tall on a coarse pointer.
+// Touch targets: a text field, select or file button is at least --input-height-coarse tall on a
+// coarse pointer.
 @media (pointer: coarse) {
   select,
   input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+    min-height: var(--input-height-coarse);
+  }
+  ::file-selector-button {
     min-height: var(--input-height-coarse);
   }
 }

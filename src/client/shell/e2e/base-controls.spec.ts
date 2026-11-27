@@ -111,6 +111,7 @@ async function probeAnimation(page: Page, className: string): Promise<string> {
  * `height` is read from `getBoundingClientRect().height` as a string.
  * @param page - The page to probe.
  * @param html - Markup whose first element is measured.
+ * @param pseudo - Optional pseudo-element selector (for example `::file-selector-button`) whose style is read instead of the element's.
  * @returns The computed properties by name.
  * @example
  * ```ts
@@ -118,13 +119,13 @@ async function probeAnimation(page: Page, className: string): Promise<string> {
  * const style = await probeElement(page, '<input type="text">');
  * ```
  */
-async function probeElement(page: Page, html: string): Promise<Record<string, string>> {
-  return page.evaluate((markup) => {
+async function probeElement(page: Page, html: string, pseudo?: string): Promise<Record<string, string>> {
+  return page.evaluate(([markup, pseudoSelector]) => {
     const host = document.createElement("div");
     host.innerHTML = markup;
     document.body.appendChild(host);
     const el = host.firstElementChild!;
-    const c = getComputedStyle(el);
+    const c = getComputedStyle(el, pseudoSelector ?? null);
     const out: Record<string, string> = {
       backgroundColor: c.backgroundColor,
       backgroundImage: c.backgroundImage,
@@ -137,11 +138,15 @@ async function probeElement(page: Page, html: string): Promise<Record<string, st
       paddingTop: c.paddingTop,
       marginTop: c.marginTop,
       color: c.color,
+      opacity: c.opacity,
+      cursor: c.cursor,
+      fontFamily: c.fontFamily,
+      lineHeight: c.lineHeight,
       height: String(el.getBoundingClientRect().height),
     };
     host.remove();
     return out;
-  }, html);
+  }, [html, pseudo ?? null] as const);
 }
 
 /** Logs in as the worker account, creates a world with the given name and waits for the stage to
@@ -312,6 +317,71 @@ test("checkboxes, radios and sliders take the accent color and no field padding"
   }
 });
 
+test("a disabled select, text field and textarea look disabled like a disabled button", async ({ page }) => {
+  await page.goto("/");
+  for (const html of [
+    "<select disabled><option>a</option></select>",
+    '<input type="text" disabled>',
+    "<textarea disabled></textarea>",
+  ]) {
+    const s = await probeElement(page, html);
+    expect(s.opacity).toBe("0.5");
+    expect(s.cursor).toBe("default");
+  }
+  expect((await probeElement(page, "<textarea></textarea>")).opacity).toBe("1");
+});
+
+test("a textarea shares the field look", async ({ page }) => {
+  await page.goto("/");
+  const ta = await probeElement(page, "<textarea></textarea>");
+  const inp = await probeElement(page, '<input type="text">');
+  expect(ta.backgroundColor).toBe(await tokenColor(page, "surface-overlay"));
+  expect(ta.borderTopColor).toBe(inp.borderTopColor);
+  expect(ta.fontSize).toBe(inp.fontSize);
+});
+
+test("a multiple or sized select keeps its native look", async ({ page }) => {
+  await page.goto("/");
+  expect((await probeElement(page, "<select multiple><option>a</option></select>")).backgroundImage).toBe("none");
+  expect((await probeElement(page, '<select size="3"><option>a</option></select>')).backgroundImage).toBe("none");
+});
+
+test("a file button takes the raised button look", async ({ page }) => {
+  await page.goto("/");
+  const fb = await probeElement(page, '<input type="file">', "::file-selector-button");
+  expect(fb.backgroundColor).toBe(await tokenColor(page, "surface-raised"));
+  expect(fb.borderTopColor).toBe(await tokenColor(page, "border"));
+});
+
+test("bare headings take the heading weight and tight leading, and h1 the figure size", async ({ page }) => {
+  await page.goto("/");
+  const tight = await page.evaluate(() => {
+    const div = document.createElement("div");
+    div.style.lineHeight = "var(--line-height-tight)";
+    div.style.fontSize = "16px";
+    document.body.appendChild(div);
+    const v = parseFloat(getComputedStyle(div).lineHeight);
+    div.remove();
+    return v;
+  });
+  for (const tag of ["h1", "h2", "h3", "h4"]) {
+    const h = await probeElement(page, "<" + tag + ">T</" + tag + ">");
+    expect(h.fontWeight).toBe("600");
+    expect(parseFloat(h.lineHeight) / parseFloat(h.fontSize)).toBeCloseTo(tight / 16, 2);
+  }
+  expect((await probeElement(page, "<h1>T</h1>")).fontSize).toBe("24px");
+});
+
+test("a scoped component rule still beats the global field and fieldset rules", async ({ page }) => {
+  await page.goto("/");
+  await page.addStyleTag({
+    content: ".scoped-field { padding: 13px; } .scoped-set { border: 3px solid red; }",
+  });
+  expect((await probeElement(page, '<input type="text" class="scoped-field">')).paddingTop).toBe("13px");
+  expect((await probeElement(page, '<select class="scoped-field"><option>a</option></select>')).paddingTop).toBe("13px");
+  expect((await probeElement(page, '<fieldset class="scoped-set"></fieldset>')).borderTopWidth).toBe("3px");
+});
+
 test("a fieldset draws no border and its legend reads as a section label", async ({ page }) => {
   await page.goto("/");
   const fs = await probeElement(page, "<fieldset><legend>L</legend></fieldset>");
@@ -354,5 +424,11 @@ test.describe("on a coarse pointer", () => {
       const box = await probeElement(page, html);
       expect(parseFloat(box.height)).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  test("a file button is at least 44px tall", async ({ page }) => {
+    await page.goto("/");
+    const fb = await probeElement(page, '<input type="file">', "::file-selector-button");
+    expect(parseFloat(fb.height)).toBeGreaterThanOrEqual(44);
   });
 });
