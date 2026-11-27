@@ -1799,3 +1799,19 @@ test("the compound region gesture stages parts via the rail and commits one comp
     expect(single.doc.engine).toMatchObject({ shape: { kind: "rect", points: [0, 0, 50, 50] } });
   }
 });
+
+test("tool rail has no primary button", async () => {
+  const { scene } = captureScene();
+  const { container } = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  await fireEvent.click(screen.getByTestId("tool-region"));
+  expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+});
+
+test("tool rail's delete buttons are the danger outline", async () => {
+  const { scene, tools } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: editorStore() }) });
+  await fireEvent.click(screen.getByTestId("tool-select"));
+  tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
+  await screen.findByTestId("region-editor");
+  expect(screen.getByTestId("region-delete").classList.contains("btn-danger")).toBe(true);
+});

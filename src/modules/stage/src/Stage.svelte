@@ -737,12 +737,12 @@
   .ghost-toggle {
     position: absolute;
     top: var(--space-2);
-    right: calc(var(--space-2) + 9rem);
+    right: calc(var(--space-2) + 10.5rem);
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1) var(--space-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
     color: var(--text-primary);
     background: var(--surface-raised);
     border: 1px solid var(--border);
@@ -753,13 +753,8 @@
     position: absolute;
     top: var(--space-2);
     right: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    cursor: pointer;
-    min-height: 2.25rem; /* touch target (#10) */
+    @media (pointer: fine) {
+      min-height: 2.25rem;
+    }
   }
 </style>

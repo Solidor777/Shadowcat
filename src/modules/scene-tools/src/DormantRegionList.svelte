@@ -129,7 +129,7 @@
           disabled={selectedCarrier(region) === null}
           onclick={() => reanchor(region)}
         >{t("tools.regionDormantReanchor")}</button>
-        <button type="button" class="act" data-testid="region-dormant-delete" onclick={() => removeRegion(region)}>{t("tools.delete")}</button>
+        <button type="button" class="act btn-danger" data-testid="region-dormant-delete" onclick={() => removeRegion(region)}>{t("tools.delete")}</button>
       </div>
     {/each}
     <span class="hint">{t("tools.regionDormantHint")}</span>
@@ -140,7 +140,7 @@
   .dormant {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .title {
     font-weight: 600;
@@ -152,7 +152,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .label {
     flex: 1 1 100%;
@@ -165,11 +165,7 @@
     max-width: 100%;
     box-sizing: border-box;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
   }
   .act:disabled {
     cursor: not-allowed;

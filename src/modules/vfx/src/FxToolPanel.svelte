@@ -86,12 +86,12 @@
   .fx-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .fx-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .fx-preview {
     max-width: 48px;

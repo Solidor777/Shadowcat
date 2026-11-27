@@ -118,7 +118,7 @@
   .portal-editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   button {
     min-height: var(--input-height-coarse);
@@ -129,12 +129,12 @@
   .reveal {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .option {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-1);

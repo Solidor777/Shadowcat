@@ -758,7 +758,6 @@
     <button
       type="button"
       class="tool"
-      class:active={controller.active === tool.id}
       aria-pressed={controller.active === tool.id}
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
@@ -780,7 +779,6 @@
     <button
       type="button"
       class="tool"
-      class:active={controller.activeContributedId === tool.id}
       aria-pressed={controller.activeContributedId === tool.id}
       data-testid="scene-tool-{tool.id}"
       title={t(tool.labelKey)}
@@ -1120,7 +1118,7 @@
             onchange={(e) => editLightElevation(e.currentTarget.value)}
           />
         </label>
-        <button type="button" class="tool" data-testid="light-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
+        <button type="button" class="tool btn-danger" data-testid="light-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
       </div>
     {:else if editingDoc && controller.editingEntity?.kind === "wall"}
       <!-- `?? null` on each flag read: `WallEngine`'s flags are optional on the wire, so an
@@ -1300,7 +1298,7 @@
             onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
           />
         </label>
-        <button type="button" class="tool" data-testid="wall-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
+        <button type="button" class="tool btn-danger" data-testid="wall-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
       </div>
     {:else if editingDoc && controller.editingEntity?.kind === "region"}
       <!-- The elevation band a region's geometry occupies; both ends empty = unbounded
@@ -1374,7 +1372,7 @@
             {t("tools.regionFollowRotation")}
           </label>
         {/if}
-        <button type="button" class="tool" data-testid="region-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
+        <button type="button" class="tool btn-danger" data-testid="region-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
       </div>
     {:else if editingDoc && controller.editingEntity?.kind === "drawing"}
       <!-- The elevation band a drawing's geometry occupies; both ends empty = unbounded. -->
@@ -1400,7 +1398,7 @@
             onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
           />
         </label>
-        <button type="button" class="tool" data-testid="drawing-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
+        <button type="button" class="tool btn-danger" data-testid="drawing-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
       </div>
     {:else if editingDoc && controller.editingEntity?.kind === "template"}
       <!-- The elevation band a template's geometry occupies; both ends empty = unbounded. -->
@@ -1441,7 +1439,7 @@
             <span data-testid="template-make-region-reason">{t(conversion.reason === "zero_width_line" ? "tools.templateMakeRegionZeroWidth" : "tools.templateMakeRegionUnknownShape")}</span>
           {/if}
         {/if}
-        <button type="button" class="tool" data-testid="template-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
+        <button type="button" class="tool btn-danger" data-testid="template-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
       </div>
     {/if}
   {/if}
@@ -1451,7 +1449,7 @@
   .tool-rail {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
   }
   .tool {
@@ -1463,16 +1461,7 @@
     max-width: 100%;
     box-sizing: border-box;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .tool.active {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
   }
   .tool:focus-visible {
     outline: 2px solid var(--accent);
@@ -1481,17 +1470,22 @@
   .controls {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .controls select,
   .controls input {
-    min-height: 32px;
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
 
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
+    }
+  }
+  @media (pointer: fine) {
+    .controls select,
+    .controls input {
+      min-height: 32px;
     }
   }
   /* Every button in the active tool's controls (add and remove rows included) meets the touch
@@ -1504,7 +1498,7 @@
   .hint {
     flex-basis: 100%;
     overflow-wrap: anywhere;
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
   }
   /* The paused note is a direct child of the rail. A full-width basis would shrink every tool
@@ -1517,7 +1511,7 @@
     display: flex;
     flex-wrap: wrap;
     flex-direction: row;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: center;
   }
   .trigger-row input {
@@ -1532,7 +1526,7 @@
     align-items: center;
   }
   .tool.emote {
-    font-size: 1.25rem;
+    font-size: var(--font-size-icon);
     padding: var(--space-1);
   }
   .emote-palette input {

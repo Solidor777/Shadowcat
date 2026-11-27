@@ -165,12 +165,12 @@
   .levels-editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .level-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .level-row input[type="text"] {
     flex: 1 1 auto;
@@ -182,15 +182,10 @@
   .level-row button,
   .levels-editor > button {
     min-height: var(--input-height-coarse);
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
   }
   .level-row button,
   .levels-editor > button {
-    cursor: pointer;
+    padding: var(--space-1) var(--space-2);
   }
   .level-invalid {
     color: var(--danger);

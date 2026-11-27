@@ -214,7 +214,7 @@
 </script>
 
 <section class="scene-browser" aria-label={t("sceneBrowser.title")} data-tour="scene-browser.panel">
-  <h3>{t("sceneBrowser.title")}</h3>
+  <h3 class="panel-title">{t("sceneBrowser.title")}</h3>
   {#if roaming}
     <p class="hint">
       {t("sceneBrowser.roaming")}
@@ -262,14 +262,14 @@
       </li>
     {/each}
   </ul>
-  <button type="button" class="create" data-tour="scene-browser.create" onclick={create}>{t("sceneBrowser.create")}</button>
+  <button type="button" class="create btn-primary" data-tour="scene-browser.create" onclick={create}>{t("sceneBrowser.create")}</button>
 </section>
 
 {#snippet assetPicker(selected: string | null, onPick: (id: string | null) => void)}
   <div class="picker">
     <button type="button" class="clear" onclick={() => onPick(null)}>{t("sceneBrowser.backgroundClear")}</button>
     {#each assetList as a (a.id)}
-      <button type="button" class:selected={selected === a.id} title={a.original_name} onclick={() => onPick(a.id)}>
+      <button type="button" class="btn-ghost" aria-pressed={selected === a.id} title={a.original_name} onclick={() => onPick(a.id)}>
         <img src={ctx.assets.url(a.id)} alt={a.original_name} />
       </button>
     {/each}
@@ -280,15 +280,15 @@
   .scene-browser {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .list {
     list-style: none;
@@ -296,12 +296,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list li {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
@@ -320,9 +320,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface-base);
     padding: 0;
-    cursor: pointer;
   }
   .thumb:focus-visible {
     outline: 2px solid var(--accent);
@@ -337,22 +335,16 @@
   .picker {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .picker button {
     padding: 0;
-    border: 2px solid transparent;
+    border-width: 2px;
     border-radius: var(--radius-1);
-    background: none;
-    cursor: pointer;
-  }
-  .picker button.selected {
-    border-color: var(--accent);
   }
   .picker button.clear {
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    color: var(--text-primary);
+    border-width: 1px;
     min-height: 44px;
   }
   .picker img {
@@ -371,11 +363,11 @@
     border-radius: var(--radius-1);
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 0.75em;
+    font-size: var(--font-size-caption);
   }
   .actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     flex-wrap: wrap;
   }
   .actions button,
@@ -383,11 +375,7 @@
   .hint button {
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
   }
   .actions button:focus-visible,
   .create:focus-visible,

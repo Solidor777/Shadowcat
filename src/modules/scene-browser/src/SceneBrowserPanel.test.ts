@@ -201,3 +201,23 @@ describe("SceneBrowserPanel", () => {
     expect(newLevels[1]).toMatchObject({ bottom: 10, top: 20, background: null });
   });
 });
+
+describe("SceneBrowserPanel buttons", () => {
+  it("scene browser has exactly one primary button", () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0].textContent?.trim()).toMatch(/^(New scene|sceneBrowser\.create)$/);
+  });
+
+  it("an open background picker keeps one primary button and offers a clear button", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container, getAllByRole } = render(SceneBrowserPanel, { context });
+    await fireEvent.click(getAllByRole("button", { name: /background/i })[0]);
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1);
+    expect(container.querySelector(".picker .clear")).not.toBeNull();
+  });
+});

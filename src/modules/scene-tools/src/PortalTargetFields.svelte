@@ -168,7 +168,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   button {
     min-height: var(--input-height-coarse);
@@ -181,7 +181,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--gap-row);
   }
   .scene-hits button {
     width: 100%;

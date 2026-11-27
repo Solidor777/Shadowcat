@@ -139,3 +139,11 @@ test("a player never sees the list (the region tool is GM-only)", async () => {
   expect(screen.queryByTestId("tool-region")).toBeNull();
   expect(screen.queryByTestId("region-dormant-list")).toBeNull();
 });
+
+test("the dormant list's delete button is the danger outline and the list adds no primary button", async () => {
+  await openRegionTool(store());
+  const deletes = screen.getAllByTestId("region-dormant-delete");
+  expect(deletes.length).toBeGreaterThan(0);
+  for (const del of deletes) expect(del.classList.contains("btn-danger")).toBe(true);
+  expect(document.querySelectorAll(".btn-primary")).toHaveLength(0);
+});

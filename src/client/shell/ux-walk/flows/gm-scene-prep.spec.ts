@@ -170,7 +170,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "select-actor",
     (io) => io.tap(foeRow),
     async () => {
-      await expect(foeRow).toHaveClass(/selected/);
+      await expect(foeRow).toHaveAttribute("aria-pressed", "true");
     },
     { dependsOn: actorDeps },
   );

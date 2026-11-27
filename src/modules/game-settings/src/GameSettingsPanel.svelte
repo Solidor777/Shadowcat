@@ -570,7 +570,7 @@
 </script>
 
 <section aria-label={ctx.t("gameSettings.title")}>
-  <h2>{ctx.t("gameSettings.title")}</h2>
+  <h2 class="panel-title">{ctx.t("gameSettings.title")}</h2>
 
   <!-- Per-control provenance hint + reset-to-system-default button, shared by every world-defaults
        control below. Provenance is structural on the overlay: a PRESENT world leaf IS an
@@ -1369,7 +1369,7 @@
       </label>
 
       <div class="ambience">
-        <h4>{ctx.t("gameSettings.scene.ambienceTitle")}</h4>
+        <h4 class="section-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h4>
         {#if ssys?.ambience}
           <p>{ssys.ambience.playlist}</p>
           <label>
@@ -1407,12 +1407,40 @@
       min-height: var(--input-height-coarse);
     }
   }
+  /* Rows of one list stack with the row gap; a fieldset opens a section, so it sits a section gap
+   * below its sibling (the grid's row gap is already counted in the margin). */
+  section,
+  fieldset,
+  .ambience {
+    display: grid;
+    gap: var(--gap-row);
+    justify-items: start;
+  }
+  section > fieldset {
+    justify-self: stretch;
+    margin-top: calc(var(--gap-section) - var(--gap-row));
+  }
+  /* The grids above set the gaps, so list and paragraph margins would double them. */
+  section :where(p, ul, h4) {
+    margin: 0;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  /* A label's text and its control sit one group gap apart, wrapping when the panel is narrow. */
+  label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
   .band-row,
   .mode-row {
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: end;
   }
 </style>
