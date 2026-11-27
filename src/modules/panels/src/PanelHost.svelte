@@ -164,6 +164,9 @@
         // The shape-aware default (landscape side column, portrait bottom group) and its zone
         // size read the live window at the moment a default is built.
         viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
+        // Compact presentation shows one panel at a time (`compact.activeView`), so the launcher
+        // selects that view instead of reading a group's active tab.
+        compact: () => sizeClass() === "compact",
         // The controller already logs a reset via `logger.warn`; `onReset` is
         // the seam a visible toast (e.g. a statusbar live region) hangs off
         // once that surface exists — a no-op until then.

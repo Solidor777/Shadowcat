@@ -18,7 +18,9 @@ export interface PanelsApi {
   /** Bring the panel `id` to the front / make it the active tab in its group.
    * @param id - The panel id to focus. */
   focus(id: string): void;
-  /** Open the panel `id` if closed, else close it.
+  /** Show the panel `id` when it is closed, minimized, or open but hidden (a background tab,
+   * a covered floating window, or not the compact view's shown panel); minimize it when it is
+   * already in front.
    * @param id - The panel id to toggle. */
   toggle(id: string): void;
   /** Whether panel `id` is currently placed anywhere visible (docked, floating, or
@@ -116,8 +118,9 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
     this.#impl.focus(id);
   }
 
-  /** Forward to the bound host; warns once and no-ops before `bind()`.
-   * @param id - The panel id to toggle open/closed.
+  /** Forward to the bound host; warns once and no-ops before `bind()`. The host shows a hidden
+   * panel and minimizes one that is already in front (see {@link PanelsApi.toggle}).
+   * @param id - The panel id to toggle.
    * @returns Nothing.
    * @example panelsBridge.toggle("chat:panel");
    */

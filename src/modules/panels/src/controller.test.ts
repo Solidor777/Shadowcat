@@ -132,6 +132,48 @@ test("toggle on a floating panel under another floating panel raises it; on the 
   expect(locate(ctrl.layout, "a:panel").where).toBe("minimized");
 });
 
+test("toggle on a popped-out panel minimizes it and never docks it back", () => {
+  const ctrl = sharedGroupController();
+  ctrl.dispatch({ op: "popOut", id: "a:panel", key: "w-a", rect: null });
+  expect(locate(ctrl.layout, "a:panel").where).toBe("popped-out");
+
+  ctrl.toggle("a:panel");
+
+  expect(locate(ctrl.layout, "a:panel").where).toBe("minimized");
+});
+
+test("in the compact view toggle brings a panel that is not the shown view forward and keeps minimizing the shown one", () => {
+  const contributions = new ContributionRegistry();
+  for (const id of ["a:panel", "b:panel"]) {
+    contributions.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      component: {},
+      panel: { icon: id, labelKey: `${id}.tab`, defaultPlacement: { kind: "docked", zone: "right" } },
+    });
+  }
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    compact: () => true,
+  });
+  expect(ctrl.layout.compact.activeView).toBe("a:panel");
+  // "b:panel" is the active tab of the shared group, yet the compact view shows "a:panel".
+  expect(activeRightTab(ctrl)).toBe("b:panel");
+
+  ctrl.toggle("b:panel");
+
+  expect(ctrl.layout.compact.activeView).toBe("b:panel");
+  expect(locate(ctrl.layout, "b:panel").where).toBe("docked");
+
+  ctrl.toggle("b:panel");
+  expect(locate(ctrl.layout, "b:panel").where).toBe("minimized");
+});
+
 test("an op (engine gesture or PanelsApi call) persists the encoded new tree", () => {
   const contributions = registry();
   const setPanelLayout = vi.fn();

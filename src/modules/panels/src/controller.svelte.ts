@@ -90,6 +90,10 @@ export interface PanelsControllerDeps {
    * panels in the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
    * placements. */
   viewport?: () => ViewportSize;
+  /** Whether the compact (narrow-viewport) presentation is active. There the shown panel is
+   * `PanelLayoutV1.compact.activeView`, not a group's active tab, so `PanelsController.toggle`
+   * brings a panel forward by selecting that view. Absent means expanded. */
+  compact?: () => boolean;
   /** Fired with the `panels.layoutReset` i18n key when a persisted layout blob
    * was rejected and the default was substituted in its place; the caller
    * resolves + surfaces it (e.g. a statusbar live-region toast). */
@@ -607,10 +611,12 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     this.open(id);
   }
 
-  /** Minimizes an open/docked/floating panel; opens (per its own
+  /** Minimizes an open/docked/floating/popped-out panel; opens (per its own
    * `defaultPlacement`) a minimized or closed one. A panel that is open but not in front — a
    * docked tab behind its group's active tab, or a floating window under another — is brought
-   * forward instead of minimized, so choosing it always shows it.
+   * forward instead of minimized, so choosing it always shows it. In the compact presentation
+   * (`PanelsControllerDeps.compact`) a panel other than the shown view is selected as the shown
+   * view (opened first when minimized or closed).
    * @param id The panel id to toggle.
    * @example
    * ```ts
@@ -624,6 +630,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   toggle(id: string): void {
     const loc = locate(this.#layout, id);
+    if (this.#deps.compact?.() === true && this.#layout.compact.activeView !== id) {
+      if (loc.where === "minimized" || loc.where === "closed") this.open(id);
+      this.dispatch({ op: "compactView", id });
+      return;
+    }
     if (loc.where === "minimized" || loc.where === "closed" || this.#isBehind(id)) {
       this.open(id);
     } else {
@@ -632,9 +643,10 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   }
 
   /** Whether `id` is docked behind its group's active tab, or floating under a window with a
-   * higher z — open, but hidden from the user.
+   * higher z — open, but hidden from the user. A popped-out panel is never behind: it lives in
+   * its own window, and an `open` op would dock it back.
    * @param id The panel id to test.
-   * @returns `true` iff an `open` op for `id` would change the layout (a focus move).
+   * @returns `true` iff `id` is docked or floating and an `open` op would change the layout (a focus move).
    * @example
    * ```
    * // private method; not part of the public API — invoked only from toggle
@@ -642,6 +654,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * ```
    */
   #isBehind(id: string): boolean {
+    const where = locate(this.#layout, id).where;
+    if (where !== "docked" && where !== "floating") return false;
     return applyOp(this.#layout, { op: "open", id }) !== this.#layout;
   }
 
