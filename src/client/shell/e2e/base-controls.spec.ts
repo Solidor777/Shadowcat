@@ -522,4 +522,20 @@ test.describe("on a coarse pointer", () => {
     expect(button!.y).toBeGreaterThanOrEqual(row!.y - 0.5);
     expect(button!.y + button!.height).toBeLessThanOrEqual(row!.y + row!.height + 0.5);
   });
+
+  test.describe("on a phone-width viewport (compact layout)", () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    test("the status bar's buttons are 44px tall and sit fully inside the status bar row", async ({ page, account }) => {
+      await enterFreshWorld(page, `Touch Compact Status Bar ${Date.now().toString(36)}`, account);
+      expect(await page.locator(".layout.compact").count()).toBe(1);
+      const button = await page.getByTestId("audio-unlock").boundingBox();
+      const row = await page.locator("footer.statusbar").boundingBox();
+      expect(button).not.toBeNull();
+      expect(row).not.toBeNull();
+      expect(button!.height).toBeGreaterThanOrEqual(44);
+      expect(button!.y).toBeGreaterThanOrEqual(row!.y - 0.5);
+      expect(button!.y + button!.height).toBeLessThanOrEqual(row!.y + row!.height + 0.5);
+    });
+  });
 });

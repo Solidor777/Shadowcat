@@ -36,16 +36,6 @@
     background: var(--surface-base);
     color: var(--text-primary);
   }
-  // On a coarse pointer the status bar's buttons are 44px touch targets, so the row grows to hold them.
-  // Implicit coupling: the tour offer and hint offset themselves by the same max() expression.
-  @media (pointer: coarse) {
-    .layout {
-      grid-template-rows: 2.5rem 1fr max(var(--statusbar-height), var(--input-height-coarse));
-    }
-    .layout.compact {
-      grid-template-rows: 2.5rem 1fr auto max(var(--statusbar-height), var(--input-height-coarse));
-    }
-  }
   .topbar {
     grid-area: topbar;
     background: var(--surface-raised);
@@ -108,5 +98,18 @@
   .layout.compact .toolrail {
     border-right: none;
     border-top: 1px solid var(--border);
+  }
+
+  // On a coarse pointer the status bar's buttons are 44px touch targets, so its row grows to hold
+  // them in both the expanded and the compact grid. This block follows the compact rule above:
+  // both are (0,2,0), so the later declaration of grid-template-rows wins.
+  // Implicit coupling: the tour offer and hint offset themselves by the same max() expression.
+  @media (pointer: coarse) {
+    .layout {
+      grid-template-rows: 2.5rem 1fr max(var(--statusbar-height), var(--input-height-coarse));
+    }
+    .layout.compact {
+      grid-template-rows: 2.5rem 1fr auto max(var(--statusbar-height), var(--input-height-coarse));
+    }
   }
 </style>

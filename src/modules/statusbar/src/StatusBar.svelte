@@ -44,11 +44,11 @@
     padding: 0 var(--space-3);
     height: 100%;
   }
-  /* The row is a grid track of `--statusbar-height` on a fine pointer and as tall as
-   * `--input-height-coarse` on a coarse one (`Layout.svelte`); it carries no growth cap, so a button
-   * taller than the track overflows the grid past 100vh. The global button rule supplies the
-   * font and the coarse-pointer min-height; the compact padding and unit line-height here keep
-   * a fine-pointer button inside the row. */
+  /* The row is a grid track (`Layout.svelte`) of `--statusbar-height` on a fine pointer and of at least
+   * `--input-height-coarse` on a coarse one, in the expanded and the compact grid alike; the layout's
+   * status bar cell clips overflow, so a button taller than the track would be cut off. The global
+   * button rule supplies the font and the coarse-pointer min-height; the compact padding and unit
+   * line-height here keep a fine-pointer button inside the row. */
   .statusbar button {
     line-height: 1;
     padding: var(--space-1) var(--space-2);
