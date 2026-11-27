@@ -349,25 +349,35 @@
     };
   });
 
-  /** A click on the overlay while dice are visible dismisses them.
+  /** Whether the most recent pointerdown landed on the dismiss layer. */
+  let pressedOnLayer = false;
+
+  /** A click on the overlay while dice are visible dismisses them. The synthesized click of a
+   * pointer that went down off the layer (a tap that began before the dice appeared) is ignored:
+   * it belongs to the stage. A keyboard activation (`detail` 0) has no pointer and always dismisses.
+   * @param e The click event on the dismiss layer.
    * @example
    * ```
    * // private helper; not part of the public API — bound to the dismiss layer's `onclick`
-   * dismiss();
+   * declare const e: MouseEvent;
+   * dismiss(e);
    * ```
    */
-  function dismiss(): void {
+  function dismiss(e: MouseEvent): void {
+    if (e.detail > 0 && !pressedOnLayer) return;
     ctx.dice3d.clear();
   }
 
-  /** Ids of the pointers that went down while no dice were showing and are still down. */
+  /** Ids of the pointers that went down anywhere but on the dismiss layer and are still down. */
   const earlyPointerIds = new Set<number>();
   /** Size of `earlyPointerIds`, reactive so the dismiss layer can react to it. */
   let earlyPointerCount = $state(0);
 
-  /** Records a pointer that goes down while the dismiss layer is absent: its gesture belongs
-   * to whatever is underneath, so the layer that appears mid-gesture must not take its events.
-   * A pointer that goes down while the layer is showing started on the layer and is not recorded.
+  /** Records every pointer that goes down off the dismiss layer: its gesture belongs to whatever
+   * is underneath, so a layer that appears (or is already showing) mid-gesture must not take its
+   * events. A pointer that goes down on the layer starts a new gesture there and is not recorded,
+   * so it dismisses. A pointer that goes down while the layer is already pass-through lands on the
+   * stage and is recorded, which keeps the layer pass-through until that pointer is up too.
    * @param e The window-level pointerdown event.
    * @example
    * ```
@@ -377,9 +387,23 @@
    * ```
    */
   function trackPointerDown(e: PointerEvent): void {
-    if (settledState !== "idle") return;
+    pressedOnLayer = e.target instanceof Element && e.target.closest(".dice3d-dismiss") !== null;
+    if (pressedOnLayer) return;
     earlyPointerIds.add(e.pointerId);
     earlyPointerCount = earlyPointerIds.size;
+  }
+
+  /** Forgets every recorded pointer: a release the window never sees (focus lost mid-press) must
+   * not leave the layer pass-through.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window blur by the effect below
+   * forgetAllPointers();
+   * ```
+   */
+  function forgetAllPointers(): void {
+    earlyPointerIds.clear();
+    earlyPointerCount = 0;
   }
 
   /** Forgets a pointer once its gesture ends (release or cancel).
@@ -401,10 +425,12 @@
     window.addEventListener("pointerdown", trackPointerDown, true);
     window.addEventListener("pointerup", trackPointerEnd, true);
     window.addEventListener("pointercancel", trackPointerEnd, true);
-    return () => {
+    window.addEventListener("blur", forgetAllPointers);
+        return () => {
       window.removeEventListener("pointerdown", trackPointerDown, true);
       window.removeEventListener("pointerup", trackPointerEnd, true);
       window.removeEventListener("pointercancel", trackPointerEnd, true);
+      window.removeEventListener("blur", forgetAllPointers);
     };
   });
 </script>
