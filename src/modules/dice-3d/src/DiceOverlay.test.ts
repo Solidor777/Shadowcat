@@ -128,101 +128,166 @@ describe("DiceOverlay", () => {
       expect(container.querySelector(".dice3d-dismiss")).toBeNull();
     });
 
-    /** Dispatches a window-bound pointer event the way the browser would for pointer `id`. */
-    function pointer(target: EventTarget, type: string, id: number): void {
+    /** Dispatches a pointer event of `type` the way the browser would for pointer `id` and button `button`.
+     * @returns The event, so a caller can read `defaultPrevented`. */
+    function pointer(target: EventTarget, type: string, id: number, button = 0): Event {
       const ev = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(ev, "pointerId", { value: id });
+      Object.defineProperty(ev, "button", { value: button });
       target.dispatchEvent(ev);
+      return ev;
     }
 
-    it("a gesture begun before the dice appear passes through the dismiss layer until it ends", async () => {
-      const store = new DocumentStore();
+    /** Mounts the overlay inside a stage host holding a canvas, counting what reaches the canvas. */
+    function mountOnStage(store: DocumentStore): {
+      container: HTMLElement;
+      stageCanvas: HTMLCanvasElement;
+      reached: { pointerdown: number; contextmenu: number; click: number };
+    } {
       const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
-      pointer(document.body, "pointerdown", 1);
+      const stage = document.createElement("div");
+      stage.className = "stage-host";
+      const stageCanvas = document.createElement("canvas");
+      stage.append(stageCanvas, container.querySelector(".dice3d-overlay")!);
+      document.body.append(stage);
+      const reached = { pointerdown: 0, contextmenu: 0, click: 0 };
+      for (const type of ["pointerdown", "contextmenu", "click"] as const) {
+        stageCanvas.addEventListener(type, () => { reached[type] += 1; });
+      }
+      return { container: stage, stageCanvas, reached };
+    }
+
+    /** A click as a pointer release synthesizes it. */
+    function pointerClick(target: EventTarget): void {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    }
+
+    /** Whether the dice are still showing. */
+    function showing(container: HTMLElement): boolean {
+      return container.querySelector(".dice3d-dismiss") !== null;
+    }
+
+    it("a left press on the stage dismisses the dice, never reaches the stage, and its click is swallowed", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(true);
-      pointer(document.body, "pointerup", 1);
+      expect(showing(container)).toBe(true);
+      const down = pointer(stageCanvas, "pointerdown", 1);
+      pointer(stageCanvas, "pointerup", 1);
+      pointerClick(stageCanvas);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
-      (layer as HTMLButtonElement).click();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(container.querySelector(".dice3d-overlay")?.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(showing(container)).toBe(false);
+      expect(down.defaultPrevented).toBe(true);
+      expect(reached).toEqual({ pointerdown: 0, contextmenu: 0, click: 0 });
     });
 
-    it("a pointer that goes down on the visible layer never passes through", async () => {
+    it("a right or middle press and the contextmenu reach the stage untouched and the dice stay", async () => {
       const store = new DocumentStore();
-      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const { container, stageCanvas, reached } = mountOnStage(store);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      pointer(layer, "pointerdown", 2);
+      for (const button of [2, 1]) {
+        const down = pointer(stageCanvas, "pointerdown", 1, button);
+        expect(down.defaultPrevented).toBe(false);
+        pointer(stageCanvas, "pointerup", 1, button);
+      }
+      const menu = new Event("contextmenu", { bubbles: true, cancelable: true });
+      stageCanvas.dispatchEvent(menu);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
-      (layer as HTMLButtonElement).click();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      expect(menu.defaultPrevented).toBe(false);
+      expect(reached).toEqual({ pointerdown: 2, contextmenu: 1, click: 0 });
+      expect(showing(container)).toBe(true);
     });
 
-    it("a second pointer that goes down on the stage during pass-through keeps the layer pass-through after the first lifts", async () => {
+    it("a right press never holds back a later left press", async () => {
       const store = new DocumentStore();
-      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
-      pointer(document.body, "pointerdown", 1);
+      const { container, stageCanvas } = mountOnStage(store);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      pointer(document.body, "pointerdown", 2);
-      pointer(document.body, "pointerup", 1);
+      pointer(stageCanvas, "pointerdown", 1, 2);
+      pointer(stageCanvas, "pointerdown", 2);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(true);
-      pointer(document.body, "pointerup", 2);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("a press that lands off the stage is left alone and the dice stay", async () => {
+      const store = new DocumentStore();
+      const { container } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const down = pointer(document.body, "pointerdown", 1);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
+      expect(down.defaultPrevented).toBe(false);
+      expect(showing(container)).toBe(true);
+    });
+
+    it("a gesture begun before the dice appear is left to the stage until it ends", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 2);
+      expect(showing(container)).toBe(true);
+      expect(reached.pointerdown).toBe(2);
+      pointer(stageCanvas, "pointerup", 1);
+      pointer(stageCanvas, "pointerup", 2);
+      pointer(stageCanvas, "pointerdown", 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+      expect(reached.pointerdown).toBe(2);
+    });
+
+    it("a second pointer that goes down during an early gesture keeps the dice out of it after the first lifts", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 2);
+      pointer(stageCanvas, "pointerup", 1);
+      pointer(stageCanvas, "pointerdown", 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(true);
     });
 
     it("a pointercancel ends an early gesture", async () => {
       const store = new DocumentStore();
-      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
-      pointer(document.body, "pointerdown", 1);
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(true);
-      pointer(document.body, "pointercancel", 1);
+      pointer(stageCanvas, "pointercancel", 1);
+      pointer(stageCanvas, "pointerdown", 2);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
+      expect(showing(container)).toBe(false);
     });
 
     it("a window blur forgets every early gesture whose release never arrives", async () => {
       const store = new DocumentStore();
-      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
-      pointer(document.body, "pointerdown", 1);
-      pointer(document.body, "pointerdown", 2);
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      pointer(stageCanvas, "pointerdown", 2);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(true);
       window.dispatchEvent(new Event("blur"));
+      pointer(stageCanvas, "pointerdown", 3);
       await vi.advanceTimersByTimeAsync(0);
-      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
+      expect(showing(container)).toBe(false);
     });
 
-    it("the synthesized click of a pointer that went down off the layer does not dismiss", async () => {
+    it("the synthesized click of a gesture that began before the dice appear is not swallowed", async () => {
       const store = new DocumentStore();
-      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
-      pointer(document.body, "pointerdown", 1);
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
       deliver(store, 1, "r1");
       await vi.advanceTimersByTimeAsync(10);
-      const layer = container.querySelector(".dice3d-dismiss")!;
-      pointer(document.body, "pointerup", 1);
-      layer.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      pointer(stageCanvas, "pointerup", 1);
+      pointerClick(stageCanvas);
       await vi.advanceTimersByTimeAsync(0);
-      expect(container.querySelector(".dice3d-dismiss")).not.toBeNull();
-      pointer(layer, "pointerdown", 3);
-      layer.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      expect(reached.click).toBe(1);
+      expect(showing(container)).toBe(true);
     });
 
     it("skips the overlay quietly when 3D rendering fails, and does not retry", async () => {

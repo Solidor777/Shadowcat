@@ -349,35 +349,39 @@
     };
   });
 
-  /** Whether the most recent pointerdown landed on the dismiss layer. */
-  let pressedOnLayer = false;
+  /** Ids of the primary-button pointers that went down and were not taken by the dice, and are
+   * still down. */
+  const earlyPointerIds = new Set<number>();
+  /** Set when a press was taken to dismiss the dice, so the click that press still synthesizes on
+   * release is swallowed too. Cleared by the next pointerdown. */
+  let swallowClick = false;
 
-  /** A click on the overlay while dice are visible dismisses them. The synthesized click of a
-   * pointer that went down off the layer (a tap that began before the dice appeared) is ignored:
-   * it belongs to the stage. A keyboard activation (`detail` 0) has no pointer and always dismisses.
-   * @param e The click event on the dismiss layer.
+  /** Whether a pointerdown is a press the dice take: dice are showing, the press is a
+   * primary-button press (left mouse button, touch contact or pen tip; a right or middle press
+   * is never taken), it lands on the stage canvas this overlay sits over, and no earlier
+   * primary pointer is still down (its gesture belongs to the stage, so a gesture begun before
+   * the dice appeared is never taken).
+   * @param e The window-level pointerdown event.
+   * @returns `true` when the press dismisses the dice instead of reaching the stage.
    * @example
    * ```
-   * // private helper; not part of the public API — bound to the dismiss layer's `onclick`
-   * declare const e: MouseEvent;
-   * dismiss(e);
+   * // private helper; not part of the public API — called by `trackPointerDown`
+   * declare const e: PointerEvent;
+   * pressDismissesDice(e);
    * ```
    */
-  function dismiss(e: MouseEvent): void {
-    if (e.detail > 0 && !pressedOnLayer) return;
-    ctx.dice3d.clear();
+  function pressDismissesDice(e: PointerEvent): boolean {
+    if (settledState === "idle" || e.button !== 0 || earlyPointerIds.size > 0) return false;
+    const stage = host?.closest(".stage-host");
+    return e.target instanceof HTMLCanvasElement && !!stage && stage.contains(e.target);
   }
 
-  /** Ids of the pointers that went down anywhere but on the dismiss layer and are still down. */
-  const earlyPointerIds = new Set<number>();
-  /** Size of `earlyPointerIds`, reactive so the dismiss layer can react to it. */
-  let earlyPointerCount = $state(0);
-
-  /** Records every pointer that goes down off the dismiss layer: its gesture belongs to whatever
-   * is underneath, so a layer that appears (or is already showing) mid-gesture must not take its
-   * events. A pointer that goes down on the layer starts a new gesture there and is not recorded,
-   * so it dismisses. A pointer that goes down while the layer is already pass-through lands on the
-   * stage and is recorded, which keeps the layer pass-through until that pointer is up too.
+  /** Takes a primary press on the stage while dice are showing: it dismisses the dice and goes no
+   * further, so the stage never sees it. Any other pointerdown (a right or middle press, a press
+   * off the stage, a press during an earlier gesture) is left untouched; a primary one is
+   * recorded so the gesture that owns it is never taken. Listening on the window in the capture
+   * phase puts this ahead of every stage handler, and the dice cover nothing, so a right press
+   * and its contextmenu reach the stage exactly as with no dice.
    * @param e The window-level pointerdown event.
    * @example
    * ```
@@ -387,14 +391,36 @@
    * ```
    */
   function trackPointerDown(e: PointerEvent): void {
-    pressedOnLayer = e.target instanceof Element && e.target.closest(".dice3d-dismiss") !== null;
-    if (pressedOnLayer) return;
-    earlyPointerIds.add(e.pointerId);
-    earlyPointerCount = earlyPointerIds.size;
+    swallowClick = false;
+    if (pressDismissesDice(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      swallowClick = true;
+      ctx.dice3d.clear();
+      return;
+    }
+    if (e.button === 0) earlyPointerIds.add(e.pointerId);
+  }
+
+  /** Swallows the click a taken press still synthesizes on release (a keyboard activation, which
+   * has no pointer, is not a pointer click and passes).
+   * @param e The window-level click event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: MouseEvent;
+   * swallowTakenClick(e);
+   * ```
+   */
+  function swallowTakenClick(e: MouseEvent): void {
+    if (!swallowClick || e.detail === 0) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }
 
   /** Forgets every recorded pointer: a release the window never sees (focus lost mid-press) must
-   * not leave the layer pass-through.
+   * not leave the dice unable to take a press.
    * @example
    * ```
    * // private helper; not part of the public API — registered on window blur by the effect below
@@ -403,7 +429,6 @@
    */
   function forgetAllPointers(): void {
     earlyPointerIds.clear();
-    earlyPointerCount = 0;
   }
 
   /** Forgets a pointer once its gesture ends (release or cancel).
@@ -417,19 +442,20 @@
    */
   function trackPointerEnd(e: PointerEvent): void {
     earlyPointerIds.delete(e.pointerId);
-    earlyPointerCount = earlyPointerIds.size;
   }
 
-  // Capture phase so the record happens before any stage handler can stop propagation.
+  // Capture phase so the press is taken or recorded before any stage handler can see it.
   $effect(() => {
     window.addEventListener("pointerdown", trackPointerDown, true);
     window.addEventListener("pointerup", trackPointerEnd, true);
     window.addEventListener("pointercancel", trackPointerEnd, true);
+    window.addEventListener("click", swallowTakenClick, true);
     window.addEventListener("blur", forgetAllPointers);
-        return () => {
+    return () => {
       window.removeEventListener("pointerdown", trackPointerDown, true);
       window.removeEventListener("pointerup", trackPointerEnd, true);
       window.removeEventListener("pointercancel", trackPointerEnd, true);
+      window.removeEventListener("click", swallowTakenClick, true);
       window.removeEventListener("blur", forgetAllPointers);
     };
   });
@@ -446,9 +472,8 @@
     <button
       type="button"
       class="dice3d-dismiss"
-      class:dice3d-dismiss-passthrough={earlyPointerCount > 0}
       aria-label={ctx.t("dice3d.dismiss")}
-      onclick={dismiss}
+      onclick={() => ctx.dice3d.clear()}
     ></button>
   {/if}
 </div>
@@ -466,19 +491,15 @@
     height: 100%;
     display: block;
   }
+  // Keyboard-only dismissal: the button is never a pointer target, so a press of any kind goes
+  // to the stage and the window-level handler decides whether the dice take it.
   .dice3d-dismiss {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    pointer-events: auto;
+    pointer-events: none;
     background: transparent;
     border: none;
-    cursor: pointer;
-  }
-  // While a gesture that began before the layer appeared is still down, the layer lets every
-  // event through to the stage; only a gesture that starts on the layer dismisses.
-  .dice3d-dismiss-passthrough {
-    pointer-events: none;
   }
 </style>

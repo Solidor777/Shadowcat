@@ -29,6 +29,8 @@ function firstTokenPoint(raw: string | null): { x: number; y: number } {
  * @param account - The seeded account credentials.
  * @example
  * ```
+ * declare const page: import("@playwright/test").Page;
+ * declare const account: { username: string; password: string };
  * await setupWorldWithToken(page, account);
  * ```
  */
@@ -67,6 +69,7 @@ async function setupWorldWithToken(
  * @param page - The page to drive.
  * @example
  * ```
+ * declare const page: import("@playwright/test").Page;
  * await rollFromComposer(page);
  * ```
  */
@@ -91,16 +94,75 @@ test("a token drag already in progress finishes when a roll raises the dice dism
   await page.mouse.move(origin.x + center.x + 40, origin.y + center.y, { steps: 4 });
 
   await rollFromComposer(page);
-  // The layer is transparent to the held gesture and takes input again once it ends.
-  await expect(page.locator(".dice3d-dismiss")).toHaveCSS("pointer-events", "none");
 
   await page.mouse.move(origin.x + center.x + 120, origin.y + center.y, { steps: 4 });
   await page.mouse.up();
-  await expect(page.locator(".dice3d-dismiss")).toHaveCSS("pointer-events", "auto");
 
   await expect
     .poll(async () => firstTokenPoint(await host.getAttribute("data-token-positions")).x, { timeout: 10_000 })
     .toBeGreaterThan(start.x + 60);
+});
+
+/** Counts the right-button pointerdowns and contextmenu events the stage canvas receives, from the
+ * moment of the call.
+ * @param page - The page whose stage canvas to watch.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await watchStageRightInput(page);
+ * ```
+ */
+async function watchStageRightInput(page: Page): Promise<void> {
+  await page.getByTestId("stage-canvas").evaluate((canvas) => {
+    const seen = { rightDown: 0, contextMenu: 0 };
+    (window as unknown as { __stageRight: typeof seen }).__stageRight = seen;
+    canvas.addEventListener("pointerdown", (e) => {
+      if ((e as PointerEvent).button === 2) seen.rightDown += 1;
+    });
+    canvas.addEventListener("contextmenu", () => {
+      seen.contextMenu += 1;
+    });
+  });
+}
+
+/** Reads the counts `watchStageRightInput` collected.
+ * @param page - The page being watched.
+ * @returns The right-button pointerdown and contextmenu counts.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const seen = await readStageRightInput(page);
+ * ```
+ */
+function readStageRightInput(page: Page): Promise<{ rightDown: number; contextMenu: number }> {
+  return page.evaluate(() => (window as unknown as { __stageRight: { rightDown: number; contextMenu: number } }).__stageRight);
+}
+
+// Only a primary press is taken: a right click on the stage while dice show does exactly what it does
+// with no dice, and the dice stay; a left click still dismisses them.
+test("a right click on the stage reaches it as usual while dice show, and a left click dismisses", async ({
+  page,
+  account,
+}) => {
+  const { center } = await setupWorldWithToken(page, account);
+  const origin = await sceneOrigin(page, center);
+  const x = origin.x + center.x;
+  const y = origin.y + center.y;
+  await watchStageRightInput(page);
+  await page.mouse.click(x, y, { button: "right" });
+  const baseline = await readStageRightInput(page);
+  expect(baseline.rightDown, "the stage must receive a right press with no dice showing").toBe(1);
+
+  await rollFromComposer(page);
+  await page.mouse.click(x, y, { button: "right" });
+  const withDice = await readStageRightInput(page);
+  expect(withDice.rightDown - baseline.rightDown).toBe(1);
+  expect(withDice.contextMenu - baseline.contextMenu).toBe(baseline.contextMenu);
+  await expect(page.locator(".dice3d-dismiss")).toBeVisible();
+
+  await page.mouse.click(x, y);
+  await expect(page.locator(".dice3d-dismiss")).toHaveCount(0);
+  await expect(page.locator(".dice3d-overlay")).toHaveAttribute("data-dice3d-state", "idle");
 });
 
 // A press on an HTML control that sits on the stage, held while the roll raises the layer and
@@ -134,7 +196,7 @@ test.describe("touch", () => {
     const x = origin.x + center.x;
     const y = origin.y + center.y;
     const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, dx: number): Promise<unknown> =>
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", dx: number): Promise<unknown> =>
       cdp.send("Input.dispatchTouchEvent", {
         type,
         touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y, id: 1 }],
