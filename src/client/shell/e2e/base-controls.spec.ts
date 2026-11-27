@@ -442,16 +442,19 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
     await held;
     await route.continue();
   });
-  await page.getByTestId("topbar-settings").click();
-  await page.getByRole("button", { name: "Back up now" }).click();
-  const bar = page.locator(".sc-notify-progress-indeterminate");
-  await expect(bar).toBeVisible();
-  const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
-  expect(await animationName()).toContain("sc-notify-slide");
-  await page.getByLabel("Reduce motion").check();
-  await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
-  expect(await animationName()).toBe("none");
-  release();
+  try {
+    await page.getByTestId("topbar-settings").click();
+    await page.getByRole("button", { name: "Back up now" }).click();
+    const bar = page.locator(".sc-notify-progress-indeterminate");
+    await expect(bar).toBeVisible();
+    const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
+    expect(await animationName()).toContain("sc-notify-slide");
+    await page.getByLabel("Reduce motion").check();
+    await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
+    expect(await animationName()).toBe("none");
+  } finally {
+    release();
+  }
 });
 
 test.describe("on a coarse pointer", () => {

@@ -23,6 +23,9 @@ const FEEDBACK_TIMEOUT_MS = 15_000;
 /** How many no-op waits are timed to estimate the machine's floor. */
 const FLOOR_SAMPLES = 5;
 
+/** Longest a screenshot waits for an entrance animation to finish, in milliseconds. */
+const ENTRANCE_SETTLE_TIMEOUT_MS = 1_000;
+
 /** The options of one walk session. */
 export interface WalkSessionOptions {
   /** The page the walk drives. */
@@ -327,7 +330,10 @@ export class WalkSession {
   }
 
   /**
-   * Writes a viewport screenshot at CSS pixel scale into the session folder.
+   * Writes a viewport screenshot at CSS pixel scale into the session folder. A dialog still in its
+   * `sc-enter` entrance animation is translucent, so the shot waits, bounded by
+   * `ENTRANCE_SETTLE_TIMEOUT_MS`, until every such element's computed opacity reaches 1. The wait
+   * reads the page and sends no input.
    * @param file The file name.
    * @example
    * ```ts
@@ -335,6 +341,13 @@ export class WalkSession {
    * ```
    */
   private async shoot(file: string): Promise<void> {
+    await this.page
+      .waitForFunction(
+        () => Array.from(document.querySelectorAll(".sc-enter")).every((el) => getComputedStyle(el).opacity === "1"),
+        undefined,
+        { timeout: ENTRANCE_SETTLE_TIMEOUT_MS },
+      )
+      .catch(() => undefined);
     await this.page.screenshot({ path: path.join(this.dir, file), scale: "css" });
   }
 
