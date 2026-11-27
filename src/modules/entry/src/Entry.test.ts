@@ -70,7 +70,50 @@ test("the entry screen shows the mark and the tagline above the login form", asy
   });
   expect(mark.getAttribute("alt")).toBe("");
   expect(mark.getAttribute("src")?.endsWith("/icon-192.png")).toBe(true);
-  expect(screen.getByText("A virtual tabletop you host yourself.")).toBeTruthy();
+  const tagline = screen.getByText("A virtual tabletop you host yourself.");
+  const form = await screen.findByRole("button", { name: "Log in" });
+  const before = Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(mark.compareDocumentPosition(tagline) & before).toBeTruthy();
+  expect(tagline.compareDocumentPosition(form) & before).toBeTruthy();
+});
+
+/** The brand's product-name text; every entry screen shows it, with the mark before it. */
+function brandName(): HTMLElement {
+  const name = document.querySelector(".brand-name") as HTMLElement | null;
+  expect(name?.textContent).toBe("Shadowcat");
+  const mark = document.querySelector("img.brand-mark") as HTMLElement;
+  expect(mark.compareDocumentPosition(name as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  return name as HTMLElement;
+}
+
+test("every entry screen names the product beside the mark", async () => {
+  vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: false, tls: TLS, onboardingEnabled: true });
+  vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
+  vi.spyOn(entryApi, "listWorlds").mockResolvedValue([]);
+  vi.spyOn(entryApi, "login").mockResolvedValue(true);
+  const { unmount } = render(Entry, props);
+  await screen.findByText("Create the admin account");
+  brandName();
+  await submitSetup();
+  await screen.findByText("Your server is ready");
+  brandName();
+  await fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  brandName();
+  await fireEvent.input(screen.getByLabelText("Username"), { target: { value: "a" } });
+  await fireEvent.input(screen.getByLabelText("Password"), { target: { value: "b" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+  await screen.findByText("Your worlds");
+  brandName();
+  unmount();
+});
+
+test("the loading step shows the entry.loading text under the brand", () => {
+  vi.spyOn(entryApi, "getConfig").mockReturnValue(new Promise(() => {}));
+  render(Entry, props);
+  const loading = screen.getByText("Loading…");
+  const mark = document.querySelector("img.brand-mark") as HTMLElement;
+  expect(mark.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("uninitialized server shows Setup", async () => {

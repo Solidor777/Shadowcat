@@ -78,27 +78,29 @@
 </script>
 
 <div class="entry-shell">
-<EntryBrand />
-{#if step === "setup"}
-  <Setup onDone={() => (step = onboardingEnabled ? "welcome" : "login")} />
-  {#if tls}<HttpsNotice {tls} />{/if}
-{:else if step === "welcome"}
-  <Welcome onContinue={() => (step = "login")} />
-{:else if step === "login"}
-  <Login onAuthed={afterLogin} />
-  {#if tls}<HttpsNotice {tls} />{/if}
-{:else if step === "worlds"}
-  <WorldSelect onEnter={onEnterWorld} />
-{:else}
-  <p class="connecting">{t("entry.loading")}</p>
-{/if}
+  <EntryBrand />
+  {#if step === "setup"}
+    <Setup onDone={() => (step = onboardingEnabled ? "welcome" : "login")} />
+    {#if tls}<HttpsNotice {tls} />{/if}
+  {:else if step === "welcome"}
+    <Welcome onContinue={() => (step = "login")} />
+  {:else if step === "login"}
+    <Login onAuthed={afterLogin} />
+    {#if tls}<HttpsNotice {tls} />{/if}
+  {:else if step === "worlds"}
+    <WorldSelect onEnter={onEnterWorld} />
+  {:else}
+    <p class="connecting">{t("entry.loading")}</p>
+  {/if}
 </div>
 
 <style lang="scss">
   .entry-shell {
     min-height: 100dvh;
     display: grid;
-    place-content: center;
+    /* One track that may shrink below its content, so a view's width: 100% fills up to its max-width. */
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
     justify-items: center;
     gap: var(--gap-section);
     padding: var(--space-6) var(--space-4);

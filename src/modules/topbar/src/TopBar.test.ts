@@ -63,6 +63,8 @@ test("the top bar shows the small mark before the product name", () => {
   const mark = document.querySelector("img.app-mark");
   expect(mark?.getAttribute("width")).toBe("24");
   expect(mark?.getAttribute("alt")).toBe("");
+  const name = document.querySelector(".title .app") as HTMLElement;
+  expect((mark as Element).compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("the settings entry toggles the settings panel through the bridge", async () => {
