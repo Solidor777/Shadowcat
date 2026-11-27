@@ -1,7 +1,8 @@
-import { describe, test, expect, vi } from "vitest";
-import { AnimatedSprite, Assets, Container, Graphics, Text, Texture } from "pixi.js";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { AnimatedSprite, Assets, CanvasTextMetrics, Container, Graphics, Text, Texture } from "pixi.js";
 import type { Application } from "pixi.js";
 import { PixiBackend } from "./pixi-backend";
+import { NAMEPLATE_GAP, nameplateClearance } from "./nameplate";
 import type { LightingFrame } from "./lighting";
 import type { ResolvedArtVisual, TokenNodeSpec, VisibilityInput } from "./types";
 import type { TextureCacheManager } from "./texture-cache";
@@ -202,6 +203,20 @@ interface PixiBackendTokenInternals {
  */
 function pathActions(g: GraphicsInstructionLog): string[] {
   return g.context.instructions.flatMap((i) => i.data.path.instructions.map((pi) => pi.action));
+}
+
+/** Reads the arguments of the first `roundRect` path instruction recorded on a Graphics.
+ * @param g A Graphics (via its instruction-log mirror); only its private `context` is read.
+ * @returns The `data` array of the first `roundRect` instruction, in Pixi's argument order `[x, y, width, height, radius]`.
+ * @example
+ * ```
+ * declare const g: GraphicsInstructionLog;
+ * const [, y, , height] = roundRectData(g);
+ * ```
+ */
+function roundRectData(g: GraphicsInstructionLog): number[] {
+  const found = g.context.instructions.flatMap((i) => i.data.path.instructions).find((pi) => pi.action === "roundRect");
+  return found ? (found.data as number[]) : [];
 }
 
 /** Reads the style recorded on a Graphics' fill/stroke context instruction of the given action.
@@ -1270,21 +1285,39 @@ describe("PixiBackend.drawEmotes", () => {
 describe("PixiBackend.updateTokenPlate", () => {
   const base: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", url: "https://example.test/t.png" } as never, borderColor: null, badges: [], shape: "square", perceived: false };
   const plateOf = (node: TokenNodeLike): Container | null => (node as unknown as { plate: Container | null }).plate;
+  // Text width needs a canvas to measure; the node environment has none, so every string measures 8 units per character.
+  beforeEach(() => {
+    vi.spyOn(CanvasTextMetrics, "measureText").mockImplementation(
+      (text) => ({ width: text.length * 8, height: 20, lines: [text], lineWidths: [text.length * 8], lineHeight: 20, maxLineWidth: text.length * 8, fontProperties: { ascent: 16, descent: 4, fontSize: 20 } }) as unknown as CanvasTextMetrics,
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
   const callPlate = (backend: unknown, node: TokenNodeLike, spec: TokenNodeSpec): void =>
     (backend as { updateTokenPlate(n: TokenNodeLike, s: TokenNodeSpec): void }).updateTokenPlate(node, spec);
 
-  test("a spec with a nameplate and two bars draws one text, and a track plus label per bar, upright on the container", () => {
+  test("a spec with a nameplate and two bars draws a backdrop pill, the text, and a track plus label per bar", () => {
     const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
     const node = backend.createTokenNode("t1");
     callPlate(backend, node, { ...base, nameplate: "Goblin", bars: [{ label: "HP", fraction: 0.5, color: 0xff0000 }, { label: "MP", fraction: 0, color: 0x0000ff }] });
     const plate = plateOf(node)!;
     expect(plate.parent).toBe(node.container);
-    expect(plate.children).toHaveLength(5);
-    expect((plate.children[0] as Text).text).toBe("Goblin");
-    expect((plate.children[0] as Text).anchor.y).toBeCloseTo(1);
+    expect(plate.children).toHaveLength(6);
+    expect(pathActions(plate.children[0] as unknown as GraphicsInstructionLog)).toContain("roundRect");
+    expect((plate.children[1] as Text).text).toBe("Goblin");
+    expect((plate.children[1] as Text).anchor.y).toBeCloseTo(1);
     // The first bar's fill is the track plus one fill rect; the empty bar draws the track only.
-    expect(pathActions(plate.children[1] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(2);
-    expect(pathActions(plate.children[3] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(1);
+    expect(pathActions(plate.children[2] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(2);
+    expect(pathActions(plate.children[4] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(1);
+  });
+
+  test("the drawn pill and the exported clearance agree", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    callPlate(backend, node, { ...base, nameplate: "Goblin" });
+    const plate = plateOf(node)!;
+    const [, y, , height] = roundRectData(plate.children[0] as unknown as GraphicsInstructionLog);
+    expect(height + NAMEPLATE_GAP).toBeCloseTo(nameplateClearance(base.w, base.h));
+    expect(y + height).toBeCloseTo(-base.h / 2 - NAMEPLATE_GAP);
   });
 
   test("an unchanged spec keeps the same container; a changed one rebuilds it; absent plates destroy it", () => {

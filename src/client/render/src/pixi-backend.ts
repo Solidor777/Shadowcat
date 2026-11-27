@@ -10,6 +10,10 @@ import type { EmoteGlyph } from "./emote-view";
 import type { RemoteRulerPath } from "./remote-ruler-view";
 import { TextureCacheManager } from "./texture-cache";
 import { dashPath } from "./dash";
+import { NAMEPLATE_GAP, nameplateMetrics } from "./nameplate";
+
+/** Translucent black behind the bar tracks and the nameplate pill; one value so both read alike. */
+const PLATE_BACKDROP = { color: 0x000000, alpha: 0.6 };
 
 /** Initial renderer options for `createPixiBackend`. */
 export interface PixiBackendOptions {
@@ -1402,8 +1406,8 @@ export class PixiBackend implements DisplayBackend {
     node.aura.clear().ellipse(0, 0, aura.radius, aura.radius).fill({ color: aura.color, alpha: aura.opacity });
   }
 
-  /** Redraw (or remove) `node`'s nameplate and attribute bars. The nameplate is centered over the
-   * token's top edge; the bars stack under its bottom edge, each a dark track with a fill of
+  /** Redraw (or remove) `node`'s nameplate and attribute bars. The nameplate is white text on a
+   * dark pill (`nameplateMetrics`) centered over the token's top edge; the bars stack under its bottom edge, each a dark track with a fill of
    * `fraction` of the token's width in the bar's color and its label centered on it. Everything
    * is a child of one `Container` on the non-rotating `container`, so it stays upright, and is
    * sized from `tokenSpec.w`/`h` only (no grid math). Memoized by `plateInputs`; an absent
@@ -1427,17 +1431,20 @@ export class PixiBackend implements DisplayBackend {
     node.plate = null;
     if (next === null) return;
     const plate = new Container();
-    const barHeight = Math.max(6, Math.min(w, h) * 0.12);
+    const { barHeight, fontSize, padX, padY, pillHeight } = nameplateMetrics(w, h);
     if (nameplate !== undefined) {
-      const text = new Text({ text: nameplate, style: { fontSize: Math.max(12, barHeight * 1.6), fontFamily: "sans-serif", fill: 0xffffff, stroke: { color: 0x000000, width: 3 } } });
+      const text = new Text({ text: nameplate, style: { fontSize, fontFamily: "sans-serif", fill: 0xffffff } });
       text.anchor.set(0.5, 1);
-      text.position.set(0, -h / 2 - 2);
-      plate.addChild(text);
+      text.position.set(0, -h / 2 - NAMEPLATE_GAP - padY);
+      const pillWidth = text.width + 2 * padX;
+      const pill = new Graphics();
+      pill.roundRect(-pillWidth / 2, -h / 2 - NAMEPLATE_GAP - pillHeight, pillWidth, pillHeight, pillHeight / 2).fill(PLATE_BACKDROP);
+      plate.addChild(pill, text);
     }
     (bars ?? []).forEach((bar, i) => {
       const y = h / 2 + 2 + i * (barHeight + 2);
       const track = new Graphics();
-      track.rect(-w / 2, y, w, barHeight).fill({ color: 0x000000, alpha: 0.6 });
+      track.rect(-w / 2, y, w, barHeight).fill(PLATE_BACKDROP);
       if (bar.fraction > 0) track.rect(-w / 2, y, w * bar.fraction, barHeight).fill({ color: bar.color });
       const label = new Text({ text: bar.label, style: { fontSize: barHeight, fontFamily: "sans-serif", fill: 0xffffff, stroke: { color: 0x000000, width: 2 } } });
       label.anchor.set(0.5);

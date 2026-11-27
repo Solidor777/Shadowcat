@@ -3,6 +3,7 @@ import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { StageView } from "@shadowcat/ui-kit";
+import { nameplateClearance } from "@shadowcat/render";
 import type { DocumentStore } from "@shadowcat/core";
 import BubbleOverlay from "./BubbleOverlay.svelte";
 import { BUBBLE_MS, MAX_BUBBLES } from "./bubbles";
@@ -47,7 +48,8 @@ describe("BubbleOverlay", () => {
     // Identity camera: scene (500, 400 - h/2) is the screen anchor.
     const style = (found[0] as HTMLElement).style;
     expect(style.left).toBe("500px");
-    expect(style.top).toBe("350px");
+    // The bubble clears the nameplate pill above the token's top edge (a 100 x 100 token).
+    expect(parseFloat(style.top)).toBeCloseTo(350 - nameplateClearance(100, 100));
   });
 
   it("history present at mount raises no bubble", async () => {

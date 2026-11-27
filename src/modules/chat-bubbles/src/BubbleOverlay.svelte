@@ -2,6 +2,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, SegmentList } from "@shadowcat/ui-kit";
   import { resolveTokenBox, type WireDocument } from "@shadowcat/core";
+  import { nameplateClearance } from "@shadowcat/render";
   import {
     BUBBLE_MS,
     MAX_BUBBLES,
@@ -54,7 +55,7 @@
       if (!token || !tokenInViewedScope(bubble.tokenId, ctx.documents, ctx.viewedSceneId, ctx.viewedLevel)) continue;
       const box = resolveTokenBox(token, ctx.documents, footprints);
       if (!ctx.stageView.isTokenRevealed(bubble.tokenId, { x: box.x, y: box.y })) continue;
-      const top = ctx.stageView.sceneToScreen({ x: box.x, y: box.y - box.h / 2 });
+      const top = ctx.stageView.sceneToScreen({ x: box.x, y: box.y - box.h / 2 - nameplateClearance(box.w, box.h) });
       out.push({ bubble, x: top.x, y: top.y });
     }
     return out;
