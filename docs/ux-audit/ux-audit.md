@@ -9,7 +9,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 3 | 12 | 0 | 0 | 25 | 40 |
+| Major | 1 | 14 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
@@ -553,7 +553,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-1920/gm/video.webm) @ 00:02
 
-**Observed:** Step 12 (view-as-hero-a) was blocked on every profile because the select offers no player: desktop-1920 reports no option "See as ux-player-a", desktop-1366, android and both iPad profiles report 'the select offers no option ""'; the open dropdown shows only "See all" and "Preview fog". This is a product finding, not a harness issue: the "See as" options list token-level owners, and tokens placed through the UI have no owner, so a GM cannot pick a player's view. As a result clear-vision-view (step 13) was skipped and fog and vision were not exercised on any profile.  **Fix:** list seated players (not only token owners) as See as options, and/or give a token placed through the UI an owner or an assign-owner control, so a GM can preview any player's vision. [proposal](findings/gm.md#p-gm-session-table-04)
+**Observed:** Step 12 (view-as-hero-a) was blocked on every profile because the select offers no player: desktop-1920 reports no option "See as ux-player-a", desktop-1366, android and both iPad profiles report 'the select offers no option ""'; the open dropdown shows only "See all" and "Preview fog". This is a product finding, not a harness issue: the "See as" options list token-level owners, and tokens placed through the UI have no owner, so a GM cannot pick a player's view. As a result clear-vision-view (step 13) was skipped and fog and vision were not exercised on any profile.  **Fix:** list seated players (not only token owners) as See as options, and/or give a token placed through the UI an owner or an assign-owner control, so a GM can preview any player's vision. [proposal](findings/gm.md#p-gm-session-table-04)  **Checked on:** desktop-1920.  **Resolution:** the picker lists every player who owns a token, through the token or its actor; a seated player with no token is not listed (that needs a role on AppContext.members, an export change the owner has not approved).
 
 #### gm-session-table-05: The stage is blank with no loading or empty state on entering the world, and Chat has no empty text
 
@@ -1676,7 +1676,7 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:02
 
-**Observed:** The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.  **Steps to reproduce:** 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.  **Related:** Same cause as player-play-BUG-02. Cause (inferred from source): tokens placed through the app carry no owner, so the "mine" lookup is empty; a search of the stage source for the disabled state found nothing, so this is unconfirmed.  **Resolution:** The cause was the audit seed, which never set the actor's owner field (ownership resolves from the token's owner, else the linked actor's owner); the seed now sets it and the button is enabled in the desktop-1920 check run. Recorded in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
+**Observed:** The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.  **Steps to reproduce:** 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.  **Related:** Same cause as player-play-BUG-02. Cause (inferred from source): tokens placed through the app carry no owner, so the "mine" lookup is empty; a search of the stage source for the disabled state found nothing, so this is unconfirmed.  **Resolution:** The cause was the audit seed, which never set the actor's owner field (ownership resolves from the token's owner, else the linked actor's owner); the seed now sets it and the button is enabled in the desktop-1920 check run. **Checked on:** desktop-1920.  Recorded in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 ## player-play: Move a token, roll, take a combat turn and read a presented note
 
@@ -2020,7 +2020,7 @@ The black die is fixed (lit and cleared after each roll); the full-stage dismiss
 
 Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:20
 
-**Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Inferred from source: tokens and combatants placed through the UI have no owner; the "See as" list offers token-level owners, so a GM cannot pick a player's view (a product finding, not a harness issue). The player-character flow shows the related greyed "Center on my token".  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Tokens the app places are linked and resolve their owner through their actor by design; the walk seed never set the actor's owner, so nothing resolved to a player (fixed in the seed; the related "Center on my token" and "See as" symptoms are fixed, see player-character-BUG-01 and gm-session-table-04). End-my-turn stays unconfirmed until a combat walk reaches a player's turn.  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 #### player-play-BUG-03: Present to players changes the note's Default access (suspected)
 

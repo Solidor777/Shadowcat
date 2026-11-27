@@ -255,7 +255,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const turnConfirmed = combatBegan && gm.lastOutcome === "ok";
   if (turnConfirmed && !turnOffered) {
     player.note(
-      "see-my-turn, end-my-turn: the player's tracker did not offer end-my-turn after the GM's advances; cause inferred from source: the control checks the combatant's owner field, while the seed grants ownership through permissions.users",
+      "see-my-turn, end-my-turn: the player's tracker did not offer end-my-turn after the GM's advances; the control checks the combatant's owner field, which is stamped from the token's effective owner when the combatant is added, and the seed sets the actor's owner; cause not yet diagnosed",
     );
   } else if (!combatBegan) {
     player.note("see-my-turn, end-my-turn: not run; the GM's begin-combat did not complete");

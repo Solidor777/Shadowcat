@@ -68,10 +68,11 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
 ## UX audit — end-my-turn not yet confirmed for a seated player (suspected)
 
-- [Medium, UNCONFIRMED] The audit world's actors now carry an owner, so a combatant added from an
-  owned token is stamped with that owner. Whether the player then sees the turn indicator and the
-  end-my-turn control has not been run: begin-combat never completed in the walk (the dice overlay
-  fault that blocked it is fixed, but the player-play flow has not been re-run). Report id
+- [Medium, UNDIAGNOSED — product defect not excluded] App-placed tokens are linked and resolve
+  their owner through their actor by design; the walk seed never set the actor's owner, which is
+  now fixed, so a combatant added from an owned token is stamped with that owner. Whether the
+  player then sees the turn indicator and the end-my-turn control is unconfirmed until a combat
+  walk reaches a player's turn (begin-combat never completed in the walk). Report id
   player-play-BUG-02 in `docs/ux-audit/ux-audit.md`. Approved for fixing.
 
 ## UX audit — Present to players changes the note's Default access (suspected)

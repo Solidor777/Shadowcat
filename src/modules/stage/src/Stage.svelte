@@ -86,8 +86,8 @@
   /** GM vision mode: "all" (no fog), "fog" (client-only full-fog preview), or "as:<userId>"
    * (see-as-player: re-subscribe vision as that user — server-gated to GMs). */
   let gmView = $state("all");
-  /** Candidate see-as targets: distinct token owners the GM sees (best-effort; usernames need a
-   * members source — labeled by short id for now). */
+  /** Candidate see-as targets: distinct effective token owners (the token's own override, else its
+   * linked actor's owner). Each is labelled from `members`, falling back to a short id. */
   let playerOptions = $state<string[]>([]);
   /** GM-only ghost-other-levels toggle (`ghost-other-levels` control below): forwarded into
    * `RenderEngineOpts.ghostOtherLevels`, read fresh via the getter so flipping it re-renders
