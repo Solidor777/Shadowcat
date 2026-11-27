@@ -288,10 +288,11 @@ describe("PlaylistSheet", () => {
 });
 
 describe("PlaylistSheet primary button", () => {
-  it("playlist sheet has exactly one primary button", () => {
+  it("playlist sheet has no primary button", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
     const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
-    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    const { container, getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    expect(getByTestId("playlist-add-track")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
 });

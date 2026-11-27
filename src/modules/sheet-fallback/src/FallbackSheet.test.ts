@@ -51,12 +51,13 @@ describe("FallbackSheet reactive doc", () => {
 });
 
 describe("FallbackSheet primary button", () => {
-  it("fallback sheet has exactly one primary button", () => {
+  it("fallback sheet has no primary button", () => {
     const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
-    const { container } = render(FallbackSheet, {
+    const { container, getByLabelText } = render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
       props: { docId: "d1", systemPrefix: "/system", close: () => {} },
     });
+    expect(getByLabelText("foo")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
 });

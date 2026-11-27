@@ -422,6 +422,7 @@
 
 <style lang="scss">
   .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
+  .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   .close { min-width: 44px; min-height: 44px; }
   .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -436,7 +437,7 @@
   .media button { min-height: 44px; }
   .media-missing { opacity: 0.7; font-style: italic; }
   .unrenderable, .missing { opacity: 0.7; font-style: italic; }
-  .changed-remotely { color: var(--warning, #b45309); }
+  .changed-remotely { color: var(--warning); }
   .editor-actions { display: flex; gap: var(--gap-group); }
   .children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
   .children button { min-height: 44px; text-align: left; }

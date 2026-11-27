@@ -283,3 +283,7 @@
 {:else}
   <p>{t("sheetPlaylist.missing")}</p>
 {/if}
+
+<style lang="scss">
+  .section-title { margin-block-start: var(--gap-section); }
+</style>

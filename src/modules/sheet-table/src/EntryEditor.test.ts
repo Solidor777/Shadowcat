@@ -3,6 +3,7 @@ import { render, fireEvent } from "@testing-library/svelte";
 import { buildTableDoc, TABLE_DOC_TYPE, type TableEngine, type WireSearchHit } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import EntryEditor from "./EntryEditor.svelte";
+import entryEditorSource from "./EntryEditor.svelte?raw";
 
 function engine(): TableEngine {
   return { draw: { kind: "weighted" }, rows: [], description: "" };
@@ -76,5 +77,13 @@ describe("EntryEditor disabled", () => {
     expect((getByTestId("entry-kind") as HTMLSelectElement).disabled).toBe(true);
     expect((getByTestId("entry-text") as HTMLTextAreaElement).disabled).toBe(true);
     expect((getByTestId("entry-remove") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("EntryEditor touch sizing", () => {
+  it("the hit buttons yield their 32px floor to the coarse-pointer height", () => {
+    // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule in the component's source styles.
+    expect(entryEditorSource).toMatch(/\.hits button\s*\{[^}]*min-height:\s*32px/);
+    expect(entryEditorSource).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.hits button\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}\s*\}/);
   });
 });

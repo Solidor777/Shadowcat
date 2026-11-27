@@ -353,11 +353,12 @@ describe("TableSheet entries", () => {
 });
 
 describe("TableSheet primary button", () => {
-  it("table sheet has exactly one primary button", () => {
+  it("table sheet has no primary button", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { container } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { container, getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    expect(getByTestId("table-draw")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
 });
