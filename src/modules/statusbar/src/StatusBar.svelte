@@ -44,10 +44,11 @@
     padding: 0 var(--space-3);
     height: 100%;
   }
-  /* The row is a fixed `--statusbar-height` grid track (`Layout.svelte`); unlike the toolrail's `1fr` row
-   * it carries no growth cap, so a button left at UA default sizing (unset font/padding/border)
-   * renders a few px taller than the track and overflows the grid past 100vh. Inheriting the
-   * row's own font-size and using compact padding keeps every statusbar button inside it. */
+  /* The row is a grid track of `--statusbar-height` on a fine pointer and as tall as
+   * `--input-height-coarse` on a coarse one (`Layout.svelte`); it carries no growth cap, so a button
+   * taller than the track overflows the grid past 100vh. The global button rule supplies the
+   * font and the coarse-pointer min-height; the compact padding and unit line-height here keep
+   * a fine-pointer button inside the row. */
   .statusbar button {
     line-height: 1;
     padding: var(--space-1) var(--space-2);

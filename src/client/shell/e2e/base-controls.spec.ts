@@ -511,4 +511,15 @@ test.describe("on a coarse pointer", () => {
     const arc = await facing.getByTestId("facing-arc").boundingBox();
     expect(arc!.height, "facing arc").toBeGreaterThanOrEqual(44);
   });
+
+  test("the status bar's buttons are 44px tall and sit fully inside the status bar row", async ({ page, account }) => {
+    await enterFreshWorld(page, `Touch Status Bar ${Date.now().toString(36)}`, account);
+    const button = await page.getByTestId("audio-unlock").boundingBox();
+    const row = await page.locator("footer.statusbar").boundingBox();
+    expect(button).not.toBeNull();
+    expect(row).not.toBeNull();
+    expect(button!.height).toBeGreaterThanOrEqual(44);
+    expect(button!.y).toBeGreaterThanOrEqual(row!.y - 0.5);
+    expect(button!.y + button!.height).toBeLessThanOrEqual(row!.y + row!.height + 0.5);
+  });
 });

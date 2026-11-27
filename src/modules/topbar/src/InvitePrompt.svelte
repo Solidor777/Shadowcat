@@ -99,7 +99,6 @@
     border-radius: var(--radius-2);
     box-shadow: var(--shadow-elevated);
   }
-  h2,
   p {
     margin: 0;
   }

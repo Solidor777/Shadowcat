@@ -281,7 +281,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 36px; /* comfortably above the 24px a11y floor */
+    min-height: 36px; /* fine pointer; the coarse-pointer rule below raises it to --input-height-coarse */
     padding: 0 var(--space-2);
     border-radius: var(--radius-1);
     color: var(--text-primary);

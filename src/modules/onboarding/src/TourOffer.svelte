@@ -34,6 +34,10 @@
     position: fixed;
     left: var(--space-3);
     bottom: calc(var(--statusbar-height) + var(--space-2));
+    // The status bar row grows to the touch height on a coarse pointer (see the Layout grid rows).
+    @media (pointer: coarse) {
+      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
+    }
     max-width: min(24rem, calc(100vw - var(--space-3) * 2));
     z-index: var(--z-popover);
     display: flex;

@@ -192,7 +192,6 @@
     align-items: center;
     gap: var(--space-1); /* a checkbox and its text inside one label */
     min-height: 44px; /* touch target */
-    font-size: var(--font-size-label);
     white-space: nowrap;
   }
 </style>

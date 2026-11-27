@@ -330,9 +330,9 @@ export class WalkSession {
   }
 
   /**
-   * Writes a viewport screenshot at CSS pixel scale into the session folder. A dialog still in its
-   * `sc-enter` entrance animation is translucent, so the shot waits, bounded by
-   * `ENTRANCE_SETTLE_TIMEOUT_MS`, until every such element's computed opacity reaches 1. The wait
+   * Writes a viewport screenshot at CSS pixel scale into the session folder. A dialog, menu or toast
+   * still in its `sc-enter` or `sc-enter-drop` entrance animation is translucent, so the shot waits,
+   * bounded by `ENTRANCE_SETTLE_TIMEOUT_MS`, until every such element's computed opacity reaches 1. The wait
    * reads the page and sends no input.
    * @param file The file name.
    * @example
@@ -343,7 +343,7 @@ export class WalkSession {
   private async shoot(file: string): Promise<void> {
     await this.page
       .waitForFunction(
-        () => Array.from(document.querySelectorAll(".sc-enter")).every((el) => getComputedStyle(el).opacity === "1"),
+        () => Array.from(document.querySelectorAll(".sc-enter, .sc-enter-drop")).every((el) => getComputedStyle(el).opacity === "1"),
         undefined,
         { timeout: ENTRANCE_SETTLE_TIMEOUT_MS },
       )
