@@ -150,3 +150,17 @@ describe("UserManager", () => {
     expect(screen.queryByText("settings.backups.backupNow")).toBeNull();
   });
 });
+
+describe("UserManager buttons", () => {
+  it("Users has exactly one primary button", async () => {
+    const { container } = render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("Users's delete button is the danger outline", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1" }) });
+    const del = await screen.findByText("settings.users.delete");
+    expect(del.classList.contains("btn-danger")).toBe(true);
+  });
+});

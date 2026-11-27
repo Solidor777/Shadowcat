@@ -163,7 +163,7 @@
 
 {#if serverRole === "admin"}
   <section class="trash-manager">
-    <h3>{t("settings.trash.title")}</h3>
+    <h3 class="section-title">{t("settings.trash.title")}</h3>
     {#if error}
       <p class="error">{t("settings.trash.error", { message: error })}</p>
     {/if}
@@ -186,7 +186,7 @@
     {:else if entries.length === 0}
       <p>{t("settings.trash.empty")}</p>
     {:else}
-      <button class="danger-outline" onclick={emptyAll} disabled={busy}>
+      <button class="btn-danger" onclick={emptyAll} disabled={busy}>
         {t("settings.trash.emptyAll")}
       </button>
       <ul>
@@ -200,7 +200,7 @@
                 · {t("settings.trash.trashedAt", { when: new Date(entry.trashed_at_ms).toLocaleString() })}
               </span>
             </span>
-            <button class="danger-outline" onclick={() => removeOne(entry)} disabled={busy}>
+            <button class="btn-danger" onclick={() => removeOne(entry)} disabled={busy}>
               {t("settings.trash.deleteOne")}
             </button>
           </li>
@@ -216,7 +216,7 @@
 <style lang="scss">
   .trash-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-items: start;
   }
   .error {
@@ -226,12 +226,12 @@
     list-style: none;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-self: stretch;
   }
   li {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
@@ -245,13 +245,10 @@
   .meta {
     color: var(--text-muted);
   }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
-  }
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     button {

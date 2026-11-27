@@ -133,20 +133,20 @@
 <style lang="scss">
   .keybindings {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .name {
     flex: 1 1 8rem;
   }
   .module {
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
   @media (pointer: coarse) {
     button {

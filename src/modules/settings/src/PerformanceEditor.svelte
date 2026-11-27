@@ -124,12 +124,12 @@
 <style lang="scss">
   .perf-editor {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .preset-row {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   @media (pointer: coarse) {
     input[type="checkbox"],

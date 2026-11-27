@@ -136,7 +136,7 @@
 
 {#if serverRole === "admin"}
   <section class="user-manager">
-    <h3>{t("settings.users.title")}</h3>
+    <h3 class="section-title">{t("settings.users.title")}</h3>
     <form onsubmit={submit}>
       <label>
         {t("settings.users.username")}
@@ -169,7 +169,7 @@
           <li>
             <span>{u.username} <span class="tier">{u.server_role}</span></span>
             {#if u.id !== selfId}
-              <button class="danger-outline" onclick={() => removeUser(u)} disabled={busy}>
+              <button class="btn-danger" onclick={() => removeUser(u)} disabled={busy}>
                 {t("settings.users.delete")}
               </button>
             {/if}
@@ -183,16 +183,16 @@
 <style lang="scss">
   .user-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   form {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .inline {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .error {
     color: var(--danger);
@@ -204,32 +204,31 @@
     list-style: none;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   li {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
-  }
-  @media (pointer: coarse) {
-    button.danger-outline {
-      min-height: var(--input-height-coarse);
+  @media (pointer: fine) {
+    input,
+    button {
+      min-height: 32px;
     }
-  }
-  input {
-    min-height: 32px;
   }
   input[type="checkbox"] {
     min-width: 36px;
     min-height: 36px;
   }
-  button {
-    min-height: 32px;
+  @media (pointer: coarse) {
+    button {
+      min-height: var(--input-height-coarse);
+    }
+    input[type="checkbox"] {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

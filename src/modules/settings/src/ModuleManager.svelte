@@ -253,7 +253,7 @@
 </script>
 
 <section class="module-manager">
-  <h3>{t("settings.modules.title")}</h3>
+  <h3 class="section-title">{t("settings.modules.title")}</h3>
   {#if !loaded}
     <p>{t("settings.modules.loading")}</p>
   {:else if installed.length === 0}
@@ -319,7 +319,21 @@
 <style lang="scss">
   .module-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
+  }
+  .module-manager p {
+    margin: 0;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--gap-row);
+  }
+  li {
+    display: grid;
+    gap: var(--gap-group);
   }
   .error {
     color: var(--danger);
@@ -328,7 +342,15 @@
     min-width: 36px;
     min-height: 36px;
   }
-  button {
-    min-height: 32px;
+  @media (pointer: coarse) {
+    input[type="checkbox"] {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
+    }
+  }
+  @media (pointer: fine) {
+    button {
+      min-height: 32px;
+    }
   }
 </style>

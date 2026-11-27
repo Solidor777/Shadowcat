@@ -180,3 +180,26 @@ describe("Settings contributed sections", () => {
     expect(on).toBe(true);
   });
 });
+
+describe("Settings buttons and titles", () => {
+  afterEach(() => {
+    for (const id of Object.keys(theme.customThemes)) theme.deleteCustom(id);
+  });
+
+  it("Theme editor has exactly one primary button", () => {
+    theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    expect(container.querySelectorAll(".custom-themes .btn-primary")).toHaveLength(0);
+  });
+
+  it("Theme editor's delete button is the danger outline", () => {
+    theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    expect(screen.getByText("settings.theme.editor.delete").classList.contains("btn-danger")).toBe(true);
+  });
+
+  it("the Settings heading carries panel-title", () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    expect(screen.getByRole("heading", { level: 2, name: "settings.title" }).classList.contains("panel-title")).toBe(true);
+  });
+});

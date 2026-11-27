@@ -128,7 +128,7 @@
 </script>
 
 <section class="profile">
-  <h3>{t("settings.profile.title")}</h3>
+  <h3 class="section-title">{t("settings.profile.title")}</h3>
   <div class="avatar-row">
     {#if stored.avatar}
       <img class="avatar-preview" src={stored.avatar} alt={t("settings.profile.avatarAlt")} />
@@ -165,7 +165,7 @@
         oninput={(e) => (pronounsDraft = e.currentTarget.value)}
       />
     </label>
-    <button type="submit" disabled={busy}>{t("settings.profile.save")}</button>
+    <button type="submit" class="btn-primary" disabled={busy}>{t("settings.profile.save")}</button>
   </form>
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -175,13 +175,17 @@
 <style lang="scss">
   .profile {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
-  form,
+  form {
+    display: grid;
+    gap: var(--gap-row);
+    justify-items: start;
+  }
   .avatar-row,
   .colour-row {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     justify-items: start;
   }
   .avatar-preview {
@@ -193,9 +197,11 @@
   .error {
     color: var(--danger);
   }
-  input,
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    input,
+    button {
+      min-height: 32px;
+    }
   }
   input[type="color"] {
     min-width: 48px;

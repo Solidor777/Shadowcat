@@ -181,7 +181,7 @@
 
 {#if role === "gm"}
   <section class="invite-manager" data-tour="settings.invites">
-    <h3>{t("settings.invites.title")}</h3>
+    <h3 class="section-title">{t("settings.invites.title")}</h3>
     <form onsubmit={mint}>
       <label>
         {t("settings.invites.role")}
@@ -189,7 +189,7 @@
           {#each ROLES as r (r)}<option value={r}>{r}</option>{/each}
         </select>
       </label>
-      <button type="submit" disabled={busy}>{t("settings.invites.mint")}</button>
+      <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
       <p class="ok">{t("settings.invites.minted")}</p>
@@ -203,7 +203,7 @@
         <li>
           <span>{invite.role} — {status(invite)}</span>
           {#if !spent(invite)}
-            <button type="button" onclick={() => revoke(invite.id)}>
+            <button type="button" class="btn-danger" onclick={() => revoke(invite.id)}>
               {t("settings.invites.revoke")}
             </button>
           {/if}
@@ -211,7 +211,7 @@
       {/each}
       {#if invites.length === 0}<li class="empty">{t("settings.invites.empty")}</li>{/if}
     </ul>
-    <h3>{t("settings.invites.members")}</h3>
+    <h3 class="section-title">{t("settings.invites.members")}</h3>
     <!-- A redemption happens in the invitee's session, so nothing here can
          observe it: the GM re-reads on demand. -->
     <button type="button" onclick={() => refresh()}>{t("settings.invites.refresh")}</button>
@@ -226,11 +226,11 @@
 <style lang="scss">
   .invite-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   form {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .error {
     color: var(--danger);
@@ -245,17 +245,19 @@
     list-style: none;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   li {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
-  input,
-  select,
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    input,
+    select,
+    button {
+      min-height: 32px;
+    }
   }
 </style>

@@ -102,7 +102,7 @@
 </script>
 
 <section class="panel" data-tour="settings.panel">
-  <h2>{t("settings.title")}</h2>
+  <h2 class="panel-title">{t("settings.title")}</h2>
   <p>{t("settings.role", { role })}</p>
   <label>{t("settings.language")}
     <select data-tour="settings.language" value={locale()} onchange={(e) => i18n.setLocale(e.currentTarget.value)}>
@@ -124,7 +124,7 @@
       <div class="custom-theme-row">
         <span>{custom.label}</span>
         <button onclick={() => (editing = { id })}>{t("settings.theme.editor.edit")}</button>
-        <button class="danger-outline" onclick={() => removeCustomTheme(id, custom.label)}>
+        <button class="btn-danger" onclick={() => removeCustomTheme(id, custom.label)}>
           {t("settings.theme.editor.delete")}
         </button>
       </div>
@@ -144,7 +144,7 @@
   {#each sections as section (section.id)}
     {@const SectionComponent = section.component as Component<Record<string, unknown>>}
     <section class="contributed-settings-section">
-      <h3>{t(section.settingsSection?.labelKey ?? "")}</h3>
+      <h3 class="section-title">{t(section.settingsSection?.labelKey ?? "")}</h3>
       <SectionComponent {...(section.props ?? {})} />
     </section>
   {/each}
@@ -162,7 +162,7 @@
 <style lang="scss">
   .panel {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--gap-section);
   }
   .panel p {
     color: var(--text-muted);
@@ -170,25 +170,17 @@
   }
   .custom-themes {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-items: start;
   }
   .contributed-settings-section {
     display: grid;
-    gap: var(--space-2);
-  }
-  .contributed-settings-section h3 {
-    margin: 0;
+    gap: var(--gap-row);
   }
   .custom-theme-row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-  }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
+    gap: var(--gap-group);
   }
   @media (pointer: coarse) {
     button {

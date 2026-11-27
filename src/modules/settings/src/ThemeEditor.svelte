@@ -198,7 +198,7 @@
 </script>
 
 <section class="theme-editor">
-  <h3>{t("settings.theme.editor.heading")}</h3>
+  <h3 class="section-title">{t("settings.theme.editor.heading")}</h3>
   <label class="field">
     {t("settings.theme.editor.name")}
     <input type="text" bind:value={name} />
@@ -252,27 +252,24 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
   }
-  .theme-editor h3 {
-    margin: 0;
-  }
   .field {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .rows {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     flex-wrap: wrap;
   }
   .token {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     flex: 1;
   }
   .token-name {
@@ -289,7 +286,7 @@
   }
   .actions {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   input[type="color"] {
     width: 48px;
@@ -298,10 +295,12 @@
     border: 1px solid var(--border);
     background: none;
   }
-  input[type="text"],
-  select,
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    input[type="text"],
+    select,
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     input[type="color"] {

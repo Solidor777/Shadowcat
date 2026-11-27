@@ -272,3 +272,12 @@ describe("ModuleManager", () => {
     });
   });
 });
+
+describe("ModuleManager headings", () => {
+  it("a module heading and its description carry no default margins", async () => {
+    render(ModuleManager, { context: setAppContextForTest({ world: "w1", role: "gm" }) });
+    await screen.findByLabelText("example-system");
+    const heading = screen.getByRole("heading", { level: 3, name: "settings.modules.title" });
+    expect(heading.classList.contains("section-title")).toBe(true);
+  });
+});

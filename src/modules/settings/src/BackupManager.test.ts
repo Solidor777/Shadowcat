@@ -329,3 +329,24 @@ describe("BackupManager", () => {
     });
   });
 });
+
+describe("BackupManager buttons", () => {
+  beforeEach(async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.listBackups).mockResolvedValue(listing() as never);
+  });
+
+  it("Backups has exactly one primary button", async () => {
+    const { container } = render(BackupManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findAllByText("settings.backups.delete");
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0]?.textContent).toContain("settings.backups.backupNow");
+  });
+
+  it("Backups's delete button is the danger outline", async () => {
+    render(BackupManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    const deletes = await screen.findAllByText("settings.backups.delete");
+    for (const button of deletes) expect(button.classList.contains("btn-danger")).toBe(true);
+  });
+});

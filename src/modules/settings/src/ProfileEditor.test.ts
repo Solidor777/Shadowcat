@@ -94,3 +94,12 @@ describe("ProfileEditor", () => {
     expect(profiles.get("u-self")?.avatar).toBe("/old.png");
   });
 });
+
+describe("ProfileEditor buttons", () => {
+  it("Profile has exactly one primary button", () => {
+    const { container } = render(ProfileEditor, { context: setAppContextForTest({ selfId: "u-self", world: "w1" }) });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0]?.textContent).toContain("settings.profile.save");
+  });
+});

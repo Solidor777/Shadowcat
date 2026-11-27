@@ -192,3 +192,26 @@ describe("TrashManager", () => {
     );
   });
 });
+
+describe("TrashManager buttons", () => {
+  beforeEach(async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.listTrash).mockResolvedValue(ENTRIES);
+  });
+
+  it("Trash has exactly one primary button", async () => {
+    const { container } = render(TrashManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("/data/assets/b.png");
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("Trash's empty and delete buttons are the danger outline", async () => {
+    render(TrashManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("/data/assets/b.png");
+    const buttons = [
+      screen.getByText("settings.trash.emptyAll"),
+      ...screen.getAllByText("settings.trash.deleteOne"),
+    ];
+    for (const button of buttons) expect(button.classList.contains("btn-danger")).toBe(true);
+  });
+});

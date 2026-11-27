@@ -114,7 +114,7 @@
 <style lang="scss">
   .port-forward {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-items: start;
   }
   .error {
@@ -129,11 +129,13 @@
   }
   .toggle {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
   }
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     button {

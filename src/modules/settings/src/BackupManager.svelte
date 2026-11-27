@@ -256,7 +256,7 @@
         </button>
       </div>
     {/if}
-    <button type="button" onclick={backUpNow} disabled={backingUp || busy || staged !== null}>
+    <button type="button" class="btn-primary" onclick={backUpNow} disabled={backingUp || busy || staged !== null}>
       {t("settings.backups.backupNow")}
     </button>
     {#if error}
@@ -336,7 +336,7 @@
                 </button>
                 <button
                   type="button"
-                  class="danger-outline"
+                  class="btn-danger"
                   aria-label={t("settings.backups.deleteRow", { when: label })}
                   onclick={() => remove(entry)}
                   disabled={busy || staged !== null}
@@ -355,7 +355,7 @@
 <style lang="scss">
   .backup-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-items: start;
   }
   .error {
@@ -364,7 +364,7 @@
   .restore-failed {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
   }
   .hint,
@@ -376,7 +376,7 @@
   }
   .policy {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     justify-items: start;
   }
   ul {
@@ -384,13 +384,13 @@
     padding: 0;
     margin: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     justify-self: stretch;
   }
   li {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
@@ -404,15 +404,12 @@
   }
   .actions {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
-  button {
-    min-height: 32px;
-  }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
+  @media (pointer: fine) {
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     button {

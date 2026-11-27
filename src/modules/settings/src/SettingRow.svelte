@@ -67,7 +67,7 @@
   .setting-row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   @media (pointer: coarse) {
     .setting-row :is(input, select) {

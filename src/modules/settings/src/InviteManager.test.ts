@@ -167,3 +167,22 @@ describe("InviteManager", () => {
     expect(await screen.findByText("settings.invites.error")).toBeTruthy();
   });
 });
+
+describe("InviteManager buttons", () => {
+  it("Invites has exactly one primary button", async () => {
+    const { container } = render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0]?.textContent).toContain("settings.invites.mint");
+  });
+
+  it("Invites's revoke button is the danger outline", async () => {
+    const { listWorldInvites } = await import("@shadowcat/core");
+    vi.mocked(listWorldInvites).mockResolvedValueOnce([
+      { id: "i-9", role: "player", expires_at: Date.now() + 100000, consumed_at: null, revoked_at: null },
+    ] as never);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    const revoke = await screen.findByText("settings.invites.revoke");
+    expect(revoke.classList.contains("btn-danger")).toBe(true);
+  });
+});

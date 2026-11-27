@@ -61,7 +61,7 @@
 </script>
 
 <section class="change-password">
-  <h3>{t("settings.account.title")}</h3>
+  <h3 class="section-title">{t("settings.account.title")}</h3>
   <form onsubmit={submit}>
     <label>
       {t("settings.account.current")}
@@ -75,7 +75,7 @@
       {t("settings.account.confirm")}
       <input type="password" bind:value={confirm} autocomplete="new-password" required />
     </label>
-    <button type="submit" disabled={busy}>{t("settings.account.submit")}</button>
+    <button type="submit" class="btn-primary" disabled={busy}>{t("settings.account.submit")}</button>
   </form>
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -85,20 +85,20 @@
 <style lang="scss">
   .change-password {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   form {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .error {
     color: var(--danger);
   }
-  input {
-    min-height: 32px;
-  }
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    input,
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     input,

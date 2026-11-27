@@ -79,3 +79,12 @@ describe("ChangePasswordForm", () => {
     expect(logout).not.toHaveBeenCalled();
   });
 });
+
+describe("ChangePasswordForm buttons", () => {
+  it("Password has exactly one primary button", () => {
+    const { container } = render(ChangePasswordForm, { context: setAppContextForTest({}) });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0]?.textContent).toContain("settings.account.submit");
+  });
+});
