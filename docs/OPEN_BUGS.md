@@ -77,3 +77,25 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Medium, UNDIAGNOSED — product defect not excluded] The token stayed in place and the toast
   appeared. The walk script's drag target may have been an unroutable cell (walls are visible),
   so this is unconfirmed. Report id player-play-BUG-05 in `docs/ux-audit/ux-audit.md`.
+
+## UX audit — chat tabs have no arrow-key movement
+
+- [Low, CONFIRMED] The chat channel filters carry `role="tab"` but have no arrow-key movement and no
+  roving tabindex, which the tab pattern requires; keyboard users tab through every filter.
+
+## UX audit — tablet chat composer textarea is squeezed
+
+- [Medium, CONFIRMED] On tablet the chat panel is about 320px wide, and the composer's textarea is
+  squeezed into a narrow column. The composer row layout is owner item player-join-02 in
+  `docs/ux-audit/ux-audit.md`.
+
+## UX audit — tablet audio "Listen as" select overruns the panel edge
+
+- [Low, CONFIRMED] On the android-tablet profile the audio panel's "Listen as" select runs past the
+  panel's right edge.
+
+## UX audit — ipad-portrait player-play walk: select-foe blocked, add-foe skipped, no feedback after advance
+
+- [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
+  select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
+  gives no feedback. The cause may be the walk script or the product layout at that width.

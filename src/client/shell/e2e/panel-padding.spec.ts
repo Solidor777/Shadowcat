@@ -20,6 +20,7 @@ test("every panel slot but the stage is padded by the panel host", async ({ page
     probe.remove();
     return px;
   });
+  expect(tokenPadding).not.toBe("0px");
   expect(await settings.evaluate((el) => getComputedStyle(el).paddingTop)).toBe(tokenPadding);
 
   // The stage lives in its own well, not a panel slot, so the host never pads it.

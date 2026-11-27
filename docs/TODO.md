@@ -295,17 +295,10 @@ so they wait for a ruling rather than shipping with the uncontested batch.
   heading). No separate log-in title string exists; the fix is one new locale key and a heading change.
 
 ## Actionable now — UI polish follow-ups
-- TODO: Give the chat tabs (`role="tab"`) arrow-key movement and a roving tabindex, as the tab
-  pattern requires.
 - TODO: Replace the coarse-pointer 44px override block copied across the actors, conditions and
   factions components with one shared rule.
-- TODO: Fix the tablet chat composer: the textarea is squeezed because the chat panel is about 320px
-  wide on tablet. The composer row layout is owner item player-join-02.
-- TODO: Fix the tablet audio "Listen as" select, which overruns the panel edge.
 - TODO: Add a walk profile narrower than 48rem; the compact asset browser and the compact panel
   switcher are never walked today.
-- TODO: Fix the ipad-portrait player-play walk: select-foe is blocked (the cell is off screen),
-  add-foe is skipped, and advance-to-hero-a gives no feedback.
 
 ## Needs the final CI pass or a physical device
 

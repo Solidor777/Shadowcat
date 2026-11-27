@@ -333,8 +333,8 @@ test("a whole-group drag translates into ordered per-tab dock ops instead of bei
   engine.onOp((op) => ops.push(op));
 
   // Real dockview group id for the "right" zone's single group, derived from
-  // its first tab (`groupIdFor`) — a drag of that group's tab row's empty space
-  // (shift-drag when floating, long-press on touch) to the (empty) "left" edge.
+  // its first tab (`groupIdFor`) — a drag of that group's tab row's empty
+  // space to the (empty) "left" edge.
   const event = fireWillDrop(engine, { kind: "edge", position: "left", panelId: null, groupId: "sc-group:tab-1" });
 
   expect(ops).toEqual([
@@ -484,7 +484,7 @@ test("group-onto-group: a whole-group transfer targeting an existing group's con
     panel: undefined,
     group: chatGroup,
     // panelId: null — a whole-GROUP transfer (a drag of the tab row's empty
-    // space of the "assets" group: shift-drag when floating, long-press on touch) dropped onto "chat"'s group content area.
+    // space of the "assets" group) dropped onto "chat"'s group content area.
     getData: () => ({ viewId: "v", groupId: "sc-group:assets", panelId: null }),
     get defaultPrevented() {
       return prevented;
@@ -535,8 +535,9 @@ test("group-onto-group: a whole-group transfer targeting a SPECIFIC tab-strip po
     // over, at index 1 within chat's group ([chat, p2, p3]).
     panel: p2Panel,
     group: chatGroup,
-    // panelId: null — a whole-GROUP transfer (a drag of the tab row's
-    // empty space of the "left" zone's ["tab-1", "tab-2"] group) dropped at "p2"'s tab-strip position.
+    // panelId: null — a whole-GROUP transfer (a drag of the tab row's empty
+    // space of the "left" zone's ["tab-1", "tab-2"] group) dropped at "p2"'s
+    // tab-strip position.
     getData: () => ({ viewId: "v", groupId: "sc-group:tab-1", panelId: null }),
     get defaultPrevented() {
       return prevented;
