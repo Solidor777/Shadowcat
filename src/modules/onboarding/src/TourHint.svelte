@@ -16,7 +16,7 @@
      focus, and goes away only through its button. -->
 <section class="hint" data-testid="tour-hint" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.hint.message")}</p>
-  <button type="button" class="btn-primary" data-testid="tour-hint-dismiss" onclick={() => controller.acknowledgeHowTo()}>
+  <button type="button" data-testid="tour-hint-dismiss" onclick={() => controller.acknowledgeHowTo()}>
     {t("onboarding.hint.dismiss")}
   </button>
 </section>
@@ -46,12 +46,6 @@
     min-height: 44px;
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
-    font: inherit;
-    cursor: pointer;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
   /* Narrow screens: the toast spans the width, as the offer does. */
   @media (max-width: 48rem) {

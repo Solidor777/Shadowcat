@@ -230,16 +230,6 @@
     min-width: 44px;
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
-    font: inherit;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
   /* The spotlight and card jump between steps by default; the move only animates for users who
    * have not asked for reduced motion. */

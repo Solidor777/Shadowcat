@@ -110,3 +110,11 @@ test("World select's Delete button is the danger outline", async () => {
   const del = await screen.findByRole("button", { name: "Delete" });
   expect(del.classList.contains("btn-danger")).toBe(true);
 });
+
+test("World select's delete confirm button is the filled danger", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  const confirm = screen.getByRole("button", { name: "Delete forever" });
+  expect(confirm.classList.contains("btn-danger-filled")).toBe(true);
+});

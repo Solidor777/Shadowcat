@@ -58,12 +58,6 @@
     min-height: 44px;
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
-    font: inherit;
-    cursor: pointer;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
   /* Narrow screens: the toast spans the width so its three buttons wrap inside the viewport. */
   @media (max-width: 48rem) {
