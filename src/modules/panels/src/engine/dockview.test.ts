@@ -2184,6 +2184,17 @@ test("a pop-out document mirrors reduced motion while open and stops after it cl
   }
 });
 
+test("a pop-out opened while reduced motion is on carries the attribute at once", async () => {
+  const popoutDoc = document.implementation.createHTMLDocument("popout");
+  performanceController.set({ reducedMotion: true });
+  try {
+    await popOutViaMenu(themePopoutDriver(popoutDoc));
+    expect(popoutDoc.documentElement.hasAttribute("data-reduced-motion")).toBe(true);
+  } finally {
+    performanceController.setPreset("auto");
+  }
+});
+
 test("destroy() unregisters a pop-out document still open at engine teardown", async () => {
   const popoutDoc = document.implementation.createHTMLDocument("popout");
   const { spy, unregisterCount } = spyOnThemeRegistration();

@@ -32,9 +32,18 @@ button {
   cursor: pointer;
   background: var(--surface-raised);
   color: var(--text-primary);
-  border: 1px solid var(--border);
+  // --text-muted, not --border: the quiet button's edge is its boundary, and --border is under
+  // 3:1 against --surface-raised in the default themes.
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-1);
   padding: var(--space-2) var(--space-3);
+}
+// Touch targets: a button is at least --input-height-coarse tall on a coarse pointer. The
+// element selector keeps this at (0,0,1), so a component's own min-height wins.
+@media (pointer: coarse) {
+  button {
+    min-height: var(--input-height-coarse);
+  }
 }
 // :where() keeps the generic hover and press rules at (0,0,1), so a variant class or a
 // component's own class-level fill keeps its colors under the pointer.
@@ -57,9 +66,6 @@ button:focus-visible {
   color: var(--on-accent);
   border-color: transparent;
 }
-.btn-primary:active:not(:disabled) {
-  background: var(--accent-active);
-}
 .btn-danger {
   background: var(--surface-raised);
   color: var(--danger);
@@ -76,9 +82,6 @@ button:focus-visible {
   border-color: transparent;
   box-shadow: none;
 }
-.btn-ghost:active:not(:disabled) {
-  background: var(--surface-overlay);
-}
 
 // Selected state. :where() keeps specificity at (0,0,1) so a component's own layout rules win.
 button:where([aria-pressed="true"], [aria-selected="true"]) {
@@ -90,8 +93,14 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   button:where(:hover:not(:disabled)) {
     background: var(--surface-overlay);
   }
+  // A selected button keeps its resting fill under the pointer: the accent bar and border are
+  // under 3:1 against --surface-overlay in slate-dark.
+  button:where([aria-pressed="true"], [aria-selected="true"]):where(:hover:not(:disabled)) {
+    background: var(--surface-raised);
+  }
+  // --accent-active, not --accent-hover: --on-accent on --accent-hover is under 4.5:1 in slate-dark.
   .btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--accent-active);
   }
   .btn-danger:hover:not(:disabled) {
     background: var(--surface-overlay);
@@ -99,6 +108,18 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   .btn-ghost:hover:not(:disabled) {
     background: var(--surface-overlay);
   }
+}
+
+// Variant press rules follow the hover block so a pressed button under a mouse shows its pressed
+// fill: the hover and press selectors have equal specificity and the later one wins.
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-active);
+}
+.btn-danger:active:not(:disabled) {
+  background: var(--surface-overlay);
+}
+.btn-ghost:active:not(:disabled) {
+  background: var(--surface-overlay);
 }
 
 @keyframes sc-enter-fade {
@@ -132,7 +153,7 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
       box-shadow var(--motion-in) var(--motion-ease),
       transform var(--motion-press) var(--motion-ease);
   }
-  :where(:root:not([data-reduced-motion])) button:active:not(:disabled) {
+  :where(:root:not([data-reduced-motion])) button:where(:active:not(:disabled)) {
     transform: translateY(1px) scale(0.985);
   }
   :where(:root:not([data-reduced-motion])) .sc-enter {

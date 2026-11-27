@@ -107,7 +107,8 @@ async function probeAnimation(page: Page, className: string): Promise<string> {
   }, className);
 }
 
-/** Logs in and creates a world, then waits for the stage, as `theme.spec.ts` does.
+/** Logs in as the worker account, creates a world with the given name and waits for the stage to
+ * report that it has rendered.
  * @param page - The page to drive.
  * @param name - The new world's name.
  * @param account - The worker's account.
@@ -130,7 +131,7 @@ test("a bare button is quiet and each variant class carries its own fill", async
   const bare = await probeButton(page, {});
   expect(bare.background).toBe(await tokenColor(page, "surface-raised"));
   expect(bare.color).toBe(await tokenColor(page, "text-primary"));
-  expect(bare.border).toBe(await tokenColor(page, "border"));
+  expect(bare.border).toBe(await tokenColor(page, "text-muted"));
   const primary = await probeButton(page, { class: "btn-primary" });
   expect(primary.background).toBe(await tokenColor(page, "accent"));
   expect(primary.color).toBe(await tokenColor(page, "on-accent"));
@@ -167,6 +168,29 @@ test("a filled danger button keeps its fill and its text on hover and press", as
   expect((await readProbe(page)).background).toBe(fill);
   expect((await readProbe(page)).color).toBe(text);
   await page.mouse.up();
+});
+
+test("a pressed variant button shows its pressed fill under a mouse", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await probeButton(page, { class: "btn-primary" });
+  await page.hover("#probe");
+  await page.mouse.down();
+  expect((await readProbe(page)).background).toBe(await tokenColor(page, "accent-active"));
+  await page.mouse.up();
+  await probeButton(page, { class: "btn-danger" });
+  await page.hover("#probe");
+  await page.mouse.down();
+  expect((await readProbe(page)).background).toBe(await tokenColor(page, "surface-overlay"));
+  await page.mouse.up();
+});
+
+test("a selected button keeps its resting fill under the pointer", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await probeButton(page, { "aria-pressed": "true" });
+  await page.hover("#probe");
+  expect((await readProbe(page)).background).toBe(await tokenColor(page, "surface-raised"));
 });
 
 test("a class-level fill on a button survives hover", async ({ page }) => {
@@ -223,8 +247,27 @@ test("the OS reduced-motion signal sets data-reduced-motion and stops every tran
 test("turning on Reduce motion in Settings stops motion at once", async ({ page, account }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterFreshWorld(page, "Motion World", account);
+  expect((await probeButton(page, {})).transitionDuration).toContain("0.15s");
   await page.getByTestId("topbar-settings").click();
   await page.getByLabel("Reduce motion").check();
   await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
   expect((await probeButton(page, {})).transitionDuration).toBe("0s");
+});
+
+test.describe("on a coarse pointer", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("a bare button is at least the coarse input height tall", async ({ page }) => {
+    await page.goto("/");
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const height = await page.evaluate(() => {
+      const b = document.createElement("button");
+      b.textContent = "Probe";
+      document.body.appendChild(b);
+      const h = b.getBoundingClientRect().height;
+      b.remove();
+      return h;
+    });
+    expect(height).toBeGreaterThanOrEqual(44);
+  });
 });

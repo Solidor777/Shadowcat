@@ -46,7 +46,7 @@
   --input-height-coarse: 44px;
   --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
 
-  // Type scale additions: --font-size-label (13px) is the smallest running text; only count and glyph badges use the smaller --font-size-caption.
+  // Type scale additions: --font-size-label (13px) is the smallest running text; --font-size-caption (12px) is for count badges, the panel tab chip and the stats readout.
   --font-size-label: 0.8125rem;
   --font-size-section: 0.9375rem;
   --font-size-title: 1.125rem;

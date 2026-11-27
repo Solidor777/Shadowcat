@@ -270,6 +270,27 @@ class AdoptingContentRenderer implements IContentRenderer {
   }
 }
 
+/** Mirrors the effective reduced-motion setting onto `doc`'s root element as the
+ * `data-reduced-motion` attribute, now and on every performance change. Implicit coupling: the
+ * global stylesheet gates its motion rules on this attribute, and the shell entry's
+ * `mirrorReducedMotion` does the same for the main document.
+ * @param doc The pop-out window's document.
+ * @returns A function that stops mirroring.
+ * @example
+ * ```ts
+ * const popoutDocument = document.implementation.createHTMLDocument("popout");
+ * const stop = mirrorReducedMotion(popoutDocument);
+ * stop();
+ * ```
+ */
+function mirrorReducedMotion(doc: Document): () => void {
+  const apply = (): void => {
+    doc.documentElement.toggleAttribute("data-reduced-motion", performanceController.current.reducedMotion);
+  };
+  apply();
+  return performanceController.subscribe(apply);
+}
+
 /** Derives a dockview group id from the zone-group's CONTENT (its first tab
  * id) rather than its positional index — a group's dockview identity then
  * survives a sibling's insert/removal in the same zone, which would
@@ -791,25 +812,6 @@ export class DockviewEngine implements EngineAdapter {
    * by `destroy()` — the same add/dispose lifecycle bracket as
    * `#popoutGroupSubs`. */
   #popoutDocumentUnsubs = new Map<string, () => void>();
-  /** Mirrors the effective reduced-motion setting onto `doc`'s root as `data-reduced-motion`, now
-   * and on every performance change. Implicit coupling: mirrors `mirrorReducedMotion` in the shell
-   * entry; the global stylesheet gates every motion rule on this attribute.
-   * @param doc The pop-out window's document.
-   * @returns A function that stops mirroring.
-   * @example
-   * ```ts
-   * const stop = engine.#mirrorReducedMotion(popoutDocument);
-   * stop();
-   * ```
-   */
-  #mirrorReducedMotion(doc: Document): () => void {
-    const apply = (): void => {
-      doc.documentElement.toggleAttribute("data-reduced-motion", performanceController.current.reducedMotion);
-    };
-    apply();
-    return performanceController.subscribe(apply);
-  }
-
   /** Popout group id -> the tree's window key for that popout, recorded at
    * pop-out success so `restorePopouts` (which revives a window BY key) can
    * translate between the two. Deleted in `#handleRemovePopoutGroup` and
@@ -1145,7 +1147,7 @@ export class DockviewEngine implements EngineAdapter {
           // unregister runs in `#handleRemovePopoutGroup` and `destroy()`.
           if (popoutDocument) {
             const unregisterTheme = theme.registerDocument(popoutDocument);
-            const stopMirror = this.#mirrorReducedMotion(popoutDocument);
+            const stopMirror = mirrorReducedMotion(popoutDocument);
             this.#popoutDocumentUnsubs.set(gid, () => {
               unregisterTheme();
               stopMirror();

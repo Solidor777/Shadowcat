@@ -298,7 +298,7 @@ under a different theme.
   inside popped-out panel windows, which the host re-themes automatically.
 - **Use the shared type, motion and rhythm tokens.** Every built-in theme carries
   these scale tokens, and they are not editable colors:
-  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest running text; count badges use the smaller `--font-size-caption`).
+  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest running text; badges and readouts may use the smaller `--font-size-caption`).
   - `--font-size-section`: section titles.
   - `--font-size-title`: panel and dialog titles.
   - `--font-size-icon`: glyph-only buttons.
@@ -325,7 +325,7 @@ under a different theme.
   border-color in a scoped style: a scoped selector like `button.svelte-abc123` outranks
   a global class and hides the variant. `sc-enter` and `sc-enter-drop` give a gated
   entrance. The root element carries `data-reduced-motion` while reduced motion is on,
-  and every motion rule is gated on it and on the OS setting.
+  and the host's shared motion layer (button transitions and the `sc-enter` entrances) is gated on it and on the OS setting.
 - **Declare your stylesheet.** Svelte scoped `<style>` blocks compile to a CSS
   file your build emits separately from `index.js`; the host only loads it when
   the manifest's `style` field names it (see [The manifest](#the-manifest)).

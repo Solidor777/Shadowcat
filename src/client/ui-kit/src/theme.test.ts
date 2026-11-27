@@ -302,6 +302,20 @@ describe("shared type, motion and rhythm scale", () => {
     }
   });
 
+  it("the quiet button's edge, hover and pressed pairs keep their contrast in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      const tk = def.tokens;
+      // The quiet button's border is a non-text UI component boundary: 3:1.
+      expect(wcagContrast(tk["text-muted"], tk["surface-raised"])).toBeGreaterThanOrEqual(3);
+      // A selected button keeps the resting fill under the pointer, so its accent bar sits on surface-raised.
+      expect(wcagContrast(tk.accent, tk["surface-raised"])).toBeGreaterThanOrEqual(3);
+      // Hover fills: surface-overlay under text and danger text, accent-active under on-accent.
+      expect(wcagContrast(tk["text-primary"], tk["surface-overlay"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(tk.danger, tk["surface-overlay"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(tk["on-accent"], tk["accent-active"])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("every built-in theme carries the shared type, motion and rhythm scale", () => {
     for (const def of BUILTIN_THEMES) {
       for (const [name, value] of Object.entries(SCALE_ADDITIONS)) {
