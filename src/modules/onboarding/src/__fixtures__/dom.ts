@@ -19,6 +19,8 @@ export function mountAnchor(id: string): HTMLButtonElement {
   wrapper.style.display = "contents";
   const child = document.createElement("button");
   child.textContent = id;
+  // jsdom does no layout, so an anchor reports no box unless the fixture says it has one.
+  child.getClientRects = () => [{}] as unknown as DOMRectList;
   wrapper.append(child);
   document.body.append(wrapper);
   return child;
@@ -45,6 +47,7 @@ export function domController(
     tours: () => tours,
     viewer: () => GM,
     resolve: (target) => findTourAnchor(document, target),
+    reveal: () => {},
   });
   return { controller, settings };
 }

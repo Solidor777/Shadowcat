@@ -37,6 +37,7 @@ function boundBridge(isOpen: (id: string) => boolean = () => false): {
     isOpen,
     restore: () => {},
     resetLayout: () => {},
+    revealAnchor: () => false,
     minimized: [],
     metaMap: new Map([["chat:panel", { icon: "💬", labelKey: "chat.tab" }]]),
   };

@@ -1,5 +1,5 @@
 import type { TourMeta } from "@shadowcat/core";
-import { offerableTours, resolvableSteps, type AnchorResolver, type TourViewer } from "./eligibility";
+import { offerableTours, type AnchorResolver, type TourViewer } from "./eligibility";
 import type { TourProgress } from "./progress";
 
 /** What the controller needs from the module: persisted done-state and the server switch. Both
@@ -21,6 +21,10 @@ export interface TourEnvironment {
   viewer: () => TourViewer;
   /** Looks a step's anchor id up in the document. */
   resolve: AnchorResolver;
+  /** Brings whatever holds a step's anchor on screen (a background panel tab, a covered window)
+   * before the anchor is looked up; does nothing when no panel holds it. Called only for a tour
+   * the user starts or steps through, never for an automatic offer. */
+  reveal: (target: string) => void;
 }
 
 /** A tour in progress. */
@@ -56,7 +60,7 @@ export class TourController {
   #offered = false;
   /** Whether the instructions are owed once the tour the user started ends. */
   #howToAfterTour = false;
-  /** The running app's registry, viewer and anchor lookup; `null` until the host attaches. */
+  /** The running app's registry, viewer, anchor lookup and reveal; `null` until the host attaches. */
   #env: TourEnvironment | null = null;
 
   /** Builds a controller over the module's persisted state and server switch.
@@ -84,6 +88,7 @@ export class TourController {
    *   tours: () => [],
    *   viewer: () => ({ world: "w1", role: "gm", serverRole: "user" }),
    *   resolve: () => null,
+   *   reveal: () => {},
    * });
    * detach();
    * ```
@@ -118,6 +123,41 @@ export class TourController {
     this.offer = first;
   }
 
+  /** The indexes of `tour`'s steps that can be shown, bringing each off-screen step's anchor on
+   * screen first so a step in a hidden panel tab counts.
+   * @param tour The tour to resolve.
+   * @param env The attached environment.
+   * @returns Indexes into `tour.steps`, in step order.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from start, next and back
+   * // const shown = this.#reveal(tour, env);
+   * ```
+   */
+  #reveal(tour: TourMeta, env: TourEnvironment): number[] {
+    const shown: number[] = [];
+    tour.steps.forEach((step, index) => {
+      if (env.resolve(step.target) === null) env.reveal(step.target);
+      if (env.resolve(step.target) !== null) shown.push(index);
+    });
+    return shown;
+  }
+
+  /** Brings the anchor of step `index` back on screen: revealing a later step's panel may have
+   * hidden it again.
+   * @param tour The running tour.
+   * @param index The step about to be shown.
+   * @param env The attached environment.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from start, next and back
+   * // this.#revealStep(tour, 0, env);
+   * ```
+   */
+  #revealStep(tour: TourMeta, index: number, env: TourEnvironment): void {
+    env.reveal(tour.steps[index].target);
+  }
+
   /** Starts `tour` at its first step that can be shown, closing any offer.
    * @param tour The tour to run.
    * @returns `false` when the controller is not attached or no step of the tour can be shown, in
@@ -141,9 +181,10 @@ export class TourController {
    */
   start(tour: TourMeta): boolean {
     if (this.#env === null) return false;
-    const shown = resolvableSteps(tour, this.#env.resolve);
+    const shown = this.#reveal(tour, this.#env);
     const [stepIndex] = shown;
     if (stepIndex === undefined) return false;
+    this.#revealStep(tour, stepIndex, this.#env);
     this.offer = null;
     this.active = { tour, stepIndex, shown };
     return true;
@@ -212,12 +253,13 @@ export class TourController {
   next(): void {
     const current = this.active;
     if (current === null || this.#env === null) return;
-    const shown = resolvableSteps(current.tour, this.#env.resolve);
+    const shown = this.#reveal(current.tour, this.#env);
     const stepIndex = shown.find((index) => index > current.stepIndex);
     if (stepIndex === undefined) {
       this.end();
       return;
     }
+    this.#revealStep(current.tour, stepIndex, this.#env);
     this.active = { tour: current.tour, stepIndex, shown };
   }
 
@@ -230,9 +272,10 @@ export class TourController {
   back(): void {
     const current = this.active;
     if (current === null || this.#env === null) return;
-    const shown = resolvableSteps(current.tour, this.#env.resolve);
+    const shown = this.#reveal(current.tour, this.#env);
     const stepIndex = shown.filter((index) => index < current.stepIndex).pop();
     if (stepIndex === undefined) return;
+    this.#revealStep(current.tour, stepIndex, this.#env);
     this.active = { tour: current.tour, stepIndex, shown };
   }
 

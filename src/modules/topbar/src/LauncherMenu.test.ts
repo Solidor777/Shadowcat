@@ -40,6 +40,7 @@ function bridgeWith(
     isOpen: (id) => openIds.has(id),
     restore: () => {},
     resetLayout: () => resets.push(resets.length),
+    revealAnchor: () => false,
     minimized: [],
     metaMap: new Map(meta),
   };
@@ -168,6 +169,7 @@ function reactiveBridgeWith(meta: [string, PanelMeta][]): { bridge: PanelsBridge
     isOpen: () => false,
     restore: () => {},
     resetLayout: () => {},
+    revealAnchor: () => false,
     minimized: [],
     metaMap: live,
   };

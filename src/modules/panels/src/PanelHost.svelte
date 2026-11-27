@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
-  import { getAppContext, notifications, sizeClass, Surface } from "@shadowcat/ui-kit";
+  import { findTourAnchor, getAppContext, notifications, sizeClass, Surface } from "@shadowcat/ui-kit";
   import { consoleLogger, type Logger } from "@shadowcat/core";
   import type { EngineAdapter } from "./engine/adapter";
   import { FakeEngine } from "./engine/fake";
@@ -249,6 +249,12 @@
   // async-completion guard keys on object identity, not a mode string.
   let stageHomeEl = $state<HTMLElement | null>(null);
   const slotEls = new Map<string, HTMLElement>();
+  // `PanelsApi.revealAnchor` finds the panel holding an anchor by searching every slot, since a
+  // background tab's content is out of the page.
+  ctrl.bindAnchorHolder((anchor) => {
+    for (const [id, slot] of slotEls) if (findTourAnchor(slot, anchor) !== null) return id;
+    return null;
+  });
   // Bumped only by a boundary's reload affordance — the sole sanctioned
   // remount path; ordinary layout ops never touch it.
   let remountKeys = $state<Map<string, number>>(new Map());

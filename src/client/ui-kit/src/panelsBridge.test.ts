@@ -23,6 +23,10 @@ function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[] } {
     metaMap: meta,
     restore: (id) => calls.push(`restore:${id}`),
     resetLayout: () => calls.push("resetLayout"),
+    revealAnchor: (anchor) => {
+      calls.push(`revealAnchor:${anchor}`);
+      return true;
+    },
   };
 }
 
@@ -48,6 +52,18 @@ test("PanelsBridge.open before bind warns once through the injected logger, not 
   expect(() => bridge.resetLayout()).not.toThrow();
 
   expect(logger.warnings).toHaveLength(1); // warns once, not per call
+});
+
+test("PanelsBridge.revealAnchor is false and silent before bind, and delegates once bound", () => {
+  const logger = capturingLogger();
+  const bridge = new PanelsBridge(logger);
+  expect(bridge.revealAnchor("example.a")).toBe(false);
+  expect(logger.warnings).toHaveLength(0);
+
+  const impl = fakeImpl();
+  bridge.bind(impl);
+  expect(bridge.revealAnchor("example.a")).toBe(true);
+  expect(impl.calls).toEqual(["revealAnchor:example.a"]);
 });
 
 test("PanelsBridge.minimized/metaMap are empty before bind", () => {

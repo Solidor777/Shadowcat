@@ -107,6 +107,7 @@ export interface ControllerHandle {
  * @param opts.viewer Viewer; defaults to a GM.
  * @param opts.settings Settings store; defaults to an empty one.
  * @param opts.serverEnabled Server switch; defaults to enabled.
+ * @param opts.reveal The reveal the environment calls for a step's anchor; defaults to doing nothing.
  * @returns The controller and its settings.
  * @example
  * ```ts
@@ -124,6 +125,8 @@ export function makeController(opts: {
   settings?: MemorySettings;
   /** Server switch; defaults to enabled. */
   serverEnabled?: boolean;
+  /** The reveal the environment calls for a step's anchor; defaults to doing nothing. */
+  reveal?: (target: string) => void;
 }): ControllerHandle {
   const settings = opts.settings ?? memorySettings();
   const controller = new TourController({
@@ -134,6 +137,7 @@ export function makeController(opts: {
     tours: () => opts.tours,
     viewer: () => opts.viewer ?? GM,
     resolve: mountedAnchors(opts.mounted),
+    reveal: opts.reveal ?? (() => {}),
   });
   return { controller, settings };
 }

@@ -173,6 +173,9 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * registration happens to run after the `panels` module's (routine, since every panel
    * module `requires` `PANEL_CONTRACT`, which topologically activates `panels` FIRST). */
   #persistedSource: PanelLayoutV1 | null = null;
+  /** Finds the panel whose content holds a tour anchor (set by `bindAnchorHolder`). The panel host
+   * owns the slot elements, and a background tab's content is out of the page, so only it can search. */
+  #anchorHolder: ((anchor: string) => string | null) | null = null;
   /** A notice queued during construction, pending `flushPendingNotice()` —
    * see that method's doc comment for why `#rehydratePoppedOut` cannot call
    * `deps.onNotice` directly. */
@@ -631,8 +634,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   toggle(id: string): void {
     const loc = locate(this.#layout, id);
     if (this.#deps.compact?.() === true && this.#layout.compact.activeView !== id) {
-      if (loc.where === "minimized" || loc.where === "closed") this.open(id);
-      this.dispatch({ op: "compactView", id });
+      this.#bringForward(id);
       return;
     }
     if (loc.where === "minimized" || loc.where === "closed" || this.#isBehind(id)) {
@@ -640,6 +642,60 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     } else {
       this.dispatch({ op: "minimize", id });
     }
+  }
+
+  /** Gives the controller the panel host's search over panel content, which `revealAnchor` uses.
+   * @param holder Returns the id of the panel whose content holds the anchor, or `null`.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.bindAnchorHolder(() => null);
+   * ```
+   */
+  bindAnchorHolder(holder: (anchor: string) => string | null): void {
+    this.#anchorHolder = holder;
+  }
+
+  /** Brings forward the open panel whose content holds the tour anchor `anchor` (see
+   * `PanelsApi.revealAnchor`). Only a docked or floating panel is brought forward — a
+   * minimized, closed or popped-out panel is never opened or docked by a lookup.
+   * @param anchor The tour anchor id.
+   * @returns `true` iff a docked or floating panel holds the anchor and is now in front.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.revealAnchor("chat-composer.input");
+   * ```
+   */
+  revealAnchor(anchor: string): boolean {
+    const id = this.#anchorHolder?.(anchor) ?? null;
+    if (id === null) return false;
+    const where = locate(this.#layout, id).where;
+    if (where !== "docked" && where !== "floating") return false;
+    this.#bringForward(id);
+    return true;
+  }
+
+  /** Makes `id` the visible panel: the compact view's shown panel while compact, else the active
+   * tab of its group or the top floating window.
+   * @param id The panel id to show.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from toggle and revealAnchor
+   * this.#bringForward("chat");
+   * ```
+   */
+  #bringForward(id: string): void {
+    if (this.#deps.compact?.() === true) this.dispatch({ op: "compactView", id });
+    this.open(id);
   }
 
   /** Whether `id` is docked behind its group's active tab, or floating under a window with a

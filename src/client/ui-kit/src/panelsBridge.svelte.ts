@@ -30,6 +30,13 @@ export interface PanelsApi {
   isOpen(id: string): boolean;
   /** Replace the whole panel arrangement with the default for the current device shape. */
   resetLayout(): void;
+  /** Bring forward the open panel whose content holds the `data-tour` anchor `anchor`, so the
+   * anchor is on screen: a background tab becomes the active tab, a covered floating window
+   * rises, and in the compact view the panel becomes the shown view. A minimized, closed or
+   * popped-out panel is left as it is.
+   * @param anchor - The tour anchor id, as a tour step's `target`.
+   * @returns `true` iff an open panel holds the anchor and is now in front. */
+  revealAnchor(anchor: string): boolean;
 }
 
 /** Read-only live view of the bound panel host's layout, for a surface that
@@ -136,6 +143,16 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
   resetLayout(): void {
     if (!this.#impl) return this.#warnOnce();
     this.#impl.resetLayout();
+  }
+
+  /** Forward to the bound host; `false` and silent (no warning) before `bind()`, like
+   * {@link PanelsBridge.isOpen}.
+   * @param anchor - The tour anchor id to bring forward.
+   * @returns Whether an open panel holding the anchor is now in front, or `false` if unbound.
+   * @example panelsBridge.revealAnchor("chat-composer.input");
+   */
+  revealAnchor(anchor: string): boolean {
+    return this.#impl?.revealAnchor(anchor) ?? false;
   }
 
   /** Read-through to the bound host's live layout, like `minimized`/`metaMap` below —

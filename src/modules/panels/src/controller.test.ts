@@ -174,6 +174,62 @@ test("in the compact view toggle brings a panel that is not the shown view forwa
   expect(locate(ctrl.layout, "b:panel").where).toBe("minimized");
 });
 
+/** The panel host's anchor search, as a lookup table.
+ * @param anchor The anchor id.
+ * @returns The id of the panel holding it, or `null`.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * holder("example.a");
+ * ```
+ */
+function holder(anchor: string): string | null {
+  return ({ "example.a": "a:panel", "example.b": "b:panel" } as Record<string, string>)[anchor] ?? null;
+}
+
+test("revealAnchor makes the docked background tab holding the anchor the active tab", () => {
+  const ctrl = sharedGroupController();
+  ctrl.bindAnchorHolder(holder);
+  expect(activeRightTab(ctrl)).toBe("b:panel");
+
+  expect(ctrl.revealAnchor("example.a")).toBe(true);
+
+  expect(activeRightTab(ctrl)).toBe("a:panel");
+});
+
+test("revealAnchor is false when no panel holds the anchor", () => {
+  const ctrl = sharedGroupController();
+  ctrl.bindAnchorHolder(holder);
+  expect(ctrl.revealAnchor("example.missing")).toBe(false);
+  expect(activeRightTab(ctrl)).toBe("b:panel");
+});
+
+test("revealAnchor leaves a minimized panel and a popped-out panel as they are", () => {
+  const ctrl = sharedGroupController();
+  ctrl.bindAnchorHolder(holder);
+  ctrl.dispatch({ op: "minimize", id: "a:panel" });
+  ctrl.dispatch({ op: "popOut", id: "b:panel", key: "w-b", rect: null });
+
+  expect(ctrl.revealAnchor("example.a")).toBe(false);
+  expect(ctrl.revealAnchor("example.b")).toBe(false);
+
+  expect(locate(ctrl.layout, "a:panel").where).toBe("minimized");
+  expect(locate(ctrl.layout, "b:panel").where).toBe("popped-out");
+});
+
+test("revealAnchor raises a covered floating window", () => {
+  const ctrl = sharedGroupController();
+  ctrl.bindAnchorHolder(holder);
+  const rect = { x: 10, y: 10, w: 200, h: 200 };
+  ctrl.dispatch({ op: "float", id: "a:panel", rect });
+  ctrl.dispatch({ op: "float", id: "b:panel", rect });
+  const zOf = (id: string): number => ctrl.layout.expanded.floating.find((f) => f.id === id)!.z;
+
+  expect(ctrl.revealAnchor("example.a")).toBe(true);
+
+  expect(zOf("a:panel")).toBeGreaterThan(zOf("b:panel"));
+});
+
 test("an op (engine gesture or PanelsApi call) persists the encoded new tree", () => {
   const contributions = registry();
   const setPanelLayout = vi.fn();

@@ -174,6 +174,45 @@ describe("TourController stepping", () => {
   });
 });
 
+describe("TourController reveal", () => {
+  it("brings a step's anchor on screen before counting and showing it", () => {
+    const mounted: string[] = [];
+    const revealed: string[] = [];
+    const { controller } = makeController({
+      tours: [],
+      mounted,
+      reveal: (target) => {
+        revealed.push(target);
+        mounted.push(target);
+      },
+    });
+    expect(controller.start(threeStepTour())).toBe(true);
+    expect(controller.active?.shown).toEqual([0, 1, 2]);
+    expect(revealed).toContain("example.a");
+    expect(revealed[revealed.length - 1]).toBe("example.a");
+  });
+
+  it("does not reveal an anchor that is already on screen", () => {
+    const revealed: string[] = [];
+    const { controller } = makeController({ tours: [], mounted: ["example.a"], reveal: (target) => revealed.push(target) });
+    controller.start(tour());
+    expect(revealed).toEqual(["example.a"]);
+  });
+
+  it("refuses a tour whose anchor stays off screen after the reveal", () => {
+    const { controller } = makeController({ tours: [], mounted: [], reveal: () => {} });
+    expect(controller.start(tour())).toBe(false);
+    expect(controller.active).toBeNull();
+  });
+
+  it("never reveals while deciding an automatic offer", async () => {
+    const revealed: string[] = [];
+    const { controller } = makeController({ tours: [tour()], mounted: [], reveal: (target) => revealed.push(target) });
+    await controller.evaluate();
+    expect(revealed).toEqual([]);
+  });
+});
+
 describe("TourController across sessions", () => {
   it("a second session over the same stored state does not offer a finished tour", async () => {
     const settings = memorySettings();
