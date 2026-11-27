@@ -294,6 +294,14 @@ const SCALE_ADDITIONS: Record<string, string> = {
 };
 
 describe("shared type, motion and rhythm scale", () => {
+  it("the selected border and the danger variants keep their contrast in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      expect(wcagContrast(def.tokens.accent, def.tokens["surface-raised"])).toBeGreaterThanOrEqual(3);
+      expect(wcagContrast(def.tokens.danger, def.tokens["surface-raised"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(def.tokens["on-danger"], def.tokens.danger)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("every built-in theme carries the shared type, motion and rhythm scale", () => {
     for (const def of BUILTIN_THEMES) {
       for (const [name, value] of Object.entries(SCALE_ADDITIONS)) {

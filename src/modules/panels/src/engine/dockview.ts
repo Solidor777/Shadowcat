@@ -17,7 +17,7 @@ import type {
 } from "dockview-core";
 import { mount, unmount } from "svelte";
 import { consoleLogger, randomUuid, type Logger, type PanelMeta, type ZoneId } from "@shadowcat/core";
-import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
+import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY, performanceController } from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
 import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
@@ -791,6 +791,25 @@ export class DockviewEngine implements EngineAdapter {
    * by `destroy()` — the same add/dispose lifecycle bracket as
    * `#popoutGroupSubs`. */
   #popoutDocumentUnsubs = new Map<string, () => void>();
+  /** Mirrors the effective reduced-motion setting onto `doc`'s root as `data-reduced-motion`, now
+   * and on every performance change. Implicit coupling: mirrors `mirrorReducedMotion` in the shell
+   * entry; the global stylesheet gates every motion rule on this attribute.
+   * @param doc The pop-out window's document.
+   * @returns A function that stops mirroring.
+   * @example
+   * ```ts
+   * const stop = engine.#mirrorReducedMotion(popoutDocument);
+   * stop();
+   * ```
+   */
+  #mirrorReducedMotion(doc: Document): () => void {
+    const apply = (): void => {
+      doc.documentElement.toggleAttribute("data-reduced-motion", performanceController.current.reducedMotion);
+    };
+    apply();
+    return performanceController.subscribe(apply);
+  }
+
   /** Popout group id -> the tree's window key for that popout, recorded at
    * pop-out success so `restorePopouts` (which revives a window BY key) can
    * translate between the two. Deleted in `#handleRemovePopoutGroup` and
@@ -1125,7 +1144,12 @@ export class DockviewEngine implements EngineAdapter {
           // Register once per open, keyed by the popout group id; the paired
           // unregister runs in `#handleRemovePopoutGroup` and `destroy()`.
           if (popoutDocument) {
-            this.#popoutDocumentUnsubs.set(gid, theme.registerDocument(popoutDocument));
+            const unregisterTheme = theme.registerDocument(popoutDocument);
+            const stopMirror = this.#mirrorReducedMotion(popoutDocument);
+            this.#popoutDocumentUnsubs.set(gid, () => {
+              unregisterTheme();
+              stopMirror();
+            });
           }
           // The freshly-created popout group is never touched by apply()'s
           // zone loop (see `#popoutGroupSubs`'s doc comment) — wire its own

@@ -27,18 +27,19 @@ h2 {
 
 button {
   font: inherit;
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
   cursor: pointer;
-  background: var(--accent);
-  color: var(--on-accent);
-  border: 1px solid transparent;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
   border-radius: var(--radius-1);
   padding: var(--space-2) var(--space-3);
 }
-button:hover {
-  background: var(--accent-hover);
-}
-button:active {
-  background: var(--accent-active);
+// :where() keeps the generic hover and press rules at (0,0,1), so a variant class or a
+// component's own class-level fill keeps its colors under the pointer.
+button:where(:active:not(:disabled)) {
+  background: var(--surface-overlay);
 }
 button:disabled {
   opacity: 0.5;
@@ -47,6 +48,99 @@ button:disabled {
 button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+// Variant classes. A bare button is quiet; these mark the one main action of a view, a
+// destructive action, the confirm of a destructive dialog, and a deliberately unboxed button.
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-active);
+}
+.btn-danger {
+  background: var(--surface-raised);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+// No hover or press rule: the generic ones sit at (0,0,1), so the fill and text stay put.
+.btn-danger-filled {
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: transparent;
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn-ghost:active:not(:disabled) {
+  background: var(--surface-overlay);
+}
+
+// Selected state. :where() keeps specificity at (0,0,1) so a component's own layout rules win.
+button:where([aria-pressed="true"], [aria-selected="true"]) {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:where(:hover:not(:disabled)) {
+    background: var(--surface-overlay);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--surface-overlay);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--surface-overlay);
+  }
+}
+
+@keyframes sc-enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sc-enter-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// Motion is gated twice: the media query follows the OS setting, and :root:not([data-reduced-motion])
+// follows the in-app "Reduce motion" setting (mirrored onto the root by the shell and by pop-out
+// windows). Theme tokens are written inline on the root element, so CSS cannot zero a duration
+// token; gating the rules is the only way to stop motion.
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-reduced-motion])) button {
+    transition:
+      background-color var(--motion-in) var(--motion-ease),
+      border-color var(--motion-in) var(--motion-ease),
+      box-shadow var(--motion-in) var(--motion-ease),
+      transform var(--motion-press) var(--motion-ease);
+  }
+  :where(:root:not([data-reduced-motion])) button:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+  }
+  :where(:root:not([data-reduced-motion])) .sc-enter {
+    animation: sc-enter-fade var(--motion-in) var(--motion-ease);
+  }
+  :where(:root:not([data-reduced-motion])) .sc-enter-drop {
+    animation: sc-enter-drop var(--motion-in) var(--motion-ease);
+  }
 }
 
 input {

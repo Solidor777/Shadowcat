@@ -3,7 +3,7 @@ import { defaultLayout, applyOp, type LayoutOp, type PanelLayoutV1 } from "../la
 import { DockviewEngine } from "./dockview";
 import { STAGE_ID } from "./policy";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
-import { i18n, theme } from "@shadowcat/ui-kit";
+import { i18n, theme, performanceController } from "@shadowcat/ui-kit";
 import type {
   DockviewApi,
   DockviewPopoutGroupOptions,
@@ -2161,6 +2161,26 @@ test("a successful pop-out registers the popout document with the ui-kit theme; 
     expect(unregisterCount()).toBe(1);
   } finally {
     spy.mockRestore();
+  }
+});
+
+test("a pop-out document mirrors reduced motion while open and stops after it closes", async () => {
+  const popoutDoc = document.implementation.createHTMLDocument("popout");
+  try {
+    await popOutViaMenu(themePopoutDriver(popoutDoc));
+
+    performanceController.set({ reducedMotion: true });
+    expect(popoutDoc.documentElement.hasAttribute("data-reduced-motion")).toBe(true);
+    performanceController.set({ reducedMotion: false });
+    expect(popoutDoc.documentElement.hasAttribute("data-reduced-motion")).toBe(false);
+
+    const api = engine!.debugApi!;
+    const groupId = "sc-group:chat";
+    fireRemovePopoutGroup(api, groupId, api.getGroup(groupId)!);
+    performanceController.set({ reducedMotion: true });
+    expect(popoutDoc.documentElement.hasAttribute("data-reduced-motion")).toBe(false);
+  } finally {
+    performanceController.setPreset("auto");
   }
 });
 

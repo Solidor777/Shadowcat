@@ -121,7 +121,7 @@ export const DEFAULT_THEME_ID = "slate-dark";
 const TOKEN_NAME_SET: ReadonlySet<string> = new Set(THEME_TOKEN_NAMES);
 
 /** Scale tokens every built-in shares: themes differ in color, not in spacing,
- * radii, type scale, or stacking order. */
+ * radii, type scale, motion durations and easing, line height, gap rhythm, or stacking order. */
 const SHARED_SCALE = {
   "space-1": "0.25rem",
   "space-2": "0.5rem",

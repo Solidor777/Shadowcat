@@ -46,7 +46,7 @@
   --input-height-coarse: 44px;
   --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
 
-  // Type scale additions: nothing renders under --font-size-label (13px) except count badges.
+  // Type scale additions: --font-size-label (13px) is the smallest running text; only count and glyph badges use the smaller --font-size-caption.
   --font-size-label: 0.8125rem;
   --font-size-section: 0.9375rem;
   --font-size-title: 1.125rem;
@@ -57,7 +57,7 @@
   --font-weight-label: 500;
   --font-weight-heading: 600;
 
-  // Motion durations and easing. Every rule that consumes them is gated on reduced motion in global.scss.
+  // Motion durations and easing. A rule that consumes them must sit inside the reduced-motion gate (the prefers-reduced-motion media query and :root:not([data-reduced-motion])), as the motion layer in global.scss does.
   --motion-in: 150ms;
   --motion-out: 120ms;
   --motion-press: 90ms;

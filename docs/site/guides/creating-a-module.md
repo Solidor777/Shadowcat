@@ -298,7 +298,7 @@ under a different theme.
   inside popped-out panel windows, which the host re-themes automatically.
 - **Use the shared type, motion and rhythm tokens.** Every built-in theme carries
   these scale tokens, and they are not editable colors:
-  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest text).
+  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest running text; count badges use the smaller `--font-size-caption`).
   - `--font-size-section`: section titles.
   - `--font-size-title`: panel and dialog titles.
   - `--font-size-icon`: glyph-only buttons.
@@ -308,7 +308,7 @@ under a different theme.
   - `--font-weight-label`: buttons and legends.
   - `--font-weight-heading`: headings and title classes.
   - `--motion-in`: hover, focus and entrance.
-  - `--motion-out`: reserved for exits (none ship yet).
+  - `--motion-out`: the duration for an exit transition. The host has no runtime exit-transition entry point, so nothing in the host uses it; a module that animates its own exit may.
   - `--motion-press`: press feedback.
   - `--motion-panel`: tour spotlight and card moves.
   - `--motion-ease`: the easing curve for every motion.
@@ -316,6 +316,16 @@ under a different theme.
   - `--gap-row`: between rows of a form or list.
   - `--gap-section`: between sections of a panel.
   - `--panel-padding`: the panel host's inner padding.
+- **Buttons and motion.** A bare `<button>` is quiet (raised surface, thin border).
+  Add `btn-primary` to the one main action of a view, `btn-danger` to a destructive
+  action, and `btn-danger-filled` only to the confirm button of a destructive confirm.
+  Add `btn-ghost` to a deliberately unboxed button (a menu item, a link-styled button,
+  an icon over an image); it may keep its own text color. Show a toggle's state with
+  `aria-pressed` or `aria-selected`. Never set a button's background, color or
+  border-color in a scoped style: a scoped selector like `button.svelte-abc123` outranks
+  a global class and hides the variant. `sc-enter` and `sc-enter-drop` give a gated
+  entrance. The root element carries `data-reduced-motion` while reduced motion is on,
+  and every motion rule is gated on it and on the OS setting.
 - **Declare your stylesheet.** Svelte scoped `<style>` blocks compile to a CSS
   file your build emits separately from `index.js`; the host only loads it when
   the manifest's `style` field names it (see [The manifest](#the-manifest)).
