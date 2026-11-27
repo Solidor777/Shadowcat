@@ -2377,8 +2377,10 @@ export class DockviewEngine implements EngineAdapter {
   /** Pushes a tree-side zone size change onto the zone's live first group. A group is sized only
    * when created, and a group's id is reused when the tree is rebuilt, so a size the tree changed
    * since the last pass (Reset layout, a restored arrangement) would otherwise never reach a
-   * group that already exists. A size equal to the last pushed one is skipped: a sash drag
-   * changes the live size first and the tree follows, and re-sizing then would fight the drag.
+   * group that already exists. A size equal to the last pushed one is skipped, and so is one
+   * the live group already has: a sash drag changes the live size first and the tree follows, so
+   * the user's dragged size is never clamped or pushed back. Only a size arriving from a default
+   * or persisted tree is clamped to the host.
    * @param api The dockview API.
    * @param expanded The tree this `apply()` reconciled.
    * @example
@@ -2399,13 +2401,19 @@ export class DockviewEngine implements EngineAdapter {
       if (previous === undefined || previous === zoneNode.size || !firstId || !host) continue;
       const group = api.getGroup(firstId);
       if (!group) continue;
+      const live =
+        zone === "bottom"
+          ? [...this.#zoneOfGroup]
+              .filter(([, info]) => info.zone === zone)
+              .reduce((sum, [id]) => sum + (api.getGroup(id)?.api.height ?? 0), 0)
+          : group.api.width;
+      // A live size equal to the tree's is the user's own drag (the tree followed it) or an
+      // already-applied size: never clamp or push it, or a drag past the clamp would snap back.
+      if (Math.abs(live - zoneNode.size) < 1) continue;
       const target = clampZoneSize(zone, zoneNode.size, { width: host.w, height: host.h });
       if (zone === "bottom") {
-        const stacked = [...this.#zoneOfGroup]
-          .filter(([, info]) => info.zone === zone)
-          .reduce((sum, [id]) => sum + (api.getGroup(id)?.api.height ?? 0), 0);
-        if (Math.abs(stacked - target) >= 1) group.api.setSize({ height: group.api.height + target - stacked });
-      } else if (Math.abs(group.api.width - target) >= 1) {
+        if (Math.abs(live - target) >= 1) group.api.setSize({ height: group.api.height + target - live });
+      } else if (Math.abs(live - target) >= 1) {
         group.api.setSize({ width: target });
       }
     }
@@ -2429,11 +2437,12 @@ export class DockviewEngine implements EngineAdapter {
    * itself carries no such check, so this is the one place that decides "unmeasurable".
    * It also sizes dockview before a zone's first group is created and clamps the zone's px size
    * (`clampZoneSize`), so a `null` read leaves that group at dockview's even split.
+   * Callers: `apply()`'s group creation, its floating re-clamp loop and `#syncZoneSizes`.
    * @returns The current width/height (always positive), or `null` when there is no host or
    * its measured size is zero-area.
    * @example
    * ```
-   * // private method; not part of the public API — invoked only from apply(), by its group-creation layout and its floating loop
+   * // private method; not part of the public API — invoked from apply() (group creation, floating loop) and #syncZoneSizes
    * this.#hostSize();
    * ```
    */

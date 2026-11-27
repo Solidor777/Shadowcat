@@ -799,7 +799,7 @@ test("apply() sizes the re-clamp container from the host, not dockview's own roo
   // construction and only corrects it once its internal ResizeObserver first fires — measured
   // in a real browser as a container read stuck at exactly 100x100 across dozens of reconciles
   // right after a page load/reload, long enough to permanently mis-clamp a legitimately
-  // in-bounds floating panel. `#floatingContainerSize` reads `#host` (the caller-supplied,
+  // in-bounds floating panel. `#hostSize` reads `#host` (the caller-supplied,
   // ordinarily-laid-out container) instead precisely to avoid this — a small `component.element`
   // read must never drive the clamp.
   const host = document.createElement("div");
@@ -879,7 +879,7 @@ test("a live drag/resize of an already-floating panel emits a resizeFloating op 
 });
 
 test("a live drag/resize's emitted rect is computed against the host's origin, not dockview's own root element", async () => {
-  // Same placeholder-vs-real-container class `#floatingContainerSize` was fixed for
+  // Same placeholder-vs-real-container class `#hostSize` was fixed for
   // (`#floatingOverlayRect` reads `#host` for the same reason) — pinned here by giving the
   // host and dockview's own root DIFFERENT origins and asserting the emitted op reflects the
   // host's.
@@ -2524,4 +2524,22 @@ test("apply() recreates a group in the tree's zone when its reused id was in ano
   const live = eng.debugApi!.getGroup("sc-group:chat")!;
   expect(live).not.toBe(stale);
   expect(live.panels.map((p) => p.id)).toEqual(["chat"]);
+});
+
+test("apply() keeps a zone size the user dragged past half the host", () => {
+  const eng = engineOnHost(["chat"], 1366, 768);
+  const first = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {
+    op: "resizeZone",
+    zone: "right",
+    size: 500,
+  });
+  eng.apply(first.expanded, new Map());
+  const group = eng.debugApi!.getGroup("sc-group:chat")!;
+  const setSize = vi.spyOn(group.api, "setSize");
+
+  // The drag moves the live width first (900 > half of 1366), then the tree follows.
+  vi.spyOn(group.api, "width", "get").mockReturnValue(900);
+  const dragged = applyOp(first, { op: "resizeZone", zone: "right", size: 900 });
+  eng.apply(dragged.expanded, new Map());
+  expect(setSize).not.toHaveBeenCalled();
 });
