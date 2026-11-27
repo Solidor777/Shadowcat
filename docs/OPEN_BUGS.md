@@ -45,21 +45,21 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
 ## UX audit — Settings panel does not scroll, so account, Members and invite controls cannot be reached
 
-- [Blocker] The Settings panel body is about 4,478 px tall inside a 308 px container and a wheel
+- [High] The Settings panel body is about 4,478 px tall inside a 308 px container and a wheel
   changed no `scrollTop` (measured on desktop-1920, desktop-1366 and android-tablet). Controls
   past the fold cannot be reached. The same defect clips the docked panels and the Audio panel.
   Report id gm-first-run-BUG-01 in `docs/ux-audit/ux-audit.md`. Approved for fixing.
 
 ## UX audit — map background disappears between set-grid-size and choose-wall-tool (suspected)
 
-- [Major, SUSPECTED — unverified] On the iPad profiles the viewed scene shows tan background tiles
+- [Medium, UNDIAGNOSED — product defect not excluded] On the iPad profiles the viewed scene shows tan background tiles
   through set-grid-size, then only a dark empty grid after the wall tool is chosen, although the two
   preceding actions were blocked. A "No background" tap that fell through or a stage re-render on
   scene view are possible causes. Report id gm-scene-prep-BUG-01 in `docs/ux-audit/ux-audit.md`.
 
 ## UX audit — large black hexagon appears on the map after Roll all and stays after combat ends (suspected)
 
-- [Major, SUSPECTED — headless-GPU artefact not excluded] After Roll all, a solid black hexagon
+- [Medium, UNDIAGNOSED — product defect not excluded] After Roll all, a solid black hexagon
   covers tokens and grid on every profile and remains through combat end, audio and pause. It may
   be a 3D dice overlay that fails to render or is never dismissed, or a WebGL artefact of the test
   browsers; verify on a real GPU. Report id gm-session-combat-audio-BUG-01 in
@@ -67,6 +67,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
 ## UX audit — combat tracker status text "Current turn" ends without a name (suspected)
 
-- [Minor, SUSPECTED — may be missing test-token data] After Start the summary reads "Round 1
+- [Medium, UNDIAGNOSED — product defect not excluded] After Start the summary reads "Round 1
   Current turn" with no name on every profile; combatants are also listed as "Unnamed". Report id
   gm-session-combat-audio-BUG-02 in `docs/ux-audit/ux-audit.md`.
