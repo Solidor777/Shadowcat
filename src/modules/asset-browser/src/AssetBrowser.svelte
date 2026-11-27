@@ -305,119 +305,119 @@
 </script>
 
 <div class="asset-browser" class:compact data-testid="asset-browser">
-<div class="layout">
-  {#if !compact || treeOpen}
-    <aside class="tree" data-testid="asset-browser-tree">
-      <FolderTree
-        bind:this={tree}
-        {selectedFolder}
-        {mutable}
-        {assetDropHover}
-        onSelectFolder={(id) => {
-          selectedFolder = id;
-          treeOpen = false;
-          void reload();
-        }}
-        onDropFiles={mutable ? (files, folderId) => uploads.enqueue(files, folderId) : undefined}
-      />
-    </aside>
-  {/if}
-  <div
-    class="content"
-    role="presentation"
-    ondragover={(e) => {
-      if (mutable && e.dataTransfer?.types.includes("Files")) e.preventDefault();
-    }}
-    ondrop={(e) => {
-      if (!mutable) return;
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length > 0) {
-        e.preventDefault();
-        uploads.enqueue(files, selectedFolder);
-      }
-    }}
-  >
-    {#if compact}
-      <button
-        type="button"
-        class="tree-toggle"
-        data-testid="tree-toggle"
-        aria-expanded={treeOpen}
-        onclick={() => (treeOpen = !treeOpen)}
-      >📁</button>
-    {/if}
-    <FilterBar
-      {filter}
-      onChange={onFilterChange}
-      {viewMode}
-      onViewModeChange={(mode) => void chooseViewMode(mode)}
-    />
-    {#if mutable}
-      <label class="upload-fallback btn-primary">
-        {t("assetBrowser.upload")}
-        <input
-          type="file"
-          multiple
-          data-testid="asset-upload-input"
-          onchange={(e) => {
-            const files = Array.from(e.currentTarget.files ?? []);
-            e.currentTarget.value = "";
-            if (files.length > 0) uploads.enqueue(files, selectedFolder, audioContainers);
+  <div class="layout">
+    {#if !compact || treeOpen}
+      <aside class="tree" data-testid="asset-browser-tree">
+        <FolderTree
+          bind:this={tree}
+          {selectedFolder}
+          {mutable}
+          {assetDropHover}
+          onSelectFolder={(id) => {
+            selectedFolder = id;
+            treeOpen = false;
+            void reload();
           }}
+          onDropFiles={mutable ? (files, folderId) => uploads.enqueue(files, folderId) : undefined}
         />
-      </label>
-      {#if uploads.entries.some((e) => e.file.type.startsWith("audio/"))}
-        <label class="audio-containers">
-          {t("assetBrowser.audioContainers")}
-          <select
-            aria-label={t("assetBrowser.audioContainers")}
-            data-testid="audio-containers"
-            bind:value={audioContainers}
-          >
-            <option value="both">{t("assetBrowser.containersBoth")}</option>
-            <option value="ogg">{t("assetBrowser.containersOgg")}</option>
-            <option value="webm">{t("assetBrowser.containersWebm")}</option>
-          </select>
-        </label>
+      </aside>
+    {/if}
+    <div
+      class="content"
+      role="presentation"
+      ondragover={(e) => {
+        if (mutable && e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      }}
+      ondrop={(e) => {
+        if (!mutable) return;
+        const files = Array.from(e.dataTransfer?.files ?? []);
+        if (files.length > 0) {
+          e.preventDefault();
+          uploads.enqueue(files, selectedFolder);
+        }
+      }}
+    >
+      {#if compact}
+        <button
+          type="button"
+          class="tree-toggle"
+          data-testid="tree-toggle"
+          aria-expanded={treeOpen}
+          onclick={() => (treeOpen = !treeOpen)}
+        >📁</button>
       {/if}
-    {/if}
-    {#if error}
-      <p class="error">{error}</p>
-    {:else}
-      <ListingView
-        items={displayed}
-        {selected}
-        {favorites}
-        onToggleFavorite={(id: string) => void flipFavorite(id)}
-        onSelectionChange={(ids: string[]) => (selected = ids)}
-        appendOnClick={mode === "pick" && initialFilters?.multiple === true}
-        onOpen={(id: string) => {
-          if (mode === "pick" && !initialFilters?.multiple) onConfirm?.([id]);
-        }}
-        onNearEnd={() => void loadMore()}
-        getDropTargets={() => tree?.dropTargets() ?? []}
-        onDropAssets={(ids: string[], targetId: string) => void fileAssets(ids, targetId)}
-        onDragHover={(result: DropResult | null) => (assetDropHover = result)}
+      <FilterBar
+        {filter}
+        onChange={onFilterChange}
+        {viewMode}
+        onViewModeChange={(mode) => void chooseViewMode(mode)}
       />
-    {/if}
-    <UploadQueue queue={uploads} />
-    {#if mutable && selected.length > 1}
-      <BulkBar {selected} onChanged={() => void reload()} />
-    {/if}
-    {#if mode === "pick"}
-      <PickConfirmBar
-        count={selected.length}
-        onConfirm={() => onConfirm?.(selected)}
-        onCancel={() => onCancel?.()}
-      />
-    {/if}
+      {#if mutable}
+        <label class="upload-fallback btn-primary">
+          {t("assetBrowser.upload")}
+          <input
+            type="file"
+            multiple
+            data-testid="asset-upload-input"
+            onchange={(e) => {
+              const files = Array.from(e.currentTarget.files ?? []);
+              e.currentTarget.value = "";
+              if (files.length > 0) uploads.enqueue(files, selectedFolder, audioContainers);
+            }}
+          />
+        </label>
+        {#if uploads.entries.some((e) => e.file.type.startsWith("audio/"))}
+          <label class="audio-containers">
+            {t("assetBrowser.audioContainers")}
+            <select
+              aria-label={t("assetBrowser.audioContainers")}
+              data-testid="audio-containers"
+              bind:value={audioContainers}
+            >
+              <option value="both">{t("assetBrowser.containersBoth")}</option>
+              <option value="ogg">{t("assetBrowser.containersOgg")}</option>
+              <option value="webm">{t("assetBrowser.containersWebm")}</option>
+            </select>
+          </label>
+        {/if}
+      {/if}
+      {#if error}
+        <p class="error">{error}</p>
+      {:else}
+        <ListingView
+          items={displayed}
+          {selected}
+          {favorites}
+          onToggleFavorite={(id: string) => void flipFavorite(id)}
+          onSelectionChange={(ids: string[]) => (selected = ids)}
+          appendOnClick={mode === "pick" && initialFilters?.multiple === true}
+          onOpen={(id: string) => {
+            if (mode === "pick" && !initialFilters?.multiple) onConfirm?.([id]);
+          }}
+          onNearEnd={() => void loadMore()}
+          getDropTargets={() => tree?.dropTargets() ?? []}
+          onDropAssets={(ids: string[], targetId: string) => void fileAssets(ids, targetId)}
+          onDragHover={(result: DropResult | null) => (assetDropHover = result)}
+        />
+      {/if}
+      <UploadQueue queue={uploads} />
+      {#if mutable && selected.length > 1}
+        <BulkBar {selected} onChanged={() => void reload()} />
+      {/if}
+      {#if mode === "pick"}
+        <PickConfirmBar
+          count={selected.length}
+          onConfirm={() => onConfirm?.(selected)}
+          onCancel={() => onCancel?.()}
+        />
+      {/if}
+    </div>
+    <aside class="preview" data-testid="asset-browser-preview">
+      {#if previewAsset}
+        <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} />
+      {/if}
+    </aside>
   </div>
-  <aside class="preview" data-testid="asset-browser-preview">
-    {#if previewAsset}
-      <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} />
-    {/if}
-  </aside>
-</div>
 </div>
 
 <style lang="scss">
@@ -435,6 +435,10 @@
     height: 100%;
     min-height: 0;
   }
+  .preview {
+    overflow-y: auto;
+    border-left: 1px solid var(--border);
+  }
   @container (max-width: 44rem) {
     .layout {
       grid-template-columns: 10rem minmax(0, 1fr);
@@ -447,6 +451,23 @@
       max-height: 55vh;
       border-left: none;
       border-top: 1px solid var(--border);
+    }
+  }
+  // A narrow panel stacks the folder tree as a strip above the listing, so the listing keeps the
+  // panel's full width.
+  @container (max-width: 30rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .tree {
+      max-height: 8rem;
+      padding-right: 0;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview {
+      grid-column: 1;
     }
   }
   // Compact (<48rem): single column; the tree becomes a toggleable drawer
@@ -496,7 +517,7 @@
       opacity: 0;
       cursor: pointer;
     }
-    &:focus-within {
+    &:has(input:focus-visible) {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
     }
@@ -519,10 +540,6 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-  }
-  .preview {
-    overflow-y: auto;
-    border-left: 1px solid var(--border);
   }
   .error {
     color: var(--text-muted);

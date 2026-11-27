@@ -241,6 +241,12 @@
     padding: 0;
     user-select: none;
     -webkit-touch-callout: none;
+    // The image fills the padding box, so the shared selected bar is hidden; an outline drawn over
+    // the image marks the selection.
+    &[aria-pressed="true"] {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
     img {
       width: 100%;
       height: 100%;

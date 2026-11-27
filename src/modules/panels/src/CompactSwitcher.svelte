@@ -99,7 +99,7 @@
       {@const m = meta.get(id)}
       <button
         type="button"
-        class="switcher-btn btn-ghost"
+        class="switcher-btn"
         role="tab"
         aria-selected={id === activeView}
         aria-label={label(id)}
@@ -140,19 +140,12 @@
     padding: var(--space-1);
     border-top: 1px solid var(--border);
     background: var(--surface-overlay);
-    // The bar is painted --surface-overlay, so a ghost button's default hover fill would match it.
-    --ghost-hover-fill: var(--surface-base);
   }
   .switcher-btn {
     /* Touch target floor (mobile invariant). */
     min-width: 44px;
     min-height: 44px;
     border-radius: 0.375rem;
-    color: var(--text-primary);
     font-size: var(--font-size-icon);
-  }
-  // A ghost button draws no selected bar, so the active view shows through its glyph color.
-  .switcher-btn[aria-selected="true"] {
-    color: var(--accent);
   }
 </style>

@@ -103,9 +103,6 @@
   .sc-panel-menu-item {
     /* Touch target floor (mobile invariant); comfortably above the 24px a11y floor too. */
     min-height: 36px;
-    @media (pointer: coarse) {
-      min-height: var(--input-height-coarse);
-    }
     padding: 0 0.75rem;
     border-radius: 0.25rem;
     color: var(--text-primary);
@@ -115,6 +112,10 @@
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
+    }
+
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
     }
   }
 </style>

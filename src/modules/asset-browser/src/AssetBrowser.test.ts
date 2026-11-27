@@ -3,6 +3,7 @@ import { test, expect, vi, beforeEach } from "vitest";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import AssetBrowser from "./AssetBrowser.svelte";
+import gridSource from "./AssetGrid.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 
 beforeEach(() => vi.restoreAllMocks());
@@ -268,13 +269,40 @@ test("asset browser has exactly one primary button", async () => {
   expect(primary[0]?.textContent?.trim()).toMatch(/upload/i);
 });
 
-test("the favorite star is a ghost button that reports its pressed state", async () => {
-  vi.spyOn(api, "queryAssets").mockResolvedValue({
-    items: [{ ...row("a1") }],
-    next_cursor: null,
-  } as never);
+test("the grid star is a ghost button that reports its pressed state", async () => {
+  stubPrefs({ favorites: ["a2"] });
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
-  const star = await screen.findByTestId("asset-favorite");
-  expect(star.classList.contains("btn-ghost")).toBe(true);
-  expect(star.getAttribute("aria-pressed")).toBe("false");
+  const stars = await screen.findAllByTestId("asset-favorite");
+  expect(stars[0].classList.contains("btn-ghost")).toBe(true);
+  expect(stars[0].getAttribute("aria-pressed")).toBe("false");
+  expect(stars[1].getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the list star is a ghost button that reports its pressed state", async () => {
+  stubPrefs({ viewMode: "list", favorites: ["a2"] });
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  const stars = await screen.findAllByTestId("asset-favorite");
+  expect(stars[0].classList.contains("btn-ghost")).toBe(true);
+  expect(stars[0].getAttribute("aria-pressed")).toBe("false");
+  expect(stars[1].getAttribute("aria-pressed")).toBe("true");
+});
+
+test("pick view has exactly one primary button, the confirm", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  const { container } = render(AssetBrowser, { props: { mode: "pick" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  const primary = container.querySelectorAll(".btn-primary");
+  expect(primary).toHaveLength(1);
+  expect(primary[0]).toBe(screen.getByTestId("pick-confirm"));
+});
+
+test("a selected grid tile draws an outline the image cannot hide", async () => {
+  stubPrefs({});
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  const tiles = await screen.findAllByTestId("asset-tile");
+  await fireEvent.click(tiles[0]);
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")[0].getAttribute("aria-pressed")).toBe("true"));
+  expect(screen.getAllByTestId("asset-tile")[1].getAttribute("aria-pressed")).toBe("false");
+  // jsdom does not apply component styles, so the outline rule on the pressed state is read from the source.
+  expect(gridSource).toMatch(/&\[aria-pressed="true"\]\s*\{\s*outline:\s*2px solid var\(--accent\)/);
 });

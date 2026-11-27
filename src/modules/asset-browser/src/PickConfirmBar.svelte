@@ -22,7 +22,7 @@
   <button type="button" data-testid="pick-cancel" onclick={onCancel}>
     {t("assetBrowser.pickCancel")}
   </button>
-  <button type="button" data-testid="pick-confirm" disabled={count === 0} onclick={onConfirm}>
+  <button type="button" class="btn-primary" data-testid="pick-confirm" disabled={count === 0} onclick={onConfirm}>
     {t("assetBrowser.pickConfirm")}
   </button>
 </footer>

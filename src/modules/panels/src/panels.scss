@@ -97,6 +97,9 @@
   height: 100%;
   padding: 0 0.375rem;
   min-width: 0; // lets .sc-tab-label truncate instead of forcing tab-strip overflow
+  // An inactive group's tab is painted --surface-overlay, so a ghost button's default hover fill
+  // would match it.
+  --ghost-hover-fill: var(--surface-base);
 }
 .sc-tab-icon {
   flex: none;
@@ -140,6 +143,21 @@
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: var(--text-primary);
+    }
+  }
+  // A touch hit area of --input-height-coarse that overflows the button's own box, so the tab strip
+  // keeps its height; the strip clips the overflow vertically, so the area grows to the strip's
+  // own height there and to the full target width.
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--input-height-coarse);
+      height: var(--input-height-coarse);
+      transform: translate(-50%, -50%);
     }
   }
 }

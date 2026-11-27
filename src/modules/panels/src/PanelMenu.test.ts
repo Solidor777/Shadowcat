@@ -34,5 +34,9 @@ test("updating the onClose prop after mount is honored by the same keyboard wiri
 test("the panel menu enters with the shared drop entrance", () => {
   render(PanelMenu, { props: { onCommand: () => {}, onClose: () => {} } });
   expect(screen.getByRole("menu").classList.contains("sc-enter-drop")).toBe(true);
+});
+
+test("the panel menu items are ghost buttons", () => {
+  render(PanelMenu, { props: { onCommand: () => {}, onClose: () => {} } });
   expect(screen.getByTestId("panel-menu-dockRight").classList.contains("btn-ghost")).toBe(true);
 });

@@ -180,7 +180,8 @@
         {#if mutable}
           <button
             type="button"
-            class="btn-ghost" data-testid={"preview-tag-remove-" + tag}
+            class="btn-ghost"
+            data-testid={"preview-tag-remove-" + tag}
             aria-label={t("assetBrowser.removeTag", { tag })}
             onclick={() =>
               void run(() =>
