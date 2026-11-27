@@ -90,7 +90,8 @@ test("player-play", async ({ openWalk, walkServer }) => {
       positions.changed,
       { dependsOn: ["select-own-token"] },
     );
-    heroACell = DRAG_TARGET_CELL;
+    // A profile that cannot drag skips the step without throwing, so only an `ok` outcome proves the token moved.
+    if (player.lastOutcome === "ok") heroACell = DRAG_TARGET_CELL;
   } catch (error) {
     if (!(await refusal.isVisible())) throw error;
     player.note('drag-own-token: the stage answered "No route to that point." and the token did not move');
