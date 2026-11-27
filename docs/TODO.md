@@ -264,6 +264,49 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 - TODO: Scene-switch asset preload broadcast warming `AssetResolver` ahead of `Activate` —
   measure the stutter before building. (M)
 
+## Awaiting an owner decision
+- TODO: Replace the emoji glyphs in the launcher, the tool rail, the audio mute button and the chips
+  with one line-icon set. Held because the look of the set is the owner's call and the set needs a
+  small `Icon` component in the ui-kit, which is new exported surface that mods build against. Cost: one
+  icon package or about 40 vendored SVG files with a licence check, the `Icon` component, and a change
+  at about 30 components.
+- TODO: Add a display typeface for the product name and the largest headings. Held because the face
+  is a brand call. Cost: one font file per weight (inferred: about 30 to 60 KB each as a Latin WOFF2
+  subset), an `@font-face` rule, a `--font-display` token and a licence check; the release binary grows
+  but stays far under the 60 MiB gate.
+- TODO: Add a gate that fails when a stylesheet reads a `var(--x)` no theme declares. Held because it
+  is a new script and a new gate, which is tooling the owner has not approved. Cost: one script under
+  `scripts/`, a test, an entry in `scripts/gates.toml` and `ci.yml`, and an allowlist for tokens that
+  components declare on purpose (like `--group-color`).
+- TODO: Move the slate ramp from blue-violet (OKLCH hue 277 to 285) toward a truer neutral. Held
+  because it is a brand call that adds new raw colours to the three built-in themes and changes every
+  theme's defaults, which mods and saved custom themes layer on. Cost: new values for about 12 ramp
+  tokens in three themes, a fresh contrast check, and a new screenshot baseline for every flow.
+- TODO: Fade menus, toasts and dialogs out as well as in. Held because `svelte/transition` is not one
+  of the runtime's enumerated entry points, so using it changes the module runtime surface. Cost: add
+  it to the runtime enumeration (an exported surface mods build against), then one `out:` directive
+  per component; a hand-written exit would need delayed unmounts in every component.
+- TODO: Decide whether chat bubbles should lift by the nameplate clearance only when a nameplate is
+  drawn. Today they lift by it even when none is drawn.
+- TODO: Confirm that Settings shows one primary button per section (four on the GM panel) rather
+  than one per panel. Each section is its own form with its own submit. Cost if wrong: drop the primary
+  class from three of the four sections.
+- TODO: Decide how the login screen avoids showing "Shadowcat" twice (the brand line and the card
+  heading). No separate log-in title string exists; the fix is one new locale key and a heading change.
+
+## Actionable now — UI polish follow-ups
+- TODO: Give the chat tabs (`role="tab"`) arrow-key movement and a roving tabindex, as the tab
+  pattern requires.
+- TODO: Replace the coarse-pointer 44px override block copied across the actors, conditions and
+  factions components with one shared rule.
+- TODO: Fix the tablet chat composer: the textarea is squeezed because the chat panel is about 320px
+  wide on tablet. The composer row layout is owner item player-join-02.
+- TODO: Fix the tablet audio "Listen as" select, which overruns the panel edge.
+- TODO: Add a walk profile narrower than 48rem; the compact asset browser and the compact panel
+  switcher are never walked today.
+- TODO: Fix the ipad-portrait player-play walk: select-foe is blocked (the cell is off screen),
+  add-foe is skipped, and advance-to-hero-a gives no feedback.
+
 ## Needs the final CI pass or a physical device
 
 - TODO: Confirm on the three-OS CI matrix: the real cross-device trash move (`Trash::discard`), the

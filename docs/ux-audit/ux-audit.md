@@ -10,8 +10,8 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
 | Major | 4 | 11 | 0 | 0 | 25 | 40 |
-| Minor | 0 | 11 | 0 | 1 | 96 | 108 |
-| Polish | 0 | 1 | 0 | 0 | 50 | 51 |
+| Minor | 2 | 11 | 0 | 1 | 94 | 108 |
+| Polish | 2 | 1 | 0 | 0 | 48 | 51 |
 
 Functional bugs (separate from the table): 10 (4 fixed, 1 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
@@ -142,6 +142,8 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** Selects ("Myself", "Roll mode", "See all", "Language en", "Theme Slate (dark)", "Frame-rate cap Uncapped") use a small serif browser font beside sans buttons; the language shows as the code "en"; label+control rows align raggedly. On touch the Language and Theme selects are about 18 px tall on android, the Performance radios (Auto, Mobile, Balanced, Quality) render as 44 px white circles wrapping onto two lines in portrait, and the message field is squeezed (about 68 px wide in iPad portrait, a narrow 44 px field on android) with a faint "Message #General" placeholder; the disabled Send is low contrast. Entry screens use full-width styled inputs, so Settings is inconsistent.  **Fix:** inherit font-family on form controls, style selects and radios with the theme tokens, show language names, align the label column, minimum 44 px height on touch, give the composer more width.
 
+Partly fixed: selects, radios and text inputs share one themed control recipe with the app font and a 44px touch height; disabled fields look disabled. Still open: the language shows as the code "en", and the chat message field is still narrow on tablet (owner item player-join-02).
+
 #### gm-first-run-09: Admin password field and Create admin button are covered by the estimated keyboard
 
 | Severity | Size | Status | Profiles |
@@ -201,6 +203,8 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** All, General and GM tabs, the gear and @doc share the same filled blue as primary buttons; the active tab All is distinguished only by bolder text, and the disabled Send is dim and low contrast, competing with the blue filters.  **Fix:** use a neutral fill for inactive filter chips and the accent only for the selected one.
+
+Partly fixed: the chat filters are tabs with a selected state and quiet inactive ones, and the gear and @doc are quiet buttons; only Send is primary. Still open: the disabled Send contrast was not re-measured.
 
 #### gm-first-run-14: Create world gives no visible wait state
 
@@ -440,13 +444,15 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-16 before](screenshots/gm-scene-prep-16-before.webp)
 
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:02
 
 **Observed:** "Myself", "Roll mode", "See all", "visible", "grid-stepped" and the composer placeholder render in a small serif face; the chat selects are light grey native-looking, "Movement restriction" is a small white select, "See all" a dark variant; the Game settings heading and text start at x=539 flush with the panel edge while Scenes content is inset at x=543.  **Fix:** font-family: inherit on form controls, one select style, one panel inset.
+
+Fixed: selects inherit the app font and share one control recipe with text inputs (surface, border, chevron, height).
 
 #### gm-scene-prep-17: Disabled "Center on my token" gives no reason
 
@@ -599,6 +605,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** The channel tabs (All, General, GM), the gear, @doc, Edit, Delete, Change audience and the roll-card buttons all use the same filled blue; the selected tab differs only by bold text. Delete sits about 4 px from Edit under every message with the same colour (a mistouch is easy). Confirmation or undo was not exercised.  **Fix:** secondary style for message actions (hover or focus reveal with a keyboard path), a danger style and a confirm or undo toast for Delete, a clear selected state for tabs (underline or filled pill), and a segmented control for filters.
 
+Partly fixed: the channel tabs show a selected state and the chat buttons use the quiet base style; roll cards lost their boxes. Still open: Delete has no danger style or confirm or undo, Edit and Delete still sit 4px apart, and the filters are not a segmented control.
+
 #### gm-session-table-08: The roll card puts GM recalculation controls inline and they dominate the result
 
 | Severity | Size | Status | Profiles |
@@ -717,6 +725,8 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 Video: [gm-session-table/ipad-landscape/gm](media/before/gm-session-table/ipad-landscape/gm/video.webm) @ 00:10
 
 **Observed:** "Message #General" is tiny grey monospace (desktop) or serif (iPad) text on a grey field; the selects "Myself", "Roll mode" and "See all" and the textarea use a different look from the buttons beside them (grey native controls). Only the composer input shows a visible focus ring in the desktop stills.  **Fix:** font inherit on form controls, an AA-contrast placeholder, visible labels on Myself (audience) and Roll mode.
+
+Partly fixed: form controls inherit the app font and share one input recipe. Still open: the Myself and Roll mode selects still have no visible label, and the placeholder contrast was not re-measured.
 
 #### gm-session-table-18: Disabled controls are almost invisible and give no reason
 
@@ -913,6 +923,8 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-audio/desktop-1920/gm/video.webm) @ 00:07
 
 **Observed:** Channel labels (Master, Music, Ambience, SFX) are flush against the panel edge; the sliders start at different x positions (1920: Master 1043, Music 1036, Ambience 1065, SFX 1020) so the controls do not form columns; there is no numeric volume (only "Duck gain: 1.00" has one); the mute buttons show an identical icon on every channel with no pressed or muted state; after the Ambience slider moved at step 27 nothing else confirms it.  **Fix:** align the rows in a grid, pad the labels, add a value readout and a muted state.
+
+Partly fixed: the panel host now insets the labels from the edge. Still open: the sliders still do not align in columns, there is no volume readout or muted state, and the rows overflow the right inset.
 
 #### gm-session-combat-audio-11: On narrow widths the top bar clips: Pause game wraps, the paused chip is truncated and the pause is easy to miss
 
@@ -1518,6 +1530,8 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 **Observed:** In the sheet "Faction" and "Shape" are default selects about 18 px tall next to 42 px inputs; in chat "Myself" and "Roll mode" are the same grey style, in a serif face on iPad. The chat input is about 68 px wide in iPad portrait and its placeholder wraps over two lines.  **Fix:** One input recipe (surface, border, radius, 44 px minimum height, inherited font) for selects as for text inputs; flexible width for the chat input.
 
+Partly fixed: selects share the text input recipe (surface, border, radius, inherited font, 44px touch height). Still open: the chat message field is still squeezed on tablet (owner item player-join-02).
+
 #### player-character-13: A small "Keep selected after placing" checkbox appears in the player's Actors panel
 
 | Severity | Size | Status | Profiles |
@@ -1565,6 +1579,8 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
 
 **Observed:** An empty 22 px title strip sits above a tab labelled "Sheet" (with an unlabelled "1" and chevron or menu button), then the actor name as a heading, so the name appears up to three times; the close button is inside the content, not on the frame. On iPad the window sits over both chat and the Actors list the player came from.  **Fix:** Use the actor name as the tab title, put the close in the frame, remove the empty strip.
+
+Partly fixed: the empty title strip is gone: floating windows are moved by their tab row. Still open: the actor name still repeats, the unlabelled count badge and chevron remain on a single tab, and the close button is still inside the content.
 
 #### player-character-17: The default dock gives an empty Chat the upper half and squeezes the Actors panel
 
@@ -1816,6 +1832,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The window tab says "Sheet"; the title appears up to three times (heading "Mock Briefing", a field labelled "Note", a fieldset also labelled "Note"), the body sits in a bordered box and a "Sort order 0" input (an author-side field) is shown to the player; the lower third is empty and on android the window runs past the viewport.  **Fix:** Window title = note title; body as readable text; hide Sort order and the duplicate title for readers; fit the window to the viewport with a scrolling body. A dedicated read-only reader component is optional and not proposed.
 
+Partly fixed: the note sheet heading uses the shared panel title and the sheet has no filled button. Still open: the window tab still says "Sheet", Sort order still shows to a reader, and the window does not fit the android viewport.
+
 #### player-play-10: Presenting a note gives the GM no confirmation and changes Default access silently
 
 | Severity | Size | Status | Profiles |
@@ -1887,6 +1905,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
 
 **Observed:** "All", "General" and "GM" are all filled blue with only a bolder "All" for the active tab; the same blue marks "@doc", Send, Edit, Delete and tool state. "Myself" and "Roll mode" give no label for what they set and render in a serif default at about 11-12 px; the placeholder "Message #General" is dim monospace.  **Fix:** Active tab filled and inactive muted, filled blue reserved for the primary action, labels for the selects, inherited app font.
+
+Partly fixed: active chat tab is selected and the rest are quiet, Send is the one primary, and selects inherit the app font. Still open: the Myself and Roll mode selects still have no visible label.
 
 #### player-play-16: The stage is empty and unlabelled when the world is entered
 
@@ -2198,6 +2218,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Name, Delete and Move to are three equal-weight dark buttons side by side; Delete has no destructive styling. The grip glyph has no label. "Move to" does not say what it moves to. Whether Delete asks for confirmation or offers undo was not exercised (unverified).  **Fix:** Style Delete as destructive and separate it from the name; ask for confirmation or offer undo; "Move to folder..." with a tooltip or label on the handle.
 
+Partly fixed: row actions are quiet buttons instead of three equal filled ones. Still open: Delete has no danger style or confirm or undo, "Move to" is unlabelled, and the grip glyph has no label.
+
 #### rest-notes-tables-08: Touch targets on iPad are under 44 px in the lists and launcher
 
 | Severity | Size | Status | Profiles |
@@ -2286,13 +2308,15 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-15 before](screenshots/rest-notes-tables-15-before.webp)
 
 Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** "No access", "Full control" and "Formula" are set in a much smaller type than the inputs and have a lighter system-style fill; the Notation field beside it is full size. Same as gm-scene-prep-16 (native selects).  **Fix:** Use the same font size and field styling as the inputs.
+
+Fixed: selects now share the text inputs' font, size, border and chevron.
 
 #### rest-notes-tables-16: Placeholder text is dim
 
@@ -2452,6 +2476,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** The native "Choose Files / No file chosen" input sits mid-panel with no drop-zone cue (wording differs between Chromium and WebKit). The completion row appears under the grid, at the panel edge on desktop and not visible on iPad (no new tile or row visible there).  **Fix:** Put the status row directly under the upload control.
 
+Partly fixed: Upload is a styled primary button (the native file input is an invisible layer over it). Still open: the completion row still sits below the grid, not under the upload control.
+
 #### rest-assets-12: Low-contrast placeholders, favourite stars and cryptic filter controls
 
 | Severity | Size | Status | Profiles |
@@ -2529,13 +2555,15 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-04 before](screenshots/rest-settings-keys-04-before.webp)
 
 Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** In Game settings the heading and labels start at x=988, the panel edge, while Settings text starts at x=1003 (15 px inset). On iPad 624 vs 640.  **Fix:** Use the same padding token as Settings on the Game settings root.
+
+Fixed: the panel host now pads every panel slot with one --panel-padding token, so Game settings and Settings share the same inset.
 
 #### rest-settings-keys-05: Game settings rows read as unlabeled: the "Engine default" caption sits on its own line, detached from its control
 
@@ -2667,6 +2695,8 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Language and Theme render as small native selects (about 20 px high) beside the large blue "New custom theme" button; the render-scale slider shows its value "1.00" detached to the right. The heading "Settings" repeats the tab title directly above it.  **Fix:** Use one control height for selects and buttons, drop the duplicate heading, group rows in labelled sections with consistent spacing.
+
+Partly fixed: selects share the input recipe and height, and each Settings section is its own view with shared title classes. Still open: the duplicate "Settings" heading and the detached render-scale value were not re-checked.
 
 #### rest-backups-05: Small touch targets on iPad in selects and the panel menu
 
@@ -2847,13 +2877,15 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-11 before](screenshots/rest-panels-11-before.webp)
 
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:00
 
 **Observed:** All, General, GM and the gear and @doc buttons share the same bright blue fill; only the bold "All" hints at selection. Same as player-join-11 (chat tabs do not show which is active).  **Fix:** Use a filled style for the active channel and an outlined or neutral style for the others.
+
+Fixed: the chat channel filters are tabs; the active one shows the shared selected look and the others stay quiet.
 
 #### rest-panels-12: Notes panel rows are ambiguous and stretched
 
@@ -2902,6 +2934,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** The popped-out Notes window has an empty ~22 px bar, then a second bar with the tab; the title is not in the titlebar. On iPad a "v 1" tab-list badge also shows in the right of the strip. Same as player-character-16 (sheet window has an empty title strip).  **Fix:** Put the panel name in the titlebar or merge the two bars; hide the single-tab badge.
+
+Partly fixed: the blank floating titlebar is gone: floating windows are moved by their tab row. Still open: the single-tab badge still shows on iPad.
 
 #### rest-panels-16: Top bar details are cryptic
 
