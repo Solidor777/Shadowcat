@@ -1,7 +1,9 @@
 import type { Messages } from "@shadowcat/core";
 
 export const en: Messages = {
-  "app.name": "shadowcat",
+  "app.name": "Shadowcat",
+  "app.tagline": "A virtual tabletop you host yourself.",
+  "entry.loading": "Loading…",
   "common.username": "Username",
   "common.password": "Password",
   "login.submit": "Log in",

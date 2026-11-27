@@ -59,6 +59,20 @@ test("an initialized server never shows the welcome screen", async () => {
   expect(screen.queryByText("Your server is ready")).toBeNull();
 });
 
+test("the entry screen shows the mark and the tagline above the login form", async () => {
+  vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: true, tls: TLS, onboardingEnabled: true });
+  vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
+  render(Entry, props);
+  const mark = await waitFor(() => {
+    const el = document.querySelector("img.brand-mark") as HTMLImageElement | null;
+    expect(el).toBeTruthy();
+    return el as HTMLImageElement;
+  });
+  expect(mark.getAttribute("alt")).toBe("");
+  expect(mark.getAttribute("src")?.endsWith("/icon-192.png")).toBe(true);
+  expect(screen.getByText("A virtual tabletop you host yourself.")).toBeTruthy();
+});
+
 test("uninitialized server shows Setup", async () => {
   vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: false, tls: TLS, onboardingEnabled: true });
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);

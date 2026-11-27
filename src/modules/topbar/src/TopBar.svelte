@@ -5,7 +5,7 @@
   import SessionPauseBanner from "./SessionPauseBanner.svelte";
   import PauseControls from "./PauseControls.svelte";
   import InvitePrompt from "./InvitePrompt.svelte";
-  import { TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
+  import { basePath, TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
 
   /** TopBar props. */
   interface Props {
@@ -48,6 +48,8 @@
     isGm && invitePrompt !== undefined && guidanceEnabled && !promptDismissed && !invitePrompt.isDismissed(world) && members.size === 1 &&
       !ctx.panels.isOpen(SETTINGS_PANEL_ID),
   );
+  /** The product mark's URL, resolved under the route prefix. */
+  const markSrc = `${basePath()}/icon-192.png`;
   const compact = $derived(sizeClass() === "compact");
 
   /**
@@ -114,6 +116,7 @@
 
   <!-- World title only: scene docs carry no name field to render. -->
   <div class="title" data-testid="topbar-title">
+    <img class="app-mark" src={markSrc} width="24" height="24" alt="" />
     <strong class="app">{t("app.name")}</strong>
     <span class="world">{t("topbar.world", { world })}</span>
   </div>
@@ -172,6 +175,10 @@
     gap: var(--gap-group);
     min-width: 0; /* let the world label truncate rather than push the row */
     overflow: hidden;
+  }
+  .app-mark {
+    flex: none;
+    align-self: center;
   }
   .title .app {
     white-space: nowrap;

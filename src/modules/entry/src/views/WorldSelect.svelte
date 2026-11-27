@@ -206,7 +206,7 @@
 <style lang="scss">
   .entry {
     max-width: 30rem;
-    margin: 4rem auto;
+    margin: 0;
     display: grid;
     gap: var(--space-4);
   }

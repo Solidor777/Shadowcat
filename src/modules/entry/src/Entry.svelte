@@ -6,6 +6,8 @@
   import Login from "./views/Login.svelte";
   import Welcome from "./views/Welcome.svelte";
   import WorldSelect from "./views/WorldSelect.svelte";
+  import EntryBrand from "./EntryBrand.svelte";
+  import { t } from "@shadowcat/ui-kit";
 
   // The pre-world flow is a self-contained package: the shell hands us callbacks
   // and we own the setup -> login -> world-select progression. Step is local state
@@ -75,6 +77,8 @@
   }
 </script>
 
+<div class="entry-shell">
+<EntryBrand />
 {#if step === "setup"}
   <Setup onDone={() => (step = onboardingEnabled ? "welcome" : "login")} />
   {#if tls}<HttpsNotice {tls} />{/if}
@@ -86,5 +90,17 @@
 {:else if step === "worlds"}
   <WorldSelect onEnter={onEnterWorld} />
 {:else}
-  <p class="connecting">Loading…</p>
+  <p class="connecting">{t("entry.loading")}</p>
 {/if}
+</div>
+
+<style lang="scss">
+  .entry-shell {
+    min-height: 100dvh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--gap-section);
+    padding: var(--space-6) var(--space-4);
+  }
+</style>

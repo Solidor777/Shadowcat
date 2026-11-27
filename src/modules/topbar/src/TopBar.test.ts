@@ -57,6 +57,14 @@ test("shows the launcher, the world title, presence, and a settings entry", () =
   expect(screen.getByTestId("topbar-title").textContent).toContain("topbar.world");
 });
 
+test("the top bar shows the small mark before the product name", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, { context: setAppContextForTest({ panels: bridge }) });
+  const mark = document.querySelector("img.app-mark");
+  expect(mark?.getAttribute("width")).toBe("24");
+  expect(mark?.getAttribute("alt")).toBe("");
+});
+
 test("the settings entry toggles the settings panel through the bridge", async () => {
   const { bridge, toggles } = boundBridge();
   render(TopBar, { context: setAppContextForTest({ panels: bridge }) });
