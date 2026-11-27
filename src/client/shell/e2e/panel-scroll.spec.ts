@@ -107,12 +107,9 @@ test("a panel in the compact layout scrolls inside the active view", async ({ pa
 // A floating sheet bounds its body to the window and scrolls it.
 test("a floating actor sheet scrolls its body inside the window", async ({ page, account }) => {
   await enterFreshWorld(page, "Sheet Scroll World", account);
-  // The first toggle opens the browser for the upload; the second minimizes it so it stays out of
-  // the way of the Actors panel the pick dialog is opened from.
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
-  await openPanel(page, "asset-browser:panel");
   await openPanel(page, "actors:panel");
   const actorsPanel = page.locator(".actors");
   await actorsPanel.getByPlaceholder("Name", { exact: true }).fill("Mock Scroller");

@@ -8,7 +8,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
-| Blocker | 2 | 9 | 0 | 0 | 0 | 11 |
+| Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
 | Major | 0 | 15 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
@@ -17,7 +17,7 @@ Functional bugs (separate from the table): 10 (1 fixed, 4 approved, 5 open), tra
 
 ### Top issues
 
-- **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 and gm-session-combat-audio-01 are fixed on desktop-1366, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
+- **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 is fixed on desktop-1366 and the scroll part of gm-session-combat-audio-01 is fixed, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
 - **The default dock arrangement squeezes the working area.** Chat takes half the dock or screen, leaving the stage under half the width and the working panel in clipped slivers (gm-first-run-04, gm-scene-prep-03, gm-session-table-03, gm-session-combat-audio-05).
 - **Inviting players is hard to find.** The first-run path never says where invites live (gm-first-run-02).
 - **The GM cannot pick a player's view.** The See as list offers only See all and Preview fog (gm-session-table-04).
@@ -786,13 +786,13 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-01 before](screenshots/gm-session-combat-audio-01-before.webp)
 
 Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-combat-audio/android-tablet/gm/video.webm) @ 00:04
 
-Checked on: desktop-1366 (gm-session-combat-audio check run).
+Checked on: desktop-1366 (gm-session-combat-audio check run). The scroll part is fixed (the Audio panel scrolls to the playlist search); putting the playlist list first is still open.
 
 **Observed:** Opening Audio shows only "Duck gain: 1.00" and the Channels sliders: all four channels at 1920 (SFX clipped at the bottom edge), only Master and half of Music at 1366 and on iPad landscape, Master only on android, Master to SFX on iPad portrait. The playlists search field (step 25: input[data-testid="playlists-search"]) and playlist list lie below the visible panel, so the GM cannot start a playlist; the Ambience slider is unreachable at 1366, on iPad landscape (step 27) and on android. Steps 26 and 28 (play, stop) were skipped. There is no scrollbar or cue that more exists. The walk script wheels inside a scrollable ancestor when one exists, so these Chromium offscreen blocks (desktop, android) mean the panel offered no working scroll; this is observed and the "cannot prove scrolling" hedges are dropped. On iPad the clipped layout is visible in the screenshots (iPad scroll behaviour is not counted).  **Fix:** make the Audio panel body scroll with a visible scrollbar and a minimum height (or allow panels to be maximised), and put the playlist list first.
 

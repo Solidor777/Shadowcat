@@ -902,7 +902,7 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   group itself. Fixed in `panels.scss`: `.panel-slot` (under dockview's content container and under the
   compact switcher's active view) takes the content box's height with `overflow: auto`, so each docked panel scrolls inside its group with the
   tab strip fixed, chat's composer stays in view, and a floating window bounds its sheet body.
-  Report id gm-first-run-BUG-01 in `docs/ux-audit/ux-audit.md`. Tests: three Playwright specs in
+  Report id gm-first-run-BUG-01 in `docs/ux-audit/ux-audit.md`. Tests: four Playwright specs in
   `panel-scroll.spec.ts` (Settings scrolls to Members; the actor sheet scrolls inside its window;
   chat keeps its composer and tab strip in view after the list overflows; Settings scrolls at a compact
   width), red before the change. The Assets panel wrapper keeps a minimum height so its listing is
