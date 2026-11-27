@@ -4,4 +4,16 @@
   import AssetBrowser from "./AssetBrowser.svelte";
 </script>
 
-<AssetBrowser mode="manage" />
+<div class="asset-browser-panel">
+  <AssetBrowser mode="manage" />
+</div>
+
+<style lang="scss">
+  // The panel's slot scrolls when the browser does not fit, so the browser keeps a floor tall
+  // enough for its filter bar, upload row and a usable listing instead of squeezing the listing
+  // to nothing in a short dock group.
+  .asset-browser-panel {
+    height: 100%;
+    min-height: 24rem;
+  }
+</style>

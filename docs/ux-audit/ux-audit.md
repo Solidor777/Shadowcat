@@ -8,7 +8,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
-| Blocker | 3 | 8 | 0 | 0 | 0 | 11 |
+| Blocker | 2 | 9 | 0 | 0 | 0 | 11 |
 | Major | 0 | 15 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
@@ -17,7 +17,7 @@ Functional bugs (separate from the table): 10 (1 fixed, 4 approved, 5 open), tra
 
 ### Top issues
 
-- **Panels do not scroll.** Settings, the docked panels and Audio clip their content with no working scroll, so account, Members, invite, background picker, grid size, actor list and playlist controls cannot be reached (gm-first-run-01, gm-scene-prep-01, gm-session-combat-audio-01; bug gm-first-run-BUG-01).
+- **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 and gm-session-combat-audio-01 are fixed on desktop-1366, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
 - **The default dock arrangement squeezes the working area.** Chat takes half the dock or screen, leaving the stage under half the width and the working panel in clipped slivers (gm-first-run-04, gm-scene-prep-03, gm-session-table-03, gm-session-combat-audio-05).
 - **Inviting players is hard to find.** The first-run path never says where invites live (gm-first-run-02).
 - **The GM cannot pick a player's view.** The See as list offers only See all and Preview fog (gm-session-table-04).
@@ -47,6 +47,8 @@ Functional bugs (separate from the table): 10 (1 fixed, 4 approved, 5 open), tra
 ![gm-first-run-01 before](screenshots/gm-first-run-01-before.webp)
 
 Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/video.webm) @ 00:02
+
+Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** Settings opens in the lower part of the right dock (about 280 px high on android, starting y=388 of 768 at 1366, y=600 portrait / y=420 landscape on iPad). It shows Role, Language, Theme, New custom theme and the top of Performance, cut by the status bar, with no scrollbar or scroll cue. The account-name input (steps 18, 19) and the Members heading (step 22) were blocked as offscreen, steps 20, 21, 23, 24 were skipped, and the screenshots of steps 18 and 22 are identical to step 17. The walk script wheels inside a scrollable ancestor when one exists, so offscreen means the panel offered no working scroll (measured directly on the settings panel: content about 4,478 px in a 308 px container, a wheel changed no scrollTop). The panel not scrolling is therefore observed on the Chromium profiles; the iPad profiles show the same clipped layout (WebKit cannot scroll in this tool, so iPad scroll behaviour is not counted).  **Fix:** give the Settings panel body overflow-y auto with a visible scrollbar (and a scroll cue), and verify Members and Invite are reachable at 1366x768 and on the tablet viewports.
 
@@ -230,7 +232,9 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/video.webm) @ 00:02
 
-**Observed:** Settings content is about 4,478 px inside a 308 px container and a wheel changed no scrollTop (measured directly); steps 18, 19 and 22 are blocked as offscreen on desktop-1920, desktop-1366 and android-tablet. The same defect underlies gm-first-run-01, the panel clipping finding in gm-scene-prep and the Audio finding in gm-session-combat-audio.  **Steps to reproduce:** Complete the flow to step 17 at 1366x768 or 1920x1080, open Panels > Settings, and try to reach Members (wheel over the panel).  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Checked on: desktop-1366 (gm-first-run check run).
+
+**Observed:** Settings content is about 4,478 px inside a 308 px container and a wheel changed no scrollTop (measured directly); steps 18, 19 and 22 are blocked as offscreen on desktop-1920, desktop-1366 and android-tablet. The same defect underlies gm-first-run-01, the panel clipping finding in gm-scene-prep and the Audio finding in gm-session-combat-audio.  **Steps to reproduce:** Complete the flow to step 17 at 1366x768 or 1920x1080, open Panels > Settings, and try to reach Members (wheel over the panel).  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 ## gm-scene-prep: Create a scene, set map and grid, draw walls, regions and lights, place tokens
 
@@ -787,6 +791,8 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 ![gm-session-combat-audio-01 before](screenshots/gm-session-combat-audio-01-before.webp)
 
 Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-combat-audio/android-tablet/gm/video.webm) @ 00:04
+
+Checked on: desktop-1366 (gm-session-combat-audio check run).
 
 **Observed:** Opening Audio shows only "Duck gain: 1.00" and the Channels sliders: all four channels at 1920 (SFX clipped at the bottom edge), only Master and half of Music at 1366 and on iPad landscape, Master only on android, Master to SFX on iPad portrait. The playlists search field (step 25: input[data-testid="playlists-search"]) and playlist list lie below the visible panel, so the GM cannot start a playlist; the Ambience slider is unreachable at 1366, on iPad landscape (step 27) and on android. Steps 26 and 28 (play, stop) were skipped. There is no scrollbar or cue that more exists. The walk script wheels inside a scrollable ancestor when one exists, so these Chromium offscreen blocks (desktop, android) mean the panel offered no working scroll; this is observed and the "cannot prove scrolling" hedges are dropped. On iPad the clipped layout is visible in the screenshots (iPad scroll behaviour is not counted).  **Fix:** make the Audio panel body scroll with a visible scrollbar and a minimum height (or allow panels to be maximised), and put the playlist list first.
 
@@ -1358,11 +1364,13 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-01 before](screenshots/player-character-01-before.webp)
 
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+Checked on: desktop-1920 (player-character check run). The scroll part is fixed (the sheet scrolls to its end); the window height cap and the scroll cue on android are still open.
 
 **Observed:** The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.  **Fix:** Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
 
@@ -2790,6 +2798,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.  Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
+
 #### rest-panels-09: Chat panel is a large empty area with no empty state
 
 | Severity | Size | Status | Profiles |

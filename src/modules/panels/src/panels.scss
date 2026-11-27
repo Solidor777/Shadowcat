@@ -70,14 +70,15 @@
   height: 100%;
 }
 
-// A panel's slot fills its group's content box and is the panel's scroll container: dockview's
-// content container is bounded (flex child with a definite height) but clips with
-// `overflow: hidden` on the group, so a slot sized by its content would grow past the box and be
-// cut off rather than scroll. `min-height: 0` lets the slot shrink below its content height inside
-// that flex chain. A panel that scrolls its own inner list (chat) fills the slot at 100% height,
-// so only the list scrolls and the slot never overflows. Floating windows share this content
-// container, so a floating sheet's body is bounded by the window the same way.
-.sc-dockview-panel-content > .panel-slot {
+// A panel's slot fills its host's content box and is the panel's scroll container. The hosts are
+// dockview's content container (docked and floating panels, via `.sc-dockview-panel-content`)
+// and CompactSwitcher's `.active-view`; both give the slot a bounded box but clip with
+// `overflow: hidden`, so a slot sized by its content would grow past the box and be cut off rather
+// than scroll. `min-height: 0` lets the slot shrink below its content height inside the flex
+// chain. A panel that scrolls its own inner list (chat) fills the slot at 100% height, so only the
+// list scrolls and the slot never overflows. The hidden staging container ignores the rule
+// (`display: none`).
+.panel-slot {
   height: 100%;
   min-height: 0;
   overflow: auto;

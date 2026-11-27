@@ -8,6 +8,9 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
+/** Viewport below the 48rem compact breakpoint. */
+const COMPACT_VIEWPORT = { width: 700, height: 900 };
+
 /** Laptop-class viewport the panel-scroll proofs run at. */
 const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
 
@@ -49,13 +52,18 @@ async function insideViewport(page: Page, el: Locator): Promise<boolean> {
   return box.y >= 0 && box.x >= 0 && box.y + box.height <= vp.height && box.x + box.width <= vp.width;
 }
 
-// A docked panel's content is bounded by its group and scrolls inside it: the Settings panel's
-// slot overflows its own box, a wheel over it raises scrollTop, and the Members heading comes
-// into view.
-test("a docked panel taller than its group scrolls inside the panel", async ({ page, account }) => {
-  await enterFreshWorld(page, "Panel Scroll World", account);
+/** Opens Settings at the current viewport and proves its slot is a bounded scroll container: the
+ * slot overflows its own box, a wheel over it raises scrollTop, and the Members heading ends up
+ * inside the slot's box.
+ * @param page - The page to drive.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await expectSettingsScrollsToMembers(page);
+ * ```
+ */
+async function expectSettingsScrollsToMembers(page: Page): Promise<void> {
   await openPanel(page, "settings:panel");
-
   const slot = page.locator('[data-panel="settings:panel"]');
   await expect(slot).toBeVisible();
   const metrics = await slot.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
@@ -65,19 +73,42 @@ test("a docked panel taller than its group scrolls inside the panel", async ({ p
   if (!box) throw new Error("settings slot has no box");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   const members = page.getByRole("heading", { name: "Members" });
-  for (let i = 0; i < 40 && !(await insideViewport(page, members)); i++) {
-    await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(50);
+  const withinSlot = async (): Promise<boolean> => {
+    const m = await members.boundingBox();
+    const s = await slot.boundingBox();
+    return !!m && !!s && m.y >= s.y && m.y + m.height <= s.y + s.height;
+  };
+  for (let i = 0; i < 200 && !(await withinSlot()); i++) {
+    const before = await slot.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => slot.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
   }
   expect(await slot.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  expect(await insideViewport(page, members)).toBe(true);
-  // The group's tab strip stays put while the content scrolls.
+  expect(await withinSlot()).toBe(true);
+}
+
+// A docked panel's content is bounded by its group and scrolls inside it, with the group's tab
+// strip staying put.
+test("a docked panel taller than its group scrolls inside the panel", async ({ page, account }) => {
+  await enterFreshWorld(page, "Panel Scroll World", account);
+  await expectSettingsScrollsToMembers(page);
   expect(await insideViewport(page, page.locator(".dv-tab", { hasText: "Settings" }).first())).toBe(true);
+});
+
+// Below the compact breakpoint the slot lives in the compact switcher's active view, not in
+// dockview; it scrolls there too.
+test("a panel in the compact layout scrolls inside the active view", async ({ page, account }) => {
+  await enterFreshWorld(page, "Compact Scroll World", account);
+  await page.setViewportSize(COMPACT_VIEWPORT);
+  await expect(page.locator(".layout")).toHaveClass(/\bcompact\b/);
+  await expectSettingsScrollsToMembers(page);
 });
 
 // A floating sheet bounds its body to the window and scrolls it.
 test("a floating actor sheet scrolls its body inside the window", async ({ page, account }) => {
   await enterFreshWorld(page, "Sheet Scroll World", account);
+  // The first toggle opens the browser for the upload; the second minimizes it so it stays out of
+  // the way of the Actors panel the pick dialog is opened from.
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
@@ -96,17 +127,19 @@ test("a floating actor sheet scrolls its body inside the window", async ({ page,
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });
   await expect(sheet).toBeVisible();
   const body = page.locator(".sheet-body").filter({ has: sheet });
-  // The sheet's own root is the scroll container inside the bounded body.
-  // Grow the content so the body must overflow regardless of the default sheet size.
+  // Grow the content so the sheet must overflow regardless of the default sheet size.
   await sheet.getByText("All data").click();
   for (let i = 0; i < 12; i++) {
     await sheet.getByLabel("New field key").fill(`mock_field_${i}`);
     await sheet.getByLabel("New field value").fill("1");
     await sheet.getByRole("button", { name: "Add field" }).click();
   }
+  // The body ends inside the floating window's content box: the window clips what overflows it.
   const bodyBox = await body.boundingBox();
-  if (!bodyBox) throw new Error("sheet body has no box");
-  expect(bodyBox.y + bodyBox.height).toBeLessThanOrEqual(LAPTOP_VIEWPORT.height);
+  const contentBox = await page.locator(".sc-dockview-panel-content").filter({ has: sheet }).boundingBox();
+  if (!bodyBox || !contentBox) throw new Error("sheet body or window content has no box");
+  expect(bodyBox.y + bodyBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height + 1);
+  // The sheet's own root is the scroll container inside the bounded body.
   const m = await sheet.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
   expect(m.sh).toBeGreaterThan(m.ch);
   const box = await sheet.boundingBox();
@@ -116,17 +149,25 @@ test("a floating actor sheet scrolls its body inside the window", async ({ page,
   await expect.poll(() => sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
-// Chat scrolls only its message list: after enough messages to overflow, the composer is still
-// inside the viewport and the tab strip has not been pushed off the top.
+// Chat scrolls only its message list: once the list overflows, the composer is still inside the
+// viewport, the tab strip has not been pushed off the top, and the panel slot itself never
+// scrolls.
 test("chat keeps its composer in view after the message list overflows", async ({ page, account }) => {
   await enterFreshWorld(page, "Chat Scroll World", account);
   const composer = page.locator("#chat-composer-input");
   await expect(composer).toBeVisible();
-  for (let i = 0; i < 14; i++) {
-    await composer.fill(`mock message ${i}`);
+  const list = page.locator('[data-tour="chat.messages"]');
+  // Long messages wrap onto several lines each, so a dozen overflow the list while staying under
+  // the server's chat rate limit.
+  const filler = "mock words ".repeat(12).trim();
+  for (let i = 0; i < 12; i++) {
+    await composer.fill(`mock message ${i} ${filler}`);
     await composer.press("Enter");
   }
+  await expect(list.getByText("mock message 11")).toBeVisible();
+  const metrics = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+  expect(metrics.sh).toBeGreaterThan(metrics.ch);
+  expect(await page.locator('[data-panel="chat:panel"]').evaluate((el) => el.scrollTop)).toBe(0);
   expect(await insideViewport(page, composer)).toBe(true);
   expect(await insideViewport(page, page.locator(".dv-tab", { hasText: "Chat" }).first())).toBe(true);
-  await expect(page.getByText("mock message 13")).toBeVisible();
 });
