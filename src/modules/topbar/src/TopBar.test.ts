@@ -1,5 +1,7 @@
 import { test, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { PanelsBridge } from "@shadowcat/ui-kit";
 import { silentLogger } from "@shadowcat/core";
@@ -61,14 +63,36 @@ test("the settings entry toggles the settings panel through the bridge", async (
   expect(toggles).toEqual(["settings:panel"]);
 });
 
-/** An invite-prompt seam over a mutable dismissed flag. */
+/** Waits until the seam's guidance-switch read has resolved and the component has applied it, so an
+ * absence assertion made afterwards cannot pass merely because the read is still pending.
+ * @param seam The seam passed to the rendered TopBar. */
+async function guidanceSettled(seam: { reads: Promise<boolean>[] }): Promise<void> {
+  await vi.waitFor(() => expect(seam.reads.length).toBeGreaterThan(0));
+  await Promise.all(seam.reads);
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** An invite-prompt seam over a mutable dismissed flag; `reads` holds every guidance-switch read it answered. */
 function promptSeam(
   dismissed = false,
   enabled = true,
-): { isEnabled: () => Promise<boolean>; isDismissed: () => boolean; dismiss: () => void; state: { dismissed: boolean } } {
+): {
+  isEnabled: () => Promise<boolean>;
+  isDismissed: () => boolean;
+  dismiss: () => void;
+  state: { dismissed: boolean };
+  reads: Promise<boolean>[];
+} {
   const state = { dismissed };
+  const reads: Promise<boolean>[] = [];
   return {
-    isEnabled: async () => enabled,
+    isEnabled: () => {
+      const read = Promise.resolve(enabled);
+      reads.push(read);
+      return read;
+    },
+    reads,
     isDismissed: () => state.dismissed,
     dismiss: () => void (state.dismissed = true),
     state,
@@ -116,33 +140,54 @@ test("the invite prompt's Create invite opens the settings panel and dismisses t
   expect(seam.state.dismissed).toBe(true);
 });
 
-test("the invite prompt stays hidden once dismissed, once another member joined, and for a player", () => {
+test("the invite prompt stays hidden once dismissed, once another member joined, and for a player", async () => {
   const { bridge } = boundBridge();
   const alone = new Map([["u1", "Ada"]]);
   const withPlayer = new Map([["u1", "Ada"], ["u2", "Bo"]]);
-  render(TopBar, { props: { invitePrompt: promptSeam(true) }, context: setAppContextForTest({ role: "gm", panels: bridge, members: alone }) });
+  // Positive control: the same setup with nothing suppressing the card shows it.
+  const control = promptSeam();
+  render(TopBar, { props: { invitePrompt: control }, context: setAppContextForTest({ role: "gm", panels: bridge, members: alone }) });
+  expect(await screen.findByTestId("invite-prompt")).toBeTruthy();
+  cleanup();
+
+  const dismissed = promptSeam(true);
+  render(TopBar, { props: { invitePrompt: dismissed }, context: setAppContextForTest({ role: "gm", panels: bridge, members: alone }) });
+  await guidanceSettled(dismissed);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
   cleanup();
-  render(TopBar, { props: { invitePrompt: promptSeam() }, context: setAppContextForTest({ role: "gm", panels: bridge, members: withPlayer }) });
+
+  const joined = promptSeam();
+  render(TopBar, { props: { invitePrompt: joined }, context: setAppContextForTest({ role: "gm", panels: bridge, members: withPlayer }) });
+  await guidanceSettled(joined);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
   cleanup();
-  render(TopBar, { props: { invitePrompt: promptSeam() }, context: setAppContextForTest({ role: "player", panels: bridge, members: alone }) });
+
+  const asPlayer = promptSeam();
+  render(TopBar, { props: { invitePrompt: asPlayer }, context: setAppContextForTest({ role: "player", panels: bridge, members: alone }) });
+  await guidanceSettled(asPlayer);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
 });
 
-test("the invite prompt yields while the settings panel is open", () => {
+test("the invite prompt yields while the settings panel is open", async () => {
   const { bridge } = boundBridge((id) => id === "settings:panel");
+  const seam = promptSeam();
   render(TopBar, {
-    props: { invitePrompt: promptSeam() },
+    props: { invitePrompt: seam },
     context: setAppContextForTest({ role: "gm", panels: bridge, members: new Map([["u1", "Ada"]]) }),
   });
+  await guidanceSettled(seam);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
 });
 
-test("the invite prompt stays hidden while the roster is still empty", () => {
+test("the invite prompt stays hidden while the roster is still empty and shows once the GM is listed", async () => {
   const { bridge } = boundBridge();
-  render(TopBar, { props: { invitePrompt: promptSeam() }, context: setAppContextForTest({ role: "gm", panels: bridge, members: new Map() }) });
+  const seam = promptSeam();
+  const members = new SvelteMap<string, string>();
+  render(TopBar, { props: { invitePrompt: seam }, context: setAppContextForTest({ role: "gm", panels: bridge, members }) });
+  await guidanceSettled(seam);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
+  members.set("u1", "Ada");
+  expect(await screen.findByTestId("invite-prompt")).toBeTruthy();
 });
 
 test("the Invite players button dismisses the invite prompt", async () => {
@@ -152,6 +197,7 @@ test("the Invite players button dismisses the invite prompt", async () => {
     props: { invitePrompt: seam },
     context: setAppContextForTest({ role: "gm", panels: bridge, members: new Map([["u1", "Ada"]]) }),
   });
+  expect(await screen.findByTestId("invite-prompt")).toBeTruthy();
   await fireEvent.click(screen.getByTestId("topbar-invite"));
   expect(seam.state.dismissed).toBe(true);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
@@ -191,11 +237,11 @@ test("the invite card sits inside the stage, centred on its host below the stage
 
 test("the invite prompt stays hidden when the server turned first-run guidance off", async () => {
   const { bridge } = boundBridge();
+  const seam = promptSeam(false, false);
   render(TopBar, {
-    props: { invitePrompt: promptSeam(false, false) },
+    props: { invitePrompt: seam },
     context: setAppContextForTest({ role: "gm", panels: bridge, members: new Map([["u1", "Ada"]]) }),
   });
-  await vi.waitFor(() => expect(screen.getByTestId("topbar-invite")).toBeTruthy());
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await guidanceSettled(seam);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
 });
