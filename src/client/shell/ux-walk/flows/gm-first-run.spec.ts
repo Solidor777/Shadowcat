@@ -42,6 +42,41 @@ function hasValue(field: Locator, value: string): () => Promise<void> {
   };
 }
 
+/** How often the spotlight's box is sampled while it settles, in milliseconds. */
+const SPOTLIGHT_SAMPLE_MS = 250;
+
+/** How long the walk waits for the tour spotlight to stop moving, in milliseconds. */
+const SPOTLIGHT_SETTLE_TIMEOUT_MS = 5_000;
+
+/**
+ * Builds a step's feedback: it resolves once the spotlight, when one is shown, has stopped moving
+ * between two samples, so the step's screenshot shows it on its target.
+ * @param spotlight The tour spotlight.
+ * @returns The feedback function a step waits on.
+ * @example
+ * ```ts
+ * declare const spotlight: import("@playwright/test").Locator;
+ * const feedback = spotlightSettled(spotlight);
+ * ```
+ */
+function spotlightSettled(spotlight: Locator): () => Promise<void> {
+  return async () => {
+    if ((await spotlight.count()) === 0) return;
+    let last = "";
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await spotlight.boundingBox());
+          const settled = now === last;
+          last = now;
+          return settled;
+        },
+        { intervals: [SPOTLIGHT_SAMPLE_MS], timeout: SPOTLIGHT_SETTLE_TIMEOUT_MS },
+      )
+      .toBe(true);
+  };
+}
+
 /** How long the walk waits for the tour hint to appear, in milliseconds. */
 const HINT_WAIT_MS = 5_000;
 
@@ -84,6 +119,7 @@ test("gm-first-run", async ({ openWalk }) => {
   const count = page.getByTestId("tour-count");
   const next = page.getByTestId("tour-next");
   const overlay = page.getByTestId("tour-overlay");
+  const settled = spotlightSettled(page.getByTestId("tour-spotlight"));
   let total = 0;
   if (startedTour) {
     const parsed = /of (\d+)/.exec(await count.innerText());
@@ -97,6 +133,7 @@ test("gm-first-run", async ({ openWalk }) => {
       (io) => io.tap(next),
       async () => {
         await expect(count).toContainText(`Step ${shown + 1} of ${total}`);
+        await settled();
       },
       { dependsOn: ["start-tour"] },
     );

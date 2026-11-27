@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, findTourAnchor } from "@shadowcat/ui-kit";
 
   /** InvitePrompt props. */
   interface Props {
@@ -11,11 +11,61 @@
   const { oncreate, onlater }: Props = $props();
 
   const { t } = getAppContext();
+
+  /** The anchor id `Stage` sets on its host element. */
+  const STAGE_ANCHOR = "stage.canvas";
+  /** Animation frames to wait for the stage to mount before the card keeps its fallback place. */
+  const MOUNT_FRAMES = 120;
+  /** A point in viewport pixels. */
+  interface Point {
+    /** Horizontal coordinate. */
+    x: number;
+    /** Vertical coordinate. */
+    y: number;
+  }
+  /** The stage host's horizontal centre and top edge, or `null` until measured. */
+  let anchor = $state<Point | null>(null);
+
+  // Tracks the stage host's box so the card sits inside the stage, centred under the stage's own
+  // top controls, wherever the panel layout puts the stage. Waits for the stage to mount.
+  $effect(() => {
+    let frame = 0;
+    let waiting = 0;
+    let observer: ResizeObserver | null = null;
+    let remeasure: (() => void) | null = null;
+    const attach = (): void => {
+      const host = findTourAnchor(document, STAGE_ANCHOR);
+      if (!host) {
+        if (waiting++ < MOUNT_FRAMES) frame = requestAnimationFrame(attach);
+        return;
+      }
+      remeasure = (): void => {
+        const box = host.getBoundingClientRect();
+        anchor = { x: box.left + box.width / 2, y: box.top };
+      };
+      remeasure();
+      observer = new ResizeObserver(remeasure);
+      observer.observe(host);
+      window.addEventListener("resize", remeasure);
+    };
+    attach();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      if (remeasure) window.removeEventListener("resize", remeasure);
+    };
+  });
 </script>
 
-<!-- A card hung under the topbar's invite button. It takes no focus and covers no control the
-     first-run path needs; the two buttons are the only ways it goes away. -->
-<section class="invite-prompt" data-testid="invite-prompt" aria-label={t("topbar.invitePrompt.title")}>
+<!-- A card fixed inside the stage area: horizontally centred on the stage host and placed below the
+     stage's own top controls, so it covers only the map. Until the stage is measured it sits at the
+     top centre of the viewport. Nothing moves it out of the way: the two buttons dismiss it. -->
+<section
+  class="invite-prompt"
+  style={anchor ? `left: ${anchor.x}px; top: calc(${anchor.y}px + var(--invite-prompt-offset));` : undefined}
+  data-testid="invite-prompt"
+  aria-label={t("topbar.invitePrompt.title")}
+>
   <h2>{t("topbar.invitePrompt.title")}</h2>
   <p>{t("topbar.invitePrompt.body")}</p>
   <div class="actions">
@@ -30,11 +80,14 @@
 
 <style lang="scss">
   .invite-prompt {
+    /* Clears the stage's top control row (a 2.25rem select plus its inset). Implicit coupling:
+       tracks the `.gm-view` size in Stage. */
+    --invite-prompt-offset: 3.5rem;
     position: fixed;
-    /* Implicit coupling: 2.5rem is the topbar row height in core-ui's Layout grid. */
-    top: calc(2.5rem + var(--space-2));
-    right: var(--space-3);
-    max-width: min(22rem, calc(100vw - var(--space-3) * 2));
+    left: 50%;
+    top: var(--invite-prompt-offset);
+    transform: translateX(-50%);
+    width: min(22rem, calc(100vw - var(--space-3) * 2));
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;

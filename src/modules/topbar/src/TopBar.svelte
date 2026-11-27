@@ -13,6 +13,9 @@
     registerKeybinding?: (bindingId: string, opts: KeybindingOptions) => KeybindingRegistration;
     /** Per-world, per-account memory of the "Invite your players" prompt's dismissal. Absent: no prompt. */
     invitePrompt?: {
+      /** Whether the server allows first-run guidance (the `onboarding_enabled` switch).
+       * @returns Resolves `false` only when the server turned first-run guidance off. */
+      isEnabled: () => Promise<boolean>;
       /** Whether this GM already dismissed or used the prompt in `world`.
        * @param world The current world id.
        * @returns `true` once the prompt must stay hidden. */
@@ -32,11 +35,17 @@
   const isGm = role === "gm";
   // Set by this session's own dismissal so the card hides at once, before the write settles.
   let promptDismissed = $state(false);
-  // The card hangs over the right-hand panel area, so it yields while the settings panel, where the
-  // invite controls live, is open. `members` is the live roster map (all roles, the GM included): a GM alone in the world has
-  // nobody to invite yet.
+  // Stays false until the server's first-run guidance switch is read, so the card never flashes
+  // on a server that turned guidance off.
+  let guidanceEnabled = $state(false);
+  $effect(() => {
+    void invitePrompt?.isEnabled().then((enabled) => (guidanceEnabled = enabled));
+  });
+  // `members` is the live roster map (all roles, the GM included), empty until the roster loads: a
+  // size of exactly 1 is a GM alone in the world with nobody to invite yet. The card yields while
+  // the settings panel, where the invite controls live, is open.
   const showPrompt = $derived(
-    isGm && invitePrompt !== undefined && !promptDismissed && !invitePrompt.isDismissed(world) && members.size <= 1 &&
+    isGm && invitePrompt !== undefined && guidanceEnabled && !promptDismissed && !invitePrompt.isDismissed(world) && members.size === 1 &&
       !ctx.panels.isOpen(SETTINGS_PANEL_ID),
   );
   const compact = $derived(sizeClass() === "compact");
@@ -64,8 +73,8 @@
   /**
    * Opens the settings panel and scrolls its invite section into view once the panel has mounted
    * it. The section is found through its `data-tour` anchor, the one sanctioned way to name
-   * another module's markup.
-   * @returns Nothing; opens the panel and starts the scroll as side effects.
+   * another module's markup. Using the entry point also dismisses the invite prompt.
+   * @returns Nothing; dismisses the prompt, opens the panel and starts the scroll as side effects.
    * @example
    * ```
    * // private function; not part of the public API — wired to the Invite players button
@@ -73,6 +82,7 @@
    * ```
    */
   function openInvites(): void {
+    dismissPrompt();
     ctx.panels.open(SETTINGS_PANEL_ID);
     ctx.panels.focus(SETTINGS_PANEL_ID);
     let frames = 0;
@@ -82,21 +92,6 @@
       else if (frames++ < REVEAL_FRAMES) requestAnimationFrame(reveal);
     };
     requestAnimationFrame(reveal);
-  }
-
-  /**
-   * Handles the prompt's Create invite choice: the prompt has done its job, so it is dismissed
-   * for this world while the settings panel opens on the invite controls.
-   * @returns Nothing; dismisses the prompt and opens the invite controls as side effects.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to the prompt's Create invite button
-   * createFromPrompt();
-   * ```
-   */
-  function createFromPrompt(): void {
-    dismissPrompt();
-    openInvites();
   }
 
   /**
@@ -135,9 +130,11 @@
       class="invite-entry"
       data-testid="topbar-invite"
       data-tour="topbar.invite"
+      aria-label={t("topbar.invite")}
+      title={t("topbar.invite")}
       onclick={openInvites}
     >
-      {t("topbar.invite")}
+      {#if compact}<span aria-hidden="true">👥</span>{:else}{t("topbar.invite")}{/if}
     </button>
   {/if}
 
@@ -158,7 +155,7 @@
 </header>
 
 {#if showPrompt}
-  <InvitePrompt oncreate={createFromPrompt} onlater={dismissPrompt} />
+  <InvitePrompt oncreate={openInvites} onlater={dismissPrompt} />
 {/if}
 
 <style lang="scss">
@@ -189,6 +186,10 @@
   /* Compact: drop the world label; the app name + launcher + presence stay. */
   .topbar.compact .world {
     display: none;
+  }
+  /* Compact: the invite entry joins the row, so the gaps tighten to keep the settings entry on screen. */
+  .topbar.compact {
+    gap: var(--space-2);
   }
   .spacer {
     flex: 1 1 auto;

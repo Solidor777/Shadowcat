@@ -62,7 +62,9 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/video.webm) @ 00:02
 
-Checked on: desktop-1366 (gm-first-run check run).
+Checked on: desktop-1366, ipad-portrait (gm-first-run check run, create-world and tour steps).
+
+Not done (outside the accepted recommendation): the ready-screen copy naming where invites live, and the rename of "Settings" and "Game settings".
 
 **Observed:** The ready screen promises "create a world and invite your players" but names no place. After world creation the tour covers only the stage and vision mode (2 steps), and the hint points at Settings only for "Replay tours". The invite and member controls are in Settings under Role, Language, Theme and Performance, behind Panels then Settings then a scroll that does not work (see the Blocker). The launcher lists both "Game settings" and "Settings" with different icons and no hint which holds players. The world list offers only "Join with an invite code" (for players). Run note: "seat-existing-account: no such control; the settings panel seats a player only through an invite code the player redeems from their own login". Login to first invite is at least: create world, tour (4 taps or Skip), Panels, Settings, scroll, Members, Create invite.  **Fix:** add an "Invite players" entry point after world creation (a topbar button or prompt), add a third tour step pointing at it, name the location in the ready screen copy ("Panels > Settings > Members"), and rename "Settings" and "Game settings" so the difference is clear. [proposal](findings/gm.md#p-gm-first-run-02)
 
