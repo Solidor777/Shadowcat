@@ -19,6 +19,7 @@ vi.mock("./DiceEngine", () => ({
       dispose: vi.fn(),
     };
   }),
+  dicePixelRatio: vi.fn().mockReturnValue(2),
 }));
 
 function messageDoc(id: string, rollId: string): WireDocument {
@@ -43,6 +44,15 @@ describe("DiceOverlay", () => {
     const { container } = render(DiceOverlay, { context: setAppContextForTest({}) });
     const el = container.querySelector(".dice3d-overlay");
     expect(el?.getAttribute("data-dice3d-state")).toBe("idle");
+  });
+
+  it("constructs the engine with the pixel ratio dicePixelRatio computes", async () => {
+    vi.mocked(DiceEngine).mockClear();
+    const store = new DocumentStore();
+    render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc("m1", "r1") }] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(vi.mocked(DiceEngine).mock.calls[0][1]).toMatchObject({ pixelRatio: 2 });
   });
 
   it("a message present at mount never plays (stays idle)", async () => {

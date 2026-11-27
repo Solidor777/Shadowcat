@@ -14,6 +14,44 @@ const SETTLE_EPSILON = 0.02;
 const SETTLE_HOLD_MS = 300;
 /** Hard cap: settle (damped to rest) regardless of velocity past this many ms. */
 const SETTLE_TIMEOUT_MS = 4000;
+/** Upper bound on the device pixel ratio the dice canvas renders at; a ratio past 2 costs
+ * fill rate for detail a die this small cannot show. */
+const MAX_PIXEL_RATIO = 2;
+/** The tallest a single die should look on screen, in CSS pixels; `cameraDistanceScale`
+ * pulls the camera back on an overlay tall enough to push a die past it. */
+const MAX_DIE_SCREEN_PX = 200;
+/** The share of the overlay height one die spans at the base camera distance; with
+ * {@link MAX_DIE_SCREEN_PX} it sets the overlay height at which the camera starts moving back. */
+const DIE_HEIGHT_FRACTION = 0.5;
+/** The camera position at the base distance, before {@link cameraDistanceScale}. */
+const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
+
+/** The renderer pixel ratio: the device ratio capped at {@link MAX_PIXEL_RATIO}, times the
+ * device's render scale.
+ * @param devicePixelRatio The browser's `devicePixelRatio` (0 or NaN falls back to 1).
+ * @param renderScale The performance budget's render scale multiplier.
+ * @returns The ratio to pass to `WebGLRenderer.setPixelRatio`.
+ * @example
+ * ```ts
+ * dicePixelRatio(3, 1); // 2
+ * ```
+ */
+export function dicePixelRatio(devicePixelRatio: number, renderScale: number): number {
+  return Math.min(devicePixelRatio || 1, MAX_PIXEL_RATIO) * renderScale;
+}
+
+/** How many times farther than the base distance the camera sits, so a die stays within
+ * {@link MAX_DIE_SCREEN_PX} on a tall overlay; 1 while the overlay is short enough.
+ * @param heightPx The overlay height in CSS pixels.
+ * @returns A multiplier of at least 1 for the base camera position.
+ * @example
+ * ```ts
+ * cameraDistanceScale(1080); // 2.7
+ * ```
+ */
+export function cameraDistanceScale(heightPx: number): number {
+  return Math.max(1, (heightPx * DIE_HEIGHT_FRACTION) / MAX_DIE_SCREEN_PX);
+}
 
 /** One die's request to `DiceEngine.throwDice`. */
 export interface DieThrowSpec {
@@ -62,6 +100,8 @@ interface LiveDie {
 export interface DiceEngineOpts {
   /** Whether the WebGL context multisamples. */
   antialias: boolean;
+  /** The renderer pixel ratio (see {@link dicePixelRatio}). */
+  pixelRatio: number;
   /** Resolved die-body color (device override or theme accent). */
   color: string;
   /** Resolved label glyph color (device override or theme primary text). */
@@ -80,6 +120,8 @@ export class DiceEngine {
   #canvas: HTMLCanvasElement;
   /** Whether the WebGL context multisamples. */
   #antialias: boolean;
+  /** The renderer pixel ratio applied right after the renderer is created. */
+  #pixelRatio: number;
   /** Die-body base color for the label texture's background; `readDice3DSettings().color ||
    * deviceAccentColor` at construction time (empty override falls back to the theme accent —
    * `DiceOverlay` resolves the theme token and passes it in, the `Stage.svelte` `readColor`
@@ -113,12 +155,13 @@ export class DiceEngine {
    * @example
    * ```ts
    * declare const canvas: HTMLCanvasElement;
-   * const engine = new DiceEngine(canvas, { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+   * const engine = new DiceEngine(canvas, { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
    * ```
    */
   constructor(canvas: HTMLCanvasElement, opts: DiceEngineOpts) {
     this.#canvas = canvas;
     this.#antialias = opts.antialias;
+    this.#pixelRatio = opts.pixelRatio;
     this.#deviceColor = opts.color;
     this.#deviceLabelColor = opts.labelColor;
   }
@@ -149,6 +192,7 @@ export class DiceEngine {
       antialias: this.#antialias,
       powerPreference: "low-power",
     });
+    this.#renderer.setPixelRatio(this.#pixelRatio);
     this.#scene = new THREE.Scene();
     // MeshStandardMaterial is physically based and renders black without a light: a soft
     // ambient fill keeps the shaded sides readable and a directional key light from the
@@ -158,7 +202,7 @@ export class DiceEngine {
     key.position.set(4, 12, 6);
     this.#scene.add(key);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(0, 12, 6);
+    camera.position.set(...BASE_CAMERA_POSITION);
     camera.lookAt(0, 0, 0);
     this.#camera = camera;
     this.#world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -203,6 +247,13 @@ export class DiceEngine {
   resize(width: number, height: number): void {
     if (!this.#renderer || !this.#camera) return;
     this.#renderer.setSize(width, height, false);
+    const distance = cameraDistanceScale(height);
+    this.#camera.position.set(
+      BASE_CAMERA_POSITION[0] * distance,
+      BASE_CAMERA_POSITION[1] * distance,
+      BASE_CAMERA_POSITION[2] * distance,
+    );
+    this.#camera.lookAt(0, 0, 0);
     this.#camera.aspect = width / Math.max(1, height);
     this.#camera.updateProjectionMatrix();
   }
@@ -472,7 +523,7 @@ function meshGeometry(
 
 /** Square size (px) of one runtime-drawn label texture — small enough that a die's full
  * material set costs nothing noticeable, large enough that a label reads clearly up close. */
-const LABEL_TEXTURE_SIZE = 128;
+const LABEL_TEXTURE_SIZE = 256;
 
 /**
  * Draws one face's label onto a 2D canvas and returns it as a `CanvasTexture` — face labels

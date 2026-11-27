@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { DiceEngine, type DieThrowSpec } from "./DiceEngine";
+  import { DiceEngine, dicePixelRatio, type DieThrowSpec } from "./DiceEngine";
   import { shapeFor, realFaceCountOf } from "./shapes";
   import { readDice3DSettings } from "./settings";
   import {
@@ -8,7 +8,7 @@
     createRollQueue, enqueueRoll, dequeueRoll, toQueuedRoll,
     type RollQueue, type RollPlay, type QueuedRoll,
   } from "./trigger";
-  import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred } from "./performanceSeam";
+  import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred, renderScalePreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
   import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
@@ -107,7 +107,10 @@
       idleTimer = null;
     }
     if (!engine) {
-      engine = new DiceEngine(canvas, { antialias: antialiasPreferred(ctx), ...resolveDeviceColors() });
+      engine = new DiceEngine(canvas, {
+        antialias: antialiasPreferred(ctx),
+        pixelRatio: dicePixelRatio(globalThis.devicePixelRatio, renderScalePreferred(ctx)),
+        ...resolveDeviceColors() });
       await engine.init();
     }
     return engine;
