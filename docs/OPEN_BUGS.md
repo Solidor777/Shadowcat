@@ -63,10 +63,33 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   covers tokens and grid on every profile and remains through combat end, audio and pause. It may
   be a 3D dice overlay that fails to render or is never dismissed, or a WebGL artefact of the test
   browsers; verify on a real GPU. Report id gm-session-combat-audio-BUG-01 in
-  `docs/ux-audit/ux-audit.md`.
+  `docs/ux-audit/ux-audit.md`. Seen again in the player cycle as player-play-BUG-01 (the
+  hexagon stays after a player's roll, darkens the stage and a GM tap lands on its dismiss
+  button). Approved for fixing.
 
 ## UX audit — combat tracker status text "Current turn" ends without a name (suspected)
 
 - [Medium, UNDIAGNOSED — product defect not excluded] After Start the summary reads "Round 1
   Current turn" with no name on every profile; combatants are also listed as "Unnamed". Report id
-  gm-session-combat-audio-BUG-02 in `docs/ux-audit/ux-audit.md`.
+  gm-session-combat-audio-BUG-02 in `docs/ux-audit/ux-audit.md`. Seen again in the player
+  cycle as player-play-BUG-04.
+
+## UX audit — tokens and combatants placed through the app carry no owner, so "Center on my token", end-my-turn and "See as" cannot work (suspected)
+
+- [Medium, UNDIAGNOSED — product defect not excluded] "Center on my token" stays greyed for a
+  player who has a token, and the GM's "See as" list offers no player. Inferred from source, not
+  seen on screen: tokens and combatants placed through the UI have no owner, so the "mine" lookup
+  is empty. Report ids player-character-BUG-01 and player-play-BUG-02 in
+  `docs/ux-audit/ux-audit.md`. Approved for fixing.
+
+## UX audit — Present to players changes the note's Default access (suspected)
+
+- [Low, UNDIAGNOSED — product defect not excluded] Default access reads "No access" before
+  "Present to players" is pressed and "Can view" after, with no message saying so. It may be
+  intended. Report id player-play-BUG-03 in `docs/ux-audit/ux-audit.md`.
+
+## UX audit — dragging a player's own selected token returns "No route to that point." (suspected)
+
+- [Medium, UNDIAGNOSED — product defect not excluded] The token stayed in place and the toast
+  appeared. The walk script's drag target may have been an unroutable cell (walls are visible),
+  so this is unconfirmed. Report id player-play-BUG-05 in `docs/ux-audit/ux-audit.md`.

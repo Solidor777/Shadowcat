@@ -1,7 +1,7 @@
 # Player flows: UX audit findings
 
 Merged from the nine per-device observation files in findings/observations/ (player-join, player-character, player-play on desktop, ipad, android). Findings are merged across profiles. Paths are relative to docs/ux-audit/.
-Severity rule used when profiles disagree: the highest filed severity is kept unless a "Ruling note" line says otherwise. iPad and android results are emulated, not real devices. "Same as <id>" cross-references findings already filed in findings/gm.md or elsewhere in this file.
+Severity rule used when profiles disagree: the highest filed severity is kept unless a "Note" line says otherwise. iPad and android results are emulated, not real devices. "Same as <id>" cross-references findings already filed in findings/gm.md or elsewhere in this file.
 
 ## player-join: Log in or accept an invite, land in the world
 
@@ -26,7 +26,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Icons with accessible names and tooltips, or a rail wide enough for short labels; ellipsis instead of wrapping; let the rail scroll or use two columns on short viewports, with an edge cue.
 - Status: open
 - Same as gm-first-run-03, gm-scene-prep-04
-- Ruling note: Severity Major as desktop and android filed it; ipad-portrait filed Minor and the ipad-landscape cut-off Major, merged here.
+- Note: Severity Major as desktop and android filed it; ipad-portrait filed Minor and the ipad-landscape cut-off Major, merged here.
 
 #### player-join-02 [Major] [small] Chat composer row crowds the message field and its selects and "@doc" are unlabelled
 
@@ -36,7 +36,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Give the message input the flexible width and move the selects and "@doc" to a second row or a menu at narrow widths; style the selects with the app tokens; add labels or tooltips and an empty-state line.
 - Status: open
 - Same as gm-session-table-02, gm-scene-prep-11
-- Ruling note: Severity Major from ipad-portrait; android filed Minor, desktop Minor (selects and empty chat were part of its chat finding).
+- Note: Severity Major from ipad-portrait; android filed Minor, desktop Minor (selects and empty chat were part of its chat finding).
 
 #### player-join-03 [Minor] [small] Top bar shows the raw world id instead of the world name
 
@@ -64,7 +64,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-join/desktop-1920/player-b/09-decline-tour.png (step 09)
 - Fix: Put the "Settings > Replay tours" hint in the first offer and let "Not Now" dismiss directly (or auto-dismiss the hint as a toast); rename to "Turn off tutorials" in a quieter style.
 - Status: open
-- Ruling note: Desktop labelled this big (removing a flow step); sized small here because the text-only alternative the desktop file names, and the android fix, need no flow change. Severity Minor from desktop; android Polish.
+- Note: Desktop labelled this big (removing a flow step); sized small here because the text-only alternative the desktop file names, and the android fix, need no flow change. Severity Minor from desktop; android Polish.
 
 #### player-join-06 [Minor] [small] Invite code field has no persistent label and truncates the code
 
@@ -83,7 +83,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Headings above each form; when the player has no worlds lead with the invite field and style Create world as secondary. (A link-based invite accept would add a flow step and is not proposed here.)
 - Status: open
 - Same as gm-first-run-10
-- Ruling note: Severity Minor from desktop, ipad; android filed Polish. Size stays small: ipad named a big variant only for a link-based accept, which is out of this finding.
+- Note: Severity Minor from desktop, ipad; android filed Polish. Size stays small: ipad named a big variant only for a link-based accept, which is out of this finding.
 
 #### player-join-08 [Minor] [small] Existing world row does not look like something to press
 
@@ -120,7 +120,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Neutral fill for unselected tabs and the accent for the selected one.
 - Status: open
 - Same as gm-first-run-13
-- Ruling note: Severity Minor from desktop and ipad; android filed Polish.
+- Note: Severity Minor from desktop and ipad; android filed Polish.
 
 #### player-join-12 [Minor] [small] Presence badges are identical "U" circles
 
@@ -131,7 +131,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Distinct colour per member and the full name on hover, focus or tap.
 - Status: open
 - Same as gm-session-table-12
-- Ruling note: Severity Minor from desktop and android; ipad filed Polish.
+- Note: Severity Minor from desktop and android; ipad filed Polish.
 
 #### player-join-13 [Minor] [small] Touch targets on the login and worlds screens are under 44 to 48 px
 
@@ -141,7 +141,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Minimum 44 px (48 px on Android) height for controls at touch widths.
 - Status: open
 - Same as gm-first-run-15
-- Ruling note: Severity Minor from ipad; android filed Polish.
+- Note: Severity Minor from ipad; android filed Polish.
 
 #### player-join-14 [Minor] [small] The keyboard estimate covers the Log in button
 
@@ -230,20 +230,20 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 #### player-character-01 [Blocker] [small] The actor sheet window clips its form and the body does not scroll
 
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet (player-a)
-- Observed: The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. Per controller ruling this is observed, not open: the panel offers no working scroll on Chromium. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.
+- Observed: The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.
 - Evidence: media/before/player-character/desktop-1920/player-a/09-open-own-sheet.png (step 09)
-- Cause (inferred from source): ActorSheet.svelte:217 sets .sheet to height 100% with overflow auto, but the controller measured a body of about 1,000 px clipped by a window of about 520 px that never becomes a scroll container. The sheet source was not opened by the desktop reviewer.
+- Cause (inferred from source): ActorSheet.svelte:217 sets .sheet to height 100% with overflow auto, but a direct measurement found a body of about 1,000 px clipped by a window of about 520 px that never becomes a scroll container. The sheet source was not opened by the desktop reviewer.
 - Fix: Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
 - Status: open
 - Same as gm-first-run-01, gm-scene-prep-01
-- Ruling note: Severity Blocker (ipad-portrait/landscape filed Blocker; desktop and android filed Major): the sheet is the destination of this flow and most of it is unreachable, and the controller measurement confirms no working scroll. Matches gm-first-run-01 and gm-scene-prep-01 which are also Blocker.
+- Note: Severity Blocker (ipad-portrait/landscape filed Blocker; desktop and android filed Major): the sheet is the destination of this flow and most of it is unreachable, and a direct measurement confirms no working scroll. Matches gm-first-run-01 and gm-scene-prep-01 which are also Blocker.
 
 #### player-character-02 [Major] [small] The docked Actors panel clips its list and cannot scroll
 
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet
-- Observed: The panel opens in the lower half of the right dock below an empty Chat. At 1920 the list ends with a cut row; at 1366 only about two actors fit and the next row is cut; on android only the search box, "Mock Hero A", "Open sheet" and a half-cut "Locate on scene" fit; on iPad landscape "Open sheet" of the second and third rows is cut. A wheel changed no scrollTop at 1920 or 1366 (controller probe). Search is the only way past the clip.
+- Observed: The panel opens in the lower half of the right dock below an empty Chat. At 1920 the list ends with a cut row; at 1366 only about two actors fit and the next row is cut; on android only the search box, "Mock Hero A", "Open sheet" and a half-cut "Locate on scene" fit; on iPad landscape "Open sheet" of the second and third rows is cut. A wheel changed no scrollTop at 1920 or 1366 (measured directly). Search is the only way past the clip.
 - Evidence: media/before/player-character/desktop-1366/player-a/07-open-actor-browser.png (step 07)
-- Cause (inferred from source): The dock group clips with overflow hidden and the panel content never becomes a scroll container (controller probe); the dock group wrapper is shared so a fix touches every docked panel without changing structure.
+- Cause (inferred from source): The dock group clips with overflow hidden and the panel content never becomes a scroll container (measured directly); the dock group wrapper is shared so a fix touches every docked panel without changing structure.
 - Fix: Give the panel content min-height 0 and overflow-y auto so the list scrolls inside the dock, with a minimum visible list height.
 - Status: open
 - Same as gm-scene-prep-01, gm-session-combat-audio-05
@@ -253,7 +253,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape
 - Observed: Mock Hero A, Mock Hero B and Mock Foe appear as identical rows with identical Open sheet and Locate buttons: no "yours" badge, no sort-to-top, no "only mine" filter. The player finds their actor only by already knowing the name. The run hides this because the script types "Hero" and picks a row by script.
 - Evidence: media/before/player-character/desktop-1920/player-a/07-open-actor-browser.png (step 07)
-- Cause (inferred from source): ActorsPanel.svelte lines 540-565 render name, Open sheet and Locate on scene with no ownership indicator for non-GM roles; per the controller, app-placed tokens may carry no owner, so a badge could show nothing in this data (unverified for actors).
+- Cause (inferred from source): ActorsPanel.svelte lines 540-565 render name, Open sheet and Locate on scene with no ownership indicator for non-GM roles; app-placed tokens may carry no owner (inferred from source, not confirmed), so a badge could show nothing in this data (unverified for actors).
 - Fix: Show "(you)" or a badge on owned actors, sort owned actors first, consider an "Only mine" toggle.
 - Status: open
 
@@ -264,18 +264,18 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-character/desktop-1920/player-a/12-find-own-token.png (step 12)
 - Fix: Pulse or ring the located token when Locate lands, keep its fill unchanged when selected, and show the actor name on hover and select. Persistent name labels or ownership rings on all tokens would be a new visual convention (big) and are not proposed here.
 - Status: open
-- Ruling note: Severity Major from desktop and ipad; android filed Minor. Sized small because the file's small option (a short highlight) fixes the observed gap; the persistent-label alternative named as big by the desktop file is left out.
+- Note: Severity Major from desktop and ipad; android filed Minor. Sized small because the file's small option (a short highlight) fixes the observed gap; the persistent-label alternative named as big by the desktop file is left out.
 
 #### player-character-05 [Major] [small] "Center on my token" is clipped, looks disabled and gives no reason
 
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet
 - Observed: The rail item that answers "find my token" renders as "Cente / on / my / token" over four lines in dim grey, like a disabled control, and stays grey after the token is located and selected. Nothing says why. The flow only works through the Actors panel. The script never uses this control.
 - Evidence: media/before/player-character/android-tablet/player-a/05-enter-world.png (step 05)
-- Cause (inferred from source): en.ts line 537 defines "Center on my tokens" as a text label that does not fit the column; per the controller, tokens placed through the app get no owner field so the "mine" lookup is empty (see player-character-BUG-01). The disabled state was not confirmed in source.
+- Cause (inferred from source): en.ts line 537 defines "Center on my tokens" as a text label that does not fit the column; tokens placed through the app are inferred to get no owner field, so the "mine" lookup is empty (see player-character-BUG-01). The disabled state was not confirmed in source.
 - Fix: Icon with tooltip or a widened button; when inactive show a reason such as "no token assigned to you".
 - Status: open
 - Same as gm-scene-prep-17
-- Ruling note: Severity Major from desktop and android; ipad filed Minor.
+- Note: Severity Major from desktop and android; ipad filed Minor.
 
 #### player-character-06 [Major] [small] Left tool rail clips its labels and runs off the bottom
 
@@ -286,7 +286,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Icons with tooltips or a wider rail (about 64 px) with labels beneath, 44 px targets, and a scroll or two-column fallback on short viewports.
 - Status: open
 - Same as gm-first-run-03, gm-scene-prep-04
-- Ruling note: Severity Major from desktop; ipad and android filed Minor.
+- Note: Severity Major from desktop; ipad and android filed Minor.
 
 #### player-character-07 [Major] [small] The stage is blank with no loading or empty message until the player locates their token
 
@@ -297,7 +297,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Show a loading state or an empty-state message ("Nothing in view - tap Center on my token"); explain or remove the red edge and dot. If the default camera must change instead, that would be big and is not proposed.
 - Status: open
 - Same as gm-session-table-05, gm-scene-prep-08
-- Ruling note: Severity Major from ipad; android filed Minor.
+- Note: Severity Major from ipad; android filed Minor.
 
 #### player-character-08 [Major] [big] The sheet opens on token setup fields, not on anything character-like
 
@@ -306,7 +306,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-character/ipad-portrait/player-a/09-open-own-sheet.png (step 09)
 - Fix: Put player-relevant content first, or label sections ("Token settings"); rearrange across sheet modules.
 - Status: proposed
-- Ruling note: Severity Major from ipad; desktop and android filed Minor. Sized big per ipad (reordering sheet content spans modules); android noted a labels-and-order part as small, which is the window-frame finding.
+- Note: Severity Major from ipad; desktop and android filed Minor. Sized big per ipad (reordering sheet content spans modules); android noted a labels-and-order part as small, which is the window-frame finding.
 
 #### player-character-09 [Minor] [small] Each actor is three stacked full-width rows with look-alike buttons
 
@@ -316,7 +316,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Cause (inferred from source): ActorsPanel.svelte lines 545-565 and 553/560 put three buttons in each li; .open-sheet and .locate-on-scene share one style (lines 776-787).
 - Fix: Group each actor in one bordered card: name as heading, two compact buttons side by side, aria-labels that include the actor name.
 - Status: open
-- Ruling note: Severity set to Minor, the middle of desktop Minor, ipad Polish and android Major, because the clipping cost is already carried by the Actors panel finding.
+- Note: Severity set to Minor, the middle of desktop Minor, ipad Polish and android Major, because the clipping cost is already carried by the Actors panel finding.
 
 #### player-character-10 [Minor] [small] Selecting a token inserts a Quick edit block that pushes the actor list down
 
@@ -342,7 +342,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: One input recipe (surface, border, radius, 44 px minimum height, inherited font) for selects as for text inputs; flexible width for the chat input.
 - Status: open
 - Same as gm-first-run-08, gm-scene-prep-16
-- Ruling note: Severity Minor from android; desktop and ipad filed Polish.
+- Note: Severity Minor from android; desktop and ipad filed Polish.
 
 #### player-character-13 [Minor] [small] A small "Keep selected after placing" checkbox appears in the player's Actors panel
 
@@ -361,7 +361,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Scroll or lift the focused search field above the keyboard; confirm on a real device.
 - Status: open
 - Same as gm-first-run-09
-- Ruling note: Severity Minor (ipad) rather than android's Major, because both are estimates; size small (scroll into view) rather than android's big (re-dock Actors), since scroll-into-view fixes the observed overlap.
+- Note: Severity Minor (ipad) rather than android's Major, because both are estimates; size small (scroll into view) rather than android's big (re-dock Actors), since scroll-into-view fixes the observed overlap.
 
 #### player-character-15 [Minor] [small] Locate on scene gives no pressed state or arrival marker
 
@@ -378,7 +378,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-character/desktop-1920/player-a/09-open-own-sheet.png (step 09)
 - Fix: Use the actor name as the tab title, put the close in the frame, remove the empty strip.
 - Status: open
-- Ruling note: Severity Minor from desktop and android; ipad filed Polish.
+- Note: Severity Minor from desktop and android; ipad filed Polish.
 
 #### player-character-17 [Minor] [big] The default dock gives an empty Chat the upper half and squeezes the Actors panel
 
@@ -388,7 +388,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Change the default panel arrangement so the working panel gets the larger share.
 - Status: proposed
 - Same as gm-first-run-04, gm-scene-prep-03, gm-session-table-03
-- Ruling note: Severity Minor from ipad; desktop filed Polish.
+- Note: Severity Minor from ipad; desktop filed Polish.
 
 #### player-character-18 [Minor] [big] There is no direct "My character" route; the sheet is reached only through the Actors list
 
@@ -477,20 +477,20 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 #### player-play-01 [Blocker] [small] The docked Actors panel clips and does not scroll, so the player's own "Open sheet" is unreachable
 
 - Profiles: ipad-portrait, ipad-landscape, android-tablet (Blocker); desktop-1920, desktop-1366 (list clipped, sheet opened by script)
-- Observed: Actors opens in the lower half of the dock. On android only the heading, "Quick edit" condition icons and a search field cut at the bottom edge are visible; on iPad the list shows "Mock Hero B / Open sheet / Locate on scene / Mock Foe ..." cut mid-row, and the player's own actor is not visible in either iPad profile. The scripted tap on button.open-sheet was recorded offscreen and the roll-from-sheet steps (12-13) were skipped. The step 10 and 11 iPad screenshots are identical. On desktop the list ends with a partly visible row and has no scrollbar. Per controller ruling, an offscreen block means the panel offered no working scroll: observed, not open.
+- Observed: Actors opens in the lower half of the dock. On android only the heading, "Quick edit" condition icons and a search field cut at the bottom edge are visible; on iPad the list shows "Mock Hero B / Open sheet / Locate on scene / Mock Foe ..." cut mid-row, and the player's own actor is not visible in either iPad profile. The scripted tap on button.open-sheet was recorded offscreen and the roll-from-sheet steps (12-13) were skipped. The step 10 and 11 iPad screenshots are identical. On desktop the list ends with a partly visible row and has no scrollbar. The walk script scrolls inside a scrollable ancestor when one exists, so an offscreen block means the panel offered no working scroll: observed, not open.
 - Evidence: media/before/player-play/android-tablet/player-a/10-open-actor-browser.png (step 10, android-tablet); video.webm @ 0:18
-- Cause (inferred from source): The dock group clips with overflow hidden and the panel content never becomes a scroll container (controller measurement; source not read by the reviewers).
+- Cause (inferred from source): The dock group clips with overflow hidden and the panel content never becomes a scroll container (measured directly; source not read by the reviewers).
 - Fix: Make each docked panel body a scroll container with a minimum height; list the player's own actor first or add a pinned "Open my sheet" row.
 - Status: open
 - Same as gm-scene-prep-01 (also player-character-02)
-- Ruling note: Severity Blocker from ipad and android; desktop reviewer listed the clipped list as Minor and filed the sheet clip as Blocker (next finding). Size small as the files say, with the caveat that the dock group wrapper is shared.
+- Note: Severity Blocker from ipad and android; desktop reviewer listed the clipped list as Minor and filed the sheet clip as Blocker (next finding). Size small as the files say, with the caveat that the dock group wrapper is shared.
 
 #### player-play-02 [Blocker] [small] The floating actor sheet clips its body and does not scroll, so roll-from-sheet cannot be reached
 
 - Profiles: desktop-1920, desktop-1366
 - Observed: The sheet window (about 520 px tall) shows Name, Display name, Faction, Shape and Width, and the Height field is cut at the bottom edge; no scrollbar or affordance. The scripted tap on the roll button was recorded "offscreen: button.svelte-cbc1b3 is outside the visible area". No roll control is visible in the visible part (what lies below is unverified); the player falls back to typing /roll in chat. iPad and android never reached the sheet in this flow (see the finding above); the same clip is measured on those profiles in player-character.
 - Evidence: media/before/player-play/desktop-1920/player-a/11-open-own-sheet.png (step 11); also media/before/player-play/desktop-1920/player-a/12-roll-from-sheet.png (step 12, blocked); video.webm @ 00:18
-- Cause (inferred from source): Controller probe: the body of about 1,000 px is not a scroll container inside the window of about 520 px.
+- Cause (inferred from source): Measured directly: the body of about 1,000 px is not a scroll container inside the window of about 520 px.
 - Fix: Make the sheet body overflow:auto with a bounded height, or size the window to content up to the viewport; put roll controls at the top of the sheet.
 - Status: open
 - Same as player-character-01, gm-scene-prep-01
@@ -500,11 +500,11 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet (player and GM)
 - Observed: Before any message the composer sits directly under the tabs (y 136-180 at 1920, about y 159 on iPad portrait); after the roll it sits at y 322-366 (about 185 px lower on iPad) under the card and its Edit/Delete buttons, and keeps moving as messages accumulate. With a roll card and the Combat panel docked below, the GM composer shows only as a 10 px sliver (desktop-1366 gm, desktop-1920 gm after Notes opens, android gm) and on iPad landscape step 17 the Edit/Delete buttons are cut in half and the composer is gone. The chat tab header also scrolls off the top. layoutShift reads 0, so the move is only visible in screenshots.
 - Evidence: media/before/player-play/desktop-1366/gm/10-select-hero-a.png (step 10)
-- Cause (inferred from source): Controller measurement: chat pushes its tab header and composer off the top after messages arrive; the message list sits above the composer in normal flow (not confirmed in Composer.svelte).
+- Cause (inferred from source): Measured directly: chat pushes its tab header and composer off the top after messages arrive; the message list sits above the composer in normal flow (not confirmed in Composer.svelte).
 - Fix: Scrolling message log with the composer pinned at the panel bottom and follow-the-bottom behaviour.
 - Status: open
 - Same as gm-session-table-01
-- Ruling note: Severity Major from ipad, android and desktop O7; desktop O6 filed Minor. Size small (desktop O6 and android; matches gm-session-table-01); ipad and desktop O7 called it big because of panel minimum heights, which is covered by the layout proposal.
+- Note: Severity Major from ipad, android and desktop O7; desktop O6 filed Minor. Size small (desktop O6 and android; matches gm-session-table-01); ipad and desktop O7 called it big because of panel minimum heights, which is covered by the layout proposal.
 
 #### player-play-04 [Major] [small] The chat message field collapses to a sliver between the selects and buttons in portrait
 
@@ -519,13 +519,13 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 #### player-play-05 [Major] [big] The default arrangement gives the stage about half the window, hides part of the map behind the docked panels and squeezes the panels into short slabs
 
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet
-- Observed: At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; per controller ruling those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.
+- Observed: At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.
 - Evidence: media/before/player-play/desktop-1920/player-a/05-enter-world.png (step 05)
-- Cause (inferred from source): Not read by the reviewers; the stage canvas is full width under the dock and the dock group clips (controller).
+- Cause (inferred from source): Not read by the reviewers; the stage canvas is full width under the dock and the dock group clips (measured directly).
 - Fix: Narrower default dock (about 30 percent) so the stage keeps most of the window, fit the scene on entry with a recentre control, and a tabbed or collapsed dock on tablets.
 - Status: proposed
 - Same as gm-first-run-04, gm-scene-prep-03, gm-session-table-03, gm-session-combat-audio-05 (see also player-join-15, player-character-17)
-- Ruling note: Severity Major and size big agree across the three files; merges desktop O3, ipad O5 and O7, android O5 (its fit-on-entry fix is small, kept inside this proposal).
+- Note: Severity Major and size big agree across the three files; merges desktop O3, ipad O5 and O7, android O5 (its fit-on-entry fix is small, kept inside this proposal).
 
 #### player-play-06 [Major] [small] Left tool rail clips its labels and runs off the window with no scroll
 
@@ -535,11 +535,11 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Icon buttons with accessible names and tooltips, a wider or scrolling rail, a stated reason when a tool is disabled.
 - Status: open
 - Same as gm-first-run-03, gm-scene-prep-04 (see also player-character-06)
-- Ruling note: Severity Major from desktop; ipad and android filed Minor.
+- Note: Severity Major from desktop; ipad and android filed Minor.
 
 #### player-play-07 [Major] [small] Combat tracker rows read "Unnamed", no turn is named or highlighted and the player's own row is not marked
 
-- Profiles: ipad-portrait, ipad-landscape (seen on screen); desktop and android only by controller measurement, not seen
+- Profiles: ipad-portrait, ipad-landscape (seen on screen); desktop and android only by direct measurement, not seen on screen
 - Observed: Every combatant row reads "Unnamed". The header reads "Round 1 Current turn" with no name after it and no row is highlighted; after one Advance it reads "Round 2" with still no highlighted row. For the player the rows are full-width blue bars with the initiative number floating at the right, so they look like buttons. The desktop and android GM combat steps stopped before any combatant was added, so the rows were not reached there. The GM Advance step on iPad landscape was recorded no-feedback because the script waited for "Mock Hero A" (see Harness issues).
 - Evidence: media/before/player-play/ipad-landscape/player-a/17-open-combat-tracker.png (step 17)
 - Cause (inferred from source): CombatantRow.svelte:185 renders row.name ?? ctx.t("combatTracker.unnamed"); model.ts:24 says the name is null for a redacted or unnamed document; a turn highlight exists (class:turn={isTurn}, CombatantRow.svelte:178) but no turn was set.
@@ -563,7 +563,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Cause (inferred from source): NoteSheet.svelte:319 renders an h2 with the name, :367-368 a fieldset with legend sheetNote.title, :392-393 the sort input; fields are gated by canEditSource/canEditKind (lines 133-134, 349, 376), so the player view is the same component.
 - Fix: Window title = note title; body as readable text; hide Sort order and the duplicate title for readers; fit the window to the viewport with a scrolling body. A dedicated read-only reader component is optional and not proposed.
 - Status: open
-- Ruling note: Severity Major from desktop; ipad and android filed Minor. Size small, not desktop's big: ipad and android name a field-hiding text fix, and the reader component is left out as optional.
+- Note: Severity Major from desktop; ipad and android filed Minor. Size small, not desktop's big: ipad and android name a field-hiding text fix, and the reader component is left out as optional.
 
 #### player-play-10 [Minor] [small] Presenting a note gives the GM no confirmation and changes Default access silently
 
@@ -572,7 +572,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-play/desktop-1920/gm/22-present-briefing.png (step 22); compare media/before/player-play/desktop-1920/gm/21-open-briefing.png
 - Fix: Inline notice or toast "Presented to 2 players", and say that presenting grants view access.
 - Status: open
-- Ruling note: Severity Minor (ipad, android) rather than desktop's Major: GM-side gap while the player is notified (strength seen in all profiles). See also BUG-03.
+- Note: Severity Minor (ipad, android) rather than desktop's Major: GM-side gap while the player is notified (strength seen in all profiles). See also BUG-03.
 
 #### player-play-11 [Minor] [small] The GM combat tracker is crowded, run-together and clipped
 
@@ -582,7 +582,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Panel padding, "Not started - no turn", disable or hide controls that cannot apply, a primary "Begin combat", rows grouped by purpose.
 - Status: open
 - Same as gm-session-combat-audio-07
-- Ruling note: Severity Minor from desktop and gm-session-combat-audio-07; android filed Major for the combat steps the player depends on.
+- Note: Severity Minor from desktop and gm-session-combat-audio-07; android filed Major for the combat steps the player depends on.
 
 #### player-play-12 [Minor] [small] The player's combat tracker shows GM controls
 
@@ -600,7 +600,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-play/desktop-1920/player-a/16-read-presented-note.png (step 16)
 - Fix: Auto-dismiss errors after about 5-8 s and offset the stack below the top bar; add an "Open again" action to the presenting toast.
 - Status: open
-- Ruling note: Severity Minor from desktop and android; ipad filed Polish.
+- Note: Severity Minor from desktop and android; ipad filed Polish.
 
 #### player-play-14 [Minor] [small] Roll card shows an unlabelled die chip, an empty button and Edit/Delete in the same loud blue
 
@@ -619,7 +619,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Fix: Active tab filled and inactive muted, filled blue reserved for the primary action, labels for the selects, inherited app font.
 - Status: open
 - Same as gm-first-run-13, gm-first-run-08
-- Ruling note: Severity Minor from desktop and android; ipad filed Polish.
+- Note: Severity Minor from desktop and android; ipad filed Polish.
 
 #### player-play-16 [Minor] [small] The stage is empty and unlabelled when the world is entered
 
@@ -637,7 +637,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-play/ipad-portrait/player-a/07-select-own-token.png (step 07)
 - Fix: Show the selection ring at touch-down; a progress cue if the wait can pass 1 s.
 - Status: open
-- Ruling note: Severity Minor, below ipad's Major: only the emulated iPad run passed 1 s and emulation overhead cannot be ruled out; desktop and android are under 0.5 s.
+- Note: Severity Minor, below ipad's Major: only the emulated iPad run passed 1 s and emulation overhead cannot be ruled out; desktop and android are under 0.5 s.
 
 #### player-play-18 [Minor] [small] Launcher, panel and note taps take 0.4 to 0.9 s with no pressed state
 
@@ -673,7 +673,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Evidence: media/before/player-play/android-tablet/player-a/06-choose-select-tool.png (step 06, android-tablet)
 - Fix: Default players to Select / Move.
 - Status: proposed
-- Ruling note: Sized big because the suggested change alters default tool behaviour; the android file allows small if only a hint is added.
+- Note: Sized big because the suggested change alters default tool behaviour; the android file allows small if only a hint is added.
 
 #### player-play-22 [Minor] [small] Touch targets and text on tablets are small
 
@@ -717,7 +717,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 - Profiles: android-tablet (greyed also on desktop and ipad)
 - Observed: The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.
 - Evidence: media/before/player-character/android-tablet/player-a/14-select-own-token.png (step 14)
-- Cause (inferred from source): Inferred from source (controller): tokens placed through the app carry no owner, so the "mine" lookup is empty. A grep of the stage source for the disabled state found nothing; unconfirmed.
+- Cause (inferred from source): Inferred from source: tokens placed through the app carry no owner, so the "mine" lookup is empty. A grep of the stage source for the disabled state found nothing; unconfirmed.
 - Steps to reproduce: 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.
 
 ### player-play-BUG-01: A black hexagon (the 3D dice overlay) stays on the stage after a roll, darkens it and blocks taps (suspected)
@@ -731,7 +731,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 ### player-play-BUG-02: Tokens and combatants placed through the app carry no owner, so end-my-turn, "See as" and "Center on my token" cannot work (inferred, not seen on screen)
 
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet
-- Observed: Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Reported by the controller as inferred from source: tokens and combatants placed through the UI have no owner; the "See as" list offers token-level owners, so a GM cannot pick a player's view (a product finding, not a harness issue). The player-character flow shows the related greyed "Center on my token".
+- Observed: Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Inferred from source: tokens and combatants placed through the UI have no owner; the "See as" list offers token-level owners, so a GM cannot pick a player's view (a product finding, not a harness issue). The player-character flow shows the related greyed "Center on my token".
 - Evidence: run.json notes in desktop-1920/player-a and desktop-1366/player-a; media/before/player-play/desktop-1920/gm/10-select-hero-a.png (step 10) shows the blocked setup
 - Steps to reproduce: 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.
 - Note: Severity Major: the turn flow is unreachable. Same as gm-session-table-04 and player-character-BUG-01.
@@ -755,7 +755,7 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 ### player-play-BUG-05: Dragging the player's own selected token returns "No route to that point." (candidate, unconfirmed)
 
 - Profiles: desktop-1920, desktop-1366, android-tablet (player)
-- Observed: The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the controller's ownership theory is unverified.
+- Observed: The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the theory that missing token ownership causes it is unverified.
 - Evidence: media/before/player-play/desktop-1920/player-a/08-drag-own-token.png (step 08)
 - Steps to reproduce: 1. Log in as the player, enter the world, choose Select / Move. 2. Tap the own token. 3. Drag it to another cell. 4. Read the toast.
 - Note: Severity Major as android filed it; desktop treated it as a message problem plus a harness issue. See the "No route" finding.
@@ -763,6 +763,8 @@ Severity rule used when profiles disagree: the highest filed severity is kept un
 player-join: no functional bug was seen in any of its three observation files (WorldSelect.svelte redeem() has no try/catch per the android file; not reproduced).
 
 ## Proposals
+
+<a id="p-player-join-15"></a>
 
 ### P-player-join-15: Default panel arrangement gives half the width to an empty chat and leaves the map small
 
@@ -779,6 +781,8 @@ After:  [rail][ map ~70%          | chat ~30% ]
 - What it affects: Default panel layout for every role; saved layouts should stay as the user left them. Shares the layout setting with the GM flows.
 - Recommendation: Adopt; set one default for all roles and tune per width class.
 
+<a id="p-player-character-08"></a>
+
 ### P-player-character-08: The sheet opens on token setup fields, not on anything character-like
 
 - Problem: A player opens "their sheet" and sees token set-up fields (faction, shape, width, height) before anything about the character.
@@ -793,6 +797,8 @@ After:  [Mock Hero A]
 ```
 - What it affects: Actor sheet layout for all roles; GM editing flows; any system sheet extension that adds sections.
 - Recommendation: Adopt after the owner confirms which fields a player should edit (open question 2).
+
+<a id="p-player-character-17"></a>
 
 ### P-player-character-17: The default dock gives an empty Chat the upper half and squeezes the Actors panel
 
@@ -809,6 +815,8 @@ After:  dock = [ Actors (about 70%) ]
 - What it affects: Default dock layout for all roles and widths; saved user layouts stay as they are.
 - Recommendation: Adopt together with the layout proposal in player-join (player-join-15).
 
+<a id="p-player-character-18"></a>
+
 ### P-player-character-18: There is no direct "My character" route; the sheet is reached only through the Actors list
 
 - Problem: Reaching the player's own sheet and token takes 4 steps through a general-purpose Actors list.
@@ -821,6 +829,8 @@ Click "My character" -> sheet opens + camera centres on own token
 ```
 - What it affects: Top bar or Panels menu, ownership lookup (depends on the owner field), onboarding tour copy.
 - Recommendation: Adopt once ownership of actors and tokens is reliably set (see player-character-BUG-01).
+
+<a id="p-player-play-05"></a>
 
 ### P-player-play-05: The default arrangement gives the stage about half the window, hides part of the map behind the docked panels and squeezes the panels into short slabs
 
@@ -835,6 +845,8 @@ After:  [rail][ stage ~70%, scene fitted     | tabs: Chat | Actors | Combat ]
 ```
 - What it affects: Default panel layout for all roles, tablet layout, scene fit on entry; saved layouts stay as the user left them.
 - Recommendation: Adopt as one layout change shared with the GM and player-join proposals.
+
+<a id="p-player-play-21"></a>
 
 ### P-player-play-21: A player must choose the Select / Move tool first, with no hint, before a token can be moved
 
@@ -869,7 +881,7 @@ After:  enter world (Select/Move already on) -> tap token -> drag
 - player-character android-tablet: only player-a exists; keyboard is a fixed estimate band.
 - player-play desktop, android (player-a) step 8 drag-own-token: marked no-feedback after 15000 ms although the screenshot shows the "No route" toast, and the toast was not counted; the target cell and path are not recorded and may be unroutable. iPad skipped the step (touch-drag unavailable on WebKit).
 - player-play desktop, android step 12 / 11 roll-from-sheet and open-own-sheet: the target is an unscoped hashed class (button.svelte-cbc1b3, button.open-sheet); the script should locate controls by role or name. The offscreen outcome is also a real UI block (see Blocker findings).
-- player-play desktop, ipad, android (gm) steps 10, 12, 14 select-hero-a / select-hero-b / select-foe: the script taps grid cells without panning; cell (15,7) lies outside the visible stage (offscreen on iPad portrait and android, covered by header.svelte-1729roq on iPad landscape, div.dv-void-container and button.svelte-1729roq on desktop) and a status-bar-covered cell (android) is likewise out of reach. Per controller ruling these are harness limits; the script should use Locate on scene or the panel instead. The step 10 block by button.dice3d-dismiss is a UI matter (BUG-01).
+- player-play desktop, ipad, android (gm) steps 10, 12, 14 select-hero-a / select-hero-b / select-foe: the script taps grid cells without panning; cell (15,7) lies outside the visible stage (offscreen on iPad portrait and android, covered by header.svelte-1729roq on iPad landscape, div.dv-void-container and button.svelte-1729roq on desktop) and a status-bar-covered cell (android) is likewise out of reach. These are harness limits; the script should use Locate on scene or the panel instead. The step 10 block by button.dice3d-dismiss is a UI matter (BUG-01).
 - player-play (all profiles): steps 11, 13, 15-18 (gm) were skipped by dependency and see-my-turn and end-my-turn (player) never ran, so the combat-turn part of the flow is unobserved on every profile.
 - player-play ipad landscape (gm) step 18 advance-to-hero-a: marked no-feedback because the script waited for "Mock Hero A" in the current row while rows read "Unnamed"; the screenshots show Round 1 to Round 2, so the tap worked and the check failed.
 - player-play ipad (player-a) step 10 and 11: the screenshots are identical (nothing changed), and the portrait and landscape player-a folders hold stale files (media/before/player-play/ipad-portrait/player-a/16-open-launcher.png to media/before/player-play/ipad-portrait/player-a/19-close-presented-note.png in portrait, media/before/player-play/ipad-landscape/player-a/16-read-presented-note.png and media/before/player-play/ipad-landscape/player-a/17-close-presented-note.png in landscape) that run.json does not list; the reviewer ignored them.
@@ -885,7 +897,7 @@ After:  enter world (Select/Move already on) -> tap token -> drag
 ## Decisions
 
 - Merged equal problems across profiles into one finding per flow; the same problem in two flows is listed in both with a cross-reference.
-- Highest filed severity kept on disagreement unless a Ruling note says otherwise.
+- Highest filed severity kept on disagreement unless a Note line says otherwise.
 - Unnamed combatants kept as a finding, owner-less tokens as a bug, following gm.md.
-- The dice overlay was filed once as a suspected bug (player-play BUG-01) per the controller ruling; no separate persistence finding.
-- Blocked foe and out-of-stage cell steps are harness limits per ruling; the small stage is its own finding with a proposal.
+- The dice overlay was filed once as a suspected bug (player-play-BUG-01); no separate persistence finding.
+- Blocked foe and out-of-stage cell steps are harness limits (the script does not pan the map); the small stage is its own finding with a proposal.

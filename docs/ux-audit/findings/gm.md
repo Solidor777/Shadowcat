@@ -154,7 +154,7 @@ Merged from the per-device observation files in docs/ux-audit/findings/observati
 - Cause (inferred from source): not traced into the panel manager; dockview sash class dv-sash suggests splitters sit over the clipped content (iPad file); no overflow rule on the panels (see gm-first-run Settings panel cause).
 - Fix: give each docked panel a minimum body height and an overflow-y auto body with a visible scrollbar (or let the dock column scroll), so a panel opened from the launcher is usable at 640 px height.
 - Status: open
-- Note: Severity: desktop file rated Blocker at 1366 (background picker) and Major elsewhere; android and iPad Major (android because closing other panels was untested). Merged as Blocker because the no-scroll ruling makes the blocked steps 11, 13, 25 observed on every profile. Fix size: iPad and android files rated big for a layout change; that change is gm-scene-prep finding for the default arrangement, so this finding is the small scroll/min-height fix.
+- Note: Severity: desktop file rated Blocker at 1366 (background picker) and Major elsewhere; android and iPad Major (android because closing other panels was untested). Merged as Blocker because a direct measurement showed the panel does not scroll, so the blocked steps 11, 13, 25 are observed on every profile. Fix size: iPad and android files rated big for a layout change; that change is gm-scene-prep finding for the default arrangement, so this finding is the small scroll/min-height fix.
 
 #### gm-scene-prep-02 [Major] [small] "Configure" opens a "Game settings" panel that does not name the scene and hides its per-scene fields
 - Profiles: desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet
@@ -592,7 +592,7 @@ Merged from the per-device observation files in docs/ux-audit/findings/observati
 - Evidence: docs/ux-audit/media/before/gm-session-combat-audio/android-tablet/gm/12-select-hero-b.png
 - Fix: reserve the status bar height at the bottom of the canvas; the larger default arrangement is the stage finding in the other flows (and a tracker 'Add all tokens on scene' action is optional).
 - Status: open
-- Note: Severity: android file Major, iPad Minor; set to Minor because the android Major rating rested on the blocked add steps, which the ruling classes as harness limits.
+- Note: Severity: android file Major, iPad Minor; set to Minor because the android Major rating rested on the blocked add steps, which are harness limits (the script does not pan the map).
 
 #### gm-session-combat-audio-14 [Minor] [small] Several controls in the thin top and bottom bars are below a comfortable touch size
 - Profiles: android-tablet

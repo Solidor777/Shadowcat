@@ -8,12 +8,12 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
-| Blocker | 0 | 3 | 0 | 0 | 0 | 3 |
-| Major | 0 | 6 | 0 | 0 | 9 | 15 |
-| Minor | 0 | 3 | 0 | 0 | 32 | 35 |
-| Polish | 0 | 1 | 0 | 0 | 22 | 23 |
+| Blocker | 0 | 6 | 0 | 0 | 0 | 6 |
+| Major | 0 | 9 | 0 | 0 | 22 | 31 |
+| Minor | 0 | 8 | 0 | 0 | 64 | 72 |
+| Polish | 0 | 1 | 0 | 0 | 37 | 38 |
 
-Functional bugs (separate from the table): 4 (1 approved, 3 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (4 approved, 6 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 ### Top issues
 
@@ -1072,3 +1072,1003 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 - gm-session-combat-audio, all profiles: run note 'add-combatants: one select and one add step per token; a tap on the token selects it, then Add selected adds it'.
 - gm-session-combat-audio, desktop-1920, desktop-1366: no keyboard estimate was used (keyboard null on all steps), so focus visibility on the combat controls was not assessed (a focus ring appears only in the pause-dialog input at 1920 step 29). No video was watched on any profile.
 - gm-session-combat-audio, ipad-portrait, ipad-landscape: WebKit cannot scroll in this tool; layoutShift 0 on WebKit is not measured; the step-to-state offset for the paused-bar screenshot may be one off (the shot named step 30 shows the dialog and the next shows the paused chip), so paused-state evidence is 'step 30/31'; portrait floorMs is 42.4 against 9.7 in landscape.
+
+## player-join: Log in or accept an invite, land in the world
+
+### Strengths
+
+- Login screen is minimal: wordmark, two labelled fields, one full-width primary button. Evidence: docs/ux-audit/media/before/player-join/desktop-1920/player-a/01-open-app.png; docs/ux-audit/media/before/player-join/ipad-portrait/player-b/01-open-app.png; docs/ux-audit/media/before/player-join/android-tablet/player-a/01-open-app.png
+- Keyboard focus is clearly visible: blue 2 px ring on login and invite fields. Evidence: docs/ux-audit/media/before/player-join/desktop-1920/player-a/03-type-password.png; docs/ux-audit/media/before/player-join/ipad-portrait/player-b/02-type-username.png; docs/ux-audit/media/before/player-join/android-tablet/player-a/02-type-username.png
+- Feedback is fast: typing 27-130 ms on desktop, 52-116 ms on android, log-in 107-225 ms; the keyboard estimate never covers the typed field on iPad and the invite field on android.
+- The path is short: login, world (returning player, 4 steps) or login, code, Join (invite, about 6 steps), landing directly in the world; the role "(player)" shows next to the world name and in the status bar.
+- Both entry paths are on one screen, with a "No worlds yet." empty state. Evidence: docs/ux-audit/media/before/player-join/ipad-landscape/player-b/04-log-in.png
+- The tour offer is non-blocking, gives three choices, and after "Not Now" says where to find the tour again ("open Settings and choose Replay tours"). Evidence: docs/ux-audit/media/before/player-join/desktop-1366/player-b/09-decline-tour.png
+- Consistent dark theme and one blue accent across login, worlds and world; the world holds up at 1366 with nothing overflowing. Evidence: docs/ux-audit/media/before/player-join/desktop-1366/player-a/05-enter-world.png
+
+### Findings
+
+#### player-join-01: Left tool rail clips its labels and runs off the bottom of short viewports
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-01 before](screenshots/player-join-01-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** The 48 px rail cuts its text: "Select / Move" wraps over three lines and is clipped, "Measure" reads "Meas", "Custom" reads "Cus", "Center on my token" wraps to four lines in dimmer grey, "Send" is cut. On ipad-landscape and android-tablet the rail is also taller than the viewport: the last emote buttons are cut by the status bar and Custom/Send emote are not shown. Whether the rail scrolls was not testable on iPad WebKit and is not counted as a separate finding.  **Fix:** Icons with accessible names and tooltips, or a rail wide enough for short labels; ellipsis instead of wrapping; let the rail scroll or use two columns on short viewports, with an edge cue.
+
+#### player-join-02: Chat composer row crowds the message field and its selects and "@doc" are unlabelled
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | ipad-portrait, android-tablet, desktop-1920, desktop-1366 |
+
+![player-join-02 before](screenshots/player-join-02-before.webp)
+
+Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portrait/player-b/video.webm) @ 00:03
+
+**Observed:** The composer packs "Myself", "Roll mode", the message input, "@doc" and "Send" into one row. On ipad-portrait the message input is about 68 px wide and its placeholder wraps over two lines; on ipad-landscape it is about 250 px. On android-tablet the grey native selects do not match the app buttons and the placeholder "Message #General" is clipped at the top. On desktop the two selects and "@doc" have no label or tooltip, the placeholder is monospace, and the empty chat area has no "No messages yet" text.  **Fix:** Give the message input the flexible width and move the selects and "@doc" to a second row or a menu at narrow widths; style the selects with the app tokens; add labels or tooltips and an empty-state line.
+
+#### player-join-03: Top bar shows the raw world id instead of the world name
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-03 before](screenshots/player-join-03-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** After landing the top bar reads "shadowcat  world <uuid>" while the worlds list a step earlier showed "Synthetic Test World".  **Fix:** Show the world name; keep the id as a tooltip or in settings.
+
+#### player-join-04: Tour offer covers the lower tool rail and part of the map
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-landscape, ipad-portrait, android-tablet |
+
+![player-join-04 before](screenshots/player-join-04-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:02
+
+**Observed:** The offer sits bottom-left over the rail and hides the last tool buttons and, at 1366, part of a token. The "Got it" follow-up covers the same area. On ipad-landscape it spans about x 12-366, y 693-795.  **Fix:** Anchor the offer where it covers nothing interactive, such as above the status bar over the chat area.
+
+#### player-join-05: Declining the tour needs a second dismiss, and "Disable Tutorials" is unexplained
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, android-tablet, ipad-portrait, ipad-landscape |
+
+![player-join-05 before](screenshots/player-join-05-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:02
+
+**Observed:** "Not Now" swaps the offer for a second popover with "Got it", so the first screen is clear only after two taps. "Disable Tutorials" sits beside "Not Now" with the same weight and does not say what it removes; on a 42 px-tall button this is a risky mis-tap.  **Fix:** Put the "Settings > Replay tours" hint in the first offer and let "Not Now" dismiss directly (or auto-dismiss the hint as a toast); rename to "Turn off tutorials" in a quieter style.
+
+#### player-join-06: Invite code field has no persistent label and truncates the code
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-06 before](screenshots/player-join-06-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:00
+
+**Observed:** The field is labelled only by a placeholder that vanishes on typing. At about 200 px a pasted 32-character code shows only a slice, so it cannot be checked before joining.  **Fix:** Visible label, field widened to the available width, monospace face, trim spaces on paste.
+
+#### player-join-07: Create world and Join with an invite code carry equal weight for a player with an invite
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-07 before](screenshots/player-join-07-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:00
+
+**Observed:** The worlds screen stacks two identical blue primary buttons, "Create world" first, with matching inputs and no heading on either; nothing says "Got an invite? Enter it here".  **Fix:** Headings above each form; when the player has no worlds lead with the invite field and style Create world as secondary. (A link-based invite accept would add a flow step and is not proposed here.)
+
+#### player-join-08: Existing world row does not look like something to press
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-08 before](screenshots/player-join-08-before.webp)
+
+Video: [player-join/ipad-portrait/player-a](media/before/player-join/ipad-portrait/player-a/video.webm) @ 00:06
+
+**Observed:** A returning player sees "Synthetic Test World (player)" as a dark row with no chevron, button styling or "Enter" label, in the same style as the form below; the role is a small grey "(player)".  **Fix:** Add an "Enter" button or chevron and make this row the primary action.
+
+#### player-join-09: Joining or entering a world shows no busy state or confirmation
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-09 before](screenshots/player-join-09-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:01
+
+**Observed:** After Join the next frame is the finished world, with no "Joined {world} as player" notice. Join took 562 / 488 ms on desktop, 1018 / 933 ms on ipad and 498 ms on android; enter-world 308-826 ms. Screenshots are taken after the step, so a transient spinner is unverified.  **Fix:** Disable and relabel the button while the request runs ("Joining...") and show a one-line notice naming the world and role.
+
+#### player-join-10: The stage is a blank black canvas on arrival with no loading or empty message
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-10 before](screenshots/player-join-10-before.webp)
+
+Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portrait/player-b/video.webm) @ 00:05
+
+**Observed:** The scene area is solid black or an empty dark grid after entering, with no text such as "No scene is active yet". At 308 ms after the tap android player-a showed an empty canvas while the invite path at 498 ms already showed the grid.  **Fix:** Add a loading state and an empty-state line in the canvas.
+
+#### player-join-11: Chat channel tabs do not show which one is active
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-11 before](screenshots/player-join-11-before.webp)
+
+Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portrait/player-b/video.webm) @ 00:05
+
+**Observed:** "All", "General" and "GM" are all solid primary blue; only "All" is bolder, and the same blue marks actions such as Send and "@doc".  **Fix:** Neutral fill for unselected tabs and the accent for the selected one.
+
+#### player-join-12: Presence badges are identical "U" circles
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-12 before](screenshots/player-join-12-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** Three circular badges all read "U" with a tiny status dot; who is online cannot be told. The test accounts may share an initial (unverified).  **Fix:** Distinct colour per member and the full name on hover, focus or tap.
+
+#### player-join-13: Touch targets on the login and worlds screens are under 44 to 48 px
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-13 before](screenshots/player-join-13-before.webp)
+
+Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portrait/player-b/video.webm) @ 00:01
+
+**Observed:** Login fields are about 38-39 px tall, "Log in", Join, Create world and tour buttons about 42 px. This passes WCAG 2.2 AA (24 px) but is below the 44 pt Apple and 48 px Android guidance; the 16 px gap between rows limits mis-taps.  **Fix:** Minimum 44 px (48 px on Android) height for controls at touch widths.
+
+#### player-join-14: The keyboard estimate covers the Log in button
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | android-tablet |
+
+![player-join-14 before](screenshots/player-join-14-before.webp)
+
+Video: [player-join/android-tablet/player-a](media/before/player-join/android-tablet/player-a/video.webm) @ 00:00
+
+**Observed:** With the estimated keyboard up, its band starts at y 371 and cuts across "Log in" (y 348-390); the field is clear. The keyboard is a fixed dark band, so this is an estimate. Enter-to-submit was not tested.  **Fix:** Place the card higher or scroll the button into view on focus; confirm Enter submits.
+
+#### player-join-15: Default panel arrangement gives half the width to an empty chat and leaves the map small
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | big | approved | desktop-1920, desktop-1366, android-tablet |
+
+![player-join-15 before](screenshots/player-join-15-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** On landing, the map takes the left half (about 930 px of 1920; about 487 px on android, about 7 grid columns) and chat the other half, almost entirely empty. At 1920 the map region is smaller than the dead chat area, and the composer sits at the top of the panel.  **Fix:** Default split that favours the map (about 70/30) with the composer at the foot of chat. [proposal](findings/player.md#p-player-join-15)
+
+#### player-join-16: Empty world list gives no direction to the invite field
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366 |
+
+![player-join-16 before](screenshots/player-join-16-before.webp)
+
+Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:00
+
+**Observed:** A new invitee sees "No worlds yet." in dim grey and nothing pointing to the invite field below.  **Fix:** "No worlds yet. Paste the invite code from your GM below to join one."
+
+#### player-join-17: Login and worlds screens use unrelated column geometry
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-17 before](screenshots/player-join-17-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** Login is a centred card pinned near the top (64 px from the top on a 1080 px viewport) while the worlds list is a frameless left-aligned column; the wordmark appears on login only and about two thirds of the screen is empty.  **Fix:** One container width and vertical start for both screens and the same wordmark.
+
+#### player-join-18: Small grey text and placeholders look low in contrast
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-join-18 before](screenshots/player-join-18-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** Labels (about 12-14 px), "(player)", placeholders, "No worlds yet." and the disabled Send button are mid-grey on dark. Ratios were not measured.  **Fix:** Measure against 4.5:1 and lift the label and placeholder tokens; labels to 14 px.
+
+#### player-join-19: A small layout shift when the login screen first renders
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-join-19 before](screenshots/player-join-19-before.webp)
+
+Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** layoutShift 0.033 / 0.046 on desktop and 0.0613 on android at step 1, below the 0.1 good threshold; there is no loading state before the form.  **Fix:** Render the card at its final size from the first frame.
+
+#### player-join-20: Login fields get no initial focus
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | android-tablet |
+
+![player-join-20 before](screenshots/player-join-20-before.webp)
+
+Video: [player-join/android-tablet/player-a](media/before/player-join/android-tablet/player-a/video.webm) @ 00:00
+
+**Observed:** No field has focus on arrival, so the user must tap before typing.  **Fix:** Focus the username field on load.
+
+#### player-join-21: Unexplained red outline along the top and left of the map
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | android-tablet |
+
+![player-join-21 before](screenshots/player-join-21-before.webp)
+
+Video: [player-join/android-tablet/player-b](media/before/player-join/android-tablet/player-b/video.webm) @ 00:01
+
+**Observed:** A thin red-pink line runs along the top and left edge of the map area; nothing says what it means. The desktop file notes red wall lines on the 1920 map only, from shared world state (see Harness issues).  **Fix:** If it marks focus or a state, use the focus colour and a label; otherwise remove.
+
+## player-character: Open own actor sheet and find own token
+
+### Strengths
+
+- The Actors panel has a live-filter search with a clear button and visible focus ring; typing "Hero" narrowed the list at once (67/64 ms). Evidence: docs/ux-audit/media/before/player-character/desktop-1920/player-a/08-search-own-actor.png
+- The Panels launcher lists every panel with icon and label, so Actors is findable. Evidence: docs/ux-audit/media/before/player-character/desktop-1920/player-a/06-open-launcher.png
+- Feedback is fast on all profiles: every step under 1 s, most under 0.5 s; layoutShift is 0 or below 0.1 on every step.
+- Locate on scene brings tokens into view with the grid visible. Evidence: docs/ux-audit/media/before/player-character/ipad-portrait/player-a/12-find-own-token.png; docs/ux-audit/media/before/player-character/android-tablet/player-a/12-find-own-token.png
+- The sheet opens as a floating window over the map without hiding chat or the list, has a 44 px close control, and closing restores the panels exactly. Evidence: docs/ux-audit/media/before/player-character/ipad-portrait/player-a/11-close-sheet.png
+- Select tool shows clear state (solid blue); a selected token gets a yellow ring and a Quick edit strip with an explanation appears. Evidence: docs/ux-audit/media/before/player-character/android-tablet/player-a/14-select-own-token.png
+- Actor rows are full-width 44 px tap targets with plain verbs "Open sheet" and "Locate on scene"; the search text persists after the sheet closes. Evidence: docs/ux-audit/media/before/player-character/ipad-portrait/player-a/07-open-actor-browser.png
+- Layout is stable from 1920 to 1366 with no horizontal overflow.
+
+### Findings
+
+#### player-character-01: The actor sheet window clips its form and the body does not scroll
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-01 before](screenshots/player-character-01-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.  **Fix:** Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
+
+#### player-character-02: The docked Actors panel clips its list and cannot scroll
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-02 before](screenshots/player-character-02-before.webp)
+
+Video: [player-character/desktop-1366/player-a](media/before/player-character/desktop-1366/player-a/video.webm) @ 00:01
+
+**Observed:** The panel opens in the lower half of the right dock below an empty Chat. At 1920 the list ends with a cut row; at 1366 only about two actors fit and the next row is cut; on android only the search box, "Mock Hero A", "Open sheet" and a half-cut "Locate on scene" fit; on iPad landscape "Open sheet" of the second and third rows is cut. A wheel changed no scrollTop at 1920 or 1366 (measured directly). Search is the only way past the clip.  **Fix:** Give the panel content min-height 0 and overflow-y auto so the list scrolls inside the dock, with a minimum visible list height.
+
+#### player-character-03: A player cannot tell which actor is theirs
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+
+![player-character-03 before](screenshots/player-character-03-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** Mock Hero A, Mock Hero B and Mock Foe appear as identical rows with identical Open sheet and Locate buttons: no "yours" badge, no sort-to-top, no "only mine" filter. The player finds their actor only by already knowing the name. The run hides this because the script types "Hero" and picks a row by script.  **Fix:** Show "(you)" or a badge on owned actors, sort owned actors first, consider an "Only mine" toggle.
+
+#### player-character-04: The player's token cannot be told from the others after Locate on scene
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-04 before](screenshots/player-character-04-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** After Locate the map shows two identical blue discs with no name label and no pulse or ring on the located one (Locate took 420/412 ms desktop, 660/582 ms ipad, 423 ms android). On desktop and android a tap then gives a yellow ring and an olive fill, which reads as another faction rather than "selected" and is easy to miss on the beige ground. On iPad the step 14 tap showed no visible selection on the map; the located token was not at the canvas centre there, so the script may have missed it (see Harness issues).  **Fix:** Pulse or ring the located token when Locate lands, keep its fill unchanged when selected, and show the actor name on hover and select. Persistent name labels or ownership rings on all tokens would be a new visual convention (big) and are not proposed here.
+
+#### player-character-05: "Center on my token" is clipped, looks disabled and gives no reason
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-05 before](screenshots/player-character-05-before.webp)
+
+Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:00
+
+**Observed:** The rail item that answers "find my token" renders as "Cente / on / my / token" over four lines in dim grey, like a disabled control, and stays grey after the token is located and selected. Nothing says why. The flow only works through the Actors panel. The script never uses this control.  **Fix:** Icon with tooltip or a widened button; when inactive show a reason such as "no token assigned to you".
+
+#### player-character-06: Left tool rail clips its labels and runs off the bottom
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-06 before](screenshots/player-character-06-before.webp)
+
+Video: [player-character/desktop-1366/player-a](media/before/player-character/desktop-1366/player-a/video.webm) @ 00:00
+
+**Observed:** The 48 px rail breaks "Select / Move" over three lines and clips its edge letters, "Meas", "Cus" and "Send emote" are cut. At 1366 and on iPad landscape the rail is cut at the bottom with more emote buttons below the fold and no scroll cue; on android it continues past y 608 and the emotes are 32 px wide.  **Fix:** Icons with tooltips or a wider rail (about 64 px) with labels beneath, 44 px targets, and a scroll or two-column fallback on short viewports.
+
+#### player-character-07: The stage is blank with no loading or empty message until the player locates their token
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-07 before](screenshots/player-character-07-before.webp)
+
+Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:02
+
+**Observed:** From entering the world (steps 05 to 11) the stage is solid black or an empty dark grid with one unlabelled cream dot and a red-pink edge along the top and left; the grid and tokens appear only after Locate at step 12. Nothing says no scene is shown, that it is loading, or that Locate will bring the map in. Enter-world took 610/640 ms on iPad and 382 ms on android.  **Fix:** Show a loading state or an empty-state message ("Nothing in view - tap Center on my token"); explain or remove the red edge and dot. If the default camera must change instead, that would be big and is not proposed.
+
+#### player-character-08: The sheet opens on token setup fields, not on anything character-like
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-08 before](screenshots/player-character-08-before.webp)
+
+Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:04
+
+**Observed:** The first fields are Name, Display name, Faction, Shape, Width (cells), Height (cells). For a player looking for their character these are token set-up fields, and nothing character-like shows in the first 520 px. What lies below the fold is unverified.  **Fix:** Put player-relevant content first, or label sections ("Token settings"); rearrange across sheet modules. [proposal](findings/player.md#p-player-character-08)
+
+#### player-character-09: Each actor is three stacked full-width rows with look-alike buttons
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-09 before](screenshots/player-character-09-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** The name, "Open sheet" and "Locate on scene" are three same-styled full-width rows (44 px each, about 136 px per actor), so the name cannot be told from the actions, nothing ties the buttons to the actor above, and the action labels do not repeat the actor name. This cost is what makes the panel clip (see the Actors panel finding). "Locate on scene" is cut at the panel edge on android.  **Fix:** Group each actor in one bordered card: name as heading, two compact buttons side by side, aria-labels that include the actor name.
+
+#### player-character-10: Selecting a token inserts a Quick edit block that pushes the actor list down
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-10 before](screenshots/player-character-10-before.webp)
+
+Video: [player-character/desktop-1366/player-a](media/before/player-character/desktop-1366/player-a/video.webm) @ 00:02
+
+**Observed:** Between steps 13 and 14 a "Quick edit" block appears above the list and moves the rows down by about 100 px (desktop) to about 150 px (iPad); at 1366 and on android the Open sheet and Locate buttons drop into the clipped region. run.json reports layoutShift 0, so it is visible only in screenshots.  **Fix:** Put Quick edit below the list or in a reserved region so rows do not move under the pointer.
+
+#### player-character-11: Search is the only way past the clipped list and it is not offered as the way
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape |
+
+![player-character-11 before](screenshots/player-character-11-before.webp)
+
+Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:03
+
+**Observed:** The player must know to type in the field; there is no result count or "no more results" indicator.  **Fix:** Show a count ("2 of 3 actors") and make the list scroll.
+
+#### player-character-12: Native selects look unthemed, short and in a different font
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-12 before](screenshots/player-character-12-before.webp)
+
+Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:01
+
+**Observed:** In the sheet "Faction" and "Shape" are default selects about 18 px tall next to 42 px inputs; in chat "Myself" and "Roll mode" are the same grey style, in a serif face on iPad. The chat input is about 68 px wide in iPad portrait and its placeholder wraps over two lines.  **Fix:** One input recipe (surface, border, radius, 44 px minimum height, inherited font) for selects as for text inputs; flexible width for the chat input.
+
+#### player-character-13: A small "Keep selected after placing" checkbox appears in the player's Actors panel
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, desktop-1920 |
+
+![player-character-13 before](screenshots/player-character-13-before.webp)
+
+Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:04
+
+**Observed:** A roughly 12 px checkbox for a placement setting a player probably cannot use sits at the foot of the panel; whether the label is tappable is unverified.  **Fix:** Enlarge the target with its label; hiding it by role would be a behaviour change and is not proposed.
+
+#### player-character-14: The estimated keyboard covers the actor search field on tablets
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-landscape, android-tablet |
+
+![player-character-14 before](screenshots/player-character-14-before.webp)
+
+Video: [player-character/ipad-landscape/player-a](media/before/player-character/ipad-landscape/player-a/video.webm) @ 00:03
+
+**Observed:** run.json step 8 keyboard.covered is true: iPad landscape fieldBottom 578.5 vs keyboardTop 483.7; android fieldBottom 481.5 vs keyboardTop 371.2. The keyboard is an estimate, not a real one. On iPad portrait the field is clear (758.5 vs 835.8). The Actors panel docked low in the right column is the likely cause.  **Fix:** Scroll or lift the focused search field above the keyboard; confirm on a real device.
+
+#### player-character-15: Locate on scene gives no pressed state or arrival marker
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape |
+
+![player-character-15 before](screenshots/player-character-15-before.webp)
+
+Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:05
+
+**Observed:** feedbackMs 660 (portrait) and 582 (landscape), the slowest step; below 1 s so no progress bar is required, but the button shows no pressed state and the located token gets no highlight. Enter-world (610/640 ms) is similar with no loading state.  **Fix:** Add a pressed state and a short pulse on arrival.
+
+#### player-character-16: The sheet window frame has an empty title strip, a repeated name and the close control inside the content
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-character-16 before](screenshots/player-character-16-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** An empty 22 px title strip sits above a tab labelled "Sheet" (with an unlabelled "1" and chevron or menu button), then the actor name as a heading, so the name appears up to three times; the close button is inside the content, not on the frame. On iPad the window sits over both chat and the Actors list the player came from.  **Fix:** Use the actor name as the tab title, put the close in the frame, remove the empty strip.
+
+#### player-character-17: The default dock gives an empty Chat the upper half and squeezes the Actors panel
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+
+![player-character-17 before](screenshots/player-character-17-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** An empty chat takes the full upper half of the right dock (about 500 px at 1920, 345 px at 1366) and Actors gets the remainder, which is why its list clips.  **Fix:** Change the default panel arrangement so the working panel gets the larger share. [proposal](findings/player.md#p-player-character-17)
+
+#### player-character-18: There is no direct "My character" route; the sheet is reached only through the Actors list
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | big | approved | desktop-1920, desktop-1366 |
+
+![player-character-18 before](screenshots/player-character-18-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** The Panels menu lists Chat, Actors, Combat, Factions, Notes, Tables, FX, Conditions, Audio, Settings, with no Sheet or Character entry. Actors is not open on entering (only Chat). The player needs Panels, Actors, search, Open sheet (4 steps), then 3 more to select the token. Nothing on the map or status bar says which character is theirs.  **Fix:** Add a "My character" button, or open the sheet by double-clicking the player's own token. [proposal](findings/player.md#p-player-character-18)
+
+#### player-character-19: Quick edit condition buttons are emoji-only
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-character-19 before](screenshots/player-character-19-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:02
+
+**Observed:** Nine emoji buttons under "Toggle a condition on the selected token(s)." have no visible text and several (snail, lightning bolt, ghost) are ambiguous; tooltips were not seen.  **Fix:** Visible tooltips, accessible names and a clear active state.
+
+#### player-character-20: FX and Conditions share one sparkle icon in the Panels menu
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-character-20 before](screenshots/player-character-20-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** Both rows use the same sparkle icon.  **Fix:** Give each a distinct icon.
+
+#### player-character-21: The top bar shows the raw world id and the presence chips all read "U"
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-character-21 before](screenshots/player-character-21-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** The header reads "world <uuid>" while the worlds list named it "Synthetic Test World"; the three presence chips are indistinguishable.  **Fix:** Show the world name (id as tooltip) and distinct names or initials on chips.
+
+#### player-character-22: An empty chat has no empty-state text and a monospace placeholder
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366 |
+
+![player-character-22 before](screenshots/player-character-22-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** The empty chat shows no "no messages yet" hint, and the placeholder "Message #General" is small monospace unlike other text.  **Fix:** Add an empty-state line and use the UI font for the placeholder.
+
+#### player-character-23: Actor order differs between runs and between filter states
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920 |
+
+![player-character-23 before](screenshots/player-character-23-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** At 1920 the unfiltered list starts with Mock Hero B then A; at 1366 it starts with A; after filtering at 1920 the order flips to A then B.  **Fix:** Sort by name by default.
+
+#### player-character-24: Login and worlds screens are top-heavy and the world row looks inert
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, android-tablet |
+
+![player-character-24 before](screenshots/player-character-24-before.webp)
+
+Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:00
+
+**Observed:** The login card sits at the top with about 650 px empty below; on "Your worlds" the world row has no button styling or chevron while Create world and Join are filled blue; the login is a centred card but the worlds page a left column; placeholders look faint (not measured).  **Fix:** One container recipe and a vertical offset; an enter signifier on the world row; secondary style for Create and Join.
+
+#### player-character-25: The right dock jumps up about 48 px while the sheet opens
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | android-tablet |
+
+![player-character-25 before](screenshots/player-character-25-before.webp)
+
+Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:01
+
+**Observed:** At step 8 the chat tab is at y 60 and the Actors tab at y 344; at step 9 the chat tab is gone and the Actors tab is at y 296; at step 11 everything is back. CLS stays 0.  **Fix:** Open the sheet with focus preventScroll and keep the dock still.
+
+### Functional bugs
+
+#### player-character-BUG-01: "Center on my token" stays greyed although the player has a token (inferred cause)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Major | approved | android-tablet, desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+
+![player-character-BUG-01 before](screenshots/player-character-BUG-01-before.webp)
+
+Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:02
+
+**Observed:** The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.  **Steps to reproduce:** 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.  **Related:** Same cause as player-play-BUG-02. Cause (inferred from source): tokens placed through the app carry no owner, so the "mine" lookup is empty; a search of the stage source for the disabled state found nothing, so this is unconfirmed.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+## player-play: Move a token, roll, take a combat turn and read a presented note
+
+### Strengths
+
+- Feedback is fast where controls work: every ok step is under 0.5 s on desktop and android (send-roll 59 ms desktop, 44 ms at 1366; present-briefing 136/103 ms), and the roll arrives in chat in one step. Evidence: docs/ux-audit/media/before/player-play/desktop-1920/player-a/15-send-roll.png
+- The roll card reads well: formula in monospace, large bold total, the individual die below, author and time above. Evidence: docs/ux-audit/media/before/player-play/desktop-1366/player-a/15-send-roll.png
+- Own-token selection is a clear state change (olive fill and yellow ring on desktop and android, blue to green on android); the Select / Move tool turns solid blue. Evidence: docs/ux-audit/media/before/player-play/desktop-1920/player-a/07-select-own-token.png
+- The presented note announces itself with a toast naming it ("The GM is presenting: Mock Briefing") and opens without the player asking; the close button is a clear 44 px "x". Evidence: docs/ux-audit/media/before/player-play/desktop-1920/player-a/16-read-presented-note.png
+- The composer shows a strong focus ring and the Send button is visibly disabled when empty. Evidence: docs/ux-audit/media/before/player-play/desktop-1920/player-a/14-type-roll.png
+- The combat tracker has a real empty state with one full-width call to action, "Create combat". Evidence: docs/ux-audit/media/before/player-play/desktop-1920/gm/07-open-combat-tracker.png
+- The GM present dialog offers default access, per-user access and one clear primary "Present to players" button. Evidence: docs/ux-audit/media/before/player-play/desktop-1366/gm/21-open-briefing.png
+- A refused move is not silent: the player gets a toast (wording is a finding). The launcher shows only the panels the role needs, with icon plus label. Evidence: docs/ux-audit/media/before/player-play/android-tablet/player-a/09-open-launcher.png
+- GM token selection on iPad has a strong state: olive ring, name label and the "Add selected tokens" count changing. Evidence: docs/ux-audit/media/before/player-play/ipad-portrait/gm/12-select-hero-b.png
+
+### Findings
+
+#### player-play-01: The docked Actors panel clips and does not scroll, so the player's own "Open sheet" is unreachable
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Blocker | small | approved | ipad-portrait, ipad-landscape, android-tablet, desktop-1920, desktop-1366 |
+
+![player-play-01 before](screenshots/player-play-01-before.webp)
+
+Video: [player-play/android-tablet/player-a](media/before/player-play/android-tablet/player-a/video.webm) @ 00:18
+
+**Observed:** Actors opens in the lower half of the dock. On android only the heading, "Quick edit" condition icons and a search field cut at the bottom edge are visible; on iPad the list shows "Mock Hero B / Open sheet / Locate on scene / Mock Foe ..." cut mid-row, and the player's own actor is not visible in either iPad profile. The scripted tap on button.open-sheet was recorded offscreen and the roll-from-sheet steps (12-13) were skipped. The step 10 and 11 iPad screenshots are identical. On desktop the list ends with a partly visible row and has no scrollbar. The walk script scrolls inside a scrollable ancestor when one exists, so an offscreen block means the panel offered no working scroll: observed, not open.  **Fix:** Make each docked panel body a scroll container with a minimum height; list the player's own actor first or add a pinned "Open my sheet" row.
+
+#### player-play-02: The floating actor sheet clips its body and does not scroll, so roll-from-sheet cannot be reached
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Blocker | small | approved | desktop-1920, desktop-1366 |
+
+![player-play-02 before](screenshots/player-play-02-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:18
+
+**Observed:** The sheet window (about 520 px tall) shows Name, Display name, Faction, Shape and Width, and the Height field is cut at the bottom edge; no scrollbar or affordance. The scripted tap on the roll button was recorded "offscreen: button.svelte-cbc1b3 is outside the visible area". No roll control is visible in the visible part (what lies below is unverified); the player falls back to typing /roll in chat. iPad and android never reached the sheet in this flow (see the finding above); the same clip is measured on those profiles in player-character.  **Fix:** Make the sheet body overflow:auto with a bounded height, or size the window to content up to the viewport; put roll controls at the top of the sheet.
+
+#### player-play-03: The chat composer drifts down the panel as messages arrive and is clipped by the neighbouring panel
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-03 before](screenshots/player-play-03-before.webp)
+
+Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/video.webm) @ 00:19
+
+**Observed:** Before any message the composer sits directly under the tabs (y 136-180 at 1920, about y 159 on iPad portrait); after the roll it sits at y 322-366 (about 185 px lower on iPad) under the card and its Edit/Delete buttons, and keeps moving as messages accumulate. With a roll card and the Combat panel docked below, the GM composer shows only as a 10 px sliver (desktop-1366 gm, desktop-1920 gm after Notes opens, android gm) and on iPad landscape step 17 the Edit/Delete buttons are cut in half and the composer is gone. The chat tab header also scrolls off the top. layoutShift reads 0, so the move is only visible in screenshots.  **Fix:** Scrolling message log with the composer pinned at the panel bottom and follow-the-bottom behaviour.
+
+#### player-play-04: The chat message field collapses to a sliver between the selects and buttons in portrait
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | ipad-portrait |
+
+![player-play-04 before](screenshots/player-play-04-before.webp)
+
+Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portrait/player-a/video.webm) @ 00:19
+
+**Observed:** The composer row packs "Myself", "Roll mode", "@doc", "Send" and a message field about 68 px wide; the typed "/roll 1d20+2" and the placeholder wrap over two lines. As GM, with extra buttons, the field shrinks to "Me / ssa". In landscape the field is about 250 px and reads fine.  **Fix:** Wrap the selects and "@doc" onto a second row in narrow panels so the field gets the full panel width.
+
+#### player-play-05: The default arrangement gives the stage about half the window, hides part of the map behind the docked panels and squeezes the panels into short slabs
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-05 before](screenshots/player-play-05-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
+
+**Observed:** At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.  **Fix:** Narrower default dock (about 30 percent) so the stage keeps most of the window, fit the scene on entry with a recentre control, and a tabbed or collapsed dock on tablets. [proposal](findings/player.md#p-player-play-05)
+
+#### player-play-06: Left tool rail clips its labels and runs off the window with no scroll
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-06 before](screenshots/player-play-06-before.webp)
+
+Video: [player-play/desktop-1366/player-a](media/before/player-play/desktop-1366/player-a/video.webm) @ 00:02
+
+**Observed:** The 48-52 px rail cuts "Select / Move", "Meas", "Cus", "Send emot", and for the GM "Regio" and "Snap: cell cente"; "Center on my token" wraps over four lines in dim grey and looks disabled with no reason. At 1366 and on iPad landscape the rail is cut after the first emotes; at 1920 the GM rail runs off the bottom. Rail buttons on android are about 43 x 45 px.  **Fix:** Icon buttons with accessible names and tooltips, a wider or scrolling rail, a stated reason when a tool is disabled.
+
+#### player-play-07: Combat tracker rows read "Unnamed", no turn is named or highlighted and the player's own row is not marked
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | ipad-portrait, ipad-landscape (seen on screen); desktop-1920, desktop-1366, android-tablet (measured directly, not seen) |
+
+![player-play-07 before](screenshots/player-play-07-before.webp)
+
+Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-landscape/player-a/video.webm) @ 00:42
+
+**Observed:** Every combatant row reads "Unnamed". The header reads "Round 1 Current turn" with no name after it and no row is highlighted; after one Advance it reads "Round 2" with still no highlighted row. For the player the rows are full-width blue bars with the initiative number floating at the right, so they look like buttons. The desktop and android GM combat steps stopped before any combatant was added, so the rows were not reached there. The GM Advance step on iPad landscape was recorded no-feedback because the script waited for "Mock Hero A" (see Harness issues).  **Fix:** Show the token or actor name, show the current combatant in the header, give the player's own row a "You" tag, style rows as list items not blue buttons.
+
+#### player-play-08: "No route to that point." names no cause and offers no recovery
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-play-08 before](screenshots/player-play-08-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:03
+
+**Observed:** Dragging the own token produced only the toast "No route to that point." and the token stayed. The walls are visible but nothing marks the blocked target or says whether the cause is a wall, the movement budget, range or permission. run.json records no feedback within 15000 ms for the step although the toast appears. iPad skipped the drag (touch-drag unavailable on WebKit).  **Fix:** Name the cause ("A wall blocks that route", "Out of movement range", "You cannot move this token"), flash the target cell and show a ghost path before drop.
+
+#### player-play-09: A presented note opens as an editor-style window titled "Sheet"
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-09 before](screenshots/player-play-09-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:23
+
+**Observed:** The window tab says "Sheet"; the title appears up to three times (heading "Mock Briefing", a field labelled "Note", a fieldset also labelled "Note"), the body sits in a bordered box and a "Sort order 0" input (an author-side field) is shown to the player; the lower third is empty and on android the window runs past the viewport.  **Fix:** Window title = note title; body as readable text; hide Sort order and the duplicate title for readers; fit the window to the viewport with a scrolling body. A dedicated read-only reader component is optional and not proposed.
+
+#### player-play-10: Presenting a note gives the GM no confirmation and changes Default access silently
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-10 before](screenshots/player-play-10-before.webp)
+
+Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:23
+
+**Observed:** After "Present to players" the button only lightens; nothing says who received the note. Default access reads "No access" before (1920) and "Can view" after, with the Per-user checkboxes still empty; at 1366 step 21 already reads "Can view". The only confirmation is the toast on the player's screen.  **Fix:** Inline notice or toast "Presented to 2 players", and say that presenting grants view access.
+
+#### player-play-11: The GM combat tracker is crowded, run-together and clipped
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-play-11 before](screenshots/player-play-11-before.webp)
+
+Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:19
+
+**Observed:** Status "Not started No turn" runs together; Pause, Advance, Sort and End are active before combat starts and no Begin control shows on android; "Delete" wraps onto its own row; the heading and rows sit flush at the panel edge; "Add selected tokens (0)" is disabled with no reason and cut at the bottom; the combatant list is below the fold on android.  **Fix:** Panel padding, "Not started - no turn", disable or hide controls that cannot apply, a primary "Begin combat", rows grouped by purpose.
+
+#### player-play-12: The player's combat tracker shows GM controls
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-landscape |
+
+![player-play-12 before](screenshots/player-play-12-before.webp)
+
+Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-landscape/player-a/video.webm) @ 00:42
+
+**Observed:** The player's tracker shows "Notation [1d20]" and a "Roll all" button beside the round line; whether they work for a player was not tested.  **Fix:** Hide or disable GM-only controls for players.
+
+#### player-play-13: Toasts do not clear, stack and cover the top bar
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-13 before](screenshots/player-play-13-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:23
+
+**Observed:** The "No route" toast from step 08 is still on screen at steps 10-17 on desktop (about 15 s) and about 19 s later on android; a second toast then stacks under it. Toasts cover the presence avatars and the settings wrench, and the presenting toast outlives the note on iPad. The toast close X on android is about 24 px.  **Fix:** Auto-dismiss errors after about 5-8 s and offset the stack below the top bar; add an "Open again" action to the presenting toast.
+
+#### player-play-14: Roll card shows an unlabelled die chip, an empty button and Edit/Delete in the same loud blue
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-14 before](screenshots/player-play-14-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:19
+
+**Observed:** Under the total a bare chip ("19", "12", "9") has no label; the formula is small grey monospace; the GM sees an empty dark button between "Remove this die" and "Replace this die's face". Edit and Delete sit about 4 px apart in saturated blue, with nothing distinguishing the destructive one; the timestamp has no date. Whether Delete confirms or undoes was not exercised.  **Fix:** Label the die result, remove or label the empty control, secondary or overflow styling for message actions, danger style and spacing for Delete.
+
+#### player-play-15: Chat tabs and controls share one blue, the selects are unlabelled and use a different font
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-15 before](screenshots/player-play-15-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
+
+**Observed:** "All", "General" and "GM" are all filled blue with only a bolder "All" for the active tab; the same blue marks "@doc", Send, Edit, Delete and tool state. "Myself" and "Roll mode" give no label for what they set and render in a serif default at about 11-12 px; the placeholder "Message #General" is dim monospace.  **Fix:** Active tab filled and inactive muted, filled blue reserved for the primary action, labels for the selects, inherited app font.
+
+#### player-play-16: The stage is empty and unlabelled when the world is entered
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+
+![player-play-16 before](screenshots/player-play-16-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
+
+**Observed:** Right after enter-world (320-500 ms desktop, 755-1172 ms iPad) the stage is a dark grid with one small dot or a black rectangle, no map or tokens, no spinner or "Loading scene" text; the map appears later.  **Fix:** A "Loading scene" placeholder or skeleton until the scene art is ready.
+
+#### player-play-17: Selecting a token takes 0.4 to 1.6 s and shows no pressed state
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-17 before](screenshots/player-play-17-before.webp)
+
+Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portrait/player-a/video.webm) @ 00:14
+
+**Observed:** select-own-token feedbackMs 425/437 (desktop), 483 (android), 1420-1604 net on iPad (floors 73-109). On iPad step 7 both tokens still look identical, with no ring or label; the GM's selection on iPad showed the olive ring and name (1270-1334 ms).  **Fix:** Show the selection ring at touch-down; a progress cue if the wait can pass 1 s.
+
+#### player-play-18: Launcher, panel and note taps take 0.4 to 0.9 s with no pressed state
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape |
+
+![player-play-18 before](screenshots/player-play-18-before.webp)
+
+Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portrait/player-a/video.webm) @ 00:16
+
+**Observed:** Launcher, panel and note taps need 429-858 ms (floors 8-109 ms) and closing a note 685/934 ms; below 1 s but well above 0.1 s, with no visible pressed state. Emulation overhead is a possible cause (unverified).  **Fix:** Add a pressed state on the controls.
+
+#### player-play-19: Each actor is three same-weight rows, and the player also sees the foe
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366 |
+
+![player-play-19 before](screenshots/player-play-19-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:18
+
+**Observed:** "Mock Hero A", "Open sheet" and "Locate on scene" each fill a full-width row of equal weight, then "Mock Foe", "Open sheet"; nothing groups the actions with their actor. The list is clipped at the panel bottom. The player sees "Mock Foe" in the list; whether that is intended could not be determined (open question).  **Fix:** One card per actor with the name and two compact action buttons on the right.
+
+#### player-play-20: Actor sheet controls differ in height and style, and the window title says only "Sheet"
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | desktop-1920, desktop-1366 |
+
+![player-play-20 before](screenshots/player-play-20-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:18
+
+**Observed:** Text inputs are about 40 px tall and filled; the Faction and Shape selects are about 18 px tall with the browser default look; labels sit tight to fields; a blank 22 px bar sits above the "Sheet" tab, which reads "Sheet" for actors and notes alike.  **Fix:** One control height and input recipe for selects; show the document name in the window title.
+
+#### player-play-21: A player must choose the Select / Move tool first, with no hint, before a token can be moved
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | big | approved | android-tablet |
+
+![player-play-21 before](screenshots/player-play-21-before.webp)
+
+Video: [player-play/android-tablet/player-a](media/before/player-play/android-tablet/player-a/video.webm) @ 00:02
+
+**Observed:** After entering the world no tool is active; the player taps Select / Move (step 6), then the token (step 7), then drags (step 8): three steps for one move, with no tap-to-move alternative visible.  **Fix:** Default players to Select / Move. [proposal](findings/player.md#p-player-play-21)
+
+#### player-play-22: Touch targets and text on tablets are small
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-22 before](screenshots/player-play-22-before.webp)
+
+Video: [player-play/android-tablet/player-a](media/before/player-play/android-tablet/player-a/video.webm) @ 00:18
+
+**Observed:** GM checkboxes ("Ghost other levels", "Also pause audio", "Hide Group") are about 12-16 px; launcher rows about 36 px; android toast close about 24 px, status-bar "Enable audio" about 20 px, login inputs 38 px, selects at about 12 px text; rail buttons about 43 x 45 px. Primary buttons and tabs are 44 px or more.  **Fix:** 44 px minimum rows and checkbox hit areas, 16 px input text.
+
+#### player-play-23: Notes panel rows put Delete beside the note name and its fields clip
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | approved | desktop-1920, desktop-1366 |
+
+![player-play-23 before](screenshots/player-play-23-before.webp)
+
+Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/video.webm) @ 00:21
+
+**Observed:** "Mock Briefing", "Delete" and "Move to" are equal-weight buttons in one row with no visible confirmation; at 1366 the "Note name / Create" row is cut off at the window bottom with no scrolling.  **Fix:** Delete and Move in a row menu, confirm or offer undo on delete.
+
+#### player-play-24: The top bar shows the raw world id and identical "U" avatars, and the world row does not look clickable
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-24 before](screenshots/player-play-24-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:02
+
+**Observed:** The bar reads "world <uuid>" (cut with an ellipsis for the GM on iPad) instead of "Synthetic Test World"; three presence avatars all show "U"; on iPad portrait the GM's "Pause game" wraps and "Also pause audio" overlaps the avatars; on the world list the row is styled like a text field with no arrow.  **Fix:** Show the world name, names or initials with a tooltip on avatars, an icon-only pause on narrow widths, a button style on the world row.
+
+#### player-play-25: A small layout shift when the login screen and the presented note appear
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-play-25 before](screenshots/player-play-25-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:01
+
+**Observed:** layoutShift 0.033/0.046 at open-app on desktop, 0.061 on android and 0.048 when the note arrives on android (desktop 0.008/0.022); all below the 0.1 good threshold.  **Fix:** Reserve space for the login card and the presented-note window.
+
+### Functional bugs
+
+#### player-play-BUG-01: A black hexagon (the 3D dice overlay) stays on the stage after a roll, darkens it and blocks taps (suspected)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Major | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-BUG-01 before](screenshots/player-play-BUG-01-before.webp)
+
+Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:20
+
+**Observed:** After the player rolls, a solid black hexagon with no faces or numerals covers the centre of the stage (150-230 px on iPad, hiding the player's token); the whole stage goes near black on desktop and stays through the note and its close. For the GM it persists through the combat steps and covered the cells the script tapped: GM step 10 was blocked by button.dice3d-dismiss on desktop, iPad portrait and android, and every dependent step (add tokens, roll initiative, begin combat, advance) was skipped, so no player reached a combat turn. No visible dismiss control appears in any screenshot. It may be a software-WebGL artefact of the emulated or headless runs (unverified); desktop is real Chromium. Evidence on the three device families: media/before/player-play/desktop-1920/player-a/15-send-roll.png and media/before/player-play/desktop-1920/gm/10-select-hero-a.png (desktop); media/before/player-play/ipad-portrait/player-a/15-send-roll.png and media/before/player-play/ipad-portrait/gm/10-select-hero-a.png (ipad-portrait); media/before/player-play/android-tablet/gm/10-select-hero-a.png and media/before/player-play/android-tablet/gm/09-choose-select-tool.png (android-tablet).  **Steps to reproduce:** 1. Log in as the player and as the GM in the same world. 2. As the player send /roll 1d20+2. 3. Look at the stage on both screens: the black hexagon covers the centre. 4. As the GM choose Select and tap a token under it; the tap lands on button.dice3d-dismiss and nothing is selected.  **Related:** Same cause as gm-session-combat-audio-BUG-01 (the hexagon after Roll all).  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+#### player-play-BUG-02: Tokens and combatants placed through the app carry no owner, so end-my-turn, "See as" and "Center on my token" cannot work (inferred, not seen on screen)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Major | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-BUG-02 before](screenshots/player-play-BUG-02-before.webp)
+
+Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:20
+
+**Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Inferred from source: tokens and combatants placed through the UI have no owner; the "See as" list offers token-level owners, so a GM cannot pick a player's view (a product finding, not a harness issue). The player-character flow shows the related greyed "Center on my token".  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+#### player-play-BUG-03: Present to players changes the note's Default access (suspected)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Minor | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+![player-play-BUG-03 before](screenshots/player-play-BUG-03-before.webp)
+
+Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:23
+
+**Observed:** Default access reads "No access" before pressing "Present to players" and "Can view" after (desktop-1920 steps 21 and 22; iPad and android likewise). Possibly intended; no message says so.  **Steps to reproduce:** 1. As GM open the note, leave Default access at No access. 2. Press Present to players. 3. Re-read the Default access field.  **Related:** See player-play-10.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+#### player-play-BUG-04: The tracker status "Current turn" ends without a name and no row is highlighted (suspected)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Major | open | ipad-portrait, ipad-landscape |
+
+![player-play-BUG-04 before](screenshots/player-play-BUG-04-before.webp)
+
+Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-landscape/player-a/video.webm) @ 00:42
+
+**Observed:** The header reads "Round 1 Current turn" and then nothing; after Advance it reads "Round 2" with no highlighted row. The turn highlight exists in source but no turn was set.  **Steps to reproduce:** 1. GM creates a combat, adds tokens, rolls initiative, begins combat. 2. Read the header and rows. 3. Advance once and read again.  **Related:** Same cause as gm-session-combat-audio-BUG-02; the combatant names are covered by the "Unnamed" finding.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+#### player-play-BUG-05: Dragging the player's own selected token returns "No route to that point." (candidate, unconfirmed)
+
+| Severity | Status | Profiles |
+|---|---|---|
+| Major | open | desktop-1920, desktop-1366, android-tablet |
+
+![player-play-BUG-05 before](screenshots/player-play-BUG-05-before.webp)
+
+Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:03
+
+**Observed:** The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the theory that missing token ownership causes it is unverified.  **Steps to reproduce:** 1. Log in as the player, enter the world, choose Select / Move. 2. Tap the own token. 3. Drag it to another cell. 4. Read the toast.  **Related:** See player-play-08.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+### Harness notes
+
+- player-join desktop (player-b, both profiles): step 5 open-invite-entry has no control to open; the invite form is always visible, so its timing and screenshot add nothing.
+- player-join desktop (player-b): step 8 see-tour-offer only waits, feedbackMs 9-10 ms is not an interaction timing.
+- player-join desktop (player-b): type-invite-code feedbackMs 394 (1920) vs 135 (1366) for the same action, probably timing noise.
+- player-join desktop (all steps): screenshots are taken after the transition, so loading states between click and result are invisible; keyboard is null so no keyboard estimates exist; no error path (wrong password, bad invite) is scripted.
+- player-join desktop: world state differs between profiles (red wall lines on 1920 map only, two blue tokens on the 1366 player-b run); the seed is not reset between profiles.
+- player-join ipad (both profiles, player-b): step 08 screenshot is identical to step 07 because the toast was already up; step 05 only focuses the field.
+- player-join ipad (player-a, player-b): type steps feedbackMs (for example 1109 and 1812 ms portrait player-a) likely include typing time; player-a floorMs (74.6 / 77.6) is about ten times player-b (6.9 / 9.0), so roles are not comparable. Keyboard screenshots were not viewed (covered false). Layout shift is Chromium-only.
+- player-join android-tablet (player-b): step 5 open-invite-entry is a tap with no screen change.
+- player-join android-tablet (both roles): keyboard is a fixed-size dark band (top 371.2 of 640), not a real keyboard; portrait was not captured; player-a never uses the invite path; step 4 (player-a, "log-in") screenshot shows the worlds list, the result of the tap, not the tap.
+- player-character desktop (both profiles) step 10 scroll-sheet: blocked because the UI does not scroll (UI cause, see the sheet finding), not a script aim error; the step 9 and 10 screenshots are identical. The flow still reports outcome complete.
+- player-character desktop step 12 find-own-token: the script uses the row button "Locate on scene" and never the rail "Center on my tokens" control.
+- player-character desktop, ipad, android step 14 select-own-token: the script clicks the canvas centre and assumes the located token is there; with two identical tokens it cannot verify the own token, and on ipad the screenshots show the tokens away from the centre, so the tap may have missed (this likely explains the missing selection ring there).
+- player-character desktop step 8 search-own-actor: "Hero" matches both Mock Hero A and B, so the row is chosen by script not ownership and the run hides the ownership finding.
+- player-character android-tablet step 4 "log-in": screenshot shows the worlds page, the result of the tap.
+- player-character ipad: swipe/scroll is a tool limit on WebKit; iPad screenshots 02, 03 and some keyboard shots were not opened by the reviewer.
+- player-character android-tablet: only player-a exists; keyboard is a fixed estimate band.
+- player-play desktop, android (player-a) step 8 drag-own-token: marked no-feedback after 15000 ms although the screenshot shows the "No route" toast, and the toast was not counted; the target cell and path are not recorded and may be unroutable. iPad skipped the step (touch-drag unavailable on WebKit).
+- player-play desktop, android step 12 / 11 roll-from-sheet and open-own-sheet: the target is an unscoped hashed class (button.svelte-cbc1b3, button.open-sheet); the script should locate controls by role or name. The offscreen outcome is also a real UI block (see Blocker findings).
+- player-play desktop, ipad, android (gm) steps 10, 12, 14 select-hero-a / select-hero-b / select-foe: the script taps grid cells without panning; cell (15,7) lies outside the visible stage (offscreen on iPad portrait and android, covered by header.svelte-1729roq on iPad landscape, div.dv-void-container and button.svelte-1729roq on desktop) and a status-bar-covered cell (android) is likewise out of reach. These are harness limits; the script should use Locate on scene or the panel instead. The step 10 block by button.dice3d-dismiss is a UI matter (BUG-01).
+- player-play (all profiles): steps 11, 13, 15-18 (gm) were skipped by dependency and see-my-turn and end-my-turn (player) never ran, so the combat-turn part of the flow is unobserved on every profile.
+- player-play ipad landscape (gm) step 18 advance-to-hero-a: marked no-feedback because the script waited for "Mock Hero A" in the current row while rows read "Unnamed"; the screenshots show Round 1 to Round 2, so the tap worked and the check failed.
+- player-play ipad (player-a) step 10 and 11: the screenshots are identical (nothing changed), and the portrait and landscape player-a folders hold stale files (media/before/player-play/ipad-portrait/player-a/16-open-launcher.png to media/before/player-play/ipad-portrait/player-a/19-close-presented-note.png in portrait, media/before/player-play/ipad-landscape/player-a/16-read-presented-note.png and media/before/player-play/ipad-landscape/player-a/17-close-presented-note.png in landscape) that run.json does not list; the reviewer ignored them.
+- player-play desktop: the two roles ran concurrently and the GM steps 6-9 start 18 s after step 5 (videoOffsetMs 840 to 19443), so the GM script met the player's dice overlay; ordering the roll before the GM token steps caused the block.
+- player-play ipad: WebKit cannot do touch-drag or scroll in this tool and layoutShift is Chromium-only; no keyboard estimate covered a field on any play step, and keyboard estimates are not a real keyboard. android: portrait not captured, player-a steps 11-13 near-duplicates.
