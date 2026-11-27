@@ -144,6 +144,8 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
     background: var(--surface-overlay);
+    // The menu items are ghost buttons; their hover fill must differ from the menu's own fill.
+    --ghost-hover-fill: var(--surface-base);
     box-shadow: var(--shadow-elevated);
   }
   /* Touch-target floor (mobile invariant). */

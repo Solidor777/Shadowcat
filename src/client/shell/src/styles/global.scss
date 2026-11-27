@@ -77,6 +77,10 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
+// --ghost-hover-fill is the fill a ghost button takes under the pointer and while pressed. A
+// container painted with --surface-overlay (a menu, a toast) sets it to a surface that contrasts
+// with that fill, because the default would match the container and hide the feedback.
+
 // Variant classes. A bare button is quiet; these mark the one main action of a view, a
 // destructive action, the confirm of a destructive dialog, and a deliberately unboxed button.
 .btn-primary {
@@ -124,7 +128,7 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
     background: var(--surface-overlay);
   }
   .btn-ghost:hover:not(:disabled) {
-    background: var(--surface-overlay);
+    background: var(--ghost-hover-fill, var(--surface-overlay));
   }
 }
 
@@ -137,7 +141,7 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   background: var(--surface-overlay);
 }
 .btn-ghost:active:not(:disabled) {
-  background: var(--surface-overlay);
+  background: var(--ghost-hover-fill, var(--surface-overlay));
 }
 
 @keyframes sc-enter-fade {

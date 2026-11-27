@@ -264,8 +264,8 @@
   input.key { max-width: 12ch; }
   .null { opacity: 0.6; font-style: italic; }
   .error { color: var(--danger); width: 100%; margin: 0; }
-  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .remove { min-width: 24px; min-height: 24px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .remove { min-width: 24px; min-height: 24px; border-radius: var(--radius-1); }
   @media (pointer: coarse) { .remove, .add button { min-height: 44px; min-width: 44px; } }
   .node input {
     @media (pointer: coarse) {

@@ -117,6 +117,8 @@
     border-left: 4px solid var(--accent);
     border-radius: var(--radius-2);
     background: var(--surface-overlay);
+    // The toast buttons are ghost buttons; their hover fill must differ from the toast's own fill.
+    --ghost-hover-fill: var(--surface-base);
     color: var(--text-primary);
     box-shadow: var(--shadow-elevated);
     pointer-events: auto;

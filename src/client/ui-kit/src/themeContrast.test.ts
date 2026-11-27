@@ -8,6 +8,18 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_THEMES, CONTRAST_PAIRINGS, wcagContrast } from "./theme";
 
+// A ghost button's hover fill is `--surface-base` inside a container painted with
+// `--surface-overlay` (a menu or toast); the two must be told apart in every built-in theme.
+describe("ghost hover fill on an overlay surface", () => {
+  for (const theme of BUILTIN_THEMES) {
+    it(`${theme.id}: --surface-base differs visibly from --surface-overlay`, () => {
+      expect(
+        wcagContrast(theme.tokens["surface-base"], theme.tokens["surface-overlay"]),
+      ).toBeGreaterThanOrEqual(1.1);
+    });
+  }
+});
+
 describe("built-in theme contrast audit", () => {
   for (const theme of BUILTIN_THEMES) {
     describe(theme.id, () => {

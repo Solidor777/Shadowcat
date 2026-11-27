@@ -115,7 +115,7 @@
   .modal-scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: var(--z-popover); }
   .modal { background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-2); padding: var(--space-3); max-width: min(90vw, 40rem); max-height: 85vh; overflow: auto; display: flex; flex-direction: column; gap: var(--gap-row); }
   h2 { margin: 0; font-size: var(--font-size-md); }
-  h3 { margin: var(--space-1) 0 0; font-size: var(--font-size-md); }
+  h3 { margin: var(--gap-group) 0 0; font-size: var(--font-size-md); }
   .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-group); padding: var(--space-1); border-bottom: 1px solid var(--border); }
   .field { font-family: monospace; font-weight: 600; }

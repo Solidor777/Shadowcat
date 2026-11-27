@@ -320,7 +320,10 @@ under a different theme.
   Add `btn-primary` to the one main action of a view, `btn-danger` to a destructive
   action, and `btn-danger-filled` only to the confirm button of a destructive confirm.
   Add `btn-ghost` to a deliberately unboxed button (a menu item, a link-styled button,
-  an icon over an image); it may keep its own text color. Show a toggle's state with
+  an icon over an image); it may keep its own text color. A ghost button's hover and press
+  fill is `var(--ghost-hover-fill, var(--surface-overlay))`: a menu or toast painted with
+  `--surface-overlay` sets `--ghost-hover-fill: var(--surface-base)` on its container so the
+  hover stays visible, and never sets a button background itself. Show a toggle's state with
   `aria-pressed` or `aria-selected`. Never set a button's background, color or
   border-color in a scoped style: a scoped selector like `button.svelte-abc123` outranks
   a global class and hides the variant. `sc-enter` and `sc-enter-drop` give a gated

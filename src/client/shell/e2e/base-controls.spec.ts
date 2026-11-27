@@ -401,6 +401,59 @@ test("panel and section titles take the title sizes with no margin", async ({ pa
   expect(st.fontSize).toBe("15px");
 });
 
+test("a ghost button on an overlay surface hovers to a fill that differs from the surface", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.evaluate(() => {
+    const box = document.createElement("div");
+    box.id = "overlay-box";
+    box.style.background = "var(--surface-overlay)";
+    box.style.setProperty("--ghost-hover-fill", "var(--surface-base)");
+    const b = document.createElement("button");
+    b.id = "probe";
+    b.className = "btn-ghost";
+    b.textContent = "Probe";
+    box.appendChild(b);
+    document.body.appendChild(box);
+  });
+  await page.hover("#probe");
+  const hovered = (await readProbe(page)).background;
+  expect(hovered).toBe(await tokenColor(page, "surface-base"));
+  expect(hovered).not.toBe(await tokenColor(page, "surface-overlay"));
+});
+
+test("a ghost button outside an overlay container still hovers to the overlay fill", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await probeButton(page, { class: "btn-ghost" });
+  await page.hover("#probe");
+  expect((await readProbe(page)).background).toBe(await tokenColor(page, "surface-overlay"));
+});
+
+test("the indeterminate progress bar slides with motion allowed and stops under in-app Reduce motion", async ({ page, account }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enterFreshWorld(page, "Progress Motion World", account);
+  // Hold the backup response so the indeterminate toast stays on screen while it is probed.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/admin/backup", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByTestId("topbar-settings").click();
+  await page.getByRole("button", { name: "Back up now" }).click();
+  const bar = page.locator(".sc-notify-progress-indeterminate");
+  await expect(bar).toBeVisible();
+  const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
+  expect(await animationName()).toContain("sc-notify-slide");
+  await page.getByLabel("Reduce motion").check();
+  await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
+  expect(await animationName()).toBe("none");
+  release();
+});
+
 test.describe("on a coarse pointer", () => {
   test.use({ hasTouch: true, isMobile: true });
 
