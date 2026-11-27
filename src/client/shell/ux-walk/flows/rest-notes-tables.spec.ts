@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, showPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM writes a note and a table: opens the notes panel, creates a note, writes its body, then
@@ -107,7 +107,9 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
   );
 
   // The create form needs a name before its button enables, so the name is typed first.
+  // Chat is in front after the draw, so the tables panel is brought forward again.
   const tableName = page.getByTestId("tables-name");
+  const tablesAgainDeps = await showPanelSteps(session, "tables:panel", "show-tables", tablesPanel);
   await session.step(
     "name-table",
     (io) => io.typeInto(tableName, TABLE_NAME),
@@ -115,7 +117,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
       await expect(tableName).toHaveValue(TABLE_NAME);
       await expect(page.getByTestId("tables-create")).toBeEnabled();
     },
-    { dependsOn: tablesDeps },
+    { dependsOn: tablesAgainDeps },
   );
   await session.step(
     "create-table",

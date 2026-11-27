@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
 import { cellPoint, dragCells, isPressed, watchHost, watchPixels } from "../../e2e-support/ux-walk/stage-cells";
-import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, showPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM prepares a scene: create it, set its background and grid, draw walls, a region and a
@@ -50,9 +50,12 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     dependsOn: ["create-scene"],
   });
 
+  // Configure opens the game settings panel as a tab that covers the scene browser, so the scene
+  // row's picker is reached by bringing the scene browser forward again.
+  const sceneDeps = await showPanelSteps(session, "scene-browser:panel", "show-scene-browser", sceneBrowser);
   const picker = newRow.getByRole("button", { name: "Set background image" });
   await session.step("pick-background", (io) => io.tap(picker), sceneBrowser.getByRole("button", { name: SEED_NAMES.cryptMapFile }), {
-    dependsOn: ["create-scene"],
+    dependsOn: ["create-scene", ...sceneDeps],
   });
   await session.step(
     "choose-crypt-map",
@@ -62,6 +65,9 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
   );
   session.note("save-scene-config: no such control; each scene setting is written when its field changes");
 
+  // The grid field lives in the game settings panel, which the scene browser now covers.
+  const gameSettings = page.getByRole("region", { name: "Game settings", exact: true });
+  const gameDeps = await showPanelSteps(session, "game-settings:panel", "show-game-settings", gameSettings);
   // The stage host reports no grid attribute, so the grid redraw is the only signal.
   const gridWatch = watchPixels(page);
   await session.step(
@@ -72,7 +78,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
       await io.press("Enter");
     },
     gridWatch.changed,
-    { dependsOn: ["open-scene-config"] },
+    { dependsOn: ["open-scene-config", ...gameDeps] },
   );
   // Cells are converted with the grid size in effect, which is the typed size only when the step completed.
   const gridPx = (await gridSize.count()) > 0 ? Number(await gridSize.inputValue()) : DEFAULT_GRID_PX;

@@ -110,8 +110,62 @@ export async function openPanelSteps(
     session.note(`the ${contributionId} panel was already open; the launcher was not used`);
     return;
   }
+  await chooseFromLauncher(session, contributionId, "open-launcher", stepName, panel);
+}
+
+/**
+ * Brings a panel that an earlier step opened back to the front. Docked panels share tab groups, so
+ * a panel opened earlier can sit behind a later one; the launcher item brings a background tab
+ * forward the way a user would. Both steps are skipped, without a note, when the panel is already
+ * visible, because choosing the item of a visible panel minimizes it.
+ * @param session The walk session.
+ * @param contributionId The panel contribution's id, such as `scene-browser:panel`.
+ * @param stepName The name of the step that taps the launcher item; its launcher step is named
+ * `<stepName>-launcher`.
+ * @param panel The panel's root, visible once it is in front.
+ * @returns The names of the steps that ran, for a later step's `dependsOn`: empty when the panel
+ * was already in front.
+ * @example
+ * ```ts
+ * declare const session: import("./session").WalkSession;
+ * declare const panel: import("@playwright/test").Locator;
+ * const deps = await showPanelSteps(session, "notes:panel", "show-notes", panel);
+ * ```
+ */
+export async function showPanelSteps(
+  session: WalkSession,
+  contributionId: string,
+  stepName: string,
+  panel: Locator,
+): Promise<string[]> {
+  if (await panel.isVisible()) return [];
+  await chooseFromLauncher(session, contributionId, `${stepName}-launcher`, stepName, panel);
+  return [stepName];
+}
+
+/**
+ * Opens the launcher and taps a panel's item: a closed panel opens and a background tab comes forward.
+ * @param session The walk session.
+ * @param contributionId The panel contribution's id.
+ * @param launcherStep The name of the step that taps the launcher button.
+ * @param itemStep The name of the step that taps the launcher item.
+ * @param panel The panel's root, visible once it is in front.
+ * @example
+ * ```ts
+ * declare const session: import("./session").WalkSession;
+ * declare const panel: import("@playwright/test").Locator;
+ * await chooseFromLauncher(session, "notes:panel", "open-launcher", "open-notes", panel);
+ * ```
+ */
+async function chooseFromLauncher(
+  session: WalkSession,
+  contributionId: string,
+  launcherStep: string,
+  itemStep: string,
+  panel: Locator,
+): Promise<void> {
   const page = session.page;
   const item = page.getByTestId(`launcher-item-${contributionId}`);
-  await session.step("open-launcher", (io) => io.tap(page.getByTestId("launcher-trigger")), item);
-  await session.step(stepName, (io) => io.tap(item), panel, { dependsOn: ["open-launcher"] });
+  await session.step(launcherStep, (io) => io.tap(page.getByTestId("launcher-trigger")), item);
+  await session.step(itemStep, (io) => io.tap(item), panel, { dependsOn: [launcherStep] });
 }

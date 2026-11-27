@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { enterWorldSteps, openPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, showPanelSteps } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM (a server admin) walks the settings panels: the profile and theme in the settings panel,
@@ -79,6 +79,8 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
 
   // Keyboard shortcuts, a section of the settings panel.
   session.note("open-keybindings: no such control; the shortcuts are a section of the settings panel, not a view of their own");
+  // The game settings panel opened last and covers the settings panel, so the settings panel is brought forward again.
+  const settingsAgainDeps = await showPanelSteps(session, "settings:panel", "show-settings", settingsPanel);
   const keyRow = settingsPanel.locator(".keybindings .row").first();
   const combo = keyRow.locator(".combo");
   const comboBefore = { text: "" };
@@ -96,7 +98,7 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
         await expect(combo).not.toContainText("Press a key");
         await expect(combo).not.toHaveText(comboBefore.text);
       },
-      { dependsOn: settingsDeps },
+      { dependsOn: settingsAgainDeps },
     );
     rebound = true;
   } else {
@@ -108,6 +110,6 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
     async () => {
       await expect(combo).toHaveText("Unbound");
     },
-    { dependsOn: rebound ? ["rebind-action"] : settingsDeps },
+    { dependsOn: rebound ? ["rebind-action"] : settingsAgainDeps },
   );
 });
