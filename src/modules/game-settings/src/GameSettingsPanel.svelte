@@ -213,6 +213,41 @@
   const LIGHTMODE = ["environmentLight", "globalIllumination"] as const;
   const DIAGONAL = ["chebyshev", "alternating", "euclidean", "manhattan", "approximate", "orthogonal"] as const;
   const EASING = ["easeInOut", "linear"] as const;
+  /** Label key for each stored movement-restriction value. */
+  const MOVEMENT_LABEL: Record<(typeof MOVEMENT)[number], string> = {
+    visible: "gameSettings.option.movementRestriction.visible",
+    revealed: "gameSettings.option.movementRestriction.revealed",
+    unrestricted: "gameSettings.option.movementRestriction.unrestricted",
+  };
+  /** Label key for each stored movement-model value. */
+  const MOVEMENT_MODEL_LABEL: Record<(typeof MOVEMENT_MODEL)[number], string> = {
+    "grid-stepped": "gameSettings.option.movementModel.gridStepped",
+    continuous: "gameSettings.option.movementModel.continuous",
+  };
+  /** Label key for each stored grid-kind value. */
+  const GRID_KIND_LABEL: Record<(typeof GRID_KIND)[number], string> = {
+    square: "gameSettings.option.gridKind.square",
+    hex: "gameSettings.option.gridKind.hex",
+  };
+  /** Label key for each stored light-mode value. */
+  const LIGHTMODE_LABEL: Record<(typeof LIGHTMODE)[number], string> = {
+    globalIllumination: "gameSettings.option.lightMode.globalIllumination",
+    environmentLight: "gameSettings.option.lightMode.environmentLight",
+  };
+  /** Label key for each stored diagonal-rule value. */
+  const DIAGONAL_LABEL: Record<(typeof DIAGONAL)[number], string> = {
+    chebyshev: "gameSettings.option.diagonal.chebyshev",
+    alternating: "gameSettings.option.diagonal.alternating",
+    euclidean: "gameSettings.option.diagonal.euclidean",
+    manhattan: "gameSettings.option.diagonal.manhattan",
+    approximate: "gameSettings.option.diagonal.approximate",
+    orthogonal: "gameSettings.option.diagonal.orthogonal",
+  };
+  /** Label key for each stored easing value. */
+  const EASING_LABEL: Record<(typeof EASING)[number], string> = {
+    easeInOut: "gameSettings.option.easing.easeInOut",
+    linear: "gameSettings.option.easing.linear",
+  };
   const PERCEPTIONS: Perception[] = ["terrain", "creatures"];
   const DICE_MODE = ["total", "success_count"] as const;
   const DICE_DIRECTION = ["high_wins", "low_wins"] as const;
@@ -590,7 +625,7 @@
       {ctx.t("gameSettings.movementRestriction")}
       <select aria-label={ctx.t("gameSettings.movementRestriction")} value={prov("scene.movementRestriction").value as string}
         onchange={(e) => set(ws.id, "/engine/scene/movementRestriction", wsys.scene?.movementRestriction, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each MOVEMENT as m}<option value={m}>{m}</option>{/each}
+        {#each MOVEMENT as m}<option value={m}>{ctx.t(MOVEMENT_LABEL[m])}</option>{/each}
       </select>
     </label>
     {@render provControl("scene.movementRestriction", wsys.scene?.movementRestriction, "gameSettings.movementRestriction")}
@@ -599,7 +634,7 @@
       {ctx.t("gameSettings.movementModel")}
       <select aria-label={ctx.t("gameSettings.movementModel")} value={prov("scene.movementModel").value as string}
         onchange={(e) => set(ws.id, "/engine/scene/movementModel", wsys.scene?.movementModel, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each MOVEMENT_MODEL as m}<option value={m}>{m}</option>{/each}
+        {#each MOVEMENT_MODEL as m}<option value={m}>{ctx.t(MOVEMENT_MODEL_LABEL[m])}</option>{/each}
       </select>
     </label>
     {@render provControl("scene.movementModel", wsys.scene?.movementModel, "gameSettings.movementModel")}
@@ -647,7 +682,7 @@
       {ctx.t("gameSettings.lightMode")}
       <select aria-label={ctx.t("gameSettings.lightMode")} value={prov("scene.lightMode").value as string}
         onchange={(e) => set(ws.id, "/engine/scene/lightMode", wsys.scene?.lightMode, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each LIGHTMODE as m}<option value={m}>{m}</option>{/each}
+        {#each LIGHTMODE as m}<option value={m}>{ctx.t(LIGHTMODE_LABEL[m])}</option>{/each}
       </select>
     </label>
     {@render provControl("scene.lightMode", wsys.scene?.lightMode, "gameSettings.lightMode")}
@@ -661,7 +696,7 @@
       {ctx.t("gameSettings.diagonalRule")}
       <select aria-label={ctx.t("gameSettings.diagonalRule")} value={prov("pathfinding.diagonalRule").value as string}
         onchange={(e) => set(ws.id, "/engine/pathfinding/diagonalRule", wsys.pathfinding?.diagonalRule, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each DIAGONAL as d}<option value={d}>{d}</option>{/each}
+        {#each DIAGONAL as d}<option value={d}>{ctx.t(DIAGONAL_LABEL[d])}</option>{/each}
       </select>
     </label>
     {@render provControl("pathfinding.diagonalRule", wsys.pathfinding?.diagonalRule, "gameSettings.diagonalRule")}
@@ -677,7 +712,7 @@
       {ctx.t("gameSettings.animEasing")}
       <select aria-label={ctx.t("gameSettings.animEasing")} value={prov("animation.easing").value as string}
         onchange={(e) => set(ws.id, "/engine/animation/easing", wsys.animation?.easing, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each EASING as ea}<option value={ea}>{ea}</option>{/each}
+        {#each EASING as ea}<option value={ea}>{ctx.t(EASING_LABEL[ea])}</option>{/each}
       </select>
     </label>
     {@render provControl("animation.easing", wsys.animation?.easing, "gameSettings.animEasing")}
@@ -1101,7 +1136,7 @@
             setScene("/engine/vision/movementRestriction", ssys.vision?.movementRestriction ?? null, v === "" ? null : v);
           }}>
           <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each MOVEMENT as m}<option value={m}>{m}</option>{/each}
+          {#each MOVEMENT as m}<option value={m}>{ctx.t(MOVEMENT_LABEL[m])}</option>{/each}
         </select>
       </label>
 
@@ -1114,7 +1149,7 @@
             setScene("/engine/vision/movementModel", ssys.vision?.movementModel ?? null, v === "" ? null : v);
           }}>
           <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each MOVEMENT_MODEL as m}<option value={m}>{m}</option>{/each}
+          {#each MOVEMENT_MODEL as m}<option value={m}>{ctx.t(MOVEMENT_MODEL_LABEL[m])}</option>{/each}
         </select>
       </label>
 
@@ -1243,7 +1278,7 @@
             setScene("/engine/lighting/mode", ssys.lighting?.mode ?? null, v === "" ? null : v);
           }}>
           <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each LIGHTMODE as m}<option value={m}>{m}</option>{/each}
+          {#each LIGHTMODE as m}<option value={m}>{ctx.t(LIGHTMODE_LABEL[m])}</option>{/each}
         </select>
       </label>
 
@@ -1311,7 +1346,7 @@
         {ctx.t("gameSettings.scene.gridKind")}
         <select aria-label={ctx.t("gameSettings.scene.gridKind")} value={ssys.grid?.kind ?? "square"}
           onchange={(e) => setScene("/engine/grid/kind", ssys.grid?.kind ?? "square", (e.currentTarget as HTMLSelectElement).value)}>
-          {#each GRID_KIND as k}<option value={k}>{k}</option>{/each}
+          {#each GRID_KIND as k}<option value={k}>{ctx.t(GRID_KIND_LABEL[k])}</option>{/each}
         </select>
       </label>
 

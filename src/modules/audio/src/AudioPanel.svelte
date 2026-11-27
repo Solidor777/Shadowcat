@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
+  import { duckPercent } from "./duckPercent";
   import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
   import {
     buildPlaylistDoc,
@@ -11,6 +12,7 @@
     type AudioStateEngine,
     type PlayingTrack,
     type PlaylistEngine,
+    type PlaylistTrack,
     type WireAudioOp,
     type WireDocument,
     type WireSearchHit,
@@ -44,6 +46,9 @@
   // the first time an entry for it plays. (A listing fetched once at mount misses an asset created
   // after the panel opened, and a failed read is retried on the next state change.)
   let durations = $state(new Map<string, number>());
+  // Each playing asset's original file name, read by the same metadata fetch as the duration;
+  // the now-playing row falls back to it when no playlist track name resolves.
+  let fileNames = $state(new Map<string, string>());
   const requested = new Set<string>();
   let mounted = true;
   $effect(() => () => {
@@ -55,8 +60,9 @@
       requested.add(p.asset);
       void getAssetMeta(p.asset)
         .then((asset) => {
-          if (!mounted || asset.duration_ms == null) return;
-          durations = new Map(durations).set(p.asset, Number(asset.duration_ms) / 1000);
+          if (!mounted) return;
+          if (asset.original_name) fileNames = new Map(fileNames).set(p.asset, asset.original_name);
+          if (asset.duration_ms != null) durations = new Map(durations).set(p.asset, Number(asset.duration_ms) / 1000);
         })
         .catch(() => {
           requested.delete(p.asset);
@@ -141,8 +147,8 @@
     return `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
   }
 
-  /** The now-playing row's display name — the raw asset id today (a playlist track's own
-   * `name` rides the playlist document, which this panel does not join per row).
+  /** The now-playing row's display name: the playing playlist track's own `name` when it has
+   * one, else the asset's original file name, else the "Untitled track" label. Never the asset id.
    * @param p The playing entry.
    * @returns The display string.
    * @example
@@ -151,7 +157,10 @@
    * ```
    */
   function displayName(p: PlayingTrack): string {
-    return p.asset;
+    subscribe();
+    const playlist = p.playlist == null ? undefined : (ctx.documents.get(p.playlist)?.engine as PlaylistEngine | undefined);
+    const track: PlaylistTrack | undefined = playlist?.tracks?.[p.trackIndex ?? -1];
+    return track?.name || fileNames.get(p.asset) || t("audio.untitledTrack");
   }
 
   /** Send a GM `play` transport op for a playlist, with every override absent.
@@ -212,7 +221,7 @@
 
 <section class="audio-panel" data-testid="audio-panel" data-audio-playing={liveCount}>
   <p class="duck-gain" data-testid="duck-gain" data-duck-gain={ctx.audio.duck.gain}>
-    {t("audio.duckGain", { gain: ctx.audio.duck.gain.toFixed(2) })}
+    {t("audio.duckGain", { percent: duckPercent(ctx.audio.duck.gain) })}
   </p>
   <h3 class="section-title">{t("audio.channelsTitle")}</h3>
   {#each CHANNELS as id (id)}

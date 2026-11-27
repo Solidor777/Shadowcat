@@ -1,0 +1,43 @@
+import { describe, it, expect, vi } from "vitest";
+import { render } from "@testing-library/svelte";
+import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
+import GameSettingsPanel from "./GameSettingsPanel.svelte";
+
+// The dice-sound picker lists assets in an effect, which would hit the network in jsdom.
+vi.mock("@shadowcat/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/core")>();
+  return { ...actual, listAssets: vi.fn().mockResolvedValue([]) };
+});
+
+/** The stored values of the movement, grid, light, diagonal and easing choices; none may be shown to a user. */
+const RAW = [
+  "visible", "revealed", "unrestricted", "square", "hex", "grid-stepped", "continuous",
+  "environmentLight", "globalIllumination", "chebyshev", "alternating", "euclidean", "manhattan",
+  "approximate", "orthogonal", "easeInOut", "linear",
+];
+
+/** A world store holding the given documents.
+ * @param docs The documents to create.
+ * @returns The seeded store.
+ * @example
+ * ```
+ * storeWith(buildSceneDoc("w1", {}, "scene1"));
+ * ```
+ */
+function storeWith(...docs: WireDocument[]): DocumentStore {
+  const s = new DocumentStore();
+  s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
+  return s;
+}
+
+describe("GameSettingsPanel choice labels", () => {
+  it("every movement, grid, light, diagonal and easing choice shows a plain label, never its stored value", () => {
+    const documents = storeWith(buildWorldSettingsDoc("w1", undefined, "ws1"), buildSceneDoc("w1", {}, "scene1"));
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents }) });
+    const options = [...document.querySelectorAll("option")];
+    const shown = options.filter((o) => RAW.includes(o.value));
+    expect(shown.length).toBeGreaterThanOrEqual(RAW.length);
+    for (const o of shown) expect(RAW).not.toContain(o.textContent?.trim());
+  });
+});

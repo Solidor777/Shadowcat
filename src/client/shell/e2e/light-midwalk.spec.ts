@@ -257,7 +257,7 @@ async function setupTorchScene(
  * the measure tool — the route commit goes through `moveRequest` → `Room::execute_move`, the
  * only path that broadcasts a `MoveStream` (a GM's select-tool drag is a raw position write).
  * `ToolController.toggle` deselects a tool on a second click of the SAME active tool (the same
- * hazard the place tool has), so this only clicks "Select / Move" when it isn't already active —
+ * hazard the place tool has), so this only clicks "Select / move" when it isn't already active —
  * the wall-editing steps preceding the third test leave it active already. */
 async function walkBearer(gm: Page, from: Point, to: Point): Promise<void> {
   const select = gm.getByTestId("tool-select");

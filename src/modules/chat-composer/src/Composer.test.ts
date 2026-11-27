@@ -748,7 +748,19 @@ describe("Composer — speak-as-actor picker", () => {
   });
 });
 
-describe("Composer — @doc link insertion", () => {
+/** The composer's key for the visible document-link button text. */
+const LINK_LABEL = "chat.composer.docLinkButton";
+/** The composer's key for the document-link button's descriptive title. */
+const INSERT_TITLE = "chat.composer.insertDocLink";
+
+describe("Composer — document link insertion", () => {
+  it("the document-link button reads Link and keeps its descriptive title", () => {
+    renderComposer();
+    const button = screen.getByTestId("doc-link-trigger");
+    expect(button.textContent?.trim()).toBe(LINK_LABEL);
+    expect(button.getAttribute("title")).toBe(INSERT_TITLE);
+  });
+
   it("opens the doc picker, searches, and inserts a [[doc:id|label]] span at the cursor", async () => {
     const hitDoc = { ...buildActorDoc("w1", "My Doc", { displayName: "My Doc", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, "doc1") };
     const searchDocuments: AppContext["searchDocuments"] = vi.fn((_q, _opts, onUpdate) => {

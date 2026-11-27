@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import {
   DocumentStore,
+  buildPlaylistDoc,
   type AudioApi,
   type AudioStateEngine,
   type PlayingTrack,
@@ -9,6 +10,9 @@ import {
 } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import AudioPanel from "./AudioPanel.svelte";
+
+/** The asset id the playing-track naming test plays. */
+const ASSET_ID = "asset-9";
 
 function track(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
   return {
@@ -141,6 +145,31 @@ describe("AudioPanel", () => {
       });
       await waitFor(() => expect(screen.getByTestId("playing-seek").getAttribute("max")).toBe("1200"));
       expect(fetchMock).toHaveBeenCalledWith("/api/assets/asset-1/meta");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a playing track shows its playlist track name, then the asset's file name, never the asset id", async () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      { tracks: [{ asset: "asset-1", name: "Rain loop", gain: 1, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { id: "pl1" },
+    );
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: ASSET_ID, original_name: "harbor.ogg", duration_ms: 1000 }) });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(AudioPanel, {
+        context: setAppContextForTest({
+          role: "gm",
+          documents: storeWith(playlist, audioStateDoc([track("e1"), track("e2", { playlist: null, asset: ASSET_ID })])),
+          audio: audioFixture(),
+        }),
+      });
+      expect(await screen.findByText("Rain loop")).toBeTruthy();
+      expect(await screen.findByText("harbor.ogg")).toBeTruthy();
+      expect(screen.queryByText(ASSET_ID)).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

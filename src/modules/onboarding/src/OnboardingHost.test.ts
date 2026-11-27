@@ -67,7 +67,7 @@ describe("OnboardingHost", () => {
     expect(second.view.queryByTestId("tour-offer")).toBeNull();
   });
 
-  it("Disable Tutorials persists across sessions", async () => {
+  it("Turn off tours persists across sessions", async () => {
     mountAnchor("example.a");
     const settings = memorySettings();
     const first = session([tour()], settings);
@@ -82,7 +82,7 @@ describe("OnboardingHost", () => {
     expect(settings.slice).toEqual({ disabled: true, "g:example.intro": 1 });
   });
 
-  it("Not Now hides the toast and the tour is not offered again in a later session", async () => {
+  it("Not now hides the toast and the tour is not offered again in a later session", async () => {
     mountAnchor("example.a");
     const settings = memorySettings();
     const first = session([tour()], settings);
@@ -110,7 +110,7 @@ describe("OnboardingHost", () => {
     }
   });
 
-  it("after Take Tour the instructions wait until the tour has ended", async () => {
+  it("after Take the tour the instructions wait until the tour has ended", async () => {
     mountAnchor("example.a");
     const { view } = session([tour()], memorySettings());
     await waitFor(() => expect(view.getByTestId("tour-offer")).toBeTruthy());

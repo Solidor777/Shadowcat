@@ -29,7 +29,7 @@
   let tableQuery = $state("");
   let tableHits = $state<WireSearchHit[]>([]);
 
-  // Live document picker for a "doc" entry — mirrors the composer's `@doc` picker
+  // Live document picker for a "doc" entry — mirrors the composer's document-link picker
   // (`ctx.searchDocuments`, torn down/recreated per query, cancel-guarded against a stale
   // callback firing after a newer query's subscription is already active).
   $effect(() => {

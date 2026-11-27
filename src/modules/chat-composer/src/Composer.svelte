@@ -498,7 +498,7 @@
     oninput={onInput}
     rows="1"
   ></textarea>
-  <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>@doc</button>
+  <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>{t("chat.composer.docLinkButton")}</button>
   {#if imagesEnabled}
     <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}>🖼</button>
   {/if}
@@ -533,7 +533,7 @@
   select {
     flex: 0 0 auto;
     min-height: 44px;
-    max-width: 8em;
+    max-width: 11em;
   }
   textarea {
     flex: 1 1 auto;

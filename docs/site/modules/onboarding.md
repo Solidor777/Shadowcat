@@ -55,7 +55,7 @@ contributes or removes a tour. A tour is offered when all of these hold:
   exactly, `admin` matches a server admin, `any` matches everyone.
 - The viewer has not finished its current version.
 - At least one of its steps has a mounted anchor.
-- The user has not chosen "Disable Tutorials", and the server has not switched
+- The user has not chosen "Turn off tours", and the server has not switched
   tours off (see below).
 
 At most **one** tour is offered per session, the first eligible in module
@@ -64,12 +64,12 @@ list. The toast has three buttons, each 44 px tall so they work on a phone:
 
 | Button | Effect |
 |---|---|
-| Take Tour | Runs the tour. |
-| Not Now | Closes the toast and records the offered tour as done, so that tour is not offered again until its `version` is raised. The replay list still runs it. Other tours can still be offered in later sessions. |
-| Disable Tutorials | Stops all automatic offers for this account and records every registered tour as done. Replay still works. |
+| Take the tour | Runs the tour. |
+| Not now | Closes the toast and records the offered tour as done, so that tour is not offered again until its `version` is raised. The replay list still runs it. Other tours can still be offered in later sessions. |
+| Turn off tours | Stops all automatic offers for this account and records every registered tour as done. Replay still works. |
 
 Whichever button is pressed, a second toast then says how to take a tour later:
-open Settings and choose Replay tours. After Take Tour it appears when the tour
+open Settings and choose Replay tours. After Take the tour it appears when the tour
 ends. Its Got it button closes it.
 
 A step whose anchor is not mounted is skipped, and the "Step n of m" counter
@@ -83,7 +83,7 @@ it again to everyone who finished an older one.
 with a Replay button on each. Replay starts the tour at its first step that can
 be shown. If no step of the tour is on screen (for example, the tour is for a
 panel that is closed), it shows "This tour has nothing to show on the current
-screen." Replay is not blocked by "Disable Tutorials" or by the server switch.
+screen." Replay is not blocked by "Turn off tours" or by the server switch.
 
 ## Progress storage
 
@@ -95,7 +95,7 @@ It follows the account across devices and worlds. Keys are flat, one per tour:
 |---|---|
 | `g:<tour id>` | The finished version, for a `global`-scoped tour. |
 | `w:<world id>:<tour id>` | The finished version, for a `world`-scoped tour. |
-| `disabled` | `true` once the user chose "Disable Tutorials". |
+| `disabled` | `true` once the user chose "Turn off tours". |
 
 One key per tour means two sessions of one account finishing different tours do
 not overwrite each other. The module keeps this session's own writes in memory

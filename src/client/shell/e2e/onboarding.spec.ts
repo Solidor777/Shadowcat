@@ -63,7 +63,7 @@ async function mintAccount(browser: Browser, baseURL: string | undefined, label:
   return username;
 }
 
-test("setup creates the first admin, the Welcome screen follows, and the first world offers a tour that Disable Tutorials silences", async ({
+test("setup creates the first admin, the Welcome screen follows, and the first world offers a tour that Turn off tours silences", async ({
   page,
 }) => {
   await page.goto("/");
@@ -85,7 +85,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   const worldName = `Welcome World ${Date.now().toString(36)}`;
   await createAndEnterWorld(page, worldName);
 
-  // A first-time GM in a fresh world is offered a tour; "Disable Tutorials" closes it for good.
+  // A first-time GM in a fresh world is offered a tour; "Turn off tours" closes it for good.
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-never").click();
@@ -104,7 +104,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   await expect(offer).toHaveCount(0);
 });
 
-test("a GM's Not Now spends that tour's offer, and Start walks a tour whose finish moves the offer on", async ({
+test("a GM's Not now spends that tour's offer, and Start walks a tour whose finish moves the offer on", async ({
   page,
   browser,
 }) => {
@@ -116,7 +116,7 @@ test("a GM's Not Now spends that tour's offer, and Start walks a tour whose fini
   await login(page, gmName, MEMBER_PASSWORD);
   await createAndEnterWorld(page, worldName);
 
-  // Not Now records the offered tour as done, so the next session offers the next tour.
+  // Not now records the offered tour as done, so the next session offers the next tour.
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
 

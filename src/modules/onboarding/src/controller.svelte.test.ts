@@ -25,7 +25,7 @@ describe("TourController.evaluate", () => {
     expect(controller.offer).toBeNull();
   });
 
-  it("offers nothing after Disable Tutorials was chosen in an earlier session", async () => {
+  it("offers nothing after Turn off tours was chosen in an earlier session", async () => {
     const settings = memorySettings({ disabled: true });
     const { controller } = makeController({ tours: [tour()], mounted: ["example.a"], settings });
     await controller.evaluate();
@@ -50,7 +50,7 @@ describe("TourController.evaluate", () => {
 });
 
 describe("TourController answers to the offer", () => {
-  it("Not Now closes the offer and records the tour as done, so a later session does not offer it again", async () => {
+  it("Not now closes the offer and records the tour as done, so a later session does not offer it again", async () => {
     const first = makeController({ tours: [tour()], mounted: ["example.a"] });
     await first.controller.evaluate();
     first.controller.dismissOffer();
@@ -66,7 +66,7 @@ describe("TourController answers to the offer", () => {
     expect(nextSession.controller.offer).toBeNull();
   });
 
-  it("Disable Tutorials records the switch, marks every registered tour done, and closes the offer", async () => {
+  it("Turn off tours records the switch, marks every registered tour done, and closes the offer", async () => {
     const tours = [tour(), tour({ id: "example.gm-only", audience: "gm" }), tour({ id: "example.world", scope: "world", version: 3 })];
     const { controller, settings } = makeController({
       tours,
