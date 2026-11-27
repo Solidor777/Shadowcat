@@ -247,6 +247,12 @@
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
+    // Keyboard focus draws a ring in the text color outside the box, distinct from the accent
+    // selection outline inside it.
+    &:focus-visible {
+      outline: 2px solid var(--text-primary);
+      outline-offset: 1px;
+    }
     img {
       width: 100%;
       height: 100%;

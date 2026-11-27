@@ -4,6 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import AssetBrowser from "./AssetBrowser.svelte";
 import gridSource from "./AssetGrid.svelte?raw";
+import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 
 beforeEach(() => vi.restoreAllMocks());
@@ -305,4 +306,15 @@ test("a selected grid tile draws an outline the image cannot hide", async () => 
   expect(screen.getAllByTestId("asset-tile")[1].getAttribute("aria-pressed")).toBe("false");
   // jsdom does not apply component styles, so the outline rule on the pressed state is read from the source.
   expect(gridSource).toMatch(/&\[aria-pressed="true"\]\s*\{\s*outline:\s*2px solid var\(--accent\)/);
+});
+
+test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {
+  // jsdom does not apply component styles, so the container rule is read from the source.
+  const block = browserSource.slice(browserSource.indexOf("@container (max-width: 30rem)"));
+  expect(block.slice(0, block.indexOf("// Compact"))).toContain(".asset-browser:not(.compact)");
+  expect(browserSource.indexOf(".tree {")).toBeLessThan(browserSource.indexOf("@container (max-width: 44rem)"));
+});
+
+test("a focused grid tile draws a ring distinct from the selection outline", () => {
+  expect(gridSource).toMatch(/&:focus-visible\s*\{\s*outline:\s*2px solid var\(--text-primary\)/);
 });

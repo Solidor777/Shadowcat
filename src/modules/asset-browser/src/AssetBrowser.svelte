@@ -439,6 +439,17 @@
     overflow-y: auto;
     border-left: 1px solid var(--border);
   }
+  .tree {
+    overflow-y: auto;
+    padding-right: var(--gap-group);
+    border-right: 1px solid var(--border);
+  }
+  .content {
+    padding-inline: var(--gap-group);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
   @container (max-width: 44rem) {
     .layout {
       grid-template-columns: 10rem minmax(0, 1fr);
@@ -454,20 +465,22 @@
     }
   }
   // A narrow panel stacks the folder tree as a strip above the listing, so the listing keeps the
-  // panel's full width.
+  // panel's full width. The compact layout has no tree row (the tree is a drawer), so it keeps its own rows.
   @container (max-width: 30rem) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr) auto;
-    }
-    .tree {
-      max-height: 8rem;
-      padding-right: 0;
-      border-right: none;
-      border-bottom: 1px solid var(--border);
-    }
-    .preview {
-      grid-column: 1;
+    .asset-browser:not(.compact) {
+      .layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+      }
+      .tree {
+        max-height: 8rem;
+        padding-right: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .preview {
+        grid-column: 1;
+      }
     }
   }
   // Compact (<48rem): single column; the tree becomes a toggleable drawer
@@ -529,17 +542,6 @@
     .upload-fallback {
       min-height: var(--input-height-coarse);
     }
-  }
-  .tree {
-    overflow-y: auto;
-    padding-right: var(--gap-group);
-    border-right: 1px solid var(--border);
-  }
-  .content {
-    padding-inline: var(--gap-group);
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
   }
   .error {
     color: var(--text-muted);
