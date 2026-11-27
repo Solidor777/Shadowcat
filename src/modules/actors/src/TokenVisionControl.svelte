@@ -115,7 +115,7 @@
   .token-vision {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-vision select {
     min-height: 44px;

@@ -1040,3 +1040,21 @@ describe("ActorsPanel — token quick-edit section", () => {
     }
   });
 });
+
+describe("ActorsPanel — buttons and title", () => {
+  it("actors panel has exactly one primary button", () => {
+    const { container } = render(ActorsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }),
+    });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("actors.create");
+  });
+
+  it("actors panel title carries the panel-title class", () => {
+    const { container } = render(ActorsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }),
+    });
+    expect(container.querySelector("h3")?.classList.contains("panel-title")).toBe(true);
+  });
+});

@@ -78,7 +78,7 @@
   <p class="hint">{t("actors.faceSwapHint")}</p>
   <div class="face-palette">
     {#each selectedFaceNames as name (name)}
-      <button type="button" class:active={currentFace(selectedFaceToken) === name} onclick={() => swapFace(name)}>{name}</button>
+      <button type="button" aria-pressed={currentFace(selectedFaceToken) === name} onclick={() => swapFace(name)}>{name}</button>
     {/each}
   </div>
 {/if}
@@ -87,25 +87,16 @@
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
   .face-palette {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .face-palette button {
     min-width: 44px;
     min-height: 44px;
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .face-palette button.active {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
   }
 </style>

@@ -115,7 +115,7 @@
   .token-movement {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-movement select {
     min-height: 44px;
@@ -123,7 +123,7 @@
   .inherited {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .inherited .chip {
     padding: 0 var(--space-1);

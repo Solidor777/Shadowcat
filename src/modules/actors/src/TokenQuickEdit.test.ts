@@ -141,3 +141,20 @@ describe("TokenQuickEdit", () => {
     expect(screen.queryByTestId("quick-bar-step")).toBeNull();
   });
 });
+
+describe("TokenQuickEdit — buttons and title", () => {
+  it("token quick edit has exactly one primary button", () => {
+    const { container } = render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), canEdit: () => true, canDelete: () => true }), props: { tokenId: "tok1" } });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("token quick edit's Delete token button is the danger outline", () => {
+    render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), canEdit: () => true, canDelete: () => true }), props: { tokenId: "tok1" } });
+    expect(screen.getByTestId("token-delete").classList.contains("btn-danger")).toBe(true);
+  });
+
+  it("token quick edit's heading carries the section-title class", () => {
+    const { container } = render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), canEdit: () => true }), props: { tokenId: "tok1" } });
+    expect(container.querySelector("h4")?.classList.contains("section-title")).toBe(true);
+  });
+});

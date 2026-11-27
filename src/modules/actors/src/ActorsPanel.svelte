@@ -518,7 +518,7 @@
 </script>
 
 <section class="actors" data-tour="actors.panel">
-  <h3>{t("actors.title")}</h3>
+  <h3 class="panel-title">{t("actors.title")}</h3>
   <TokenOwnerControl tokenId={selectedTokenId} />
   <TokenRotationControl tokenId={selectedTokenId} />
   <TokenQuickEdit tokenId={quickEditTokenId} />
@@ -547,7 +547,7 @@
       <li>
         <button
           type="button"
-          class:selected={ctx.actorSelection.selectedId === a.id}
+          aria-pressed={ctx.actorSelection.selectedId === a.id}
           onclick={() => ctx.actorSelection.select(a.id)}
         >{actorDisplayName({ name: a.name, displayName: (a.engine as DisplayNameEngineShape | undefined)?.displayName })}</button>
         <button type="button" class="open-sheet" onclick={() => ctx.openDocument({ docId: a.id })}>
@@ -749,7 +749,7 @@
       onSound={(v) => (pendingSound = v)}
       onVfx={(v) => (pendingVfx = v)}
     />
-    <button type="submit" disabled={!name || !pendingVisual}>{t("actors.create")}</button>
+    <button type="submit" class="btn-primary" disabled={!name || !pendingVisual}>{t("actors.create")}</button>
   </form>
   {/if}
 </section>
@@ -758,34 +758,16 @@
   .actors {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .actor-search {
     min-height: 44px;
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-  }
-  .actor-search:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   .open-sheet,
   .locate-on-scene {
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .open-sheet:focus-visible,
-  .locate-on-scene:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   .list {
     list-style: none;
@@ -793,40 +775,31 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list button {
     min-height: 44px;
     width: 100%;
     text-align: left;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .list button.selected {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
   }
   form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .vision-edit,
   .facing-edit {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--gap-group);
   }
   .bars-edit,
   .movement-edit {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--gap-group);
   }
   input,
   label,

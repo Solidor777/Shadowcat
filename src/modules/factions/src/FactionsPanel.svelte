@@ -94,7 +94,7 @@
 </script>
 
 <section class="factions">
-  <h3>{t("factions.title")}</h3>
+  <h3 class="panel-title">{t("factions.title")}</h3>
   <ul class="list">
     {#each factionEntries as [id, f] (id)}
       <li>
@@ -127,7 +127,7 @@
   .factions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list {
     list-style: none;
@@ -135,12 +135,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list li {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .swatch {
     width: 16px;

@@ -129,7 +129,7 @@
   .token-facing-vision {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-facing-vision select {
     min-height: 44px;

@@ -139,12 +139,12 @@
   .bars-editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .bar-row {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: center;
   }
   .bar-row input[type="text"] {
@@ -160,11 +160,11 @@
     flex-basis: 100%;
     margin: 0;
     color: var(--danger, #f85149);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
 </style>

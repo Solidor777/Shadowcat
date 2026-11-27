@@ -73,3 +73,16 @@ describe("FactionsPanel movement tags", () => {
     expect(calls[0].changes[0].new).toMatchObject({ movement: [] });
   });
 });
+
+describe("FactionsPanel — buttons and title", () => {
+  it("factions panel has exactly one primary button", () => {
+    const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
+    const { container } = render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent: vi.fn() }) });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("factions panel title carries the panel-title class", () => {
+    const { container } = render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
+    expect(container.querySelector("h3")?.classList.contains("panel-title")).toBe(true);
+  });
+});

@@ -126,13 +126,13 @@
   .facing-vision {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .facing-vision label {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .facing-vision input[type="number"],
   .facing-vision input[type="range"] {

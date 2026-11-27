@@ -799,12 +799,12 @@
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
   .picker {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .picker button {
     min-height: 2rem;

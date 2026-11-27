@@ -104,7 +104,7 @@
   .token-owner {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-owner select {
     min-height: 44px;
@@ -112,6 +112,6 @@
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
 </style>

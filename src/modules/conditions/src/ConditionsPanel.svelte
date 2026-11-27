@@ -106,7 +106,7 @@
 </script>
 
 <section class="conditions">
-  <h3>{t("conditions.title")}</h3>
+  <h3 class="panel-title">{t("conditions.title")}</h3>
 
   <ConditionTogglePalette />
 
@@ -147,7 +147,7 @@
   .conditions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list {
     list-style: none;
@@ -155,18 +155,18 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list li {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     flex-wrap: wrap;
   }
   .fx {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .fx input[type="color"] {
     width: 32px;
@@ -178,11 +178,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
   }
   .glyph {
-    font-size: 1.1em;
+    font-size: var(--font-size-icon);
     flex: 0 0 auto;
   }
   input,

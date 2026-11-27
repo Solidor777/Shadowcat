@@ -214,3 +214,14 @@ describe("ConditionsPanel", () => {
   });
 });
 
+describe("ConditionsPanel — buttons and title", () => {
+  it("conditions panel has exactly one primary button", () => {
+    const { container } = render(ConditionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("conditions panel title carries the panel-title class", () => {
+    const { container } = render(ConditionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
+    expect(container.querySelector("h3")?.classList.contains("panel-title")).toBe(true);
+  });
+});

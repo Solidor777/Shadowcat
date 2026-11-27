@@ -112,7 +112,7 @@
 
 {#if token}
   <section class="token-quick-edit" data-testid="token-quick-edit" data-tour="actors.quick-edit">
-    <h4>{t("actors.quickEdit")}</h4>
+    <h4 class="section-title">{t("actors.quickEdit")}</h4>
     <TokenElevationControl {tokenId} />
     <ConditionTogglePalette />
     {#if rows.length > 0}
@@ -135,7 +135,7 @@
       {/each}
     {/if}
     {#if ctx.canDelete(token)}
-      <button type="button" class="delete" data-testid="token-delete" onclick={deleteToken}>{t("actors.deleteToken")}</button>
+      <button type="button" class="btn-danger delete" data-testid="token-delete" onclick={deleteToken}>{t("actors.deleteToken")}</button>
     {/if}
   </section>
 {/if}
@@ -144,16 +144,13 @@
   .token-quick-edit {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-  }
-  h4 {
-    margin: 0;
+    gap: var(--gap-row);
   }
   .bar-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .label {
     flex: 1 1 6em;
