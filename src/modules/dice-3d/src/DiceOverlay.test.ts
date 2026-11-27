@@ -4,7 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { Dice3DBridge } from "@shadowcat/ui-kit";
 import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
-import { DiceEngine } from "./DiceEngine";
+import { DiceEngine, dicePixelRatio } from "./DiceEngine";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -53,6 +53,18 @@ describe("DiceOverlay", () => {
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc("m1", "r1") }] });
     await new Promise((r) => setTimeout(r, 0));
     expect(vi.mocked(DiceEngine).mock.calls[0][1]).toMatchObject({ pixelRatio: 2 });
+    expect(dicePixelRatio).toHaveBeenCalledWith(globalThis.devicePixelRatio, expect.any(Number));
+  });
+
+  it("sizes a new engine to the host right after init", async () => {
+    vi.mocked(DiceEngine).mockClear();
+    const store = new DocumentStore();
+    render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc("m1", "r1") }] });
+    await new Promise((r) => setTimeout(r, 0));
+    const engine = vi.mocked(DiceEngine).mock.results[0].value as { init: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn> };
+    expect(engine.resize).toHaveBeenCalledTimes(1);
+    expect(engine.init.mock.invocationCallOrder[0]).toBeLessThan(engine.resize.mock.invocationCallOrder[0]);
   });
 
   it("a message present at mount never plays (stays idle)", async () => {

@@ -100,8 +100,8 @@ interface LiveDie {
 export interface DiceEngineOpts {
   /** Whether the WebGL context multisamples. */
   antialias: boolean;
-  /** The renderer pixel ratio (see {@link dicePixelRatio}). */
-  pixelRatio: number;
+  /** The renderer pixel ratio (see {@link dicePixelRatio}); 1 when omitted. */
+  pixelRatio?: number;
   /** Resolved die-body color (device override or theme accent). */
   color: string;
   /** Resolved label glyph color (device override or theme primary text). */
@@ -161,7 +161,7 @@ export class DiceEngine {
   constructor(canvas: HTMLCanvasElement, opts: DiceEngineOpts) {
     this.#canvas = canvas;
     this.#antialias = opts.antialias;
-    this.#pixelRatio = opts.pixelRatio;
+    this.#pixelRatio = opts.pixelRatio ?? 1;
     this.#deviceColor = opts.color;
     this.#deviceLabelColor = opts.labelColor;
   }
@@ -521,8 +521,9 @@ function meshGeometry(
   return geometry;
 }
 
-/** Square size (px) of one runtime-drawn label texture — small enough that a die's full
- * material set costs nothing noticeable, large enough that a label reads clearly up close. */
+/** Side length (px) of one runtime-drawn label texture: 256 x 256 RGBA is 256 KiB per face
+ * before mipmaps, so a d20 holds about 5 MiB of textures; the size keeps glyph edges sharp
+ * when a die fills a few hundred screen pixels. */
 const LABEL_TEXTURE_SIZE = 256;
 
 /**

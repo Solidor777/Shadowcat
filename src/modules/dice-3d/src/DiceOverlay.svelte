@@ -110,8 +110,12 @@
       engine = new DiceEngine(canvas, {
         antialias: antialiasPreferred(ctx),
         pixelRatio: dicePixelRatio(globalThis.devicePixelRatio, renderScalePreferred(ctx)),
-        ...resolveDeviceColors() });
+        ...resolveDeviceColors(),
+      });
       await engine.init();
+      // The ResizeObserver fires before the engine exists and again only on a size change, so
+      // a new engine is sized here to apply the camera distance for the current height.
+      engine.resize(host.clientWidth, host.clientHeight);
     }
     return engine;
   }
