@@ -40,7 +40,7 @@
   .statusbar {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: 0 var(--space-3);
     height: 100%;
   }
@@ -49,14 +49,8 @@
    * renders a few px taller than the track and overflows the grid past 100vh. Inheriting the
    * row's own font-size and using compact padding keeps every statusbar button inside it. */
   .statusbar button {
-    font: inherit;
     line-height: 1;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
-    cursor: pointer;
   }
   .dock {
     margin-left: auto;

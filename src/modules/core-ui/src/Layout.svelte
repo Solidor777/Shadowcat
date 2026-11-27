@@ -71,7 +71,7 @@
     background: var(--surface-overlay);
     border-top: 1px solid var(--border);
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: var(--font-size-label);
     /* Same growth cap as `.toolrail`/`.main`: this row hosts arbitrary contributions (the
      * panel dock's chips carry a 44px touch-target floor), so the cap must be structural
      * here rather than re-applied per contribution — zeroing the automatic minimum size plus

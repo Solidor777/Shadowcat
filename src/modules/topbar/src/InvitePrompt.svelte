@@ -66,10 +66,10 @@
   data-testid="invite-prompt"
   aria-label={t("topbar.invitePrompt.title")}
 >
-  <h2>{t("topbar.invitePrompt.title")}</h2>
+  <h2 class="panel-title">{t("topbar.invitePrompt.title")}</h2>
   <p>{t("topbar.invitePrompt.body")}</p>
   <div class="actions">
-    <button type="button" class="primary" data-testid="invite-prompt-create" onclick={oncreate}>
+    <button type="button" class="btn-primary" data-testid="invite-prompt-create" onclick={oncreate}>
       {t("topbar.invitePrompt.create")}
     </button>
     <button type="button" data-testid="invite-prompt-later" onclick={onlater}>
@@ -91,7 +91,7 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-row);
     padding: var(--space-3);
     background: var(--surface-raised);
     color: var(--text-primary);
@@ -103,33 +103,16 @@
   p {
     margin: 0;
   }
-  h2 {
-    font-size: 1rem;
-  }
   p {
     color: var(--text-muted);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   button {
     min-height: 44px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }
-  }
-  .primary {
-    background: var(--accent);
-    color: var(--on-accent);
   }
 </style>

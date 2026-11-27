@@ -200,7 +200,7 @@
     ></div>
     <div
       id={menuId}
-      class="sc-launcher-menu"
+      class="sc-launcher-menu sc-enter-drop"
       role="menu"
       aria-label={t("topbar.launcher")}
       data-testid="launcher-menu"
@@ -209,7 +209,7 @@
         <button
           type="button"
           role="menuitemcheckbox"
-          class="sc-launcher-item"
+          class="sc-launcher-item btn-ghost"
           data-testid="launcher-item-{p.id}"
           aria-checked={ctx.panels.isOpen(p.id)}
           bind:this={itemEls[i]}
@@ -224,7 +224,7 @@
       <button
         type="button"
         role="menuitem"
-        class="sc-launcher-item"
+        class="sc-launcher-item btn-ghost"
         data-testid="launcher-reset-layout"
         bind:this={itemEls[panels.length]}
         onclick={resetLayout}
@@ -249,15 +249,6 @@
     gap: var(--space-2);
     min-height: 44px; /* touch target (mobile invariant); >=24px a11y floor */
     padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
   }
   .sc-launcher.compact .sc-launcher-label {
     /* Compact: icon-only trigger to reclaim topbar width — the single axis. */
@@ -278,6 +269,8 @@
     display: flex;
     flex-direction: column;
     min-width: 12rem;
+    // The menu is painted --surface-overlay, so a ghost item's default hover fill would match it.
+    --ghost-hover-fill: var(--surface-base);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
@@ -290,19 +283,15 @@
     gap: var(--space-2);
     min-height: 36px; /* comfortably above the 24px a11y floor */
     padding: 0 var(--space-2);
-    border: none;
     border-radius: var(--radius-1);
-    background: transparent;
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     text-align: left;
-    cursor: pointer;
-    &:hover {
-      background: var(--surface-base);
-    }
     &:focus-visible {
-      outline: 2px solid var(--accent);
       outline-offset: -2px;
+    }
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
     }
   }
   .sc-launcher-separator {

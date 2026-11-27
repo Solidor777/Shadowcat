@@ -60,6 +60,21 @@ test("the launcher is closed until its trigger is activated", () => {
   expect(screen.queryByTestId("launcher-menu")).toBeNull();
 });
 
+test("the open launcher enters with the shared drop entrance", async () => {
+  const { bridge } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  expect(screen.getByTestId("launcher-menu").classList.contains("sc-enter-drop")).toBe(true);
+});
+
+test("the launcher's items are ghost buttons", async () => {
+  const { bridge } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  expect(screen.getByTestId("launcher-item-chat:panel").classList.contains("btn-ghost")).toBe(true);
+  expect(screen.getByTestId("launcher-reset-layout").classList.contains("btn-ghost")).toBe(true);
+});
+
 test("opening lists every gmOnly-filtered panel from metaMap as a menuitem", async () => {
   const { bridge } = bridgeWith(META);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });

@@ -159,18 +159,17 @@
   .pause-controls {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     /* The row's other items cannot shrink, so on a phone the controls shrink and wrap their text
        instead of pushing the settings entry off screen. */
     flex: 0 1 auto;
     min-width: 0;
     &.compact {
-      gap: var(--space-1);
       .pause-toggle,
       .pause-audio {
         min-width: 0;
         white-space: normal;
-        font-size: 0.75rem;
+        font-size: var(--font-size-label);
         line-height: 1.1;
         overflow-wrap: anywhere;
       }
@@ -187,24 +186,13 @@
     min-width: 44px;
     min-height: 44px; /* touch target */
     padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-    &[aria-pressed="true"] {
-      border-color: var(--accent);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
   }
   .pause-audio {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-1); /* a checkbox and its text inside one label */
     min-height: 44px; /* touch target */
+    font-size: var(--font-size-label);
     white-space: nowrap;
   }
 </style>

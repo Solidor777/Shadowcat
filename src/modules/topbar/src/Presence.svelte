@@ -95,7 +95,7 @@
   .sc-presence {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     overflow: hidden;
   }
   .sc-presence-badge {
@@ -108,7 +108,7 @@
     background: var(--surface-overlay);
     border: 1px solid var(--border);
     color: var(--text-primary);
-    font-size: 0.75rem;
+    font-size: var(--font-size-caption);
     line-height: 1;
     flex: 0 0 auto;
     position: relative;

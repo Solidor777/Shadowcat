@@ -169,7 +169,7 @@
   .title {
     display: flex;
     align-items: baseline;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     min-width: 0; /* let the world label truncate rather than push the row */
     overflow: hidden;
   }
@@ -178,7 +178,7 @@
   }
   .world {
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -189,7 +189,7 @@
   }
   /* Compact: the invite entry joins the row, so the gaps tighten to keep the settings entry on screen. */
   .topbar.compact {
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .spacer {
     flex: 1 1 auto;
@@ -213,14 +213,5 @@
     min-height: 44px; /* touch target */
     padding: 0 var(--space-2);
     white-space: nowrap;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
   }
 </style>
