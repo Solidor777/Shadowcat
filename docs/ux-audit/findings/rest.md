@@ -502,10 +502,11 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 
 #### rest-panels-08 [Minor] [big] Notes opens in different places on the two profiles
 - Profiles: desktop-1920, ipad-landscape
-- Observed: On desktop, opening Notes adds a tab behind Chat, which hides the chat composer and message area; on iPad it opens as a split under Chat.
-- Evidence: media/before/rest-panels/desktop-1920/gm/07-open-notes.png
+- Observed: Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.
+- Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
+- Evidence: media/before/rest-panels/desktop-1920/gm/07-open-notes.png; media/before/rest-panels/ipad-landscape/gm/07-open-notes.png
 - Fix: Choose one default placement rule and show a highlight on the new panel.
-- Status: proposed
+- Status: skipped
 - Cross-reference: Related to gm-first-run-04 (default dock arrangement).
 
 #### rest-panels-09 [Minor] [small] Chat panel is a large empty area with no empty state
@@ -699,6 +700,7 @@ Panels menu
 <a id="p-rest-panels-08"></a>
 
 ### P-rest-panels-08: Notes opens in different places on the two profiles
+- Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
 - Problem: Notes lands as a hidden tab on desktop but as a split on iPad, so placement is unpredictable.
 - Screenshots: media/before/rest-panels/desktop-1920/gm/07-open-notes.png
 - Proposed change:
@@ -739,4 +741,4 @@ Open new panel
 - rest-panels (ipad-landscape): The stage is black from step 5 on, likely emulated WebKit without a working scene renderer (unverified); the iPad stage is not evaluated.
 - rest-panels (desktop-1920): Step 10 blocked with a UI cause (rest-panels-01), not a harness fault.
 - rest-panels (desktop-1920, ipad-landscape): The mid-drag state (drop-zone previews) is not captured, only the end state; the tab menu opened in steps 9, 12, 13 is never captured, so its labels cannot be judged.
-- rest-panels (desktop-1920, ipad-landscape): Chat was already open, so the launcher was used only for Notes. The script assumes both profiles start from the same layout, yet Notes opens in different places (rest-panels-08).
+- rest-panels (desktop-1920, ipad-landscape): Chat was already open, so the launcher was used only for Notes. The script assumes both profiles start from the same layout, and Notes opens the same way on both (rest-panels-08 was withdrawn).
