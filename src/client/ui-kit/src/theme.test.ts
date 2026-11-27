@@ -270,3 +270,40 @@ describe("themeIsolationCss", () => {
     expect(css).toContain(`color-scheme: ${defaults.colorScheme};`);
   });
 });
+
+/** The shared type, motion and rhythm tokens every built-in theme carries, with their values. */
+const SCALE_ADDITIONS: Record<string, string> = {
+  "font-size-label": "0.8125rem",
+  "font-size-section": "0.9375rem",
+  "font-size-title": "1.125rem",
+  "font-size-icon": "1.25rem",
+  "font-size-figure": "1.5rem",
+  "line-height-body": "1.5",
+  "line-height-tight": "1.25",
+  "font-weight-label": "500",
+  "font-weight-heading": "600",
+  "motion-in": "150ms",
+  "motion-out": "120ms",
+  "motion-press": "90ms",
+  "motion-panel": "200ms",
+  "motion-ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  "gap-group": "0.5rem",
+  "gap-row": "0.75rem",
+  "gap-section": "1.5rem",
+  "panel-padding": "1rem",
+};
+
+describe("shared type, motion and rhythm scale", () => {
+  it("every built-in theme carries the shared type, motion and rhythm scale", () => {
+    for (const def of BUILTIN_THEMES) {
+      for (const [name, value] of Object.entries(SCALE_ADDITIONS)) {
+        expect(def.tokens[name as ThemeTokenName]).toBe(value);
+      }
+    }
+  });
+
+  it("the theme editor offers none of the scale tokens as a color", () => {
+    const colors: string[] = colorThemeTokenNames();
+    for (const name of Object.keys(SCALE_ADDITIONS)) expect(colors).not.toContain(name);
+  });
+});

@@ -45,4 +45,28 @@
   // without a Sass `@use` dependency, so this follows the same convention.
   --input-height-coarse: 44px;
   --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
+
+  // Type scale additions: nothing renders under --font-size-label (13px) except count badges.
+  --font-size-label: 0.8125rem;
+  --font-size-section: 0.9375rem;
+  --font-size-title: 1.125rem;
+  --font-size-icon: 1.25rem;
+  --font-size-figure: 1.5rem;
+  --line-height-body: 1.5;
+  --line-height-tight: 1.25;
+  --font-weight-label: 500;
+  --font-weight-heading: 600;
+
+  // Motion durations and easing. Every rule that consumes them is gated on reduced motion in global.scss.
+  --motion-in: 150ms;
+  --motion-out: 120ms;
+  --motion-press: 90ms;
+  --motion-panel: 200ms;
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  // Spacing rhythm: inside a group, between rows, between sections, and the panel host's padding.
+  --gap-group: 0.5rem;
+  --gap-row: 0.75rem;
+  --gap-section: 1.5rem;
+  --panel-padding: 1rem;
 }

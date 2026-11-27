@@ -296,6 +296,26 @@ under a different theme.
   (`--space-*`), radius (`--radius-*`), and font-size (`--font-size-*`) scales.
   Your components then follow every built-in and user theme for free — including
   inside popped-out panel windows, which the host re-themes automatically.
+- **Use the shared type, motion and rhythm tokens.** Every built-in theme carries
+  these scale tokens, and they are not editable colors:
+  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest text).
+  - `--font-size-section`: section titles.
+  - `--font-size-title`: panel and dialog titles.
+  - `--font-size-icon`: glyph-only buttons.
+  - `--font-size-figure`: roll results and top-level headings.
+  - `--line-height-body`: body text.
+  - `--line-height-tight`: headings and buttons.
+  - `--font-weight-label`: buttons and legends.
+  - `--font-weight-heading`: headings and title classes.
+  - `--motion-in`: hover, focus and entrance.
+  - `--motion-out`: reserved for exits (none ship yet).
+  - `--motion-press`: press feedback.
+  - `--motion-panel`: tour spotlight and card moves.
+  - `--motion-ease`: the easing curve for every motion.
+  - `--gap-group`: between controls in one group.
+  - `--gap-row`: between rows of a form or list.
+  - `--gap-section`: between sections of a panel.
+  - `--panel-padding`: the panel host's inner padding.
 - **Declare your stylesheet.** Svelte scoped `<style>` blocks compile to a CSS
   file your build emits separately from `index.js`; the host only loads it when
   the manifest's `style` field names it (see [The manifest](#the-manifest)).
