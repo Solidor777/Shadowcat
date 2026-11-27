@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { Dice3DBridge } from "@shadowcat/ui-kit";
 import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
+import { DiceEngine } from "./DiceEngine";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -14,6 +15,7 @@ vi.mock("./DiceEngine", () => ({
       init: vi.fn().mockResolvedValue(undefined),
       throwDice: vi.fn().mockResolvedValue([]),
       resize: vi.fn(),
+      clearDice: vi.fn(),
       dispose: vi.fn(),
     };
   }),
@@ -68,5 +70,85 @@ describe("DiceOverlay", () => {
       total: 1, records: [], crit_successes: 0, crit_fails: 0, positive_counter: 0,
       negative_counter: 0, symbol_counts: {}, labeled_consts: [],
     }, "r-ext")).not.toThrow();
+  });
+
+  describe("lifecycle", () => {
+    beforeEach(() => {
+      vi.mocked(DiceEngine).mockClear();
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Delivers one roll message to a store the mounted overlay is subscribed to. */
+    function deliver(store: DocumentStore, seq: number, rollId: string): void {
+      store.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc(`m${seq}`, rollId) }] });
+    }
+
+    it("unmounts the dismiss layer and clears the dice after the settled hold", async () => {
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      expect(container.querySelector(".dice3d-dismiss")).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).toHaveBeenCalledTimes(1);
+    });
+
+    it("a dismiss click clears the dice and a throw resolving afterwards stays idle", async () => {
+      let resolveThrow: () => void = () => {};
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return {
+          init: vi.fn().mockResolvedValue(undefined),
+          throwDice: vi.fn().mockReturnValue(new Promise<unknown[]>((resolve) => { resolveThrow = () => resolve([]); })),
+          resize: vi.fn(),
+          clearDice: vi.fn(),
+          dispose: vi.fn(),
+        };
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("tumbling");
+      (container.querySelector(".dice3d-dismiss") as HTMLButtonElement).click();
+      await vi.advanceTimersByTimeAsync(0);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).toHaveBeenCalled();
+      resolveThrow();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+    });
+
+    it("skips the overlay quietly when 3D rendering fails, and does not retry", async () => {
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return {
+          init: vi.fn().mockRejectedValue(new Error("no webgl")),
+          throwDice: vi.fn(),
+          resize: vi.fn(),
+          clearDice: vi.fn(),
+          dispose: vi.fn(),
+        };
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+    });
   });
 });

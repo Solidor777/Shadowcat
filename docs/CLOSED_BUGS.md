@@ -3,6 +3,22 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## UX audit — a black die stayed on the map after a 3D dice roll
+
+- [Medium, FIXED] After any roll (a player's roll, a combat Roll all) a solid black hexagon, an
+  unlit d20, stayed on the stage through combat end, audio and pause (gm-session-combat-audio-BUG-01;
+  seen again as player-play-BUG-01). Causes, read in `DiceEngine` and `DiceOverlay`: `init`
+  added no light, so the `MeshStandardMaterial` dice rendered black; nothing removed the dice from
+  the scene after the roll, so the render loop redrew them until the overlay unmounted; and a
+  failed WebGL start left the roll queued with the dismiss layer up for good. Fixed:
+  `DiceEngine.init` adds an ambient and a directional light; the new `DiceEngine.clearDice`
+  removes the dice, frees their geometry, materials, textures and bodies, and renders once;
+  `DiceOverlay` calls it when the queue goes idle and on dismissal, ignores a throw that resolves
+  after a dismissal, and on a render failure drops the engine and skips the overlay for the rest
+  of the session, as when 3D dice are off. Tests: three in `DiceEngine.test.ts`, three in
+  `DiceOverlay.test.ts`. Walk check: the die renders lit with numerals and is gone from the stage
+  by the end of gm-session-combat-audio.
+
 ## Gate gap — `svelte-ignore` suppressions were not scanned
 
 - [Medium, FIXED] `pnpm lint:allowances` read Rust and TypeScript suppressions but not Svelte

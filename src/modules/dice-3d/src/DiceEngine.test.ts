@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const rigidBodies: unknown[] = [];
+/** Every scene the mocked renderer stack constructed, in construction order. */
+const scenes: Array<{ add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }> = [];
+/** Every mesh the mocked three constructed, with its geometry and per-face materials. */
+const meshes: Array<{ geometry: { dispose: ReturnType<typeof vi.fn> }; material: Array<{ dispose: ReturnType<typeof vi.fn> }> }> = [];
+/** Every rigid body handle the mocked world was asked to remove. */
+const removedBodies: unknown[] = [];
+/** Every renderer the mocked three constructed. */
+const renderers: Array<{ render: ReturnType<typeof vi.fn> }> = [];
 
 function makeRapierMock() {
   const RigidBodyDesc = {
@@ -30,6 +38,9 @@ function makeRapierMock() {
       rigidBodies.push(body);
       return body;
     }
+    removeRigidBody(body: unknown): void {
+      removedBodies.push(body);
+    }
     createCollider(): void {}
     step(): void {}
     free(): void {}
@@ -42,25 +53,37 @@ function makeRapierMock() {
 // `new` on one throws `TypeError: ... is not a constructor`.
 vi.mock("three", () => ({
   WebGLRenderer: vi.fn().mockImplementation(function () {
-    return { setSize: vi.fn(), render: vi.fn(), dispose: vi.fn() };
+    const renderer = { setSize: vi.fn(), render: vi.fn(), dispose: vi.fn() };
+    renderers.push(renderer);
+    return renderer;
   }),
   Scene: vi.fn().mockImplementation(function () {
-    return { add: vi.fn() };
+    const scene = { add: vi.fn(), remove: vi.fn() };
+    scenes.push(scene);
+    return scene;
+  }),
+  AmbientLight: vi.fn().mockImplementation(function () {
+    return { isAmbientLight: true };
+  }),
+  DirectionalLight: vi.fn().mockImplementation(function () {
+    return { isDirectionalLight: true, position: { set: vi.fn() } };
   }),
   PerspectiveCamera: vi.fn().mockImplementation(function () {
     return { position: { set: vi.fn() }, lookAt: vi.fn(), aspect: 1, updateProjectionMatrix: vi.fn() };
   }),
   Mesh: vi.fn().mockImplementation(function (geometry: unknown, material: unknown) {
-    return { geometry, material };
+    const mesh = { geometry, material };
+    meshes.push(mesh as (typeof meshes)[number]);
+    return mesh;
   }),
   MeshStandardMaterial: vi.fn().mockImplementation(function (opts: { map?: unknown }) {
-    return { map: opts.map, needsUpdate: false };
+    return { map: opts.map, needsUpdate: false, dispose: vi.fn() };
   }),
   CanvasTexture: vi.fn().mockImplementation(function (canvas: unknown) {
     return { canvas, needsUpdate: false, dispose: vi.fn() };
   }),
   BufferGeometry: vi.fn().mockImplementation(function () {
-    return { setAttribute: vi.fn(), addGroup: vi.fn(), computeVertexNormals: vi.fn() };
+    return { setAttribute: vi.fn(), addGroup: vi.fn(), computeVertexNormals: vi.fn(), dispose: vi.fn() };
   }),
   Float32BufferAttribute: vi.fn().mockImplementation(function (array: unknown, itemSize: number) {
     return { array, itemSize };
@@ -73,6 +96,10 @@ import { DiceEngine } from "./DiceEngine";
 describe("DiceEngine", () => {
   beforeEach(() => {
     rigidBodies.length = 0;
+    scenes.length = 0;
+    meshes.length = 0;
+    removedBodies.length = 0;
+    renderers.length = 0;
     vi.useFakeTimers();
   });
 
@@ -92,6 +119,57 @@ describe("DiceEngine", () => {
     // pinned in geometry.test.ts) — deterministically, independent of physics.
     // `remapFaces` must then place the requested targetIndex (3) exactly there.
     expect(settled[0].labelOrder[2]).toBe(3);
+    engine.dispose();
+  });
+
+  it("init lights the scene so the standard-material dice are not black", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    const added = scenes[0].add.mock.calls.map((call) => call[0] as Record<string, unknown>);
+    expect(added.some((o) => o.isAmbientLight === true)).toBe(true);
+    expect(added.some((o) => o.isDirectionalLight === true)).toBe(true);
+    engine.dispose();
+  });
+
+  it("clearDice removes every settled die from the scene and the physics world", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    const settling = engine.throwDice(
+      [
+        { kind: { Numeric: { min: 1, max: 6 } }, labels: ["1", "2", "3", "4", "5", "6"], targetIndex: 3 },
+        { kind: { Numeric: { min: 1, max: 6 } }, labels: ["1", "2", "3", "4", "5", "6"], targetIndex: 1 },
+      ],
+      "roll-2",
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await settling;
+    const renderCallsBefore = renderers[0].render.mock.calls.length;
+    engine.clearDice();
+    const removed = scenes[0].remove.mock.calls.map((call) => call[0]);
+    expect(removed).toHaveLength(2);
+    expect(removed).toEqual(meshes);
+    expect(removedBodies).toHaveLength(2);
+    for (const mesh of meshes) {
+      expect(mesh.geometry.dispose).toHaveBeenCalledTimes(1);
+      for (const mat of mesh.material) expect(mat.dispose).toHaveBeenCalledTimes(1);
+    }
+    expect(renderers[0].render.mock.calls.length).toBe(renderCallsBefore + 1);
+    engine.dispose();
+  });
+
+  it("clearDice during a tumble resolves the pending throw without touching freed bodies", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    const settling = engine.throwDice(
+      [{ kind: { Numeric: { min: 1, max: 6 } }, labels: ["1", "2", "3", "4", "5", "6"], targetIndex: 3 }],
+      "roll-3",
+    );
+    const body = rigidBodies[rigidBodies.length - 1] as { linvel: () => unknown; setEnabled: ReturnType<typeof vi.fn> };
+    body.linvel = () => ({ x: 5, y: 0, z: 0 });
+    engine.clearDice();
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(settling).resolves.toEqual([]);
+    expect(body.setEnabled).not.toHaveBeenCalled();
     engine.dispose();
   });
 

@@ -52,6 +52,9 @@ interface LiveDie {
   geom: ShapeGeometry;
   /** The visual mesh (one material per physical face). */
   mesh: import("three").Mesh;
+  /** Set by {@link DiceEngine.clearDice}: the body is freed and the mesh released, so the
+   * pending settle loop must not touch either. */
+  cleared: boolean;
 }
 
 /** Construction options for {@link DiceEngine} (a named interface rather than an inline
@@ -98,6 +101,8 @@ export class DiceEngine {
   #world: import("@dimforge/rapier3d-compat").World | null = null;
   /** The render loop's current animation-frame handle, `null` when unscheduled. */
   #rafHandle: number | null = null;
+  /** Every die currently in the scene, from spawn until {@link clearDice}. */
+  #live: LiveDie[] = [];
   /** Set by {@link dispose}: stops the render loop and makes a racing {@link init} a no-op. */
   #disposed = false;
 
@@ -145,6 +150,13 @@ export class DiceEngine {
       powerPreference: "low-power",
     });
     this.#scene = new THREE.Scene();
+    // MeshStandardMaterial is physically based and renders black without a light: a soft
+    // ambient fill keeps the shaded sides readable and a directional key light from the
+    // camera side gives the faces form.
+    this.#scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(4, 12, 6);
+    this.#scene.add(key);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
     camera.position.set(0, 12, 6);
     camera.lookAt(0, 0, 0);
@@ -243,8 +255,9 @@ export class DiceEngine {
       );
       const mesh = new THREE.Mesh(geometry, materials);
       scene.add(mesh);
-      bodies.push({ body, spec, shape, geom, mesh });
+      bodies.push({ body, spec, shape, geom, mesh, cleared: false });
     });
+    this.#live.push(...bodies);
 
     return this.#stepUntilSettled(THREE, world, bodies);
   }
@@ -274,6 +287,11 @@ export class DiceEngine {
       const quietSince = new Map<number, number>();
       const start = performance.now();
       const tick = (): void => {
+        // clearDice freed these bodies mid-tumble; there is nothing left to settle.
+        if (bodies.some((b) => b.cleared)) {
+          resolve([]);
+          return;
+        }
         world.step();
         const now = performance.now();
         const elapsed = now - start;
@@ -315,6 +333,34 @@ export class DiceEngine {
     });
   }
 
+  /** Removes every die from the scene and the physics world, releases their geometry,
+   * materials and label textures, and renders once so the canvas shows no dice. A throw
+   * still tumbling resolves with no settled dice. Safe to call with nothing in the scene.
+   * @example
+   * ```ts
+   * declare const engine: DiceEngine;
+   * engine.clearDice();
+   * ```
+   */
+  clearDice(): void {
+    const live = this.#live;
+    this.#live = [];
+    for (const die of live) {
+      die.cleared = true;
+      this.#scene?.remove(die.mesh);
+      this.#world?.removeRigidBody(die.body);
+      die.mesh.geometry.dispose();
+      const materials = Array.isArray(die.mesh.material) ? die.mesh.material : [die.mesh.material];
+      for (const material of materials) {
+        (material as import("three").MeshStandardMaterial).map?.dispose();
+        material.dispose();
+      }
+    }
+    if (this.#renderer && this.#scene && this.#camera) {
+      this.#renderer.render(this.#scene, this.#camera);
+    }
+  }
+
   /** Renders the scene on every animation frame until disposed.
    * @example
    * ```ts
@@ -343,6 +389,7 @@ export class DiceEngine {
   dispose(): void {
     this.#disposed = true;
     if (this.#rafHandle !== null) cancelAnimationFrame(this.#rafHandle);
+    this.#live = [];
     this.#renderer?.dispose();
     this.#world?.free();
     this.#renderer = null;

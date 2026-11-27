@@ -25,6 +25,12 @@
   let queue: RollQueue = createRollQueue();
   let settledState = $state<"idle" | "tumbling" | "settled">("idle");
   let lastSettledValues = $state("");
+  /** Bumped by every dismissal and failure; a roll started under an older value is
+   * abandoned, so a late-resolving throw cannot re-show the dismiss layer. */
+  let generation = 0;
+  /** Set once 3D rendering failed (no WebGL context, a failed init or throw): later rolls
+   * skip the overlay for the rest of the session, as when 3D dice are off. */
+  let renderFailed = false;
 
   /** This device's resolved die-body and label colors (a named interface rather than an
    * inline object-literal type so both properties can be documented). */
@@ -201,6 +207,7 @@
    * ```
    */
   async function playQueued(q: QueuedRoll): Promise<void> {
+    const startedIn = generation;
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
     if (reducedMotionPreferred(ctx)) {
@@ -208,20 +215,46 @@
       settledState = "settled";
       lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     } else {
-      const e = await ensureEngine();
-      await e.throwDice(specs, q.rollId);
+      try {
+        const e = await ensureEngine();
+        await e.throwDice(specs, q.rollId);
+      } catch {
+        abandonRendering();
+        return;
+      }
+      if (startedIn !== generation) return;
       settledState = "settled";
       lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     }
     setTimeout(() => {
+      if (startedIn !== generation) return;
       const result = dequeueRoll(queue, q.rollId);
       queue = result.queue;
       if (result.promoted) void playQueued(result.promoted);
       if (queue.active.length === 0) {
+        engine?.clearDice();
         settledState = "idle";
         scheduleIdleDisposal();
       }
     }, reducedMotionPreferred(ctx) ? 0 : 2500);
+  }
+
+  /** Gives up on 3D rendering for the session: drops every queued roll and the engine,
+   * hides the dismiss layer, and makes `handlePlay` skip later rolls. The chat card stays
+   * the source of truth for the roll.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when the engine fails
+   * abandonRendering();
+   * ```
+   */
+  function abandonRendering(): void {
+    renderFailed = true;
+    generation += 1;
+    queue = createRollQueue();
+    settledState = "idle";
+    engine?.dispose();
+    engine = null;
   }
 
   /** Reads the world's `dice-settings.sound` asset id, or `null` if the singleton doc is
@@ -252,7 +285,7 @@
    * ```
    */
   function handlePlay(play: RollPlay): void {
-    if (!dice3dEnabled(ctx)) return; // seen-bookkeeping already ran in scanForPlays
+    if (renderFailed || !dice3dEnabled(ctx)) return; // seen-bookkeeping already ran in scanForPlays
     const queued = toQueuedRoll(play);
     const before = queue.active.length;
     queue = enqueueRoll(queue, queued);
@@ -270,8 +303,10 @@
     const detach = ctx.dice3d.attach({
       roll: (outcome, rollId) => handlePlay({ rollId, recalcCount: 0, outcome }),
       clear: () => {
+        generation += 1;
         queue = createRollQueue();
         settledState = "idle";
+        engine?.clearDice();
       },
     });
     const observer = new ResizeObserver(() => {

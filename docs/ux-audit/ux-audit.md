@@ -9,11 +9,11 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 0 | 15 | 0 | 0 | 25 | 40 |
+| Major | 1 | 14 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
-Functional bugs (separate from the table): 10 (1 fixed, 4 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (2 fixed, 3 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 ### Top issues
 
@@ -1028,7 +1028,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-BUG-01 before](screenshots/gm-session-combat-audio-BUG-01-before.webp)
 
