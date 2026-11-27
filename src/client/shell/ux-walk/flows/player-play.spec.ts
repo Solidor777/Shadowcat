@@ -78,6 +78,8 @@ test("player-play", async ({ openWalk, walkServer }) => {
   // A drag the stage refuses records no-feedback and throws; the walk goes on so the later steps are
   // still exercised, and the refusal text is kept as a note.
   const refusal = page.getByText("No route to that point.").first();
+  // The cell the player's token stands on once the drag step is over: the target when the move landed, the start when the stage refused it.
+  let heroACell: { col: number; row: number } = SEED_TOKEN_CELLS.heroA;
   try {
     await player.step(
       "drag-own-token",
@@ -88,6 +90,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
       positions.changed,
       { dependsOn: ["select-own-token"] },
     );
+    heroACell = DRAG_TARGET_CELL;
   } catch (error) {
     if (!(await refusal.isVisible())) throw error;
     player.note('drag-own-token: the stage answered "No route to that point." and the token did not move');
@@ -163,13 +166,28 @@ test("player-play", async ({ openWalk, walkServer }) => {
   await gm.step("choose-select-tool", (io) => io.tap(gmSelectTool), isPressed(gmSelectTool));
   const rows = gmPage.locator('[data-testid^="combat-tracker:row-"]');
   let rowsBefore = 0;
+  // The player's roll puts 3D dice on the GM's stage, and a left press on the stage while dice show only dismisses them. The GM clears them first, as a user would, so the selection presses below reach the stage.
+  const diceLayer = gmPage.locator(".dice3d-dismiss");
+  if ((await diceLayer.count()) > 0) {
+    await gm.step(
+      "dismiss-dice",
+      async (io) => {
+        await io.tapAt(await cellPoint(gm, GRID_PX, TOKEN_STEPS[0].cell), "stage, to dismiss the dice");
+      },
+      async () => {
+        await expect(diceLayer).toHaveCount(0);
+      },
+      { dependsOn: ["choose-select-tool"] },
+    );
+  }
   for (const token of TOKEN_STEPS) {
     // The add button's label counts the selected tokens, and Add selected clears the count, so "(1)" proves this tap selected one.
     await gm.step(
       token.select,
       async (io) => {
-        const point = await cellPoint(gm, GRID_PX, token.cell);
-        await io.tapAt(point, `cell (${token.cell.col},${token.cell.row})`);
+        const cell = token.select === "select-hero-a" ? heroACell : token.cell;
+        const point = await cellPoint(gm, GRID_PX, cell);
+        await io.tapAt(point, `cell (${cell.col},${cell.row})`);
       },
       async () => {
         await expect(addSelected).toContainText("(1)");
