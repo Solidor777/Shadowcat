@@ -178,3 +178,36 @@ describe("CombatHeader controls dispatch through CombatApi", () => {
     expect(notify).toHaveBeenCalledWith("combatTracker.noChannel", "warning");
   });
 });
+
+describe("CombatHeader buttons", () => {
+  it("combat header has exactly one primary button: start before the first round", () => {
+    const store = new DocumentStore();
+    const c = combat("c1", false);
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+    const { container } = renderHeader({ combat: c, store, role: "gm" });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("combatTracker.start");
+  });
+
+  it("combat header has exactly one primary button: advance once a round runs", () => {
+    const store = new DocumentStore();
+    const engine = newCombatEngine("scene-1");
+    engine.active = true;
+    engine.round = 1;
+    const c = buildCombatDoc("w1", engine, "c1");
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+    const { container } = renderHeader({ combat: c, store, role: "gm" });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("combatTracker.advance");
+  });
+
+  it("combat header's delete button is the danger outline", () => {
+    const store = new DocumentStore();
+    const c = combat("c1", false);
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+    const { getByText } = renderHeader({ combat: c, store, role: "gm" });
+    expect(getByText("combatTracker.delete").classList.contains("btn-danger")).toBe(true);
+  });
+});

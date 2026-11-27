@@ -24,6 +24,8 @@
 
   const engine = $derived(combat.engine as CombatEngine);
   const can = $derived(ctx.combat.canAct(combat.id));
+  /** Whether the first round has begun; before it, Start is the header's one primary button, after it, Advance (or End my turn) is. */
+  const started = $derived(engine.round > 0);
 
   /** Two-click confirm window for `End`: the first click arms `confirming`; a second click
    * within {@link CONFIRM_WINDOW_MS} runs the end; the arm expires otherwise. A native
@@ -85,16 +87,16 @@
   <span>{engine.turn ? ctx.t("combatTracker.turn") : ctx.t("combatTracker.noTurn")}</span>
 
   {#if can.start}
-    <button type="button" disabled={busy} onclick={() => void run(() => ctx.combat.start(combat.id))}>{ctx.t("combatTracker.start")}</button>
+    <button type="button" class:btn-primary={!started} disabled={busy} onclick={() => void run(() => ctx.combat.start(combat.id))}>{ctx.t("combatTracker.start")}</button>
   {/if}
   {#if can.pause}
     <button type="button" disabled={busy} onclick={() => void run(() => ctx.combat.pause(combat.id))}>{ctx.t("combatTracker.pause")}</button>
   {/if}
   {#if can.advance}
     {#if ctx.role === "gm"}
-      <button type="button" data-testid="combat-tracker:advance" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.advance")}</button>
+      <button type="button" class:btn-primary={started} data-testid="combat-tracker:advance" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.advance")}</button>
     {:else}
-      <button type="button" data-testid="combat-tracker:end-my-turn" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.endMyTurn")}</button>
+      <button type="button" class:btn-primary={started} data-testid="combat-tracker:end-my-turn" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.endMyTurn")}</button>
     {/if}
   {/if}
   {#if can.rewind}
@@ -116,7 +118,7 @@
   {#if ctx.role === "gm"}
     <button type="button" onclick={() => ctx.panels.open("game-settings:panel")}>{ctx.t("combatTracker.settings")}</button>
     {#if !engine.active}
-      <button type="button" disabled={busy} onclick={() => void run(async () => { ctx.combat.deleteCombat(combat.id); })}>{ctx.t("combatTracker.delete")}</button>
+      <button type="button" class="btn-danger" disabled={busy} onclick={() => void run(async () => { ctx.combat.deleteCombat(combat.id); })}>{ctx.t("combatTracker.delete")}</button>
     {/if}
   {/if}
 </header>
@@ -126,11 +128,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
 
     button,
     input {
       min-height: 32px;
+    }
+
+    // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+    @media (pointer: coarse) {
+      button,
+      input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]) {
+        min-height: var(--input-height-coarse);
+      }
     }
 
     &.compact {

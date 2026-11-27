@@ -235,14 +235,14 @@
   }
   fieldset {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .denial {
     color: var(--danger);
   }
   .hint {
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
   .command-line code {
     user-select: all;

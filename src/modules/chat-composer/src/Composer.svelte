@@ -502,7 +502,7 @@
   {#if imagesEnabled}
     <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}>🖼</button>
   {/if}
-  <button type="button" onclick={() => void send()} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
+  <button type="button" class="btn-primary" onclick={() => void send()} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
 </div>
 {#if docPickerOpen}
   <div class="doc-picker">
@@ -528,7 +528,7 @@
   .composer {
     display: flex;
     align-items: flex-end;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   select {
     flex: 0 0 auto;
@@ -540,7 +540,6 @@
     resize: none;
     max-height: 12em;
     min-height: 44px;
-    padding: var(--space-1);
   }
   button {
     flex: 0 0 auto;
@@ -549,19 +548,19 @@
   }
   .counter {
     text-align: right;
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     &.over {
       color: var(--danger);
     }
   }
   .send-error {
-    margin-top: var(--space-1);
-    font-size: 0.85em;
+    margin-top: var(--gap-group);
+    font-size: var(--font-size-label);
     color: var(--danger);
   }
   .speaking-as {
-    margin-bottom: var(--space-1);
-    font-size: 0.85em;
+    margin-bottom: var(--gap-group);
+    font-size: var(--font-size-label);
     font-style: italic;
     opacity: 0.85;
   }
@@ -579,15 +578,14 @@
   .doc-picker {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    margin-top: var(--space-1);
+    gap: var(--gap-group);
+    margin-top: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
   }
   .doc-picker input {
     min-height: 44px;
-    padding: var(--space-1);
   }
   .doc-picker-results {
     list-style: none;

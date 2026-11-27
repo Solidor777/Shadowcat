@@ -381,7 +381,7 @@
       <span class="author" style:color={authorColour ?? undefined}>{authorName}</span>
       {#if actorName}
         {#if actorOpenRef}
-          <button type="button" class="actor-name link" onclick={() => ctx.openDocument(actorOpenRef)} aria-label={t("chat.openActor", { name: actorName })}>({actorName})</button>
+          <button type="button" class="actor-name link btn-ghost" onclick={() => ctx.openDocument(actorOpenRef)} aria-label={t("chat.openActor", { name: actorName })}>({actorName})</button>
         {:else}
           <em class="actor-name">({actorName})</em>
         {/if}
@@ -580,20 +580,20 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
   }
   .header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .author {
     font-weight: 700;
   }
   .chip {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     padding: 0 4px;
     border-radius: var(--radius-1);
     border: 1px solid var(--border);
@@ -601,7 +601,7 @@
   .revise-box {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
@@ -609,7 +609,7 @@
   .revise-recipients {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -617,12 +617,12 @@
   .revise-recipients label {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     min-height: 2.5rem;
   }
   .revise-actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .tombstone {
     font-style: italic;
@@ -630,8 +630,6 @@
   }
   .actor-name.link {
     font-style: italic;
-    background: none;
-    border: none;
     padding: 0;
     color: var(--accent);
     cursor: pointer;
@@ -656,9 +654,8 @@
   .roll-block {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
   }
   .roll-formula {
@@ -668,8 +665,9 @@
   .roll-result {
     display: flex;
     align-items: baseline;
-    gap: var(--space-1);
-    font-size: 1.4em;
+    gap: var(--gap-group);
+    font-size: var(--font-size-figure);
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
   }
   .roll-pass.pass {
@@ -681,37 +679,37 @@
   .roll-dice {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .die-chip {
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
     padding: 0 6px;
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
+    font-variant-numeric: tabular-nums;
   }
   .die-chip.dropped {
     opacity: 0.5;
     text-decoration: line-through;
   }
   .die-chip.crit-success {
-    border-color: var(--success);
+    color: var(--success);
   }
   .die-chip.crit-fail {
-    border-color: var(--danger);
+    color: var(--danger);
   }
   .die-label,
   .die-symbols {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     opacity: 0.8;
   }
   .roll-counters,
   .roll-symbol-counts {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
-    font-size: 0.9em;
+    gap: var(--gap-group);
+    font-size: var(--font-size-sm);
   }
   .counter.positive {
     color: var(--success);
@@ -726,14 +724,14 @@
   .recalc-menu {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding-top: var(--space-1);
     border-top: 1px dashed var(--border);
   }
   .recalc-die-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .recalc-die-row input[type="number"] {
     width: 4em;
@@ -757,7 +755,7 @@
   }
   .actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .actions button {
     // Touch floor: these buttons are permanently visible on touch devices (no
@@ -784,13 +782,13 @@
   .edit-box {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .edit-box textarea {
     min-height: 44px;
   }
   .edit-actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
 </style>

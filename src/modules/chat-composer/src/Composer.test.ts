@@ -868,3 +868,12 @@ describe("Composer — speak-as-token", () => {
     expect(screen.queryByText("chat.composer.speakingAsToken")).toBeNull();
   });
 });
+
+describe("Composer buttons", () => {
+  it("composer has exactly one primary button", () => {
+    renderComposer();
+    const primary = document.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("chat.composer.send");
+  });
+});

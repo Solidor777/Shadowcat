@@ -504,3 +504,29 @@ describe("ChatPanel — empty state", () => {
     expect(screen.getByTestId("chat-empty")).toBeTruthy();
   });
 });
+
+/** The accessible name of the GM's channel edit toggle: the i18n key, since the test context returns keys. */
+const EDIT_LABEL = "chat.channels.edit";
+
+describe("ChatPanel — channel tabs and buttons", () => {
+  it("the channel filters are tabs and only the chosen one is selected", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { general: { name: "General" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: new ContributionRegistry() }) });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true")).toHaveLength(1);
+    await fireEvent.click(tabs[1]);
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("the channel edit toggle sits outside the tab list", () => {
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    const toggle = screen.getByRole("button", { name: EDIT_LABEL });
+    expect(screen.getByRole("tablist").contains(toggle)).toBe(false);
+  });
+
+  it("chat panel has no primary button", () => {
+    const { container } = render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+});

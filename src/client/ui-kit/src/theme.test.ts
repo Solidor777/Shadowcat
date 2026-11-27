@@ -329,3 +329,17 @@ describe("shared type, motion and rhythm scale", () => {
     for (const name of Object.keys(SCALE_ADDITIONS)) expect(colors).not.toContain(name);
   });
 });
+
+/** The surfaces a chat card can sit on: `MessageCard`'s `.card` sets no background, so a card shows its panel's surface, which is `surface-base` (dockview's group background) or `surface-raised`. */
+const CARD_SURFACES = ["surface-base", "surface-raised"] as const satisfies readonly ThemeTokenName[];
+
+describe("chat card colors", () => {
+  it("success and danger text stay readable on the chat card's surfaces in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      for (const surface of CARD_SURFACES) {
+        expect(wcagContrast(def.tokens.success, def.tokens[surface])).toBeGreaterThanOrEqual(4.5);
+        expect(wcagContrast(def.tokens.danger, def.tokens[surface])).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

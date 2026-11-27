@@ -406,3 +406,14 @@ describe("AudioPanel", () => {
     }
   });
 });
+
+describe("AudioPanel buttons", () => {
+  it("audio panel has exactly one primary button", () => {
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(audioStateDoc([track("e1")])), audio: audioFixture() }),
+    });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("audio.create");
+  });
+});

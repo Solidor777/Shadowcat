@@ -225,7 +225,7 @@
 </script>
 
 <section class="combat-tracker" class:compact aria-label={ctx.t("combatTracker.title")}>
-  <h2>{ctx.t("combatTracker.title")}</h2>
+  <h2 class="panel-title">{ctx.t("combatTracker.title")}</h2>
   {#if frozen}
     <p role="status" data-testid="combat-tracker:paused" title={ctx.t("combatTracker.paused")}>{ctx.t("combatTracker.paused")}</p>
   {/if}
@@ -266,7 +266,7 @@
   .combat-tracker {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
     color: var(--text-primary);
 
     &.compact {
@@ -279,7 +279,7 @@
 
   .rows {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-row);
 
     &.compact {
       grid-template-columns: 1fr;

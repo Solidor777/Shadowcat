@@ -214,7 +214,7 @@
   <p class="duck-gain" data-testid="duck-gain" data-duck-gain={ctx.audio.duck.gain}>
     {t("audio.duckGain", { gain: ctx.audio.duck.gain.toFixed(2) })}
   </p>
-  <h3>{t("audio.channelsTitle")}</h3>
+  <h3 class="section-title">{t("audio.channelsTitle")}</h3>
   {#each CHANNELS as id (id)}
     <div class="channel-row">
       <label>
@@ -256,7 +256,7 @@
     </label>
   {/if}
 
-  <h3>{t("audio.nowPlaying")}</h3>  <ul class="now-playing">
+  <h3 class="section-title">{t("audio.nowPlaying")}</h3>  <ul class="now-playing">
     {#each audioState?.playing ?? [] as p (p.id)}
       <li data-testid="playing-row" data-playing-id={p.id}>
         <span class="playing-name">{displayName(p)}</span>
@@ -289,7 +289,7 @@
     <button type="button" data-testid="stop-all" onclick={() => playOp({ type: "stop_all" })}>{t("audio.stopAll")}</button>
   {/if}
 
-  <h3>{t("audio.playlists")}</h3>
+  <h3 class="section-title">{t("audio.playlists")}</h3>
   <input type="search" data-testid="playlists-search" aria-label={t("audio.search")} placeholder={t("audio.search")} bind:value={query} />
   <ul class="playlists">
     {#each hits as hit (hit.id)}
@@ -311,6 +311,6 @@
   </ul>
   {#if canCreate}
     <input type="text" data-testid="playlists-name" aria-label={t("audio.newPlaylistName")} placeholder={t("audio.newPlaylistName")} bind:value={newName} />
-    <button type="button" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
+    <button type="button" class="btn-primary" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
   {/if}
 </section>

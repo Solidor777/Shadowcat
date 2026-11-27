@@ -417,12 +417,14 @@
 </script>
 
 <section class="chat" data-tour="chat.panel">
-  <div class="strip" role="tablist" aria-label={t("chat.channels")} data-tour="chat.channels">
-    <button type="button" class:active={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
-    {#each channelEntries as [id, c] (id)}
-      <button type="button" class:active={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>
-    {/each}
-    <button type="button" class:active={view.kind === "gm"} onclick={() => (view = { kind: "gm" })}>{t("chat.gmChannel")}</button>
+  <div class="strip" data-tour="chat.channels">
+    <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
+      <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
+      {#each channelEntries as [id, c] (id)}
+        <button type="button" role="tab" aria-selected={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>
+      {/each}
+      <button type="button" role="tab" aria-selected={view.kind === "gm"} onclick={() => (view = { kind: "gm" })}>{t("chat.gmChannel")}</button>
+    </div>
     {#if ctx.role === "gm"}
       <button type="button" class="edit-toggle" aria-label={t("chat.channels.edit")} aria-pressed={editing} onclick={() => (editing = !editing)}>⚙</button>
     {/if}
@@ -482,19 +484,21 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .strip {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-group);
   }
   .strip button {
     min-height: 44px;
     min-width: 44px;
-  }
-  .strip button.active {
-    font-weight: 700;
   }
   .edit-toggle {
     margin-left: auto;
@@ -502,12 +506,12 @@
   .editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .editor-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .editor-row input,
   .editor-row button {
@@ -519,7 +523,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .empty {
     margin: 0;
