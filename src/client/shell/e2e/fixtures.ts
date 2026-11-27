@@ -91,14 +91,13 @@ export async function login(
   await page.getByRole("button", { name: "Log in" }).click();
 }
 
-/** Idempotently opens a launcher panel by its contribution id: checks the launcher item's
- * `aria-checked` (driven by `LauncherMenu`'s live `ctx.panels.isOpen` read — the item is a
- * `role="menuitemcheckbox"` toggle, since `aria-pressed` is invalid ARIA on `role="menuitem"`)
- * and clicks only when the panel is not already open — a second call with the panel already open
- * is a no-op, unlike clicking the launcher item unconditionally (`activate`'s `ctx.panels.toggle`
- * would instead CLOSE it). Shared by every spec that reaches a launcher-closed panel (in place of
- * each file's own duplicated copy — see `combat-settings.spec.ts`'s `activateTool` for the same
- * check-before-click idiom applied to a tool-rail button).
+/** Idempotently shows a launcher panel by its contribution id: opens the launcher, then clicks the
+ * panel's item only when the panel's slot is not visible on screen. A panel that is minimized,
+ * closed, or docked as a background tab is not visible, and the launcher item brings it to the
+ * front. A panel already visible is left alone: clicking its launcher item would minimize it
+ * (`LauncherMenu`'s `activate` calls `ctx.panels.toggle`). Shared by every spec that reaches a
+ * launcher panel (in place of each file's own duplicated copy — see `combat-settings.spec.ts`'s
+ * `activateTool` for the same check-before-click idiom applied to a tool-rail button).
  * @param page - The page to drive.
  * @param contributionId - The panel contribution's id (e.g. `"notes:panel"`).
  * @example
@@ -110,10 +109,10 @@ export async function login(
 export async function openPanel(page: Page, contributionId: string): Promise<void> {
   await page.getByTestId("launcher-trigger").click();
   const item = page.getByTestId(`launcher-item-${contributionId}`);
-  if ((await item.getAttribute("aria-checked")) !== "true") {
+  if (!(await page.locator(`[data-panel="${contributionId}"]`).isVisible())) {
     await item.click();
   } else {
-    // Already open: dismiss the menu we just opened via Escape rather than re-clicking the
+    // Already visible: dismiss the menu we just opened via Escape rather than re-clicking the
     // trigger — the full-viewport `sc-launcher-backdrop` (`onpointerdown` dismissal) sits above
     // the trigger while the menu is open and intercepts a second trigger click, hanging the
     // action on actionability retries forever. The open menu's `MenuKeyboard` registration with

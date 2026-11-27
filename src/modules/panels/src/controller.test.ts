@@ -53,6 +53,85 @@ test("open on a closed reg uses its defaultPlacement", () => {
   expect(loc.where === "docked" && loc.zone).toBe("bottom");
 });
 
+/** Builds a controller whose two panels both dock into the right zone's one group.
+ * @returns The controller; "b:panel" is the group's active tab, "a:panel" a background tab.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * const ctrl = sharedGroupController();
+ * ```
+ */
+function sharedGroupController(): PanelsController {
+  const contributions = new ContributionRegistry();
+  for (const id of ["a:panel", "b:panel"]) {
+    contributions.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      component: {},
+      panel: { icon: id, labelKey: `${id}.tab`, defaultPlacement: { kind: "docked", zone: "right" } },
+    });
+  }
+  return new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+}
+
+/** The active tab id of the right zone's first group.
+ * @param ctrl The controller to read.
+ * @returns The active tab id.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * declare const ctrl: PanelsController;
+ * activeRightTab(ctrl);
+ * ```
+ */
+function activeRightTab(ctrl: PanelsController): string {
+  return ctrl.layout.expanded.zones.right.groups[0].active;
+}
+
+test("toggle on a docked background tab makes it the active tab instead of minimizing it", () => {
+  const ctrl = sharedGroupController();
+  expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
+  expect(locate(ctrl.layout, "b:panel").where).toBe("docked");
+  expect(ctrl.layout.expanded.zones.right.groups[0].tabs).toEqual(["a:panel", "b:panel"]);
+  expect(activeRightTab(ctrl)).toBe("b:panel");
+
+  ctrl.toggle("a:panel");
+
+  expect(activeRightTab(ctrl)).toBe("a:panel");
+  expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
+});
+
+test("toggle on the docked active tab still minimizes it", () => {
+  const ctrl = sharedGroupController();
+
+  ctrl.toggle("b:panel");
+
+  expect(locate(ctrl.layout, "b:panel").where).toBe("minimized");
+});
+
+test("toggle on a floating panel under another floating panel raises it; on the top one it minimizes", () => {
+  const ctrl = sharedGroupController();
+  const rect = { x: 10, y: 10, w: 200, h: 200 };
+  ctrl.dispatch({ op: "float", id: "a:panel", rect });
+  ctrl.dispatch({ op: "float", id: "b:panel", rect });
+  const zOf = (id: string): number => ctrl.layout.expanded.floating.find((f) => f.id === id)!.z;
+  expect(zOf("b:panel")).toBeGreaterThan(zOf("a:panel"));
+
+  ctrl.toggle("a:panel");
+  expect(locate(ctrl.layout, "a:panel").where).toBe("floating");
+  expect(zOf("a:panel")).toBeGreaterThan(zOf("b:panel"));
+
+  ctrl.toggle("a:panel");
+  expect(locate(ctrl.layout, "a:panel").where).toBe("minimized");
+});
+
 test("an op (engine gesture or PanelsApi call) persists the encoded new tree", () => {
   const contributions = registry();
   const setPanelLayout = vi.fn();

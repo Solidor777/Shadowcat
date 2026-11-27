@@ -95,9 +95,9 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
     await expect(playerSheet.getByTestId("note-body").locator("strong")).toBeVisible();
 
     // The player clicks the roll button; the chat panel shows a roll card.
-    // Chat is `defaultPlacement: docked` — already open at session start, so it needs no
-    // `openPanel` call here.
+    // Chat docks as a tab beside Notes, so it is brought forward to see the card.
     await playerSheet.getByRole("button", { name: "Luck" }).click();
+    await openPanel(player, "chat:panel");
     await expect(player.locator(".roll-block")).toHaveCount(1, { timeout: 15_000 });
 
     // The GM creates a child note from the sheet — private by default, so it doesn't yet reach

@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, openPanel } from "./fixtures";
 
 // A 1×1 PNG, uploaded as an in-memory buffer.
 const PNG_1X1 = Buffer.from(
@@ -17,7 +17,7 @@ test("the composer's image button is gated by the chat images setting, and a sen
   await page.getByLabel("New world name").fill("Chat Media World");
   await page.getByRole("button", { name: "Create world" }).click();
 
-  // Chat panel docks by default; the "Insert an image" button is absent
+  // Chat panel docks by default and is the visible tab; the "Insert an image" button is absent
   // until the GM turns the chat images setting on.
   await expect(page.getByTitle("Insert an image")).toHaveCount(0);
 
@@ -25,6 +25,8 @@ test("the composer's image button is gated by the chat images setting, and a sen
   await page.getByTestId("launcher-item-game-settings:panel").click();
   await page.getByLabel("Images: asset links and server-fetched copies of linked images; never hotlinked", { exact: true }).check();
 
+  // Settings and chat are tabs of one group: bring Chat forward to see its composer.
+  await openPanel(page, "chat:panel");
   await expect(page.getByTitle("Insert an image")).toBeVisible();
 
   // Upload an asset to insert.
@@ -36,6 +38,7 @@ test("the composer's image button is gated by the chat images setting, and a sen
     .setInputFiles({ name: "map.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
 
+  await openPanel(page, "chat:panel");
   // Insert via the composer's image button: opens the pick overlay. A tile click only
   // SELECTS (`AssetGrid`'s `onclick` -> `select`); the pick is confirmed through
   // `PickConfirmBar`'s confirm button, the primary path every pick mode shares (double-click

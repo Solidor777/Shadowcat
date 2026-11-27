@@ -108,6 +108,32 @@ test("three launcher panels each keep at least 300px of content height at 1366x7
   expect(stage.width / LAPTOP_VIEWPORT.width).toBeGreaterThan(0.6);
 });
 
+// Panels share one tab group, so choosing a panel that sits behind the visible tab must show it
+// rather than close it; choosing the visible one still closes it.
+test("the launcher brings a background tab forward and still minimizes the visible one", async ({
+  page,
+  account,
+}) => {
+  await enterFreshWorld(page, "Launcher Tabs World", account);
+  const chat = page.locator('[data-panel="chat:panel"]');
+  const settings = page.locator('[data-panel="settings:panel"]');
+  await expect(chat).toBeVisible();
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-settings:panel").click();
+  await expect(settings).toBeVisible();
+  await expect(chat).not.toBeVisible();
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-chat:panel").click();
+  await expect(chat).toBeVisible();
+  await expect(settings).not.toBeVisible();
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-chat:panel").click();
+  await expect(chat).not.toBeVisible();
+});
+
 // The drag changes the live size, the layout tree follows it and reconciles; the new position
 // must survive that reconcile instead of snapping back to the default.
 test("a sash drag survives the reconcile it triggers", async ({ page, account }) => {

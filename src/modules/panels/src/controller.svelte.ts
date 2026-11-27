@@ -608,7 +608,9 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   }
 
   /** Minimizes an open/docked/floating panel; opens (per its own
-   * `defaultPlacement`) a minimized or closed one.
+   * `defaultPlacement`) a minimized or closed one. A panel that is open but not in front — a
+   * docked tab behind its group's active tab, or a floating window under another — is brought
+   * forward instead of minimized, so choosing it always shows it.
    * @param id The panel id to toggle.
    * @example
    * ```ts
@@ -622,11 +624,25 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   toggle(id: string): void {
     const loc = locate(this.#layout, id);
-    if (loc.where === "minimized" || loc.where === "closed") {
+    if (loc.where === "minimized" || loc.where === "closed" || this.#isBehind(id)) {
       this.open(id);
     } else {
       this.dispatch({ op: "minimize", id });
     }
+  }
+
+  /** Whether `id` is docked behind its group's active tab, or floating under a window with a
+   * higher z — open, but hidden from the user.
+   * @param id The panel id to test.
+   * @returns `true` iff an `open` op for `id` would change the layout (a focus move).
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from toggle
+   * this.#isBehind("chat");
+   * ```
+   */
+  #isBehind(id: string): boolean {
+    return applyOp(this.#layout, { op: "open", id }) !== this.#layout;
   }
 
   /** Whether `id` is placed anywhere visible in `#layout` — docked, floating, or

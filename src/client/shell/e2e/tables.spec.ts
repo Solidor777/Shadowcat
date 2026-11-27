@@ -146,9 +146,8 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
-    // Both sides watch chat for the rest of the scenario. Chat is `defaultPlacement: docked`
-    // — the ONE panel every session starts with already open — so it needs no `openPanel`
-    // call.
+    // Both sides watch chat for the rest of the scenario. Chat is the visible tab at the start;
+    // the GM brings it forward again whenever another panel's tab has covered it.
 
     // The GM creates "Loot" (world-readable by default: `buildTableDoc`'s `permissions.default:
     // "observer"`) and its sheet opens.
@@ -175,6 +174,7 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
     // GM-only server-side and never reach this component — so there is no GM/player markup
     // difference to assert).
     await sheet.getByTestId("table-draw").click();
+    await openPanel(gm, "chat:panel");
     await expect(drawCards(gm)).toHaveCount(1, { timeout: 15_000 });
     await expect(drawCards(player)).toHaveCount(1, { timeout: 15_000 });
     await expect(drawCards(gm).locator(".table-draw-header .roll-tooltip-trigger")).toBeVisible();
@@ -183,8 +183,10 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
     await expect(drawCards(player).locator(".table-draw-row-label")).toHaveText(/Potion|Sword/);
 
     // The panel's own quick Draw posts a second card, also visible to both. `tables:panel`
-    // is already open from the earlier `openPanel` call above.
+    // sits behind Chat now, so it is brought forward first.
+    await openPanel(gm, "tables:panel");
     await gm.getByTestId("table-quick-draw").click();
+    await openPanel(gm, "chat:panel");
     await expect(drawCards(gm)).toHaveCount(2, { timeout: 15_000 });
     await expect(drawCards(player)).toHaveCount(2, { timeout: 15_000 });
   } finally {
