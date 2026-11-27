@@ -10,7 +10,7 @@
   } from "./trigger";
   import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
-  import { DICE_SETTINGS_DOC_TYPE, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
+  import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
    * `dispose()` releases its WebGL context: disposed after 60 s idle,
@@ -18,6 +18,7 @@
   const IDLE_DISPOSE_MS = 60_000;
 
   const ctx = getAppContext();
+  const log = consoleLogger();
   let host: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let engine: DiceEngine | null = null;
@@ -217,12 +218,20 @@
     } else {
       try {
         const e = await ensureEngine();
+        // A dismissal while the engine loaded: spawn nothing.
+        if (startedIn !== generation) {
+          releaseIfIdle();
+          return;
+        }
         await e.throwDice(specs, q.rollId);
-      } catch {
-        abandonRendering();
+      } catch (error) {
+        abandonRendering(error);
         return;
       }
-      if (startedIn !== generation) return;
+      if (startedIn !== generation) {
+        releaseIfIdle();
+        return;
+      }
       settledState = "settled";
       lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     }
@@ -239,16 +248,32 @@
     }, reducedMotionPreferred(ctx) ? 0 : 2500);
   }
 
+  /** Clears the stage and schedules engine disposal when no roll is active; a roll still
+   * tumbling keeps its dice.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when a dismissed roll ends
+   * releaseIfIdle();
+   * ```
+   */
+  function releaseIfIdle(): void {
+    if (queue.active.length > 0) return;
+    engine?.clearDice();
+    scheduleIdleDisposal();
+  }
+
   /** Gives up on 3D rendering for the session: drops every queued roll and the engine,
    * hides the dismiss layer, and makes `handlePlay` skip later rolls. The chat card stays
    * the source of truth for the roll.
+   * @param error What the engine or throw rejected with; logged at debug level only.
    * @example
    * ```
    * // private helper; not part of the public API — invoked when the engine fails
-   * abandonRendering();
+   * abandonRendering(new Error("no webgl"));
    * ```
    */
-  function abandonRendering(): void {
+  function abandonRendering(error: unknown): void {
+    log.debug("dice-3d: 3D rendering failed; the overlay is skipped for this session", error);
     renderFailed = true;
     generation += 1;
     queue = createRollQueue();
@@ -307,6 +332,7 @@
         queue = createRollQueue();
         settledState = "idle";
         engine?.clearDice();
+        scheduleIdleDisposal();
       },
     });
     const observer = new ResizeObserver(() => {

@@ -389,6 +389,9 @@ export class DiceEngine {
   dispose(): void {
     this.#disposed = true;
     if (this.#rafHandle !== null) cancelAnimationFrame(this.#rafHandle);
+    // Mark every die cleared so a tumble still ticking resolves instead of stepping the
+    // freed world.
+    for (const die of this.#live) die.cleared = true;
     this.#live = [];
     this.#renderer?.dispose();
     this.#world?.free();

@@ -173,6 +173,21 @@ describe("DiceEngine", () => {
     engine.dispose();
   });
 
+  it("dispose resolves a still-tumbling throw without stepping or freezing freed bodies", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    const settling = engine.throwDice(
+      [{ kind: { Numeric: { min: 1, max: 6 } }, labels: ["1", "2", "3", "4", "5", "6"], targetIndex: 3 }],
+      "roll-4",
+    );
+    const body = rigidBodies[rigidBodies.length - 1] as { linvel: () => unknown; setEnabled: ReturnType<typeof vi.fn> };
+    body.linvel = () => ({ x: 5, y: 0, z: 0 });
+    engine.dispose();
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(settling).resolves.toEqual([]);
+    expect(body.setEnabled).not.toHaveBeenCalled();
+  });
+
   it("dispose is idempotent and stops the render loop", async () => {
     const canvas = document.createElement("canvas");
     const engine = new DiceEngine(canvas, { antialias: false, color: "#2d6ee8", labelColor: "#ffffff" });

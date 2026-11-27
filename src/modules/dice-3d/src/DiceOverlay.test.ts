@@ -129,14 +129,15 @@ describe("DiceOverlay", () => {
     });
 
     it("skips the overlay quietly when 3D rendering fails, and does not retry", async () => {
+      const failing = {
+        init: vi.fn().mockRejectedValue(new Error("no webgl")),
+        throwDice: vi.fn(),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
       vi.mocked(DiceEngine).mockImplementationOnce(function () {
-        return {
-          init: vi.fn().mockRejectedValue(new Error("no webgl")),
-          throwDice: vi.fn(),
-          resize: vi.fn(),
-          clearDice: vi.fn(),
-          dispose: vi.fn(),
-        };
+        return failing;
       } as never);
       const store = new DocumentStore();
       const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
@@ -148,7 +149,73 @@ describe("DiceOverlay", () => {
       deliver(store, 2, "r2");
       await vi.advanceTimersByTimeAsync(10);
       expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
+      expect(failing.dispose).toHaveBeenCalled();
       expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+    });
+
+    it("skips the overlay quietly when a throw rejects", async () => {
+      const failing = {
+        init: vi.fn().mockResolvedValue(undefined),
+        throwDice: vi.fn().mockRejectedValue(new Error("context lost")),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return failing;
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      expect(failing.dispose).toHaveBeenCalled();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(failing.throwDice).toHaveBeenCalledTimes(1);
+    });
+
+    it("a dismissal while the engine is still loading spawns no dice and clears the stage", async () => {
+      let finishInit: () => void = () => {};
+      const loading = {
+        init: vi.fn().mockReturnValue(new Promise<void>((resolve) => { finishInit = resolve; })),
+        throwDice: vi.fn().mockResolvedValue([]),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return loading;
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      (container.querySelector(".dice3d-dismiss") as HTMLButtonElement).click();
+      loading.clearDice.mockClear();
+      finishInit();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(loading.throwDice).not.toHaveBeenCalled();
+      expect(loading.clearDice).toHaveBeenCalled();
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(loading.dispose).toHaveBeenCalled();
+    });
+
+    it("keeps the dice while another roll is still active when the first hold ends", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(1000);
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(1700);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(engine.clearDice).toHaveBeenCalledTimes(1);
     });
   });
 });
