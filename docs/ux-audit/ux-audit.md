@@ -9,7 +9,7 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 3 | 12 | 0 | 0 | 25 | 40 |
+| Major | 4 | 11 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
@@ -19,7 +19,7 @@ Functional bugs (separate from the table): 10 (3 fixed, 2 approved, 5 open), tra
 
 - **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 is fixed on desktop-1366 and the scroll part of gm-session-combat-audio-01 is fixed, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
 - **The default dock arrangement squeezed the working area (fixed where checked).** The default is now a large map with the side panels as full-height tabs of one group (stacked under the map in portrait), a panel opened from the launcher joins that group as a tab, and the Panels menu has a Reset layout item. gm-first-run-04 and gm-session-combat-audio-05 are fixed (player-play-05 stays approved: its fit-on-entry and recentre control are open, so only its layout part is done); the other findings of this family (gm-scene-prep-03, gm-session-table-03, player-join-15, player-character-17, rest-notes-tables-04, rest-assets-02, rest-settings-keys-02, rest-backups-02, rest-panels-04) still need their own check runs.
-- **Inviting players is hard to find.** The first-run path never says where invites live (gm-first-run-02).
+- **Inviting players was hard to find (fixed where checked).** A GM-only Invite players button sits in the top bar, a dismissible Invite your players card shows to a GM alone in a world, and the stage tour ends on the button; gm-first-run-02 is fixed on desktop-1366.
 - **The GM could not pick a player's view (fixed).** The See as list now names every player who owns a token, through the token or its actor (gm-session-table-04 is fixed; the audit seed now sets the actor owner, so "Center on my token" enables for the owning player, player-character-BUG-01).
 - **The combat tracker hides whose turn it is.** No name or highlight, and combatants read "Unnamed" (gm-session-combat-audio-02, gm-session-combat-audio-03).
 - **The tool rail truncates labels and clips its last tools** on every profile (gm-first-run-03, gm-scene-prep-04, gm-session-table-06, gm-session-combat-audio-06).
@@ -56,11 +56,13 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-02 before](screenshots/gm-first-run-02-before.webp)
 
 Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/video.webm) @ 00:02
+
+Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** The ready screen promises "create a world and invite your players" but names no place. After world creation the tour covers only the stage and vision mode (2 steps), and the hint points at Settings only for "Replay tours". The invite and member controls are in Settings under Role, Language, Theme and Performance, behind Panels then Settings then a scroll that does not work (see the Blocker). The launcher lists both "Game settings" and "Settings" with different icons and no hint which holds players. The world list offers only "Join with an invite code" (for players). Run note: "seat-existing-account: no such control; the settings panel seats a player only through an invite code the player redeems from their own login". Login to first invite is at least: create world, tour (4 taps or Skip), Panels, Settings, scroll, Members, Create invite.  **Fix:** add an "Invite players" entry point after world creation (a topbar button or prompt), add a third tour step pointing at it, name the location in the ready screen copy ("Panels > Settings > Members"), and rename "Settings" and "Game settings" so the difference is clear. [proposal](findings/gm.md#p-gm-first-run-02)
 

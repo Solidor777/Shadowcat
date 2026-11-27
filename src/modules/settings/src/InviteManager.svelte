@@ -180,7 +180,7 @@
 </script>
 
 {#if role === "gm"}
-  <section class="invite-manager">
+  <section class="invite-manager" data-tour="settings.invites">
     <h3>{t("settings.invites.title")}</h3>
     <form onsubmit={mint}>
       <label>

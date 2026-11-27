@@ -10,7 +10,14 @@ import { stageTour } from "./tour";
 /** Props that keep the stage from creating a real WebGL backend; the init never settles. */
 const pendingBackend = { createBackend: vi.fn(() => new Promise<never>(() => {})) };
 
+/** The topbar's GM-only invite button, the one anchor the stage does not mount. */
+const INVITE_TARGET = "topbar.invite";
+
 describe("stage tour", () => {
+  it("ends with a step pointing at the topbar's invite button", () => {
+    expect(stageTour.steps.at(-1)?.target).toBe(INVITE_TARGET);
+  });
+
   it("is contributed under the tour contract and passes registry validation", () => {
     const contributions = new ContributionRegistry();
     stage.register({ contributions } as never);
@@ -31,7 +38,9 @@ describe("stage tour", () => {
 
   it("targets only anchors a GM's stage mounts", () => {
     render(Stage, { props: pendingBackend, context: setAppContextForTest({ role: "gm", subscribeScene: () => ({ unsubscribe() {} }) }) });
-    for (const step of stageTour.steps) expect(findTourAnchor(document, step.target), step.target).not.toBeNull();
+    for (const step of stageTour.steps.filter((s) => s.target !== INVITE_TARGET)) {
+      expect(findTourAnchor(document, step.target), step.target).not.toBeNull();
+    }
   });
 
   it("leaves the vision picker step unmounted for a player", () => {

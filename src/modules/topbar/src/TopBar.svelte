@@ -4,22 +4,43 @@
   import Presence from "./Presence.svelte";
   import SessionPauseBanner from "./SessionPauseBanner.svelte";
   import PauseControls from "./PauseControls.svelte";
-  import type { KeybindingOptions, KeybindingRegistration } from "@shadowcat/core";
+  import InvitePrompt from "./InvitePrompt.svelte";
+  import { TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
 
   /** TopBar props. */
   interface Props {
     /** The topbar module's keybinding registrar, handed to the GM pause controls. */
     registerKeybinding?: (bindingId: string, opts: KeybindingOptions) => KeybindingRegistration;
+    /** Per-world, per-account memory of the "Invite your players" prompt's dismissal. Absent: no prompt. */
+    invitePrompt?: {
+      /** Whether this GM already dismissed or used the prompt in `world`.
+       * @param world The current world id.
+       * @returns `true` once the prompt must stay hidden. */
+      isDismissed: (world: string) => boolean;
+      /** Records that the prompt is done for `world`.
+       * @param world The current world id. */
+      dismiss: (world: string) => void;
+    };
   }
-  const { registerKeybinding }: Props = $props();
+  const { registerKeybinding, invitePrompt }: Props = $props();
 
   const ctx = getAppContext();
-  const { world, t } = ctx;
-  const compact = $derived(sizeClass() === "compact");
-
+  const { world, t, role, members } = ctx;
   // The settings panel is a registered panel; the topbar's settings entry is a
   // stable, standard-location toggle for it (no new seam).
   const SETTINGS_PANEL_ID = "settings:panel";
+  const isGm = role === "gm";
+  // Set by this session's own dismissal so the card hides at once, before the write settles.
+  let promptDismissed = $state(false);
+  // The card hangs over the right-hand panel area, so it yields while the settings panel, where the
+  // invite controls live, is open. `members` is the live roster map (all roles, the GM included): a GM alone in the world has
+  // nobody to invite yet.
+  const showPrompt = $derived(
+    isGm && invitePrompt !== undefined && !promptDismissed && !invitePrompt.isDismissed(world) && members.size <= 1 &&
+      !ctx.panels.isOpen(SETTINGS_PANEL_ID),
+  );
+  const compact = $derived(sizeClass() === "compact");
+
   /**
    * Toggles the settings panel via `AppContext.panels` — the same seam
    * `LauncherMenu.activate` uses, making this button an alternate,
@@ -34,6 +55,62 @@
    */
   function toggleSettings(): void {
     ctx.panels.toggle(SETTINGS_PANEL_ID);
+  }
+
+  /** The anchor id `InviteManager` sets on its section. */
+  const INVITES_ANCHOR = "settings.invites";
+  /** Animation frames to wait for the opened settings panel to mount its invite section. */
+  const REVEAL_FRAMES = 30;
+  /**
+   * Opens the settings panel and scrolls its invite section into view once the panel has mounted
+   * it. The section is found through its `data-tour` anchor, the one sanctioned way to name
+   * another module's markup.
+   * @returns Nothing; opens the panel and starts the scroll as side effects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Invite players button
+   * openInvites();
+   * ```
+   */
+  function openInvites(): void {
+    ctx.panels.open(SETTINGS_PANEL_ID);
+    ctx.panels.focus(SETTINGS_PANEL_ID);
+    let frames = 0;
+    const reveal = (): void => {
+      const section = document.querySelector(`[${TOUR_ANCHOR_ATTR}="${INVITES_ANCHOR}"]`);
+      if (section) section.scrollIntoView({ block: "start" });
+      else if (frames++ < REVEAL_FRAMES) requestAnimationFrame(reveal);
+    };
+    requestAnimationFrame(reveal);
+  }
+
+  /**
+   * Handles the prompt's Create invite choice: the prompt has done its job, so it is dismissed
+   * for this world while the settings panel opens on the invite controls.
+   * @returns Nothing; dismisses the prompt and opens the invite controls as side effects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the prompt's Create invite button
+   * createFromPrompt();
+   * ```
+   */
+  function createFromPrompt(): void {
+    dismissPrompt();
+    openInvites();
+  }
+
+  /**
+   * Hides the prompt and records the dismissal for this world.
+   * @returns Nothing; hides the prompt and stores the flag as side effects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the prompt's Later button
+   * dismissPrompt();
+   * ```
+   */
+  function dismissPrompt(): void {
+    promptDismissed = true;
+    invitePrompt?.dismiss(world);
   }
 </script>
 
@@ -52,6 +129,18 @@
 
   <PauseControls {registerKeybinding} />
 
+  {#if isGm}
+    <button
+      type="button"
+      class="invite-entry"
+      data-testid="topbar-invite"
+      data-tour="topbar.invite"
+      onclick={openInvites}
+    >
+      {t("topbar.invite")}
+    </button>
+  {/if}
+
   <div class="presence-slot">
     <Presence />
   </div>
@@ -67,6 +156,10 @@
     <span aria-hidden="true">🔧</span>
   </button>
 </header>
+
+{#if showPrompt}
+  <InvitePrompt oncreate={createFromPrompt} onlater={dismissPrompt} />
+{/if}
 
 <style lang="scss">
   .topbar {
@@ -110,6 +203,7 @@
     min-width: 0;
     overflow: hidden;
   }
+  .invite-entry,
   .settings-entry {
     display: inline-flex;
     align-items: center;
@@ -117,6 +211,7 @@
     min-width: 44px;
     min-height: 44px; /* touch target */
     padding: 0 var(--space-2);
+    white-space: nowrap;
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
     background: var(--surface-raised);
