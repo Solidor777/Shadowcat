@@ -820,4 +820,12 @@
   label {
     min-height: 32px;
   }
+  // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+  @media (pointer: coarse) {
+    .picker button,
+    input,
+    label {
+      min-height: var(--input-height-coarse);
+    }
+  }
 </style>

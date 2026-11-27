@@ -491,7 +491,7 @@ test.describe("on a coarse pointer", () => {
   test("the actors, conditions and factions panels keep their buttons and fields at least 44px tall", async ({ page, account }) => {
     await enterFreshWorld(page, `Touch Panels ${Date.now().toString(36)}`, account);
     const targets: [string, string[]][] = [
-      ["actors:panel", [".actors button[type=submit]", ".actors .actor-search", ".actors form input"]],
+      ["actors:panel", [".actors button[type=submit]", ".actors .actor-search", ".actors form input", ".actors [data-testid=visual-pick]", ".actors form label:has(select):has-text(\"Visual\")"]],
       ["conditions:panel", [".conditions > button", ".conditions input"]],
       ["factions:panel", [".factions > button", ".factions input"]],
     ];
@@ -504,5 +504,11 @@ test.describe("on a coarse pointer", () => {
         expect(box!.height, selector).toBeGreaterThanOrEqual(44);
       }
     }
+    await page.getByTestId("launcher-trigger").click();
+    await page.getByTestId("launcher-item-actors:panel").click();
+    const facing = page.locator(".actors form .facing-vision");
+    await facing.getByTestId("facing-enabled").check();
+    const arc = await facing.getByTestId("facing-arc").boundingBox();
+    expect(arc!.height, "facing arc").toBeGreaterThanOrEqual(44);
   });
 });
