@@ -359,6 +359,54 @@
   function dismiss(): void {
     ctx.dice3d.clear();
   }
+
+  /** Ids of the pointers that went down while no dice were showing and are still down. */
+  const earlyPointerIds = new Set<number>();
+  /** Size of `earlyPointerIds`, reactive so the dismiss layer can react to it. */
+  let earlyPointerCount = $state(0);
+
+  /** Records a pointer that goes down while the dismiss layer is absent: its gesture belongs
+   * to whatever is underneath, so the layer that appears mid-gesture must not take its events.
+   * A pointer that goes down while the layer is showing started on the layer and is not recorded.
+   * @param e The window-level pointerdown event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: PointerEvent;
+   * trackPointerDown(e);
+   * ```
+   */
+  function trackPointerDown(e: PointerEvent): void {
+    if (settledState !== "idle") return;
+    earlyPointerIds.add(e.pointerId);
+    earlyPointerCount = earlyPointerIds.size;
+  }
+
+  /** Forgets a pointer once its gesture ends (release or cancel).
+   * @param e The window-level pointerup or pointercancel event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: PointerEvent;
+   * trackPointerEnd(e);
+   * ```
+   */
+  function trackPointerEnd(e: PointerEvent): void {
+    earlyPointerIds.delete(e.pointerId);
+    earlyPointerCount = earlyPointerIds.size;
+  }
+
+  // Capture phase so the record happens before any stage handler can stop propagation.
+  $effect(() => {
+    window.addEventListener("pointerdown", trackPointerDown, true);
+    window.addEventListener("pointerup", trackPointerEnd, true);
+    window.addEventListener("pointercancel", trackPointerEnd, true);
+    return () => {
+      window.removeEventListener("pointerdown", trackPointerDown, true);
+      window.removeEventListener("pointerup", trackPointerEnd, true);
+      window.removeEventListener("pointercancel", trackPointerEnd, true);
+    };
+  });
 </script>
 
 <div
@@ -372,6 +420,7 @@
     <button
       type="button"
       class="dice3d-dismiss"
+      class:dice3d-dismiss-passthrough={earlyPointerCount > 0}
       aria-label={ctx.t("dice3d.dismiss")}
       onclick={dismiss}
     ></button>
@@ -400,5 +449,10 @@
     background: transparent;
     border: none;
     cursor: pointer;
+  }
+  // While a gesture that began before the layer appeared is still down, the layer lets every
+  // event through to the stage; only a gesture that starts on the layer dismisses.
+  .dice3d-dismiss-passthrough {
+    pointer-events: none;
   }
 </style>

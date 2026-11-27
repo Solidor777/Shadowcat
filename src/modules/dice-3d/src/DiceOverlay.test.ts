@@ -128,6 +128,43 @@ describe("DiceOverlay", () => {
       expect(container.querySelector(".dice3d-dismiss")).toBeNull();
     });
 
+    /** Dispatches a window-bound pointer event the way the browser would for pointer `id`. */
+    function pointer(target: EventTarget, type: string, id: number): void {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "pointerId", { value: id });
+      target.dispatchEvent(ev);
+    }
+
+    it("a gesture begun before the dice appear passes through the dismiss layer until it ends", async () => {
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      pointer(document.body, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const layer = container.querySelector(".dice3d-dismiss")!;
+      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(true);
+      pointer(document.body, "pointerup", 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
+      (layer as HTMLButtonElement).click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(container.querySelector(".dice3d-overlay")?.getAttribute("data-dice3d-state")).toBe("idle");
+    });
+
+    it("a pointer that goes down on the visible layer never passes through", async () => {
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const layer = container.querySelector(".dice3d-dismiss")!;
+      pointer(layer, "pointerdown", 2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(layer.classList.contains("dice3d-dismiss-passthrough")).toBe(false);
+      (layer as HTMLButtonElement).click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+    });
+
     it("skips the overlay quietly when 3D rendering fails, and does not retry", async () => {
       const failing = {
         init: vi.fn().mockRejectedValue(new Error("no webgl")),
