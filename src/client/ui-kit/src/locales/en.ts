@@ -1159,7 +1159,7 @@ export const en: Messages = {
   "assetBrowser.containersOgg": "Ogg only",
   "assetBrowser.containersWebm": "WebM only",
   "audio.tab": "Audio",
-  "audio.duckGain": "Music volume now: {percent}%",
+  "audio.duckGain": "Ducking: music and ambience at {percent}%",
   "audio.untitledTrack": "Untitled track",
   "audio.channelsTitle": "Channels",
   "audio.channelMaster": "Master",

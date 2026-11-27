@@ -58,7 +58,7 @@
   let value = $state("");
   let textarea = $state<HTMLTextAreaElement | undefined>(undefined);
 
-  // `@doc` trigger: a searchable document/token picker parallel in UI weight to the "Speak
+  // Link button (document-link trigger): a searchable document/token picker parallel in UI weight to the "Speak
   // as" picker above, wired to the existing `searchDocuments` AppContext seam — no new
   // search/lookup code. Live-search subscription mirrors ActorsPanel's own pattern
   // (torn down/recreated on every query change, guarded against a stale callback firing
@@ -533,7 +533,7 @@
   select {
     flex: 0 0 auto;
     min-height: 44px;
-    max-width: 11em;
+    max-width: 8em;
   }
   textarea {
     flex: 1 1 auto;

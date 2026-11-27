@@ -3,6 +3,7 @@ import { render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import enSource from "../../../client/ui-kit/src/locales/en.ts?raw";
 
 // The dice-sound picker lists assets in an effect, which would hit the network in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -38,6 +39,11 @@ describe("GameSettingsPanel choice labels", () => {
     const options = [...document.querySelectorAll("option")];
     const shown = options.filter((o) => RAW.includes(o.value));
     expect(shown.length).toBeGreaterThanOrEqual(RAW.length);
-    for (const o of shown) expect(RAW).not.toContain(o.textContent?.trim());
+    for (const o of shown) {
+      const label = o.textContent?.trim() ?? "";
+      expect(RAW).not.toContain(label);
+      // The test translator echoes keys, so the shown text is the key: it must be a catalog entry.
+      expect(enSource).toContain(`"${label}":`);
+    }
   });
 });
