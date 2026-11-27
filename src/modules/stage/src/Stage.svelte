@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext, activeTheme, Surface } from "@shadowcat/ui-kit";
-  import { noticeOncePerGesture, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
+  import { noticeOncePerGesture, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
     createPixiBackend,
@@ -505,8 +505,9 @@
         // e2e assertion can confirm the authored background reached the render layer
         // without inspecting WebGL pixels directly.
         host.dataset.background = (activeSceneDoc?.engine as SceneEngine | undefined)?.background ?? "";
-        // See-as-player candidates: distinct token owners the GM sees (best-effort labels).
-        playerOptions = [...new Set(documents.query("token").map((t) => t.owner).filter((o): o is string => !!o))];
+        // See-as-player candidates: distinct effective token owners (the token's own override, else
+        // its linked actor's owner), so a linked token without an override still lists its player.
+        playerOptions = [...new Set(documents.query("token").map((t) => effectiveOwner(t, documents)).filter((o): o is string => !!o))];
         // If the selected see-as target's token left, fall back to "See all" (drops the stale sub).
         if (gmView.startsWith("as:") && !playerOptions.includes(gmView.slice(3))) {
           gmView = "all";

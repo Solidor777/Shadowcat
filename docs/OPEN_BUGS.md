@@ -66,13 +66,13 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   gm-session-combat-audio-BUG-02 in `docs/ux-audit/ux-audit.md`. Seen again in the player
   cycle as player-play-BUG-04.
 
-## UX audit — tokens and combatants placed through the app carry no owner, so "Center on my token", end-my-turn and "See as" cannot work (suspected)
+## UX audit — end-my-turn not yet confirmed for a seated player (suspected)
 
-- [Medium, UNDIAGNOSED — product defect not excluded] "Center on my token" stays greyed for a
-  player who has a token, and the GM's "See as" list offers no player. Inferred from source, not
-  seen on screen: tokens and combatants placed through the UI have no owner, so the "mine" lookup
-  is empty. Report ids player-character-BUG-01 and player-play-BUG-02 in
-  `docs/ux-audit/ux-audit.md`. Approved for fixing.
+- [Medium, UNCONFIRMED] The audit world's actors now carry an owner, so a combatant added from an
+  owned token is stamped with that owner. Whether the player then sees the turn indicator and the
+  end-my-turn control has not been run: begin-combat never completed in the walk (the dice overlay
+  fault that blocked it is fixed, but the player-play flow has not been re-run). Report id
+  player-play-BUG-02 in `docs/ux-audit/ux-audit.md`. Approved for fixing.
 
 ## UX audit — Present to players changes the note's Default access (suspected)
 

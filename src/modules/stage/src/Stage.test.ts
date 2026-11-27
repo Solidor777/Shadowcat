@@ -108,6 +108,30 @@ test("see-as picker labels options by username from the members map", async () =
   await vi.waitFor(() => expect(getByText("See as Alice")).toBeTruthy());
 });
 
+test("see-as picker lists the player who owns a token through its linked actor", async () => {
+  const scope = { kind: "world", world_id: "w" };
+  const actor = { id: "act", doc_type: "actor", owner: OWNER, scope, name: "Mock Hero", engine: { displayName: "Mock Hero", visual: { kind: "image", asset: "a" }, size: { w: 1, h: 1 }, faction: null, conditions: [] } };
+  const token = { id: "tok", doc_type: "token", owner: null, scope, engine: { actor_id: "act" } };
+  const docs = {
+    query: (t: string) => (t === "token" ? [token] : []),
+    get: (id: string) => (id === "act" ? actor : id === "tok" ? token : undefined),
+    subscribe: () => () => {},
+    snapshot: () => [],
+    appliedSeq: 0,
+  } as unknown as ReadableDocuments;
+  const createBackend = vi.fn(async () => fakeBackend());
+  const { getByText } = render(Stage, {
+    props: { createBackend },
+    context: setAppContextForTest({
+      role: "gm",
+      documents: docs,
+      members: new Map([[OWNER, "Alice"]]),
+      subscribeScene: () => ({ unsubscribe() {} }),
+    }),
+  });
+  await vi.waitFor(() => expect(getByText("See as Alice")).toBeTruthy());
+});
+
 test("see-as picker falls back to the short id for an unknown owner", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
   const { getByText } = render(Stage, {

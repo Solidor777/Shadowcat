@@ -3,6 +3,19 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## UX audit — "Center on my token" greyed and "See as" listing no player
+
+- [Major, FIXED] A player who owned a token saw "Center on my token" greyed, and the GM's "See as"
+  list offered no player (player-character-BUG-01, gm-session-table-04, part of player-play-BUG-02).
+  Token ownership resolves as the token's `owner`, else the linked actor's `owner`
+  (`effectiveOwner`). Two causes: the audit seed granted players only `permissions.users` and never
+  set the actor's `owner`, so nothing resolved to a player; and `Stage`'s `playerOptions` read the
+  raw token `owner`, which a linked token never carries. Fixed: the seed's `heroDoc` also sets
+  `actor.owner`; `playerOptions` resolves each token through `effectiveOwner`. Ownership is not
+  stamped onto linked tokens. Test: a `Stage.test.ts` case with an unowned linked token whose actor
+  has an owner. Walk check: See as lists both players at gm-session-table step 12 and the button
+  is enabled at player-character step 14 (desktop-1920). End-my-turn is not yet confirmed.
+
 ## UX audit — a black die stayed on the map after a 3D dice roll
 
 - [Medium, FIXED] After any roll (a player's roll, a combat Roll all) a solid black hexagon, an

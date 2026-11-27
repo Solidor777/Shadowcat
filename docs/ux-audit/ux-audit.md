@@ -9,18 +9,18 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 1 | 14 | 0 | 0 | 25 | 40 |
+| Major | 3 | 12 | 0 | 0 | 25 | 40 |
 | Minor | 0 | 11 | 0 | 1 | 96 | 108 |
 | Polish | 0 | 1 | 0 | 0 | 50 | 51 |
 
-Functional bugs (separate from the table): 10 (2 fixed, 3 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (3 fixed, 2 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
 ### Top issues
 
 - **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 is fixed on desktop-1366 and the scroll part of gm-session-combat-audio-01 is fixed, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
 - **The default dock arrangement squeezes the working area.** Chat takes half the dock or screen, leaving the stage under half the width and the working panel in clipped slivers (gm-first-run-04, gm-scene-prep-03, gm-session-table-03, gm-session-combat-audio-05).
 - **Inviting players is hard to find.** The first-run path never says where invites live (gm-first-run-02).
-- **The GM cannot pick a player's view.** The See as list offers only See all and Preview fog (gm-session-table-04).
+- **The GM could not pick a player's view (fixed).** The See as list now names every player who owns a token, through the token or its actor (gm-session-table-04 is fixed; the audit seed now sets the actor owner, so "Center on my token" enables for the owning player, player-character-BUG-01).
 - **The combat tracker hides whose turn it is.** No name or highlight, and combatants read "Unnamed" (gm-session-combat-audio-02, gm-session-combat-audio-03).
 - **The tool rail truncates labels and clips its last tools** on every profile (gm-first-run-03, gm-scene-prep-04, gm-session-table-06, gm-session-combat-audio-06).
 
@@ -547,7 +547,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-04 before](screenshots/gm-session-table-04-before.webp)
 
@@ -1670,13 +1670,13 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | approved | android-tablet, desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Major | fixed | android-tablet, desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![player-character-BUG-01 before](screenshots/player-character-BUG-01-before.webp)
 
 Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:02
 
-**Observed:** The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.  **Steps to reproduce:** 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.  **Related:** Same cause as player-play-BUG-02. Cause (inferred from source): tokens placed through the app carry no owner, so the "mine" lookup is empty; a search of the stage source for the disabled state found nothing, so this is unconfirmed.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** The button is greyed at steps 5, 13 and 14 although the player's token exists and is located and selected.  **Steps to reproduce:** 1. Log in as a player and enter the world. 2. Look at the left tool rail: "Center on my token" is grey. 3. Open Actors, press Locate on scene, choose Select, tap the token. 4. The button stays grey.  **Related:** Same cause as player-play-BUG-02. Cause (inferred from source): tokens placed through the app carry no owner, so the "mine" lookup is empty; a search of the stage source for the disabled state found nothing, so this is unconfirmed.  **Resolution:** The cause was the audit seed, which never set the actor's owner field (ownership resolves from the token's owner, else the linked actor's owner); the seed now sets it and the button is enabled in the desktop-1920 check run. Recorded in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 ## player-play: Move a token, roll, take a combat turn and read a presented note
 

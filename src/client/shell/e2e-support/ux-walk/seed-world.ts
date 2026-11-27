@@ -344,7 +344,10 @@ function heroDoc(worldId: string, name: string, tokenArt: string, owner: string 
     vfx: null,
   };
   const actor = buildActorDoc(worldId, name, engine);
-  if (owner !== null) actor.permissions = { ...actor.permissions, users: { ...actor.permissions.users, [owner]: "owner" } };
+  if (owner !== null) {
+    actor.owner = owner;
+    actor.permissions = { ...actor.permissions, users: { ...actor.permissions.users, [owner]: "owner" } };
+  }
   if (withItem) actor.embedded = { item: [buildItemDoc(worldId, "Mock Longsword", { ...HERO_ITEM_SYSTEM })] };
   return actor;
 }
