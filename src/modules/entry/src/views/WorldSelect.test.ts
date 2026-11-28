@@ -1,8 +1,9 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect, vi, afterEach } from "vitest";
 import WorldSelect from "./WorldSelect.svelte";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import worldSelectSource from "./WorldSelect.svelte?raw";
+import loginSource from "./Login.svelte?raw";
+import setupSource from "./Setup.svelte?raw";
 import * as api from "../entryApi";
 
 afterEach(() => vi.restoreAllMocks());
@@ -10,15 +11,14 @@ afterEach(() => vi.restoreAllMocks());
 /**
  * Read the `max-width` the `.entry` rule declares in a view's stylesheet. jsdom does not apply
  * component styles, so the declared source value is the observable.
- * @param view The view's file name inside this directory.
+ * @param source The view's source text, from a `?raw` import.
  * @returns The declared value, e.g. `22rem`.
  * @example
  * ```
- * entryMaxWidth("Login.svelte"); // "22rem"
+ * entryMaxWidth(loginSource); // "22rem"
  * ```
  */
-function entryMaxWidth(view: string): string | undefined {
-  const source = readFileSync(join(import.meta.dirname, view), "utf8");
+function entryMaxWidth(source: string): string | undefined {
   return /\.entry\s*\{[^}]*?max-width:\s*([^;]+);/.exec(source)?.[1];
 }
 
@@ -27,8 +27,35 @@ test("renders inside the shared entry card at the shared column width", async ()
   const { container } = render(WorldSelect, { props: { onEnter: vi.fn() } });
   await waitFor(() => expect(screen.getByText("No worlds yet.")).toBeTruthy());
   expect(container.querySelector("main.entry")).toBeTruthy();
-  expect(entryMaxWidth("WorldSelect.svelte")).toBe(entryMaxWidth("Login.svelte"));
-  expect(entryMaxWidth("WorldSelect.svelte")).toBe(entryMaxWidth("Setup.svelte"));
+  expect(entryMaxWidth(worldSelectSource)).toBe(entryMaxWidth(loginSource));
+  expect(entryMaxWidth(worldSelectSource)).toBe(entryMaxWidth(setupSource));
+});
+
+/**
+ * Read the declaration block of the first rule whose selector matches `selector`.
+ * @param selector The exact selector text, e.g. `li .row .enter`.
+ * @returns The text between the rule's braces, or an empty string.
+ * @example
+ * ```
+ * ruleBody("li .row .enter"); // "flex: 1; ..."
+ * ```
+ */
+function ruleBody(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(worldSelectSource)?.[1] ?? "";
+}
+
+test("a long unbroken world name wraps inside the row instead of pushing the buttons out", () => {
+  const enter = ruleBody("li .row .enter");
+  expect(enter).toMatch(/min-width:\s*0;/);
+  expect(enter).toMatch(/overflow-wrap:\s*anywhere;/);
+});
+
+test("the delete-confirm, create and invite rows wrap and their inputs can shrink", () => {
+  expect(ruleBody(".confirm-delete")).toMatch(/flex-wrap:\s*wrap;/);
+  expect(ruleBody("form")).toMatch(/flex-wrap:\s*wrap;/);
+  expect(ruleBody("input")).toMatch(/flex:\s*1;/);
+  expect(ruleBody("input")).toMatch(/min-width:\s*0;/);
 });
 
 test("lists worlds and enters the chosen one", async () => {

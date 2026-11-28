@@ -231,13 +231,26 @@
   }
   li .row .enter {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     text-align: left;
   }
   .confirm-delete {
     display: flex;
     gap: var(--gap-group);
+    flex-wrap: wrap;
     align-items: end;
     margin-top: var(--gap-group);
+  }
+  /* A wrapped row's label takes the full line when the card is too narrow for it and the button. */
+  .confirm-delete label {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  /* min-width: 0 lets an input shrink below its intrinsic width so a flex row never overruns the card. */
+  input {
+    flex: 1;
+    min-width: 0;
   }
   @media (pointer: coarse) {
     button.btn-danger-filled,
@@ -250,6 +263,7 @@
   }
   form {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--gap-group);
     align-items: end;
   }

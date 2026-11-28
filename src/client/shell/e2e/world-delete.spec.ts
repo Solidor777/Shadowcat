@@ -31,3 +31,28 @@ test("world delete: type-the-name confirm removes the world server-side", async 
     page.getByRole("button", { name: new RegExp(worldName) }),
   ).toHaveCount(0);
 });
+
+test("world select: a long unbroken world name stays inside the card at a phone width", async ({
+  page,
+  account,
+}) => {
+  // 40 characters with no break opportunity, made unique so a persisted dev server does not collide.
+  const worldName = `W${Date.now().toString(36)}`.padEnd(40, "x");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(worldName);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.getByTestId("stage-canvas")).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Leave world", exact: true }).click();
+
+  const row = page.locator("li", { hasText: worldName });
+  const card = page.locator("main.entry");
+  await expect(row).toBeVisible();
+  const cardBox = await card.boundingBox();
+  const enterBox = await row.getByRole("button", { name: new RegExp(worldName) }).boundingBox();
+  const deleteBox = await row.getByRole("button", { name: "Delete", exact: true }).boundingBox();
+  if (!cardBox || !enterBox || !deleteBox) throw new Error("row geometry missing");
+  expect(enterBox.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+});
