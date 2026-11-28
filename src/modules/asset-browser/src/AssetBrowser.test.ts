@@ -4,6 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import AssetBrowser from "./AssetBrowser.svelte";
 import gridSource from "./AssetGrid.svelte?raw";
+import listSource from "./AssetList.svelte?raw";
 import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 
@@ -324,6 +325,11 @@ test("the stacked layouts size the listing row from the column's content, whose 
   expect(viewport).toMatch(/contain:\s*size/);
   expect(gridSource).toMatch(/\$tile-min:\s*96px/);
   expect(gridSource).toContain("minmax($tile-min, 1fr)");
+  // The list view contributes the same way: size containment on its viewport plus an inline two-row floor.
+  const listStart = listSource.indexOf(".list-viewport {");
+  expect(listSource.slice(listStart, listSource.indexOf("\n  }", listStart))).toMatch(/contain:\s*size/);
+  expect(listSource).toMatch(/style:min-height="\{MIN_VISIBLE_ROWS \* ROW_HEIGHT\}px"/);
+  expect(listSource).toMatch(/MIN_VISIBLE_ROWS\s*=\s*2\b/);
 });
 
 test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {

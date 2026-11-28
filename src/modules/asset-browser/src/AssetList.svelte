@@ -70,7 +70,7 @@
   /** Re-measures the container's geometry into the `$state` mirrors above.
    * @example
    * ```
-   * // private function; invoked from the scroll handler and mount effect below
+   * // private function; invoked from the mount effect, the resize observer and the scroll handler below
    * syncScrollState();
    * ```
    */

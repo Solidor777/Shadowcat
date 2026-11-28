@@ -426,7 +426,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
 
   const overflow = () =>
     page.evaluate(() => {
-      const layout = document.querySelector(".layout")!;
+      const layout = document.querySelector(".layout:has(> .toolrail)")!;
       return {
         document: document.documentElement.scrollHeight - innerHeight,
         grid: layout.scrollHeight - layout.clientHeight,
