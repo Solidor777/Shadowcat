@@ -311,6 +311,16 @@ test("a selected grid tile draws a ring over the image that coexists with the fo
   expect(pressedRule.slice(0, pressedRule.indexOf("}"))).not.toContain("outline");
 });
 
+test("the stacked listing row keeps a floor so the tiles never sit under the preview pane", () => {
+  // jsdom does not apply component styles, so the container rules are read from the source.
+  const narrow = browserSource.slice(browserSource.indexOf("@container (max-width: 30rem)"));
+  const narrowRows = narrow.match(/grid-template-rows:\s*([^;]+);/)?.[1] ?? "";
+  expect(narrowRows).toMatch(/minmax\(\s*[1-9][\d.]*rem\s*,\s*1fr\s*\)/);
+  const mid = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("@container (max-width: 30rem)"));
+  const midRows = mid.match(/grid-template-rows:\s*([^;]+);/)?.[1] ?? "";
+  expect(midRows).toMatch(/minmax\(\s*[1-9][\d.]*rem\s*,\s*1fr\s*\)/);
+});
+
 test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {
   // jsdom does not apply component styles, so the container rule is read from the source.
   const block = browserSource.slice(browserSource.indexOf("@container (max-width: 30rem)"));
