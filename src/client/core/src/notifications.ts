@@ -71,8 +71,9 @@ export class NotificationCenter {
     return this.#items;
   }
 
-  /** Adds a notification and notifies subscribers. A plain push equal in level and message to a
-   * live (visible or queued) plain notification replaces that one in place instead of stacking.
+  /** Adds a notification and notifies subscribers. A push with no progress and no action, equal in
+   * level and message to a live (visible or queued) notification that has neither, replaces that
+   * one in place instead of stacking.
    * @param level Severity, driving visual treatment.
    * @param message The message text (already resolved/interpolated).
    * @param action An optional call-to-action (`{ label, run }`, both
@@ -104,11 +105,13 @@ export class NotificationCenter {
       ...(action ? { action } : {}),
       ...(progress ? { progress } : {}),
     };
-    // A plain notification equal in level and message to a live one replaces it in place under
-    // the new id, so a repeated event shows one toast and a host's per-id auto-dismiss timer
-    // restarts. Progress rows are distinct operations and never merge.
-    if (!progress) {
-      const same = (n: Notification): boolean => !n.progress && n.level === level && n.message === message;
+    // A notification with no progress and no action, equal in level and message to a live one of
+    // the same kind, replaces it in place under the new id, so a repeated event shows one toast and
+    // a host's per-id auto-dismiss timer restarts. Progress rows are distinct operations and an
+    // action carries a callback to keep, so neither merges.
+    if (!progress && !action) {
+      const same = (n: Notification): boolean =>
+        !n.progress && !n.action && n.level === level && n.message === message;
       if (this.#items.some(same)) {
         this.#items = this.#items.map((n) => (same(n) ? notification : n));
         this.#emit();

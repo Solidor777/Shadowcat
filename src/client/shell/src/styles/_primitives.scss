@@ -45,6 +45,7 @@
   // without a Sass `@use` dependency, so this follows the same convention.
   --input-height-coarse: 44px;
   --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
+  --topbar-height: 2.5rem; // the layout's top bar row; the toast host sits below it
 
   // Type scale additions: --font-size-label (13px) is the smallest text for labels, hints and chips; smaller text still exists (--font-size-caption, 12px, for count badges, the panel tab chip and the stats readout).
   --font-size-label: 0.8125rem;

@@ -21,6 +21,14 @@ describe("NotificationCenter", () => {
     expect(center.items).toHaveLength(4);
   });
 
+  it("a push equal to a live notification that carries an action is not merged", () => {
+    const center = new NotificationCenter();
+    center.push("info", "Restorable.", { label: "Reopen", run: () => {} });
+    center.push("info", "Restorable.");
+    center.push("info", "Restorable.", { label: "Reopen", run: () => {} });
+    expect(center.items).toHaveLength(3);
+  });
+
   it("an equal push replaces a queued notification too", () => {
     const center = new NotificationCenter();
     for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS; i++) center.push("info", `n${i}`);

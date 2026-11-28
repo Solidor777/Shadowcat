@@ -48,7 +48,7 @@ test("an identical push restarts the auto-dismiss timer", async () => {
 
 test("the host is anchored below the top bar, clear of its right-hand controls", () => {
   const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(rule).toMatch(/top:\s*calc\(2\.5rem/);
+  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
 });
 
 test("renders one entry per active notification, showing its message text", () => {

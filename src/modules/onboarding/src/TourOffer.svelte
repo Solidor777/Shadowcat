@@ -63,13 +63,15 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* Touch or narrow screens: the toast is centred under the layout's 2.5rem top bar row, so it never
-     covers the chat composer or the lower tool rail on a tablet. Equal left and right insets with
-     auto side margins centre it at its max-width. */
+  /* Touch or narrow screens: the toast is centred in the viewport both ways, so it covers neither the
+     chat composer, the lower tool rail nor the toast host under the top bar. Equal left and right
+     insets with auto side margins centre it horizontally at its max-width; the translate centres it
+     vertically about `top: 50%`. */
   @media (pointer: coarse), (max-width: 48rem) {
     .offer {
-      top: calc(2.5rem + var(--space-2));
+      top: 50%;
       bottom: auto;
+      transform: translateY(-50%);
       left: var(--space-2);
       right: var(--space-2);
       margin-inline: auto;

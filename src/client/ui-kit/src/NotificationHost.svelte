@@ -99,9 +99,9 @@
 <style lang="scss">
   .sc-notify-host {
     position: fixed;
-    // Below the layout's 2.5rem top bar row (see the Layout grid rows in core-ui), so a toast never
+    // Below the layout's `--topbar-height` top bar row (see the Layout grid rows in core-ui), so a toast never
     // covers the top bar's right-hand controls.
-    top: calc(2.5rem + var(--space-2));
+    top: calc(var(--topbar-height) + var(--space-2));
     right: var(--space-4);
     z-index: var(--z-popover);
     display: flex;

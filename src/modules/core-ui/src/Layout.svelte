@@ -28,7 +28,7 @@
     display: grid;
     height: 100vh;
     grid-template-columns: calc(var(--input-height-coarse) + var(--space-1) * 2 + 1px) 1fr;
-    grid-template-rows: 2.5rem 1fr var(--statusbar-height);
+    grid-template-rows: var(--topbar-height) 1fr var(--statusbar-height);
     grid-template-areas:
       "topbar topbar"
       "toolrail main"
@@ -89,7 +89,7 @@
    * hairline `border-top` below is the row's only height. */
   .layout.compact {
     grid-template-columns: 1fr;
-    grid-template-rows: 2.5rem 1fr auto var(--statusbar-height);
+    grid-template-rows: var(--topbar-height) 1fr auto var(--statusbar-height);
     grid-template-areas:
       "topbar"
       "main"
@@ -107,10 +107,10 @@
   // Implicit coupling: the tour offer and hint offset themselves by the same max() expression.
   @media (pointer: coarse) {
     .layout {
-      grid-template-rows: 2.5rem 1fr max(var(--statusbar-height), var(--input-height-coarse));
+      grid-template-rows: var(--topbar-height) 1fr max(var(--statusbar-height), var(--input-height-coarse));
     }
     .layout.compact {
-      grid-template-rows: 2.5rem 1fr auto max(var(--statusbar-height), var(--input-height-coarse));
+      grid-template-rows: var(--topbar-height) 1fr auto max(var(--statusbar-height), var(--input-height-coarse));
     }
   }
 </style>

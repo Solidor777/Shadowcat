@@ -129,19 +129,19 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
 
-  // On a narrow screen the offer is pinned under the top bar (2.5rem = 40px), clear of the chat
-  // composer and the bottom rail.
+  // On a narrow screen the offer is centred in the viewport, clear of the chat composer and the
+  // bottom rail.
   await page.setViewportSize({ width: 700, height: 900 });
-  const narrowOffer = await offer.boundingBox();
-  expect(narrowOffer?.y ?? 0).toBeGreaterThanOrEqual(40);
   const composer = page.locator("#chat-composer-input");
-  if (await composer.isVisible()) {
-    const composerBox = await composer.boundingBox();
-    const disjoint =
-      (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) <= (composerBox?.y ?? 0) ||
-      (composerBox?.y ?? 0) + (composerBox?.height ?? 0) <= (narrowOffer?.y ?? 0);
-    expect(disjoint).toBe(true);
-  }
+  await expect(composer).toBeVisible();
+  const narrowOffer = await offer.boundingBox();
+  const composerBox = await composer.boundingBox();
+  const disjoint =
+    (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) <= (composerBox?.y ?? 0) ||
+    (composerBox?.y ?? 0) + (composerBox?.height ?? 0) <= (narrowOffer?.y ?? 0);
+  expect(disjoint).toBe(true);
+  const centreY = (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) / 2;
+  expect(centreY).toBeCloseTo(450, -1);
   await page.setViewportSize(VIEWPORT);
 
   await page.getByTestId("tour-offer-later").click();

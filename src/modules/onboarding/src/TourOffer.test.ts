@@ -59,9 +59,10 @@ describe("TourOffer", () => {
 });
 
 describe("TourOffer placement", () => {
-  it("on a touch or narrow screen the offer sits at the top under the top bar, not over the bottom rail", () => {
+  it("on a touch or narrow screen the offer is centred in the viewport, clear of the top toasts and the bottom rail", () => {
     const compact = /@media \(pointer: coarse\), \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(compact).toMatch(/top:\s*calc\(2\.5rem/);
+    expect(compact).toMatch(/top:\s*50%/);
+    expect(compact).toMatch(/transform:\s*translateY\(-50%\)/);
     expect(compact).toMatch(/bottom:\s*auto/);
     expect(compact).toMatch(/margin-inline:\s*auto/);
   });
