@@ -116,7 +116,9 @@
 
   <!-- World title only: scene docs carry no name field to render. `worldName` is read live, so the name replaces the id once the session has read it. -->
   <div class="title" data-testid="topbar-title">
-    <img class="app-mark" src={markSrc} width="24" height="24" alt="" />
+    {#if !compact}
+      <img class="app-mark" src={markSrc} width="24" height="24" alt="" />
+    {/if}
     <strong class="app">{t("app.name")}</strong>
     <span class="world">{t("topbar.world", { world: ctx.worldName })}</span>
   </div>
@@ -182,6 +184,8 @@
   }
   .title .app {
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .world {
     color: var(--text-muted);
@@ -190,9 +194,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Compact: drop the world label; the app name + launcher + presence stay. */
+  /* Compact: drop the world label (and, in the markup, the app mark); the app name + launcher + presence stay.
+   * The layout grid's 1fr track grows to the row's minimum content width, so the title's width is
+   * capped here: an uncapped title pushes the settings entry past a 360 px phone's edge. */
   .topbar.compact .world {
     display: none;
+  }
+  .topbar.compact .title {
+    max-width: 4.5rem;
   }
   /* Compact: the invite entry joins the row, so the gaps tighten to keep the settings entry on screen. */
   .topbar.compact {
