@@ -132,7 +132,7 @@ test("a folder moves under another via the accessible move control", async ({
 /** The tile count the listing is seeded with: more than a docked listing shows at once, and under the server's per-minute upload budget. */
 const SEEDED_ASSETS = 30;
 
-test("a docked listing scrolls inside its own box and mounts only the tiles in view", async ({
+test("a docked listing scrolls inside its own box and mounts only the items in view, in grid and list views", async ({
   page,
   account,
 }) => {
@@ -166,38 +166,44 @@ test("a docked listing scrolls inside its own box and mounts only the tiles in v
   await page.reload();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await openPanel(page, "asset-browser:panel");
-  await expect(page.getByTestId("asset-tile").first()).toBeVisible();
+  // One seeding serves both views: the upload route is rate limited per minute.
+  for (const mode of ["grid", "list"] as const) {
+    const itemId = mode === "grid" ? "asset-tile" : "asset-row";
+    // The shortest listing the layout keeps: two tile rows (2 x 96px tiles + gaps) or two 44px list rows.
+    const floorPx = mode === "grid" ? 192 : 88;
+    await page.getByTestId(`view-mode-${mode}`).click();
+    await expect(page.getByTestId(itemId).first()).toBeVisible();
 
-  // The default docked panel is narrower than the stacked-layout container breakpoint (44rem).
-  const browserWidth = await page.getByTestId("asset-browser").evaluate((el) => el.clientWidth);
-  const remPx = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-  expect(browserWidth).toBeLessThan(44 * remPx);
+    // The default docked panel is narrower than the stacked-layout container breakpoint (44rem).
+    const browserWidth = await page.getByTestId("asset-browser").evaluate((el) => el.clientWidth);
+    const remPx = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    expect(browserWidth).toBeLessThan(44 * remPx);
 
-  const grid = page.getByTestId("asset-browser-grid");
-  const preview = page.getByTestId("asset-browser-preview");
-  const measure = () =>
-    grid.evaluate((el) => ({
-      clientHeight: el.clientHeight,
-      scrollHeight: el.scrollHeight,
-      mounted: el.querySelectorAll('[data-testid="asset-tile"]').length,
-    }));
-  // The window re-measures on the listing's resize observer, so the mounted count settles after layout.
-  await expect.poll(async () => (await measure()).mounted).toBeLessThan(SEEDED_ASSETS);
-  const m = await measure();
-  test.info().annotations.push({ type: "listing", description: JSON.stringify({ ...m, browserWidth }) });
-  // The listing is a scroll box: its content is taller than it, and only the window is mounted.
-  expect(m.clientHeight, JSON.stringify(m)).toBeLessThan(m.scrollHeight);
-  expect(m.mounted, JSON.stringify(m)).toBeLessThan(SEEDED_ASSETS);
-  // The listing keeps its two-tile-row floor (2 x 96px tiles + gaps).
-  expect(m.clientHeight).toBeGreaterThanOrEqual(192);
-  // The preview never overlaps the listing.
-  const gridBox = await grid.boundingBox();
-  const previewBox = await preview.boundingBox();
-  if (!gridBox || !previewBox) throw new Error("listing or preview has no box");
-  const separated =
-    gridBox.y + gridBox.height <= previewBox.y + 1 ||
-    previewBox.y + previewBox.height <= gridBox.y + 1 ||
-    gridBox.x + gridBox.width <= previewBox.x + 1 ||
-    previewBox.x + previewBox.width <= gridBox.x + 1;
-  expect(separated).toBe(true);
+    const grid = page.getByTestId(`asset-browser-${mode}`);
+    const preview = page.getByTestId("asset-browser-preview");
+    const measure = () =>
+      grid.evaluate((el, id) => ({
+        clientHeight: el.clientHeight,
+        scrollHeight: el.scrollHeight,
+        mounted: el.querySelectorAll(`[data-testid="${id}"]`).length,
+      }), itemId);
+    // The window re-measures on the listing's resize observer, so the mounted count settles after layout.
+    await expect.poll(async () => (await measure()).mounted).toBeLessThan(SEEDED_ASSETS);
+    const m = await measure();
+    test.info().annotations.push({ type: "listing", description: JSON.stringify({ ...m, browserWidth }) });
+    // The listing is a scroll box: its content is taller than it, and only the window is mounted.
+    expect(m.clientHeight, JSON.stringify(m)).toBeLessThan(m.scrollHeight);
+    expect(m.mounted, JSON.stringify(m)).toBeLessThan(SEEDED_ASSETS);
+    expect(m.clientHeight).toBeGreaterThanOrEqual(floorPx);
+    // The preview never overlaps the listing.
+    const gridBox = await grid.boundingBox();
+    const previewBox = await preview.boundingBox();
+    if (!gridBox || !previewBox) throw new Error("listing or preview has no box");
+    const separated =
+      gridBox.y + gridBox.height <= previewBox.y + 1 ||
+      previewBox.y + previewBox.height <= gridBox.y + 1 ||
+      gridBox.x + gridBox.width <= previewBox.x + 1 ||
+      previewBox.x + previewBox.width <= gridBox.x + 1;
+    expect(separated).toBe(true);
+  }
 });

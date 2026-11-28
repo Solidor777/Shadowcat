@@ -8,6 +8,9 @@
   /** The fixed height of one row in px; also the touch-target minimum. */
   const ROW_HEIGHT = 44;
 
+  /** The fewest rows the listing keeps visible, so a stacked layout's neighbours cannot squeeze it to nothing. */
+  const MIN_VISIBLE_ROWS = 2;
+
   let {
     items,
     selected,
@@ -153,6 +156,7 @@
 <div
   class="list-viewport"
   data-testid="asset-browser-list"
+  style:min-height="{MIN_VISIBLE_ROWS * ROW_HEIGHT}px"
   bind:this={container}
   onscroll={onScroll}
 >
@@ -202,8 +206,11 @@
 <style lang="scss">
   .list-viewport {
     overflow-y: auto;
-    min-height: 0;
     flex: 1;
+    // Size containment makes the box's content size nothing to its parent: a column that sizes itself
+    // from its content (the stacked layouts' auto row) reads only the floor below, never the full
+    // virtualized list, so this box stays the scroll container and the window stays small.
+    contain: size;
   }
   .entry {
     display: flex;

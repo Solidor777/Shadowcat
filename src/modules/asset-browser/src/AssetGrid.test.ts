@@ -182,3 +182,35 @@ test("an audio asset draws an icon tile with its file name instead of a thumbnai
   expect(screen.getByTestId("asset-tile-audio").querySelector("svg")).not.toBeNull();
   expect(tiles[1].querySelector("img")).not.toBeNull();
 });
+
+/** Stubs the box geometry jsdom lacks: a 200px-high, 400px-wide viewport whose content height is read live from `content.height`. */
+function stubBox(content: { height: number }): () => void {
+  const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(200);
+  const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(400);
+  const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => content.height);
+  return () => {
+    height.mockRestore();
+    width.mockRestore();
+    scroll.mockRestore();
+  };
+}
+
+test("items arriving in a bounded box mount only the window, not the whole list", async () => {
+  const content = { height: 100 };
+  const restore = stubBox(content);
+  try {
+    const many = Array.from({ length: 200 }, (_, i) => asset(`m${i}`));
+    const { rerender } = render(AssetGrid, {
+      props: { items: ITEMS, selected: [], onSelectionChange: vi.fn() },
+      context: setAppContextForTest(),
+    });
+    expect(screen.getAllByTestId("asset-tile")).toHaveLength(4);
+    content.height = 50 * 100;
+    await rerender({ items: many });
+    const mounted = screen.getAllByTestId("asset-tile").length;
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThan(200);
+  } finally {
+    restore();
+  }
+});

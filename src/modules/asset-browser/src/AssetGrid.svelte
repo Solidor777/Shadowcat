@@ -60,18 +60,19 @@
     },
   });
 
-  // Scroll geometry backing the virtualized window — written only from real
-  // measurement points (scroll handler, mount), never inferred.
+  // Scroll geometry backing the virtualized window — written only from real measurement points, never
+  // inferred: mount, the scroll handler, the resize observer and the items/columns effect below.
   let container = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let clientHeight = $state(0);
   let scrollHeight = $state(0);
   let clientWidth = $state(0);
 
-  /** Re-measures the container's geometry into the `$state` mirrors above.
+  /** Re-measures the container's geometry into the `$state` mirrors above. Called on mount, from the scroll
+   * handler, from the resize observer and from the effect that tracks the item and column counts.
    * @example
    * ```
-   * // private function; invoked from the scroll handler and mount effect below
+   * // private function; invoked from the scroll handler and the effects below
    * syncScrollState();
    * ```
    */
@@ -91,6 +92,10 @@
     return () => ro.disconnect();
   });
 
+  // Tile track is minmax(96px,1fr) with a 0.25rem gap → ~100px per column. The 96px floor keeps the
+  // tile's centre clear of the 44px favourite star anchored at its bottom-left corner (star right
+  // edge 46px < centre 48px), so a click or tap on the middle of a tile always reaches the tile.
+  const columns = $derived(Math.max(1, Math.floor(clientWidth / 100)));
   // Items arriving or the column count changing changes the content height without resizing the box, so the
   // geometry is re-read after the DOM updates; a stale height would size every row from the empty list.
   $effect(() => {
@@ -99,10 +104,6 @@
     syncScrollState();
   });
 
-  // Tile track is minmax(96px,1fr) with a 0.25rem gap → ~100px per column. The 96px floor keeps the
-  // tile's centre clear of the 44px favourite star anchored at its bottom-left corner (star right
-  // edge 46px < centre 48px), so a click or tap on the middle of a tile always reaches the tile.
-  const columns = $derived(Math.max(1, Math.floor(clientWidth / 100)));
   const windowed = $derived.by(() =>
     computeGridWindow(scrollTop, clientHeight, scrollHeight, items.length, columns),
   );
