@@ -164,8 +164,10 @@
 // Only the active tab of a group shows its menu button, so inactive tabs stay narrow. An inactive
 // tab reveals it on hover and on `:focus-within`, which keeps the menu reachable by keyboard: the
 // focusable tab wrapper takes focus first, which reveals the button for the next Tab stop. A tap
-// activates the tab, so touch reaches the menu through the active tab.
-.dv-tab.dv-inactive-tab:not(:hover):not(:focus-within) .sc-tab-menu-btn {
+// activates the tab, so touch reaches the menu through the active tab. A button whose menu is open
+// (`aria-expanded="true"`) stays shown: focus sits in the popover under `document.body`, and a
+// hidden button cannot take the focus the menu returns to it on close.
+.dv-tab.dv-inactive-tab:not(:hover):not(:focus-within) .sc-tab-menu-btn:not([aria-expanded="true"]) {
   display: none;
 }
 

@@ -27,6 +27,8 @@ async function enterFreshWorld(
  * appends) and clicks one command item. */
 async function chatTabMenu(page: Page, commandTestId: string): Promise<void> {
   const chatTab = page.locator(".dv-tab", { hasText: "Chat" }).first();
+  // Only the active tab of a group shows its menu button, so activate Chat first.
+  await chatTab.locator(".sc-tab-label").click();
   await chatTab.locator(".sc-tab-menu-btn").click();
   await page.getByTestId(commandTestId).click();
 }

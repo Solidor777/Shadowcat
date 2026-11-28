@@ -380,7 +380,7 @@ function withPopouts(l: PanelLayoutV1): PanelLayoutV1 {
  * validity, not membership drift.
  *
  * `source` carries the SAME guard-validated blob `layout` was pruned FROM — `null` on
- * `reset`, otherwise the normalized blob (`withPopouts(raw)`: `raw` itself, by reference,
+ * `reset` and when nothing was stored (absent or empty-object blob), otherwise the normalized blob (`withPopouts(raw)`: `raw` itself, by reference,
  * when `expanded.popouts` is already an array; a NEW object with `popouts` migrated/filled
  * in when a blob predating the `popouts` field omits it — so `source` is `raw` by reference only in the
  * common/current-version case, not unconditionally), already known to satisfy
@@ -398,7 +398,7 @@ function withPopouts(l: PanelLayoutV1): PanelLayoutV1 {
  * @param fallback Builds the layout to use when `raw` fails validation — typically
  * `defaultLayout` seeded with the caller's current registrations.
  * @returns `layout` (the value to use), `reset` (`true` iff `raw` was present but failed validation; an absent or empty blob yields the fallback with `reset` false), and
- * `source` (the pre-prune normalized blob, or `null` on reset) for later-registering panels to
+ * `source` (the pre-prune normalized blob, or `null` on reset and when nothing was stored) for later-registering panels to
  * reconstruct their persisted position from.
  * @example
  * ```ts
@@ -423,12 +423,12 @@ export function decodeLayout(
   /** `true` iff `raw` failed structural or referential validation (see this function's own
    * doc); pruning alone never sets this. */
   reset: boolean;
-  /** The pre-prune normalized blob, or `null` on `reset`; see this function's own doc for
+  /** The pre-prune normalized blob, or `null` on `reset` and when nothing was stored; see this function's own doc for
    * why later-registering panels need it. */
   source: PanelLayoutV1 | null;
 } {
   // Nothing stored (a world's first load) is not a malformed blob: build the default silently.
-  if (raw == null || (typeof raw === "object" && Object.keys(raw).length === 0)) {
+  if (raw == null || (typeof raw === "object" && !Array.isArray(raw) && Object.keys(raw).length === 0)) {
     return { layout: fallback(), reset: false, source: null };
   }
   if (!isPanelLayoutV1(raw) || !isReferentiallyConsistent(raw)) return { layout: fallback(), reset: true, source: null };

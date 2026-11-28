@@ -187,7 +187,10 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
 
   // Pop-out (`dockview` window key) opens a popup window carrying the same stripped APIs.
   const popupEvent = page.context().waitForEvent("page");
-  await page.locator(".dv-tab", { hasText: "Chat" }).first().locator(".sc-tab-menu-btn").click();
+  // Only the active tab of a group shows its menu button, so activate Chat first.
+  const chatTab = page.locator(".dv-tab", { hasText: "Chat" }).first();
+  await chatTab.locator(".sc-tab-label").click();
+  await chatTab.locator(".sc-tab-menu-btn").click();
   await page.getByTestId("panel-menu-popOut").click();
   const popup = await popupEvent;
   await popup.waitForLoadState();

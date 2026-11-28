@@ -1098,7 +1098,7 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
   expect(tabEl.querySelector(".sc-tab-menu-btn")).toBeTruthy();
 });
 
-test("custom tab: only the active tab of a group keeps its menu button shown; inactive tabs hide it until hover or focus", () => {
+test("custom tab: tab wrappers carry exactly one dv-active-tab and the rest dv-inactive-tab, the classes the stylesheet's inactive-tab menu button hide rule keys on", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["tab-1", "tab-2"]);
@@ -1401,6 +1401,39 @@ test("Tab on a panel-menu item closes the popup but does NOT force focus back to
   expect(document.contains(item)).toBe(false);
   // ...but focus was not forced back onto the invoking tab's menu button.
   expect(document.activeElement).not.toBe(menuBtn);
+});
+
+test("opening a tab menu sets aria-expanded on its button and closing restores focus to it while aria-expanded is still true", async () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map());
+
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
+  menuBtn.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("true");
+
+  // The stylesheet keeps an expanded button shown only while aria-expanded is "true", so the
+  // focus return must happen before the attribute resets.
+  let expandedAtFocus: string | null = null;
+  menuBtn.addEventListener("focus", () => {
+    expandedAtFocus = menuBtn.getAttribute("aria-expanded");
+  });
+  menuBtn.click();
+
+  expect(document.activeElement).toBe(menuBtn);
+  expect(expandedAtFocus).toBe("true");
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("docked->floating preserves the #floatInvokers entry across the transient remove/re-add; a later close returns focus to it once the invoker is live again, and degrades gracefully when it stays detached (the self-referential case)", async () => {

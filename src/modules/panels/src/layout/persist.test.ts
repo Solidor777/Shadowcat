@@ -45,6 +45,12 @@ describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
     expect(source?.compact.order).toEqual(["chat", "assets"]);
   });
 
+  it("resets on an empty array, which is a malformed blob and not an absent one", () => {
+    const { reset, source } = decodeLayout([], KNOWN, fallback);
+    expect(reset).toBe(true);
+    expect(source).toBeNull();
+  });
+
   it("returns null source on reset", () => {
     const { source, reset } = decodeLayout("not an object", KNOWN, fallback);
     expect(reset).toBe(true);
