@@ -266,7 +266,7 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 
 ## Awaiting an owner decision
 - TODO: Replace the emoji glyphs in the launcher, the tool rail, the audio mute button and the chips
-  with one line-icon set. Held because the look of the set is the owner's call and the set needs a
+  with one line-icon set. Owner chose Phosphor (regular weight), vendored as SVG files. Held because the look of the set is the owner's call and the set needs a
   small `Icon` component in the ui-kit, which is new exported surface that mods build against. Cost: one
   icon package or about 40 vendored SVG files with a licence check, the `Icon` component, and a change
   at about 30 components.
