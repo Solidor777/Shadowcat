@@ -963,7 +963,7 @@ export const en: Messages = {
   "chat.roll.successes": { one: "{n} success", other: "{n} successes" },
   "chat.roll.pass": "Success",
   "chat.roll.fail": "Failure",
-  "chat.roll.details": "Roll details",
+  "chat.roll.details": "{total}, roll details",
   "chat.roll.dropped": "dropped",
   "chat.roll.droppedBestOf": "lost to a better best(...) branch",
   "chat.roll.naturalMax": "natural max",

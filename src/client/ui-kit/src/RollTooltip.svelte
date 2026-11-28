@@ -19,6 +19,10 @@
   const ctx = getAppContext();
   const t = ctx.t;
 
+  // The displayed chip value; the accessible name starts with it so speech input that says
+  // the visible text reaches the control.
+  const shown = $derived(outcome.successes ?? outcome.total);
+
   // Stable per-instance id: a message can carry multiple inline rolls and many MessageCards
   // mount simultaneously, so a hardcoded id would collide across on-screen instances. Same
   // `$props.id()` idiom `LauncherMenu`'s `menuId` uses for its own per-instance id — see
@@ -80,7 +84,7 @@
   <button
     type="button"
     class="roll-tooltip-trigger btn-ghost"
-    aria-label={t("chat.roll.details")}
+    aria-label={t("chat.roll.details", { total: shown })}
     aria-describedby={open ? popoverId : undefined}
     onfocus={show}
     onblur={hide}
@@ -88,7 +92,7 @@
     onmouseleave={hide}
     onclick={onClick}
   >
-    {outcome.successes ?? outcome.total}
+    {shown}
   </button>
   {#if recalcHistory?.length}
     <span class="chip recalculated">{t("chat.roll.recalculated")}</span>
