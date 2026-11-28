@@ -29,6 +29,12 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
 ## Flaky tests — two Playwright specs
 
+- [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
+  `asset-tile` count stayed 0 for 15 s after the upload) and passed 3 of 3 alone and in every other
+  run. Two mechanisms are unseparated: the upload finishing late under full-suite load, and the
+  asset grid's virtual window mounting no row before its first geometry read (the grid gained
+  `contain: size` and an items-change re-measure the same day). The trace of the failing run is in
+  that run's `test-results` folder until the next run overwrites it.
 - [Flake, UNSEPARATED] `levels.spec.ts`'s compound-region authoring press sometimes finds the
   region-create control not committed after a part is added. Three mechanisms are unseparated: no
   active scene at the press (the press does nothing, a user-visible no-op), the compound flag not
