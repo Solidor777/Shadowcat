@@ -1,5 +1,5 @@
 import { test, expect, vi } from "vitest";
-import { render } from "@testing-library/svelte";
+import { render, fireEvent } from "@testing-library/svelte";
 import Stage from "./Stage.svelte";
 import type { DisplayBackend, RemoteRulerPath, TokenNodeSpec } from "@shadowcat/render";
 import { RenderEngine } from "@shadowcat/render";
@@ -1540,4 +1540,44 @@ test("writes the wall and region markers only when their values change", async (
   expect(observer.takeRecords().map((r) => r.attributeName)).toEqual(["data-region-shapes"]);
   expect(host.dataset.regionShapes).toBe("r1:circle");
   observer.disconnect();
+});
+
+test("an empty world shows the no-active-scene block, with an Open Scenes button for the GM only", async () => {
+  const open = vi.fn();
+  const panels = { open } as unknown as import("@shadowcat/ui-kit").AppContext["panels"];
+  const gm = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: null, panels, subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  const block = gm.getByRole("status");
+  expect(block.textContent).toContain("stage.noActiveScene");
+  await fireEvent.click(gm.getByText("stage.openScenes"));
+  expect(open).toHaveBeenCalledWith("scene-browser:panel");
+  gm.unmount();
+
+  const player = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "player", viewedSceneId: null, panels, subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(player.getByRole("status").textContent).toContain("stage.noActiveScene");
+  expect(player.queryByText("stage.openScenes")).toBeNull();
+});
+
+test("a world with a viewed scene shows no no-active-scene block", async () => {
+  const view = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 } }), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(view.queryByRole("status")).toBeNull();
+  expect(view.queryByText("stage.openScenes")).toBeNull();
+});
+
+test("the GM view controls sit in one named group holding both the ghost toggle and the vision select", async () => {
+  const view = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", documents: tokenDocs(), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  const group = view.getByRole("group", { name: "stage.viewGroup" });
+  expect(group.contains(view.getByTestId("ghost-other-levels"))).toBe(true);
+  expect(group.contains(view.getByTestId("gm-view-select"))).toBe(true);
 });

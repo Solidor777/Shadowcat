@@ -1381,6 +1381,24 @@ describe("PixiBackend.setContentChangedListener", () => {
     loadSpy.mockRestore();
   });
 
+  test("a background load that yields no texture clears the previous background and signals once", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    loadSpy.mockRejectedValueOnce(new Error("decode failed"));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as { background: unknown };
+    backend.setBackground({ url: "/bg/a" });
+    await vi.waitFor(() => expect(internals.background).not.toBeNull());
+    listener.mockClear();
+    backend.setBackground({ url: "/bg/b" }); // resolves null
+    await vi.waitFor(() => expect(internals.background).toBeNull());
+    expect(listener).toHaveBeenCalledTimes(1);
+    loadSpy.mockRestore();
+  });
+
   test("an image token visual that resolves signals a content change", async () => {
     const backend = headlessBackend();
     const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);

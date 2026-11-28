@@ -4,6 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TourOverlay from "./TourOverlay.svelte";
 import { domController, mountAnchor } from "./__fixtures__/dom";
 import { threeStepTour, tour } from "./__fixtures__/harness";
+import overlaySource from "./TourOverlay.svelte?raw";
 
 afterEach(() => {
   cleanup();
@@ -83,6 +84,25 @@ describe("TourOverlay spotlight", () => {
     expect(hole.style.top).toBe("16px");
     expect(hole.style.width).toBe("38px");
     expect(hole.style.height).toBe("48px");
+  });
+
+  it("dims around the target with four scrim parts and leaves the spotlight without a shadow", () => {
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: 10, top: 20, width: 30, height: 40 }) as DOMRect;
+    const { view } = open(tour());
+    expect(view.getAllByTestId("tour-scrim")).toHaveLength(4);
+    expect(view.getByTestId("tour-spotlight")).toBeTruthy();
+    // jsdom applies no component styles, so the stylesheet text is read directly: the oversized
+    // shadow spread is what wedges WebKit.
+    expect(overlaySource).not.toMatch(/box-shadow:\s*0 0 0 100vmax/);
+  });
+
+  it("draws no scrim parts when the step has no target", async () => {
+    mountAnchor("example.a");
+    const { view } = open(tour());
+    document.querySelector("[data-tour]")?.remove();
+    await fireEvent(window, new Event("resize"));
+    expect(view.queryAllByTestId("tour-scrim")).toHaveLength(0);
   });
 
   it("drops the spotlight when the anchor unmounts and the window resizes", async () => {

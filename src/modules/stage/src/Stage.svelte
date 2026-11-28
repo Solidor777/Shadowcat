@@ -78,6 +78,9 @@
   // backend is never torn down for a setting the engine applies live through its getter.
   const antialiasBudget = $derived(ctx.performance.current.antialias);
 
+  /** Id of the caption that names the GM view-controls group (`aria-labelledby`). */
+  const viewCaptionId = $props.id();
+
   let host: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   /** Live engine handle for the GM vision control and the theme-swap recolor
@@ -695,8 +698,19 @@
     active={ctx.viewedLevel}
     onSelect={(id) => ctx.setViewedLevel(id)}
   />
+  {#if ctx.viewedSceneId === null}
+    <div class="stage-empty" role="status">
+      <p>{t("stage.noActiveScene")}</p>
+      {#if role === "gm"}
+        <button type="button" class="btn-primary" onclick={() => ctx.panels.open("scene-browser:panel")}>
+          {t("stage.openScenes")}
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if role === "gm"}
-    <div class="stage-controls">
+    <div class="stage-controls" role="group" aria-labelledby={viewCaptionId}>
+      <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
       <label class="ghost-toggle">
         <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
         {t("levels.ghostOtherLevels")}
@@ -750,17 +764,42 @@
   .stage-controls > * {
     min-width: 0;
   }
+  .stage-controls {
+    padding: var(--space-1) var(--space-2);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+  }
+  .view-caption {
+    font-size: var(--font-size-label);
+    color: var(--text-muted);
+  }
   .ghost-toggle {
     display: flex;
     align-items: center;
     gap: var(--gap-group);
-    padding: var(--space-1) var(--space-2);
     font-size: var(--font-size-label);
     color: var(--text-primary);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
     cursor: pointer;
+  }
+  /* Centred over the canvas; the block itself ignores the pointer so a pan drag still reaches the
+   * canvas, and only the button takes it. */
+  .stage-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-group);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .stage-empty p {
+    margin: 0;
+  }
+  .stage-empty button {
+    pointer-events: auto;
   }
   .gm-view {
     @media (pointer: fine) {

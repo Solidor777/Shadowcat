@@ -654,7 +654,8 @@ export class PixiBackend implements DisplayBackend {
    * reload). Otherwise loads the texture asynchronously (`Assets.load`) and swaps the sprite in
    * once the load resolves, guarded by a monotonic `loadSeq` token — not a URL comparison — so a
    * rapid set-X → set-Y → set-X sequence can't let the now-superseded first X load win the race
-   * and flash a stale sprite after Y's more recent commit.
+   * and flash a stale sprite after Y's more recent commit. When the latest load resolves no
+   * texture, the previous background is cleared rather than left showing.
    * @param spec The background image `url` to load and display, or `null` to clear it.
    * @example
    * ```ts
@@ -684,7 +685,21 @@ export class PixiBackend implements DisplayBackend {
     // earlier one would flash a stale sprite. The token admits only the latest.
     const token = ++this.loadSeq;
     void this.loadAssetTexture(spec.url).then((texture) => {
-      if (texture === null) return; // no art
+      if (texture === null) {
+        // The load failed or the asset is gone: the previous scene's art must not keep showing
+        // under this scene, so clear it (only when this is still the latest request).
+        if (token === this.loadSeq && this.background !== null) {
+          this.background.destroy();
+          this.background = null;
+          this.backgroundUrl = null;
+          if (this.backgroundTextureUrl !== null) {
+            this.textureCache.release(this.backgroundTextureUrl, Date.now());
+            this.backgroundTextureUrl = null;
+          }
+          this.notifyContentChanged();
+        }
+        return;
+      }
       if (token !== this.loadSeq) {
         // Lost the stale-guard race (superseded by a newer set/clear/destroy): `loadAssetTexture`
         // already registered this url with `TextureCacheManager` at refCount 0 on load

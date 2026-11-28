@@ -65,6 +65,30 @@
     rect = { left: box.left, top: box.top, width: box.width, height: box.height };
   }
 
+  /** Splits the viewport into the four boxes (top, bottom, left, right) around the padded target
+   * box, so the page is dimmed everywhere except the hole without a shadow spread. Edges clamp to
+   * the viewport, so a target partly off screen yields zero-size boxes rather than negative ones.
+   * @param box The target's box in viewport pixels.
+   * @returns The four scrim boxes.
+   * @example
+   * ```
+   * // private function; feeds the scrim boxes in the template
+   * scrimParts({ left: 10, top: 20, width: 30, height: 40 });
+   * ```
+   */
+  function scrimParts(box: Box): Box[] {
+    const left = Math.min(Math.max(box.left - SPOTLIGHT_PAD, 0), viewport.width);
+    const top = Math.min(Math.max(box.top - SPOTLIGHT_PAD, 0), viewport.height);
+    const right = Math.min(Math.max(box.left + box.width + SPOTLIGHT_PAD, 0), viewport.width);
+    const bottom = Math.min(Math.max(box.top + box.height + SPOTLIGHT_PAD, 0), viewport.height);
+    return [
+      { left: 0, top: 0, width: viewport.width, height: top },
+      { left: 0, top: bottom, width: viewport.width, height: viewport.height - bottom },
+      { left: 0, top, width: left, height: bottom - top },
+      { left: right, top, width: viewport.width - right, height: bottom - top },
+    ];
+  }
+
   const cardPosition = $derived(
     step === null || compact
       ? null
@@ -123,9 +147,19 @@
 {#if step !== null}
   <div class="tour" data-testid="tour-overlay">
     <!-- Inert backdrop: it swallows pointer input so the page behind the tour stays untouched.
-         Without a target the backdrop itself dims the page; with one, the spotlight's shadow does. -->
+         Without a target the backdrop itself dims the page; with one, four scrim boxes do. -->
     <div class="blocker" class:dim={rect === null} role="presentation"></div>
     {#if rect !== null}
+      {#each scrimParts(rect) as part, i (i)}
+        <div
+          class="scrim"
+          data-testid="tour-scrim"
+          style:left="{part.left}px"
+          style:top="{part.top}px"
+          style:width="{part.width}px"
+          style:height="{part.height}px"
+        ></div>
+      {/each}
       <div
         class="spotlight"
         data-testid="tour-spotlight"
@@ -182,11 +216,17 @@
   .blocker.dim {
     background: var(--scrim);
   }
-  /* The hole: a transparent box whose enormous shadow dims everything around the target. */
+  /* One of four boxes that dim the page around the target. */
+  .scrim {
+    position: fixed;
+    background: var(--scrim);
+    pointer-events: none;
+  }
+  /* The hole's outline; the dimming comes from the four `.scrim` boxes, because a very large
+   * box-shadow spread wedges WebKit's compositor. */
   .spotlight {
     position: fixed;
     border-radius: var(--radius-1);
-    box-shadow: 0 0 0 100vmax var(--scrim);
     outline: 2px solid var(--accent);
     pointer-events: none;
   }
