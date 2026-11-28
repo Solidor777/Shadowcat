@@ -13,7 +13,7 @@ system or community module contributing its own `shadowcat.panel`.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `combat-tracker:panel` | `shadowcat.panel` | `CombatTrackerPanel` | order 2, icon ⚔️, labelKey `combatTracker.tab`, launcher-closed |
+| `combat-tracker:panel` | `shadowcat.panel` | `CombatTrackerPanel` | order 2, icon `combat`, labelKey `combatTracker.tab`, launcher-closed |
 
 ## Components
 

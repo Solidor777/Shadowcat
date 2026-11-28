@@ -11,7 +11,7 @@ seed/editor.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `factions:panel` | `shadowcat.panel` | `FactionsPanel` | order 3, icon 🚩, labelKey `factions.tab`, launcher-closed |
+| `factions:panel` | `shadowcat.panel` | `FactionsPanel` | order 3, icon `factions`, labelKey `factions.tab`, launcher-closed |
 
 ## Components
 

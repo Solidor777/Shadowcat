@@ -179,10 +179,6 @@ describe("formatResource", () => {
     expect(formatResource({ binding: "mirror", current: 4, max: null, error: null })).toBe("4");
   });
 
-  it("renders the warning glyph on an evaluation error", () => {
-    expect(formatResource({ binding: "tracked", current: null, max: null, error: "bad formula" })).toBe("⚠");
-  });
-
   it("renders an em dash for an undefined view", () => {
     expect(formatResource(undefined)).toBe("—");
   });

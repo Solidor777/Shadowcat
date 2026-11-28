@@ -106,7 +106,7 @@
     data-testid="filter-favorites"
     aria-pressed={filter.favoritesOnly}
     onclick={() => onChange({ ...filter, favoritesOnly: !filter.favoritesOnly })}
-  >{t("assetBrowser.favoritesOnly")}</button>
+  ><Icon svg={ICONS.star} /> {t("assetBrowser.favoritesOnly")}</button>
 
   {#if onViewModeChange}
     <span class="view-modes">
@@ -118,7 +118,7 @@
         aria-label={t("assetBrowser.viewGrid")}
         title={t("assetBrowser.viewGrid")}
         onclick={() => onViewModeChange("grid")}
-      >▦</button>
+      ><Icon svg={ICONS.grid} /></button>
       <button
         type="button"
         class="toggle"

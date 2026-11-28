@@ -212,7 +212,7 @@
           data-testid="track-preview"
           aria-label={t("sheetPlaylist.trackPreview", { n: i + 1 })}
           onclick={() => ctx.audio.playOneShot(track.asset)}
-        >▶</button>
+        ><Icon svg={ICONS.play} /></button>
         {#if engine.mode === "soundboard"}
           <button
             type="button"
@@ -255,14 +255,14 @@
           aria-label={t("sheetPlaylist.trackUp", { n: i + 1 })}
           disabled={readOnly || i === 0}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, moveTrack(engine.tracks, i, -1))}
-        >↑</button>
+        ><Icon svg={ICONS.arrowUp} /></button>
         <button
           type="button"
           data-testid="track-down"
           aria-label={t("sheetPlaylist.trackDown", { n: i + 1 })}
           disabled={readOnly || i === engine.tracks.length - 1}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, moveTrack(engine.tracks, i, 1))}
-        >↓</button>
+        ><Icon svg={ICONS.arrowDown} /></button>
         <button
           type="button"
           data-testid="track-remove"

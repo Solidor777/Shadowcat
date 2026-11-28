@@ -177,13 +177,13 @@
 
 <div class="row" class:turn={isTurn} class:defeated={engine.defeated} class:compact class:grouped={row.group !== null} style:--group-color={row.group?.color ?? undefined} title={row.group?.name} aria-current={isTurn ? "true" : undefined} data-testid={"combat-tracker:row-" + row.doc.id}>
   {#if can.edit}
-    <button type="button" class="drag-handle" disabled={frozen} aria-label={ctx.t("combatTracker.dragHandle")} onpointerdown={(e) => onDragStart(index, e)}>⠿</button>
+    <button type="button" class="drag-handle" disabled={frozen} aria-label={ctx.t("combatTracker.dragHandle")} onpointerdown={(e) => onDragStart(index, e)}><Icon svg={ICONS.grip} /></button>
   {/if}
 
   {#if row.kind === "event"}
     <span class="art" aria-hidden="true"><Icon svg={ICONS.announce} /></span>
     <button type="button" class="name" onclick={openSheet}>{row.name ?? ctx.t("combatTracker.unnamed")}</button>
-    <span class="lifespan">{engine.kind.type === "event" && engine.kind.lifespan !== null ? engine.kind.lifespan : "∞"}</span>
+    <span class="lifespan">{#if engine.kind.type === "event" && engine.kind.lifespan !== null}{engine.kind.lifespan}{:else}<Icon svg={ICONS.infinity} label={ctx.t("combatTracker.lifespanUnlimited")} />{/if}</span>
     {#if engine.kind.type === "event" && engine.kind.message}
       <span class="message">{engine.kind.message}</span>
     {/if}
@@ -225,9 +225,9 @@
           {#if view?.error}
             <Icon svg={ICONS.warning} label={ctx.t("combatTracker.resourceError")} />
           {:else if resource.binding.kind === "tracked" && mayEditResource}
-            <button type="button" disabled={busy} onclick={() => resourceDelta(key, -1)}>−</button>
+            <button type="button" disabled={busy} aria-label={ctx.t("combatTracker.resourceDecrease")} onclick={() => resourceDelta(key, -1)}><Icon svg={ICONS.minus} /></button>
             <input type="number" disabled={frozen} value={view?.current ?? ""} onchange={(e) => resourceSet(key, Number((e.currentTarget as HTMLInputElement).value))} />
-            <button type="button" disabled={busy} onclick={() => resourceDelta(key, 1)}>+</button>
+            <button type="button" disabled={busy} aria-label={ctx.t("combatTracker.resourceIncrease")} onclick={() => resourceDelta(key, 1)}><Icon svg={ICONS.plus} /></button>
           {:else}
             {formatResource(view)}
           {/if}

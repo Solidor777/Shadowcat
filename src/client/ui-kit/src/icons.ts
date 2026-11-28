@@ -53,6 +53,14 @@ import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
 import users from "@phosphor-icons/core/assets/regular/users.svg?raw";
 import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
 import fileText from "@phosphor-icons/core/assets/regular/file-text.svg?raw";
+import grid from "@phosphor-icons/core/assets/regular/squares-four.svg?raw";
+import move from "@phosphor-icons/core/assets/regular/arrows-left-right.svg?raw";
+import grip from "@phosphor-icons/core/assets/regular/dots-six-vertical.svg?raw";
+import arrowUp from "@phosphor-icons/core/assets/regular/arrow-up.svg?raw";
+import arrowDown from "@phosphor-icons/core/assets/regular/arrow-down.svg?raw";
+import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
+import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
+import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
@@ -124,6 +132,22 @@ export const ICONS = {
   play,
   /** A generic document or file, and the sheets panel. */
   fileText,
+  /** A grid layout. */
+  grid,
+  /** Move an item to another place, such as a folder's move-to picker. */
+  move,
+  /** A drag handle: six dots in two columns. */
+  grip,
+  /** Move an item up. */
+  arrowUp,
+  /** Move an item down. */
+  arrowDown,
+  /** Decrease a value by one step. */
+  minus,
+  /** Increase a value by one step. */
+  plus,
+  /** An unlimited quantity. */
+  infinity,
 } as const;
 
 /** A name in `ICONS`. */

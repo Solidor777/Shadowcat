@@ -135,6 +135,18 @@ describe("DocFolderTree parametrization", () => {
     expect(dispatchIntent).toHaveBeenCalledWith([{ op: "move", doc_id: "pb", parent_id: null, old_parent_id: "pa" }]);
   });
 
+  it("the move and drag-handle controls draw svg icons, hold no glyph text and keep their names", async () => {
+    mount({ canEdit: () => true });
+    const move = await screen.findByTestId("folder-move-pb");
+    const drag = screen.getByTestId("folder-drag-pb");
+    for (const button of [move, drag]) {
+      expect(button.querySelector("svg")).not.toBeNull();
+      expect(button.textContent?.trim()).toBe("");
+    }
+    expect(move.getAttribute("title")).toBeTruthy();
+    expect(drag.getAttribute("aria-label")).toBeTruthy();
+  });
+
   it("the folder node, rename and delete controls draw svg icons and keep their names", async () => {
     mount();
     const node = await screen.findByTestId("folder-node-pb");

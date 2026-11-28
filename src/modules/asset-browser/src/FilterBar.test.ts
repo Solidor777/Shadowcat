@@ -36,6 +36,24 @@ test("the list-view button draws an svg icon and keeps its accessible name", () 
   expect(button.getAttribute("aria-label")).toBe("assetBrowser.viewList");
 });
 
+test("the grid-view button draws an svg icon and keeps its accessible name", () => {
+  render(FilterBar, {
+    props: { filter: BASE, onChange: vi.fn(), viewMode: "grid", onViewModeChange: vi.fn() },
+    context: setAppContextForTest(),
+  });
+  const button = screen.getByTestId("view-mode-grid");
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.textContent?.trim()).toBe("");
+  expect(button.getAttribute("aria-label")).toBe("assetBrowser.viewGrid");
+});
+
+test("the favorites toggle draws a star svg icon beside its text label, with no glyph", () => {
+  render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
+  const button = screen.getByTestId("filter-favorites");
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.textContent?.trim()).toBe("assetBrowser.favoritesOnly");
+});
+
 test("typing a query emits the updated filter state", async () => {
   const onChange = vi.fn();
   render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });

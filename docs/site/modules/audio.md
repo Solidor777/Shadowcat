@@ -10,7 +10,7 @@ per-row Play, Create/Delete, and open-sheet.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `audio:panel` | `shadowcat.panel` | `AudioPanel` | order 4, launcher-closed, icon 🔊 |
+| `audio:panel` | `shadowcat.panel` | `AudioPanel` | order 4, launcher-closed, icon `audio` |
 
 ## Contracts & seams
 

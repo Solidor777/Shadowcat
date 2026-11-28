@@ -12,7 +12,7 @@ resource registry editor.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 5, icon ⚙️, labelKey `gameSettings.tab`, **gmOnly**, launcher-closed |
+| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 5, icon `gameSettings`, labelKey `gameSettings.tab`, **gmOnly**, launcher-closed |
 
 ## Components
 

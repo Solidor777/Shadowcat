@@ -215,10 +215,24 @@ describe("CombatantRow", () => {
     expect(art.textContent?.trim()).toBe("");
   });
 
-  it("renders infinity for an event with no lifespan", () => {
+  it("draws infinity as a named svg icon for an event with no lifespan", () => {
     const row = eventRow("e1", null, null);
-    const { getByText } = renderRow(row);
-    expect(getByText("∞")).toBeTruthy();
+    const { getByTestId } = renderRow(row);
+    const lifespan = getByTestId("combat-tracker:row-e1").querySelector(".lifespan") as HTMLElement;
+    expect(lifespan.querySelector("svg")).not.toBeNull();
+    expect(lifespan.textContent?.trim()).toBe("");
+    expect(lifespan.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("combatTracker.lifespanUnlimited");
+  });
+
+  it("draws the drag handle and the resource stepper as named svg icons with no glyph text", () => {
+    const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
+    const row = actorRow("a", { view: { id: "a", resources: { hp: { binding: "tracked", current: 5, max: 10, error: null } }, movementCells: null } });
+    const { getByLabelText } = renderRow(row, { registry: [["hp", tracked]] });
+    for (const label of ["combatTracker.dragHandle", "combatTracker.resourceDecrease", "combatTracker.resourceIncrease"]) {
+      const button = getByLabelText(label);
+      expect(button.querySelector("svg"), label).not.toBeNull();
+      expect(button.textContent?.trim(), label).toBe("");
+    }
   });
 
   it("hidden toggle both directions dispatch setHidden", async () => {

@@ -445,7 +445,7 @@
             data-testid={"folder-drag-" + f.id}
             aria-label={t(labels.dragFolder)}
             onpointerdown={(e) => folderDrag.beginDrag(f.id, e)}
-          >⠿</button>
+          ><Icon svg={ICONS.grip} /></button>
         {/if}
         <button
           type="button"
@@ -472,7 +472,7 @@
             data-testid={"folder-move-" + f.id}
             title={t(labels.move)}
             onclick={() => toggleMovePicker(f)}
-          >⇄</button>
+          ><Icon svg={ICONS.move} /></button>
           <button
             type="button"
             class="mini"

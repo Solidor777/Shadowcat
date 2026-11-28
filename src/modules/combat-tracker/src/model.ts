@@ -151,8 +151,8 @@ export function rollTargets(rows: Row[], role: WorldRole, selfId: string): strin
 /** Renders one resolved resource view as tracker cell text.
  * @param view The resolved resource view, or `undefined` when this recipient may not see it
  * (a `resources: null` cell, or a registry key absent from the resolved frame).
- * @returns `"12 / 12"` for a tracked resource, its current value alone for a mirror, `"⚠"` on an
- * evaluation error, and `"—"` when `view` is `undefined`.
+ * @returns `"12 / 12"` for a tracked resource, its current value alone for a mirror, and `"—"`
+ * when `view` is `undefined`.
  * @example
  * ```
  * formatResource({ binding: "tracked", current: 2, max: 2, error: null }); // "2 / 2"
@@ -160,7 +160,6 @@ export function rollTargets(rows: Row[], role: WorldRole, selfId: string): strin
  */
 export function formatResource(view: ResolvedResourceView | undefined): string {
   if (!view) return "—";
-  if (view.error) return "⚠";
   if (view.binding === "tracked") return `${view.current} / ${view.max}`;
   return `${view.current}`;
 }

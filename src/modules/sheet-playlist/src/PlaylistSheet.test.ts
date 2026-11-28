@@ -96,6 +96,22 @@ describe("PlaylistSheet", () => {
     ]);
   });
 
+  it("the preview and move controls draw svg icons, hold no glyph text and keep their names", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { getAllByTestId } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      context,
+    });
+    for (const [id, label] of [["track-preview", "sheetPlaylist.trackPreview"], ["track-up", "sheetPlaylist.trackUp"], ["track-down", "sheetPlaylist.trackDown"]] as const) {
+      const button = getAllByTestId(id)[0];
+      expect(button.querySelector("svg"), id).not.toBeNull();
+      expect(button.textContent?.trim(), id).toBe("");
+      expect(button.getAttribute("aria-label"), id).toBe(label);
+    }
+  });
+
   it("the close and remove-track controls draw svg icons and keep accessible names", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
     const documents = storeWith(doc);

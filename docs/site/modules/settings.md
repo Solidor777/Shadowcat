@@ -10,7 +10,7 @@ enablement.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, icon 🔧, labelKey `settings.tab`, launcher-closed |
+| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, icon `settings`, labelKey `settings.tab`, launcher-closed |
 | `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title` |
 | `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly` |
 | `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly` |
