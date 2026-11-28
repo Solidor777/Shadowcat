@@ -13,14 +13,11 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The playlist document this sheet edits (a playlist is never embedded, never parented). */
     docId: string;
     /** The write root for the opaque `system` tree; `enginePrefix`/`namePrefix` derive from it. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -146,7 +143,6 @@
       disabled={readOnly}
       onchange={(e) => setField(ctx, docId, namePrefix, doc.name ?? null, (e.currentTarget as HTMLInputElement).value)}
     />
-    <button type="button" aria-label={t("sheetPlaylist.close")} onclick={close}><Icon svg={ICONS.close} /></button>
   </header>
 
   <label>

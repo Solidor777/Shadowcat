@@ -52,7 +52,7 @@ describe("PlaylistSheet", () => {
       canEdit: () => true,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.change(getByTestId("playlist-mode"), { target: { value: "shuffle" } });
@@ -75,7 +75,7 @@ describe("PlaylistSheet", () => {
       canEdit: () => true,
     });
     const { getAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getAllByTestId("track-up")[1]);
@@ -101,7 +101,7 @@ describe("PlaylistSheet", () => {
     const documents = storeWith(doc);
     const context = setAppContextForTest({ documents, canEdit: () => true });
     const { getAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     for (const [id, label] of [["track-preview", "sheetPlaylist.trackPreview"], ["track-up", "sheetPlaylist.trackUp"], ["track-down", "sheetPlaylist.trackDown"]] as const) {
@@ -112,17 +112,15 @@ describe("PlaylistSheet", () => {
     }
   });
 
-  it("the close and remove-track controls draw svg icons and keep accessible names", () => {
+  it("the sheet has no close control of its own (the panel frame carries it) and the remove-track control draws an svg icon with an accessible name", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
     const documents = storeWith(doc);
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId, getByLabelText } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+    const { getByTestId, queryByLabelText } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
-    const close = getByLabelText("sheetPlaylist.close");
-    expect(close.querySelector("svg")).not.toBeNull();
-    expect(close.textContent?.trim()).toBe("");
+    expect(queryByLabelText("sheetPlaylist.close")).toBeNull();
     const remove = getByTestId("track-remove");
     expect(remove.querySelector("svg")).not.toBeNull();
     expect(remove.textContent?.trim()).toBe("");
@@ -148,7 +146,7 @@ describe("PlaylistSheet", () => {
       } as unknown as AudioApi,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("track-preview"));
@@ -176,7 +174,7 @@ describe("PlaylistSheet", () => {
       } as unknown as AudioApi,
     });
     const { getByTestId, getAllByTestId, queryAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     // The trigger exists only in soundboard mode.
@@ -207,7 +205,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     expect(getByTestId("track-asset").getAttribute("aria-label")).toBe("sheetPlaylist.trackAsset");
@@ -241,7 +239,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("playlist-add-track"));
@@ -275,7 +273,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     // Pick the SECOND track (index 1), but don't resolve the pick yet.
@@ -309,7 +307,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("playlist-add-track"));
@@ -324,7 +322,7 @@ describe("PlaylistSheet primary button", () => {
   it("playlist sheet has no primary button", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
     const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
-    const { container, getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    const { container, getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     expect(getByTestId("playlist-add-track")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
@@ -334,7 +332,7 @@ describe("PlaylistSheet headings", () => {
   it("titles the tracks section with an h3, not a level-skipping h4", () => {
     const doc = buildPlaylistDoc("w1", "Tavern", engine());
     const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
-    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
     expect(container.querySelector("h4")).toBeNull();
     expect(container.querySelector("h3.section-title")).not.toBeNull();
   });
