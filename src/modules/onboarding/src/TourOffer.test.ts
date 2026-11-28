@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TourOffer from "./TourOffer.svelte";
+import offerSource from "./TourOffer.svelte?raw";
 import { makeController, tour } from "./__fixtures__/harness";
 
 afterEach(cleanup);
@@ -54,6 +55,15 @@ describe("TourOffer", () => {
     expect(view.getByTestId("tour-offer-start").textContent?.trim()).toBe("onboarding.offer.start");
     expect(view.getByTestId("tour-offer-later").textContent?.trim()).toBe("onboarding.offer.later");
     expect(view.getByTestId("tour-offer-never").textContent?.trim()).toBe("onboarding.offer.never");
+  });
+});
+
+describe("TourOffer placement", () => {
+  it("on a touch or narrow screen the offer sits at the top under the top bar, not over the bottom rail", () => {
+    const compact = /@media \(pointer: coarse\), \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
+    expect(compact).toMatch(/top:\s*calc\(2\.5rem/);
+    expect(compact).toMatch(/bottom:\s*auto/);
+    expect(compact).toMatch(/margin-inline:\s*auto/);
   });
 });
 

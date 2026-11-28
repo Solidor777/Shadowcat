@@ -3,6 +3,7 @@ import { tick } from "svelte";
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { notifications } from "./notifications.svelte";
 import NotificationHost from "./NotificationHost.svelte";
+import hostSource from "./NotificationHost.svelte?raw";
 
 beforeEach(() => {
   // Drain any notifications left by a prior test — `notifications` is a module-level singleton.
@@ -21,6 +22,34 @@ function dismissButton(): HTMLButtonElement {
   if (!el) throw new Error("no dismiss button rendered");
   return el;
 }
+
+test("two identical pushes show one toast", () => {
+  notifications.push("info", "Saved.");
+  notifications.push("info", "Saved.");
+  render(NotificationHost);
+  expect(screen.getAllByText("Saved.")).toHaveLength(1);
+});
+
+test("an identical push restarts the auto-dismiss timer", async () => {
+  vi.useFakeTimers();
+  try {
+    notifications.push("info", "Saved.");
+    render(NotificationHost);
+    await vi.advanceTimersByTimeAsync(4000);
+    notifications.push("info", "Saved.");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(screen.queryByText("Saved.")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(screen.queryByText("Saved.")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the host is anchored below the top bar, clear of its right-hand controls", () => {
+  const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
+  expect(rule).toMatch(/top:\s*calc\(2\.5rem/);
+});
 
 test("renders one entry per active notification, showing its message text", () => {
   notifications.push("warning", "Some targets were skipped.");

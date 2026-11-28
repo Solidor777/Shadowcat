@@ -2,6 +2,36 @@ import { describe, it, expect, vi } from "vitest";
 import { NotificationCenter, MAX_VISIBLE_NOTIFICATIONS } from "./notifications";
 
 describe("NotificationCenter", () => {
+  it("a push equal in level and message to a live plain notification replaces it instead of stacking", () => {
+    const center = new NotificationCenter();
+    const first = center.push("info", "Saved.");
+    center.push("warning", "Other.");
+    const second = center.push("info", "Saved.");
+    expect(center.items.map((n) => n.message)).toEqual(["Saved.", "Other."]);
+    expect(second).not.toBe(first);
+    expect(center.items[0].id).toBe(second);
+  });
+
+  it("the same message at a different level, or carrying progress, is not merged", () => {
+    const center = new NotificationCenter();
+    center.push("info", "Saved.");
+    center.push("warning", "Saved.");
+    center.push("info", "Uploading", undefined, { value: 1, max: 2 });
+    center.push("info", "Uploading", undefined, { value: 2, max: 2 });
+    expect(center.items).toHaveLength(4);
+  });
+
+  it("an equal push replaces a queued notification too", () => {
+    const center = new NotificationCenter();
+    for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS; i++) center.push("info", `n${i}`);
+    center.push("info", "queued");
+    center.push("info", "queued");
+    center.dismiss(center.items[0].id);
+    center.dismiss(center.items[0].id);
+    expect(center.items.filter((n) => n.message === "queued")).toHaveLength(1);
+    expect(center.items).toHaveLength(MAX_VISIBLE_NOTIFICATIONS - 1);
+  });
+
   it("push adds a notification, items reflects it, and subscribe fires", () => {
     const center = new NotificationCenter();
     const listener = vi.fn();

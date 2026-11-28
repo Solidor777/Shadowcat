@@ -63,11 +63,23 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
+  /* Touch or narrow screens: the toast is centred under the layout's 2.5rem top bar row, so it never
+     covers the chat composer or the lower tool rail on a tablet. Equal left and right insets with
+     auto side margins centre it at its max-width. */
+  @media (pointer: coarse), (max-width: 48rem) {
+    .offer {
+      top: calc(2.5rem + var(--space-2));
+      bottom: auto;
+      left: var(--space-2);
+      right: var(--space-2);
+      margin-inline: auto;
+      width: fit-content;
+    }
+  }
   /* Narrow screens: the toast spans the width so its three buttons wrap inside the viewport. */
   @media (max-width: 48rem) {
     .offer {
-      left: var(--space-2);
-      right: var(--space-2);
+      width: auto;
       max-width: none;
     }
   }
