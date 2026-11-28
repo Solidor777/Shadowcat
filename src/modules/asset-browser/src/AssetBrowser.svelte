@@ -454,9 +454,13 @@
   @container (max-width: 44rem) {
     .layout {
       grid-template-columns: 10rem minmax(0, 1fr);
-      // The listing row keeps a floor: with a zero floor a tall preview pane takes the whole panel and the
-      // listing's tiles overflow beneath it. Past the floor the grid overflows and the panel slot scrolls.
-      grid-template-rows: minmax(12rem, 1fr) auto;
+      // The listing row is at least as tall as the column's content (the listing's own two-tile-row floor
+      // included, see `.content` below), so a tall preview pane cannot take the whole panel and leave the
+      // tiles beneath it. Past that the grid overflows and the panel slot scrolls.
+      grid-template-rows: 1fr auto;
+    }
+    .content {
+      min-height: auto;
     }
     .preview {
       grid-column: 1 / -1;
@@ -473,7 +477,10 @@
     .asset-browser:not(.compact) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(12rem, 1fr) auto;
+        grid-template-rows: auto 1fr auto;
+      }
+      .content {
+        min-height: auto;
       }
       .tree {
         max-height: 8rem;

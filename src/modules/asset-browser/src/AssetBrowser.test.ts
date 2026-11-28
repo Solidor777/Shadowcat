@@ -311,14 +311,17 @@ test("a selected grid tile draws a ring over the image that coexists with the fo
   expect(pressedRule.slice(0, pressedRule.indexOf("}"))).not.toContain("outline");
 });
 
-test("the stacked listing row keeps a floor so the tiles never sit under the preview pane", () => {
-  // jsdom does not apply component styles, so the container rules are read from the source.
-  const narrow = browserSource.slice(browserSource.indexOf("@container (max-width: 30rem)"));
-  const narrowRows = narrow.match(/grid-template-rows:\s*([^;]+);/)?.[1] ?? "";
-  expect(narrowRows).toMatch(/minmax\(\s*[1-9][\d.]*rem\s*,\s*1fr\s*\)/);
-  const mid = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("@container (max-width: 30rem)"));
-  const midRows = mid.match(/grid-template-rows:\s*([^;]+);/)?.[1] ?? "";
-  expect(midRows).toMatch(/minmax\(\s*[1-9][\d.]*rem\s*,\s*1fr\s*\)/);
+test("the stacked layouts size the listing row from the column's content, whose listing keeps a two-tile-row floor", () => {
+  // jsdom does not apply component styles, so the container rules and the listing floor are read from the source.
+  const stacked = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("// Compact (<48rem)"));
+  expect(stacked).not.toMatch(/minmax\(\s*[\d.]+rem/);
+  expect(stacked.match(/\.content\s*\{([^}]*)\}/g)).toHaveLength(2);
+  for (const rule of stacked.match(/\.content\s*\{[^}]*\}/g) ?? []) expect(rule).toContain("min-height: auto");
+  const start = gridSource.indexOf(".grid-viewport {");
+  const viewport = gridSource.slice(start, gridSource.indexOf("\n  }", start));
+  expect(viewport).toMatch(/min-height:\s*calc\(2 \* #\{\$tile-min\}/);
+  expect(gridSource).toMatch(/\$tile-min:\s*96px/);
+  expect(gridSource).toContain("minmax($tile-min, 1fr)");
 });
 
 test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {

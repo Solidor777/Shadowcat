@@ -213,14 +213,18 @@
 </div>
 
 <style lang="scss">
+  // The smallest tile edge; the auto-fill track minimum and the listing's height floor both read it.
+  $tile-min: 96px;
   .grid-viewport {
     overflow-y: auto;
-    min-height: 0;
+    // The listing never shrinks below two tile rows (tiles are square), so a stacked layout's neighbours
+    // cannot squeeze it to nothing; the enclosing column grows to this floor instead.
+    min-height: calc(2 * #{$tile-min} + var(--gap-group) + 2 * var(--space-1));
     flex: 1;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax($tile-min, 1fr));
     gap: var(--gap-group);
     padding: var(--space-1);
   }
