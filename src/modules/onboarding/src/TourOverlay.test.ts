@@ -95,6 +95,33 @@ describe("TourOverlay spotlight", () => {
     // jsdom applies no component styles, so the stylesheet text is read directly: the oversized
     // shadow spread is what wedges WebKit.
     expect(overlaySource).not.toMatch(/box-shadow:\s*0 0 0 100vmax/);
+    // The padded hole spans x 6..44 and y 16..64 of the viewport, so the boxes are the strips
+    // above, below, left of and right of it.
+    const box = (el: HTMLElement) => [el.style.left, el.style.top, el.style.width, el.style.height];
+    const { innerWidth: w, innerHeight: h } = window;
+    expect(view.getAllByTestId("tour-scrim").map(box)).toEqual([
+      ["0px", "0px", `${w}px`, "16px"],
+      ["0px", "64px", `${w}px`, `${h - 64}px`],
+      ["0px", "16px", "6px", "48px"],
+      ["44px", "16px", `${w - 44}px`, "48px"],
+    ]);
+  });
+
+  it("clamps an off-screen target to zero-size scrim boxes, never negative ones", () => {
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: -300, top: -300, width: 30, height: 40 }) as DOMRect;
+    const { view } = open(tour());
+    for (const part of view.getAllByTestId("tour-scrim")) {
+      expect(parseFloat(part.style.width)).toBeGreaterThanOrEqual(0);
+      expect(parseFloat(part.style.height)).toBeGreaterThanOrEqual(0);
+    }
+    const [, , left, right] = view.getAllByTestId("tour-scrim");
+    expect([left.style.width, left.style.height, right.style.height]).toEqual(["0px", "0px", "0px"]);
+  });
+
+  it("moves the scrim boxes with the same transition as the outline", () => {
+    const rule = /:global\(:root:not\(\[data-reduced-motion\]\)\) \.scrim,/;
+    expect(overlaySource).toMatch(rule);
   });
 
   it("draws no scrim parts when the step has no target", async () => {

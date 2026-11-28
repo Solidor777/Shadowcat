@@ -222,8 +222,8 @@
     background: var(--scrim);
     pointer-events: none;
   }
-  /* The hole's outline; the dimming comes from the four `.scrim` boxes, because a very large
-   * box-shadow spread wedges WebKit's compositor. */
+  /* The hole's outline. The dimming comes from the four `.scrim` boxes and never from a very
+   * large box-shadow spread around the hole, which can stall a WebKit compositor. */
   .spotlight {
     position: fixed;
     border-radius: var(--radius-1);
@@ -271,10 +271,12 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* The spotlight and card jump between steps by default; the move only animates for users who
-   * have not asked for reduced motion. */
+  /* The spotlight, the scrim boxes and the card jump between steps by default; the move only
+   * animates for users who have not asked for reduced motion. The scrim boxes share the outline's
+   * transition so the dimmed hole moves with it. */
   @media (prefers-reduced-motion: no-preference) {
     :global(:root:not([data-reduced-motion])) .spotlight,
+    :global(:root:not([data-reduced-motion])) .scrim,
     :global(:root:not([data-reduced-motion])) .card:not(.sheet) {
       transition:
         left var(--motion-panel) var(--motion-ease),

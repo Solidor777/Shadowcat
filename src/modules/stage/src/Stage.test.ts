@@ -3,7 +3,7 @@ import { render, fireEvent } from "@testing-library/svelte";
 import Stage from "./Stage.svelte";
 import type { DisplayBackend, RemoteRulerPath, TokenNodeSpec } from "@shadowcat/render";
 import { RenderEngine } from "@shadowcat/render";
-import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, EMPTY_FOOTPRINTS, EMPTY_BARS, silentLogger, STAGE_OVERLAY_CONTRACT } from "@shadowcat/core";
+import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, resolveViewedScene, EMPTY_FOOTPRINTS, EMPTY_BARS, silentLogger, STAGE_OVERLAY_CONTRACT } from "@shadowcat/core";
 import type { ReadableDocuments, FootprintLookup, BarsLookup, Logger, RulerNotice } from "@shadowcat/core";
 import { setAppContextForTest, Probe } from "@shadowcat/ui-kit/test";
 import { __APP_CONTEXT_KEY__, theme, TokenSelection, PerformanceController, SnapModePreference, StageView } from "@shadowcat/ui-kit";
@@ -1580,4 +1580,18 @@ test("the GM view controls sit in one named group holding both the ghost toggle 
   const group = view.getByRole("group", { name: "stage.viewGroup" });
   expect(group.contains(view.getByTestId("ghost-other-levels"))).toBe(true);
   expect(group.contains(view.getByTestId("gm-view-select"))).toBe(true);
+});
+
+test("the no-active-scene block follows a real store: it hides when the first scene is created and shows again when it is deleted", async () => {
+  const store = new DocumentStore();
+  const map = setAppContextForTest({ role: "gm", documents: store, subscribeScene: () => ({ unsubscribe() {} }) });
+  // A live getter, as `WorldSession.viewedSceneId` reads the optimistic store on every access.
+  Object.defineProperty(map.get(__APP_CONTEXT_KEY__), "viewedSceneId", { get: () => resolveViewedScene(store) });
+  const view = render(Stage, { props: { createBackend: async () => fakeBackend() }, context: map });
+  expect(view.queryByRole("status")).not.toBeNull();
+  const scene = buildSceneDoc("w1", { grid: { kind: "square", size: 100, distance: null } }, "sA");
+  store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: scene }] } as never);
+  await vi.waitFor(() => expect(view.queryByRole("status")).toBeNull());
+  store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops: [{ op: "delete", doc: scene }] } as never);
+  await vi.waitFor(() => expect(view.queryByRole("status")).not.toBeNull());
 });

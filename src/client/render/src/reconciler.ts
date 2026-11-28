@@ -35,11 +35,17 @@ export class SceneReconciler {
     private readonly viewedSceneId: () => string | null = () => null,
   ) {}
 
+  /** The scene id whose background was last pushed; `undefined` before the first `reconcile()`. */
+  private lastSceneId: string | null | undefined = undefined;
+
   /**
    * Resolves the viewed scene's `engine.background` field and pushes it to the backend: a
    * non-empty string resolves through `assets.url` and calls `backend.setBackground` with
    * it; an absent, empty, or non-string value calls `backend.setBackground(null)` to clear
-   * the background layer.
+   * the background layer. When the viewed scene id differs from the previous call's, the old
+   * background is cleared first: a slow texture load for the new scene would otherwise leave the
+   * previous scene's art showing under the new scene's tokens. A same-scene change (an asset
+   * replacement) skips the clear, so the old art stays until the replacement loads.
    * @example
    * ```ts
    * import { SceneReconciler, MockBackend } from "@shadowcat/render";
@@ -54,6 +60,8 @@ export class SceneReconciler {
     // The viewed scene's background. A `null` viewed id (no host resolver supplied) defers to
     // `resolveViewedScene`, the one definition of the rendered scene.
     const vsid = this.viewedSceneId() ?? resolveViewedScene(this.store);
+    if (this.lastSceneId !== undefined && vsid !== this.lastSceneId) this.backend.setBackground(null);
+    this.lastSceneId = vsid;
     const scene = (vsid ? this.store.get(vsid) : undefined) as WireDocument | undefined;
     const bg = (scene?.engine as SceneEngine | undefined)?.background;
     if (typeof bg === "string" && bg.length > 0) {

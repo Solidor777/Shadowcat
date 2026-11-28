@@ -65,6 +65,14 @@
     return (doc?.engine as SceneEngine | undefined)?.levels ?? [];
   });
 
+  // The no-active-scene block reads the viewed scene id through the same store subscription as
+  // `viewedSceneLevels`: `ctx.viewedSceneId` reads the optimistic store without registering a
+  // dependency, so it is re-derived whenever a scene is created or deleted.
+  const noActiveScene = $derived.by((): boolean => {
+    subscribe();
+    return ctx.viewedSceneId === null;
+  });
+
   /** Per-world-session cache of asset metadata for VFX resolution (never bytes). Module
    * scope, so it survives an `$effect` re-run and warms are never re-fetched needlessly. */
   const vfxAssetCache = new AssetMetaCache();
@@ -698,7 +706,7 @@
     active={ctx.viewedLevel}
     onSelect={(id) => ctx.setViewedLevel(id)}
   />
-  {#if ctx.viewedSceneId === null}
+  {#if noActiveScene}
     <div class="stage-empty" role="status">
       <p>{t("stage.noActiveScene")}</p>
       {#if role === "gm"}
@@ -760,15 +768,13 @@
     display: flex;
     align-items: center;
     gap: var(--gap-group);
-  }
-  .stage-controls > * {
-    min-width: 0;
-  }
-  .stage-controls {
     padding: var(--space-1) var(--space-2);
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
+  }
+  .stage-controls > * {
+    min-width: 0;
   }
   .view-caption {
     font-size: var(--font-size-label);
