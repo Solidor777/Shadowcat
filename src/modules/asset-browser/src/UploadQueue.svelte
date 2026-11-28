@@ -16,17 +16,17 @@
 
 {#if visible}
   <div class="upload-queue" data-testid="upload-queue">
-    {#each queue.entries as e, i (e)}
+    {#each queue.entries as e (e.id)}
       <div class="entry" data-testid="upload-entry" data-status={e.status}>
         <span class="name">{e.file.name}</span>
         {#if e.status === "uploading" || e.status === "queued"}
           <progress max={e.total} value={e.sent}></progress>
-          <button type="button" data-testid={"upload-cancel-" + i} onclick={() => queue.cancel(i)}>
+          <button type="button" data-testid={"upload-cancel-" + e.id} onclick={() => queue.cancel(e.id)}>
             {t("assetBrowser.pickCancel")}
           </button>
         {:else if e.status === "error"}
           <span class="error">{e.error}</span>
-          <button type="button" data-testid={"upload-retry-" + i} onclick={() => queue.retry(i)}>
+          <button type="button" data-testid={"upload-retry-" + e.id} onclick={() => queue.retry(e.id)}>
             {t("assetBrowser.uploadRetry")}
           </button>
         {:else if e.error}

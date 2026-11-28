@@ -14,6 +14,9 @@ export type UploadStatus = "queued" | "uploading" | "done" | "error";
 
 /** One file in the queue. */
 export interface UploadEntry {
+  /** Stable per-entry id, unique within its queue; cancel and retry address entries by it so a
+   * removed entry above never shifts the target. */
+  id: string;
   /** The file being uploaded. */
   file: File;
   /** Destination folder (`null` = world root). */
@@ -49,6 +52,8 @@ export class UploadQueue {
   readonly world: string;
   /** Called whenever an asset was created server-side (success OR partial). */
   readonly onCreated: () => void;
+  /** Source of the next entry id; ids come from a counter, so no browser id API is needed. */
+  #nextId = 0;
   /** Whether the sequential runner loop is active. */
   #running = false;
   /** The shell seams the queue reports through: translation and progress notifications. */
@@ -93,6 +98,7 @@ export class UploadQueue {
   enqueue(files: File[], folderId: string | null, audioContainers?: "ogg" | "webm" | "both"): void {
     for (const file of files) {
       this.entries.push({
+        id: `upload-${this.#nextId++}`,
         file,
         folderId,
         audioContainers,
@@ -106,7 +112,7 @@ export class UploadQueue {
 
   /** Re-queues a failed entry (no-op for any other state, and for a partial —
    * that asset exists server-side and must not be uploaded again).
-   * @param index - The entry's position in `entries`.
+   * @param id - The entry's `UploadEntry.id`; an id no longer listed is a no-op.
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
@@ -114,11 +120,11 @@ export class UploadQueue {
    *
    * declare const ctx: AppContext;
    * const q = new UploadQueue("w1", () => {}, ctx);
-   * q.retry(0); // no-op on an empty queue
+   * q.retry("upload-0"); // no-op on an empty queue
    * ```
    */
-  retry(index: number): void {
-    const e = this.entries[index];
+  retry(id: string): void {
+    const e = this.entries.find((x) => x.id === id);
     if (!e || e.status !== "error" || e.partial) return;
     e.status = "queued";
     e.error = undefined;
@@ -128,7 +134,7 @@ export class UploadQueue {
 
   /** Removes a queued entry, or aborts an uploading one (which then settles
    * as an `error` entry).
-   * @param index - The entry's position in `entries`.
+   * @param id - The entry's `UploadEntry.id`; an id no longer listed is a no-op.
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
@@ -136,14 +142,14 @@ export class UploadQueue {
    *
    * declare const ctx: AppContext;
    * const q = new UploadQueue("w1", () => {}, ctx);
-   * q.cancel(0); // no-op on an empty queue
+   * q.cancel("upload-0"); // no-op on an empty queue
    * ```
    */
-  cancel(index: number): void {
-    const e = this.entries[index];
+  cancel(id: string): void {
+    const e = this.entries.find((x) => x.id === id);
     if (!e) return;
     if (e.status === "queued") {
-      this.entries.splice(index, 1);
+      this.entries = this.entries.filter((x) => x !== e);
       return;
     }
     if (e.status === "uploading") e.controller?.abort();

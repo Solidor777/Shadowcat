@@ -14,10 +14,15 @@ function ctxWithAudio(audio: {
 
 describe("StatusBar role and unlock styling", () => {
   it("labels the role through the statusbar.role key", () => {
+    const t = vi.fn((key: string, params?: Record<string, string | number>) => `${key}|role=${params?.role}`);
     const { container } = render(StatusBar, {
-      context: ctxWithAudio({ unlock: async () => {}, setChannel: () => {}, channels: { master: { gain: 1, muted: false } } }),
+      context: setAppContextForTest({
+        role: "gm",
+        t,
+        audio: { unlock: async () => {}, setChannel: () => {}, channels: { master: { gain: 1, muted: false } } } as never,
+      }),
     });
-    expect(container.querySelector(".statusbar span")?.textContent).toBe("statusbar.role");
+    expect(container.querySelector(".statusbar span")?.textContent).toBe("statusbar.role|role=gm");
   });
 
   it("gives the unlock button the audio-unlock class, plus needs-gesture only when the browser refused playback", () => {

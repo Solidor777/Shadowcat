@@ -58,6 +58,67 @@ describe("UploadQueue done-entry linger", () => {
   });
 });
 
+describe("UploadQueue entry addressing", () => {
+  it("cancel and retry act on the addressed entry after an entry above it lingers out", async () => {
+    vi.useFakeTimers();
+    try {
+      let abortSignal: AbortSignal | undefined;
+      vi.spyOn(api, "startChunkedUpload")
+        .mockResolvedValueOnce({ id: "a1" } as never)
+        .mockImplementationOnce(
+          (_w, _f, opts) =>
+            new Promise((_res, rej) => {
+              abortSignal = opts?.signal;
+              opts?.signal?.addEventListener("abort", () => rej(new Error("aborted")));
+            }),
+        )
+        .mockResolvedValueOnce({ id: "a3" } as never);
+      const q = new UploadQueue("w1", vi.fn(), progressSeam().ctx);
+      q.enqueue([file("first.png"), file("second.png"), file("third.png")], null);
+      await vi.advanceTimersByTimeAsync(10);
+      const secondId = q.entries[1].id;
+      const thirdId = q.entries[2].id;
+      expect(new Set(q.entries.map((e) => e.id)).size).toBe(3);
+      // The first entry lingers out, shifting the others up one index.
+      await vi.advanceTimersByTimeAsync(DONE_LINGER_MS + 10);
+      expect(q.entries.map((e) => e.file.name)).toEqual(["second.png", "third.png"]);
+      // A stale index-0 cancel would have hit "second"; the id addresses "third" (queued) only.
+      q.cancel(thirdId);
+      expect(q.entries.map((e) => e.file.name)).toEqual(["second.png"]);
+      expect(abortSignal?.aborted).toBe(false);
+      q.cancel(secondId);
+      expect(abortSignal?.aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(q.entries[0].status).toBe("error");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retry acts on the addressed errored entry after an entry above it lingers out", async () => {
+    vi.useFakeTimers();
+    try {
+      const start = vi
+        .spyOn(api, "startChunkedUpload")
+        .mockResolvedValueOnce({ id: "a1" } as never)
+        .mockRejectedValueOnce(new Error("down"))
+        .mockResolvedValueOnce({ id: "a2" } as never);
+      const q = new UploadQueue("w1", vi.fn(), progressSeam().ctx);
+      q.enqueue([file("first.png"), file("bad.png")], null);
+      await vi.advanceTimersByTimeAsync(10);
+      const badId = q.entries[1].id;
+      await vi.advanceTimersByTimeAsync(DONE_LINGER_MS + 10);
+      expect(q.entries.map((e) => e.file.name)).toEqual(["bad.png"]);
+      q.retry(badId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(start).toHaveBeenCalledTimes(3);
+      expect(q.entries[0].status).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("UploadQueue", () => {
   it("shows one progress notification per file: pushed at 0, updated per chunk, dismissed on completion", async () => {
     vi.spyOn(api, "startChunkedUpload").mockImplementation(async (_w, f, opts) => {
@@ -139,7 +200,7 @@ describe("UploadQueue", () => {
     expect(q.entries[0].error).toContain("network down");
     expect(start).toHaveBeenCalledWith("w1", expect.anything(), expect.objectContaining({ folderId: "folder-9" }));
 
-    q.retry(0);
+    q.retry(q.entries[0].id);
     await until(() => q.entries[0].status === "done");
   });
 
@@ -170,10 +231,10 @@ describe("UploadQueue", () => {
     q.enqueue([file("active.png"), file("waiting.png")], null);
     await until(() => q.entries[0].status === "uploading");
     // Remove the queued one outright.
-    q.cancel(1);
+    q.cancel(q.entries[1].id);
     expect(q.entries).toHaveLength(1);
     // Abort the active one.
-    q.cancel(0);
+    q.cancel(q.entries[0].id);
     await until(() => q.entries[0].status === "error");
     expect(abortSignal?.aborted).toBe(true);
   });
