@@ -1582,10 +1582,6 @@
     flex-wrap: wrap;
     align-items: center;
   }
-  .tool.emote {
-    font-size: var(--font-size-icon);
-    padding: var(--space-1);
-  }
   .emote-palette input {
     min-width: 0;
     width: 8rem;
