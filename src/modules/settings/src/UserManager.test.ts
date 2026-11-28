@@ -29,7 +29,8 @@ const originalScrollIntoView = Element.prototype.scrollIntoView;
 
 describe("UserManager", () => {
   afterEach(() => {
-    Element.prototype.scrollIntoView = originalScrollIntoView;
+    if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    else Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
   beforeEach(() => {

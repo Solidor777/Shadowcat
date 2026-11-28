@@ -5,8 +5,9 @@ import { walkProfile } from "../e2e-support/ux-walk/profiles";
 /** Laptop-class viewport the default-layout proof runs at. */
 const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
 
-/** The Android-tablet device profile the walk suite uses; its coarse pointer raises each launcher
- * item to the touch height, so the registered panel list overruns the menu's viewport cap. */
+/** The Android-tablet device profile the walk suite uses (a 1024x640 landscape viewport with a coarse
+ * pointer): the launcher menu is capped at the viewport height minus the top bar, and the test asserts
+ * the menu then scrolls and keeps its last item inside the viewport. */
 const TABLET = walkProfile("android-tablet", {});
 
 /** Smallest content height every opened panel keeps, in CSS px. */
@@ -73,6 +74,7 @@ async function stageWidth(page: Page): Promise<number> {
  * @param page - The page to drive.
  * @param name - The new world's name.
  * @param account - The worker account that logs in.
+ * @param viewport - The viewport the page is resized to before login; defaults to the laptop viewport.
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
@@ -80,8 +82,13 @@ async function stageWidth(page: Page): Promise<number> {
  * await enterFreshWorld(page, "Layout World", account);
  * ```
  */
-async function enterFreshWorld(page: Page, name: string, account: WorkerAccount): Promise<void> {
-  await page.setViewportSize(LAPTOP_VIEWPORT);
+async function enterFreshWorld(
+  page: Page,
+  name: string,
+  account: WorkerAccount,
+  viewport: { width: number; height: number } = LAPTOP_VIEWPORT,
+): Promise<void> {
+  await page.setViewportSize(viewport);
   await login(page, account.username, account.password);
   await page.getByLabel("New world name").fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
@@ -182,7 +189,7 @@ test.describe("on the Android tablet profile", () => {
   });
 
   test("the launcher menu scrolls so Reset layout is reachable", async ({ page, account }) => {
-    await enterFreshWorld(page, "Launcher Scroll World", account);
+    await enterFreshWorld(page, "Launcher Scroll World", account, TABLET.viewport);
     await page.getByTestId("launcher-trigger").click();
     const menu = page.getByTestId("launcher-menu");
     const reset = page.getByTestId("launcher-reset-layout");
@@ -192,6 +199,6 @@ test.describe("on the Android tablet profile", () => {
     await reset.scrollIntoViewIfNeeded();
     await expect(reset).toBeInViewport();
     const box = await menu.boundingBox();
-    expect(box!.y + box!.height).toBeLessThanOrEqual(TABLET.viewport.height);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   });
 });

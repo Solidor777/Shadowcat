@@ -8,7 +8,8 @@ const originalScrollIntoView = Element.prototype.scrollIntoView;
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  Element.prototype.scrollIntoView = originalScrollIntoView;
+  if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  else Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
 test("the password field offers a show/hide toggle", () => {

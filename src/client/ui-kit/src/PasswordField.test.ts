@@ -63,12 +63,15 @@ describe("PasswordField", () => {
     const form = document.createElement("form");
     form.addEventListener("submit", onSubmit);
     document.body.appendChild(form);
-    render(PasswordField, {
-      target: form,
-      props: { value: "", label: "Password", autocomplete: "new-password" },
-    });
-    await fireEvent.click(screen.getByRole("button", { name: "Show password" }));
-    expect(onSubmit).not.toHaveBeenCalled();
-    form.remove();
+    try {
+      render(PasswordField, {
+        target: form,
+        props: { value: "", label: "Password", autocomplete: "new-password" },
+      });
+      await fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      form.remove();
+    }
   });
 });
