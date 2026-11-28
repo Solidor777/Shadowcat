@@ -516,11 +516,30 @@ describe("AudioPanel playlist list and token labels", () => {
       baseDoc("tok-2", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, "scene-1"),
     );
     render(AudioPanel, {
-      context: setAppContextForTest({ role: "gm", documents, viewedSceneId: "scene-1", audio: audioFixture() }),
+      context: setAppContextForTest({
+        role: "gm",
+        documents,
+        viewedSceneId: "scene-1",
+        audio: audioFixture(),
+        t: (key: string, params?: Record<string, unknown>) => (params?.n === undefined ? key : `${key}|${params.n}`),
+      }),
     });
     const labels = Array.from(screen.getByTestId("audio-listen-as").querySelectorAll("option")).map((o) => o.textContent);
     expect(labels[1]).toBe("Goblin");
-    expect(labels[2]).toBe("audio.listenAsToken");
+    // The unnamed, unlinked token is the second candidate, so its fallback label carries n = 2.
+    expect(labels[2]).toBe("audio.listenAsToken|2");
     expect(labels.join("|")).not.toContain("tok-");
+  });
+
+  it("never shows a hidden-identity token's actor name, since the listen-as picker is GM-only", () => {
+    const documents = storeWith(
+      baseDoc("actor-1", "actor", "Goblin", {}),
+      baseDoc("tok-1", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0, actor_id: "actor-1", identity_hidden: true }, "scene-1"),
+    );
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ role: "player", documents, viewedSceneId: "scene-1", audio: audioFixture() }),
+    });
+    expect(screen.queryByTestId("audio-listen-as")).toBeNull();
+    expect(container.textContent).not.toContain("Goblin");
   });
 });
