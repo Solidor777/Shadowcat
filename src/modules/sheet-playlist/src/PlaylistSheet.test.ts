@@ -41,6 +41,16 @@ function confirmingDispatch(documents: DocumentStore, calls: unknown[]) {
 const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false };
 const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true };
 
+describe("PlaylistSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const doc = buildPlaylistDoc("w1", "Mock Ambience", engine(), { id: "p1" });
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container } = render(PlaylistSheet, { props: { docId: "p1", systemPrefix: "/system" }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});
+
 describe("PlaylistSheet", () => {
   it("edits scalar fields with the real pre-image", async () => {
     const calls: unknown[] = [];

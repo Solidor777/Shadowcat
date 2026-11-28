@@ -134,7 +134,7 @@
 </script>
 
 {#if doc && engine}
-  <header>
+  <div class="sheet-header">
     <input
       type="text"
       data-testid="playlist-name"
@@ -143,7 +143,7 @@
       disabled={readOnly}
       onchange={(e) => setField(ctx, docId, namePrefix, doc.name ?? null, (e.currentTarget as HTMLInputElement).value)}
     />
-  </header>
+  </div>
 
   <label>
     {t("sheetPlaylist.mode")}
