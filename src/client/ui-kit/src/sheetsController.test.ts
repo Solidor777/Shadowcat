@@ -5,11 +5,13 @@ import { describe, it, expect } from "vitest";
 import { DocumentStore, ContributionRegistry, PANEL_CONTRACT, silentLogger, envelope, sheetContract } from "@shadowcat/core";
 import { SheetsController } from "./sheetsController.svelte";
 import SheetHost from "./SheetHost.svelte";
-import type { PanelsApi } from "./panelsBridge.svelte";
+import type { PanelsApi, PanelCloseEvents } from "./panelsBridge.svelte";
 
-function fakePanels(): PanelsApi & { opened: string[]; closed: string[]; focused: string[] } {
+/** A panel host double; `emitClosed` simulates the frame closing a panel (tab menu, close button, Escape). */
+function fakePanels(): PanelsApi & PanelCloseEvents & { opened: string[]; closed: string[]; focused: string[]; emitClosed: (id: string) => void } {
   const opened: string[] = [], closed: string[] = [], focused: string[] = [];
-  return { opened, closed, focused, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, revealAnchor: () => false };
+  const listeners = new Set<(id: string) => void>();
+  return { opened, closed, focused, onClosed: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, emitClosed: (id) => { for (const cb of listeners) cb(id); }, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, revealAnchor: () => false };
 }
 
 function seed() {
@@ -55,6 +57,29 @@ describe("SheetsController.openDocument", () => {
     ctrl.openDocument({ docId: "a1" });
     ctrl.closeDocument("sheet:a1");
     expect(contributions.contributionsFor(PANEL_CONTRACT).some((c) => c.id === "sheet:a1")).toBe(false);
+    expect(panels.closed).toEqual(["sheet:a1"]);
+  });
+});
+
+describe("SheetsController frame closes", () => {
+  it("a frame close of a sheet panel disposes its contribution so no launcher entry is left", () => {
+    const { contributions, panels, ctrl } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    panels.emitClosed("sheet:a1");
+    expect(contributions.contributionsFor(PANEL_CONTRACT).some((c) => c.id === "sheet:a1")).toBe(false);
+  });
+
+  it("a frame close of a panel that is not a sheet is ignored", () => {
+    const { contributions, panels, ctrl } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    panels.emitClosed("chat");
+    expect(contributions.contributionsFor(PANEL_CONTRACT).some((c) => c.id === "sheet:a1")).toBe(true);
+  });
+
+  it("closeDocument reached through a frame close does not loop", () => {
+    const { panels, ctrl } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    panels.emitClosed("sheet:a1");
     expect(panels.closed).toEqual(["sheet:a1"]);
   });
 });

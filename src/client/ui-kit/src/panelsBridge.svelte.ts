@@ -39,6 +39,16 @@ export interface PanelsApi {
   revealAnchor(anchor: string): boolean;
 }
 
+/** Subscription to panels the host closed, whatever the gesture: the tab menu's Close, a frame
+ * close button, Escape on a floating panel, the compact view's close control, or an API close. */
+export interface PanelCloseEvents {
+  /** Listen for panels leaving the layout through a close.
+   * @param listener - Called with the id of each panel the host closed.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onClosed((id) => console.log(id)); off(); */
+  onClosed(listener: (id: string) => void): () => void;
+}
+
 /** Read-only live view of the bound panel host's layout, for a surface that
  * renders somewhere else entirely (e.g. the statusbar's `panel-dock` chip
  * strip) — the panel-manager module's `PanelsController` implements this
@@ -61,7 +71,10 @@ export interface PanelsChipsView {
  * silently, since an unbound read is the ordinary pre-bind render state rather than a
  * misuse worth warning about.
  */
-export class PanelsBridge implements PanelsApi, PanelsChipsView {
+export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvents {
+  /** Listeners registered through {@link PanelsBridge.onClosed}; held here, not on the bound host,
+   * so a listener added before {@link PanelsBridge.bind} still hears closes after it. */
+  #closedListeners = new Set<(id: string) => void>();
   /** The bound host, or `null` before {@link PanelsBridge.bind} runs. `$state`: a reader that
    * evaluates `minimized`/`metaMap` inside a Svelte `$derived`/template BEFORE `bind()` runs
    * (the panel host mounts later than callers that read AppContext.panels) must still see the
@@ -92,6 +105,27 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
     if (this.#warned) return;
     this.#warned = true;
     this.logger.warn("PanelsBridge used before bind(); calls are no-ops until the panel host binds");
+  }
+
+  /** Register a listener for panels the host closed.
+   * @param listener - Called with the id of each panel the host closed.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onClosed((id) => sheets.closeDocument(id)); off();
+   */
+  onClosed(listener: (id: string) => void): () => void {
+    this.#closedListeners.add(listener);
+    return () => {
+      this.#closedListeners.delete(listener);
+    };
+  }
+
+  /** Tell every {@link PanelsBridge.onClosed} listener that the host closed panel `id`. The panel
+   * host calls this for each close op that changed the layout.
+   * @param id - The id of the panel that was closed.
+   * @example panelsBridge.notifyClosed("sheet:doc1");
+   */
+  notifyClosed(id: string): void {
+    for (const listener of [...this.#closedListeners]) listener(id);
   }
 
   /** Forward to the bound host; warns once (see `#warnOnce`) and no-ops

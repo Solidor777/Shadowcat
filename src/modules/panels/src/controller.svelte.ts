@@ -53,6 +53,10 @@ export interface PanelsBridgeLike {
    * @param impl The implementation to bind.
    */
   bind(impl: PanelsApi): void;
+  /** Tells the bridge's close listeners that panel `id` was closed.
+   * @param id The id of the panel the layout just closed.
+   */
+  notifyClosed(id: string): void;
 }
 
 /** A call-to-action attached to a controller-originated notice: the caller

@@ -113,3 +113,15 @@ test("a reader that evaluates BEFORE bind() sees the update once bind() runs", a
 
   await waitFor(() => expect(screen.getByTestId("minimized").textContent).toBe("a"));
 });
+
+test("onClosed listeners hear every notifyClosed until they unsubscribe, bound or not", () => {
+  const bridge = new PanelsBridge(capturingLogger());
+  const heard: string[] = [];
+  const off = bridge.onClosed((id) => heard.push(id));
+  bridge.notifyClosed("sheet:a");
+  bridge.bind(fakeImpl());
+  bridge.notifyClosed("chat");
+  off();
+  bridge.notifyClosed("sheet:b");
+  expect(heard).toEqual(["sheet:a", "chat"]);
+});

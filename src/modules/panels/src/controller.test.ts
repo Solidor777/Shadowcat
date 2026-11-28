@@ -26,7 +26,7 @@ function registry(): ContributionRegistry {
 }
 
 function fakeBridge(): PanelsBridgeLike & { bind: ReturnType<typeof vi.fn<(impl: PanelsApi) => void>> } {
-  return { bind: vi.fn<(impl: PanelsApi) => void>() };
+  return { bind: vi.fn<(impl: PanelsApi) => void>(), notifyClosed: () => {} };
 }
 
 test("open on a closed reg uses its defaultPlacement", () => {

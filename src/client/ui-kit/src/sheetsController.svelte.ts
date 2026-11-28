@@ -5,7 +5,7 @@
 // `PanelsBridge`); it imports no module. Dedup + disposer tracking live here; placement,
 // cascade, focus, and prune live in the panel manager.
 import { PANEL_CONTRACT, pickSheet, resolveDocRef, type ContributionRegistry, type Logger, type ReadableDocuments, type SheetRef } from "@shadowcat/core";
-import type { PanelsApi } from "./panelsBridge.svelte";
+import type { PanelCloseEvents, PanelsApi } from "./panelsBridge.svelte";
 import SheetHost from "./SheetHost.svelte";
 
 /** The controller's collaborators, supplied once at construction. */
@@ -14,8 +14,10 @@ export interface SheetsControllerDeps {
   contributions: ContributionRegistry;
   /** Optimistic document view `resolveDocRef` resolves a `SheetRef` against. */
   documents: ReadableDocuments;
-  /** Imperative panel host used to open/focus/close a sheet's panel. */
-  panels: PanelsApi;
+  /** Imperative panel host used to open/focus/close a sheet's panel. Its close notifications
+   * route a frame close (tab menu, close button, Escape) of a `sheet:` panel into
+   * `closeDocument`, which drops the contribution so the launcher keeps no ghost entry. */
+  panels: PanelsApi & PanelCloseEvents;
   /** Sink for the warnings logged on a dangling/unresolvable open attempt. */
   logger: Logger;
 }
@@ -40,6 +42,10 @@ export class SheetsController {
    */
   constructor(deps: SheetsControllerDeps) {
     this.#deps = deps;
+    // Lives as long as the panel host, which this controller is constructed alongside.
+    deps.panels.onClosed((panelId) => {
+      if (this.#open.has(panelId)) this.closeDocument(panelId);
+    });
   }
 
   /** Resolve `ref` -> doc + write-site (fail-closed), pick the sheet component, and
@@ -68,7 +74,8 @@ export class SheetsController {
   }
 
   /** Full disposal: removes the panel from the layout AND drops the contribution (the
-   * sheet component unmounts). The header Close control routes here.
+   * sheet component unmounts). Every frame close of a `sheet:` panel routes here through
+   * `PanelCloseEvents.onClosed`; the nested `panels.close` it makes is a no-op because the panel is already closed.
    * @param panelId - The `sheet:<docId>`-shaped panel id to close.
    * @example sheetsController.closeDocument("sheet:doc1");
    */

@@ -644,7 +644,7 @@ test("PanelsController.dispatch: a true no-op open (already active docked / alre
     role: "gm",
     getPanelLayout: () => saved,
     setPanelLayout: () => {},
-    bridge: { bind: () => {} },
+    bridge: { bind: () => {}, notifyClosed: () => {} },
     logger: silentLogger,
     onOp: (op) => ops.push(op),
   });
@@ -776,7 +776,7 @@ test("PanelHost's post-mount effect — not PanelsController's constructor — i
     role: "gm",
     getPanelLayout: () => saved,
     setPanelLayout: () => {},
-    bridge: { bind: () => {} },
+    bridge: { bind: () => {}, notifyClosed: () => {} },
     logger: silentLogger,
     onNotice: (key) => notices.push(key),
   });
@@ -926,4 +926,47 @@ test("FakeEngine.focus no-ops on STAGE_ID, mirroring DockviewEngine.focus's own 
 
   engine.focus("chat:panel");
   expect(engine.focused).toBe("chat:panel");
+});
+
+test("frame close: a close op from the engine notifies the bridge's closed listeners with the panel id", async () => {
+  const { registry, saved } = inactiveTabLayout();
+  const engine = new FakeEngine();
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: bridge,
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
+  });
+  render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  engine.emitOp({ op: "close", id: "chat:panel" });
+  await Promise.resolve();
+
+  expect(heard).toEqual(["chat:panel"]);
+});
+
+test("frame close: an API close of a panel that is already closed notifies nobody", async () => {
+  const { registry, saved } = inactiveTabLayout();
+  const engine = new FakeEngine();
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: bridge,
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
+  });
+  render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  bridge.close("chat:panel");
+  bridge.close("chat:panel");
+  await Promise.resolve();
+
+  expect(heard).toEqual(["chat:panel"]);
 });

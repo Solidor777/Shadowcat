@@ -208,6 +208,10 @@
           // already-active docked tab), so there is nothing to raise in that
           // case either.
           if (op.op === "open") eng.focus(op.id);
+          // Every close that changed the layout (tab menu, close button, Escape, compact close,
+          // API) is announced so the owner of a runtime panel, such as the sheets controller,
+          // can drop its registration.
+          if (op.op === "close") bridge.notifyClosed(op.id);
           const text = describeOp(op, prev);
           if (text !== null) announce = text;
         },
