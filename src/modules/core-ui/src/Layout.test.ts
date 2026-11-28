@@ -65,6 +65,15 @@ test("renders overlay-surface contributions outside the layout grid", async () =
 // (`min-height: 44px`, the mobile touch-target floor) hosted in the statusbar row would
 // otherwise do. Enumerated so a region added to either row without the cap fails here
 // rather than in a real layout.
+// The compact grid's single column is `1fr`, i.e. `minmax(auto, 1fr)`: it grows to the widest item's minimum
+// content width, so the top bar's flex children (all `min-width: 0`) never shrink and the row pushes its
+// last control past a phone's edge. A zero minimum on the track is the horizontal twin of the growth cap.
+// jsdom applies no component styles, so the rule is read from the source.
+test("the compact column track has a zero minimum so the top bar's children can shrink", () => {
+  const rule = layoutSource.match(/\.layout\.compact\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(rule).toMatch(/grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*;/);
+});
+
 test("every region carrying the growth cap enforces it, 1fr row and fixed-row alike", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
   for (const selector of [".main", ".toolrail", ".statusbar"]) {

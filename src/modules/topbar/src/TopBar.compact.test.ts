@@ -28,11 +28,14 @@ test("the compact title drops the app mark so the row fits a 360 px phone", () =
   expect(screen.getByTestId("topbar-title").textContent).toContain("app.name");
 });
 
-test("the compact title is width-capped and truncates with an ellipsis", () => {
-  // jsdom applies no component styles, so the rule is read from the source. The cap bounds the title's
-  // contribution to the row's minimum width, which the layout grid's 1fr track would otherwise grow to.
-  const rule = topBarSource.match(/\.topbar\.compact \.title\s*\{([^}]*)\}/)?.[1] ?? "";
-  expect(rule).toMatch(/max-width:\s*[\d.]+rem/);
+test("the compact title keeps no fixed width cap and truncates with an ellipsis only when squeezed", () => {
+  // jsdom applies no component styles, so the rules are read from the source. A fixed cap would clip the
+  // product name where it fits; the title shrinks through its own `min-width: 0` once the layout's
+  // column track no longer grows to the row's minimum width.
+  const compactRules = [...topBarSource.matchAll(/\.topbar\.compact \.title\s*\{([^}]*)\}/g)].map((m) => m[1]).join("");
+  expect(compactRules).not.toMatch(/max-width/);
+  const title = topBarSource.match(/\n\s*\.title\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(title).toContain("min-width: 0");
   const app = topBarSource.match(/\.title \.app\s*\{([^}]*)\}/)?.[1] ?? "";
   expect(app).toContain("text-overflow: ellipsis");
   expect(app).toContain("overflow: hidden");

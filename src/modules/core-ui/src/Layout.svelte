@@ -101,8 +101,10 @@
    * strip sized by an `auto` row —
    * content-height when the GM-gated rail renders tools, otherwise the
    * hairline `border-top` below is the row's only height. */
+  /* The column's minimum is zero: a bare `1fr` is `minmax(auto, 1fr)` and would grow to the widest
+   * item's minimum content width (the top bar's row), so its `min-width: 0` children could never shrink. */
   .layout.compact {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--topbar-height) 1fr auto var(--statusbar-height);
     grid-template-areas:
       "topbar"

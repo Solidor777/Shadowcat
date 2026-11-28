@@ -195,13 +195,10 @@
     text-overflow: ellipsis;
   }
   /* Compact: drop the world label (and, in the markup, the app mark); the app name + launcher + presence stay.
-   * The layout grid's 1fr track grows to the row's minimum content width, so the title's width is
-   * capped here: an uncapped title pushes the settings entry past a 360 px phone's edge. */
+   * The layout's compact column has a zero minimum, so the title shrinks (ellipsis) only when the row runs out
+   * of room and shows whole when it fits. */
   .topbar.compact .world {
     display: none;
-  }
-  .topbar.compact .title {
-    max-width: 4.5rem;
   }
   /* Compact: the invite entry joins the row, so the gaps tighten to keep the settings entry on screen. */
   .topbar.compact {
