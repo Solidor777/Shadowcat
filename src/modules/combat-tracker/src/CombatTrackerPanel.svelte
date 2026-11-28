@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
-  import { createDragController, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
+  import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
   import CombatHeader from "./CombatHeader.svelte";
@@ -36,11 +36,46 @@
   const subscribeDocs = createSubscriber((update) => ctx.documents.subscribe(update));
   const subscribeResolved = createSubscriber((update) => ctx.combat.subscribe(update));
 
+  /**
+   * Resolves a token or actor document id to its readable name. A token reads through its
+   * effective actor (linked or embedded, with overrides) before its own envelope name; an actor
+   * reads its envelope name. `null` when the document is absent, unnamed or redacted.
+   * @param id A token or actor document id.
+   * @returns The readable name, or `null`.
+   * @example
+   * ```
+   * // private function; not part of the public API — passed to rowsFor and the turn notice
+   * nameOf("token-1");
+   * ```
+   */
+  function nameOf(id: string): string | null {
+    const doc = ctx.documents.get(id);
+    if (!doc) return null;
+    if (doc.doc_type === "token") return resolveTokenActor(doc, ctx.documents)?.name ?? doc.name;
+    return doc.name;
+  }
+
+  /**
+   * Posts the own-turn notice, naming the combatant when a name resolves.
+   * @param combatantId The combatant whose turn started.
+   * @example
+   * ```
+   * // private function; not part of the public API — the badge's own-turn notifier
+   * notifyOwnTurn("combatant-1");
+   * ```
+   */
+  function notifyOwnTurn(combatantId: string): void {
+    const row = rowsFor(
+      [ctx.documents.get(combatantId)].filter((d): d is WireDocument => d !== undefined),
+      { combats: [] },
+      [],
+      nameOf,
+    )[0];
+    ctx.notify(row?.name ? ctx.t("combatTracker.yourTurnNamed", { name: row.name }) : ctx.t("combatTracker.yourTurn"), "info");
+  }
+
   onMount(() => {
-    badge.bind(
-      (combatantId) => ctx.documents.get(combatantId)?.owner === ctx.selfId && ctx.role !== "gm",
-      () => ctx.notify(ctx.t("combatTracker.yourTurn"), "info"),
-    );
+    badge.bind((combatantId) => ctx.documents.get(combatantId)?.owner === ctx.selfId && ctx.role !== "gm", notifyOwnTurn);
   });
 
   const combats = $derived.by((): WireDocument[] => {
@@ -59,7 +94,7 @@
     subscribeDocs();
     subscribeResolved();
     if (!selectedCombat) return [];
-    return rowsFor(ctx.combat.combatants(selectedCombat.id), ctx.combat.resolved, ctx.combat.groups(selectedCombat.id));
+    return rowsFor(ctx.combat.combatants(selectedCombat.id), ctx.combat.resolved, ctx.combat.groups(selectedCombat.id), nameOf);
   });
 
   const groups = $derived.by((): WireDocument[] => {

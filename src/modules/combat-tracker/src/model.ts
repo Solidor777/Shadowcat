@@ -47,16 +47,23 @@ export interface Row {
  * @param combatants The combatant documents, in the order to render them.
  * @param resolved The latest `"combat"` derived-channel frame.
  * @param groups The combat's `combatant-group` documents, joined onto each row's `group`.
+ * @param nameOf Resolves a token or actor document id to its readable name (`null` when the
+ * document is absent, unnamed or redacted); consulted for a combatant with no name of its own.
  * @returns One `Row` per combatant document.
  * @example
  * ```
  * import type { CombatApi } from "@shadowcat/core";
  *
  * declare const combatApi: CombatApi;
- * rowsFor(combatApi.combatants("c1"), combatApi.resolved, combatApi.groups("c1"));
+ * rowsFor(combatApi.combatants("c1"), combatApi.resolved, combatApi.groups("c1"), () => null);
  * ```
  */
-export function rowsFor(combatants: WireDocument[], resolved: CombatsView, groups: WireDocument[] = []): Row[] {
+export function rowsFor(
+  combatants: WireDocument[],
+  resolved: CombatsView,
+  groups: WireDocument[] = [],
+  nameOf: (id: string) => string | null = () => null,
+): Row[] {
   const groupById = new Map<string, WireDocument>();
   for (const g of groups) groupById.set(g.id, g);
   const views = new Map<string, CombatantView>();
@@ -74,7 +81,7 @@ export function rowsFor(combatants: WireDocument[], resolved: CombatsView, group
     const gdoc = engine.group ? groupById.get(engine.group) : undefined;
     const gengine = gdoc?.engine as CombatantGroupEngine | undefined;
     const group = gdoc && gengine ? { id: gdoc.id, name: gengine.name, color: gengine.color } : null;
-    return { doc, kind, view: views.get(doc.id) ?? null, name: doc.name, group, art };
+    return { doc, kind, view: views.get(doc.id) ?? null, name: doc.name ?? (art.tokenId ? nameOf(art.tokenId) : null) ?? (art.actorId ? nameOf(art.actorId) : null), group, art };
   });
 }
 

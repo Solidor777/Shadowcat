@@ -491,6 +491,7 @@ export const en: Messages = {
   "combatTracker.pick": "Combat",
   "combatTracker.busy": "Working…",
   "combatTracker.yourTurn": "It's your turn!",
+  "combatTracker.yourTurnNamed": "It's {name}'s turn!",
   "combatTracker.round": "Round {n}",
   "combatTracker.notStarted": "Not started",
   "combatTracker.turn": "Current turn",

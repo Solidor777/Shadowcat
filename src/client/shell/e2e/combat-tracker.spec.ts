@@ -145,6 +145,17 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(gm.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
     await expect(player.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
 
+    // No tracker row is wider than the tracker's panel at laptop and tablet widths: every control
+    // wraps inside the row instead of overflowing it.
+    for (const width of [1366, 1024]) {
+      await gm.setViewportSize({ width, height: VIEWPORT.height });
+      const overflow = await gm.locator(".combat-tracker .row").evaluateAll((rows) =>
+        rows.filter((row) => row.scrollWidth > (row.closest(".combat-tracker") as HTMLElement).clientWidth).length,
+      );
+      expect(overflow, `rows wider than the panel at ${width}px`).toBe(0);
+    }
+    await gm.setViewportSize(VIEWPORT);
+
     // The "your turn" notice is a toast that auto-dismisses after 5 s and fires the moment the clock
     // lands on the player's own row — which may be the very first turn — so its latch is installed
     // BEFORE Start and read once the advance loop below has landed there. A polled visibility

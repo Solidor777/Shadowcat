@@ -64,6 +64,14 @@ describe("CombatantRow", () => {
     expect(getByText("combatTracker.unnamed")).toBeTruthy();
   });
 
+  it("shows the resolved name the row carries for an unnamed combatant", () => {
+    const row = actorRow("a");
+    row.name = "Token Name";
+    const { getByText, queryByText } = renderRow(row);
+    expect(getByText("Token Name")).toBeTruthy();
+    expect(queryByText("combatTracker.unnamed")).toBeNull();
+  });
+
   it("opens the sheet with a tokenId ref on name click when a token resolves", async () => {
     const row = actorRow("a");
     row.art = { tokenId: "token-1" };

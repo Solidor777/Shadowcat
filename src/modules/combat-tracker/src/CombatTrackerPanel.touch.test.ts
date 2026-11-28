@@ -57,6 +57,14 @@ describe("CombatTrackerPanel compact sizing", () => {
     }
   });
 
+  it("the row is a wrapping flex whose name takes the first line, and the compact layout stacks it", () => {
+    const rowDeclarations = combatantRowSource.match(/\n {2}\.row\s*\{([^{}]*)\{/)?.[1] ?? "";
+    expect(rowDeclarations).toMatch(/display:\s*flex/);
+    expect(rowDeclarations).toMatch(/flex-wrap:\s*wrap/);
+    expect(combatantRowSource).toMatch(/\.name\s*\{[^{}]*flex:\s*1 1 8em;[^{}]*min-width:\s*0/);
+    expect(combatantRowSource).toMatch(/&\.compact\s*\{[^]*flex-direction:\s*column/);
+  });
+
   it("the 32px floor of the header and the rows sits inside a fine-pointer query, so the global coarse rule sets the touch size", () => {
     for (const source of [combatHeaderSource, combatantRowSource]) {
       const fine = source.match(/@media \(pointer: fine\)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);

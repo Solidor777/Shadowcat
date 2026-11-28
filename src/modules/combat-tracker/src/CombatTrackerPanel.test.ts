@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine } from "@shadowcat/core";
+import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
@@ -99,6 +99,49 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
     expect(badge.get()).toBe(1);
     expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the combatant in the own-turn notice, resolved through its actor", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const notify = vi.fn();
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({
+        store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify,
+        t: (k: string, p?: Record<string, unknown>) => (p ? k + JSON.stringify(p) : k),
+      }),
+    });
+    const actorEngine = { displayName: "Aria" } as unknown as ActorEngine;
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: "actor-1" }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildActorDoc("w1", "Aria", actorEngine, "actor-1") },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(notify).toHaveBeenCalledWith('combatTracker.yourTurnNamed{"name":"Aria"}', "info");
+  });
+
+  it("falls back to the unnamed own-turn notice when no name resolves", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const notify = vi.fn();
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) }],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(notify).toHaveBeenCalledWith("combatTracker.yourTurn", "info");
   });
 
   it("does not increment or notify for a combatant that is not the bound player's own", () => {

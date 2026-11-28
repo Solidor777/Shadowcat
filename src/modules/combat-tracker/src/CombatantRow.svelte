@@ -244,10 +244,24 @@
 
 <style lang="scss">
   .row {
-    display: grid;
-    grid-auto-flow: column;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
+    min-width: 0;
+
+    // The name claims the first line's free width; the controls wrap beneath it instead of widening the row past its panel.
+    .name {
+      flex: 1 1 8em;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    // A number input's intrinsic width would otherwise pin the row wider than a narrow dock.
+    input[type="number"] {
+      width: 5em;
+      min-width: 0;
+    }
 
     // The 32px height floor applies to a fine pointer only: a scoped min-height outranks the global coarse-pointer rule, which sets the touch size.
     @media (pointer: fine) {
@@ -275,8 +289,13 @@
     }
 
     &.compact {
-      grid-auto-flow: row;
-      grid-template-columns: 1fr;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+
+      .name {
+        flex: 0 0 auto;
+      }
 
       button,
       input {

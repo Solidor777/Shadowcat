@@ -25,6 +25,7 @@ describe("TurnBadge", () => {
     badge.onTurnStart(turnEvent("mine"));
     expect(badge.get()).toBe(1);
     expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("mine");
     expect(listener).toHaveBeenCalledTimes(1);
   });
 

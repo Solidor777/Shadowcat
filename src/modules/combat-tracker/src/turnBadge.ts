@@ -10,7 +10,7 @@ export class TurnBadge implements PanelBadge {
   /** Resolves whether a combatant id is the bound viewer's own, once bound. */
   #isMine: ((combatantId: string) => boolean) | null = null;
   /** Called once per own-turn start, once bound. */
-  #notify: (() => void) | null = null;
+  #notify: ((combatantId: string) => void) | null = null;
   /** `get()`/`subscribe()` listeners. */
   #listeners = new Set<() => void>();
 
@@ -43,15 +43,15 @@ export class TurnBadge implements PanelBadge {
   /** Binds the badge to a viewer identity and a one-shot own-turn notifier. Idempotent to call
    * more than once (a keep-mounted panel binds once per mount).
    * @param isMine Resolves whether a combatant id belongs to the bound viewer.
-   * @param notify Called once per own-turn start.
+   * @param notify Called once per own-turn start with the started combatant's id.
    * @example
    * ```
    * const badge = new TurnBadge();
    * declare const selfCombatantId: string;
-   * badge.bind((id) => id === selfCombatantId, () => {});
+   * badge.bind((id) => id === selfCombatantId, (id) => console.log(id));
    * ```
    */
-  bind(isMine: (combatantId: string) => boolean, notify: () => void): void {
+  bind(isMine: (combatantId: string) => boolean, notify: (combatantId: string) => void): void {
     this.#isMine = isMine;
     this.#notify = notify;
   }
@@ -68,7 +68,7 @@ export class TurnBadge implements PanelBadge {
   onTurnStart(p: CombatTurnEvent): void {
     if (this.#isMine && this.#isMine(p.combatantId)) {
       this.#set(1);
-      this.#notify?.();
+      this.#notify?.(p.combatantId);
     } else {
       this.#set(0);
     }

@@ -18,6 +18,28 @@ function eventCombatant(id: string, lifespan: number | null = 1): WireDocument {
 }
 
 describe("rowsFor", () => {
+  it("names an unnamed combatant from its token, then from its actor, via the name lookup", () => {
+    const unnamed = (id: string, tokenId: string | null, actorId: string | null): WireDocument => {
+      const engine: CombatantEngine = { kind: { type: "actor", token_id: tokenId, actor_id: actorId }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+      return buildCombatantDoc("w1", "combat-1", engine, { id, name: null });
+    };
+    const names: Record<string, string | null> = { tok: "Token Name", act: "Actor Name", redacted: null };
+    const nameOf = (id: string): string | null => names[id] ?? null;
+    const rows = rowsFor(
+      [unnamed("a", "tok", "act"), unnamed("b", null, "act"), unnamed("c", "redacted", null), unnamed("d", "redacted", "act")],
+      { combats: [] },
+      [],
+      nameOf,
+    );
+    expect(rows.map((r) => r.name)).toEqual(["Token Name", "Actor Name", null, "Actor Name"]);
+  });
+
+  it("keeps the combatant's own name ahead of any looked-up name", () => {
+    const own = actorCombatant("a", { tokenId: "tok" });
+    const rows = rowsFor([own], { combats: [] }, [], () => "Token Name");
+    expect(rows[0].name).toBe("a");
+  });
+
   it("joins combatant docs with their resolved view, keeping input order", () => {
     const a = actorCombatant("a");
     const b = actorCombatant("b");
