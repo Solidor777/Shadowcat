@@ -466,3 +466,44 @@ describe("AudioPanel buttons", () => {
     expect(primary[0].textContent?.trim()).toBe("audio.create");
   });
 });
+
+describe("AudioPanel playlist list and token labels", () => {
+  const baseDoc = (id: string, docType: string, name: string | null, engine: unknown, parent: string | null = null): WireDocument =>
+    ({ ...audioStateDoc([]), id, doc_type: docType, name, parent_id: parent, engine }) as WireDocument;
+  const playlistDoc = (id: string, name: string): WireDocument =>
+    baseDoc(id, "playlist", name, { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 });
+
+  it("lists every playlist document while the search query is empty", () => {
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(playlistDoc("pl-a", "Mock Ambience")), audio: audioFixture() }),
+    });
+    const rows = screen.getAllByTestId("playlist-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("Mock Ambience");
+    expect(screen.queryByTestId("playlists-empty")).toBeNull();
+  });
+
+  it("shows the empty lines when no playlist exists and nothing plays", () => {
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(), audio: audioFixture() }),
+    });
+    expect(screen.queryByTestId("playlist-row")).toBeNull();
+    expect(screen.getByTestId("playlists-empty").textContent).toBe("audio.noPlaylists");
+    expect(screen.getByTestId("playing-empty").textContent).toBe("audio.nothingPlaying");
+  });
+
+  it("labels a token without a name by its actor's name, never its id", () => {
+    const documents = storeWith(
+      baseDoc("actor-1", "actor", "Goblin", {}),
+      baseDoc("tok-1", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0, actor_id: "actor-1" }, "scene-1"),
+      baseDoc("tok-2", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, "scene-1"),
+    );
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents, viewedSceneId: "scene-1", audio: audioFixture() }),
+    });
+    const labels = Array.from(screen.getByTestId("audio-listen-as").querySelectorAll("option")).map((o) => o.textContent);
+    expect(labels[1]).toBe("Goblin");
+    expect(labels[2]).toBe("audio.listenAsToken");
+    expect(labels.join("|")).not.toContain("tok-");
+  });
+});

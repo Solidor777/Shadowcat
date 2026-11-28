@@ -17,6 +17,8 @@
     type WireDocument,
     type WireSearchHit,
     type SubscriptionHandle,
+    actorDisplayName,
+    resolveTokenActor,
   } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -71,7 +73,8 @@
   });
 
   // Playlists live search — the ActorsPanel $effect shape (cancel guard, handle capture,
-  // server-side docTypes filter as the ONE filter).
+  // server-side docTypes filter as the ONE filter). An empty query skips the search and lists
+  // every playlist document the store holds (see `playlists`).
   let query = $state("");
   let hits = $state<WireDocument[]>([]);
   let newName = $state("");
@@ -99,6 +102,13 @@
     };
   });
 
+  // The rows of the playlist list: search hits for a non-empty query, else every playlist
+  // document in the store (read through the subscription bridge so a new playlist appears at once).
+  const playlists = $derived.by((): WireDocument[] => {
+    subscribe();
+    return query.trim() ? hits : ctx.documents.query(PLAYLIST_DOC_TYPE);
+  });
+
   const canCreate = $derived(ctx.canCreate(PLAYLIST_DOC_TYPE));
   const isGm = $derived(ctx.role === "gm");
   // The GM listen-as picker's candidates: every token of the viewed scene (the
@@ -108,6 +118,23 @@
     const scene = ctx.viewedSceneId;
     return ctx.documents.query("token").filter((d) => d.parent_id === scene);
   });
+
+  /** The listen-as option label for a scene token: its own name, else its actor's display name,
+   * else "Token N" by its position in the list. Never the document id.
+   * @param tok The token document.
+   * @param index The token's zero-based position in the candidate list.
+   * @returns The label text.
+   * @example
+   * ```
+   * // private helper; rendered as the listen-as option text
+   * ```
+   */
+  function tokenLabel(tok: WireDocument, index: number): string {
+    if (tok.name) return tok.name;
+    const eff = resolveTokenActor(tok, ctx.documents);
+    const actorName = eff ? actorDisplayName(eff, "") : "";
+    return actorName || t("audio.listenAsToken", { n: index + 1 });
+  }
 
   // Ticks the now-playing position readout at ~1Hz — a plain `ctx.audio.serverNow()` call
   // establishes no Svelte dependency, so without this the readout only re-renders when an
@@ -258,14 +285,15 @@
         onchange={(e) => ctx.audio.listenAs((e.currentTarget as HTMLSelectElement).value || null)}
       >
         <option value="">{t("audio.listenAsOwn")}</option>
-        {#each sceneTokens as tok (tok.id)}
-          <option value={tok.id}>{tok.name ?? tok.id}</option>
+        {#each sceneTokens as tok, i (tok.id)}
+          <option value={tok.id}>{tokenLabel(tok, i)}</option>
         {/each}
       </select>
     </label>
   {/if}
 
-  <h3 class="section-title">{t("audio.nowPlaying")}</h3>  <ul class="now-playing">
+  <h3 class="section-title">{t("audio.nowPlaying")}</h3>
+  <ul class="now-playing">
     {#each audioState?.playing ?? [] as p (p.id)}
       <li data-testid="playing-row" data-playing-id={p.id}>
         <span class="playing-name">{displayName(p)}</span>
@@ -294,6 +322,9 @@
       </li>
     {/each}
   </ul>
+  {#if (audioState?.playing.length ?? 0) === 0}
+    <p class="empty-line" data-testid="playing-empty">{t("audio.nothingPlaying")}</p>
+  {/if}
   {#if isGm && (audioState?.playing.length ?? 0) > 0}
     <button type="button" data-testid="stop-all" onclick={() => playOp({ type: "stop_all" })}>{t("audio.stopAll")}</button>
   {/if}
@@ -301,7 +332,7 @@
   <h3 class="section-title">{t("audio.playlists")}</h3>
   <input type="search" data-testid="playlists-search" aria-label={t("audio.search")} placeholder={t("audio.search")} bind:value={query} />
   <ul class="playlists">
-    {#each hits as hit (hit.id)}
+    {#each playlists as hit (hit.id)}
       <li data-testid="playlist-row" data-playlist-id={hit.id}>
         <span>{hit.name ?? hit.id}</span>
         {#if isGm}
@@ -318,6 +349,9 @@
       </li>
     {/each}
   </ul>
+  {#if playlists.length === 0 && !query.trim()}
+    <p class="empty-line" data-testid="playlists-empty">{t("audio.noPlaylists")}</p>
+  {/if}
   {#if canCreate}
     <input type="text" data-testid="playlists-name" aria-label={t("audio.newPlaylistName")} placeholder={t("audio.newPlaylistName")} bind:value={newName} />
     <button type="button" class="btn-primary" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
@@ -327,5 +361,9 @@
 <style lang="scss">
   .audio-panel .section-title {
     margin-block: var(--gap-section) var(--gap-group);
+  }
+  .audio-panel .playing-pos {
+    margin-inline-start: var(--gap-group);
+    font-variant-numeric: tabular-nums;
   }
 </style>
