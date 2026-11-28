@@ -218,7 +218,7 @@
     <span class="seg-text">{s.text}</span>
   {:else if s.kind === "html"}
     <!-- INVARIANT: sanitized_html is ammonia-cleaned by the server's chat::sanitize —
-    the ONLY string this app may ever pass to {@html}. Every other segment kind
+    the ONLY chat string this app may ever pass to {@html} (`Icon` inserts bundled SVG files, never chat content). Every other segment kind
     (text, roll_embed, roll_button, link_preview, oembed, doc_link, image) renders via escaped
     interpolation only. link_preview/oembed thumbnails and image segments DO render an <img>,
     but its `src` is ALWAYS `ctx.assets.url(uuid, ...)` — this server's OWN /api/assets/{uuid}

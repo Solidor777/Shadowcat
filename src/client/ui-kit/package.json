@@ -8,6 +8,7 @@
     "./test": "./src/__fixtures__/index.ts"
   },
   "dependencies": {
+    "@phosphor-icons/core": "^2.1.1",
     "@shadowcat/core": "workspace:*",
     "@shadowcat/render": "workspace:*",
     "@shadowcat/types": "workspace:*"
