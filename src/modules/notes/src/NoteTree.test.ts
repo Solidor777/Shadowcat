@@ -26,6 +26,15 @@ function renderSiblings(sorts: number[], over: Record<string, unknown> = {}, reo
   return { ...result, dispatched, rows };
 }
 
+describe("NoteTree drag handle", () => {
+  it("draws the shared grip icon, not a text glyph", () => {
+    const r = renderSiblings([1000, 2000]);
+    const handle = r.getAllByTestId("note-drag-handle")[0];
+    expect(handle.querySelector("svg")).not.toBeNull();
+    expect(handle.textContent?.trim()).toBe("");
+  });
+});
+
 describe("NoteTree context menu", () => {
   it("right-click offers Open, Move to and Delete, and each runs the handler its button runs", async () => {
     const opened: unknown[] = [];

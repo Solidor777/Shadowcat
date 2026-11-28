@@ -2,6 +2,8 @@
   import {
     getAppContext,
     ContextMenu,
+    Icon,
+    ICONS,
     createContextMenuTrigger,
     type ContextMenuItem,
     type ContextMenuRequest,
@@ -270,7 +272,7 @@
           data-note-id={node.doc.id}
           aria-label={t("notes.dragHandle")}
           onpointerdown={(e) => onDragStart(level, node.doc, e)}
-        >⠿</button>
+        ><Icon svg={ICONS.grip} /></button>
       {/if}
       {#if node.children.length > 0}
         <button

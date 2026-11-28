@@ -311,6 +311,15 @@ describe("TablesPanel folders", () => {
     expect(dispatched).toEqual([move, move]);
   });
 
+  it("the drag handle and move button draw the shared grip and move icons, not text glyphs", () => {
+    const { getAllByTestId } = mount();
+    for (const id of ["table-drag", "table-move"]) {
+      const button = getAllByTestId(id)[0];
+      expect(button.querySelector("svg")).not.toBeNull();
+      expect(button.textContent?.trim()).toBe("");
+    }
+  });
+
   it("a viewer who cannot change a table's parent gets no drag handle or move button", () => {
     const { queryByTestId } = mount({ canEdit: () => false });
     expect(queryByTestId("table-drag")).toBeNull();

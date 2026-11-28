@@ -3,6 +3,8 @@
   import {
     getAppContext,
     ContextMenu,
+    Icon,
+    ICONS,
     DocFolderTree,
     createContextMenuTrigger,
     type ContextMenuItem,
@@ -332,7 +334,7 @@
               data-table-id={doc.id}
               aria-label={t("tables.dragTable")}
               onpointerdown={(e) => drag.beginDrag(doc.id, e)}
-            >⠿</button>
+            ><Icon svg={ICONS.grip} /></button>
           {/if}
           <button type="button" data-testid="table-open" data-table-id={doc.id} onclick={() => openTable(doc)}>
             {doc.name ?? t("sheetTable.title")}
@@ -351,7 +353,7 @@
               data-table-id={doc.id}
               title={t("tables.moveTable")}
               onclick={() => toggleMovePicker(doc)}
-            >⇄</button>
+            ><Icon svg={ICONS.move} /></button>
           {/if}
           {#if ctx.canDelete(doc)}
             <button
