@@ -166,5 +166,6 @@ test("an audio asset draws an icon tile with its file name instead of a thumbnai
   const tiles = screen.getAllByTestId("asset-tile");
   expect(tiles[0].querySelector("img")).toBeNull();
   expect(screen.getByTestId("asset-tile-audio").textContent).toContain("wind.ogg");
+  expect(screen.getByTestId("asset-tile-audio").querySelector("svg")).not.toBeNull();
   expect(tiles[1].querySelector("img")).not.toBeNull();
 });

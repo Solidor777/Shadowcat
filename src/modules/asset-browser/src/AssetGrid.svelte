@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import { createDragController, type DragTarget, type DropResult } from "@shadowcat/core";
   import { computeGridWindow } from "./windowing";
   import { applySelectionGesture } from "./selectionGesture";
@@ -184,7 +184,7 @@
             {#if a.content_type.startsWith("audio/")}
               <!-- Audio has no raster thumbnail: a glyph and the file name stand in for it. -->
               <span class="audio-tile" data-testid="asset-tile-audio">
-                <span class="audio-glyph" aria-hidden="true">🔊</span>
+                <span class="audio-glyph" aria-hidden="true"><Icon svg={ICONS.audio} /></span>
                 <span class="audio-name">{a.original_name}</span>
               </span>
             {:else}
