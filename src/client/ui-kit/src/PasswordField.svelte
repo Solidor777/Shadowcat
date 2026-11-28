@@ -29,7 +29,7 @@
   const inputId = $derived(id ?? `password-${uid}`);
   /** True while the text is revealed. */
   let revealed = $state(false);
-  /** The toggle's text and accessible name: the action it performs. */
+  /** The toggle's text, which is also its accessible name: the action it performs. */
   const toggleText = $derived(revealed ? t("common.hidePassword") : t("common.showPassword"));
 </script>
 
@@ -46,8 +46,6 @@
     <button
       type="button"
       class="btn-ghost toggle"
-      aria-pressed={revealed}
-      aria-label={toggleText}
       onclick={() => (revealed = !revealed)}
     >{toggleText}</button>
   </div>

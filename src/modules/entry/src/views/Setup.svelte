@@ -72,7 +72,7 @@
     display: grid;
     gap: var(--space-4);
     padding: var(--space-6);
-    padding-bottom: env(keyboard-inset-height, var(--space-6));
+    padding-bottom: calc(var(--space-6) + env(keyboard-inset-height, 0px));
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);

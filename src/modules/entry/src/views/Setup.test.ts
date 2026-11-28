@@ -10,8 +10,8 @@ test("the password field offers a show/hide toggle", () => {
 });
 
 test("focusing the token input scrolls the submit button into view", async () => {
-  const scroll = vi.fn();
-  Element.prototype.scrollIntoView = scroll;
+  Element.prototype.scrollIntoView = vi.fn();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     cb(0);
     return 0;
@@ -19,5 +19,6 @@ test("focusing the token input scrolls the submit button into view", async () =>
   render(Setup, { props: { onDone: vi.fn() } });
   await fireEvent.focusIn(screen.getByLabelText(/Setup token/));
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole("button", { name: "Create admin" }));
   vi.unstubAllGlobals();
 });
