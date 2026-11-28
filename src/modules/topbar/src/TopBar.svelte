@@ -114,11 +114,11 @@
 <header class="topbar" class:compact>
   <LauncherMenu />
 
-  <!-- World title only: scene docs carry no name field to render. -->
+  <!-- World title only: scene docs carry no name field to render. `worldName` is read live, so the name replaces the id once the session has read it. -->
   <div class="title" data-testid="topbar-title">
     <img class="app-mark" src={markSrc} width="24" height="24" alt="" />
     <strong class="app">{t("app.name")}</strong>
-    <span class="world">{t("topbar.world", { world })}</span>
+    <span class="world">{t("topbar.world", { world: ctx.worldName })}</span>
   </div>
 
   <SessionPauseBanner />

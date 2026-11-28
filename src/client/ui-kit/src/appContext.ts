@@ -156,6 +156,9 @@ export interface AppContext {
   combat: CombatApi;
   /** The current world's id. */
   world: string;
+  /** The current world's display name; the world id until the name is read. Reactive: the
+   * session reads it after the first Welcome, so read it at use time rather than caching it. */
+  worldName: string;
   /** The current user's world-scoped role. */
   role: WorldRole;
   /** The caller's SERVER tier, orthogonal to `role` (per-world). Only

@@ -129,6 +129,10 @@
     documents: session.documents,
     combat: session.combat,
     world: session.world!,
+    // A getter, not a captured value: the session reads the display name after the first Welcome.
+    get worldName() {
+      return session.worldName;
+    },
     role: session.role!,
     // A getter, not a captured value: the caller's tier is a prop that follows the loaded account.
     get serverRole() {

@@ -57,6 +57,21 @@ test("shows the launcher, the world title, presence, and a settings entry", () =
   expect(screen.getByTestId("topbar-title").textContent).toContain("topbar.world");
 });
 
+test("the top bar prints the world's display name, not its id", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, {
+    context: setAppContextForTest({
+      world: "w-0001",
+      worldName: "Rivertown",
+      panels: bridge,
+      t: (k: string, p?: Record<string, unknown>) => (p ? `${k}:${Object.values(p).join(",")}` : k),
+    }),
+  });
+  const text = screen.getByTestId("topbar-title").textContent ?? "";
+  expect(text).toContain("Rivertown");
+  expect(text).not.toContain("w-0001");
+});
+
 test("the top bar shows the small mark before the product name", () => {
   const { bridge } = boundBridge();
   render(TopBar, { context: setAppContextForTest({ panels: bridge }) });

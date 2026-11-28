@@ -96,7 +96,7 @@ import { SceneInteractionBridge, Dice3DBridge, ActorSelection, TokenSelection, S
 import type { HooksEmitApi, MemberProfile } from "@shadowcat/ui-kit";
 import { AudioEngine, DEFAULT_DUCK_DEPTH, setMediaElementFactory } from "@shadowcat/audio";
 import { SvelteMap, createSubscriber } from "svelte/reactivity";
-import { getWorldSnapshot } from "./api";
+import { getWorldSnapshot, listWorlds } from "./api";
 import { getKeybindings, getSessionState, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
 import { readAudioMirror, writeAudioMirror } from "./sessionState.svelte";
 
@@ -330,6 +330,9 @@ export class WorldSession {
   role = $state<WorldRole | null>(null);
   /** The entered world's id, set at the start of `enter()`; `null` after `leave()`. */
   world = $state<string | null>(null);
+  /** The entered world's display name; holds the world id from `enter()` until a Welcome's
+   * best-effort world-list read supplies the name, and keeps the id when that read fails. */
+  worldName = $state("");
   /** Client-local GM override of the rendered/subscribed scene ("GM roams"). Never set for
    * a player (they follow `world-settings.activeScene`). Overrides `viewedSceneId` for THIS
    * client's own render + vision + see-as channels only; the server is unaware of it. */
@@ -1705,6 +1708,7 @@ export class WorldSession {
       return;
     }
     this.world = worldId;
+    this.worldName = worldId;
     this.state = "connecting";
     let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
     try {
@@ -2011,6 +2015,12 @@ export class WorldSession {
       // fallback. The members SvelteMap is mutated in place, so consumers
       // (already rendered after activation) populate reactively when this
       // resolves.
+      try {
+        const entry = (await listWorlds()).find((x) => x.id === w.world);
+        if (entry) this.worldName = entry.name;
+      } catch (e) {
+        this.#logger.warn("world name fetch failed", e);
+      }
       try {
         const list = await listWorldMembers(w.world);
         // Mutate in place (not reassign) so the AppContext-captured reference

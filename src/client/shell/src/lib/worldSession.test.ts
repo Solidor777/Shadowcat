@@ -25,7 +25,7 @@ import {
 import { WorldSession } from "./worldSession.svelte";
 import { listWorldMembers, CombatClientError } from "@shadowcat/core";
 import { shareRulerStorageKey } from "@shadowcat/ui-kit";
-import { getWorldSnapshot } from "./api";
+import { getWorldSnapshot, listWorlds } from "./api";
 import { getViewedLevel } from "./sessionState.svelte";
 import { reactiveRead } from "./__testHelpers__/reactivityProbe.svelte";
 
@@ -37,6 +37,7 @@ vi.mock("./api", async (importActual) => {
   return {
     ...actual,
     getWorldSnapshot: vi.fn().mockResolvedValue({ documents: [], seq: 0 }),
+    listWorlds: vi.fn().mockResolvedValue([]),
   };
 });
 
@@ -544,6 +545,31 @@ test("a GM Welcome populates members in place (stable reference) for see-as labe
   // Mutated in place, never reassigned — the captured snapshot sees the update.
   expect(session.members).toBe(captured);
   expect(captured.get("u9")).toBe("Zara");
+});
+
+test("worldName holds the id on enter and takes the matching listWorlds name on a Welcome", async () => {
+  vi.mocked(listWorlds).mockResolvedValueOnce([
+    { id: "other", name: "Other World", role: "gm" },
+    { id: "w1", name: "Rivertown", role: "player" },
+  ]);
+  const { connect, push } = pushConnect([]);
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  expect(session.worldName).toBe("w1");
+  push(welcomeFrame);
+  await vi.waitFor(() => expect(session.worldName).toBe("Rivertown"));
+});
+
+test("worldName keeps the id when the world list read fails", async () => {
+  vi.mocked(listWorlds).mockRejectedValueOnce(new Error("offline"));
+  vi.mocked(listWorldMembers).mockClear();
+  const { connect, push } = pushConnect([]);
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  push(welcomeFrame);
+  // The member fetch runs in the same best-effort block, after the world list read.
+  await vi.waitFor(() => expect(listWorldMembers).toHaveBeenCalled());
+  expect(session.worldName).toBe("w1");
 });
 
 test("a Welcome fills memberProfiles in place from the roster, with the world-scoped avatar URL", async () => {
