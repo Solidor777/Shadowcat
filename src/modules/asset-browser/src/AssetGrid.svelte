@@ -203,7 +203,7 @@
               aria-pressed={favorites.includes(a.id)}
               aria-label={favorites.includes(a.id) ? t("assetBrowser.unfavorite") : t("assetBrowser.favorite")}
               onclick={() => onToggleFavorite(a.id)}
-            >{favorites.includes(a.id) ? "★" : "☆"}</button>
+            ><Icon svg={favorites.includes(a.id) ? ICONS.starFilled : ICONS.star} /></button>
           {/if}
         </div>
       {/each}

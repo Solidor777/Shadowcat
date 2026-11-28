@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import { createDragController, fmtBytes, type DragTarget, type DropResult } from "@shadowcat/core";
   import { computeListWindow } from "./windowing";
   import { applySelectionGesture } from "./selectionGesture";
@@ -133,9 +133,9 @@
     }
   }
 
-  /** The kind glyph for an asset, from its stored content type.
+  /** The kind icon markup for an asset, from its stored content type.
    * @param a - The asset.
-   * @returns An icon character for image, audio or other files.
+   * @returns The curated svg for image, audio or other files.
    * @example
    * ```
    * // private function; used by each row below
@@ -144,9 +144,9 @@
    * ```
    */
   function kindIcon(a: Asset): string {
-    if (a.content_type.startsWith("image/")) return "🖼️";
-    if (a.content_type.startsWith("audio/")) return "🔊";
-    return "📄";
+    if (a.content_type.startsWith("image/")) return ICONS.image;
+    if (a.content_type.startsWith("audio/")) return ICONS.audio;
+    return ICONS.fileText;
   }
 </script>
 
@@ -177,7 +177,7 @@
           {#if appendOnClick && selected.includes(a.id)}
             <span class="order-badge">{selected.indexOf(a.id) + 1}</span>
           {/if}
-          <span class="kind" aria-hidden="true">{kindIcon(a)}</span>
+          <span class="kind" aria-hidden="true"><Icon svg={kindIcon(a)} /></span>
           <span class="name">{a.original_name}</span>
           <span class="size">{fmtBytes(a.byte_size)}</span>
           <span class="tags">{[...a.tags, ...a.derived_tags].join(", ")}</span>
@@ -191,7 +191,7 @@
             aria-pressed={favorites.includes(a.id)}
             aria-label={favorites.includes(a.id) ? t("assetBrowser.unfavorite") : t("assetBrowser.favorite")}
             onclick={() => onToggleFavorite(a.id)}
-          >{favorites.includes(a.id) ? "★" : "☆"}</button>
+          ><Icon svg={favorites.includes(a.id) ? ICONS.starFilled : ICONS.star} /></button>
         {/if}
       </div>
     {/each}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import type { UploadQueue } from "./uploadQueueModel.svelte";
 
   let {
@@ -32,7 +32,7 @@
         {:else if e.error}
           <span class="warn">{t("assetBrowser.uploadPartial")}</span>
         {:else}
-          <span class="ok">✓</span>
+          <span class="ok"><Icon svg={ICONS.check} label={t("assetBrowser.uploadDone")} /></span>
         {/if}
       </div>
     {/each}

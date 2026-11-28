@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, TagChips } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Icon, ICONS } from "@shadowcat/ui-kit";
   import type { FilterState } from "./filterState";
   import type { ViewMode } from "./favorites";
 
@@ -127,7 +127,7 @@
         aria-label={t("assetBrowser.viewList")}
         title={t("assetBrowser.viewList")}
         onclick={() => onViewModeChange("list")}
-      >☰</button>
+      ><Icon svg={ICONS.list} /></button>
     </span>
   {/if}
 </div>

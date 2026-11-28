@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
+  import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS } from "@shadowcat/ui-kit";
   import { patchAsset, deleteAsset, reconvertAsset, replaceAsset, originalUrl, fmtBytes } from "@shadowcat/core";
 
   let {
@@ -109,7 +109,7 @@
         data-testid="preview-audio-play"
         aria-label={t("assetBrowser.previewAudioPlay")}
         onclick={() => ctx.audio.playOneShot(asset.id)}
-      >▶</button>
+      ><Icon svg={ICONS.play} /></button>
       {#if asset.duration_ms != null}
         <!-- i64-sourced wire values normalize through Number(), the same way `fmtBytes`'s own
              `n: number | bigint` parameter does below — never a raw bigint in arithmetic. -->
@@ -149,7 +149,7 @@
             renaming = true;
             renameDraft = asset.original_name;
           }}
-        >✎</button>
+        ><Icon svg={ICONS.edit} /></button>
       {/if}
     </h3>
   {/if}

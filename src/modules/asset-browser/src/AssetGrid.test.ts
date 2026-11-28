@@ -80,6 +80,19 @@ test("a tile's star reports its asset, marks favorites, and does not select the 
   expect(onSelectionChange).not.toHaveBeenCalled();
 });
 
+test("each star draws an svg icon, a filled one when favourited, and keeps its accessible name", () => {
+  render(AssetGrid, {
+    props: { items: ITEMS, selected: [], favorites: ["a2"], onToggleFavorite: vi.fn(), onSelectionChange: vi.fn() },
+    context: setAppContextForTest(),
+  });
+  const stars = screen.getAllByTestId("asset-favorite");
+  expect(stars[0].querySelector("svg")).not.toBeNull();
+  expect(stars[0].textContent?.trim()).toBe("");
+  expect(stars[1].querySelector("svg")?.outerHTML).not.toBe(stars[0].querySelector("svg")?.outerHTML);
+  expect(stars[0].getAttribute("aria-label")).toBe("assetBrowser.favorite");
+  expect(stars[1].getAttribute("aria-label")).toBe("assetBrowser.unfavorite");
+});
+
 test("no star is drawn without a toggle handler", () => {
   grid();
   expect(screen.queryByTestId("asset-favorite")).toBeNull();

@@ -25,6 +25,17 @@ test("the view-mode buttons report the chosen layout and mark the active one", a
   expect(onViewModeChange).toHaveBeenCalledWith("grid");
 });
 
+test("the list-view button draws an svg icon and keeps its accessible name", () => {
+  render(FilterBar, {
+    props: { filter: BASE, onChange: vi.fn(), viewMode: "list", onViewModeChange: vi.fn() },
+    context: setAppContextForTest(),
+  });
+  const button = screen.getByTestId("view-mode-list");
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.textContent?.trim()).toBe("");
+  expect(button.getAttribute("aria-label")).toBe("assetBrowser.viewList");
+});
+
 test("typing a query emits the updated filter state", async () => {
   const onChange = vi.fn();
   render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });

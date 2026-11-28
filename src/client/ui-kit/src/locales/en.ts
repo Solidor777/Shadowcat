@@ -281,6 +281,8 @@ export const en: Messages = {
   "assetBrowser.bulkTagRemove": "Remove tag",
   "assetBrowser.upload": "Upload files…",
   "assetBrowser.uploadRetry": "Retry",
+  "assetBrowser.uploadDone": "Uploaded",
+  "assetBrowser.folders": "Folders",
   "assetBrowser.uploadPartial": "Uploaded, but placement failed — filed at the root, untagged.",
   "assetBrowser.title": "Asset browser",
   "assetBrowser.empty": "No assets match.",

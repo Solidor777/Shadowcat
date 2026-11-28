@@ -41,6 +41,22 @@ function pane(a: Asset, onChanged = vi.fn()) {
   return onChanged;
 }
 
+test("the rename control draws an svg icon and keeps its title", () => {
+  pane(asset());
+  const rename = screen.getByTestId("preview-rename");
+  expect(rename.querySelector("svg")).not.toBeNull();
+  expect(rename.textContent?.trim()).toBe("");
+  expect(rename.getAttribute("title")).toBe("assetBrowser.rename");
+});
+
+test("the audio preview's play control draws an svg icon and keeps its accessible name", () => {
+  pane(asset({ content_type: "audio/ogg", duration_ms: 1000 }));
+  const play = screen.getByTestId("preview-audio-play");
+  expect(play.querySelector("svg")).not.toBeNull();
+  expect(play.textContent?.trim()).toBe("");
+  expect(play.getAttribute("aria-label")).toBe("assetBrowser.previewAudioPlay");
+});
+
 test("adding a tag patches the FULL replacement explicit set", async () => {
   const patch = vi.spyOn(api, "patchAsset").mockResolvedValue(asset() as never);
   pane(asset());

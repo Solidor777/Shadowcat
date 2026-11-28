@@ -58,6 +58,24 @@ test("the star toggles favorites without selecting the row", async () => {
   expect(cb).not.toHaveBeenCalled();
 });
 
+test("each star draws an svg icon, a filled one when favourited, and keeps its accessible name", () => {
+  list({ onToggleFavorite: vi.fn(), favorites: ["a2"] });
+  const stars = screen.getAllByTestId("asset-favorite");
+  expect(stars[0].querySelector("svg")).not.toBeNull();
+  expect(stars[0].textContent?.trim()).toBe("");
+  expect(stars[1].querySelector("svg")?.outerHTML).not.toBe(stars[0].querySelector("svg")?.outerHTML);
+  expect(stars[0].getAttribute("aria-label")).toBe("assetBrowser.favorite");
+  expect(stars[1].getAttribute("aria-label")).toBe("assetBrowser.unfavorite");
+});
+
+test("each row's kind marker is a distinct svg for image, audio and other files", () => {
+  list({ items: [asset("i1"), asset("s1", "audio/ogg"), asset("f1", "application/pdf")] });
+  const kinds = screen.getAllByTestId("asset-row").map((row) => row.querySelector(".kind svg")?.outerHTML ?? "");
+  for (const kind of kinds) expect(kind).not.toBe("");
+  expect(new Set(kinds).size).toBe(3);
+  expect(screen.getAllByTestId("asset-row")[0].querySelector(".kind")?.textContent?.trim()).toBe("");
+});
+
 test("no star is drawn without a toggle handler", () => {
   list();
   expect(screen.queryByTestId("asset-favorite")).toBeNull();

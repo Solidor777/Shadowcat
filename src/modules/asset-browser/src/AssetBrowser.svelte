@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, sizeClass, type PickAssetOptions } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, Icon, ICONS, type PickAssetOptions } from "@shadowcat/ui-kit";
   import { queryAssets, patchAsset, bulkPatchAssets, type AssetQuery } from "@shadowcat/core";
   import FilterBar from "./FilterBar.svelte";
   import { queryFavoriteAssets } from "./favoritesListing";
@@ -343,8 +343,9 @@
           class="tree-toggle"
           data-testid="tree-toggle"
           aria-expanded={treeOpen}
+          aria-label={t("assetBrowser.folders")}
           onclick={() => (treeOpen = !treeOpen)}
-        >📁</button>
+        ><Icon svg={ICONS.folder} /></button>
       {/if}
       <FilterBar
         {filter}
