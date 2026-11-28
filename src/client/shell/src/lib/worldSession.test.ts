@@ -583,6 +583,25 @@ test("the member fetch does not wait for a slow world list read", async () => {
   expect(session.worldName).toBe("w1");
 });
 
+test("a world list read that lands after leave() does not set worldName", async () => {
+  let resolveList!: (worlds: Awaited<ReturnType<typeof listWorlds>>) => void;
+  vi.mocked(listWorlds).mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveList = resolve;
+    }),
+  );
+  vi.mocked(listWorldMembers).mockClear();
+  const { connect, push } = pushConnect([]);
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  push(welcomeFrame);
+  await vi.waitFor(() => expect(listWorldMembers).toHaveBeenCalled());
+  session.leave();
+  resolveList([{ id: "w1", name: "Rivertown", role: "player" }]);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(session.worldName).toBe("");
+});
+
 test("leave() resets worldName", async () => {
   const { connect } = pushConnect([]);
   const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });

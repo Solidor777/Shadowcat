@@ -90,6 +90,23 @@ describe("placeNewRegistrations", () => {
     const l1 = placeNewRegistrations(l0, [{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
     expect(l1.compact.activeView).toBe("chat");
   });
+
+  it("keeps a null activeView after every compact panel closed, when a later registration arrives", () => {
+    let l = defaultLayout([
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "assets", placement: { kind: "minimized" } },
+    ]);
+    l = applyOp(l, { op: "close", id: "chat" });
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact.activeView).toBeNull();
+    const l1 = placeNewRegistrations(l, [
+      { id: "chat" },
+      { id: "assets" },
+      { id: "actors", placement: { kind: "minimized" } },
+    ]);
+    expect(l1.compact.order).toEqual(["chat", "assets", "actors"]);
+    expect(l1.compact.activeView).toBeNull();
+  });
 });
 
 // A `persistedSource` (the pre-prune blob a user actually saved) reconstructs a

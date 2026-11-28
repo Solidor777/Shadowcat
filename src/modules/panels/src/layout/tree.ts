@@ -858,6 +858,8 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
  * entry/compact-order reference is reused untouched. Callers (e.g. `PanelsController`)
  * rely on this to decide whether a prune pass actually changed anything worth persisting,
  * exactly like every no-op branch of `applyOp` above.
+ * A null `compact.activeView` is kept as null (no panel is shown); only a non-null view whose
+ * panel was dropped falls back to the first surviving panel.
  * @param l The layout to prune.
  * @param known The set of panel ids still registered; anything else is dropped.
  * @returns The pruned layout, or `l` itself when nothing needed dropping or repairing.
@@ -1099,6 +1101,9 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * back to `reg.placement` exactly as before. `DefaultPlacement.order` is not consumed here:
  * callers pass registrations pre-sorted by contribution order; a docked default joins the
  * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
+ * The compact view is seeded (from `persistedSource`'s view when it survives, else the first id)
+ * only when `l` knew no panels before the call; a null `activeView` on a layout that already has
+ * panels stays null.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1130,6 +1135,9 @@ export function placeNewRegistrations(
 ): PanelLayoutV1 {
   let out = l;
   let changed = false;
+  // A layout that already knows panels keeps a null `activeView`: it records that every panel was
+  // closed, and a later registration must not bring one back.
+  const hadKnownPanels = l.compact.order.length > 0;
   for (const reg of regs) {
     if (out.compact.order.includes(reg.id)) continue;
     changed = true;
@@ -1144,7 +1152,7 @@ export function placeNewRegistrations(
       out = placeByPlacement(out, reg.id, reg.placement);
     }
   }
-  if (changed && out.compact.activeView === null && out.compact.order.length > 0) {
+  if (changed && !hadKnownPanels && out.compact.activeView === null && out.compact.order.length > 0) {
     const preferred = persistedSource?.compact.activeView;
     out = {
       ...out,

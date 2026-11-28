@@ -3,7 +3,7 @@
 // the package-default jsdom environment would be constructed per file and never touched.
 import { describe, expect, it, test } from "vitest";
 import { decodeLayout, encodeLayout } from "./persist";
-import { applyOp, defaultLayout, type PanelLayoutV1 } from "./tree";
+import { applyOp, defaultLayout, placeNewRegistrations, type PanelLayoutV1 } from "./tree";
 
 const REGS = [
   { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
@@ -49,6 +49,15 @@ describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
     const { reset, source } = decodeLayout([], KNOWN, fallback);
     expect(reset).toBe(true);
     expect(source).toBeNull();
+  });
+
+  it("keeps a persisted null activeView when a late registration arrives", () => {
+    const closed: PanelLayoutV1 = { ...base(), compact: { activeView: null, order: ["chat"] } };
+    const { layout, source } = decodeLayout(encodeLayout(closed), new Set(["chat"]), fallback);
+    expect(layout.compact.activeView).toBeNull();
+    const placed = placeNewRegistrations(layout, [{ id: "chat" }, { id: "assets", placement: { kind: "minimized" } }], source);
+    expect(placed.compact.order).toEqual(["chat", "assets"]);
+    expect(placed.compact.activeView).toBeNull();
   });
 
   it("returns null source on reset", () => {
