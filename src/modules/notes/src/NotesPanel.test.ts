@@ -103,6 +103,16 @@ describe("NotesPanel row gating", () => {
     expect(queryByTestId("note-delete")).toBeNull();
   });
 
+  it("renders Delete as a danger button and as the last button of the row", () => {
+    const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
+    const context = setAppContextForTest({ documents: storeWith(doc), role: "gm", canDelete: () => true });
+    const { getByTestId } = render(NotesPanel, { context });
+    const del = getByTestId("note-delete");
+    expect(del.classList.contains("btn-danger")).toBe(true);
+    const buttons = [...(del.closest(".row") as HTMLElement).querySelectorAll("button")];
+    expect(buttons[buttons.length - 1]).toBe(del);
+  });
+
   it("shows Move-to for a GM", () => {
     const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
     const gmCtx = setAppContextForTest({ documents: storeWith(doc), role: "gm" });

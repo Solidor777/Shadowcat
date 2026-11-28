@@ -356,6 +356,7 @@
           {#if ctx.canDelete(doc)}
             <button
               type="button"
+              class="btn-danger"
               data-testid="table-delete"
               data-table-id={doc.id}
               onclick={() => deleteTable(doc)}

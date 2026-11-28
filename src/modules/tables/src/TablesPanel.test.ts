@@ -157,6 +157,15 @@ describe("TablesPanel row gating and draw", () => {
     expect(shown.getByTestId("table-delete")).toBeTruthy();
   });
 
+  it("renders Delete as a danger button and as the last button of the row", () => {
+    const doc = buildTableDoc("w1", "A", engine(), { id: "t1" });
+    const { getByTestId } = render(TablesPanel, { context: setAppContextForTest({ documents: storeWith(doc), role: "gm", canDelete: () => true, canEdit: () => true }) });
+    const del = getByTestId("table-delete");
+    expect(del.classList.contains("btn-danger")).toBe(true);
+    const buttons = [...(del.closest("li") as HTMLElement).querySelectorAll("button")];
+    expect(buttons[buttons.length - 1]).toBe(del);
+  });
+
   it("hides Delete when the fixture's canDelete returns false", () => {
     const doc = buildTableDoc("w1", "A", engine(), { id: "t1" });
     const hidden = render(TablesPanel, { context: setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => false }) });

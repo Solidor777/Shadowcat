@@ -287,14 +287,6 @@
         data-note-id={node.doc.id}
         onclick={() => openNote(node.doc)}
       >{node.doc.name ?? t("sheetNote.untitled")}</button>
-      {#if ctx.canDelete(node.doc)}
-        <button
-          type="button"
-          data-testid="note-delete"
-          data-note-id={node.doc.id}
-          onclick={() => deleteNote(node.doc)}
-        >{t("notes.delete")}</button>
-      {/if}
       {#if ctx.role === "gm"}
         <button
           type="button"
@@ -302,6 +294,15 @@
           data-note-id={node.doc.id}
           onclick={() => toggleMove(node.doc)}
         >{t("notes.moveTo")}</button>
+      {/if}
+      {#if ctx.canDelete(node.doc)}
+        <button
+          type="button"
+          class="btn-danger"
+          data-testid="note-delete"
+          data-note-id={node.doc.id}
+          onclick={() => deleteNote(node.doc)}
+        >{t("notes.delete")}</button>
       {/if}
     </div>
     {#if moveOpenFor === node.doc.id}
