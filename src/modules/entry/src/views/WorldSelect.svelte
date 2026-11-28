@@ -206,7 +206,7 @@
 
 <style lang="scss">
   .entry {
-    max-width: 30rem;
+    max-width: 22rem;
     width: 100%;
     margin: 0;
     display: grid;

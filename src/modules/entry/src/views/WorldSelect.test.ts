@@ -1,9 +1,35 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect, vi, afterEach } from "vitest";
 import WorldSelect from "./WorldSelect.svelte";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as api from "../entryApi";
 
 afterEach(() => vi.restoreAllMocks());
+
+/**
+ * Read the `max-width` the `.entry` rule declares in a view's stylesheet. jsdom does not apply
+ * component styles, so the declared source value is the observable.
+ * @param view The view's file name inside this directory.
+ * @returns The declared value, e.g. `22rem`.
+ * @example
+ * ```
+ * entryMaxWidth("Login.svelte"); // "22rem"
+ * ```
+ */
+function entryMaxWidth(view: string): string | undefined {
+  const source = readFileSync(join(import.meta.dirname, view), "utf8");
+  return /\.entry\s*\{[^}]*?max-width:\s*([^;]+);/.exec(source)?.[1];
+}
+
+test("renders inside the shared entry card at the shared column width", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  const { container } = render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await waitFor(() => expect(screen.getByText("No worlds yet.")).toBeTruthy());
+  expect(container.querySelector("main.entry")).toBeTruthy();
+  expect(entryMaxWidth("WorldSelect.svelte")).toBe(entryMaxWidth("Login.svelte"));
+  expect(entryMaxWidth("WorldSelect.svelte")).toBe(entryMaxWidth("Setup.svelte"));
+});
 
 test("lists worlds and enters the chosen one", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([

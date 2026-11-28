@@ -88,7 +88,7 @@ export async function login(
     page.off("requestfailed", onFailed);
   }
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
 }
 
 /** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a

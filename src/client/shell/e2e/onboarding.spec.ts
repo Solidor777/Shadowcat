@@ -81,7 +81,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   await expect(welcome).toHaveCount(0);
   await page.getByLabel("Username").fill(ADMIN_NAME);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   const worldName = `Welcome World ${Date.now().toString(36)}`;
   await createAndEnterWorld(page, worldName);
 

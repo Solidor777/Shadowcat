@@ -16,10 +16,10 @@ const TLS: TlsStatus = {
 const props = { onAuthenticated: () => true, onEnterWorld: () => {} };
 
 async function submitLogin() {
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
   await fireEvent.input(screen.getByLabelText("Username"), { target: { value: "a" } });
   await fireEvent.input(screen.getByLabelText("Password"), { target: { value: "b" } });
-  await fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
 /** Submits the Setup form against a stubbed `setup` that succeeds. */
@@ -39,7 +39,7 @@ test("a finished Setup shows the welcome screen, and Continue leads to Login", a
   const guide = screen.getByRole("link", { name: "Read the hosting guide" });
   expect(guide.getAttribute("href")).toContain("hosting.md");
   await fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
 });
 
 test("a finished Setup goes straight to Login when the server switched tours off", async () => {
@@ -47,7 +47,7 @@ test("a finished Setup goes straight to Login when the server switched tours off
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
   render(Entry, props);
   await submitSetup();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
   expect(screen.queryByText("Your server is ready")).toBeNull();
 });
 
@@ -55,7 +55,7 @@ test("an initialized server never shows the welcome screen", async () => {
   vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: true, tls: TLS, onboardingEnabled: true });
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
   render(Entry, props);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
   expect(screen.queryByText("Your server is ready")).toBeNull();
 });
 
@@ -71,7 +71,7 @@ test("the entry screen shows the mark and the tagline above the login form", asy
   expect(mark.getAttribute("alt")).toBe("");
   expect(mark.getAttribute("src")?.endsWith("/icon-192.png")).toBe(true);
   const tagline = screen.getByText("A virtual tabletop you host yourself.");
-  const form = await screen.findByRole("button", { name: "Log in" });
+  const form = await screen.findByRole("button", { name: "Sign in" });
   const before = Node.DOCUMENT_POSITION_FOLLOWING;
   expect(mark.compareDocumentPosition(tagline) & before).toBeTruthy();
   expect(tagline.compareDocumentPosition(form) & before).toBeTruthy();
@@ -98,11 +98,11 @@ test("every entry screen names the product beside the mark", async () => {
   await screen.findByText("Your server is ready");
   brandName();
   await fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
   brandName();
   await fireEvent.input(screen.getByLabelText("Username"), { target: { value: "a" } });
   await fireEvent.input(screen.getByLabelText("Password"), { target: { value: "b" } });
-  await fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByText("Your worlds");
   brandName();
   unmount();
@@ -127,7 +127,7 @@ test("initialized + unauthenticated shows Login", async () => {
   vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: true, tls: TLS, onboardingEnabled: true });
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
   render(Entry, props);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
 });
 
 test("authenticated shows WorldSelect", async () => {
@@ -155,7 +155,7 @@ test("returns to login when the post-login identity fetch fails", async () => {
   render(Entry, { onAuthenticated: () => false, onEnterWorld: () => {} }); // ...but identity fetch failed
   await submitLogin();
   // No recovery-into-worlds: the user is returned to login, never stranded on world-select.
-  await waitFor(() => expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy());
   expect(screen.queryByText("Your worlds")).toBeNull();
 });
 
@@ -184,6 +184,6 @@ test("the login screen prints the product name once", async () => {
   vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: true, tls: TLS, onboardingEnabled: true });
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
   render(Entry, props);
-  await screen.findByRole("button", { name: "Log in" });
+  await screen.findByRole("button", { name: "Sign in" });
   expect(screen.getAllByText("Shadowcat")).toHaveLength(1);
 });

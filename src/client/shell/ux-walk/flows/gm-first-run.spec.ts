@@ -99,12 +99,12 @@ test("gm-first-run", async ({ openWalk }) => {
   await session.step(
     "continue-from-welcome",
     (io) => io.tap(page.getByTestId("entry-welcome").getByRole("button", { name: "Continue" })),
-    page.getByRole("button", { name: "Log in" }),
+    page.getByRole("button", { name: "Sign in" }),
   );
   await session.step("type-username", (io) => io.typeInto(username, ADMIN.username), hasValue(username, ADMIN.username));
   await session.step("type-password", (io) => io.typeInto(password, ADMIN.password), hasValue(password, ADMIN.password));
   const worldName = page.getByLabel("New world name");
-  await session.step("log-in", (io) => io.tap(page.getByRole("button", { name: "Log in" })), worldName);
+  await session.step("log-in", (io) => io.tap(page.getByRole("button", { name: "Sign in" })), worldName);
   await session.step("type-world-name", (io) => io.typeInto(worldName, WORLD_NAME), hasValue(worldName, WORLD_NAME));
   await session.step("create-world", (io) => io.tap(page.getByRole("button", { name: "Create world" })), async () => {
     await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: STAGE_READY_TIMEOUT_MS });

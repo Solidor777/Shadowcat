@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, PasswordField } from "@shadowcat/ui-kit";
   import { listUsers, createUser, deleteUser, type ServerUser } from "@shadowcat/core";
 
   // Server-administration surface: creating accounts and listing them are both
@@ -149,10 +149,12 @@
         {t("settings.users.username")}
         <input bind:value={username} autocomplete="off" required />
       </label>
-      <label>
-        {t("settings.users.password")}
-        <input type="password" bind:value={password} autocomplete="new-password" required />
-      </label>
+      <PasswordField
+        bind:value={password}
+        label={t("settings.users.password")}
+        autocomplete="new-password"
+        required
+      />
       <label class="inline">
         <input type="checkbox" bind:checked={makeAdmin} />
         {t("settings.users.makeAdmin")}

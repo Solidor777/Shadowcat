@@ -1,6 +1,6 @@
 <script lang="ts">
   import { login } from "../entryApi";
-  import { t } from "@shadowcat/ui-kit";
+  import { t, PasswordField } from "@shadowcat/ui-kit";
 
   let {
     onAuthed,
@@ -40,9 +40,7 @@
   <h1>{t("login.title")}</h1>
   <form onsubmit={submit}>
     <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
-    <label>{t("common.password")}
-      <input type="password" bind:value={password} autocomplete="current-password" />
-    </label>
+    <PasswordField bind:value={password} label={t("common.password")} autocomplete="current-password" />
     <div class="error-slot">
       {#if error}<p role="alert">{t("login.error")}</p>{/if}
     </div>

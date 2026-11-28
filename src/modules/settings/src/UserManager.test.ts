@@ -87,6 +87,18 @@ describe("UserManager", () => {
     await vi.waitFor(() => expect(pw.value).toBe(""));
   });
 
+  it("the account password field has a working show/hide toggle", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const pw = screen.getByLabelText("settings.users.password") as HTMLInputElement;
+    expect(pw.type).toBe("password");
+    expect(pw.autocomplete).toBe("new-password");
+    await fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(pw.type).toBe("text");
+    await fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(pw.type).toBe("password");
+  });
+
   it("mints an admin when the administrator checkbox is set", async () => {
     const { createUser } = await import("@shadowcat/core");
     render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });

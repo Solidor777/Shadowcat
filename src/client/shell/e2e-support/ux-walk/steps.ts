@@ -28,7 +28,7 @@ export function stageHost(page: Page): Locator {
 }
 
 /**
- * Logs in through the login form: open the app, type both fields, tap "Log in".
+ * Logs in through the login form: open the app, type both fields, tap "Sign in".
  * @param session The walk session.
  * @param credentials The account to log in as.
  * @example
@@ -50,7 +50,7 @@ export async function loginSteps(session: WalkSession, credentials: Credentials)
   });
   await session.step(
     "log-in",
-    (io) => io.tap(page.getByRole("button", { name: "Log in" })),
+    (io) => io.tap(page.getByRole("button", { name: "Sign in" })),
     page.getByLabel("New world name").or(stageHost(page)).first(),
   );
 }

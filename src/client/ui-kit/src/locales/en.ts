@@ -9,7 +9,7 @@ export const en: Messages = {
   "common.showPassword": "Show password",
   "common.hidePassword": "Hide password",
   "login.title": "Sign in",
-  "login.submit": "Log in",
+  "login.submit": "Sign in",
   "login.error": "Invalid username or password.",
   "ws.plainHttpHint": "Cannot open the secure connection. This server also answers plain HTTP: open {url} instead.",
   "session.joinRefused.world_not_found": "That world no longer exists.",

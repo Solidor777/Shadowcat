@@ -15,12 +15,12 @@ afterEach(() => {
 
 test("the Svelte t adapter renders the en string", () => {
   render(Probe);
-  expect(screen.getByTestId("msg").textContent).toBe("Log in");
+  expect(screen.getByTestId("msg").textContent).toBe("Sign in");
 });
 
 test("switching locale re-renders components using t", async () => {
   render(Probe);
-  expect(screen.getByTestId("msg").textContent).toBe("Log in");
+  expect(screen.getByTestId("msg").textContent).toBe("Sign in");
   // "zz" defines its OWN override for this key, so `I18n`'s fallback-locale chain (`"en"` for
   // this instance) never masks it — the re-render proves reactivity.
   i18n.addMessages("zz", { "login.submit": "ZZ Log in" }, { module: TEST_MODULE });
@@ -41,7 +41,7 @@ test("a key missing from the active locale falls through to the fallback locale,
   // "yy" has no catalog entry of its own for this key — the instance's fallback locale ("en")
   // must supply it, so the raw key string never reaches the DOM.
   i18n.setLocale("yy");
-  await waitFor(() => expect(screen.getByTestId("msg").textContent).toBe("Log in"));
+  await waitFor(() => expect(screen.getByTestId("msg").textContent).toBe("Sign in"));
 });
 
 test("t interpolates params", () => {
