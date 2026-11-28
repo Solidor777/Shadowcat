@@ -92,8 +92,8 @@ describe("TourOverlay spotlight", () => {
     const { view } = open(tour());
     expect(view.getAllByTestId("tour-scrim")).toHaveLength(4);
     expect(view.getByTestId("tour-spotlight")).toBeTruthy();
-    // jsdom applies no component styles, so the stylesheet text is read directly: the oversized
-    // shadow spread is what wedges WebKit.
+    // jsdom applies no component styles, so the stylesheet text is read directly: the dimming
+    // must come from the scrim boxes, never from a box-shadow spread.
     expect(overlaySource).not.toMatch(/box-shadow:\s*0 0 0 100vmax/);
     // The padded hole spans x 6..44 and y 16..64 of the viewport, so the boxes are the strips
     // above, below, left of and right of it.

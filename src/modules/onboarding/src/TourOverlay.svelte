@@ -222,8 +222,8 @@
     background: var(--scrim);
     pointer-events: none;
   }
-  /* The hole's outline. The dimming comes from the four `.scrim` boxes and never from a very
-   * large box-shadow spread around the hole, which can stall a WebKit compositor. */
+  /* The hole's outline. The dimming comes from the four `.scrim` boxes, never from a box-shadow
+   * spread around the hole. */
   .spotlight {
     position: fixed;
     border-radius: var(--radius-1);

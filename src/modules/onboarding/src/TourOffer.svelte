@@ -12,7 +12,8 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A dismissible toast pinned just above the status bar. It never takes focus or blocks input:
+<!-- A dismissible toast pinned just above the status bar on a fine pointer wider than 48rem, and
+     centred in the viewport on touch or narrow screens. It never takes focus or blocks input:
      the only ways it goes away are its three buttons. -->
 <section class="offer" data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
@@ -63,8 +64,8 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* Touch or narrow screens: the toast is centred in the viewport both ways, so it covers neither the
-     chat composer, the lower tool rail nor the toast host under the top bar. Equal left and right
+  /* Touch or narrow screens: the toast is centred in the viewport both ways, which keeps it off the
+     chat composer and the lower tool rail and usually clear of the toast host under the top bar. Equal left and right
      insets with auto side margins centre it horizontally at its max-width; the translate centres it
      vertically about `top: 50%`. */
   @media (pointer: coarse), (max-width: 48rem) {
