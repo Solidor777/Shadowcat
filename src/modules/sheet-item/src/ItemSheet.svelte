@@ -13,7 +13,6 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The document that owns `systemPrefix`'s tree — the item's own id for a top-level
      * (linked) item, or the parent actor's id for an item embedded in its inventory. */
@@ -21,8 +20,6 @@
     /** The write root for the opaque `system` tree; `namePrefix` (below) is derived from
      * it by stripping the trailing `/system`, since it may be nested under an actor. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -107,7 +104,6 @@
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetItem.title")}</h2>
-    <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </div>
 
   {#if doc && system}
@@ -135,8 +131,6 @@
 <style lang="scss">
   .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; }
-  .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   .rolls { display: flex; flex-wrap: wrap; gap: var(--gap-group); }
   .rolls button { min-height: 44px; font-family: monospace; }

@@ -11,15 +11,12 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The note document this sheet edits (a note is never embedded — always top-level). */
     docId: string;
     /** The write root for the opaque `system` tree; `basePrefix`/`enginePrefix`/`namePrefix`
      * below are derived from it, same pattern as every other sheet. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -317,7 +314,6 @@
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
   <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetNote.title")}</h2>
-    <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
   </div>
 
   {#if doc}
@@ -424,8 +420,6 @@
   .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; }
-  .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   // The source editor edits markup, so it stays monospace.
   textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

@@ -10,7 +10,8 @@
     docId: string;
     /** The write-target's system-body prefix, forwarded to `inner`. */
     systemPrefix: string;
-    /** Closes this sheet's panel; forwarded to `inner` for its own Close control. */
+    /** Closes this sheet's panel; forwarded to `inner` for a sheet that needs to close itself
+     * (the panel frame carries the close control every sheet shares). */
     close: () => void;
     /** The doc_type-picked sheet component this host wraps with template chrome. */
     inner: Component<Record<string, unknown>>;

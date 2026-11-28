@@ -1020,7 +1020,6 @@ export const en: Messages = {
   "sheets.tree.keyInvalid": "Key must be non-empty and cannot contain \"/\".",
   "sheets.tree.keyTaken": "That key already exists.",
   "sheets.title": "Sheet",
-  "sheets.close": "Close",
   "sheets.missing": "This document is no longer available.",
   "templates.conflict.title": "Resolve template conflicts",
   "templates.conflict.base": "Was",

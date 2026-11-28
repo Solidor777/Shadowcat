@@ -30,7 +30,7 @@ describe("NoteSheet title + body", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("note-title"), { target: { value: "Session 1 recap" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "n1", changes: [{ path: "/name", old: "Session 1", new: "Session 1 recap" }] }]]);
   });
@@ -40,7 +40,7 @@ describe("NoteSheet title + body", () => {
     doc.engine = { ...(doc.engine as object), body: [{ kind: "text", text: "Hello world" }] };
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(getByText("Hello world")).toBeTruthy();
   });
 
@@ -51,7 +51,7 @@ describe("NoteSheet title + body", () => {
     doc.engine = { ...(doc.engine as object), body: "not-an-array" };
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(getByText("sheetNote.unrenderable")).toBeTruthy();
   });
 });
@@ -62,7 +62,7 @@ describe("NoteSheet draft-base edit flow", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
 
     await fireEvent.click(getByTestId("note-edit"));
 
@@ -84,7 +84,7 @@ describe("NoteSheet draft-base edit flow", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("note-edit"));
     documents.applyCommand({
       seq: 2, world_id: "w1", author: "other", ts: 0,
@@ -99,7 +99,7 @@ describe("NoteSheet draft-base edit flow", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId, queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("note-edit"));
     await fireEvent.input(getByTestId("note-source"), { target: { value: "# Discarded" } });
     await fireEvent.click(getByTestId("note-cancel"));
@@ -111,7 +111,7 @@ describe("NoteSheet draft-base edit flow", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Original", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("note-edit"));
     documents.applyCommand({
       seq: 2, world_id: "w1", author: "other", ts: 0,
@@ -130,7 +130,7 @@ describe("NoteSheet per-user sharing", () => {
     const context = setAppContextForTest({
       documents, members: new Map([["u-p", "Pia"]]), dispatchIntent: (ops) => calls.push(ops), canEdit: () => true,
     });
-    const { getByTestId, getAllByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, getAllByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(getByTestId("permissions-editor")).toBeTruthy();
     await fireEvent.click(getAllByTestId("user-multi-select-option")[0]);
     expect(calls).toEqual([[{ op: "update", doc_id: "n1", changes: [{ path: "/permissions/users/u-p", old: null, new: "observer" }] }]]);
@@ -140,7 +140,7 @@ describe("NoteSheet per-user sharing", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => false });
-    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(queryByTestId("permissions-editor")).toBeNull();
   });
 });
@@ -154,7 +154,7 @@ describe("NoteSheet heading table of contents", () => {
     doc.engine = { ...(doc.engine as object), body: [{ kind: "html", sanitized_html: HTML }] };
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    return render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    return render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
   }
 
   it("lists the source headings and assigns their ids to the rendered headings", async () => {
@@ -201,7 +201,7 @@ describe("NoteSheet heading table of contents", () => {
     doc.engine = { ...(doc.engine as object), body: [{ kind: "html", sanitized_html: "<h1>Title</h1><h2>Raw <em>part</em></h2>" }] };
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getAllByTestId, getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getAllByTestId, getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await tick();
     expect(getAllByTestId("note-toc-link").map((a) => a.textContent)).toEqual(["Title", "Raw part"]);
     expect([...getByTestId("note-body").querySelectorAll("h1, h2")].map((h) => h.id)).toEqual(["title", "raw-part"]);
@@ -211,7 +211,7 @@ describe("NoteSheet heading table of contents", () => {
     const doc = buildNoteDoc("w1", "Session 1", "plain text", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(queryByTestId("note-toc")).toBeNull();
   });
 });
@@ -222,7 +222,7 @@ describe("NoteSheet read-only for a non-writer", () => {
     doc.engine = { ...(doc.engine as object), body: [{ kind: "text", text: "Hello world" }] };
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => false });
-    const { queryByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { queryByTestId, getByText } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(queryByTestId("note-edit")).toBeNull();
     expect(getByText("Hello world")).toBeTruthy();
   });
@@ -240,7 +240,7 @@ describe("NoteSheet visibility", () => {
       selfId: SELF,
       canEdit: (d, path) => canWritePath(path, resolveCaps(d.permissions, SELF, "player", { by_role: {}, by_user: {} }), false, []),
     });
-    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("permissions-default"), { target: { value: "observer" } });
     expect(calls).toEqual([
       [{ op: "update", doc_id: "n1", changes: [{ path: "/permissions/default", old: "none", new: "observer" }] }],
@@ -257,7 +257,7 @@ describe("NoteSheet visibility", () => {
       selfId: "someone-else",
       canEdit: (d, path) => canWritePath(path, resolveCaps(d.permissions, "someone-else", "player", { by_role: {}, by_user: {} }), false, []),
     });
-    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { queryByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(queryByTestId("permissions-default")).toBeNull();
   });
 });
@@ -270,7 +270,7 @@ describe("NoteSheet tree navigation", () => {
     const childA = buildNoteDoc("w1", "A", "", { id: "ca", parentId: "p1", sort: 0 });
     const documents = storeWith(parent, childB, childA, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true, openDocument: (ref) => opened.push(ref) });
-    const { getAllByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system", close: () => {} }, context });
+    const { getAllByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system" }, context });
     const rows = getAllByTestId("note-child");
     expect(rows.map((r) => r.textContent)).toEqual(["A", "B"]);
     await fireEvent.click(rows[0]);
@@ -291,7 +291,7 @@ describe("NoteSheet tree navigation", () => {
       dispatchIntent: (ops) => calls.push(ops),
       openDocument: (ref) => opened.push(ref),
     });
-    const { getByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("note-new-child"));
     expect(calls).toHaveLength(1);
     const created = (calls[0] as [{ op: string; doc: WireDocument }])[0];
@@ -304,7 +304,7 @@ describe("NoteSheet tree navigation", () => {
     const parent = buildNoteDoc("w1", "Parent", "", { id: "p1", owner: SELF });
     const documents = storeWith(parent, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true, canCreate: () => false });
-    const { queryByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system", close: () => {} }, context });
+    const { queryByTestId } = render(NoteSheet, { props: { docId: "p1", systemPrefix: "/system" }, context });
     expect(queryByTestId("note-new-child")).toBeNull();
   });
 });
@@ -317,7 +317,7 @@ describe("NoteSheet typed pages", () => {
     const doc = buildNoteDoc("w1", "Page", "A caption", { id: "n1", owner: SELF, kind });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true, ...over });
-    return render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    return render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
   }
 
   it("a text page renders no media block", () => {
@@ -412,7 +412,7 @@ describe("NoteSheet present to players", () => {
       notes: { present },
       notify: (m) => notices.push(m),
     });
-    const view = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const view = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     return { ...view, intents, notices };
   }
 
@@ -451,7 +451,7 @@ describe("NoteSheet primary button", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { container, getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { container, getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("note-edit"));
     const primaries = container.querySelectorAll(".btn-primary");
     expect(primaries.length).toBe(1);
@@ -464,8 +464,18 @@ describe("NoteSheet landmarks", () => {
     const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { container } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    const { container } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     expect(container.querySelector("header")).toBeNull();
     expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});
+
+describe("NoteSheet frame", () => {
+  it("renders no close control of its own; the panel frame owns closing", () => {
+    const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { queryByRole } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
+    expect(queryByRole("button", { name: /close/i })).toBeNull();
   });
 });

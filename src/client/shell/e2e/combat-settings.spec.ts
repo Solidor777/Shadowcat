@@ -209,7 +209,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await sheet.getByLabel("New field value").fill("2");
     await sheet.getByRole("button", { name: "Add field" }).click();
     await expect(sheet.getByLabel("speed", { exact: true })).toHaveValue("2");
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" }).click();
 
     await actorsPanel.getByRole("button", { name: "PlayerChar" }).click();
     await gm.getByTestId("tool-place").click();

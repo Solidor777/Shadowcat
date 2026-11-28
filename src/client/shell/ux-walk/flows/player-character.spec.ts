@@ -143,7 +143,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
   );
   await session.step(
     "close-sheet",
-    (io) => io.tap(sheet.getByRole("button", { name: "Close" })),
+    (io) => io.tap(sheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" })),
     async () => {
       await expect(sheet).toBeHidden();
     },

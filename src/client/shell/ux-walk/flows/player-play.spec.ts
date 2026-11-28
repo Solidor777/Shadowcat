@@ -130,8 +130,8 @@ test("player-play", async ({ openWalk, walkServer }) => {
   await player.step(
     "close-sheet",
     async (io) => {
-      if (await itemSheet.isVisible()) await io.tap(itemSheet.getByRole("button", { name: "Close" }));
-      await io.tap(actorSheet.getByRole("button", { name: "Close" }));
+      if (await itemSheet.isVisible()) await io.tap(itemSheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" }));
+      await io.tap(actorSheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" }));
     },
     async () => {
       await expect(itemSheet).toBeHidden();

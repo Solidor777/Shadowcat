@@ -157,7 +157,7 @@ async function createNotes(page: Page, names: string[]): Promise<void> {
     await page.getByTestId("notes-create").click();
     const sheet = page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: name });
     await expect(sheet).toBeVisible({ timeout: 15_000 });
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveCount(0);
   }
   await expect(page.getByTestId("note-open")).toHaveCount(names.length);

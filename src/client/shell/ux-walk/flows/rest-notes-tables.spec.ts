@@ -155,7 +155,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
   );
   await session.step(
     "close-table-sheet",
-    (io) => io.tap(lootSheet.getByRole("button", { name: "Close" })),
+    (io) => io.tap(lootSheet.locator("xpath=ancestor::*[@role='dialog']").getByRole("button", { name: "Close" })),
     async () => {
       await expect(lootSheet).toBeHidden();
     },
