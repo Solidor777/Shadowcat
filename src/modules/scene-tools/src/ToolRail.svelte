@@ -1571,7 +1571,9 @@
     gap: var(--gap-group);
     align-items: center;
   }
-  .trigger-row input {
+  /* Text and number fields share the row's width; a choice box keeps the fixed size the global
+   * choice-box rule gives it, because a flex basis of zero would shrink it out of sight. */
+  .trigger-row input:not([type="checkbox"], [type="radio"]) {
     min-width: 0;
     flex: 1;
   }
@@ -1597,8 +1599,8 @@
     align-items: center;
     overflow-x: auto;
   }
-  /* A tool button in the scrolling strip keeps its whole label on one line at its natural width;
-   * shrinking it would cut the label, and the strip scrolls instead. */
+  /* A tool button in the scrolling strip keeps its natural width (the touch-target floor); shrinking
+   * it would clip the icon, and the strip scrolls instead. */
   .tool-rail.compact > .tool {
     flex: 0 0 auto;
     white-space: nowrap;
