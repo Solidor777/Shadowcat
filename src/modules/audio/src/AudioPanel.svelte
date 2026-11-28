@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
   import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
@@ -272,7 +272,7 @@
         data-testid={`channel-mute-${id}`}
         aria-label={t(ctx.audio.channels[id].muted ? "audio.unmuteChannel" : "audio.muteChannel", { channel: t(CHANNEL_LABEL[id]) })}
         onclick={() => ctx.audio.setChannel(id, { muted: !ctx.audio.channels[id].muted })}
-      >{ctx.audio.channels[id].muted ? "🔇" : "🔊"}</button>
+      ><Icon svg={ctx.audio.channels[id].muted ? ICONS.muted : ICONS.audio} /></button>
     </div>
   {/each}
 

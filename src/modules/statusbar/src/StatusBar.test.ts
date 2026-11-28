@@ -55,6 +55,30 @@ describe("StatusBar audio control", () => {
     expect(screen.queryByTestId("audio-unlock")).toBeNull();
   });
 
+  it("the mute toggle draws a different svg icon when muted and keeps its accessible name", async () => {
+    const render1 = (muted: boolean) =>
+      render(StatusBar, {
+        context: ctxWithAudio({
+          unlock: async () => {},
+          setChannel: () => {},
+          channels: { master: { gain: 1, muted } },
+        }),
+      });
+    const open = render1(false);
+    await fireEvent.click(open.getByTestId("audio-unlock"));
+    const unmuted = await open.findByTestId("audio-mute-toggle");
+    const unmutedSvg = unmuted.querySelector("svg")?.outerHTML;
+    expect(unmutedSvg).toBeTruthy();
+    expect(unmuted.textContent?.trim()).toBe("");
+    expect(unmuted.getAttribute("aria-label")).toBe("statusbar.audio.mute");
+    open.unmount();
+    const closed = render1(true);
+    await fireEvent.click(closed.getByTestId("audio-unlock"));
+    const muted = await closed.findByTestId("audio-mute-toggle");
+    expect(muted.querySelector("svg")?.outerHTML).not.toBe(unmutedSvg);
+    expect(muted.getAttribute("aria-label")).toBe("statusbar.audio.unmute");
+  });
+
   it("the mute toggle calls setChannel('master', { muted: true }) from the unmuted state", async () => {
     const setChannel = vi.fn();
     render(StatusBar, {

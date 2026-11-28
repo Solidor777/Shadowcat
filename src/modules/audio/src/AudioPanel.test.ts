@@ -398,12 +398,15 @@ describe("AudioPanel", () => {
       context: setAppContextForTest({ role: "gm", documents: storeWith(), audio }),
     });
     const mute = screen.getByTestId("channel-mute-sfx");
-    expect(mute.textContent).toBe("🔊");
+    const unmuted = mute.querySelector("svg")?.outerHTML;
+    expect(unmuted).toBeTruthy();
+    expect(mute.textContent?.trim()).toBe("");
     // An external change (another surface, the mirror restore) flips the state; the panel
     // must re-render without any action of its own.
     state.sfx = { gain: 1, muted: true };
     for (const fn of [...listeners]) fn();
-    await waitFor(() => expect(mute.textContent).toBe("🔇"));
+    await waitFor(() => expect(mute.querySelector("svg")?.outerHTML).not.toBe(unmuted));
+    expect(mute.querySelector("svg")).not.toBeNull();
   });
 
   it("the GM listen-as picker sends the selected token id, or null for follow-my-own", async () => {

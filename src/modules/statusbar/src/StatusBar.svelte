@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Surface } from "@shadowcat/ui-kit";
+  import { getAppContext, Surface, Icon, ICONS } from "@shadowcat/ui-kit";
   import PerfStats from "./PerfStats.svelte";
   const ctx = getAppContext();
   const { role } = ctx;
@@ -36,7 +36,7 @@
       data-testid="audio-mute-toggle"
       aria-label={ctx.t(ctx.audio.channels.master.muted ? "statusbar.audio.unmute" : "statusbar.audio.mute")}
       onclick={() => ctx.audio.setChannel("master", { muted: !ctx.audio.channels.master.muted })}
-    >{ctx.audio.channels.master.muted ? "🔇" : "🔊"}</button>
+    ><Icon svg={ctx.audio.channels.master.muted ? ICONS.muted : ICONS.audio} /></button>
   {/if}
   <PerfStats />
   <div class="dock"><Surface contract="shadowcat.surface:panel-dock" /></div>
