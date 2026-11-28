@@ -407,6 +407,10 @@ class PanelTabRenderer implements ITabRenderer {
   #badgeEl: HTMLElement;
   /** The tab's command-menu button. */
   #menuBtn: HTMLButtonElement;
+  /** The tab's close button: the one visible close control a panel frame carries. */
+  #closeBtn: HTMLButtonElement;
+  /** The mounted close icon inside `#closeBtn`; `null` after `dispose`. */
+  #closeIcon: ReturnType<typeof mount> | null = null;
   /** Unsubscribes this renderer's `i18n.subscribe` locale-change listener. */
   #unsubLocale: () => void;
   // `PanelMeta.badge`'s own subscribe, bound once at construction: unlike
@@ -460,7 +464,11 @@ class PanelTabRenderer implements ITabRenderer {
     this.#menuBtn.setAttribute("aria-haspopup", "menu");
     this.#menuBtn.setAttribute("aria-expanded", "false");
     this.#menuBtn.textContent = "⋮";
-    this.element.append(this.#iconEl, this.#labelEl, this.#badgeEl, this.#menuBtn);
+    this.#closeBtn = document.createElement("button");
+    this.#closeBtn.type = "button";
+    this.#closeBtn.className = "sc-tab-close-btn btn-ghost";
+    this.#closeIcon = mount(PanelIcon, { target: this.#closeBtn, props: { icon: "close" } });
+    this.element.append(this.#iconEl, this.#labelEl, this.#badgeEl, this.#menuBtn, this.#closeBtn);
     this.#renderLabels();
     this.#renderBadge();
     this.#unsubLocale = i18n.subscribe(() => this.#renderLabels());
@@ -471,6 +479,11 @@ class PanelTabRenderer implements ITabRenderer {
       // tab as a side effect of opening its menu.
       event.stopPropagation();
       this.#toggleMenu();
+    });
+    this.#closeBtn.addEventListener("click", (event) => {
+      // Same containment as the menu button: closing must not also activate this tab.
+      event.stopPropagation();
+      this.onCommand(this.id, "close", this.#closeBtn);
     });
   }
 
@@ -508,6 +521,7 @@ class PanelTabRenderer implements ITabRenderer {
     }
     this.#labelEl.textContent = meta ? i18n.t(meta.labelKey) : this.id;
     this.#menuBtn.setAttribute("aria-label", i18n.t("panels.menu"));
+    this.#closeBtn.setAttribute("aria-label", i18n.t("panels.close"));
   }
 
   /** Re-renders the badge count from `PanelMeta.badge`, hiding the badge
@@ -580,6 +594,8 @@ class PanelTabRenderer implements ITabRenderer {
     this.#unsubBadge?.();
     if (this.#iconMount) void unmount(this.#iconMount.view);
     this.#iconMount = null;
+    if (this.#closeIcon) void unmount(this.#closeIcon);
+    this.#closeIcon = null;
   }
 }
 

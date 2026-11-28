@@ -970,3 +970,27 @@ test("frame close: an API close of a panel that is already closed notifies nobod
 
   expect(heard).toEqual(["chat:panel"]);
 });
+
+test("compact close: the close control closes the shown panel through the controller and notifies the bridge", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "chat:panel",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: bridge });
+  render(PanelHost, { context });
+
+  mql.fire(false); // compact
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-close"));
+
+  expect(heard).toEqual(["chat:panel"]);
+});

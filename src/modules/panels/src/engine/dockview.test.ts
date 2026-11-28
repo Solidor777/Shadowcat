@@ -2762,3 +2762,45 @@ test("apply() keeps a zone size the user dragged past half the host", () => {
   eng.apply(dragged.expanded, new Map());
   expect(setSize).not.toHaveBeenCalled();
 });
+
+test("tab close button: a docked tab shows a named close button with an icon that emits a close op", () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  const stageEl = document.createElement("div");
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, makeSlots(["chat"]), stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map<string, PanelMeta>([["chat", { icon: "c", labelKey: "test.chatLabel" }]]));
+  const ops: LayoutOp[] = [];
+  engine.onOp((op) => ops.push(op));
+
+  const closeBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-close-btn")!;
+  expect(closeBtn).toBeTruthy();
+  expect(closeBtn.getAttribute("aria-label")).toBe(i18n.t("panels.close"));
+  expect(closeBtn.querySelector("svg")).not.toBeNull();
+  expect(attachedHost.querySelector(".sc-tab-menu-btn")).toBeTruthy();
+  closeBtn.click();
+  expect(ops).toEqual([{ op: "close", id: "chat" }]);
+});
+
+test("tab close button: a floating panel's tab shows the same close button", () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  const stageEl = document.createElement("div");
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, makeSlots(["chat"]), stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 40, y: 40, w: 300, h: 200 } });
+  engine.apply(layout.expanded, new Map<string, PanelMeta>([["chat", { icon: "c", labelKey: "test.chatLabel" }]]));
+  const ops: LayoutOp[] = [];
+  engine.onOp((op) => ops.push(op));
+
+  const floating = attachedHost.querySelector<HTMLElement>('[role="dialog"]')!;
+  const closeBtn = floating.querySelector<HTMLButtonElement>(".sc-tab-close-btn")!;
+  expect(closeBtn).toBeTruthy();
+  closeBtn.click();
+  expect(ops).toEqual([{ op: "close", id: "chat" }]);
+});

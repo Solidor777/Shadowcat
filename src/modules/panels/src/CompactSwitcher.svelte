@@ -17,6 +17,7 @@
     slotFor,
     release,
     onSwitch,
+    onClose,
   }: {
     /** Panel ids in display order for the tab strip; see `CompactLayout.order`. */
     order: string[];
@@ -30,6 +31,8 @@
     release: (el: HTMLElement) => void;
     /** Called when the user picks a different tab, with the newly-selected panel id. */
     onSwitch: (id: string) => void;
+    /** Called when the user closes the shown panel, with that panel's id. */
+    onClose: (id: string) => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -94,7 +97,8 @@
 
 <div class="compact-switcher" hidden={sizeClass() !== "compact"}>
   <div class="active-view" bind:this={contentEl}></div>
-  <div class="switcher-bar" role="tablist">
+  <div class="switcher-bar">
+    <div class="switcher-tabs" role="tablist">
     {#each order as id (id)}
       {@const m = meta.get(id)}
       <button
@@ -108,6 +112,18 @@
         onclick={() => onSwitch(id)}
       ><PanelIcon icon={m?.icon ?? id.slice(0, 1)} /></button>
     {/each}
+    </div>
+    {#if activeView !== null}
+      <!-- The compact view has no tab menu, so the shown panel's close control lives here. -->
+      <button
+        type="button"
+        class="switcher-close"
+        aria-label={t("panels.close")}
+        title={t("panels.close")}
+        data-testid="compact-close"
+        onclick={() => onClose(activeView)}
+      ><PanelIcon icon="close" /></button>
+    {/if}
   </div>
 </div>
 
@@ -136,10 +152,25 @@
   .switcher-bar {
     display: flex;
     flex-direction: row;
+    align-items: center;
     gap: var(--gap-group);
     padding: var(--space-1);
     border-top: 1px solid var(--border);
     background: var(--surface-overlay);
+  }
+  .switcher-tabs {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    gap: var(--gap-group);
+    min-width: 0;
+  }
+  .switcher-close {
+    /* Touch target floor (mobile invariant). */
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 0.375rem;
+    font-size: var(--font-size-icon);
   }
   .switcher-btn {
     /* Touch target floor (mobile invariant). */

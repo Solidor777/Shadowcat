@@ -490,6 +490,7 @@
     {slotFor}
     release={releaseToStaging}
     onSwitch={(id) => ctrl.dispatch({ op: "compactView", id })}
+    onClose={(id) => ctrl.close(id)}
   />
 
   <!-- Narrates every layout-changing op (drag OR menu-driven — both funnel
