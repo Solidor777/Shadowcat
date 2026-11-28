@@ -527,6 +527,9 @@
 <style lang="scss">
   .composer {
     display: flex;
+    // Wrap so the pickers and buttons drop under the field on a narrow panel instead of
+    // squeezing it or pushing Send off screen.
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--gap-group);
   }
@@ -536,7 +539,10 @@
     max-width: 8em;
   }
   textarea {
-    flex: 1 1 auto;
+    // The 14em basis forces a wrap before the field is narrower than that; min-width 0 lets it
+    // shrink below its intrinsic width when the panel itself is narrower still.
+    flex: 1 1 14em;
+    min-width: 0;
     resize: none;
     max-height: 12em;
     min-height: 44px;

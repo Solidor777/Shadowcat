@@ -58,3 +58,32 @@ test("the composer's image button is gated by the chat images setting, and a sen
   const src = await card.getByTestId("image-segment").getAttribute("src");
   expect(src).toMatch(/\/api\/assets\//);
 });
+
+// Tablet viewports: the composer wraps its pickers under a full-width field, so Send stays
+// fully inside the window and the field keeps at least 14em of width.
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 820, height: 1180 },
+]) {
+  test(`the composer's Send button is fully on screen at ${viewport.width}x${viewport.height}`, async ({ page, account }) => {
+    await page.setViewportSize(viewport);
+    await login(page, account.username, account.password);
+    await expect(page.getByText("Your worlds")).toBeVisible();
+    await page.getByLabel("New world name").fill("Chat Tablet World");
+    await page.getByRole("button", { name: "Create world" }).click();
+    await openPanel(page, "chat:panel");
+
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await expect(send).toBeVisible();
+    const box = await send.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+
+    const field = await page.locator("#chat-composer-input").boundingBox();
+    expect(field).not.toBeNull();
+    // 14em at the 16px root size.
+    expect(field!.width).toBeGreaterThanOrEqual(14 * 16 - 1);
+  });
+}

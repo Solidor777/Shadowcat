@@ -6,6 +6,7 @@ import { SpeakAsToken } from "@shadowcat/ui-kit";
 import { DocumentStore, buildActorDoc, buildChatSettingsDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
+import composerSource from "./Composer.svelte?raw";
 
 const publicAudience: WireAudience = { kind: "public" };
 const gmAudience: WireAudience = { kind: "gm_only" };
@@ -887,5 +888,50 @@ describe("Composer buttons", () => {
     const primary = document.querySelectorAll(".btn-primary");
     expect(primary).toHaveLength(1);
     expect(primary[0].textContent?.trim()).toBe("chat.composer.send");
+  });
+});
+
+/** Returns the declaration block of the first top-level rule in Composer.svelte's `<style>` whose
+ * selector is exactly `selector`. jsdom runs no layout and does not apply the compiled
+ * component stylesheet, so layout guarantees are asserted on the authored rule text.
+ * @param selector The rule's selector, e.g. `.composer`.
+ * @returns The text between the rule's braces.
+ * @example
+ * ```
+ * // internal; used by the layout tests below
+ * styleRule(".composer");
+ * ```
+ */
+function styleRule(selector: string): string {
+  const css = composerSource.slice(composerSource.indexOf("<style"));
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|[}>])\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+  if (!match) throw new Error(`no rule for ${selector}`);
+  return match[1];
+}
+
+describe("Composer layout", () => {
+  it("wraps the control row so the pickers and Send drop below a full-width field on a narrow panel", () => {
+    expect(styleRule(".composer")).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("gives the textarea a wrap-triggering basis and a zero min-width so it can never collapse to a sliver", () => {
+    const rule = styleRule("textarea");
+    expect(rule).toMatch(/flex:\s*1 1 14em/);
+    expect(rule).toMatch(/min-width:\s*0/);
+  });
+});
+
+describe("Composer button names", () => {
+  it("every button with visible text has an accessible name that starts with that text", () => {
+    renderComposer({ documents: storeWithImagesToggle(true) });
+    const buttons = Array.from(document.querySelectorAll("button"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      const text = button.textContent?.trim() ?? "";
+      if (!text) continue;
+      const name = button.getAttribute("aria-label") ?? text;
+      expect(name.startsWith(text)).toBe(true);
+    }
   });
 });
