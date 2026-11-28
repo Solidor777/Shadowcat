@@ -367,6 +367,29 @@ test("syncRegistrations persists only when something actually changed", () => {
   expect(setPanelLayout).not.toHaveBeenCalled();
 });
 
+test("syncRegistrations keeps the compact view empty after the last open panel closes", () => {
+  const contributions = registry();
+  const setPanelLayout = vi.fn();
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout,
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    compact: () => true,
+  });
+  ctrl.close("a:panel");
+  ctrl.close("b:panel");
+  expect(ctrl.layout.compact.activeView).toBeNull();
+  setPanelLayout.mockClear();
+
+  ctrl.syncRegistrations(ctrl.visibleRegs);
+
+  expect(ctrl.layout.compact.activeView).toBeNull();
+  expect(setPanelLayout).not.toHaveBeenCalled();
+});
+
 test("regsForRole: a gmOnly registration is invisible to a non-GM role", () => {
   const regs = [
     { id: "chat:panel", contract: PANEL_CONTRACT, component: {}, panel: { icon: "c", labelKey: "chat.tab" } },

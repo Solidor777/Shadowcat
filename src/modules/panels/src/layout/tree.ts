@@ -921,8 +921,15 @@ export function prune(l: PanelLayoutV1, known: ReadonlySet<string>): PanelLayout
   const orderChanged = orderKept.length !== l.compact.order.length;
   if (orderChanged) changed = true;
 
+  // A null `activeView` is kept: it is how `leaveCompact` records that no panel is shown after the
+  // last open one closed, and a fresh layout also starts null until its first registration places.
+  // A non-null view whose panel was dropped falls back to the first surviving panel.
   const activeView =
-    l.compact.activeView !== null && orderKept.includes(l.compact.activeView) ? l.compact.activeView : (orderKept[0] ?? null);
+    l.compact.activeView === null
+      ? null
+      : orderKept.includes(l.compact.activeView)
+        ? l.compact.activeView
+        : (orderKept[0] ?? null);
   if (activeView !== l.compact.activeView) changed = true;
 
   if (!changed) return l;
