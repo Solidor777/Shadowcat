@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { tick } from "svelte";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { TokenSelection } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
@@ -157,6 +158,18 @@ describe("AddCombatants role gating", () => {
     });
     expect(container.querySelector("fieldset")).toBeNull();
     expect(edited).toContain("combat-1/engine/order");
+  });
+
+  it("shows the controls once the combat document arrives after mount", async () => {
+    const store = new DocumentStore();
+    const { container } = render(AddCombatants, {
+      props: { combatId: "combat-1", rows: [], groups: [] },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), plural: fixturePlural }),
+    });
+    expect(container.querySelector("fieldset")).toBeNull();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildCombatDoc("w1", newCombatEngine("scene-1"), "combat-1") }] });
+    await tick();
+    expect(container.querySelector("fieldset")).not.toBeNull();
   });
 
   it("offers the new-group choice only when the user may create combatant groups", () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
+  import { createSubscriber } from "svelte/reactivity";
   import { COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
   import type { Row } from "./model";
 
@@ -31,9 +32,15 @@
 
   const ctx = getAppContext();
 
+  // Reactive bridge: `ctx.documents` is a plain-callback store, not a rune, so a read registers no
+  // dependency; subscribing re-evaluates the gate when the combat document or its permissions change
+  // (mirrors CombatTrackerPanel's `subscribeDocs`).
+  const subscribeDocs = createSubscriber((update) => ctx.documents.subscribe(update));
+
   /** Whether the user may rewrite the combat's turn order; every add appends to `/engine/order`, so the
    * controls are offered only when that path is writable. */
   const mayEditOrder = $derived.by((): boolean => {
+    subscribeDocs();
     const combat = ctx.documents.get(combatId);
     return combat !== undefined && ctx.canEdit(combat, "/engine/order");
   });
