@@ -1101,9 +1101,9 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * back to `reg.placement` exactly as before. `DefaultPlacement.order` is not consumed here:
  * callers pass registrations pre-sorted by contribution order; a docked default joins the
  * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
- * The compact view is seeded (from `persistedSource`'s view when it survives, else the first id)
- * only when neither `l` nor `persistedSource` knew panels before the call; a null `activeView` on a
- * layout that already has panels, or over a `persistedSource` with a non-empty order, stays null.
+ * A null compact view stays null when `l` already has panels, or when `persistedSource` records a
+ * null `activeView` over a non-empty order (the user closed every panel). Otherwise a placed
+ * registration seeds it from `persistedSource`'s view when that view survives, else the first id.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
