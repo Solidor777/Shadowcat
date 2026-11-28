@@ -31,7 +31,15 @@ describe("rowsFor", () => {
       [],
       nameOf,
     );
-    expect(rows.map((r) => r.name)).toEqual(["Token Name", "Actor Name", null, "Actor Name"]);
+    expect(rows.map((r) => r.name)).toEqual(["Token Name", "Actor Name", null, null]);
+  });
+
+  it("never falls back to the actor's name when the combatant's token name is hidden", () => {
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: "secret-tok", actor_id: "act" }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    const doc = buildCombatantDoc("w1", "combat-1", engine, { id: "x", name: null });
+    const names: Record<string, string | null> = { "secret-tok": null, act: "Actor Name" };
+    const rows = rowsFor([doc], { combats: [] }, [], (id) => names[id] ?? null);
+    expect(rows[0].name).toBeNull();
   });
 
   it("keeps the combatant's own name ahead of any looked-up name", () => {

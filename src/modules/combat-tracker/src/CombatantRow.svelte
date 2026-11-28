@@ -301,6 +301,10 @@
       input {
         min-height: 44px;
       }
+
+      input[type="number"] {
+        width: 100%;
+      }
     }
   }
 </style>

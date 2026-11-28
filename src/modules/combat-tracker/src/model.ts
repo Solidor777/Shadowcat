@@ -81,7 +81,11 @@ export function rowsFor(
     const gdoc = engine.group ? groupById.get(engine.group) : undefined;
     const gengine = gdoc?.engine as CombatantGroupEngine | undefined;
     const group = gdoc && gengine ? { id: gdoc.id, name: gengine.name, color: gengine.color } : null;
-    return { doc, kind, view: views.get(doc.id) ?? null, name: doc.name ?? (art.tokenId ? nameOf(art.tokenId) : null) ?? (art.actorId ? nameOf(art.actorId) : null), group, art };
+    // Privacy: a combatant that names a token takes that token's name only. A null token name
+    // means the server hid the token's identity, so the actor's name (which would reveal it)
+    // is consulted only when the combatant names no token.
+    const name = doc.name ?? (art.tokenId ? nameOf(art.tokenId) : art.actorId ? nameOf(art.actorId) : null);
+    return { doc, kind, view: views.get(doc.id) ?? null, name, group, art };
   });
 }
 

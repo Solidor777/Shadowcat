@@ -5,7 +5,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildCombatantDoc, buildChannelRegistryDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, buildConditionRegistryDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
 import CombatantRow from "./CombatantRow.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
-import type { Row } from "./model";
+import { rowsFor, type Row } from "./model";
 
 afterEach(() => cleanup());
 
@@ -62,6 +62,16 @@ describe("CombatantRow", () => {
     row.name = null;
     const { getByText } = renderRow(row);
     expect(getByText("combatTracker.unnamed")).toBeTruthy();
+  });
+
+  it("shows the unnamed label for a combatant whose token identity is hidden although its actor is named", () => {
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: "secret-tok", actor_id: "act" }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    const doc = buildCombatantDoc("w1", "combat-1", engine, { id: "x", name: null });
+    const names: Record<string, string | null> = { "secret-tok": null, act: "Actor Name" };
+    const [row] = rowsFor([doc], { combats: [] }, [], (id) => names[id] ?? null);
+    const { getByText, queryByText } = renderRow(row);
+    expect(getByText("combatTracker.unnamed")).toBeTruthy();
+    expect(queryByText("Actor Name")).toBeNull();
   });
 
   it("shows the resolved name the row carries for an unnamed combatant", () => {
