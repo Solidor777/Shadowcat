@@ -320,7 +320,9 @@ function groupIdFor(zone: ZoneId, index: number, tabs: readonly string[]): strin
  * menu button); returns a `close()` that unmounts it and restores focus to
  * `anchor`. A pointerdown outside the popover, the menu's own `onClose`
  * (Escape/Tab) and a command pick all close it through this single teardown, so
- * no path can leave another's listener/DOM/state behind.
+ * no path can leave another's listener/DOM/state behind. The anchor is the one exception: a
+ * pointerdown inside `anchor` does not close the menu, because the anchor's own click handler
+ * toggles it closed (closing on the press would let that click reopen it).
  * @param anchor The tab's own menu button; the popover is positioned under it
  * and, on close, refocused (unless a Tab-driven close asked to skip that).
  * @param onCommand Called with the chosen `MenuCommand` once, right before the
