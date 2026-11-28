@@ -309,3 +309,15 @@ describe("vision-mode editor", () => {
     expect((screen.getByLabelText("Perceives for vision mode normal") as HTMLSelectElement).value).toBe("terrain");
   });
 });
+
+describe("remove buttons", () => {
+  it("every band and vision-mode remove button is a danger button", () => {
+    const { container } = renderPanel(vi.fn(), [
+      buildLightGradationDoc("w1", undefined, "lg1"),
+      buildVisionModesDoc("w1", undefined, "vm1"),
+    ]);
+    const removes = [...container.querySelectorAll("button")].filter((x) => /^Remove (band|vision mode) /.test(x.getAttribute("aria-label") ?? ""));
+    expect(removes.length).toBeGreaterThan(1);
+    for (const btn of removes) expect(btn.classList.contains("btn-danger")).toBe(true);
+  });
+});

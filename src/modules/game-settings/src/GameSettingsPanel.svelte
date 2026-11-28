@@ -738,7 +738,7 @@
               onchange={(e) => set(lgDoc.id, `/engine/bands/${i}/minIllumination`, band.minIllumination, Number((e.currentTarget as HTMLInputElement).value))}
             />
           </label>
-          <button type="button" aria-label={ctx.t("gameSettings.gradationRemoveFor", { band: band.name })}
+          <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.gradationRemoveFor", { band: band.name })}
             onclick={() => removeBand(i)}>{ctx.t("gameSettings.gradationRemove")}</button>
         </div>
       {/each}
@@ -888,7 +888,7 @@
               onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/defaultRange`, mode.defaultRange, Number((e.currentTarget as HTMLInputElement).value))}
             />
           </label>
-          <button type="button" aria-label={ctx.t("gameSettings.visionModeRemoveFor", { id: mode.id })}
+          <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.visionModeRemoveFor", { id: mode.id })}
             onclick={() => removeVisionMode(mode.id)}>{ctx.t("gameSettings.visionModeRemove")}</button>
         </div>
       {/each}
@@ -1404,7 +1404,7 @@
       </label>
 
       <div class="ambience">
-        <h4 class="section-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h4>
+        <h3 class="section-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h3>
         {#if ssys?.ambience}
           <p>{ssys.ambience.playlist}</p>
           <label>
@@ -1457,7 +1457,7 @@
     margin-top: calc(var(--gap-section) - var(--gap-row));
   }
   /* The grids above set the gaps, so list and paragraph margins would double them. */
-  section :where(p, ul, h4) {
+  section :where(p, ul, h3) {
     margin: 0;
   }
   ul {
