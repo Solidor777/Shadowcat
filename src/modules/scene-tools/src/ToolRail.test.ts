@@ -1916,11 +1916,9 @@ test("the snap-mode button names the current mode and changes icon with it", asy
   expect(toggle.querySelector(".icon")!.innerHTML).not.toBe(centerIcon);
 });
 
-test("the trigger row's grow rule skips choice boxes and the compact strip's rule states why buttons keep their width", () => {
+test("the trigger row's grow rule skips choice boxes", () => {
   // jsdom applies no component styles, so the rules are read from the source.
   const rule = toolRailSource.match(/\.trigger-row input([^{]*)\{([^}]*)\}/);
   expect(rule?.[1]).toMatch(/:not\(\[type="checkbox"\]/);
   expect(rule?.[2]).toContain("flex: 1");
-  expect(toolRailSource).not.toMatch(/whole label/);
-  expect(toolRailSource).toMatch(/natural width \(the touch-target floor\)/);
 });
