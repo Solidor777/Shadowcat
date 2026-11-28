@@ -60,6 +60,15 @@ test("the launcher is closed until its trigger is activated", () => {
   expect(screen.queryByTestId("launcher-menu")).toBeNull();
 });
 
+test("the trigger draws an svg icon beside its label and keeps its accessible name", () => {
+  const { bridge } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  const trigger = screen.getByTestId("launcher-trigger");
+  expect(trigger.querySelector(".sc-launcher-glyph svg")).not.toBeNull();
+  expect(trigger.textContent).not.toContain("☰");
+  expect(trigger.getAttribute("aria-label")).toBe("topbar.launcher");
+});
+
 test("the open launcher enters with the shared drop entrance", async () => {
   const { bridge } = bridgeWith(META);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });

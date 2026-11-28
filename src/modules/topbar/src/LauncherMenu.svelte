@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog, PanelIcon } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog, PanelIcon, Icon, ICONS } from "@shadowcat/ui-kit";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -187,7 +187,7 @@
     onclick={() => (open ? closeMenu() : openMenu())}
     onkeydown={onTriggerKeydown}
   >
-    <span class="sc-launcher-glyph" aria-hidden="true">☰</span>
+    <span class="sc-launcher-glyph" aria-hidden="true"><Icon svg={ICONS.list} /></span>
     <span class="sc-launcher-label">{t("topbar.launcher")}</span>
   </button>
 

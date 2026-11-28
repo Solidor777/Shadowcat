@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, Icon, ICONS } from "@shadowcat/ui-kit";
   import LauncherMenu from "./LauncherMenu.svelte";
   import Presence from "./Presence.svelte";
   import SessionPauseBanner from "./SessionPauseBanner.svelte";
@@ -137,7 +137,7 @@
       title={t("topbar.invite")}
       onclick={openInvites}
     >
-      {#if compact}<span aria-hidden="true">👥</span>{:else}{t("topbar.invite")}{/if}
+      {#if compact}<Icon svg={ICONS.users} />{:else}{t("topbar.invite")}{/if}
     </button>
   {/if}
 
@@ -153,7 +153,7 @@
     title={t("settings.tab")}
     onclick={toggleSettings}
   >
-    <span aria-hidden="true">🔧</span>
+    <Icon svg={ICONS.tool} />
   </button>
 </header>
 

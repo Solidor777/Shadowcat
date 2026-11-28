@@ -57,6 +57,15 @@ test("shows the launcher, the world title, presence, and a settings entry", () =
   expect(screen.getByTestId("topbar-title").textContent).toContain("topbar.world");
 });
 
+test("the settings entry draws an svg icon and keeps its accessible name", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, { context: setAppContextForTest({ panels: bridge }) });
+  const settings = screen.getByTestId("topbar-settings");
+  expect(settings.querySelector("svg")).not.toBeNull();
+  expect(settings.textContent?.trim()).toBe("");
+  expect(settings.getAttribute("aria-label")).toBe("settings.tab");
+});
+
 test("the top bar prints the world's display name, not its id", () => {
   const { bridge } = boundBridge();
   render(TopBar, {
