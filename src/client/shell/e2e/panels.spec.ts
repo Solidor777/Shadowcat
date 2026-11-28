@@ -101,10 +101,10 @@ test("the layout grid keys compact/expanded off the single 48rem axis", async ({
   await page.setViewportSize({ width: 1200, height: 900 });
   await enterFreshWorld(page, "Compact Axis World", account);
 
-  await expect(page.locator(".layout")).not.toHaveClass(/\bcompact\b/);
+  await expect(page.locator(".layout:has(> .toolrail)")).not.toHaveClass(/\bcompact\b/);
 
   await page.setViewportSize({ width: 500, height: 900 });
-  await expect(page.locator(".layout")).toHaveClass(/\bcompact\b/);
+  await expect(page.locator(".layout:has(> .toolrail)")).toHaveClass(/\bcompact\b/);
 
   // The launcher remains reachable on compact (icon-only trigger).
   await expect(page.getByTestId("launcher-trigger")).toBeVisible();

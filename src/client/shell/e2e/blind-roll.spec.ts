@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { latchAttributeValues } from "./transient-latch";
 
@@ -46,6 +46,9 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(gm.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    // Settings (opened for the invite) and Chat are tabs of one group; the restored layout shows
+    // Settings, so Chat is brought forward to mount the roll cards.
+    await openPanel(gm, "chat:panel");
 
     // Latch both overlays' states before the roll: the GM's must reach "settled", the player's
     // must never leave "idle".

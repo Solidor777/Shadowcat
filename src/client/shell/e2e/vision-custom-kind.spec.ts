@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 
@@ -133,11 +133,8 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
     // Enable the installed fixture module for this world through the module manager; the save
     // reconciles the running session, so its treatment registers without a reload.
-    // The settings panel has been open since the invite step; it is opened here only if closed.
-    await gm.getByTestId("launcher-trigger").click();
-    const settingsItem = gm.getByTestId("launcher-item-settings:panel");
-    if ((await settingsItem.getAttribute("aria-checked")) !== "true") await settingsItem.click();
-    else await gm.keyboard.press("Escape");
+    // The settings panel may be closed or a background tab behind Chat; it is brought to the front.
+    await openPanel(gm, "settings:panel");
     const manager = gm.locator(".module-manager");
     await expect(manager).toBeVisible();
     await manager.getByRole("checkbox", { name: FIXTURE_MODULE }).check();

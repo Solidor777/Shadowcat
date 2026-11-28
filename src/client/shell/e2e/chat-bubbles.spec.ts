@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, openPanel } from "./fixtures";
 import { clickScene, sceneCenter } from "./stage-gestures";
 
 // A 1x1 PNG used as token art.
@@ -47,6 +47,8 @@ test("a message sent as a placed token shows a bubble over the token that later 
   await clickScene(page, center);
   await page.getByTestId("speak-as-token").click();
   const text = `bubble-${Date.now().toString(36)}`;
+  // Assets (opened for the token art) and Chat are tabs of one group; bring Chat forward.
+  await openPanel(page, "chat:panel");
   await page.locator("#chat-composer-input").fill(text);
   await page.locator("#chat-composer-input").press("Enter");
 

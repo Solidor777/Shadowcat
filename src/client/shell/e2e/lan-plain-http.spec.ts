@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { clickScene, dragScenePath, sceneCenter, sceneOrigin } from "./stage-gestures";
 import { measureSecureContextMembers, SECURE_CONTEXT_MEMBERS, ALWAYS_PRESENT } from "../e2e-support/secure-context";
@@ -137,6 +137,8 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
 
   // Chat (`SendMessage` request id).
   const line = `lan hello ${Date.now().toString(36)}`;
+  // The tracker is in front of Chat in the same group; bring Chat forward.
+  await openPanel(page, "chat:panel");
   await page.locator("#chat-composer-input").fill(line);
   await page.locator("#chat-composer-input").press("Enter");
   await expect(page.getByText(line)).toBeVisible({ timeout: 15_000 });
@@ -238,6 +240,8 @@ test("a player session without secure-context APIs joins by invite, chats and sh
     await player.locator("#chat-composer-input").fill(line);
     await player.locator("#chat-composer-input").press("Enter");
     await expect(player.getByText(line)).toBeVisible({ timeout: 15_000 });
+    // The GM's Settings panel is in front of Chat in the same group; bring Chat forward.
+    await openPanel(gm, "chat:panel");
     await expect(gm.getByText(line)).toBeVisible({ timeout: 15_000 });
 
     await player.getByTestId("tool-measure").click();

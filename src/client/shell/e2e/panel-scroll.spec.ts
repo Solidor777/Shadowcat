@@ -100,7 +100,7 @@ test("a docked panel taller than its group scrolls inside the panel", async ({ p
 test("a panel in the compact layout scrolls inside the active view", async ({ page, account }) => {
   await enterFreshWorld(page, "Compact Scroll World", account);
   await page.setViewportSize(COMPACT_VIEWPORT);
-  await expect(page.locator(".layout")).toHaveClass(/\bcompact\b/);
+  await expect(page.locator(".layout:has(> .toolrail)")).toHaveClass(/\bcompact\b/);
   await expectSettingsScrollsToMembers(page);
 });
 

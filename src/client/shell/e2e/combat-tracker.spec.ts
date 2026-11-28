@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -142,8 +142,14 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await gm.getByLabel("Notation", { exact: true }).fill("1d20");
     await gm.getByTestId("combat-tracker:roll-all").click();
     await expect(gm.getByLabel("Initiative", { exact: true }).first()).not.toHaveValue("", { timeout: 15_000 });
+    // Chat and Combat are tabs of one group: bring Chat forward to read the roll cards, then
+    // Combat back for the tracker controls.
+    await openPanel(gm, "chat:panel");
+    await openPanel(player, "chat:panel");
     await expect(gm.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
     await expect(player.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
+    await openPanel(gm, "combat-tracker:panel");
+    await openPanel(player, "combat-tracker:panel");
 
     // No tracker row is wider than the tracker's panel at laptop and tablet widths: every control
     // wraps inside the row instead of overflowing it.
@@ -200,8 +206,12 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
 
     // The event's own turn posted its authored message to chat (a public "combat" channel
     // notice, `resolve_event`'s own message doc) — visible to both browsers.
+    await openPanel(gm, "chat:panel");
+    await openPanel(player, "chat:panel");
     await expect(gm.getByText("The floor gives way!")).toBeVisible({ timeout: 15_000 });
     await expect(player.getByText("The floor gives way!")).toBeVisible({ timeout: 15_000 });
+    await openPanel(gm, "combat-tracker:panel");
+    await openPanel(player, "combat-tracker:panel");
 
     // Hide the NPC (unassigned) row — it vanishes from the player's tracker live; reveal returns.
     // The NPC row is the one the PLAYER cannot act on: their own row carries the editable

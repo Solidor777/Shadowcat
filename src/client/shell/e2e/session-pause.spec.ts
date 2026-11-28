@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -140,6 +140,8 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     const text = `still talking ${Date.now().toString(36)}`;
     await player.locator("#chat-composer-input").fill(text);
     await player.locator("#chat-composer-input").press("Enter");
+    // The GM's Actors panel is in front of Chat in the same group; bring Chat forward.
+    await openPanel(gm, "chat:panel");
     await expect(gm.getByText(text)).toBeVisible({ timeout: 15_000 });
 
     // The GM resumes; the banner clears and the same drag now moves the token.

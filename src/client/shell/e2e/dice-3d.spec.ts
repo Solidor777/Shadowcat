@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { latchAttributeValues } from "./transient-latch";
 
@@ -49,6 +49,9 @@ test("a roll tumbles and settles to the server's result on both the GM and playe
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(gm.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    // Settings (opened for the invite) and Chat are tabs of one group; bring Chat forward to
+    // reach its composer.
+    await openPanel(gm, "chat:panel");
 
     // Chat panel docks by default on both sessions; send the roll from the GM. The composer's
     // label text is dynamic ("Message #{name}"/"Message the GM"), so target its stable id.
