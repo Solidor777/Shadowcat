@@ -9,8 +9,6 @@ interface ProbeStyle {
   color: string;
   /** Computed `border-top-color`. */
   border: string;
-  /** Computed `box-shadow`. */
-  boxShadow: string;
   /** Computed `transition-duration`. */
   transitionDuration: string;
   /** Computed `outline-style`. */
@@ -56,7 +54,6 @@ async function readProbe(page: Page): Promise<ProbeStyle> {
       background: s.backgroundColor,
       color: s.color,
       border: s.borderTopColor,
-      boxShadow: s.boxShadow,
       transitionDuration: s.transitionDuration,
       outlineStyle: s.outlineStyle,
       outlineColor: s.outlineColor,
@@ -212,13 +209,41 @@ test("a pressed or selected button shows the accent border and an accent tint fi
   for (const attrs of selected) {
     const s = await probeButton(page, attrs);
     expect(s.border).toBe(await tokenColor(page, "accent"));
-    expect(s.boxShadow).toBe("none");
     expect(s.background).toBe(await selectedFill(page));
     expect(s.background).not.toBe(await tokenColor(page, "surface-raised"));
   }
   expect((await probeButton(page, { "aria-pressed": "false" })).background).toBe(
     await tokenColor(page, "surface-raised"),
   );
+});
+
+test("a selected disabled button keeps the accent border and tint under muted text", async ({ page }) => {
+  await page.goto("/");
+  const selected: Record<string, string>[] = [
+    { "aria-pressed": "true", disabled: "" },
+    { role: "tab", "aria-selected": "true", disabled: "" },
+  ];
+  for (const attrs of selected) {
+    const s = await probeButton(page, attrs);
+    expect(s.border).toBe(await tokenColor(page, "accent"));
+    expect(s.background).toBe(await selectedFill(page));
+    expect(s.color).toBe(await tokenColor(page, "text-muted"));
+  }
+  const off = await probeButton(page, { "aria-pressed": "false", disabled: "" });
+  expect(off.background).toBe(await tokenColor(page, "surface-base"));
+  expect(off.border).toBe(await tokenColor(page, "border"));
+});
+
+test("a pressed selected button shows the press fill and keeps its accent border under a mouse", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await probeButton(page, { "aria-pressed": "true" });
+  await page.hover("#probe");
+  await page.mouse.down();
+  const pressed = await readProbe(page);
+  expect(pressed.background).toBe(await tokenColor(page, "surface-overlay"));
+  expect(pressed.border).toBe(await tokenColor(page, "accent"));
+  await page.mouse.up();
 });
 
 test("a filled danger button keeps its fill and its text on hover and press", async ({ page }) => {
@@ -336,13 +361,12 @@ test("a class-level fill on a button survives hover", async ({ page }) => {
   expect((await readProbe(page)).background).toBe(await tokenColor(page, "warning"));
 });
 
-test("a ghost button has no fill, border or selected bar, and takes the overlay on hover", async ({ page }) => {
+test("a ghost button has no fill or border, and takes the overlay on hover", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const s = await probeButton(page, { class: "btn-ghost", "aria-pressed": "true" });
   expect(s.background).toBe("rgba(0, 0, 0, 0)");
   expect(s.border).toBe("rgba(0, 0, 0, 0)");
-  expect(s.boxShadow).toBe("none");
   await page.hover("#probe");
   expect((await readProbe(page)).background).toBe(await tokenColor(page, "surface-overlay"));
 });

@@ -241,7 +241,7 @@
     padding: 0;
     user-select: none;
     -webkit-touch-callout: none;
-    // The image fills the padding box, so the shared selected bar is hidden; an overlay draws the
+    // The image fills the padding box and covers the button's selected border; an overlay draws the
     // selection ring above the image. The ring is a box shadow, not an outline, so it stays visible
     // together with the focus ring below.
     &[aria-pressed="true"]::after {

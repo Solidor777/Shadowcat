@@ -167,10 +167,6 @@
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-1);
   }
-  .act:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
   .act:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

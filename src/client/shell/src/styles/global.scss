@@ -9,7 +9,8 @@
   box-sizing: border-box;
 }
 
-// No grey flash on a tap: every pressable control draws its own pressed fill.
+// The browser's tap flash is off everywhere. Buttons draw their own pressed fill; an anchor or
+// another pressable element shows no tap feedback.
 html {
   -webkit-tap-highlight-color: transparent;
 }
@@ -67,10 +68,14 @@ button {
     min-height: var(--input-height-coarse);
   }
 }
-// :where() keeps the generic hover and press rules at (0,0,1), so a variant class or a
-// component's own class-level fill keeps its colors under the pointer.
-button:where(:active:not(:disabled)) {
-  background: var(--surface-overlay);
+// Selected state: an accent border over an accent-tinted fill. --selected-fill holds the tint so
+// the hover and disabled rules reuse it; it is set on the button itself, so --accent resolves
+// in the button's own theme scope. :where() keeps specificity at (0,0,1) so a component's own
+// layout rules win.
+button:where([aria-pressed="true"], [aria-selected="true"]) {
+  --selected-fill: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+  background: var(--selected-fill);
+  border-color: var(--accent);
 }
 // A disabled button swaps to muted text on the base surface instead of fading, so its label keeps
 // 4.5:1 (--text-muted on --surface-base is an audited pairing). The (0,1,1) selector outranks
@@ -80,6 +85,12 @@ button:disabled {
   background: var(--surface-base);
   border-color: var(--border);
   cursor: default;
+}
+// A selected disabled button keeps the accent border and tint under muted text, so a read-only
+// group of toggles still shows which are on. Same specificity as the rule above, so it follows it.
+button:where([aria-pressed="true"], [aria-selected="true"]):disabled {
+  background: var(--selected-fill);
+  border-color: var(--accent);
 }
 .btn-ghost:disabled {
   background: transparent;
@@ -115,14 +126,6 @@ button:focus-visible {
 .btn-ghost {
   background: transparent;
   border-color: transparent;
-  box-shadow: none;
-}
-
-// Selected state: an accent border over an accent-tinted fill. :where() keeps specificity at
-// (0,0,1) so a component's own layout rules win.
-button:where([aria-pressed="true"], [aria-selected="true"]) {
-  background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
-  border-color: var(--accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -134,7 +137,7 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   }
   // A selected button keeps its resting fill and accent border under the pointer.
   button:where([aria-pressed="true"], [aria-selected="true"]):where(:hover:not(:disabled)) {
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+    background: var(--selected-fill);
     border-color: var(--accent);
   }
   // --accent-active, not --accent-hover: --on-accent on --accent-hover is under 4.5:1 in slate-dark.
@@ -149,8 +152,14 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   }
 }
 
-// Variant press rules follow the hover block so a pressed button under a mouse shows its pressed
-// fill: the hover and press selectors have equal specificity and the later one wins.
+// Press rules follow the hover and selected rules so a pressed button under a mouse shows its
+// pressed fill, selected or not: the selectors have equal specificity (or are more specific) and
+// the later one wins. The generic rule sits in :where() at (0,0,1), so a variant class or a
+// component's own class-level fill keeps its colors while pressed. A pressed selected button
+// takes the overlay fill and keeps its accent border.
+button:where(:active:not(:disabled)) {
+  background: var(--surface-overlay);
+}
 .btn-primary:active:not(:disabled) {
   background: var(--accent-active);
 }

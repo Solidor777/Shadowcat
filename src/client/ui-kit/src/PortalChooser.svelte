@@ -201,7 +201,4 @@
   .actions button {
     text-align: center;
   }
-  .option:disabled {
-    opacity: 0.5;
-  }
 </style>

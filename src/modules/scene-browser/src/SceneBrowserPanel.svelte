@@ -381,8 +381,4 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .actions button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 </style>
