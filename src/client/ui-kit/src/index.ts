@@ -54,6 +54,7 @@ export { default as EmissionEditor } from "./EmissionEditor.svelte";
 export { default as VisionAssignmentsEditor } from "./VisionAssignmentsEditor.svelte";
 export { default as MovementTagsEditor } from "./MovementTagsEditor.svelte";
 export { default as TagChips } from "./TagChips.svelte";
+export { default as PasswordField } from "./PasswordField.svelte";
 export { default as DocFolderTree } from "./DocFolderTree.svelte";
 export {
   typedFolderChildren,

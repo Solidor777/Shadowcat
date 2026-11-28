@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setup } from "../entryApi";
-  import { t } from "@shadowcat/ui-kit";
+  import { t, PasswordField } from "@shadowcat/ui-kit";
 
   let {
     onDone,
@@ -13,6 +13,22 @@
   let token = $state("");
   let error = $state("");
   let busy = $state(false);
+  /** The submit button, scrolled into view when a field gains focus. */
+  let submitButton: HTMLButtonElement | undefined = $state();
+
+  /**
+   * Scroll the submit button into view after a field gains focus, because an on-screen keyboard
+   * can leave it below the visible area and focusing a field alone does not scroll to it. Runs
+   * on the next animation frame so the keyboard has resized the viewport first.
+   * @example
+   * ```
+   * // module-private; bound to the form's focusin event
+   * revealSubmit();
+   * ```
+   */
+  function revealSubmit(): void {
+    requestAnimationFrame(() => submitButton?.scrollIntoView({ block: "nearest" }));
+  }
 
   /**
    * Handle the setup form submit: bootstrap the first admin account, then
@@ -39,14 +55,12 @@
 
 <main class="entry">
   <h1>{t("setup.title")}</h1>
-  <form onsubmit={submit}>
+  <form onsubmit={submit} onfocusin={revealSubmit}>
     <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
-    <label>{t("common.password")}
-      <input type="password" bind:value={password} autocomplete="new-password" />
-    </label>
+    <PasswordField bind:value={password} label={t("common.password")} autocomplete="new-password" />
     <label>{t("setup.token")} <input bind:value={token} /></label>
     {#if error}<p role="alert">{error}</p>{/if}
-    <button type="submit" class="btn-primary" disabled={busy}>{t("setup.submit")}</button>
+    <button type="submit" class="btn-primary" disabled={busy} bind:this={submitButton}>{t("setup.submit")}</button>
   </form>
 </main>
 
@@ -58,6 +72,7 @@
     display: grid;
     gap: var(--space-4);
     padding: var(--space-6);
+    padding-bottom: env(keyboard-inset-height, var(--space-6));
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);

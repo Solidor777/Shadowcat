@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, PasswordField } from "@shadowcat/ui-kit";
   import { changeOwnPassword, ChangePasswordError } from "@shadowcat/core";
 
   // Self-service password change, shown to every signed-in account. The server re-verifies the
@@ -63,18 +63,24 @@
 <section class="change-password">
   <h3 class="section-title">{t("settings.account.title")}</h3>
   <form onsubmit={submit}>
-    <label>
-      {t("settings.account.current")}
-      <input type="password" bind:value={current} autocomplete="current-password" required />
-    </label>
-    <label>
-      {t("settings.account.new")}
-      <input type="password" bind:value={next} autocomplete="new-password" required />
-    </label>
-    <label>
-      {t("settings.account.confirm")}
-      <input type="password" bind:value={confirm} autocomplete="new-password" required />
-    </label>
+    <PasswordField
+      bind:value={current}
+      label={t("settings.account.current")}
+      autocomplete="current-password"
+      required
+    />
+    <PasswordField
+      bind:value={next}
+      label={t("settings.account.new")}
+      autocomplete="new-password"
+      required
+    />
+    <PasswordField
+      bind:value={confirm}
+      label={t("settings.account.confirm")}
+      autocomplete="new-password"
+      required
+    />
     <button type="submit" class="btn-primary" disabled={busy}>{t("settings.account.submit")}</button>
   </form>
   {#if error}
@@ -99,13 +105,11 @@
     color: var(--danger);
   }
   @media (pointer: fine) {
-    input,
     button {
       min-height: 32px;
     }
   }
   @media (pointer: coarse) {
-    input,
     button {
       min-height: var(--input-height-coarse);
     }

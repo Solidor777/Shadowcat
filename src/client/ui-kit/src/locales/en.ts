@@ -6,6 +6,8 @@ export const en: Messages = {
   "entry.loading": "Loading…",
   "common.username": "Username",
   "common.password": "Password",
+  "common.showPassword": "Show password",
+  "common.hidePassword": "Hide password",
   "login.title": "Sign in",
   "login.submit": "Log in",
   "login.error": "Invalid username or password.",
