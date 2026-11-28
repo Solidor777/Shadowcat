@@ -2,6 +2,16 @@
 
 Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
+## Stage — the map and tokens stay undrawn until the first tool click
+
+- [High, CAUSE READ, ORIGIN UNKNOWN] On load, the stage shows only the grid; the map image, tokens and
+  regions appear after the first tool click. Measured in headed Chromium on a real GPU and in
+  headless Chromium and WebKit at desktop 1920, iPad and Android tablet sizes; a 10px resize blanks
+  the iPad WebKit stage again. Read: the render engine repaints only when its dirty flag is set and
+  every performance preset has `idleSkip: true`; map and token textures finish loading inside
+  `PixiBackend` after the first frame on a path that never sets the flag. Measured: with idle-skip
+  off the map draws with no click. Whether this branch introduced it is not yet known.
+
 ## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
 
 - [Medium, UNDIAGNOSED — product defect not excluded] In the `long-audio-https-webkit` leg on

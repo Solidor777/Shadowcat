@@ -266,26 +266,24 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 
 ## Awaiting an owner decision
 - TODO: Replace the emoji glyphs in the launcher, the tool rail, the audio mute button and the chips
-  with one line-icon set. Owner chose Phosphor (regular weight), vendored as SVG files. Held because the look of the set is the owner's call and the set needs a
-  small `Icon` component in the ui-kit, which is new exported surface that mods build against. Cost: one
-  icon package or about 40 vendored SVG files with a licence check, the `Icon` component, and a change
+  with one line-icon set. Owner chose Phosphor (regular weight), from the official package. The set needs a
+  small `Icon` component in the ui-kit, which is new exported surface that mods build against. Cost: the
+  icon package (MIT licence, checked), the `Icon` component, and a change
   at about 30 components.
-- TODO: Add a display typeface for the product name and the largest headings. Held because the face
-  is a brand call. Cost: one font file per weight (inferred: about 30 to 60 KB each as a Latin WOFF2
+- TODO: Add the owner's fonts: Lato for the product name, headings, toasts and the app's own chat
+  notices; Open Sans for body text and typed chat. Bundled, never loaded from a third party. Lato has
+  no 600 weight, so headings move to 700. Cost: one font file per weight (inferred: about 30 to 60 KB each as a Latin WOFF2
   subset), an `@font-face` rule, a `--font-display` token and a licence check; the release binary grows
   but stays far under the 60 MiB gate.
-- TODO: Add a gate that fails when a stylesheet reads a `var(--x)` no theme declares. Held because it
-  is a new script and a new gate, which is tooling the owner has not approved. Cost: one script under
+- TODO: Add a gate that fails when a stylesheet reads a `var(--x)` no theme declares. Owner approved. Cost: one script under
   `scripts/`, a test, an entry in `scripts/gates.toml` and `ci.yml`, and an allowlist for tokens that
   components declare on purpose (like `--group-color`).
-- TODO: Move the slate ramp from blue-violet (OKLCH hue 277 to 285) toward a truer neutral. Held
-  because it is a brand call that adds new raw colours to the three built-in themes and changes every
-  theme's defaults, which mods and saved custom themes layer on. Cost: new values for about 12 ramp
-  tokens in three themes, a fresh contrast check, and a new screenshot baseline for every flow.
-- TODO: Fade menus, toasts and dialogs out as well as in. Held because `svelte/transition` is not one
-  of the runtime's enumerated entry points, so using it changes the module runtime surface. Cost: add
+- TODO: Fade menus, toasts and dialogs out as well as in. Owner approved adding `svelte/transition`
+  to the runtime's enumerated entry points. Cost: add
   it to the runtime enumeration (an exported surface mods build against), then one `out:` directive
   per component; a hand-written exit would need delayed unmounts in every component.
+- TODO: Merge the two copies of `mirrorReducedMotion` (shell entry and `DockviewEngine`) into one
+  `@shadowcat/ui-kit` export with a test. Owner approved.
 - TODO: Decide whether chat bubbles should lift by the nameplate clearance only when a nameplate is
   drawn. Today they lift by it even when none is drawn.
 - TODO: Confirm that Settings shows one primary button per section (four on the GM panel) rather
