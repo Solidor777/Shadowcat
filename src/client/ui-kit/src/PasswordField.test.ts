@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import PasswordField from "./PasswordField.svelte";
 
@@ -58,8 +58,17 @@ describe("PasswordField", () => {
     expect((screen.getByLabelText("Password") as HTMLInputElement).required).toBe(true);
   });
 
-  it("does not submit a form when the toggle is pressed", () => {
-    render(PasswordField, { props: { value: "", label: "Password", autocomplete: "new-password" } });
-    expect(screen.getByRole("button", { name: "Show password" }).getAttribute("type")).toBe("button");
+  it("does not submit a form when the toggle is pressed", async () => {
+    const onSubmit = vi.fn((e: Event) => e.preventDefault());
+    const form = document.createElement("form");
+    form.addEventListener("submit", onSubmit);
+    document.body.appendChild(form);
+    render(PasswordField, {
+      target: form,
+      props: { value: "", label: "Password", autocomplete: "new-password" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    form.remove();
   });
 });

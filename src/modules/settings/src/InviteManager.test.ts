@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import InviteManager from "./InviteManager.svelte";
@@ -21,7 +21,14 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+/** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
 describe("InviteManager", () => {
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();

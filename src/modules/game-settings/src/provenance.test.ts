@@ -77,8 +77,13 @@ describe("settings provenance", () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
       const row = line.closest(".prov-row");
-      const rowLabelled = row !== null && Array.from(row.children).some((child) => child.classList.contains("prov-label"));
-      const labelled = line.previousElementSibling?.tagName === "LABEL" || rowLabelled;
+      // A line inside a .prov-row is named only by that row's own direct .prov-label: any
+      // <label> sibling there would be an unrelated control's label, not this line's. The
+      // sibling-label branch applies only to lines outside every .prov-row.
+      const labelled =
+        row !== null
+          ? Array.from(row.children).some((child) => child.classList.contains("prov-label"))
+          : line.previousElementSibling?.tagName === "LABEL";
       expect(labelled, line.getAttribute("data-testid") ?? "").toBe(true);
     }
   });

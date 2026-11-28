@@ -69,6 +69,17 @@ describe("RollTooltip", () => {
     expect(trigger.getAttribute("aria-label")?.startsWith(visible)).toBe(true);
   });
 
+  it.each([0, 3])("shows successes %i as the visible text and leads the accessible name with it", (successes) => {
+    const { getByRole } = render(RollTooltip, {
+      props: { outcome: testRollOutcome({ total: 17, successes }) },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    const trigger = getByRole("button", { name: /roll details/i });
+    const visible = trigger.textContent?.trim() ?? "";
+    expect(visible).toBe(String(successes));
+    expect(trigger.getAttribute("aria-label")?.startsWith(visible)).toBe(true);
+  });
+
   it("hovering/focusing the roll chip shows a popover with the full per-die table", async () => {
     const outcome = testRollOutcome({
       records: [dieRecord({ kept: true, value: 5 }), dieRecord({ kept: false, value: 2 }), dieRecord({ kept: true, value: 6 })],

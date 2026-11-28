@@ -2,7 +2,14 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { test, expect, vi, afterEach } from "vitest";
 import Setup from "./Setup.svelte";
 
-afterEach(() => vi.restoreAllMocks());
+/** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Element.prototype.scrollIntoView = originalScrollIntoView;
+});
 
 test("the password field offers a show/hide toggle", () => {
   render(Setup, { props: { onDone: vi.fn() } });
@@ -20,5 +27,4 @@ test("focusing the token input scrolls the submit button into view", async () =>
   await fireEvent.focusIn(screen.getByLabelText(/Setup token/));
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   expect(scroll.mock.contexts[0]).toBe(screen.getByRole("button", { name: "Create admin" }));
-  vi.unstubAllGlobals();
 });

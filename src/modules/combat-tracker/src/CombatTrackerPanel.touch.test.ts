@@ -57,6 +57,12 @@ describe("CombatTrackerPanel compact sizing", () => {
     }
   });
 
+  it("the compact row stretches its number inputs, including the resource cell, to the full row width", () => {
+    const ruleMatch = combatantRowSource.match(/&\.compact\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
+    expect(ruleMatch).toBeTruthy();
+    expect(ruleMatch?.[1]).toMatch(/input\[type="number"\]\s*\{[^{}]*width:\s*100%/);
+  });
+
   it("the row is a wrapping flex whose name takes the first line, and the compact layout stacks it", () => {
     const rowDeclarations = combatantRowSource.match(/\n {2}\.row\s*\{([^{}]*)\{/)?.[1] ?? "";
     expect(rowDeclarations).toMatch(/display:\s*flex/);
