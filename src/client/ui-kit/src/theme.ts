@@ -519,14 +519,18 @@ const SURFACE_TOKEN_NAMES: readonly ThemeTokenName[] = [
 ];
 
 /** The documented contrast pairings: primary and muted text on surfaces,
- * on-fill tokens on their fills, inline alert text on surfaces, and the
- * accent's non-text minimum against the base surface. */
+ * on-fill tokens on their fills, inline alert text on surfaces, the
+ * disabled-button and icon pair (muted text on the base and sunken surfaces), the link
+ * color on the base surface, and the accent's non-text minimum against the base surface. */
 export const CONTRAST_PAIRINGS: readonly ContrastPairing[] = [
   ...SURFACE_TOKEN_NAMES.map(
     (bg): ContrastPairing => ({ fg: "text-primary", bg, min: 4.5 }),
   ),
   { fg: "text-muted", bg: "surface-raised", min: 4.5 },
   { fg: "text-muted", bg: "surface-overlay", min: 4.5 },
+  { fg: "text-muted", bg: "surface-base", min: 4.5 },
+  { fg: "text-muted", bg: "surface-sunken", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-base", min: 4.5 },
   { fg: "on-accent", bg: "accent", min: 4.5 },
   { fg: "on-danger", bg: "danger", min: 4.5 },
   ...SURFACE_TOKEN_NAMES.map((bg): ContrastPairing => ({ fg: "danger", bg, min: 4.5 })),

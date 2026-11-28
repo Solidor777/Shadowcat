@@ -186,15 +186,39 @@ test("a bare button is quiet and each variant class carries its own fill", async
   expect(filled.color).toBe(await tokenColor(page, "on-danger"));
 });
 
-test("a pressed or selected button shows the accent border and an inset accent bar", async ({ page }) => {
+/** Resolves the selected-button fill, an accent tint over the raised surface, to the computed color.
+ * @param page - The page whose root carries the theme tokens.
+ * @returns The computed `background-color` of a throwaway element painted with the tint.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * const fill = await selectedFill(page);
+ * ```
+ */
+async function selectedFill(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const div = document.createElement("div");
+    div.style.background = "color-mix(in srgb, var(--accent) 22%, var(--surface-raised))";
+    document.body.appendChild(div);
+    const value = getComputedStyle(div).backgroundColor;
+    div.remove();
+    return value;
+  });
+}
+
+test("a pressed or selected button shows the accent border and an accent tint fill", async ({ page }) => {
   await page.goto("/");
   const selected: Record<string, string>[] = [{ "aria-pressed": "true" }, { role: "tab", "aria-selected": "true" }];
   for (const attrs of selected) {
     const s = await probeButton(page, attrs);
     expect(s.border).toBe(await tokenColor(page, "accent"));
-    expect(s.boxShadow).toContain("inset");
+    expect(s.boxShadow).toBe("none");
+    expect(s.background).toBe(await selectedFill(page));
+    expect(s.background).not.toBe(await tokenColor(page, "surface-raised"));
   }
-  expect((await probeButton(page, { "aria-pressed": "false" })).boxShadow).toBe("none");
+  expect((await probeButton(page, { "aria-pressed": "false" })).background).toBe(
+    await tokenColor(page, "surface-raised"),
+  );
 });
 
 test("a filled danger button keeps its fill and its text on hover and press", async ({ page }) => {
@@ -232,7 +256,75 @@ test("a selected button keeps its resting fill under the pointer", async ({ page
   await page.goto("/");
   await probeButton(page, { "aria-pressed": "true" });
   await page.hover("#probe");
-  expect((await readProbe(page)).background).toBe(await tokenColor(page, "surface-raised"));
+  const hovered = await readProbe(page);
+  expect(hovered.background).toBe(await selectedFill(page));
+  expect(hovered.border).toBe(await tokenColor(page, "accent"));
+});
+
+test("a hovered quiet button takes a stronger border as well as the overlay fill", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await probeButton(page, {});
+  const rest = await readProbe(page);
+  await page.hover("#probe");
+  const hovered = await readProbe(page);
+  expect(hovered.background).toBe(await tokenColor(page, "surface-overlay"));
+  expect(hovered.border).toBe(await tokenColor(page, "text-primary"));
+  expect(hovered.border).not.toBe(rest.border);
+});
+
+test("a disabled button reads in muted text on the base surface at full opacity", async ({ page }) => {
+  await page.goto("/");
+  const s = await probeButton(page, { disabled: "" });
+  expect(s.color).toBe(await tokenColor(page, "text-muted"));
+  expect(s.background).toBe(await tokenColor(page, "surface-base"));
+  expect(s.border).toBe(await tokenColor(page, "border"));
+  const primary = await probeButton(page, { class: "btn-primary", disabled: "" });
+  expect(primary.background).toBe(await tokenColor(page, "surface-base"));
+  expect(primary.color).toBe(await tokenColor(page, "text-muted"));
+  const ghost = await probeButton(page, { class: "btn-ghost", disabled: "" });
+  expect(ghost.background).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("a bare anchor takes the accent-hover link color and no tap highlight", async ({ page }) => {
+  await page.goto("/");
+  const a = await probeElement(page, '<a href="#x">Download original</a>');
+  expect(a.color).toBe(await tokenColor(page, "accent-hover"));
+  expect(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("-webkit-tap-highlight-color")),
+  ).toMatch(/transparent|rgba\(0, 0, 0, 0\)/);
+});
+
+test("a file input uses the body font and its button matches a default button", async ({ page }) => {
+  await page.goto("/");
+  const input = await probeElement(page, '<input type="file">');
+  const body = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(input.fontFamily).toBe(body);
+  const fb = await probeElement(page, '<input type="file">', "::file-selector-button");
+  expect(fb.borderTopColor).toBe(await tokenColor(page, "text-muted"));
+});
+
+test("a checkbox or radio is a 16 to 24px box on the same line as its label text", async ({ page }) => {
+  await page.goto("/");
+  for (const type of ["checkbox", "radio"]) {
+    const geo = await page.evaluate((kind) => {
+      const label = document.createElement("label");
+      label.innerHTML = '<input type="' + kind + '"> Label text';
+      document.body.appendChild(label);
+      const box = label.querySelector("input")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(label.lastChild!);
+      const text = range.getBoundingClientRect();
+      const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
+      label.remove();
+      return { width: box.width, height: box.height, textTop: text.top, boxTop: box.top, lineHeight };
+    }, type);
+    expect(geo.width).toBeGreaterThanOrEqual(16);
+    expect(geo.width).toBeLessThanOrEqual(24);
+    expect(geo.height).toBeGreaterThanOrEqual(16);
+    expect(geo.height).toBeLessThanOrEqual(24);
+    expect(Math.abs(geo.textTop - geo.boxTop)).toBeLessThan(geo.lineHeight / 2);
+  }
 });
 
 test("a class-level fill on a button survives hover", async ({ page }) => {
@@ -350,7 +442,7 @@ test("a file button takes the raised button look", async ({ page }) => {
   await page.goto("/");
   const fb = await probeElement(page, '<input type="file">', "::file-selector-button");
   expect(fb.backgroundColor).toBe(await tokenColor(page, "surface-raised"));
-  expect(fb.borderTopColor).toBe(await tokenColor(page, "border"));
+  expect(fb.borderTopColor).toBe(await tokenColor(page, "text-muted"));
 });
 
 test("bare headings take the heading weight and tight leading, and h1 the figure size", async ({ page }) => {
@@ -473,6 +565,19 @@ test.describe("on a coarse pointer", () => {
       document.body.appendChild(b);
       const h = b.getBoundingClientRect().height;
       b.remove();
+      return h;
+    });
+    expect(height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("a label wrapping a checkbox is at least 44px tall", async ({ page }) => {
+    await page.goto("/");
+    const height = await page.evaluate(() => {
+      const label = document.createElement("label");
+      label.innerHTML = '<input type="checkbox"> Label text';
+      document.body.appendChild(label);
+      const h = label.getBoundingClientRect().height;
+      label.remove();
       return h;
     });
     expect(height).toBeGreaterThanOrEqual(44);

@@ -9,6 +9,10 @@
   box-sizing: border-box;
 }
 
+// No grey flash on a tap: every pressable control draws its own pressed fill.
+html {
+  -webkit-tap-highlight-color: transparent;
+}
 html,
 body {
   margin: 0;
@@ -68,9 +72,18 @@ button {
 button:where(:active:not(:disabled)) {
   background: var(--surface-overlay);
 }
+// A disabled button swaps to muted text on the base surface instead of fading, so its label keeps
+// 4.5:1 (--text-muted on --surface-base is an audited pairing). The (0,1,1) selector outranks
+// the variant fills, so a disabled primary or danger button goes flat as well.
 button:disabled {
-  opacity: 0.5;
+  color: var(--text-muted);
+  background: var(--surface-base);
+  border-color: var(--border);
   cursor: default;
+}
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
 }
 button:focus-visible {
   outline: 2px solid var(--accent);
@@ -105,20 +118,24 @@ button:focus-visible {
   box-shadow: none;
 }
 
-// Selected state. :where() keeps specificity at (0,0,1) so a component's own layout rules win.
+// Selected state: an accent border over an accent-tinted fill. :where() keeps specificity at
+// (0,0,1) so a component's own layout rules win.
 button:where([aria-pressed="true"], [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
   border-color: var(--accent);
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
+  // The border steps from --text-muted to --text-primary beside the fill: the fill alone moves
+  // under 1.2:1 in slate-dark.
   button:where(:hover:not(:disabled)) {
     background: var(--surface-overlay);
+    border-color: var(--text-primary);
   }
-  // A selected button keeps its resting fill under the pointer: the accent bar and border are
-  // under 3:1 against --surface-overlay in slate-dark.
+  // A selected button keeps its resting fill and accent border under the pointer.
   button:where([aria-pressed="true"], [aria-selected="true"]):where(:hover:not(:disabled)) {
-    background: var(--surface-raised);
+    background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+    border-color: var(--accent);
   }
   // --accent-active, not --accent-hover: --on-accent on --accent-hover is under 4.5:1 in slate-dark.
   .btn-primary:hover:not(:disabled) {
@@ -236,12 +253,35 @@ textarea:focus-visible {
 input:where([type="checkbox"], [type="radio"], [type="range"]) {
   accent-color: var(--accent);
 }
-::file-selector-button {
+// A choice box is a fixed 1.25rem square that never shrinks inside a flex row.
+input:where([type="checkbox"], [type="radio"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+// A label wrapping a choice box lays box and text on one line; :where() keeps this at zero
+// specificity so a component's own label layout wins. On a coarse pointer the label is the
+// touch target and is at least --input-height-coarse tall.
+:where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+// A file input takes the body font (the native one is serif in WebKit) and the text color.
+input:where([type="file"]) {
+  font: inherit;
+  color: var(--text-primary);
+}
+// --accent-hover, not --accent: it keeps 4.5:1 against the base surface in every built-in theme.
+a {
+  color: var(--accent-hover);
+}
+input[type="file"]::file-selector-button {
   font: inherit;
   cursor: pointer;
   background: var(--surface-raised);
   color: var(--text-primary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-1);
   padding: var(--space-1) var(--space-3);
   margin-inline-end: var(--space-2);
@@ -253,7 +293,10 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) {
   input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
     min-height: var(--input-height-coarse);
   }
-  ::file-selector-button {
+  input[type="file"]::file-selector-button {
+    min-height: var(--input-height-coarse);
+  }
+  :where(label:has(> input[type="checkbox"], > input[type="radio"])) {
     min-height: var(--input-height-coarse);
   }
 }
