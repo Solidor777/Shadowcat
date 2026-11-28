@@ -60,11 +60,16 @@ describe("decodeLayout structural validation", () => {
     expect(layout).toBe(fb);
   });
 
-  it("resets on null", () => {
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["an empty object", {}],
+  ])("uses the fallback without a reset when nothing was stored (%s)", (_label, raw) => {
     const fb = fallback();
-    const { layout, reset } = decodeLayout(null, KNOWN, () => fb);
-    expect(reset).toBe(true);
+    const { layout, reset, source } = decodeLayout(raw, KNOWN, () => fb);
+    expect(reset).toBe(false);
     expect(layout).toBe(fb);
+    expect(source).toBeNull();
   });
 
   it("resets on the wrong version", () => {

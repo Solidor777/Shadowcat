@@ -270,6 +270,22 @@ test("a no-op dispatch (same-reference contract) never re-persists", () => {
   expect(setPanelLayout).not.toHaveBeenCalled();
 });
 
+test("an absent persisted blob builds the default without firing the reset callback", () => {
+  const onReset = vi.fn();
+  const ctrl = new PanelsController({
+    contributions: registry(),
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    onReset,
+  });
+
+  expect(onReset).not.toHaveBeenCalled();
+  expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
+});
+
 test("an invalid persisted blob resets to default, fires the reset callback, and persists the default", () => {
   const contributions = registry();
   const setPanelLayout = vi.fn();

@@ -161,6 +161,14 @@
   }
 }
 
+// Only the active tab of a group shows its menu button, so inactive tabs stay narrow. An inactive
+// tab reveals it on hover and on `:focus-within`, which keeps the menu reachable by keyboard: the
+// focusable tab wrapper takes focus first, which reveals the button for the next Tab stop. A tap
+// activates the tab, so touch reaches the menu through the active tab.
+.dv-tab.dv-inactive-tab:not(:hover):not(:focus-within) .sc-tab-menu-btn {
+  display: none;
+}
+
 // `:focus-visible` ring on every interactive part the stage-well skin owns — dockview's
 // own `.dv-tab` wrapper already carries its own focus styling via its theme
 // vars; this covers the parts the skin introduces (menu button, popover

@@ -1098,6 +1098,27 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
   expect(tabEl.querySelector(".sc-tab-menu-btn")).toBeTruthy();
 });
 
+test("custom tab: only the active tab of a group keeps its menu button shown; inactive tabs hide it until hover or focus", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["tab-1", "tab-2"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "tab-1" }, { id: "tab-2" }]);
+  layout = applyOp(layout, { op: "dock", id: "tab-1", zone: "right", group: "new" });
+  layout = applyOp(layout, { op: "dock", id: "tab-2", zone: "right", group: 0 });
+  engine.apply(layout.expanded, new Map());
+
+  // The stylesheet hides the menu button under `.dv-tab.dv-inactive-tab` (unit tests do not load
+  // SCSS), so exactly one tab wrapper must carry the active class and the other the inactive one.
+  const wrappers = [...host.querySelectorAll<HTMLElement>(".dv-tab")].filter((el) => el.querySelector(".sc-tab-menu-btn"));
+  expect(wrappers).toHaveLength(2);
+  expect(wrappers.filter((el) => el.classList.contains("dv-active-tab"))).toHaveLength(1);
+  expect(wrappers.filter((el) => el.classList.contains("dv-inactive-tab"))).toHaveLength(1);
+});
+
 class FakeBadge {
   #count = 0;
   #listeners = new Set<() => void>();

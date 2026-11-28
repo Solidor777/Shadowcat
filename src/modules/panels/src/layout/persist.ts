@@ -397,7 +397,7 @@ function withPopouts(l: PanelLayoutV1): PanelLayoutV1 {
  * by the post-validation `prune` pass, not by the structural/referential validity check.
  * @param fallback Builds the layout to use when `raw` fails validation — typically
  * `defaultLayout` seeded with the caller's current registrations.
- * @returns `layout` (the value to use), `reset` (`true` iff `raw` failed validation), and
+ * @returns `layout` (the value to use), `reset` (`true` iff `raw` was present but failed validation; an absent or empty blob yields the fallback with `reset` false), and
  * `source` (the pre-prune normalized blob, or `null` on reset) for later-registering panels to
  * reconstruct their persisted position from.
  * @example
@@ -427,6 +427,10 @@ export function decodeLayout(
    * why later-registering panels need it. */
   source: PanelLayoutV1 | null;
 } {
+  // Nothing stored (a world's first load) is not a malformed blob: build the default silently.
+  if (raw == null || (typeof raw === "object" && Object.keys(raw).length === 0)) {
+    return { layout: fallback(), reset: false, source: null };
+  }
   if (!isPanelLayoutV1(raw) || !isReferentiallyConsistent(raw)) return { layout: fallback(), reset: true, source: null };
   const normalized = withPopouts(raw);
   return { layout: prune(normalized, known), reset: false, source: normalized };
