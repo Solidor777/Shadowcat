@@ -1491,6 +1491,16 @@ test("picking a tab menu command resets aria-expanded, refocuses the button, and
   await expectClosedThenReopensOnOneClick(menuBtn);
 });
 
+test("a real press on the menu button while its menu is open closes the menu and leaves it closed", async () => {
+  const menuBtn = dockedMenuButton();
+  await openMenu(menuBtn);
+  menuBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  menuBtn.click();
+  await Promise.resolve();
+  expect(document.querySelector(".sc-panel-menu-popover")).toBeNull();
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
+});
+
 test("docked->floating preserves the #floatInvokers entry across the transient remove/re-add; a later close returns focus to it once the invoker is live again, and degrades gracefully when it stays detached (the self-referential case)", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);

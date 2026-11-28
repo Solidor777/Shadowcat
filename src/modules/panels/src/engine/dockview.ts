@@ -365,7 +365,10 @@ function mountPanelMenu(
     onClosed?.();
   };
   const onDocPointerDown = (event: PointerEvent): void => {
-    if (!container.contains(event.target as Node)) close();
+    // A press on the anchor itself is left to the anchor's click handler, which toggles the menu
+    // closed; closing here would clear the caller's close handle and let that click reopen it.
+    const target = event.target as Node;
+    if (!container.contains(target) && !anchor.contains(target)) close();
   };
   const app = mount(PanelMenu, { target: container, props: { onCommand, onClose: close } });
   document.addEventListener("pointerdown", onDocPointerDown, true);
