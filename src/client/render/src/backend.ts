@@ -134,6 +134,14 @@ export interface DisplayBackend {
   setTextureBudget(bytes: number): void;
   /** Draw exactly one frame now — the idle-skip ticker's render call. */
   render(): void;
+  /** Register the one callback a backend invokes when a texture load that resolved after the
+   * draw call that requested it changes what the next frame shows (a background, token art or
+   * vfx frames attached asynchronously). The idle-skip ticker skips a frame no synchronous
+   * draw call marked dirty, so without this signal a late attach stays undrawn until something
+   * else dirties the frame. A later call replaces the earlier listener. Optional: a backend with
+   * no asynchronous attach never needs it.
+   * @param listener Called with no arguments, after the attached content is in the scene graph. */
+  setContentChangedListener?(listener: () => void): void;
   /** Release all GPU resources and detach the canvas. */
   destroy(): void;
 }

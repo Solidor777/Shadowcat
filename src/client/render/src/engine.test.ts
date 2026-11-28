@@ -2121,6 +2121,17 @@ describe("idle-skip", () => {
     expect(backend.renderCount).toBe(settled); // idle again
   });
 
+  it("a texture that finishes loading after start makes the next tick render exactly once", () => {
+    const { backend } = makeIdleEngine();
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(0);
+    backend.signalContentChanged(); // the backend's late texture attach
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(1);
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(1); // consumed; back to idle
+  });
+
   it("!idleSkip renders every tick regardless of dirty state", () => {
     const { backend } = makeIdleEngine({ idleSkip: false });
     backend.runTicker(16);

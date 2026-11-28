@@ -1344,3 +1344,111 @@ describe("PixiBackend.updateTokenPlate", () => {
     expect(plateOf(node)).toBeNull();
   });
 });
+
+describe("PixiBackend.setContentChangedListener", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+
+  test("a background texture that resolves signals a content change once its sprite is attached", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/map" });
+    expect(listener).not.toHaveBeenCalled(); // the load is still in flight
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("a background load that yields no texture, or loses the supersession race, signals nothing", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockRejectedValueOnce(new Error("decode failed"));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/superseded" });
+    backend.setBackground({ url: "/bg/broken" }); // supersedes the first; itself resolves null
+    await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/bg/superseded")).toBe(true);
+    });
+    expect(listener).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+  });
+
+  test("an image token visual that resolves signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/art" } });
+    expect(listener).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("an image token visual replaced before its load resolves signals only for the surviving load", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/old" } });
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/new" } });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/tex/old")).toBe(true);
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    loadSpy.mockRestore();
+  });
+
+  test("an animated token visual whose frames resolve signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "animated", source: { type: "frames", urls: ["/tex/f0"] }, fps: 4, loop: true } });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("a vfx spritesheet whose frames attach signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const sheetJson = { frames: { f0: { frame: { x: 0, y: 0, w: 1, h: 1 } } }, animations: { default: ["f0"] }, meta: {} };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(sheetJson), { status: 200 })));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("oneshot:1", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { kind: "sheet", imageUrl: "/atlas.png", sheetUrl: "/atlas.json", animation: "default" },
+      loop: true, anchor: "point",
+    });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
+    loadSpy.mockRestore();
+  });
+
+  test("a backend with no listener set resolves its loads without error", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/map" });
+    await vi.waitFor(() => {
+      const bgUrl = (backend as unknown as { backgroundTextureUrl: string | null }).backgroundTextureUrl;
+      expect(bgUrl).toBe("/bg/map");
+    });
+    loadSpy.mockRestore();
+  });
+});

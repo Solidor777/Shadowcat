@@ -451,6 +451,9 @@ export class RenderEngine implements SceneToolHost {
    */
   constructor(private readonly opts: RenderEngineOpts) {
     this.backend = wrapDirtyTracking(opts.backend, () => { this.dirty = true; });
+    // A texture attach that resolves after its draw call is not a synchronous backend call, so
+    // `wrapDirtyTracking` never sees it; the backend reports it through this listener instead.
+    opts.backend.setContentChangedListener?.(() => { this.dirty = true; });
     this.grid = new Grid(opts.grid);
     this.gridColor = opts.gridColor ?? 0x3a3a4a;
     this.reconciler = new SceneReconciler(opts.store, opts.assets, this.backend, this.viewedScene);

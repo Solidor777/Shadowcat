@@ -470,6 +470,10 @@ export class PixiBackend implements DisplayBackend {
    * `TEXTURE_SWEEP_INTERVAL_MS` even though `tickTokenAnimations` itself runs every frame. */
   private textureSweepAccumMs = 0;
 
+  /** The callback `setContentChangedListener` registered; `null` until one is set. Invoked by
+   * `notifyContentChanged` after every asynchronous sprite or frame attach. */
+  private contentChangedListener: (() => void) | null = null;
+
   /** Wire this backend to a running Pixi `Application`: parents the `world` container (which
    * every layer/camera transform lives under) onto the stage, and adds the cross-fade sprites
    * (`fogBlendFrom`/`fogBlendTo`) directly to the stage — not `world` — so they render in screen
@@ -500,6 +504,34 @@ export class PixiBackend implements DisplayBackend {
     this.fogBlendFrom.visible = false;
     this.fogBlendTo.visible = false;
     this.app.stage.addChild(this.fogBlendFrom, this.fogBlendTo);
+  }
+
+  /** `DisplayBackend.setContentChangedListener`: stores the callback that
+   * `notifyContentChanged` invokes after each asynchronous texture attach, so a host that skips
+   * frames while nothing is dirty (`RenderEngine`'s idle skip) redraws once the art arrives.
+   * @param listener Called with no arguments after the attached content is in the scene graph.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * let dirty = false;
+   * backend.setContentChangedListener(() => { dirty = true; });
+   * ```
+   */
+  setContentChangedListener(listener: () => void): void {
+    this.contentChangedListener = listener;
+  }
+
+  /** Report that an asynchronous attach changed what the next frame shows; a no-op until
+   * `setContentChangedListener` has registered a listener.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * ```
+   */
+  private notifyContentChanged(): void {
+    this.contentChangedListener?.();
   }
 
   /** Every image load in this backend goes through this one seam — the SOLE loader, and the
@@ -669,6 +701,7 @@ export class PixiBackend implements DisplayBackend {
       }
       this.textureCache.acquire(spec.url, estimateTextureBytes(texture), now);
       this.backgroundTextureUrl = spec.url;
+      this.notifyContentChanged();
     });
   }
 
@@ -1023,6 +1056,7 @@ export class PixiBackend implements DisplayBackend {
         if (this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) {
           sprite.texture = texture;
           this.applyNodeTextures(node, [{ url, texture }]);
+          this.notifyContentChanged();
           return;
         }
         // Lost the stale-guard race (the node was swapped/removed, or a newer load for this
@@ -1043,6 +1077,7 @@ export class PixiBackend implements DisplayBackend {
           sprite.gotoAndStop(0);
           node.anim = { fps: art.fps, loop: art.loop, frameCount: textures.length, elapsedMs: 0 };
           this.applyNodeTextures(node, cacheEntries);
+          this.notifyContentChanged();
           return;
         }
         // Lost the stale-guard race (the node was swapped/removed, or a newer load for this
@@ -1722,6 +1757,7 @@ export class PixiBackend implements DisplayBackend {
             // A startAtEnd node is born already frozen at its final frame — it never plays
             // through and never reports completion (it is an emitter, not a one-shot).
             node.completedFired = spec.startAtEnd === true;
+            this.notifyContentChanged();
           });
         })
         .catch(fail);
@@ -1754,6 +1790,7 @@ export class PixiBackend implements DisplayBackend {
           frameCount: textures.length,
         };
         node.completedFired = spec.startAtEnd === true;
+        this.notifyContentChanged();
       }).catch(fail);
     }
   }

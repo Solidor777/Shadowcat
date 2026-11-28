@@ -96,6 +96,8 @@ export class MockBackend implements DisplayBackend {
   renderScale: number | null = null;
   /** Count of `render()` calls — the idle-skip assertion surface. */
   renderCount = 0;
+  /** The callback recorded by `setContentChangedListener`; `null` until one is set. */
+  contentChangedListener: (() => void) | null = null;
 
   /** `DisplayBackend.ensureLayers`: records the requested z-order verbatim into `this.layers`,
    * replacing any previous value. Unlike `PixiBackend`, which idempotently creates/re-parents real
@@ -625,6 +627,34 @@ export class MockBackend implements DisplayBackend {
    */
   render(): void {
     this.renderCount++;
+  }
+  /** `DisplayBackend.setContentChangedListener`: records the listener for `signalContentChanged`.
+   * @param listener Called by `signalContentChanged`.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * let changed = false;
+   * backend.setContentChangedListener(() => { changed = true; });
+   * backend.signalContentChanged();
+   * changed; // true
+   * ```
+   */
+  setContentChangedListener(listener: () => void): void {
+    this.contentChangedListener = listener;
+  }
+  /** Test helper: stands in for a texture load resolving after the draw call that requested it —
+   * invokes the recorded content-changed listener, if any.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * new MockBackend().signalContentChanged(); // no listener: no-op
+   * ```
+   */
+  signalContentChanged(): void {
+    this.contentChangedListener?.();
   }
   /** `DisplayBackend.destroy`: sets `this.destroyed = true`. Does not release any resources (this
    * mock never allocates GPU state) — a test asserts teardown was requested by reading
