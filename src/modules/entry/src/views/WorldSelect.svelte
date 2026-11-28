@@ -246,10 +246,12 @@
   .confirm-delete label {
     flex: 1 1 10rem;
     min-width: 0;
+    display: grid;
+    gap: var(--gap-group);
   }
-  /* min-width: 0 lets an input shrink below its intrinsic width so a flex row never overruns the card. */
-  input {
-    flex: 1;
+  /* An input fills its label's width and may shrink below its intrinsic width, so it never spills past the label into a neighbouring button. */
+  label input {
+    width: 100%;
     min-width: 0;
   }
   @media (pointer: coarse) {

@@ -51,11 +51,17 @@ test("a long unbroken world name wraps inside the row instead of pushing the but
   expect(enter).toMatch(/overflow-wrap:\s*anywhere;/);
 });
 
-test("the delete-confirm, create and invite rows wrap and their inputs can shrink", () => {
+test("the delete-confirm, create and invite rows wrap and their inputs stay inside their labels", () => {
   expect(ruleBody(".confirm-delete")).toMatch(/flex-wrap:\s*wrap;/);
   expect(ruleBody("form")).toMatch(/flex-wrap:\s*wrap;/);
-  expect(ruleBody("input")).toMatch(/flex:\s*1;/);
-  expect(ruleBody("input")).toMatch(/min-width:\s*0;/);
+  const label = ruleBody(".confirm-delete label");
+  expect(label).toMatch(/display:\s*grid;/);
+  expect(label).toMatch(/gap:\s*var\(--gap-group\);/);
+  expect(label).toMatch(/min-width:\s*0;/);
+  const input = ruleBody("label input");
+  expect(input).toMatch(/width:\s*100%;/);
+  expect(input).toMatch(/min-width:\s*0;/);
+  expect(ruleBody("input")).toBe("");
 });
 
 test("lists worlds and enters the chosen one", async () => {

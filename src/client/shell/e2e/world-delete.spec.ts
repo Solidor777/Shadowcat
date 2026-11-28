@@ -1,4 +1,4 @@
-import { expect, test, login } from "./fixtures";
+import { expect, test, login, openPanel } from "./fixtures";
 
 test("world delete: type-the-name confirm removes the world server-side", async ({
   page,
@@ -13,7 +13,7 @@ test("world delete: type-the-name confirm removes the world server-side", async 
 
   // Back to the world list via the settings panel's Leave world — a bare
   // goto("/") re-enters the persisted last world instead of showing the roster.
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openPanel(page, "settings:panel");
   await page.getByRole("button", { name: "Leave world", exact: true }).click();
   const row = page.locator("li", { hasText: worldName });
   await row.getByRole("button", { name: "Delete", exact: true }).click();
@@ -43,7 +43,7 @@ test("world select: a long unbroken world name stays inside the card at a phone 
   await page.getByLabel("New world name").fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.getByTestId("stage-canvas")).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openPanel(page, "settings:panel");
   await page.getByRole("button", { name: "Leave world", exact: true }).click();
 
   const row = page.locator("li", { hasText: worldName });
@@ -55,4 +55,20 @@ test("world select: a long unbroken world name stays inside the card at a phone 
   if (!cardBox || !enterBox || !deleteBox) throw new Error("row geometry missing");
   expect(enterBox.x).toBeGreaterThanOrEqual(cardBox.x);
   expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+
+  // Arming Delete shows the confirm row: its input and button stay inside the card.
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirmInput = row.getByLabel("Type the world name to confirm deletion");
+  await confirmInput.fill(worldName);
+  const inputBox = await confirmInput.boundingBox();
+  const confirmBox = await row.getByRole("button", { name: "Delete forever" }).boundingBox();
+  if (!inputBox || !confirmBox) throw new Error("confirm row geometry missing");
+  expect(inputBox.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(confirmBox.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(confirmBox.x + confirmBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  // The button never overlaps the input when they share a line.
+  if (Math.abs(confirmBox.y - inputBox.y) < inputBox.height) {
+    expect(confirmBox.x).toBeGreaterThanOrEqual(inputBox.x + inputBox.width);
+  }
 });
