@@ -189,16 +189,17 @@
   </ul>
   {#if error}<p role="alert">{error}</p>{/if}
   <form onsubmit={create}>
-    <input bind:value={newName} placeholder={t("worlds.newName")} aria-label={t("worlds.newName")} />
+    <label class="field">
+      {t("worlds.newName")}
+      <input bind:value={newName} />
+    </label>
     <button type="submit" class="btn-primary">{t("worlds.create")}</button>
   </form>
   <form onsubmit={redeem}>
-    <input
-      bind:value={inviteCode}
-      placeholder={t("worlds.redeemCode")}
-      aria-label={t("worlds.redeemCode")}
-      autocomplete="off"
-    />
+    <label class="field">
+      {t("worlds.redeemCode")}
+      <input bind:value={inviteCode} autocomplete="off" />
+    </label>
     <button type="submit">{t("worlds.redeem")}</button>
   </form>
 </main>
@@ -210,9 +211,15 @@
     margin: 0;
     display: grid;
     gap: var(--space-4);
+    padding: var(--space-6);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2);
   }
+  /* The list has no default block margins, so the grid gap alone sets the space under the title. */
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: grid;
     gap: var(--gap-row);
@@ -244,5 +251,13 @@
   form {
     display: flex;
     gap: var(--gap-group);
+    align-items: end;
+  }
+  .field {
+    flex: 1;
+    display: grid;
+    gap: var(--gap-group);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
 </style>

@@ -179,3 +179,11 @@ test("Welcome has exactly one primary button", async () => {
   expect(primary).toHaveLength(1);
   expect(primary[0].textContent?.trim()).toBe("Continue");
 });
+
+test("the login screen prints the product name once", async () => {
+  vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: true, tls: TLS, onboardingEnabled: true });
+  vi.spyOn(entryApi, "getMe").mockResolvedValue(null);
+  render(Entry, props);
+  await screen.findByRole("button", { name: "Log in" });
+  expect(screen.getAllByText("Shadowcat")).toHaveLength(1);
+});

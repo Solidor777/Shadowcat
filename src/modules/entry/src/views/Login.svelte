@@ -37,13 +37,15 @@
 </script>
 
 <main class="entry">
-  <h1>{t("app.name")}</h1>
+  <h1>{t("login.title")}</h1>
   <form onsubmit={submit}>
     <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
     <label>{t("common.password")}
       <input type="password" bind:value={password} autocomplete="current-password" />
     </label>
-    {#if error}<p role="alert">{t("login.error")}</p>{/if}
+    <div class="error-slot">
+      {#if error}<p role="alert">{t("login.error")}</p>{/if}
+    </div>
     <button type="submit" class="btn-primary" disabled={busy}>{t("login.submit")}</button>
   </form>
 </main>
@@ -63,6 +65,13 @@
   form {
     display: grid;
     gap: var(--gap-row);
+  }
+  /* Reserves one text line so showing the error does not shift the submit button. */
+  .error-slot {
+    min-height: 1lh;
+    p {
+      margin: 0;
+    }
   }
   label {
     display: grid;

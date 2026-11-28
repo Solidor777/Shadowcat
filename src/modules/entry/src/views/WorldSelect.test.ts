@@ -118,3 +118,14 @@ test("World select's delete confirm button is the filled danger", async () => {
   const confirm = screen.getByRole("button", { name: "Delete forever" });
   expect(confirm.classList.contains("btn-danger-filled")).toBe(true);
 });
+
+test("the create and invite fields carry visible labels instead of placeholders", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  for (const text of ["New world name", "Invite code"]) {
+    const input = screen.getByLabelText(text) as HTMLInputElement;
+    expect(input.labels).toHaveLength(1);
+    expect(input.labels?.[0].textContent?.trim()).toBe(text);
+    expect(input.placeholder).toBe("");
+  }
+});

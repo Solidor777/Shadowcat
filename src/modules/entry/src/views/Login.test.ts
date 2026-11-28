@@ -36,3 +36,15 @@ test("Login has exactly one primary button", () => {
   expect(primary).toHaveLength(1);
   expect(primary[0].textContent?.trim()).toBe("Log in");
 });
+
+test("the card title is the task heading and the product name is not repeated", () => {
+  render(Login, { props: { onAuthed: vi.fn() } });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign in");
+  expect(screen.queryByText("Shadowcat")).toBeNull();
+});
+
+test("the error container exists before an error is set", () => {
+  const { container } = render(Login, { props: { onAuthed: vi.fn() } });
+  expect(container.querySelector(".error-slot")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

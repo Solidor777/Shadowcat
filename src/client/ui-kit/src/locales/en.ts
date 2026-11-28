@@ -6,6 +6,7 @@ export const en: Messages = {
   "entry.loading": "Loading…",
   "common.username": "Username",
   "common.password": "Password",
+  "login.title": "Sign in",
   "login.submit": "Log in",
   "login.error": "Invalid username or password.",
   "ws.plainHttpHint": "Cannot open the secure connection. This server also answers plain HTTP: open {url} instead.",
