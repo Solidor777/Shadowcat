@@ -438,7 +438,9 @@ export class RenderEngine implements SceneToolHost {
    * eagerly, so calling a `SceneToolHost` method (`snap`, `setGrid`, `dispatchPointerDown`,
    * …) before {@link start} never fails from a missing field. `opts.backend` is wrapped in
    * `wrapDirtyTracking` (the idle-skip dirty flag's one seam) and handed to every constructed
-   * sub-object as `this.backend` — no layer containers are
+   * sub-object as `this.backend`. It also registers a content-changed listener on the backend
+   * (`setContentChangedListener`) that marks the engine dirty, so a texture or frame attach that
+   * resolves after its draw call still repaints an idle-skipping frame loop. No layer containers are
    * created and no reconcile pass runs yet; call `start()` once to make output visible.
    * @param opts Backend, document source, and grid to render; see {@link RenderEngineOpts}.
    * @example

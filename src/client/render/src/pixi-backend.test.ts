@@ -1381,6 +1381,29 @@ describe("PixiBackend.setContentChangedListener", () => {
     loadSpy.mockRestore();
   });
 
+  test("clearing the background while its load is in flight leaves no sprite once the load resolves", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveLoad!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveLoad = r)) as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as {
+      background: unknown;
+      textureCache: TextureCacheManager;
+      layers: Map<string, { children: unknown[] }>;
+    };
+    backend.setBackground({ url: "/bg/cleared" });
+    backend.setBackground(null);
+    resolveLoad(Texture.EMPTY);
+    await vi.waitFor(() => expect(internals.textureCache.has("/bg/cleared")).toBe(true));
+    expect(internals.background).toBeNull();
+    expect(internals.layers.get("background")?.children).toHaveLength(0);
+    expect(listener).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+  });
+
   test("a background load that yields no texture clears the previous background and signals once", async () => {
     const backend = headlessBackend();
     const loadSpy = vi.spyOn(Assets, "load");
@@ -1455,6 +1478,22 @@ describe("PixiBackend.setContentChangedListener", () => {
     });
     await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
     vi.unstubAllGlobals();
+    loadSpy.mockRestore();
+  });
+
+  test("a vfx frames source whose textures attach signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("oneshot:2", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { type: "frames", urls: ["/tex/f0"] },
+      loop: true, anchor: "point",
+    });
+    expect(listener).not.toHaveBeenCalled(); // the load is still in flight
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
     loadSpy.mockRestore();
   });
 
