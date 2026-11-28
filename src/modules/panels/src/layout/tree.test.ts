@@ -105,7 +105,7 @@ describe("placeNewRegistrations", () => {
   it("seeds a fresh compact view with a floating default when no panel is docked", () => {
     const l = defaultLayout([
       { id: "settings" },
-      { id: "notes", placement: { kind: "floating", rect: { x: 0, y: 0, w: 300, h: 200 } } },
+      { id: "notes", placement: { kind: "floating" } },
     ]);
     expect(l.compact.activeView).toBe("notes");
   });
