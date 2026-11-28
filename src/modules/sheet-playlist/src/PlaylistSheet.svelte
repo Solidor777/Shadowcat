@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, setField } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, Icon, ICONS } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, consoleLogger } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel } from "@shadowcat/core";
@@ -146,7 +146,7 @@
       disabled={readOnly}
       onchange={(e) => setField(ctx, docId, namePrefix, doc.name ?? null, (e.currentTarget as HTMLInputElement).value)}
     />
-    <button type="button" onclick={close}>✕</button>
+    <button type="button" aria-label={t("sheetPlaylist.close")} onclick={close}><Icon svg={ICONS.close} /></button>
   </header>
 
   <label>
@@ -269,7 +269,7 @@
           aria-label={t("sheetPlaylist.trackRemove", { n: i + 1 })}
           disabled={readOnly}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, removeTrack(engine.tracks, i))}
-        >✕</button>
+        ><Icon svg={ICONS.close} /></button>
       </li>
     {/each}
   </ul>

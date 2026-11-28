@@ -18,7 +18,7 @@
       component: null,
       sceneTool: {
         id: "vfx",
-        icon: "✨",
+        icon: "vfx",
         labelKey: "vfx.toolLabel",
         onSceneClick: (x, y) => {
           void onFxSceneClick(ctx, x, y);

@@ -1228,6 +1228,7 @@ export const en: Messages = {
   "sheetPlaylist.trackGain": "Track {n} gain",
   "sheetPlaylist.trackLoop": "Loop track {n}",
   "sheetPlaylist.trackRemove": "Remove track {n}",
+  "sheetPlaylist.close": "Close",
   "sheetPlaylist.trackUp": "Move track {n} up",
   "sheetPlaylist.trackDown": "Move track {n} down",
   "sheetPlaylist.missing": "This playlist no longer exists.",

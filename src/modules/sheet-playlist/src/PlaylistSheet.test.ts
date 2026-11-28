@@ -96,6 +96,23 @@ describe("PlaylistSheet", () => {
     ]);
   });
 
+  it("the close and remove-track controls draw svg icons and keep accessible names", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { getByTestId, getByLabelText } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      context,
+    });
+    const close = getByLabelText("sheetPlaylist.close");
+    expect(close.querySelector("svg")).not.toBeNull();
+    expect(close.textContent?.trim()).toBe("");
+    const remove = getByTestId("track-remove");
+    expect(remove.querySelector("svg")).not.toBeNull();
+    expect(remove.textContent?.trim()).toBe("");
+    expect(remove.getAttribute("aria-label")).toBe("sheetPlaylist.trackRemove");
+  });
+
   it("the preview button plays the track's asset as a one-shot", async () => {
     const playOneShot = vi.fn();
     const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));

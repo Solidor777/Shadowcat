@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList } from "@shadowcat/ui-kit";
+  import { getAppContext, EffectsList, Icon, ICONS } from "@shadowcat/ui-kit";
   import { resolveConditions, firstChannel, type CombatAffordances, type CombatantEngine, type Resource } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
 
@@ -181,7 +181,7 @@
   {/if}
 
   {#if row.kind === "event"}
-    <span class="art">📣</span>
+    <span class="art" aria-hidden="true"><Icon svg={ICONS.announce} /></span>
     <button type="button" class="name" onclick={openSheet}>{row.name ?? ctx.t("combatTracker.unnamed")}</button>
     <span class="lifespan">{engine.kind.type === "event" && engine.kind.lifespan !== null ? engine.kind.lifespan : "∞"}</span>
     {#if engine.kind.type === "event" && engine.kind.message}
@@ -223,7 +223,7 @@
         {@const view = row.view.resources?.[key]}
         <span class="resource" data-testid={"combat-tracker:resource-" + key} title={view?.error ?? undefined}>
           {#if view?.error}
-            ⚠
+            <Icon svg={ICONS.warning} label={ctx.t("combatTracker.resourceError")} />
           {:else if resource.binding.kind === "tracked" && mayEditResource}
             <button type="button" disabled={busy} onclick={() => resourceDelta(key, -1)}>−</button>
             <input type="number" disabled={frozen} value={view?.current ?? ""} onchange={(e) => resourceSet(key, Number((e.currentTarget as HTMLInputElement).value))} />

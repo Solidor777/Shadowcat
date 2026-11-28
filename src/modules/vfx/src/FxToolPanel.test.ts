@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { ContributionRegistry, SCENE_TOOL_CONTRACT } from "@shadowcat/core";
+import { ICONS } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { fxToolState } from "./fxToolState.svelte";
 import FxToolPanel from "./FxToolPanel.svelte";
@@ -19,6 +20,8 @@ describe("FxToolPanel", () => {
     expect(tools).toHaveLength(1);
     expect(tools[0].sceneTool?.id).toBe("vfx");
     expect(tools[0].sceneTool?.labelKey).toBe("vfx.toolLabel");
+    expect(tools[0].sceneTool?.icon).toBe("vfx");
+    expect(Object.hasOwn(ICONS, tools[0].sceneTool?.icon ?? "")).toBe(true);
     unmount();
     expect(contributions.contributionsFor(SCENE_TOOL_CONTRACT)).toHaveLength(0);
   });

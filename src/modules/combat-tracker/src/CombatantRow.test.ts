@@ -182,11 +182,14 @@ describe("CombatantRow", () => {
     expect(cell.textContent?.trim()).toBe("3");
   });
 
-  it("renders the error glyph on an evaluation error", () => {
+  it("renders an svg error icon with an accessible name on an evaluation error", () => {
     const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
     const row = actorRow("a", { view: { id: "a", resources: { hp: { binding: "tracked", current: null, max: null, error: "bad" } }, movementCells: null } });
     const { getByTestId } = renderRow(row, { registry: [["hp", tracked]] });
-    expect(getByTestId("combat-tracker:resource-hp").textContent?.trim()).toBe("⚠");
+    const cell = getByTestId("combat-tracker:resource-hp");
+    expect(cell.querySelector("svg")).not.toBeNull();
+    expect(cell.textContent?.trim()).toBe("");
+    expect(cell.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("combatTracker.resourceError");
   });
 
   it("renders a blank resource cell when the row's view is null", () => {
@@ -203,6 +206,13 @@ describe("CombatantRow", () => {
     expect(getByText("The floor shakes")).toBeTruthy();
     expect(queryByTestId("combat-tracker:resource-hp")).toBeNull();
     expect(queryByTestId("combat-tracker:roll-e1")).toBeNull();
+  });
+
+  it("draws an event row's art placeholder as a hidden svg icon", () => {
+    const { getByTestId } = renderRow(eventRow("e1", 3, null));
+    const art = getByTestId("combat-tracker:row-e1").querySelector(".art") as HTMLElement;
+    expect(art.querySelector("svg")).not.toBeNull();
+    expect(art.textContent?.trim()).toBe("");
   });
 
   it("renders infinity for an event with no lifespan", () => {

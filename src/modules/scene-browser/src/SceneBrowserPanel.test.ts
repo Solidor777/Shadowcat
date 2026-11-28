@@ -40,6 +40,15 @@ describe("SceneBrowserPanel", () => {
     expect(roams).toEqual(["z-older", "a-newer"]);
   });
 
+  it("draws a scene with no background as an svg placeholder icon, not a glyph", () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const placeholder = container.querySelector(".placeholder") as HTMLElement;
+    expect(placeholder.querySelector("svg")).not.toBeNull();
+    expect(placeholder.textContent?.trim()).toBe("");
+  });
+
   it("lists every scene", () => {
     const store = seed();
     const context = setAppContextForTest({ documents: store, store, role: "gm" });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, type WireDocument, type WorldSettingsEngine, type SceneEngine, type SceneLevel } from "@shadowcat/core";
   import type { Asset } from "@shadowcat/types";
   import LevelsEditor from "./LevelsEditor.svelte";
@@ -237,7 +237,7 @@
           {#if bgOf(scene)}
             <img src={ctx.assets.url(bgOf(scene)!)} alt="" />
           {:else}
-            <span class="placeholder" aria-hidden="true">🗺️</span>
+            <span class="placeholder" aria-hidden="true"><Icon svg={ICONS.sceneBrowser} /></span>
           {/if}
         </button>
         {#if pickerOpenFor === scene.id}
