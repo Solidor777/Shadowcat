@@ -292,7 +292,8 @@ test("a paused session marks a non-GM's move tools with the paused tooltip and l
   for (const id of ["select", "measure"]) {
     const btn = screen.getByTestId(`tool-${id}`);
     expect(btn.getAttribute("data-moves-frozen")).toBe("true");
-    expect(btn.getAttribute("title")).toBe("tools.paused");
+    // The tool's name stays first; the paused note follows it.
+    expect(btn.getAttribute("title")).toBe(`tools.${id}: tools.paused`);
   }
   expect(screen.getByTestId("tool-ping").getAttribute("data-moves-frozen")).toBeNull();
 });
@@ -619,7 +620,7 @@ test("pan-to-owned is disabled, and pans nowhere, when the viewer owns no token 
   expect(pans).toEqual([]);
 });
 
-test("a non-owner player does not see the speak-as-token button", () => {
+test("a non-owner player sees the speak-as-token button disabled and it does nothing", async () => {
   const { scene } = captureScene();
   const documents = new DocumentStore();
   const sceneDoc = buildSceneDoc("w1", {}, "S1");
@@ -635,17 +636,27 @@ test("a non-owner player does not see the speak-as-token button", () => {
   documents.applyCommand({ seq: 2, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: token }] });
   const tokenSelection = new TokenSelection();
   tokenSelection.set(["tok1"]);
-  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection }) });
-  expect(screen.queryByTestId("speak-as-token")).toBeNull();
+  const speakAsToken = new SpeakAsToken();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection, speakAsToken }) });
+  const button = screen.getByTestId("speak-as-token");
+  expect(button.hasAttribute("disabled")).toBe(true);
+  await fireEvent.click(button);
+  expect(speakAsToken.tokenId).toBeNull();
 });
 
-test("no button renders when zero tokens are selected", () => {
+test("the speak-as button holds a fixed slot, disabled with zero tokens selected, before a divider and the emote group", () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  expect(screen.queryByTestId("speak-as-token")).toBeNull();
+  const button = screen.getByTestId("speak-as-token");
+  expect(button.hasAttribute("disabled")).toBe(true);
+  const divider = screen.getByTestId("emote-divider");
+  expect(divider.getAttribute("role")).toBe("separator");
+  expect(button.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const palette = screen.getByRole("group", { name: "tools.emote" });
+  expect(divider.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test("no button renders when more than one token is selected, even for a GM", () => {
+test("the speak-as button stays disabled when more than one token is selected, even for a GM", () => {
   const { scene } = captureScene();
   const documents = new DocumentStore();
   const sceneDoc = buildSceneDoc("w1", {}, "S1");
@@ -657,7 +668,7 @@ test("no button renders when more than one token is selected, even for a GM", ()
   const tokenSelection = new TokenSelection();
   tokenSelection.set(["tok1", "tok2"]);
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents, tokenSelection }) });
-  expect(screen.queryByTestId("speak-as-token")).toBeNull();
+  expect(screen.getByTestId("speak-as-token").hasAttribute("disabled")).toBe(true);
 });
 
 test("select/input controls get a touch-target-floor coarse-pointer min-height", () => {
@@ -1074,12 +1085,35 @@ test("the scrolling-text limit is visible text beside the input, not a tooltip",
   expect(screen.getByTestId("region-trigger-scrolling-text").getAttribute("title")).toBeNull();
 });
 
-test("a paused session shows a non-GM the reason as visible text; a GM sees none", () => {
+test("a paused session shows a non-GM a rail chip named by the reason; a GM sees none", () => {
   render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true) }) });
-  expect(screen.getByTestId("moves-paused-note").textContent).toBe("tools.paused");
+  const chip = screen.getByTestId("moves-paused-note");
+  // The vertical rail is too narrow for a sentence: an icon chip carries the text as its name and tooltip.
+  expect(chip.textContent?.trim()).toBe("");
+  expect(chip.querySelector("svg")).not.toBeNull();
+  expect(chip.getAttribute("aria-label")).toBe("tools.paused");
+  expect(chip.getAttribute("title")).toBe("tools.paused");
   cleanup();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", documents: pausedStore(true) }) });
   expect(screen.queryByTestId("moves-paused-note")).toBeNull();
+});
+
+test("the icon size sits on the icon-only modifier, not on every .tool text button", () => {
+  const baseRule = toolRailSource.match(/\n {2}\.tool \{([^}]*)\}/);
+  expect(baseRule?.[1]).not.toContain("font-size");
+  expect(baseRule?.[1]).not.toContain("display: inline-flex");
+  const iconRule = toolRailSource.match(/\.tool\.icon-only \{([^}]*)\}/);
+  expect(iconRule?.[1]).toContain("font-size: var(--font-size-icon)");
+  // Rail tool buttons carry the modifier; a text button (the active tool's delete) does not.
+  render(ToolRail, { context: setAppContextForTest({ role: "gm" }) });
+  expect(screen.getByTestId("tool-select").classList.contains("icon-only")).toBe(true);
+  expect(screen.getByTestId("emote-send").classList.contains("icon-only")).toBe(true);
+});
+
+test("a text .tool button does not get the icon-only class", () => {
+  const textButtons = [...toolRailSource.matchAll(/<button[^>]*class="tool( btn-danger)?"[^>]*>\{t\(/g)];
+  expect(textButtons.length).toBeGreaterThan(0);
+  for (const m of textButtons) expect(m[0]).not.toContain("icon-only");
 });
 
 test("every button in the tool controls and the portal editors meets the touch-target floor", async () => {

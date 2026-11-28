@@ -313,7 +313,7 @@
   }
 
   /** Sets the pending speak-as-token selection from the currently selected token (a no-op if
-   * none is selected, guarded by `canActAsSelected` at the call site).
+   * none is selected or the user may not act as it).
    * @example
    * ```
    * // internal; wired to the "speak as this token" button
@@ -322,7 +322,7 @@
    */
   function speakAsSelectedToken(): void {
     const tok = selectedSingleToken;
-    if (tok) ctx.speakAsToken.select(tok.id);
+    if (tok && canActAsSelected) ctx.speakAsToken.select(tok.id);
   }
 
   /** The palette's stock emote glyphs — every entry well under the server's per-emote byte
@@ -775,29 +775,36 @@
   {#each visibleTools as tool (tool.id)}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={controller.active === tool.id}
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
       data-moves-frozen={movesFrozen && MOVE_TOOLS.includes(tool.id) ? "true" : undefined}
       aria-label={tool.label}
-      title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? t("tools.paused") : tool.label}
+      title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? `${tool.label}: ${t("tools.paused")}` : tool.label}
       onclick={() => controller.toggle(tool.id)}
     >
       <Icon svg={ICONS[tool.icon]} />
     </button>
   {/each}
 
-  <!-- The reason the move tools do nothing while the session is paused, as text: a tooltip is
-       unreachable on touch. -->
+  <!-- The reason the move tools do nothing while the session is paused. The compact strip has
+       room for the sentence; the vertical rail is too narrow for it, so it shows an icon chip
+       whose accessible name and tooltip carry the sentence. -->
   {#if movesFrozen}
-    <span class="hint" data-testid="moves-paused-note">{t("tools.paused")}</span>
+    {#if compact}
+      <span class="hint" data-testid="moves-paused-note">{t("tools.paused")}</span>
+    {:else}
+      <span class="paused-chip" role="img" aria-label={t("tools.paused")} title={t("tools.paused")} data-testid="moves-paused-note">
+        <Icon svg={ICONS.pause} />
+      </span>
+    {/if}
   {/if}
 
   {#each sceneTools as tool (tool.id)}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={controller.activeContributedId === tool.id}
       data-testid="scene-tool-{tool.id}"
       aria-label={t(tool.labelKey)}
@@ -811,7 +818,7 @@
   {#if portalTokenIds.length > 0}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       data-testid="use-portal"
       aria-label={t("tools.usePortal")}
       title={t("tools.usePortal")}
@@ -825,7 +832,7 @@
   {#if isGm && activeScene}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={snapToGrid}
       data-testid="snap-toggle"
       aria-label={t("tools.snap")}
@@ -842,7 +849,7 @@
   {#if isGm && activeScene}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={ctx.snapModePreference.mode !== "center"}
       data-testid="snap-mode-toggle"
       aria-label={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
@@ -859,7 +866,7 @@
   {#if controller.active === "measure"}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={ctx.shareRuler.enabled}
       aria-label={t("tools.shareRuler")}
       data-testid="share-ruler-toggle"
@@ -874,7 +881,7 @@
        tokens on the viewed scene; disabled while the viewer owns none there. -->
   <button
     type="button"
-    class="tool"
+    class="tool icon-only"
     disabled={ownedTokens.length === 0}
     aria-label={t("tools.panToOwnedTokens")}
     data-testid="pan-to-owned"
@@ -884,18 +891,21 @@
     <Icon svg={ICONS.panToOwned} />
   </button>
 
-  {#if canActAsSelected}
-    <button
-      type="button"
-      class="tool"
-      data-testid="speak-as-token"
-      aria-label={t("tools.speakAsToken")}
-      title={t("tools.speakAsToken")}
-      onclick={speakAsSelectedToken}
-    >
-      <Icon svg={ICONS.speakAs} />
-    </button>
-  {/if}
+  <!-- Always rendered so the rail does not shift as the selection changes; disabled without a
+       selection the user may act as. -->
+  <button
+    type="button"
+    class="tool icon-only"
+    disabled={!canActAsSelected}
+    data-testid="speak-as-token"
+    aria-label={t("tools.speakAsToken")}
+    title={t("tools.speakAsToken")}
+    onclick={speakAsSelectedToken}
+  >
+    <Icon svg={ICONS.speakAs} />
+  </button>
+
+  <div class="divider" role="separator" data-testid="emote-divider"></div>
 
   <!-- The emote palette is always rendered but disabled without a selection the user
        effectively owns (client-advisory; the server re-authorizes the relay). -->
@@ -903,7 +913,7 @@
     {#each emoteChoices as emoji, i (emoji)}
       <button
         type="button"
-        class="tool emote"
+        class="tool icon-only emote"
         disabled={!canActAsSelected}
         data-testid="emote-{i}"
         title={emoji}
@@ -922,7 +932,7 @@
     />
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       data-testid="emote-send"
       disabled={!canActAsSelected || !emoteDraftSendable}
       aria-label={t("tools.emoteSend")}
@@ -1487,11 +1497,28 @@
     box-sizing: border-box;
     padding: var(--space-1);
     border-radius: var(--radius-1);
-    /* A tool button holds one centered icon; its name is the accessible label and the tooltip. */
+  }
+  /* An icon-only tool button holds one centered icon; its name is the accessible label and the
+   * tooltip. Text buttons in the active tool's controls keep the ordinary font size. */
+  .tool.icon-only {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: var(--font-size-icon);
+  }
+  /* The paused note as an icon chip in the vertical rail. */
+  .paused-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    font-size: var(--font-size-icon);
+    color: var(--text-muted);
+  }
+  /* Separates the emote group from the tool buttons: a line across the vertical rail. */
+  .divider {
+    align-self: stretch;
+    border-top: 1px solid var(--border);
   }
   .tool:focus-visible {
     outline: 2px solid var(--accent);
@@ -1579,6 +1606,11 @@
   .tool-rail.compact > .tool {
     flex: 0 0 auto;
     white-space: nowrap;
+  }
+  .tool-rail.compact > .divider {
+    align-self: stretch;
+    border-top: 0;
+    border-left: 1px solid var(--border);
   }
   .tool-rail.compact .controls {
     flex-direction: row;

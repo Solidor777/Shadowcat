@@ -23,6 +23,7 @@ import usePortal from "@phosphor-icons/core/assets/regular/door-open.svg?raw";
 import speakAs from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import send from "@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw";
 import tool from "@phosphor-icons/core/assets/regular/wrench.svg?raw";
+import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. */
@@ -46,6 +47,7 @@ export const ICONS = {
   speakAs,
   send,
   tool,
+  pause,
 } as const;
 
 /** A name in `ICONS`. */
