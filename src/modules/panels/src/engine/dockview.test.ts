@@ -1436,6 +1436,61 @@ test("opening a tab menu sets aria-expanded on its button and closing restores f
   expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
 });
 
+/** Mounts an engine with one docked panel and returns its tab menu button. */
+function dockedMenuButton(): HTMLButtonElement {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map());
+  return attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+}
+
+/** Opens the menu with one click, lets the deferred item focus run, and returns nothing. */
+async function openMenu(menuBtn: HTMLButtonElement): Promise<void> {
+  menuBtn.click();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+/** Asserts the menu is closed with focus on the button and that a single click reopens it. */
+async function expectClosedThenReopensOnOneClick(menuBtn: HTMLButtonElement): Promise<void> {
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(menuBtn);
+  expect(document.querySelector(".sc-panel-menu-popover")).toBeNull();
+  await openMenu(menuBtn);
+  expect(menuBtn.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector(".sc-panel-menu-popover")).not.toBeNull();
+}
+
+test("Escape in the tab menu resets aria-expanded, refocuses the button, and one click reopens", async () => {
+  const menuBtn = dockedMenuButton();
+  await openMenu(menuBtn);
+  const item = document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-float"]')!;
+  item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await expectClosedThenReopensOnOneClick(menuBtn);
+});
+
+test("a pointerdown outside the tab menu resets aria-expanded, refocuses the button, and one click reopens", async () => {
+  const menuBtn = dockedMenuButton();
+  await openMenu(menuBtn);
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  await expectClosedThenReopensOnOneClick(menuBtn);
+});
+
+test("picking a tab menu command resets aria-expanded, refocuses the button, and one click reopens", async () => {
+  const menuBtn = dockedMenuButton();
+  await openMenu(menuBtn);
+  document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-float"]')!.click();
+  await expectClosedThenReopensOnOneClick(menuBtn);
+});
+
 test("docked->floating preserves the #floatInvokers entry across the transient remove/re-add; a later close returns focus to it once the invoker is live again, and degrades gracefully when it stays detached (the self-referential case)", async () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);

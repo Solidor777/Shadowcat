@@ -318,13 +318,15 @@ function groupIdFor(zone: ZoneId, index: number, tabs: readonly string[]): strin
 
 /** Mounts `PanelMenu` into a small popover positioned under `anchor` (the tab's
  * menu button); returns a `close()` that unmounts it and restores focus to
- * `anchor`. A pointerdown outside the popover, or the menu's own `onClose`
- * (Escape/Tab), closes it — the two paths share this single teardown so
- * neither can leave the other's listener/DOM behind.
+ * `anchor`. A pointerdown outside the popover, the menu's own `onClose`
+ * (Escape/Tab) and a command pick all close it through this single teardown, so
+ * no path can leave another's listener/DOM/state behind.
  * @param anchor The tab's own menu button; the popover is positioned under it
  * and, on close, refocused (unless a Tab-driven close asked to skip that).
  * @param onCommand Called with the chosen `MenuCommand` once, right before the
  * popover closes itself.
+ * @param onClosed Called once at the end of every close, after the anchor
+ * refocus, so the caller can reset state that must outlive the focus call.
  * @returns A `close(returnFocus?)` teardown: unmounts the popover and, unless
  * `returnFocus` is explicitly `false`, returns DOM focus to `anchor`.
  * @example
@@ -339,6 +341,7 @@ function groupIdFor(zone: ZoneId, index: number, tabs: readonly string[]): strin
 function mountPanelMenu(
   anchor: HTMLElement,
   onCommand: (cmd: MenuCommand) => void,
+  onClosed?: () => void,
 ): (returnFocus?: boolean) => void {
   const container = document.createElement("div");
   container.className = "sc-panel-menu-popover";
@@ -359,6 +362,7 @@ function mountPanelMenu(
     unmount(app);
     container.remove();
     if (returnFocus) anchor.focus();
+    onClosed?.();
   };
   const onDocPointerDown = (event: PointerEvent): void => {
     if (!container.contains(event.target as Node)) close();
@@ -527,16 +531,21 @@ class PanelTabRenderer implements ITabRenderer {
       this.#closeMenu();
       return;
     }
-    const close = mountPanelMenu(this.#menuBtn, (cmd) => {
-      close();
-      this.onCommand(this.id, cmd, this.#menuBtn);
-    });
+    // The reset runs after `mountPanelMenu`'s anchor refocus: the stylesheet keeps an
+    // `aria-expanded="true"` button shown, so it must still be shown when it takes focus.
+    const close = mountPanelMenu(
+      this.#menuBtn,
+      (cmd) => {
+        close();
+        this.onCommand(this.id, cmd, this.#menuBtn);
+      },
+      () => {
+        this.#menuBtn.setAttribute("aria-expanded", "false");
+        this.#closeMenu = null;
+      },
+    );
     this.#menuBtn.setAttribute("aria-expanded", "true");
-    this.#closeMenu = () => {
-      close();
-      this.#menuBtn.setAttribute("aria-expanded", "false");
-      this.#closeMenu = null;
-    };
+    this.#closeMenu = close;
   }
 
   /** Tears down every live subscription this tab holds: an open menu popover
