@@ -131,6 +131,33 @@ describe("placeNewRegistrations", () => {
     expect(l1.compact.order).toEqual(["chat", "assets", "actors"]);
     expect(l1.compact.activeView).toBeNull();
   });
+
+  it("moves a fallback-seeded compact view to the first open panel that registers later", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    expect(l0.compact.activeView).toBe("settings");
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    expect(l1.compact.activeView).toBe("chat");
+  });
+
+  it("keeps a saved compact view when a later registration opens a panel", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    const source = { ...l0, compact: { activeView: "settings", order: ["settings", "chat"] } };
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }], source);
+    expect(l1.compact.activeView).toBe("settings");
+  });
+
+  it("keeps a saved all-closed compact view when a later registration would open a panel", () => {
+    const l0 = defaultLayout([]);
+    const source = { ...l0, compact: { activeView: null, order: ["chat", "settings"] } };
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }], source);
+    expect(l1.compact.activeView).toBeNull();
+  });
+
+  it("keeps the shown view when a later registration opens nothing", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "notes" }]);
+    expect(l1.compact.activeView).toBe("settings");
+  });
 });
 
 // A `persistedSource` (the pre-prune blob a user actually saved) reconstructs a

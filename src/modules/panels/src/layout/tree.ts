@@ -1104,7 +1104,9 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * A null compact view stays null when `l` already has panels, or when `persistedSource` records a
  * null `activeView` over a non-empty order (the user closed every panel). Otherwise a placed
  * registration seeds it from `persistedSource`'s view when that view survives, else the first
- * panel in `compact.order` that is docked or floating, else the first id.
+ * panel in `compact.order` that is docked or floating, else the first id. A view seeded that way
+ * onto a closed panel, with no saved view, moves to the first panel a later call places docked or
+ * floating; a saved view, a saved all-closed view and a view on an open panel never move.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1136,6 +1138,7 @@ export function placeNewRegistrations(
 ): PanelLayoutV1 {
   let out = l;
   let changed = false;
+  const placedHere: string[] = [];
   // A null `activeView` over known panels records that every panel was closed, and a later
   // registration must not bring one back. The layout itself may know none yet (it was pruned
   // against a registry that had not filled), so the persisted source's own order and null view
@@ -1147,6 +1150,7 @@ export function placeNewRegistrations(
     changed = true;
     out = { ...out, compact: { ...out.compact, order: insertPersistedOrder(out.compact.order, reg.id, persistedSource) } };
 
+    placedHere.push(reg.id);
     const persistedLoc = persistedSource ? locate(persistedSource, reg.id) : null;
     const knownToPersistedSource = persistedSource != null && (persistedSource.compact.order.includes(reg.id) || persistedLoc?.where !== "closed");
     if (knownToPersistedSource) {
@@ -1171,6 +1175,20 @@ export function placeNewRegistrations(
         activeView: preferred && out.compact.order.includes(preferred) ? preferred : (firstOpen ?? out.compact.order[0]),
       },
     };
+  }
+  // A view seeded by the fallback alone (no saved view, nothing open at the time) rests on a closed
+  // panel; the first panel a later registration opens replaces it, so a module registering after the
+  // first batch does not leave the compact view parked on whichever panel registered first. A saved
+  // view never moves, and a view on an open panel is the user's or the seed's real choice.
+  if (changed && hadKnownPanels && persistedSource?.compact.activeView == null) {
+    const shown = out.compact.activeView;
+    if (shown !== null && locate(out, shown).where === "closed") {
+      const opened = placedHere.find((id) => {
+        const where = locate(out, id).where;
+        return where === "docked" || where === "floating";
+      });
+      if (opened !== undefined) out = { ...out, compact: { ...out.compact, activeView: opened } };
+    }
   }
   return changed ? out : l;
 }

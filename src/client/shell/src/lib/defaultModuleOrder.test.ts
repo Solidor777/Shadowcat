@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { ContributionRegistry, PANEL_CONTRACT, STAGE_OVERLAY_CONTRACT } from "@shadowcat/core";
+import { ContributionRegistry, PANEL_CONTRACT, STAGE_OVERLAY_CONTRACT, silentLogger } from "@shadowcat/core";
 import { coreUi } from "@shadowcat/module-core-ui";
 import { panels } from "@shadowcat/module-panels";
 import { topBar } from "@shadowcat/module-topbar";
@@ -17,7 +17,7 @@ import { sceneBrowser } from "@shadowcat/module-scene-browser";
 import { chat } from "@shadowcat/module-chat";
 import { notes } from "@shadowcat/module-notes";
 import { tables } from "@shadowcat/module-tables";
-import { defaultLayout } from "@shadowcat/module-panels";
+import { defaultLayout, PanelsController } from "@shadowcat/module-panels";
 import { sheetFallback } from "@shadowcat/module-sheet-fallback";
 import { sheetActor } from "@shadowcat/module-sheet-actor";
 import { sheetItem } from "@shadowcat/module-sheet-item";
@@ -67,6 +67,52 @@ describe("default module set — default docked panel", () => {
     expect(layout.compact.order.sort()).toEqual(
       ["chat:panel", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
     );
+  });
+});
+
+/** Every panel-contributing module of the default set, in the order `enterWorld` registers them. */
+const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx];
+
+/** Builds a panels controller over `contributions` with no saved layout.
+ * @param contributions The registry the controller reads panels from.
+ * @returns The controller.
+ * @example
+ * ```ts
+ * // private test helper; not part of the public API
+ * const controller = controllerFor(new ContributionRegistry());
+ * ```
+ */
+function controllerFor(contributions: ContributionRegistry): PanelsController {
+  return new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: () => {},
+    bridge: { bind: () => {}, notifyClosed: () => {} },
+    logger: silentLogger,
+  });
+}
+
+describe("default module set — compact first view through the controller", () => {
+  it("opens on chat when every module registers before the controller is built", () => {
+    const contributions = new ContributionRegistry();
+    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    for (const m of DEFAULT_MODULES) m.register(ctx);
+    const controller = controllerFor(contributions);
+    controller.syncRegistrations(contributions.contributionsFor(PANEL_CONTRACT));
+    expect(controller.layout.compact.activeView).toBe("chat:panel");
+  });
+
+  it("opens on chat when settings registers in an earlier batch than chat", () => {
+    const contributions = new ContributionRegistry();
+    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const chatAt = DEFAULT_MODULES.indexOf(chat);
+    for (const m of DEFAULT_MODULES.slice(0, chatAt)) m.register(ctx);
+    const controller = controllerFor(contributions);
+    controller.syncRegistrations(contributions.contributionsFor(PANEL_CONTRACT));
+    for (const m of DEFAULT_MODULES.slice(chatAt)) m.register(ctx);
+    controller.syncRegistrations(contributions.contributionsFor(PANEL_CONTRACT));
+    expect(controller.layout.compact.activeView).toBe("chat:panel");
   });
 });
 
