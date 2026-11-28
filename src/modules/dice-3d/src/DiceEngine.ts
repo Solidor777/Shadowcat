@@ -100,7 +100,7 @@ interface LiveDie {
 export interface DiceEngineOpts {
   /** Whether the WebGL context multisamples. */
   antialias: boolean;
-  /** The renderer pixel ratio (see {@link dicePixelRatio}); 1 when omitted. */
+  /** The renderer pixel ratio (see `dicePixelRatio`); 1 when omitted. */
   pixelRatio?: number;
   /** Resolved die-body color (device override or theme accent). */
   color: string;
