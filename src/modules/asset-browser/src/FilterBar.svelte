@@ -75,6 +75,7 @@
 
   <select
     data-testid="filter-kind"
+    aria-label={t("assetBrowser.filterKind")}
     value={filter.kind ?? ""}
     onchange={(e) =>
       onChange({
@@ -90,6 +91,7 @@
 
   <select
     data-testid="filter-sort"
+    aria-label={t("assetBrowser.filterSort")}
     value={filter.sort}
     onchange={(e) => onChange({ ...filter, sort: e.currentTarget.value as FilterState["sort"] })}
   >

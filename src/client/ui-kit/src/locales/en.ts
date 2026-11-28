@@ -229,6 +229,8 @@ export const en: Messages = {
   "assetBrowser.filterTags": "Add tag filter",
   "assetBrowser.vfxFilter": "VFX",
   "assetBrowser.removeTag": "Remove tag {tag}",
+  "assetBrowser.filterKind": "Filter by kind",
+  "assetBrowser.filterSort": "Sort by",
   "assetBrowser.kindAll": "All kinds",
   "assetBrowser.kindImage": "Images",
   "assetBrowser.kindOther": "Other files",

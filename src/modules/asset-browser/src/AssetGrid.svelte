@@ -181,7 +181,15 @@
             onclick={(e) => select(windowed.start + i, e)}
             ondblclick={() => onOpen?.(a.id)}
           >
-            <img src={resolver.url(a.id, "thumb")} alt={a.original_name} loading="lazy" draggable="false" />
+            {#if a.content_type.startsWith("audio/")}
+              <!-- Audio has no raster thumbnail: a glyph and the file name stand in for it. -->
+              <span class="audio-tile" data-testid="asset-tile-audio">
+                <span class="audio-glyph" aria-hidden="true">🔊</span>
+                <span class="audio-name">{a.original_name}</span>
+              </span>
+            {:else}
+              <img src={resolver.url(a.id, "thumb")} alt={a.original_name} loading="lazy" draggable="false" />
+            {/if}
             {#if appendOnClick && selected.includes(a.id)}
               <span class="order-badge">{selected.indexOf(a.id) + 1}</span>
             {/if}
@@ -263,6 +271,27 @@
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+    .audio-tile {
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+      padding: var(--space-1);
+    }
+    .audio-glyph {
+      font-size: var(--font-size-icon);
+    }
+    .audio-name {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--font-size-caption);
     }
     .order-badge {
       position: absolute;

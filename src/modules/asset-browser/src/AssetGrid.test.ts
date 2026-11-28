@@ -156,3 +156,15 @@ test("without drop targets a tile press starts no drag", async () => {
   await fireEvent(window, new PointerEvent("pointermove", { clientX: 50, clientY: 50 }));
   expect(onDragHover).not.toHaveBeenCalled();
 });
+
+test("an audio asset draws an icon tile with its file name instead of a thumbnail image", () => {
+  const audio = { ...asset("s1"), original_name: "wind.ogg", content_type: "audio/ogg" } as Asset;
+  render(AssetGrid, {
+    props: { items: [audio, asset("a1")], selected: [], onSelectionChange: vi.fn() },
+    context: setAppContextForTest(),
+  });
+  const tiles = screen.getAllByTestId("asset-tile");
+  expect(tiles[0].querySelector("img")).toBeNull();
+  expect(screen.getByTestId("asset-tile-audio").textContent).toContain("wind.ogg");
+  expect(tiles[1].querySelector("img")).not.toBeNull();
+});

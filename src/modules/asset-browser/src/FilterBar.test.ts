@@ -54,6 +54,12 @@ test("committing the tag input adds a chip; its remove button drops it", async (
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tags: [] }));
 });
 
+test("the kind and sort selects carry accessible names", () => {
+  render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
+  expect(screen.getByLabelText("assetBrowser.filterKind")).toBe(screen.getByTestId("filter-kind"));
+  expect(screen.getByLabelText("assetBrowser.filterSort")).toBe(screen.getByTestId("filter-sort"));
+});
+
 test("kind and sort selects emit their values", async () => {
   const onChange = vi.fn();
   render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });
