@@ -269,6 +269,10 @@
     display: flex;
     flex-direction: column;
     min-width: 12rem;
+    /* A tall panel list scrolls inside the viewport instead of running past its bottom edge. */
+    max-height: calc(100dvh - var(--topbar-height, 3rem) - var(--space-3));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     // The menu is painted --surface-overlay, so a ghost item's default hover fill would match it.
     --ghost-hover-fill: var(--surface-base);
     padding: var(--space-1);

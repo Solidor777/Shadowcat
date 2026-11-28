@@ -21,9 +21,15 @@
 </script>
 
 <footer class="statusbar">
-  <span>{role}</span>
+  <span>{ctx.t("statusbar.role", { role })}</span>
   {#if !unlocked || ctx.audio.needsGesture}
-    <button type="button" data-testid="audio-unlock" onclick={unlock}>{ctx.t("statusbar.audio.enable")}</button>
+    <button
+      type="button"
+      class="audio-unlock"
+      class:needs-gesture={ctx.audio.needsGesture}
+      data-testid="audio-unlock"
+      onclick={unlock}
+    >{ctx.t("statusbar.audio.enable")}</button>
   {:else}
     <button
       type="button"
@@ -52,6 +58,13 @@
   .statusbar button {
     line-height: 1;
     padding: var(--space-1) var(--space-2);
+  }
+  /* The unlock button is a quiet text button until the browser refuses playback; then it returns to
+   * the global outlined look to ask for the gesture. */
+  .statusbar .audio-unlock:not(.needs-gesture) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
   }
   .dock {
     margin-left: auto;

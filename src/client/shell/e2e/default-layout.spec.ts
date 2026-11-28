@@ -165,3 +165,16 @@ test("Reset layout restores the default split and one group of tabs", async ({ p
   await openPanel(page, PANEL_IDS[0]);
   await expectOneGroup(page, 2);
 });
+
+// On a short viewport the launcher menu caps its height and scrolls, so its last item stays reachable.
+test("the launcher menu scrolls so Reset layout is reachable on a short viewport", async ({ page, account }) => {
+  await enterFreshWorld(page, "Launcher Scroll World", account);
+  await page.setViewportSize({ width: 800, height: 420 });
+  await page.getByTestId("launcher-trigger").click();
+  const menu = page.getByTestId("launcher-menu");
+  const reset = page.getByTestId("launcher-reset-layout");
+  await reset.scrollIntoViewIfNeeded();
+  await expect(reset).toBeInViewport();
+  const box = await menu.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(420);
+});

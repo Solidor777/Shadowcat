@@ -215,11 +215,15 @@
 
 <section class="scene-browser" aria-label={t("sceneBrowser.title")} data-tour="scene-browser.panel">
   <h3 class="panel-title">{t("sceneBrowser.title")}</h3>
-  {#if roaming}
-    <p class="hint">
-      {t("sceneBrowser.roaming")}
-      <button type="button" onclick={followActive}>{t("sceneBrowser.followActive")}</button>
-    </p>
+  {#if scenes.length > 1}
+    <div class="roam-slot">
+      {#if roaming}
+        <p class="hint">
+          {t("sceneBrowser.roaming")}
+          <button type="button" onclick={followActive}>{t("sceneBrowser.followActive")}</button>
+        </p>
+      {/if}
+    </div>
   {/if}
   <ul class="list" data-tour="scene-browser.list">
     {#each scenes as scene, i (scene.id)}
@@ -242,7 +246,7 @@
         <span class="label">
           {t("sceneBrowser.sceneLabel", { n: i + 1 })}
           {#if scene.id === activeSceneId}<span class="badge">{t("sceneBrowser.activeBadge")}</span>{/if}
-          {#if scene.id === viewedSceneId && scene.id !== activeSceneId}<span class="badge">{t("sceneBrowser.viewingBadge")}</span>{/if}
+          {#if scene.id === viewedSceneId && scene.id !== activeSceneId}<span class="badge viewing">{t("sceneBrowser.viewingBadge")}</span>{/if}
         </span>
         <div class="actions" data-tour={i === 0 ? "scene-browser.actions" : undefined}>
           <button type="button" onclick={() => activate(scene.id)} disabled={!ws || scene.id === activeSceneId}>{t("sceneBrowser.activate")}</button>
@@ -353,7 +357,16 @@
   }
   .label {
     flex: 1 1 auto;
+    min-width: 8ch;
+    overflow-wrap: normal;
     color: var(--text-primary);
+  }
+  /* Reserves the roaming hint's height (its 44px button is the tallest child) so the list does not
+   * shift when roaming starts or ends. */
+  .roam-slot {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
   }
   .badge {
     margin-left: var(--space-1);
@@ -362,6 +375,12 @@
     background: var(--accent);
     color: var(--on-accent);
     font-size: var(--font-size-caption);
+  }
+  /* The viewing chip is outlined so it reads as lesser than the filled Active chip. */
+  .badge.viewing {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
   }
   .actions {
     display: flex;
@@ -374,6 +393,9 @@
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-1);
+  }
+  .actions button {
+    white-space: nowrap;
   }
   .actions button:focus-visible,
   .create:focus-visible,

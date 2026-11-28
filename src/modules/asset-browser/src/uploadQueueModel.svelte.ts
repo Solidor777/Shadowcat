@@ -6,6 +6,9 @@ import { startChunkedUpload, ChunkedUploadError } from "@shadowcat/core";
 import type { Asset } from "@shadowcat/types";
 import type { AppContext } from "@shadowcat/ui-kit";
 
+/** How long a successfully uploaded entry stays listed before it is dropped, in milliseconds. */
+export const DONE_LINGER_MS = 4000;
+
 /** One queued file's lifecycle state. */
 export type UploadStatus = "queued" | "uploading" | "done" | "error";
 
@@ -39,7 +42,7 @@ export type UploadQueueContext = Pick<AppContext, "t" | "notifyProgress">;
 /** Sequential upload queue: one in-flight upload, per-entry progress/retry/
  * abort, listing refresh after every server-side creation. */
 export class UploadQueue {
-  /** The queue, oldest first; entries persist (as done/error) for the UI. */
+  /** The queue, oldest first; error and partial entries persist for the UI; a done entry is dropped after `DONE_LINGER_MS`. */
   entries = $state<UploadEntry[]>([]);
 
   /** The owning world id. */
@@ -184,6 +187,9 @@ export class UploadQueue {
           entry.status = "done";
           entry.sent = entry.total;
           this.onCreated();
+          setTimeout(() => {
+            this.entries = this.entries.filter((e) => e !== entry);
+          }, DONE_LINGER_MS);
         } catch (err) {
           if (err instanceof ChunkedUploadError && err.partial) {
             // The asset WAS created; only placement failed. Surface it as

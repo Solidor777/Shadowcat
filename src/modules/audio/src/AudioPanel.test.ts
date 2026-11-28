@@ -83,6 +83,20 @@ function audioFixture(over: Partial<AudioApi> = {}): AudioApi {
   } as unknown as AudioApi;
 }
 
+describe("AudioPanel channel rows", () => {
+  it("lays every channel row out on the shared label-slider-mute grid", () => {
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ documents: storeWith(), role: "gm", audio: audioFixture() }),
+    });
+    const rows = container.querySelectorAll(".channel-row");
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.querySelector(":scope > label.channel-label input[type=range]")).not.toBeNull();
+      expect(row.querySelector(":scope > button")).not.toBeNull();
+    }
+  });
+});
+
 describe("AudioPanel", () => {
   it("renders transport buttons for a GM and hides them for a player", () => {
     const documents = storeWith(audioStateDoc([track("e1")]));

@@ -1230,6 +1230,7 @@ export const en: Messages = {
   "sheetPlaylist.trackDown": "Move track {n} down",
   "sheetPlaylist.missing": "This playlist no longer exists.",
   "statusbar.audio.enable": "Enable audio",
+  "statusbar.role": "Role: {role}",
   "statusbar.audio.mute": "Mute audio",
   "statusbar.audio.unmute": "Unmute audio",
   "gameSettings.audio.title": "Audio",

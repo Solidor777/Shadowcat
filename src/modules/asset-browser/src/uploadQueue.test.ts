@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as api from "@shadowcat/core";
 import { ChunkedUploadError } from "@shadowcat/core";
-import { UploadQueue } from "./uploadQueueModel.svelte";
+import { UploadQueue, DONE_LINGER_MS } from "./uploadQueueModel.svelte";
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -37,6 +37,26 @@ function progressSeam() {
   };
   return { ctx, log, updates };
 }
+
+describe("UploadQueue done-entry linger", () => {
+  it("drops a done entry after the linger delay, and keeps an error entry and a partial entry", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(api, "startChunkedUpload")
+        .mockResolvedValueOnce({ id: "a1" } as never)
+        .mockRejectedValueOnce(new Error("network down"))
+        .mockRejectedValueOnce(new ChunkedUploadError("placement failed after upload", 503, { id: "a3" } as never));
+      const q = new UploadQueue("w1", vi.fn(), progressSeam().ctx);
+      q.enqueue([file("ok.png"), file("bad.png"), file("part.png")], null);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(q.entries.map((e) => e.status)).toEqual(["done", "error", "done"]);
+      await vi.advanceTimersByTimeAsync(DONE_LINGER_MS + 10);
+      expect(q.entries.map((e) => e.file.name)).toEqual(["bad.png", "part.png"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("UploadQueue", () => {
   it("shows one progress notification per file: pushed at 0, updated per chunk, dismissed on completion", async () => {

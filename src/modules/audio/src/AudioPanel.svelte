@@ -253,7 +253,7 @@
   <h3 class="section-title">{t("audio.channelsTitle")}</h3>
   {#each CHANNELS as id (id)}
     <div class="channel-row">
-      <label>
+      <label class="channel-label">
         {t(CHANNEL_LABEL[id])}
         <input
           type="range"
@@ -361,6 +361,31 @@
 <style lang="scss">
   .audio-panel .section-title {
     margin-block: var(--gap-section) var(--gap-group);
+  }
+  /* Label, slider and mute button share three columns so every slider starts at one x. The label is
+   * display: contents so its text and its input become the first two grid items. */
+  .audio-panel .channel-row {
+    display: grid;
+    grid-template-columns: 7rem 1fr auto;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .audio-panel .channel-label {
+    display: contents;
+  }
+  .audio-panel input[type="range"] {
+    accent-color: var(--accent);
+  }
+  .audio-panel input[type="range"]::-webkit-slider-runnable-track {
+    background: var(--surface-overlay);
+  }
+  .audio-panel input[type="range"]::-moz-range-track {
+    background: var(--surface-overlay);
+  }
+  .audio-panel .now-playing,
+  .audio-panel .playlists {
+    list-style: none;
+    padding: 0;
   }
   .audio-panel .playing-pos {
     margin-inline-start: var(--gap-group);

@@ -12,6 +12,26 @@ function ctxWithAudio(audio: {
   return setAppContextForTest({ role: "gm", audio: audio as never });
 }
 
+describe("StatusBar role and unlock styling", () => {
+  it("labels the role through the statusbar.role key", () => {
+    const { container } = render(StatusBar, {
+      context: ctxWithAudio({ unlock: async () => {}, setChannel: () => {}, channels: { master: { gain: 1, muted: false } } }),
+    });
+    expect(container.querySelector(".statusbar span")?.textContent).toBe("statusbar.role");
+  });
+
+  it("gives the unlock button the audio-unlock class, plus needs-gesture only when the browser refused playback", () => {
+    const base = { unlock: async () => {}, setChannel: () => {}, channels: { master: { gain: 1, muted: false } } };
+    const first = render(StatusBar, { context: ctxWithAudio(base) });
+    const quiet = first.getByTestId("audio-unlock");
+    expect(quiet.classList.contains("audio-unlock")).toBe(true);
+    expect(quiet.classList.contains("needs-gesture")).toBe(false);
+    first.unmount();
+    const second = render(StatusBar, { context: ctxWithAudio({ ...base, needsGesture: true }) });
+    expect(second.getByTestId("audio-unlock").classList.contains("needs-gesture")).toBe(true);
+  });
+});
+
 describe("StatusBar audio control", () => {
   it("renders the unlock button, calls unlock on click, then shows the mute toggle", async () => {
     const unlock = vi.fn().mockResolvedValue(undefined);

@@ -202,6 +202,45 @@ describe("SceneBrowserPanel", () => {
   });
 });
 
+describe("SceneBrowserPanel row chips and roam slot", () => {
+  it("the viewing badge carries the viewing class and the active badge does not", () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm", viewedSceneId: "sB" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const badges = [...container.querySelectorAll(".badge")];
+    const active = badges.find((b) => b.textContent === "sceneBrowser.activeBadge");
+    const viewing = badges.find((b) => b.textContent === "sceneBrowser.viewingBadge");
+    expect(active?.classList.contains("viewing")).toBe(false);
+    expect(viewing?.classList.contains("viewing")).toBe(true);
+  });
+
+  it("renders the roam slot while following the active scene (empty) and while roaming (hint)", () => {
+    const store = seed();
+    const following = render(SceneBrowserPanel, {
+      context: setAppContextForTest({ documents: store, store, role: "gm", viewedSceneId: "sA" }),
+    });
+    const idle = following.container.querySelector(".roam-slot");
+    expect(idle).not.toBeNull();
+    expect(idle?.querySelector(".hint")).toBeNull();
+    following.unmount();
+
+    const roaming = render(SceneBrowserPanel, {
+      context: setAppContextForTest({ documents: store, store, role: "gm", viewedSceneId: "sB" }),
+    });
+    const slot = roaming.container.querySelector(".roam-slot");
+    expect(slot).not.toBeNull();
+    expect(slot?.querySelector(".hint")).not.toBeNull();
+  });
+
+  it("omits the roam slot when the world has one scene", () => {
+    const s = new DocumentStore();
+    s.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", {}, "sA") }] });
+    const context = setAppContextForTest({ documents: s, store: s, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    expect(container.querySelector(".roam-slot")).toBeNull();
+  });
+});
+
 describe("SceneBrowserPanel buttons", () => {
   it("scene browser has exactly one primary button", () => {
     const store = seed();
