@@ -14,6 +14,8 @@
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import { trapFocus } from "./focusTrap";
   import ContextMenu from "./ContextMenu.svelte";
+  import Icon from "./Icon.svelte";
+  import { ICONS } from "./icons";
   import { createContextMenuTrigger } from "./contextMenu";
   import type { ContextMenuItem, ContextMenuRequest, ContextMenuTrigger } from "./contextMenu";
   import {
@@ -455,7 +457,7 @@
           }}
           ondrop={(e) => handleDrop(e, f.id)}
           onclick={() => onSelectFolder(f.id)}
-        >📁 {f.name}</button>
+        ><Icon svg={ICONS.folder} /> {f.name}</button>
         {#if mutable}
           <button
             type="button"
@@ -463,7 +465,7 @@
             data-testid={"folder-rename-" + f.id}
             title={t(labels.rename)}
             onclick={() => toggleRename(f)}
-          >✎</button>
+          ><Icon svg={ICONS.edit} /></button>
           <button
             type="button"
             class="mini"
@@ -477,7 +479,7 @@
             data-testid={"folder-delete-" + f.id}
             title={t(labels.delete)}
             onclick={() => askDelete(f)}
-          >🗑</button>
+          ><Icon svg={ICONS.trash} /></button>
         {/if}
       </div>
       {#if renamingFor === f.id}

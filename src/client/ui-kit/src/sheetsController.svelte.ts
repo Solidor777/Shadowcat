@@ -119,7 +119,7 @@ export class SheetsController {
         contract: PANEL_CONTRACT,
         component: SheetHost,
         props: { docId, systemPrefix, close: () => this.closeDocument(panelId), inner: component },
-        panel: { icon: "\u{1F4C4}", labelKey: "sheets.title", defaultPlacement: { kind: "floating" } },
+        panel: { icon: "fileText", labelKey: "sheets.title", defaultPlacement: { kind: "floating" } },
       },
       { module: "sheets" },
     );

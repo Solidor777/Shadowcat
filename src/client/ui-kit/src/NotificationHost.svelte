@@ -8,6 +8,8 @@
   // the class of message ("an operation partially applied") a user must not miss by looking away.
   import { notifications, activeNotifications } from "./notifications.svelte";
   import { t } from "./i18n.svelte";
+  import Icon from "./Icon.svelte";
+  import { ICONS } from "./icons";
 
   /** How long an `info`-level notification stays before auto-dismissing. */
   const INFO_AUTO_DISMISS_MS = 5000;
@@ -90,7 +92,7 @@
         aria-label={t("notifications.dismiss")}
         onclick={() => notifications.dismiss(n.id)}
       >
-        ✕
+        <Icon svg={ICONS.close} />
       </button>
     </div>
   {/each}

@@ -37,10 +37,27 @@ import sceneBrowser from "@phosphor-icons/core/assets/regular/map-trifold.svg?ra
 import settings from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
 import tables from "@phosphor-icons/core/assets/regular/table.svg?raw";
 import vfx from "@phosphor-icons/core/assets/regular/magic-wand.svg?raw";
+import folder from "@phosphor-icons/core/assets/regular/folder.svg?raw";
+import edit from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";
+import trash from "@phosphor-icons/core/assets/regular/trash.svg?raw";
+import close from "@phosphor-icons/core/assets/regular/x.svg?raw";
+import star from "@phosphor-icons/core/assets/regular/star.svg?raw";
+import starFilled from "@phosphor-icons/core/assets/fill/star-fill.svg?raw";
+import list from "@phosphor-icons/core/assets/regular/list.svg?raw";
+import check from "@phosphor-icons/core/assets/regular/check.svg?raw";
+import muted from "@phosphor-icons/core/assets/regular/speaker-x.svg?raw";
+import image from "@phosphor-icons/core/assets/regular/image.svg?raw";
+import gear from "@phosphor-icons/core/assets/regular/gear.svg?raw";
+import announce from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
+import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
+import users from "@phosphor-icons/core/assets/regular/users.svg?raw";
+import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
+import fileText from "@phosphor-icons/core/assets/regular/file-text.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
- * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries. */
+ * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries, as is `fileText` for
+ * the sheets panel. The entries after `vfx` draw in-panel controls. */
 export const ICONS = {
   select,
   place,
@@ -75,6 +92,38 @@ export const ICONS = {
   settings,
   tables,
   vfx,
+  /** A folder: a folder-tree node and a narrow-view tree toggle. */
+  folder,
+  /** Rename or edit in place. */
+  edit,
+  /** Delete. */
+  trash,
+  /** Dismiss or remove. */
+  close,
+  /** An unfavourited item. */
+  star,
+  /** A favourited item. */
+  starFilled,
+  /** A list layout or a menu launcher. */
+  list,
+  /** A completed step. */
+  check,
+  /** An audio channel that is muted; `audio` draws the unmuted state. */
+  muted,
+  /** An image, such as the insert-image control and an image row. */
+  image,
+  /** A settings editor toggle. */
+  gear,
+  /** An announcement, such as a combat event row. */
+  announce,
+  /** An error or caution marker. */
+  warning,
+  /** People, such as the invite control. */
+  users,
+  /** Start playback. */
+  play,
+  /** A generic document or file, and the sheets panel. */
+  fileText,
 } as const;
 
 /** A name in `ICONS`. */

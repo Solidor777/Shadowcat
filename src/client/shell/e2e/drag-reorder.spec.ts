@@ -263,8 +263,8 @@ function folderRow(tree: Locator, name: string): Locator {
  * ```
  */
 async function folderOrder(tree: Locator): Promise<string[]> {
-  const texts = await tree.locator(".row").allInnerTexts();
-  return texts.map((text) => /📁\s*(\S+)/.exec(text)?.[1] ?? "");
+  const texts = await tree.locator(".row .node").allInnerTexts();
+  return texts.map((text) => /\S+/.exec(text)?.[0] ?? "");
 }
 
 for (const input of INPUTS) {

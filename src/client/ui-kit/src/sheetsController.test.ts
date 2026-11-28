@@ -30,6 +30,7 @@ describe("SheetsController.openDocument", () => {
     expect(reg?.component).toBe(SheetHost);
     expect((reg?.props as { inner: unknown }).inner).toBe("ACTOR");
     expect(reg?.panel?.defaultPlacement).toEqual({ kind: "floating" });
+    expect(reg?.panel?.icon).toBe("fileText");
     expect((reg?.props as { systemPrefix: string }).systemPrefix).toBe("/system");
     expect(panels.opened).toEqual(["sheet:a1"]);
   });

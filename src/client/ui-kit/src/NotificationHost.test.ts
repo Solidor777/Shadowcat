@@ -12,9 +12,9 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 /**
- * The ✕ dismiss button of the single rendered row, found by its fixed class so the message
+ * The dismiss button of the single rendered row, found by its fixed class so the message
  * button (which also dismisses) is never mistaken for it.
- * @returns The ✕ button element.
+ * @returns The dismiss button element.
  * @example await fireEvent.click(dismissButton());
  */
 function dismissButton(): HTMLButtonElement {
@@ -22,6 +22,15 @@ function dismissButton(): HTMLButtonElement {
   if (!el) throw new Error("no dismiss button rendered");
   return el;
 }
+
+test("the dismiss control draws an svg icon and keeps its accessible name", () => {
+  notifications.push("info", "Saved.");
+  render(NotificationHost);
+  const button = dismissButton();
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.getAttribute("aria-label")).toBe("Dismiss");
+  expect(button.textContent?.trim()).toBe("");
+});
 
 test("two identical pushes show one toast", () => {
   notifications.push("info", "Saved.");

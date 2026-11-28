@@ -135,6 +135,20 @@ describe("DocFolderTree parametrization", () => {
     expect(dispatchIntent).toHaveBeenCalledWith([{ op: "move", doc_id: "pb", parent_id: null, old_parent_id: "pa" }]);
   });
 
+  it("the folder node, rename and delete controls draw svg icons and keep their names", async () => {
+    mount();
+    const node = await screen.findByTestId("folder-node-pb");
+    expect(node.querySelector("svg")).not.toBeNull();
+    expect(node.textContent?.trim()).toBe("beta");
+    for (const id of ["folder-rename-pb", "folder-delete-pb"]) {
+      const button = screen.getByTestId(id);
+      expect(button.querySelector("svg"), id).not.toBeNull();
+      expect(button.textContent?.trim(), id).toBe("");
+    }
+    expect(screen.getByTestId("folder-rename-pb").getAttribute("title")).toBe("probe.rename");
+    expect(screen.getByTestId("folder-delete-pb").getAttribute("title")).toBe("probe.delete");
+  });
+
   it("starting a rename focuses the rename input", async () => {
     mount();
     await fireEvent.click(await screen.findByTestId("folder-rename-pb"));
