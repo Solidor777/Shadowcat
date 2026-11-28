@@ -18,7 +18,7 @@ export const factions: Module = {
       contract: PANEL_CONTRACT,
       order: 3,
       component: FactionsPanel,
-      panel: { icon: "🚩", labelKey: "factions.tab" },
+      panel: { icon: "factions", labelKey: "factions.tab" },
     });
   },
 };

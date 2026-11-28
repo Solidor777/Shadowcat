@@ -61,7 +61,9 @@ export interface PanelBadge {
  * contribution shape). Plain data — framework-neutral. `labelKey` is an i18n key the HOST resolves at
  * render (locale-reactive); `gmOnly` panels are hidden from non-GM users by the host. */
 export interface PanelMeta {
-  /** Icon identifier the host resolves to a rendered icon; opaque to core. */
+  /** The panel's glyph. Two forms are accepted: a name in the ui-kit `ICONS` set (such as `"chat"`)
+   * draws that curated svg icon; any other string (an emoji or a letter) is drawn as text. Opaque
+   * to core; the host resolves it. */
   icon: string;
   /** i18n key for the panel's tab label, resolved by the host at render (locale-reactive). */
   labelKey: string;

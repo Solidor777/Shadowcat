@@ -15,7 +15,7 @@ describe("asset-browser module", () => {
     expect(list.length).toBe(1);
     expect(list[0].id).toBe("asset-browser:panel");
     expect(list[0].panel).toEqual({
-      icon: "🖼️",
+      icon: "assetBrowser",
       labelKey: "assetBrowser.tab",
       gmOnly: true,
     });

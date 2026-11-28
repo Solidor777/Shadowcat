@@ -19,7 +19,7 @@ export const gameSettings: Module = {
       contract: PANEL_CONTRACT,
       order: 5,
       component: GameSettingsPanel,
-      panel: { icon: "⚙️", labelKey: "gameSettings.tab", gmOnly: true },
+      panel: { icon: "gameSettings", labelKey: "gameSettings.tab", gmOnly: true },
     });
   },
 };

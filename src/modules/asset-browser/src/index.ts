@@ -29,7 +29,7 @@ export const assetBrowser: Module = {
       contract: PANEL_CONTRACT,
       order: 1,
       component: AssetBrowserPanel,
-      panel: { icon: "🖼️", labelKey: "assetBrowser.tab", gmOnly: true },
+      panel: { icon: "assetBrowser", labelKey: "assetBrowser.tab", gmOnly: true },
     });
     // Pick-mode modal: usable by ANY member (VisualKindEditor and the place
     // tool call pickAsset), so this contribution is deliberately not GM-gated

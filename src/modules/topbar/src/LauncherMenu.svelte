@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog, PanelIcon } from "@shadowcat/ui-kit";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -216,7 +216,7 @@
           onclick={() => activate(p.id)}
           onkeydown={(e) => onItemKeydown(e, i)}
         >
-          <span class="sc-launcher-icon" aria-hidden="true">{p.meta.icon}</span>
+          <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
           <span>{t(p.meta.labelKey)}</span>
         </button>
       {/each}

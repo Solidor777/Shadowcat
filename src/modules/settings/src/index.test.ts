@@ -12,7 +12,7 @@ describe("settings module", () => {
     expect(list.length).toBe(1);
     expect(list[0].order).toBe(6);
     expect(list[0].panel).toEqual({
-      icon: "🔧",
+      icon: "settings",
       labelKey: "settings.tab",
     });
   });

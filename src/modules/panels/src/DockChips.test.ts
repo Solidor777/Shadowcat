@@ -23,3 +23,20 @@ test("DockChips shows a translated fallback for an id missing from meta, not the
   // id standing in as the whole label, not the id's mere presence.
   expect(chip.textContent?.trim()).toBe("Unknown panel (unregistered-id)");
 });
+
+test("DockChips draws a curated icon name as an svg and any other icon as text", () => {
+  render(DockChips, {
+    props: {
+      minimized: ["a", "b"],
+      meta: new Map([
+        ["a", { labelKey: "a.tab", icon: "audio" }],
+        ["b", { labelKey: "b.tab", icon: "B" }],
+      ]) as never,
+      onRestore: () => {},
+    },
+    context: setAppContextForTest(),
+  });
+  expect(screen.getByTestId("chip-a").querySelector("svg")).not.toBeNull();
+  expect(screen.getByTestId("chip-b").querySelector("svg")).toBeNull();
+  expect(screen.getByTestId("chip-b").textContent).toContain("B");
+});

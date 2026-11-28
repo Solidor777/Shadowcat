@@ -29,7 +29,7 @@ export const settings: Module = {
       contract: PANEL_CONTRACT,
       order: 6,
       component: Settings,
-      panel: { icon: "🔧", labelKey: "settings.tab" },
+      panel: { icon: "settings", labelKey: "settings.tab" },
     });
     ctx.contributions.contribute({ id: "settings:tour", contract: TOUR_CONTRACT, component: null, tour: settingsTour });
     ctx.contributions.contribute({

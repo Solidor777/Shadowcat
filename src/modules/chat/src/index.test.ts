@@ -20,7 +20,7 @@ describe("chat module", () => {
     expect(list.length).toBe(1);
     expect(list[0].order).toBe(0);
     expect(list[0].panel).toEqual({
-      icon: "💬",
+      icon: "chat",
       labelKey: "chat.tab",
       defaultPlacement: { kind: "docked", zone: "right" },
       badge: chatUnreadBadge,

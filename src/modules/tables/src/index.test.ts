@@ -15,7 +15,7 @@ describe("tables module", () => {
     expect(list.length).toBe(1);
     expect(list[0].order).toBe(3);
     expect(list[0].panel).toEqual({
-      icon: "📋",
+      icon: "tables",
       labelKey: "tables.tab",
     });
     expect(list[0].panel?.defaultPlacement).toBeUndefined();

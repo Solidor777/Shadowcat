@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, PanelIcon } from "@shadowcat/ui-kit";
 
   /** Bottom switcher for the compact (narrow-viewport) presentation: a full-
    * screen active view plus a tab strip listing every registered panel in
@@ -106,7 +106,7 @@
         title={label(id)}
         data-testid="compact-switch-{id}"
         onclick={() => onSwitch(id)}
-      >{m?.icon ?? id.slice(0, 1)}</button>
+      ><PanelIcon icon={m?.icon ?? id.slice(0, 1)} /></button>
     {/each}
   </div>
 </div>

@@ -17,7 +17,7 @@ import type {
 } from "dockview-core";
 import { mount, unmount } from "svelte";
 import { consoleLogger, randomUuid, type Logger, type PanelMeta, type ZoneId } from "@shadowcat/core";
-import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY, performanceController } from "@shadowcat/ui-kit";
+import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY, performanceController, PanelIcon } from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
 import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
@@ -393,6 +393,14 @@ class PanelTabRenderer implements ITabRenderer {
   readonly element: HTMLElement;
   /** The tab's icon element. */
   #iconEl: HTMLElement;
+  /** The mounted `PanelIcon` inside `#iconEl`, with the icon string it was mounted for; `null` before
+   * the first render. Re-mounted only when the icon string changes. */
+  #iconMount: {
+    /** The handle `unmount` takes. */
+    view: ReturnType<typeof mount>;
+    /** The icon string the view was mounted for. */
+    icon: string;
+  } | null = null;
   /** The tab's label element; text kept current with `i18n.subscribe` and `getMeta()`. */
   #labelEl: HTMLElement;
   /** The tab's badge count element; visibility/text driven by `#unsubBadge`'s callback. */
@@ -492,7 +500,12 @@ class PanelTabRenderer implements ITabRenderer {
    */
   #renderLabels(): void {
     const meta = this.getMeta();
-    this.#iconEl.textContent = meta?.icon ?? "";
+    const icon = meta?.icon ?? "";
+    if (this.#iconMount?.icon !== icon) {
+      if (this.#iconMount) void unmount(this.#iconMount.view);
+      this.#iconEl.textContent = "";
+      this.#iconMount = { view: mount(PanelIcon, { target: this.#iconEl, props: { icon } }), icon };
+    }
     this.#labelEl.textContent = meta ? i18n.t(meta.labelKey) : this.id;
     this.#menuBtn.setAttribute("aria-label", i18n.t("panels.menu"));
   }
@@ -565,6 +578,8 @@ class PanelTabRenderer implements ITabRenderer {
     this.#closeMenu?.();
     this.#unsubLocale();
     this.#unsubBadge?.();
+    if (this.#iconMount) void unmount(this.#iconMount.view);
+    this.#iconMount = null;
   }
 }
 

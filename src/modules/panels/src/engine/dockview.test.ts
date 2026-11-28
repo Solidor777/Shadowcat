@@ -1098,6 +1098,29 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
   expect(tabEl.querySelector(".sc-tab-menu-btn")).toBeTruthy();
 });
 
+test("custom tab: a curated icon name renders as an svg and any other icon string as text", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat", "notes"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  layout = applyOp(layout, { op: "dock", id: "notes", zone: "right", group: 0 });
+  const meta = new Map<string, PanelMeta>([
+    ["chat", { icon: "audio", labelKey: "test.chatLabel" }],
+    ["notes", { icon: "N", labelKey: "test.notesLabel" }],
+  ]);
+  engine.apply(layout.expanded, meta);
+
+  const icons = [...host.querySelectorAll<HTMLElement>(".sc-tab-icon")];
+  expect(icons).toHaveLength(2);
+  expect(icons.filter((el) => el.querySelector("svg") !== null)).toHaveLength(1);
+  expect(icons.find((el) => el.querySelector("svg") === null)!.textContent).toBe("N");
+});
+
 test("custom tab: tab wrappers carry exactly one dv-active-tab and the rest dv-inactive-tab, the classes the stylesheet's inactive-tab menu button hide rule keys on", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");

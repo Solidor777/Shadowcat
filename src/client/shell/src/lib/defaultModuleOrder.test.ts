@@ -28,6 +28,7 @@ import { audio } from "@shadowcat/module-audio";
 import { sheetPlaylist } from "@shadowcat/module-sheet-playlist";
 import { vfx } from "@shadowcat/module-vfx";
 import { SHEET_FALLBACK_CONTRACT, sheetContract } from "@shadowcat/core";
+import { ICONS } from "@shadowcat/ui-kit";
 import { ducking } from "@shadowcat/module-ducking";
 import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
 
@@ -65,6 +66,20 @@ describe("default module set — default docked panel", () => {
     expect(layout.compact.order.sort()).toEqual(
       ["chat:panel", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
     );
+  });
+});
+
+describe("default module set — panel icons", () => {
+  it("every built-in panel names a distinct curated icon", () => {
+    const contributions = new ContributionRegistry();
+    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx]) {
+      m.register(ctx);
+    }
+    const icons = contributions.contributionsFor(PANEL_CONTRACT).map((c) => c.panel?.icon ?? "");
+    expect(icons).toHaveLength(12);
+    for (const icon of icons) expect(Object.keys(ICONS), icon).toContain(icon);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 });
 

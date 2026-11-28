@@ -14,7 +14,7 @@ describe("game-settings module", () => {
     const list = contributions.contributionsFor(PANEL_CONTRACT);
     expect(list.length).toBe(1);
     expect(list[0].panel).toEqual({
-      icon: "⚙️",
+      icon: "gameSettings",
       labelKey: "gameSettings.tab",
       gmOnly: true,
     });

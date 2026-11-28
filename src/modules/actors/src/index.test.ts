@@ -14,7 +14,7 @@ describe("actors module", () => {
     const list = contributions.contributionsFor(PANEL_CONTRACT);
     expect(list.length).toBe(1);
     expect(list[0].panel).toEqual({
-      icon: "👥",
+      icon: "actors",
       labelKey: "actors.tab",
     });
   });

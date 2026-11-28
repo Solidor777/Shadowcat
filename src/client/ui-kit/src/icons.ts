@@ -25,9 +25,22 @@ import send from "@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw";
 import tool from "@phosphor-icons/core/assets/regular/wrench.svg?raw";
 import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
 import audio from "@phosphor-icons/core/assets/regular/speaker-high.svg?raw";
+import actors from "@phosphor-icons/core/assets/regular/users.svg?raw";
+import assetBrowser from "@phosphor-icons/core/assets/regular/image.svg?raw";
+import chat from "@phosphor-icons/core/assets/regular/chat-circle.svg?raw";
+import combat from "@phosphor-icons/core/assets/regular/sword.svg?raw";
+import conditions from "@phosphor-icons/core/assets/regular/sparkle.svg?raw";
+import factions from "@phosphor-icons/core/assets/regular/flag.svg?raw";
+import gameSettings from "@phosphor-icons/core/assets/regular/gear.svg?raw";
+import notes from "@phosphor-icons/core/assets/regular/notebook.svg?raw";
+import sceneBrowser from "@phosphor-icons/core/assets/regular/map-trifold.svg?raw";
+import settings from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
+import tables from "@phosphor-icons/core/assets/regular/table.svg?raw";
+import vfx from "@phosphor-icons/core/assets/regular/magic-wand.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
- * scene tool whose `SceneToolMeta.icon` names no entry here. */
+ * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
+ * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries. */
 export const ICONS = {
   select,
   place,
@@ -50,6 +63,18 @@ export const ICONS = {
   tool,
   pause,
   audio,
+  actors,
+  assetBrowser,
+  chat,
+  combat,
+  conditions,
+  factions,
+  gameSettings,
+  notes,
+  sceneBrowser,
+  settings,
+  tables,
+  vfx,
 } as const;
 
 /** A name in `ICONS`. */

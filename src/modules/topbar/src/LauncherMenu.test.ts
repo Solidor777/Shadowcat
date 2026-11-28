@@ -309,3 +309,16 @@ test("ArrowDown from the last panel item reaches Reset layout", async () => {
   await fireEvent.keyDown(last, { key: "ArrowDown" });
   expect(document.activeElement).toBe(screen.getByTestId("launcher-reset-layout"));
 });
+
+test("a launcher item draws a curated icon name as an svg and any other icon as text", async () => {
+  const { bridge } = bridgeWith([
+    ["a:panel", { icon: "audio", labelKey: "a.tab" }],
+    ["b:panel", { icon: "B", labelKey: "b.tab" }],
+  ]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  expect(screen.getByTestId("launcher-item-a:panel").querySelector(".sc-launcher-icon svg")).not.toBeNull();
+  const text = screen.getByTestId("launcher-item-b:panel").querySelector(".sc-launcher-icon")!;
+  expect(text.querySelector("svg")).toBeNull();
+  expect(text.textContent).toBe("B");
+});

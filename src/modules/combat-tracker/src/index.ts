@@ -22,7 +22,7 @@ export const combatTracker: Module = {
       order: 2,
       component: CombatTrackerPanel,
       props: { badge },
-      panel: { icon: "⚔️", labelKey: "combatTracker.tab", badge },
+      panel: { icon: "combat", labelKey: "combatTracker.tab", badge },
     });
     ctx.hooks.on("combat:turn-start", (p) => badge.onTurnStart(p as CoreHooks["combat:turn-start"]), { requires: "^1.0.0" });
     ctx.hooks.on("combat:turn-end", (p) => badge.onTurnEnd(p as CoreHooks["combat:turn-end"]));

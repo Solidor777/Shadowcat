@@ -19,7 +19,7 @@ export const sceneBrowser: Module = {
       contract: PANEL_CONTRACT,
       order: 6,
       component: SceneBrowserPanel,
-      panel: { icon: "🗺️", labelKey: "sceneBrowser.tab", gmOnly: true },
+      panel: { icon: "sceneBrowser", labelKey: "sceneBrowser.tab", gmOnly: true },
     });
     ctx.contributions.contribute({ id: "scene-browser:tour", contract: TOUR_CONTRACT, component: null, tour: sceneBrowserTour });
   },
