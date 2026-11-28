@@ -19,6 +19,14 @@ test("a PanelIcon with any other string renders it as text and no svg", () => {
   expect(container.textContent).toBe("👥");
 });
 
+test("a markup string passed as an icon renders as text and creates no element", () => {
+  const markup = "<img src=x onerror=1>";
+  const { container } = render(PanelIcon, { icon: markup });
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.querySelector("svg")).toBeNull();
+  expect(container.textContent).toBe(markup);
+});
+
 test("a string naming an inherited object member is text, not an icon", () => {
   expect(resolvePanelIcon("toString")).toEqual({ text: "toString" });
   expect(resolvePanelIcon("constructor")).toEqual({ text: "constructor" });

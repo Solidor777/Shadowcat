@@ -13,6 +13,7 @@ import { conditions } from "@shadowcat/module-conditions";
 import { combatTracker } from "@shadowcat/module-combat-tracker";
 import { gameSettings } from "@shadowcat/module-game-settings";
 import { sceneTools } from "@shadowcat/module-scene-tools";
+import { sceneBrowser } from "@shadowcat/module-scene-browser";
 import { chat } from "@shadowcat/module-chat";
 import { notes } from "@shadowcat/module-notes";
 import { tables } from "@shadowcat/module-tables";
@@ -73,11 +74,11 @@ describe("default module set — panel icons", () => {
   it("every built-in panel names a distinct curated icon", () => {
     const contributions = new ContributionRegistry();
     const ctx = { contributions, hooks: { on: () => () => {} } } as never;
-    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx]) {
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, sceneBrowser, chat, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
     const icons = contributions.contributionsFor(PANEL_CONTRACT).map((c) => c.panel?.icon ?? "");
-    expect(icons).toHaveLength(12);
+    expect(icons).toHaveLength(13);
     for (const icon of icons) expect(Object.keys(ICONS), icon).toContain(icon);
     expect(new Set(icons).size).toBe(icons.length);
   });

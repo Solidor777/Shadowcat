@@ -42,7 +42,9 @@ near 1000 would hide behind floating windows once a few are open.
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;
   depends on `core-ui ^0.1.0`.
 - **Provides** `shadowcat.panel` (multi) — the contract panels contribute into,
-  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge).
+  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge). `icon` is a name
+  from the ui-kit icon set or any text (such as an emoji); a name is resolved first, and
+  any other string is drawn as plain text, never as markup.
 - `ctx.panels` (`PanelsApi` + chips view) is the imperative seam other modules
   use; `ctx.uiState.get/setPanelLayout` persists the layout blob per world.
 - The stage well has special veto rules (`STAGE_ID` in `engine/policy`).

@@ -123,7 +123,9 @@ component to a contract the host renders:
 <<< @/../../examples/module-initiative-tracker/src/index.ts#register
 
 The `panel` metadata drives the panel-manager host: `icon` and `labelKey` render
-the tab, `gmOnly: true` hides the panel from non-GM users (a UI filter — the
+the tab. `icon` is either a name from the ui-kit icon set (such as `"audio"`) or any
+text, such as an emoji; a name is resolved first, and any other string is drawn as
+plain text, never as markup. `gmOnly: true` hides the panel from non-GM users (a UI filter — the
 server still enforces real permissions on everything the panel does), and an
 absent `defaultPlacement` means the panel starts launcher-only (closed).
 
