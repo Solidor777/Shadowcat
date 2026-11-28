@@ -727,14 +727,14 @@
         class="gm-view"
         data-testid="gm-view-select"
         data-tour="stage.gm-view"
-        aria-label="GM vision mode"
+        aria-label={t("stage.gmView.label")}
         bind:value={gmView}
         onchange={applyGmView}
       >
-        <option value="all">See all</option>
-        <option value="fog">Preview fog</option>
+        <option value="all">{t("stage.gmView.all")}</option>
+        <option value="fog">{t("stage.gmView.fog")}</option>
         {#each playerOptions as owner (owner)}
-          <option value={`as:${owner}`}>See as {members.get(owner) ?? owner.slice(0, 8)}</option>
+          <option value={`as:${owner}`}>{t("stage.gmView.seeAs", { name: members.get(owner) ?? owner.slice(0, 8) })}</option>
         {/each}
       </select>
     </div>

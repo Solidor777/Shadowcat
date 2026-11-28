@@ -94,6 +94,27 @@ test("mounts a canvas, subscribes to the scene channel, and tears down on unmoun
   await vi.waitFor(() => expect(backend.destroyed).toBe(true));
 });
 
+/** A `t` that renders the see-as option template, passing every other key through. */
+const seeAsT = (k: string, p?: Record<string, unknown>): string => (k === "stage.gmView.seeAs" ? `See as ${String(p?.name)}` : k);
+
+test("the GM vision select takes its label and option texts from the locale keys", async () => {
+  const createBackend = vi.fn(async () => fakeBackend());
+  const { getByLabelText, getByText } = render(Stage, {
+    props: { createBackend },
+    context: setAppContextForTest({
+      role: "gm",
+      documents: tokenDocs(),
+      members: new Map([[OWNER, "Alice"]]),
+      subscribeScene: () => ({ unsubscribe() {} }),
+      t: (k: string, p?: Record<string, unknown>) => (p ? `${k}|${JSON.stringify(p)}` : k),
+    }),
+  });
+  await vi.waitFor(() => expect(getByLabelText("stage.gmView.label")).toBeTruthy());
+  expect(getByText("stage.gmView.all")).toBeTruthy();
+  expect(getByText("stage.gmView.fog")).toBeTruthy();
+  await vi.waitFor(() => expect(getByText('stage.gmView.seeAs|{"name":"Alice"}')).toBeTruthy());
+});
+
 test("see-as picker labels options by username from the members map", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
   const { getByText } = render(Stage, {
@@ -102,6 +123,7 @@ test("see-as picker labels options by username from the members map", async () =
       role: "gm",
       documents: tokenDocs(),
       members: new Map([[OWNER, "Alice"]]),
+      t: seeAsT,
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
@@ -126,6 +148,7 @@ test("see-as picker lists the player who owns a token through its linked actor",
       role: "gm",
       documents: docs,
       members: new Map([[OWNER, "Alice"]]),
+      t: seeAsT,
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
@@ -167,6 +190,7 @@ test("see-as picker falls back to the short id for an unknown owner", async () =
       role: "gm",
       documents: tokenDocs(),
       members: new Map(),
+      t: seeAsT,
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
