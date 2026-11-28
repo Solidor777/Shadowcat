@@ -636,7 +636,14 @@ describe("MessageCard — GM recalc menu", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), role: "gm" }),
     });
-    expect(container.querySelector(".recalc-menu")).not.toBeNull();
+    const details = container.querySelector("details.recalc") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    details.open = true;
+    const menu = details.querySelector(".recalc-menu") as HTMLElement;
+    expect(menu).not.toBeNull();
+    const buttonNames = Array.from(menu.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    expect(buttonNames).toEqual(["chat.roll.reroll", "chat.roll.remove", "chat.roll.replace"]);
+    expect(menu.querySelectorAll('input[type="number"]')).toHaveLength(1);
   });
 
   it("gives each die's replace input a distinct aria-label on a multi-die roll", () => {

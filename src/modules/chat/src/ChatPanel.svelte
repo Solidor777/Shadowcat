@@ -526,7 +526,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-row);
-    // Fades the top edge so scrolled-away messages dissolve instead of being cut off.
+    // Fades the top edge so scrolled-away messages dissolve instead of being cut off. The top padding
+    // equals the fade height, so at scrollTop 0 the fade covers only empty space, not the first message.
+    padding-top: var(--space-3);
     mask-image: linear-gradient(to bottom, transparent 0, #000 var(--space-3));
   }
   .empty {

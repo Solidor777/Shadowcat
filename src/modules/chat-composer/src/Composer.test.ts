@@ -935,12 +935,18 @@ describe("Composer button names", () => {
     renderComposer({ documents: storeWithImagesToggle(true) });
     const buttons = Array.from(document.querySelectorAll("button"));
     expect(buttons.length).toBeGreaterThan(0);
+    const named: Array<[string, string]> = [];
     for (const button of buttons) {
       const text = button.textContent?.trim() ?? "";
       if (!text) continue;
       const name = button.getAttribute("aria-label") ?? text;
       expect(name.startsWith(text)).toBe(true);
+      named.push([text, name]);
     }
+    expect(named).toEqual([
+      ["chat.composer.docLinkButton", "chat.composer.docLinkButton"],
+      ["chat.composer.send", "chat.composer.send"],
+    ]);
   });
 });
 
