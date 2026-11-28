@@ -53,7 +53,8 @@ describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
 
   it("keeps a persisted null activeView when a late registration arrives", () => {
     const closed: PanelLayoutV1 = { ...base(), compact: { activeView: null, order: ["chat"] } };
-    const { layout, source } = decodeLayout(encodeLayout(closed), new Set(["chat"]), fallback);
+    const { layout, source } = decodeLayout(encodeLayout(closed), new Set(), fallback);
+    expect(layout.compact.order).toEqual([]);
     expect(layout.compact.activeView).toBeNull();
     const placed = placeNewRegistrations(layout, [{ id: "chat" }, { id: "assets", placement: { kind: "minimized" } }], source);
     expect(placed.compact.order).toEqual(["chat", "assets"]);

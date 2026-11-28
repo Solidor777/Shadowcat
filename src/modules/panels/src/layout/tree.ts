@@ -1102,8 +1102,8 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * callers pass registrations pre-sorted by contribution order; a docked default joins the
  * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
  * The compact view is seeded (from `persistedSource`'s view when it survives, else the first id)
- * only when `l` knew no panels before the call; a null `activeView` on a layout that already has
- * panels stays null.
+ * only when neither `l` nor `persistedSource` knew panels before the call; a null `activeView` on a
+ * layout that already has panels, or over a `persistedSource` with a non-empty order, stays null.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1135,9 +1135,12 @@ export function placeNewRegistrations(
 ): PanelLayoutV1 {
   let out = l;
   let changed = false;
-  // A layout that already knows panels keeps a null `activeView`: it records that every panel was
-  // closed, and a later registration must not bring one back.
-  const hadKnownPanels = l.compact.order.length > 0;
+  // A null `activeView` over known panels records that every panel was closed, and a later
+  // registration must not bring one back. The layout itself may know none yet (it was pruned
+  // against a registry that had not filled), so the persisted source's own order and null view
+  // carry that record.
+  const hadKnownPanels =
+    l.compact.order.length > 0 || (persistedSource != null && persistedSource.compact.activeView === null && persistedSource.compact.order.length > 0);
   for (const reg of regs) {
     if (out.compact.order.includes(reg.id)) continue;
     changed = true;

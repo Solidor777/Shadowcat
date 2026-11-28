@@ -1135,3 +1135,49 @@ test("a pop-in in portrait docks the panel in the bottom group", () => {
   expect(loc.where === "docked" && loc.zone).toBe("bottom");
   expect(ctrl.layout.expanded.zones.right.groups).toEqual([]);
 });
+
+/** Registers the two test panels on a registry that starts empty.
+ * @param r The registry to fill.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * registerBoth(new ContributionRegistry());
+ * ```
+ */
+function registerBoth(r: ContributionRegistry): void {
+  for (const id of ["a:panel", "b:panel"]) {
+    r.contribute({ id, contract: PANEL_CONTRACT, component: {}, panel: { icon: id, labelKey: `${id}.tab`, defaultPlacement: { kind: "minimized" } } });
+  }
+}
+
+test("a saved layout with every panel closed stays closed when panels register after construction", () => {
+  const saved = { ...defaultLayout([{ id: "a:panel" }, { id: "b:panel" }]), compact: { activeView: null, order: ["a:panel", "b:panel"] } };
+  const contributions = new ContributionRegistry();
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => encodeLayout(saved),
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  registerBoth(contributions);
+  ctrl.syncRegistrations(ctrl.visibleRegs);
+  expect(ctrl.layout.compact.order).toEqual(["a:panel", "b:panel"]);
+  expect(ctrl.layout.compact.activeView).toBeNull();
+});
+
+test("a never-saved layout gets a compact view when its first panels register", () => {
+  const contributions = new ContributionRegistry();
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  registerBoth(contributions);
+  ctrl.syncRegistrations(ctrl.visibleRegs);
+  expect(ctrl.layout.compact.activeView).toBe("a:panel");
+});
