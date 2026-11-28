@@ -257,4 +257,11 @@ describe("CombatHeader turn label", () => {
     expect(text).toContain("combatTracker.turn");
     expect(text).not.toContain("turnOf");
   });
+
+  it("falls back to the nameless label when the turn's row has a null name", () => {
+    const { container } = renderTurn("combatant-1", [{ ...named, name: null }]);
+    const text = container.querySelector("header")?.textContent ?? "";
+    expect(text).toContain("combatTracker.turn");
+    expect(text).not.toContain("turnOf");
+  });
 });
