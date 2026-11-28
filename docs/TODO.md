@@ -265,11 +265,6 @@ so they wait for a ruling rather than shipping with the uncontested batch.
   measure the stutter before building. (M)
 
 ## Awaiting an owner decision
-- TODO: Replace the emoji glyphs in the launcher, the tool rail, the audio mute button and the chips
-  with one line-icon set. Owner chose Phosphor (regular weight), from the official package. The set needs a
-  small `Icon` component in the ui-kit, which is new exported surface that mods build against. Cost: the
-  icon package (MIT licence, checked), the `Icon` component, and a change
-  at about 30 components.
 - TODO: Add the owner's fonts: Lato for the product name, headings, toasts and the app's own chat
   notices; Open Sans for body text and typed chat. Bundled, never loaded from a third party. Lato has
   no 600 weight, so headings move to 700. Cost: one font file per weight (inferred: about 30 to 60 KB each as a Latin WOFF2

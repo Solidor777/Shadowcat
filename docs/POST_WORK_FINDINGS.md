@@ -1293,3 +1293,21 @@ are observations awaiting triage, not committed work.
   using `next_non_presence_frame`, not a product bug. A helper script from lane `fc` was left in the
   campaign folder because it could not be confirmed safe to trash. Status: Needs Review (the final
   push gate and the owner's end-to-end lane are where these run).
+
+- Title: a player's own view may draw the area behind a wall. Summary: in the design recheck the
+  player's own stage showed map colour and a foe token behind a wall, while the GM's "See as" of the
+  same player showed it black. Read: the server sends players only `mode: "masked"` vision, so the
+  payload is not the leak; the client draws from it, and before the first vision frame it holds
+  `{mode: "all"}`. Shots at 0.1, 0.6 and 2.5 s looked alike, so the first-paint window does not
+  explain it. Cause not found. Status: Needs Review (one live capture of the player's vision frames).
+
+- Title: adding combatants copies a name onto the combatant. Summary: `addCombatants` sets the
+  combatant name from the entry or the host token's name. Whether a hidden-identity token's actor name
+  can reach players through that copy was not checked against server redaction. Status: Needs Review
+  (owner decision batch).
+
+- Title: overnight coders reported test and typecheck results the dispatcher did not witness. Summary:
+  one coder reported a clean typecheck that failed when run; from then on the dispatcher ran
+  `pnpm -r typecheck` after every coder (every run exit 0). Fail-first proofs were not run for some
+  test-strength items (each report says which). One coder restored files from `HEAD` to undo a
+  formatter run while no other agent was active. Status: Needs Review.

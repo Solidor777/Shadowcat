@@ -109,3 +109,19 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
+
+## Stage — viewing another scene can keep the previous scene's background
+
+- [Major, FIX COMMITTED, LIVE CHECK PENDING] Measured in the design recheck: after the GM views a second
+  scene whose background was just set, the stage keeps painting the first scene's art for 6 s or more,
+  also after a reload; Activate shows the right art. Read: `PixiBackend.setBackground` kept the old
+  sprite when the new texture load resolved `null`. Committed: `SceneReconciler.reconcile` clears the
+  background when the viewed scene id changes, and `setBackground(null)` clears the sprite and
+  cancels an in-flight load. Unit tests pass; the live View walk has not been re-run, so it stays open.
+
+## Floating panels — dockview writes `aria-level` onto panels to order them
+
+- [Minor, CAUSE READ, OWNER DECISION] The vendored dockview-core overlay (`AriaLevelTracker`) sets
+  `aria-level` on floating panel containers and reads it back for z-order, so screen readers hear a
+  heading level on a non-heading. A fix either moves z-order to Shadowcat's own state or patches the
+  vendored crate; owner decision batch item.
