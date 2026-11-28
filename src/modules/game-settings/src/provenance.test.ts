@@ -76,7 +76,9 @@ describe("settings provenance", () => {
     const lines = [...document.querySelectorAll('[data-testid^="provenance:"]')];
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
-      const labelled = line.previousElementSibling?.tagName === "LABEL" || line.parentElement?.querySelector(".prov-label") != null;
+      const row = line.closest(".prov-row");
+      const rowLabelled = row !== null && Array.from(row.children).some((child) => child.classList.contains("prov-label"));
+      const labelled = line.previousElementSibling?.tagName === "LABEL" || rowLabelled;
       expect(labelled, line.getAttribute("data-testid") ?? "").toBe(true);
     }
   });
