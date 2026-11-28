@@ -268,9 +268,10 @@
     {#if !loaded}
       <p>{t("settings.backups.loading")}</p>
     {:else if listing}
+      {@const noLimit = listing.policy.keep_last === null && listing.policy.keep_days === null}
       <div class="policy">
         <p>
-          {#if listing.policy.keep_last === null && listing.policy.keep_days === null}
+          {#if noLimit}
             {t("settings.backups.policyKeepAll")}
           {:else}
             {t("settings.backups.policyLabel")}
@@ -290,14 +291,16 @@
         <button
           type="button"
           onclick={applyNow}
-          title={listing.policy.keep_last === null && listing.policy.keep_days === null
-            ? t("settings.backups.applyNowDisabled")
-            : undefined}
-          disabled={busy || staged !== null ||
-            (listing.policy.keep_last === null && listing.policy.keep_days === null)}
+          aria-describedby={noLimit ? "backup-apply-now-reason" : undefined}
+          disabled={busy || staged !== null || noLimit}
         >
           {t("settings.backups.applyNow")}
         </button>
+        {#if noLimit}
+          <p class="hint" id="backup-apply-now-reason" data-testid="backup-apply-now-reason">
+            {t("settings.backups.applyNowDisabled")}
+          </p>
+        {/if}
         {#if pruned !== null}
           <p class="ok">
             {pruned === 0

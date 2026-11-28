@@ -245,19 +245,35 @@ describe("BackupManager", () => {
       expect((screen.getByText("settings.backups.applyNow") as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("the disabled Apply now button explains why through its title; enabled it has none", async () => {
+    it("the disabled Apply now button states why in visible text; enabled it has none", async () => {
       const { listBackups } = await import("@shadowcat/core");
       const view = render(BackupManager, { context: setAppContextForTest({ serverRole: "admin" }) });
       const disabled = (await screen.findByText("settings.backups.applyNow")) as HTMLButtonElement;
       expect(disabled.disabled).toBe(true);
-      expect(disabled.getAttribute("title")).toBe("settings.backups.applyNowDisabled");
+      expect(screen.getByTestId("backup-apply-now-reason").textContent?.trim()).toBe("settings.backups.applyNowDisabled");
+      expect(disabled.getAttribute("aria-describedby")).toBe("backup-apply-now-reason");
       view.unmount();
       vi.mocked(listBackups).mockResolvedValue(listing({ policy: { keep_last: 1, keep_days: null } }) as never);
       render(BackupManager, { context: setAppContextForTest({ serverRole: "admin" }) });
       await vi.waitFor(() =>
         expect((screen.getByText("settings.backups.applyNow") as HTMLButtonElement).disabled).toBe(false),
       );
-      expect(screen.getByText("settings.backups.applyNow").hasAttribute("title")).toBe(false);
+      expect(screen.queryByTestId("backup-apply-now-reason")).toBeNull();
+      expect(screen.getByText("settings.backups.applyNow").hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("Apply now is disabled once a restore is staged, even with a limit set", async () => {
+      const { listBackups } = await import("@shadowcat/core");
+      vi.mocked(listBackups).mockResolvedValue(listing({ policy: { keep_last: 1, keep_days: null } }) as never);
+      vi.mocked(confirmDialog).mockResolvedValue(true);
+      render(BackupManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+      await vi.waitFor(() =>
+        expect((screen.getByText("settings.backups.applyNow") as HTMLButtonElement).disabled).toBe(false),
+      );
+      const buttons = await screen.findAllByRole("button", { name: "settings.backups.restoreRow" });
+      await fireEvent.click(buttons[0]);
+      await screen.findByRole("status");
+      expect((screen.getByText("settings.backups.applyNow") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("shows the configured limits read-only and Apply now prunes, reports the count and reloads", async () => {

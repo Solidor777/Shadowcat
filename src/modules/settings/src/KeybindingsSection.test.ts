@@ -2,19 +2,21 @@ import { describe, it, expect, afterEach } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { HookBus, KeybindingsController, silentLogger } from "@shadowcat/core";
+import { t as realT } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import KeybindingsSection from "./KeybindingsSection.svelte";
 
 describe("KeybindingsSection", () => {
   let controller: KeybindingsController | undefined;
 
-  /** Renders the section over a real controller with one binding on `KeyK`. */
-  function renderSection(): { fired: { count: number }; container: HTMLElement } {
+  /** Renders the section over a real controller with one binding on `defaultCombo`; `t` replaces the
+   * identity-echo translator so a test can resolve labels through the real catalog. */
+  function renderSection(defaultCombo = "KeyK", t?: typeof realT): { fired: { count: number }; container: HTMLElement } {
     const target = new EventTarget();
     controller = new KeybindingsController(new HookBus(silentLogger), target);
     const fired = { count: 0 };
     controller.register("example", "ping", {
-      defaultCombo: "KeyK",
+      defaultCombo,
       labelKey: "example.ping",
       action: () => {
         fired.count += 1;
@@ -29,7 +31,7 @@ describe("KeybindingsSection", () => {
     };
     const { container } = render(KeybindingsSection, {
       props: { keybindings },
-      context: setAppContextForTest({}),
+      context: setAppContextForTest(t ? { t } : {}),
     });
     return { fired, container };
   }
@@ -56,6 +58,11 @@ describe("KeybindingsSection", () => {
     expect(container.querySelector(".row")?.getAttribute("title")).toBe("example");
   });
 
+  it("labels a Backquote binding through the real en catalog", () => {
+    const { container } = renderSection("Backquote", realT);
+    expect(container.querySelector("kbd.keycap")?.textContent).toBe("`");
+  });
+
   it("Change and Clear share one actions parent", () => {
     renderSection();
     const change = screen.getByRole("button", { name: "settings.keybindings.rebind" });
@@ -77,10 +84,11 @@ describe("KeybindingsSection", () => {
   });
 
   it("clearing a binding unbinds it and its action no longer fires on the old default", async () => {
-    const { fired } = renderSection();
+    const { fired, container } = renderSection();
     await fireEvent.click(screen.getByRole("button", { name: "settings.keybindings.clear" }));
     expect(controller!.allBindings()[0].combo).toBeNull();
     expect(screen.getByText("settings.keybindings.unbound")).toBeTruthy();
+    expect(container.querySelector("kbd")).toBeNull();
     expect(fired.count).toBe(0);
   });
 
