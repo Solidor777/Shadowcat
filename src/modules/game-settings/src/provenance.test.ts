@@ -58,4 +58,26 @@ describe("settings provenance", () => {
     expect(screen.getByTestId("provenance:scene.fog").textContent).toContain("System default");
     expect(screen.queryByLabelText("Reset Fog of war to system default")).toBeNull();
   });
+
+  it("shows the fog source under a visible Fog of war label in the same row as its reset button", () => {
+    const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
+    const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
+    const row = screen.getByTestId("provenance:scene.fog").closest(".prov-row");
+    expect(row).not.toBeNull();
+    expect(row?.querySelector(".prov-label")?.textContent).toBe("Fog of war");
+    expect(row?.contains(screen.getByLabelText("Reset Fog of war to system default"))).toBe(true);
+  });
+
+  it("every provenance line follows a label or sits in a row that carries its own label", () => {
+    const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
+    const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
+    const lines = [...document.querySelectorAll('[data-testid^="provenance:"]')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      const labelled = line.previousElementSibling?.tagName === "LABEL" || line.parentElement?.querySelector(".prov-label") != null;
+      expect(labelled, line.getAttribute("data-testid") ?? "").toBe(true);
+    }
+  });
 });

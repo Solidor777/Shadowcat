@@ -688,9 +688,13 @@
     {@render provControl("scene.lightMode", wsys.scene?.lightMode, "gameSettings.lightMode")}
 
     <!-- No editable world-level fog control exists: only the per-scene override below has an
-         input. This section renders the provenance hint + reset-to-system button standalone,
-         reading the current stored value from wsys for the reset's OCC pre-image. -->
-    {@render provControl("scene.fog", wsys.scene?.fog, "gameSettings.fog")}
+         input. The row carries its own visible label so the provenance hint and the
+         reset-to-system button are not read as a second line of the light-mode row; the
+         current stored value from wsys is the reset's OCC pre-image. -->
+    <div class="prov-row">
+      <span class="prov-label">{ctx.t("gameSettings.fog")}</span>
+      {@render provControl("scene.fog", wsys.scene?.fog, "gameSettings.fog")}
+    </div>
 
     <label>
       {ctx.t("gameSettings.diagonalRule")}
@@ -1481,6 +1485,19 @@
   label + .hint,
   .hint + .reset-to-system {
     margin-top: calc(var(--gap-group) - var(--gap-row));
+  }
+  /* A label-only row: the label, its provenance hint and the reset button share one wrapping line. */
+  .prov-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+    max-width: 100%;
+  }
+  .prov-row .hint,
+  .prov-row .hint + .reset-to-system {
+    margin-top: 0;
   }
   .band-row,
   .mode-row {
