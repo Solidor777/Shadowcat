@@ -311,7 +311,7 @@ test("a selected grid tile draws a ring over the image that coexists with the fo
   expect(pressedRule.slice(0, pressedRule.indexOf("}"))).not.toContain("outline");
 });
 
-test("the stacked layouts size the listing row from the column's content, whose listing keeps a two-tile-row floor", () => {
+test("the stacked layouts size the listing row from the column's content, whose listing contributes only its two-tile-row floor", () => {
   // jsdom does not apply component styles, so the container rules and the listing floor are read from the source.
   const stacked = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("// Compact (<48rem)"));
   expect(stacked).not.toMatch(/minmax\(\s*[\d.]+rem/);
@@ -320,6 +320,8 @@ test("the stacked layouts size the listing row from the column's content, whose 
   const start = gridSource.indexOf(".grid-viewport {");
   const viewport = gridSource.slice(start, gridSource.indexOf("\n  }", start));
   expect(viewport).toMatch(/min-height:\s*calc\(2 \* #\{\$tile-min\}/);
+  // Size containment keeps the listing's content out of the column's auto sizing, so only the floor counts.
+  expect(viewport).toMatch(/contain:\s*size/);
   expect(gridSource).toMatch(/\$tile-min:\s*96px/);
   expect(gridSource).toContain("minmax($tile-min, 1fr)");
 });

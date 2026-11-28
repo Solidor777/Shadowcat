@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, openPanel } from "./fixtures";
 
 // A 1×1 PNG, uploaded as an in-memory buffer.
 const PNG_1X1 = Buffer.from(
@@ -127,4 +127,77 @@ test("a folder moves under another via the accessible move control", async ({
     "style",
     /padding-left: 0rem/,
   );
+});
+
+/** The tile count the listing is seeded with: more than a docked listing shows at once, and under the server's per-minute upload budget. */
+const SEEDED_ASSETS = 30;
+
+test("a docked listing scrolls inside its own box and mounts only the tiles in view", async ({
+  page,
+  account,
+}) => {
+  await login(page, account.username, account.password);
+  await expect(page.getByText("Your worlds")).toBeVisible();
+  await page.getByLabel("New world name").fill("Scroll Listing World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await openPanel(page, "asset-browser:panel");
+  await expect(page.getByTestId("asset-browser")).toBeVisible();
+
+  // Seed through the upload route, one request per asset.
+  const seeded = await page.evaluate(
+    async ([worldName, count, png]) => {
+      const worlds = (await (await fetch("/api/worlds")).json()) as { id: string; name: string }[];
+      const world = worlds.find((w) => w.name === worldName);
+      if (!world) throw new Error("world not listed");
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      let ok = 0;
+      for (let i = 0; i < count; i++) {
+        const form = new FormData();
+        form.append("file", new File([bytes], `seed-${i}.png`, { type: "image/png" }));
+        const res = await fetch(`/api/worlds/${world.id}/assets`, { method: "POST", body: form });
+        if (res.ok) ok++;
+      }
+      return ok;
+    },
+    ["Scroll Listing World", SEEDED_ASSETS, PNG_1X1.toString("base64")] as const,
+  );
+  expect(seeded).toBe(SEEDED_ASSETS);
+  // The browser reloads on an upload broadcast, but the seeding bypassed its own queue: reopen to list.
+  await page.reload();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await openPanel(page, "asset-browser:panel");
+  await expect(page.getByTestId("asset-tile").first()).toBeVisible();
+
+  // The default docked panel is narrower than the stacked-layout container breakpoint (44rem).
+  const browserWidth = await page.getByTestId("asset-browser").evaluate((el) => el.clientWidth);
+  const remPx = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  expect(browserWidth).toBeLessThan(44 * remPx);
+
+  const grid = page.getByTestId("asset-browser-grid");
+  const preview = page.getByTestId("asset-browser-preview");
+  const measure = () =>
+    grid.evaluate((el) => ({
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      mounted: el.querySelectorAll('[data-testid="asset-tile"]').length,
+    }));
+  // The window re-measures on the listing's resize observer, so the mounted count settles after layout.
+  await expect.poll(async () => (await measure()).mounted).toBeLessThan(SEEDED_ASSETS);
+  const m = await measure();
+  test.info().annotations.push({ type: "listing", description: JSON.stringify({ ...m, browserWidth }) });
+  // The listing is a scroll box: its content is taller than it, and only the window is mounted.
+  expect(m.clientHeight, JSON.stringify(m)).toBeLessThan(m.scrollHeight);
+  expect(m.mounted, JSON.stringify(m)).toBeLessThan(SEEDED_ASSETS);
+  // The listing keeps its two-tile-row floor (2 x 96px tiles + gaps).
+  expect(m.clientHeight).toBeGreaterThanOrEqual(192);
+  // The preview never overlaps the listing.
+  const gridBox = await grid.boundingBox();
+  const previewBox = await preview.boundingBox();
+  if (!gridBox || !previewBox) throw new Error("listing or preview has no box");
+  const separated =
+    gridBox.y + gridBox.height <= previewBox.y + 1 ||
+    previewBox.y + previewBox.height <= gridBox.y + 1 ||
+    gridBox.x + gridBox.width <= previewBox.x + 1 ||
+    previewBox.x + previewBox.width <= gridBox.x + 1;
+  expect(separated).toBe(true);
 });

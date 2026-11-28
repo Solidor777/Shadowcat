@@ -91,6 +91,14 @@
     return () => ro.disconnect();
   });
 
+  // Items arriving or the column count changing changes the content height without resizing the box, so the
+  // geometry is re-read after the DOM updates; a stale height would size every row from the empty list.
+  $effect(() => {
+    void items.length;
+    void columns;
+    syncScrollState();
+  });
+
   // Tile track is minmax(96px,1fr) with a 0.25rem gap → ~100px per column. The 96px floor keeps the
   // tile's centre clear of the 44px favourite star anchored at its bottom-left corner (star right
   // edge 46px < centre 48px), so a click or tap on the middle of a tile always reaches the tile.
@@ -221,6 +229,10 @@
     // cannot squeeze it to nothing; the enclosing column grows to this floor instead.
     min-height: calc(2 * #{$tile-min} + var(--gap-group) + 2 * var(--space-1));
     flex: 1;
+    // Size containment makes the box's content size nothing to its parent: a column that sizes itself
+    // from its content (the stacked layouts' auto row) reads only the floor above, never the full
+    // virtualized list, so this box stays the scroll container and the window stays small.
+    contain: size;
   }
   .grid {
     display: grid;
