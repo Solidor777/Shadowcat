@@ -40,7 +40,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-name"), { target: { value: "Better Loot" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "t1", changes: [{ path: "/name", old: "Loot", new: "Better Loot" }] }]]);
   });
@@ -50,7 +50,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-description"), { target: { value: "New description" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "t1", changes: [{ path: "/engine/description", old: "", new: "New description" }] }]]);
   });
@@ -60,7 +60,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
-    const { getByTestId, queryByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, queryByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect(queryByTestId("table-notation")).toBeNull();
     await fireEvent.change(getByTestId("table-draw-rule"), { target: { value: "formula" } });
     expect(calls).toEqual([[{
@@ -82,7 +82,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(weightedRows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-draw-rule"), { target: { value: "formula" } });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -121,7 +121,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", { draw: { kind: "formula" as const, notation: "1d20" }, rows: formulaRows, description: "" }, { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-draw-rule"), { target: { value: "weighted" } });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -146,7 +146,7 @@ describe("TableSheet header", () => {
       documents, canEdit: () => true,
       chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
     });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-draw-count"), { target: { value: "3" } });
     await fireEvent.click(getByTestId("table-draw"));
     expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "general", count: 3 });
@@ -156,7 +156,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc); // no channel-registry
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId, getByText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, getByText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect((getByTestId("table-draw") as HTMLButtonElement).disabled).toBe(true);
     expect(getByText("sheetTable.noChannel")).toBeTruthy();
   });
@@ -170,7 +170,7 @@ describe("TableSheet header", () => {
       documents, canEdit: () => true, notify,
       chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
     });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("table-draw"));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("Table has no rows"));
   });
@@ -179,7 +179,7 @@ describe("TableSheet header", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => false });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect((getByTestId("table-name") as HTMLInputElement).disabled).toBe(true);
     expect((getByTestId("table-add-row") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -191,7 +191,7 @@ describe("TableSheet rows", () => {
     const doc = buildTableDoc("w1", "Loot", engine([{ weight: 1, range: null, label: "a", results: [] }]), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("table-add-row"));
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -208,7 +208,7 @@ describe("TableSheet rows", () => {
     const doc = buildTableDoc("w1", "Loot", engine([{ weight: 1, range: null, label: "a", results: [] }]), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("row-label"), { target: { value: "b" } });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -222,7 +222,7 @@ describe("TableSheet rows", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getAllByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getAllByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getAllByTestId("row-remove")[0]);
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -235,7 +235,7 @@ describe("TableSheet rows", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getAllByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getAllByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect((getAllByTestId("row-up")[0] as HTMLButtonElement).disabled).toBe(true);
     expect((getAllByTestId("row-down")[1] as HTMLButtonElement).disabled).toBe(true);
   });
@@ -245,7 +245,7 @@ describe("TableSheet rows", () => {
     const doc = buildTableDoc("w1", "Loot", { draw: { kind: "formula", notation: "1d20" }, rows, description: "" }, { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect(getByTestId("row-lo")).toBeTruthy();
     expect(getByTestId("row-hi")).toBeTruthy();
   });
@@ -258,7 +258,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("row-add-entry"));
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -272,7 +272,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("entry-text"), { target: { value: "You find a key." } });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -286,7 +286,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("entry-remove"));
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
@@ -300,7 +300,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("entry-kind"), { target: { value: "doc" } });
     expect(getByTestId("entry-label")).toBeTruthy();
     expect(getByTestId("entry-pick-doc")).toBeTruthy();
@@ -312,7 +312,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("entry-kind"), { target: { value: "image" } });
     expect(getByTestId("entry-pick-image")).toBeTruthy();
     expect(getByTestId("entry-alt")).toBeTruthy();
@@ -324,7 +324,7 @@ describe("TableSheet entries", () => {
     const doc = buildTableDoc("w1", "Loot", engine(rows), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
-    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("entry-kind"), { target: { value: "draw" } });
     expect(getByTestId("entry-pick-table")).toBeTruthy();
     expect(getByTestId("entry-count")).toBeTruthy();
@@ -341,7 +341,7 @@ describe("TableSheet entries", () => {
       return Promise.resolve({ unsubscribe: () => {} });
     });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true, searchDocuments });
-    const { getByTestId, getByText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId, getByText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.input(getByTestId("entry-pick-doc"), { target: { value: "rusty" } });
     expect(searchDocuments).toHaveBeenCalledWith("rusty", { limit: 20 }, expect.any(Function));
     await fireEvent.click(getByText("Rusty Key Table"));
@@ -357,8 +357,25 @@ describe("TableSheet primary button", () => {
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { container, getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system", close: () => {} }, context });
+    const { container, getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect(getByTestId("table-draw")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("TableSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
+    const context = setAppContextForTest({ documents: storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } })), canEdit: () => true });
+    const { container } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+
+  it("has no in-content close button", () => {
+    const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
+    const context = setAppContextForTest({ documents: storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } })), canEdit: () => true });
+    const { queryByLabelText } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    expect(queryByLabelText("sheets.close")).toBeNull();
   });
 });

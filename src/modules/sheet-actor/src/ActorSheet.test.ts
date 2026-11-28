@@ -321,3 +321,12 @@ describe("ActorSheet primary button", () => {
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
 });
+
+describe("ActorSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const context = setAppContextForTest({ documents: storeWith({ name: "Goblin" }), canEdit: () => true });
+    const { container } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});

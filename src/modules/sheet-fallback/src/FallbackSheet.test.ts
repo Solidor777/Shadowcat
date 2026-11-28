@@ -21,7 +21,7 @@ describe("FallbackSheet reactive doc", () => {
     const documents = storeWith(doc);
     render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
+      props: { docId: "d1", systemPrefix: "/system" },
     });
 
     const input = screen.getByLabelText("foo") as HTMLInputElement;
@@ -55,9 +55,30 @@ describe("FallbackSheet primary button", () => {
     const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
     const { container, getByLabelText } = render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
+      props: { docId: "d1", systemPrefix: "/system" },
     });
     expect(getByLabelText("foo")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("FallbackSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
+    const { container } = render(FallbackSheet, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
+      props: { docId: "d1", systemPrefix: "/system" },
+    });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+
+  it("has no in-content close button", () => {
+    const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
+    const { queryByLabelText } = render(FallbackSheet, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
+      props: { docId: "d1", systemPrefix: "/system" },
+    });
+    expect(queryByLabelText("sheets.close")).toBeNull();
   });
 });

@@ -458,3 +458,14 @@ describe("NoteSheet primary button", () => {
     expect(primaries[0]?.textContent).toBe("sheetNote.save");
   });
 });
+
+describe("NoteSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const doc = buildNoteDoc("w1", "Session 1", "# Hi", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});

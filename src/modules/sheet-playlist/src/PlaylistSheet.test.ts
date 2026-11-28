@@ -296,3 +296,13 @@ describe("PlaylistSheet primary button", () => {
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
   });
 });
+
+describe("PlaylistSheet headings", () => {
+  it("titles the tracks section with an h3, not a level-skipping h4", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine());
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system", close: () => {} }, context });
+    expect(container.querySelector("h4")).toBeNull();
+    expect(container.querySelector("h3.section-title")).not.toBeNull();
+  });
+});

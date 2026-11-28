@@ -315,10 +315,10 @@
 </script>
 
 <div class="sheet" role="dialog" aria-label={t("sheets.title")}>
-  <header class="sheet-header">
+  <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetNote.title")}</h2>
     <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
-  </header>
+  </div>
 
   {#if doc}
     <label>{t("sheetNote.title")}

@@ -194,7 +194,7 @@
     />
   </label>
 
-  <h4 class="section-title">{t("sheetPlaylist.tracks")}</h4>
+  <h3 class="section-title">{t("sheetPlaylist.tracks")}</h3>
   <ul data-testid="playlist-tracks">
     {#each engine.tracks as track, i (i)}
       <li data-testid="track-row" data-track-index={i}>
