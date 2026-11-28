@@ -1,5 +1,6 @@
 import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
 import { test, expect, afterEach } from "vitest";
+import { applyOp, defaultLayout } from "./layout/tree";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import CompactSwitcher from "./CompactSwitcher.svelte";
 
@@ -64,6 +65,47 @@ test("the shown panel gets a close control that closes that panel", async () => 
   expect(btn.querySelector("svg")).not.toBeNull();
   await fireEvent.click(btn);
   expect(closed).toEqual(["assets"]);
+});
+
+test("pressing the close control and applying the close op changes the rendered view", async () => {
+  let layout = defaultLayout([
+    { id: "chat", placement: { kind: "docked", zone: "right" } },
+    { id: "assets", placement: { kind: "docked", zone: "right" } },
+  ]);
+  layout = applyOp(layout, { op: "compactView", id: "assets" });
+  const slots = new Map([
+    ["chat", document.createElement("div")],
+    ["assets", document.createElement("div")],
+  ]);
+  const meta = new Map([
+    ["chat", { labelKey: "chat.title", icon: "C" }],
+    ["assets", { labelKey: "assets.title", icon: "A" }],
+  ]) as never;
+  const { rerender } = render(CompactSwitcher, {
+    props: {
+      order: layout.compact.order,
+      activeView: layout.compact.activeView,
+      meta,
+      slotFor: (id: string) => slots.get(id)!,
+      release: () => {},
+      onSwitch: () => {},
+      onClose: () => {},
+    },
+    context: setAppContextForTest(),
+  });
+  expect(screen.getByTestId("compact-switch-assets").getAttribute("aria-selected")).toBe("true");
+
+  await rerender({
+    onClose: (id: string) => {
+      layout = applyOp(layout, { op: "close", id });
+    },
+  });
+  await fireEvent.click(screen.getByTestId("compact-close"));
+  await rerender({ order: layout.compact.order, activeView: layout.compact.activeView });
+
+  expect(layout.compact.activeView).toBe("chat");
+  expect(screen.getByTestId("compact-switch-chat").getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByTestId("compact-switch-assets").getAttribute("aria-selected")).toBe("false");
 });
 
 test("with no panel shown there is no close control", () => {

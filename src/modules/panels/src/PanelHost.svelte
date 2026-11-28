@@ -144,9 +144,10 @@
   // so this is the sole binding site — guarded at runtime rather than cast
   // unchecked, so a violated convention fails loudly here instead of
   // surfacing as a confusing error deeper inside `PanelsController`.
-  if (typeof (ctx.panels as Partial<PanelsBridgeLike>)?.bind !== "function") {
+  const bridgeProbe = ctx.panels as Partial<PanelsBridgeLike> | undefined;
+  if (typeof bridgeProbe?.bind !== "function" || typeof bridgeProbe.notifyClosed !== "function") {
     throw new Error(
-      "PanelHost expects AppContext.panels to be a PanelsBridgeLike (missing .bind) — check the composition-root binding in Table.svelte",
+      "PanelHost expects AppContext.panels to be a PanelsBridgeLike (missing .bind or .notifyClosed) — check the composition-root binding in Table.svelte",
     );
   }
   const bridge: PanelsBridgeLike = ctx.panels as unknown as PanelsBridgeLike;

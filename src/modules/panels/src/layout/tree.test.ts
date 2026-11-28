@@ -501,6 +501,58 @@ describe("op: resizeFloating", () => {
   });
 });
 
+describe("compact view follows close and open", () => {
+  it("closing the shown panel moves activeView to the next open panel and keeps it in compact.order", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "assets" });
+    expect(l.compact.activeView).toBe("assets");
+    l = applyOp(l, { op: "open", id: "actors" });
+    l = applyOp(l, { op: "compactView", id: "assets" });
+    const order = [...l.compact.order];
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact.activeView).toBe("actors");
+    expect(l.compact.order).toEqual(order);
+  });
+
+  it("closing the shown panel falls back to the previous open panel when none follows it", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "settings" });
+    l = applyOp(l, { op: "compactView", id: "settings" });
+    l = applyOp(l, { op: "close", id: "settings" });
+    expect(l.compact.activeView).toBe("chat");
+  });
+
+  it("closing the only open panel leaves no shown view", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(l.compact.activeView).toBeNull();
+  });
+
+  it("closing a panel that is not the shown view leaves compact untouched", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "assets" });
+    l = applyOp(l, { op: "compactView", id: "chat" });
+    const compact = l.compact;
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact).toBe(compact);
+  });
+
+  it("opening a closed panel makes it the shown view again", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(l.compact.activeView).toBeNull();
+    l = applyOp(l, { op: "open", id: "chat" });
+    expect(l.compact.activeView).toBe("chat");
+    expect(locate(l, "chat").where).toBe("docked");
+  });
+
+  it("a closed panel is not re-placed by a registration sync", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(placeNewRegistrations(l, REGS)).toBe(l);
+  });
+});
+
 describe("op: compactView", () => {
   it("sets activeView for a known id", () => {
     let l = base();

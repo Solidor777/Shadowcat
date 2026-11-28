@@ -830,12 +830,22 @@ test("PanelHost throws a clear error if ctx.panels doesn't look like a PanelsBri
   expect(() => render(PanelHost, { context })).toThrow(/PanelsBridgeLike/);
 });
 
-test("PanelHost mounts normally when ctx.panels has a bind method", () => {
+test("PanelHost throws at mount when ctx.panels has bind but no notifyClosed", () => {
   const registry = new ContributionRegistry();
   const context = setAppContextForTest({
     contributions: registry,
     role: "gm",
     panels: { bind: vi.fn() } as unknown as AppContext["panels"],
+  });
+  expect(() => render(PanelHost, { context })).toThrow(/notifyClosed/);
+});
+
+test("PanelHost mounts normally when ctx.panels has bind and notifyClosed methods", () => {
+  const registry = new ContributionRegistry();
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: { bind: vi.fn(), notifyClosed: vi.fn() } as unknown as AppContext["panels"],
   });
   expect(() => render(PanelHost, { context })).not.toThrow();
 });
@@ -969,6 +979,39 @@ test("frame close: an API close of a panel that is already closed notifies nobod
   await Promise.resolve();
 
   expect(heard).toEqual(["chat:panel"]);
+});
+
+test("compact close: closing the shown panel switches the rendered view to the other open panel", async () => {
+  const registry = new ContributionRegistry();
+  for (const id of ["chat:panel", "notes:panel"]) {
+    registry.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      component: CountingPanel,
+      props: { onMountFn: () => {} },
+      panel: { icon: id, labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+    });
+  }
+  const bridge = new PanelsBridge(silentLogger);
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: bridge });
+  render(PanelHost, { context });
+
+  mql.fire(false); // compact
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  await Promise.resolve();
+  expect(screen.getByTestId("compact-switch-chat:panel").getAttribute("aria-selected")).toBe("true");
+
+  await fireEvent.click(screen.getByTestId("compact-close"));
+  await Promise.resolve();
+
+  expect(screen.getByTestId("compact-switch-chat:panel").getAttribute("aria-selected")).toBe("false");
+  expect(screen.getByTestId("compact-switch-notes:panel").getAttribute("aria-selected")).toBe("true");
+
+  await fireEvent.click(screen.getByTestId("compact-close"));
+  await Promise.resolve();
+
+  expect(screen.queryByTestId("compact-close")).toBeNull();
 });
 
 test("compact close: the close control closes the shown panel through the controller and notifies the bridge", async () => {

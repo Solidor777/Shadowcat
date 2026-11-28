@@ -540,6 +540,88 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [zone]: { ...zoneNode, groups } } } };
 }
 
+/** The `open` op's expanded-tree effect: surfaces `o.id` wherever it lives (raising a docked
+ * tab or the top floating window, or detaching a minimized/closed/popped-out panel and
+ * placing it). Same-reference no-op when the panel is already in front.
+ * @param l The layout to open the panel in.
+ * @param id The panel id to open.
+ * @param placement Where to place the panel when it is not already docked or floating; absent docks it in zone "right".
+ * @returns The resulting layout, or `l` itself when the panel is already in front.
+ * @example
+ * ```
+ * // private function; not part of the public API — called only by applyOp's "open" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * openPanel(layout, "chat");
+ * ```
+ */
+function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement): PanelLayoutV1 {
+  const loc = locate(l, id);
+  if (loc.where === "docked") {
+    const zoneNode = l.expanded.zones[loc.zone];
+    const group = zoneNode.groups[loc.group];
+    if (group.active === id) return l;
+    const groups = zoneNode.groups.map((g, i) => (i === loc.group ? { ...g, active: id } : g));
+    return {
+      ...l,
+      expanded: { ...l.expanded, zones: { ...l.expanded.zones, [loc.zone]: { ...zoneNode, groups } } },
+    };
+  }
+  if (loc.where === "floating") {
+    const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
+    const current = l.expanded.floating[loc.index];
+    if (current.z === maxZ) return l;
+    const floating = compactZ(
+      l.expanded.floating.map((f, i) => (i === loc.index ? { ...f, z: maxZ + 1 } : f)),
+    );
+    return { ...l, expanded: { ...l.expanded, floating } };
+  }
+  // minimized, closed, or popped-out: detach (no-op if already closed), then surface it.
+  const [l1] = detach(l, id);
+  return placeByPlacement(l1, id, placement);
+}
+
+/** Makes `id` the compact view's shown panel when it is a member of `compact.order`.
+ * @param l The layout to update.
+ * @param id The panel id to show.
+ * @returns The resulting layout, or `l` itself when `id` is not in `compact.order` or is already shown.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by applyOp's "open" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * showInCompact(layout, "chat");
+ * ```
+ */
+function showInCompact(l: PanelLayoutV1, id: string): PanelLayoutV1 {
+  if (!l.compact.order.includes(id) || l.compact.activeView === id) return l;
+  return { ...l, compact: { ...l.compact, activeView: id } };
+}
+
+/** Moves the compact view off `id` after it closes: to the nearest open panel after it in
+ * `compact.order`, else the nearest before it, else none. `compact.order` itself is left
+ * alone: it records every panel the layout has seen, so a closed panel stays known and is
+ * never re-placed by a registration sync.
+ * @param l The layout, with `id` already detached.
+ * @param id The panel id that closed.
+ * @returns The resulting layout, or `l` itself when `id` was not the shown view.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by applyOp's "close" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * leaveCompact(layout, "chat");
+ * ```
+ */
+function leaveCompact(l: PanelLayoutV1, id: string): PanelLayoutV1 {
+  if (l.compact.activeView !== id) return l;
+  const at = l.compact.order.indexOf(id);
+  const isOpen = (other: string): boolean => {
+    const where = locate(l, other).where;
+    return where !== "closed" && where !== "minimized";
+  };
+  const after = l.compact.order.slice(at + 1).find(isOpen);
+  const before = l.compact.order.slice(0, Math.max(at, 0)).reverse().find(isOpen);
+  return { ...l, compact: { ...l.compact, activeView: after ?? before ?? null } };
+}
+
 /** The sole mutator of `PanelLayoutV1` — every panel-manager state change is a `LayoutOp`
  * dispatched through this reducer. SAME-REFERENCE NO-OP CONTRACT: when `o` would produce no
  * observable change to `l`, this returns `l` itself (not a structurally-equal copy) — see
@@ -561,34 +643,14 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
 export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
   switch (o.op) {
     case "open": {
-      const loc = locate(l, o.id);
-      if (loc.where === "docked") {
-        const zoneNode = l.expanded.zones[loc.zone];
-        const group = zoneNode.groups[loc.group];
-        if (group.active === o.id) return l;
-        const groups = zoneNode.groups.map((g, i) => (i === loc.group ? { ...g, active: o.id } : g));
-        return {
-          ...l,
-          expanded: { ...l.expanded, zones: { ...l.expanded.zones, [loc.zone]: { ...zoneNode, groups } } },
-        };
-      }
-      if (loc.where === "floating") {
-        const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
-        const current = l.expanded.floating[loc.index];
-        if (current.z === maxZ) return l;
-        const floating = compactZ(
-          l.expanded.floating.map((f, i) => (i === loc.index ? { ...f, z: maxZ + 1 } : f)),
-        );
-        return { ...l, expanded: { ...l.expanded, floating } };
-      }
-      // minimized, closed, or popped-out: detach (no-op if already closed), then surface it.
-      const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, o.placement);
+      const opened = openPanel(l, o.id, o.placement);
+      // An already-in-front panel leaves `l` untouched; only a real open changes the compact view.
+      return opened === l ? l : showInCompact(opened, o.id);
     }
 
     case "close": {
       const [l1] = detach(l, o.id);
-      return l1;
+      return leaveCompact(l1, o.id);
     }
 
     case "dock": {
