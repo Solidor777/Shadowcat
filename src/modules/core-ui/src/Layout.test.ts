@@ -132,3 +132,16 @@ test("the toolrail column derives from the touch-target floor, wide enough after
   const contentBoxPx = columnWidthPx - cellBorderPx;
   expect(contentBoxPx).toBeGreaterThanOrEqual(touchTargetPx);
 });
+
+// jsdom resolves no scoped Svelte styles, so the vertical-scroll cue is read from the declared rule.
+test("the toolrail cell scrolls vertically, hides its scrollbar so the 44px buttons keep their width, and fades its clipped edges", () => {
+  const rule = layoutSource.match(/\.toolrail\s*\{([^}]*)\}/)![1];
+  expect(rule).toMatch(/overflow-y:\s*auto/);
+  // A classic scrollbar would take its width from the touch-target-sized content box.
+  expect(rule).toMatch(/scrollbar-width:\s*none/);
+  // Bottom and top fades: opaque `local` covers hide each fade at its own scroll end, so a fade
+  // shows only while content is clipped on that side. Only theme tokens colour them.
+  expect(rule).toMatch(/background-attachment:\s*local,\s*local,\s*scroll,\s*scroll/);
+  expect(rule).toMatch(/linear-gradient\([^)]*var\(--border\)/);
+  expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+});

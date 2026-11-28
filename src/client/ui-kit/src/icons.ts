@@ -1,6 +1,9 @@
 // The curated line icons the app uses, by semantic name. Each is one Phosphor icon (regular
 // weight, MIT licence) imported as a raw SVG string, so only the icons named here are bundled.
 // Feed a value to `Icon`'s `svg` prop. The strings are static package files, never user input.
+// The reference below types the `?raw` import suffix for every package that compiles this file
+// through a source import (the examples do, and their tsconfig does not load the Vite types).
+/// <reference types="vite/client" />
 import select from "@phosphor-icons/core/assets/regular/cursor.svg?raw";
 import place from "@phosphor-icons/core/assets/regular/user-circle-plus.svg?raw";
 import draw from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";

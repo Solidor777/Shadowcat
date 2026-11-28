@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, LightEmissionEditor, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, LightEmissionEditor, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, actorDisplayName, resolveTokenActor, templateToRegionShape, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type LightEngine, type TokenEngine, type WallEngine, type WallProximity, type WallSense,type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type RegionTrigger, type TriggerEvent, type NoticeAudience, type SceneEngine, type ElevationBand, type SceneToolMeta, type AmbientLightMode } from "@shadowcat/core";
   import { ToolController, type HostToolContext, type ToolId, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode, type ViewedLevelBand } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
@@ -138,6 +138,22 @@
     ctx.dispatchIntent([buildUpdate(scene.id, [{ path: "/engine/snapToGrid", old: rawSnap, value: !snapToGrid }])]);
   }
 
+  /** The snap-mode button's icon for each mode. */
+  const SNAP_MODE_ICON: Record<SnapMode, IconName> = { center: "snapCenter", vertex: "snapVertex", edge: "snapEdge" };
+
+  /** The icon markup for a contributed scene tool: the curated icon its `SceneToolMeta.icon` names,
+   * or the generic tool icon when it names none.
+   * @param name The `SceneToolMeta.icon` identifier.
+   * @returns The raw SVG markup.
+   * @example
+   * ```
+   * contributedIcon("measure");
+   * ```
+   */
+  function contributedIcon(name: string): string {
+    return Object.hasOwn(ICONS, name) ? ICONS[name as IconName] : ICONS.tool;
+  }
+
   /** The snap modes in the order the mode button cycles through them. */
   const SNAP_MODE_CYCLE: SnapMode[] = ["center", "vertex", "edge"];
 
@@ -199,21 +215,23 @@
   const tools: {
     /** The tool id, passed to `controller.toggle`. */
     id: ToolId;
-    /** The button's visible label and title (already localized via `t`). */
+    /** The button's accessible name and tooltip (already localized via `t`). */
     label: string;
+    /** The curated icon the button shows in place of text. */
+    icon: IconName;
     /** Whether the tool authors content and must therefore hide from non-GMs (see the doc
      * comment above this array for the per-tool rationale). */
     gmOnly: boolean;
   }[] = [
-    { id: "select", label: t("tools.select"), gmOnly: false },
-    { id: "place", label: t("tools.place"), gmOnly: true },
-    { id: "draw", label: t("tools.draw"), gmOnly: true },
-    { id: "template", label: t("tools.template"), gmOnly: true },
-    { id: "measure", label: t("tools.measure"), gmOnly: false },
-    { id: "ping", label: t("tools.ping"), gmOnly: false },
-    { id: "wall", label: t("tools.wall"), gmOnly: true },
-    { id: "region", label: t("tools.region"), gmOnly: true },
-    { id: "light", label: t("tools.light"), gmOnly: true },
+    { id: "select", label: t("tools.select"), icon: "select", gmOnly: false },
+    { id: "place", label: t("tools.place"), icon: "place", gmOnly: true },
+    { id: "draw", label: t("tools.draw"), icon: "draw", gmOnly: true },
+    { id: "template", label: t("tools.template"), icon: "template", gmOnly: true },
+    { id: "measure", label: t("tools.measure"), icon: "measure", gmOnly: false },
+    { id: "ping", label: t("tools.ping"), icon: "ping", gmOnly: false },
+    { id: "wall", label: t("tools.wall"), icon: "wall", gmOnly: true },
+    { id: "region", label: t("tools.region"), icon: "region", gmOnly: true },
+    { id: "light", label: t("tools.light"), icon: "light", gmOnly: true },
   ];
   const visibleTools = tools.filter((tool) => isGm || !tool.gmOnly);
   // Speak-as + emote affordance gate: exactly one token selected and the current user may
@@ -762,10 +780,11 @@
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
       data-moves-frozen={movesFrozen && MOVE_TOOLS.includes(tool.id) ? "true" : undefined}
+      aria-label={tool.label}
       title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? t("tools.paused") : tool.label}
       onclick={() => controller.toggle(tool.id)}
     >
-      {tool.label}
+      <Icon svg={ICONS[tool.icon]} />
     </button>
   {/each}
 
@@ -781,10 +800,11 @@
       class="tool"
       aria-pressed={controller.activeContributedId === tool.id}
       data-testid="scene-tool-{tool.id}"
+      aria-label={t(tool.labelKey)}
       title={t(tool.labelKey)}
       onclick={() => controller.toggleContributed(tool)}
     >
-      {t(tool.labelKey)}
+      <Icon svg={contributedIcon(tool.icon)} />
     </button>
   {/each}
 
@@ -793,10 +813,11 @@
       type="button"
       class="tool"
       data-testid="use-portal"
+      aria-label={t("tools.usePortal")}
       title={t("tools.usePortal")}
       onclick={usePortal}
     >
-      {t("tools.usePortal")}
+      <Icon svg={ICONS.usePortal} />
     </button>
   {/if}
 
@@ -807,10 +828,11 @@
       class="tool"
       aria-pressed={snapToGrid}
       data-testid="snap-toggle"
+      aria-label={t("tools.snap")}
       title={t("tools.snap")}
       onclick={toggleSnap}
     >
-      {t("tools.snap")}
+      <Icon svg={ICONS.snap} />
     </button>
   {/if}
 
@@ -823,10 +845,11 @@
       class="tool"
       aria-pressed={ctx.snapModePreference.mode !== "center"}
       data-testid="snap-mode-toggle"
-      title={t("tools.snapMode")}
+      aria-label={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
+      title={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
       onclick={toggleSnapMode}
     >
-      {snapModeLabel(ctx.snapModePreference.mode)}
+      <Icon svg={ICONS[SNAP_MODE_ICON[ctx.snapModePreference.mode]]} />
     </button>
   {/if}
 
@@ -843,7 +866,7 @@
       title={t("tools.shareRuler")}
       onclick={() => ctx.shareRuler.set(!ctx.shareRuler.enabled)}
     >
-      {t("tools.shareRuler")}
+      <Icon svg={ICONS.shareRuler} />
     </button>
   {/if}
 
@@ -858,7 +881,7 @@
     title={t("tools.panToOwnedTokens")}
     onclick={panToOwnedTokens}
   >
-    {t("tools.panToOwnedTokens")}
+    <Icon svg={ICONS.panToOwned} />
   </button>
 
   {#if canActAsSelected}
@@ -866,10 +889,11 @@
       type="button"
       class="tool"
       data-testid="speak-as-token"
+      aria-label={t("tools.speakAsToken")}
       title={t("tools.speakAsToken")}
       onclick={speakAsSelectedToken}
     >
-      {t("tools.speakAsToken")}
+      <Icon svg={ICONS.speakAs} />
     </button>
   {/if}
 
@@ -901,10 +925,11 @@
       class="tool"
       data-testid="emote-send"
       disabled={!canActAsSelected || !emoteDraftSendable}
+      aria-label={t("tools.emoteSend")}
       title={t("tools.emoteSend")}
       onclick={sendEmoteDraft}
     >
-      {t("tools.emoteSend")}
+      <Icon svg={ICONS.send} />
     </button>
   </div>
 
@@ -1460,8 +1485,13 @@
     min-width: var(--input-height-coarse);
     max-width: 100%;
     box-sizing: border-box;
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1);
     border-radius: var(--radius-1);
+    /* A tool button holds one centered icon; its name is the accessible label and the tooltip. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-icon);
   }
   .tool:focus-visible {
     outline: 2px solid var(--accent);

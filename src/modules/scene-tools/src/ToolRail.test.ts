@@ -1833,3 +1833,51 @@ test("tool rail's light-delete button is the danger outline", async () => {
   await screen.findByTestId("light-editor");
   expect(screen.getByTestId("light-delete").classList.contains("btn-danger")).toBe(true);
 });
+
+/** The rail's direct tool buttons (the active tool's controls and the emote palette sit elsewhere). */
+function railButtons(container: HTMLElement): HTMLButtonElement[] {
+  return [...container.querySelectorAll<HTMLButtonElement>(".tool-rail > button.tool")];
+}
+
+test("every rail tool button has an accessible name, a tooltip and an icon, and no text label", async () => {
+  const { scene } = captureScene();
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "test:fx",
+    contract: SCENE_TOOL_CONTRACT,
+    component: null,
+    sceneTool: { id: "fx", icon: "no-such-icon", labelKey: "test.fxTool", onSceneClick: () => {} },
+  });
+  const { container } = render(ToolRail, {
+    context: setAppContextForTest({ role: "gm", scene, documents: sceneStore(), contributions }),
+  });
+  // The share-ruler button appears only while the measure tool is active.
+  await fireEvent.click(screen.getByTestId("tool-measure"));
+  const buttons = railButtons(container);
+  expect(buttons.length).toBeGreaterThanOrEqual(12);
+  for (const button of buttons) {
+    const id = button.dataset.testid;
+    expect(button.getAttribute("aria-label"), id).toBeTruthy();
+    expect(button.getAttribute("title"), id).toBeTruthy();
+    const icon = button.querySelector(".icon svg");
+    expect(icon, id).not.toBeNull();
+    expect(button.querySelector(".icon")!.getAttribute("aria-hidden"), id).toBe("true");
+    expect(button.textContent?.trim(), id).toBe("");
+  }
+  // The accessible name is the localized label, found through the role query a user would make.
+  expect(screen.getByRole("button", { name: "tools.select" })).toBe(screen.getByTestId("tool-select"));
+  expect(screen.getByRole("button", { name: "test.fxTool" })).toBe(screen.getByTestId("scene-tool-fx"));
+});
+
+test("the snap-mode button names the current mode and changes icon with it", async () => {
+  const snapModePreference = new SnapModePreference();
+  render(ToolRail, {
+    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference }),
+  });
+  const toggle = screen.getByTestId("snap-mode-toggle");
+  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeCenter");
+  const centerIcon = toggle.querySelector(".icon")!.innerHTML;
+  await fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeVertex");
+  expect(toggle.querySelector(".icon")!.innerHTML).not.toBe(centerIcon);
+});

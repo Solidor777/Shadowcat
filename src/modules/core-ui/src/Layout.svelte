@@ -49,16 +49,30 @@
    * `Layout.test` enumerates the row's items against this cap. */
   .toolrail {
     grid-area: toolrail;
-    background: var(--surface-overlay);
+    background-color: var(--surface-overlay);
     border-right: 1px solid var(--border);
     /* The rail's contributions are plain stacked content, so this cell is their scroll
      * container (the compact bottom strip scrolls itself horizontally instead; its `auto`
-     * row is content-sized, so nothing overflows here). Horizontal overflow is clipped, or
-     * the vertical scrollbar's own width would demand a second, horizontal one. */
+     * row is content-sized, so nothing overflows here). Horizontal overflow is clipped, and the
+     * scrollbar is hidden: a classic scrollbar would take its width from the touch-target-sized
+     * content box and clip the buttons sideways. */
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+    /* Scroll cue (Lea Verou's scroll-shadow technique): a soft fade on each edge that has more
+     * content beyond it. The two `local` layers are opaque covers that scroll with the content
+     * and sit over the two `scroll` (viewport-fixed) fades, so a fade shows only while content
+     * is clipped on that side; with no overflow both stay covered. Listed first = painted on top. */
+    background-image:
+      linear-gradient(var(--surface-overlay), var(--surface-overlay)),
+      linear-gradient(var(--surface-overlay), var(--surface-overlay)),
+      linear-gradient(to top, var(--border), transparent),
+      linear-gradient(to bottom, var(--border), transparent);
+    background-position: bottom, top, bottom, top;
+    background-size: 100% 2rem, 100% 2rem, 100% 1.25rem, 100% 1.25rem;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
   }
   .main {
     grid-area: main;

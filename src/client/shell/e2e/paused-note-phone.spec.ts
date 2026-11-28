@@ -19,8 +19,8 @@ async function togglePanel(page: Page, id: string): Promise<void> {
 const TOUCH_MIN = 44;
 
 /**
- * Asserts every button of the compact tool strip keeps the touch size and shows its whole label:
- * a squeezed button clips its text, which shows as content wider than the button's own box.
+ * Asserts every button of the compact tool strip keeps the touch size and shows its whole icon:
+ * a squeezed button clips its content, which shows as content wider than the button's own box.
  * @param player The phone-sized player page.
  */
 async function expectToolButtonsFit(player: Page): Promise<void> {
@@ -28,7 +28,7 @@ async function expectToolButtonsFit(player: Page): Promise<void> {
     els.map((el) => {
       const box = el.getBoundingClientRect();
       return {
-        label: el.textContent?.trim() ?? "",
+        label: el.getAttribute("aria-label") ?? "",
         width: box.width,
         height: box.height,
         clipped: el.scrollWidth > el.clientWidth,
