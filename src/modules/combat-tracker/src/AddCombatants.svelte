@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { COMBATANT_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
+  import { COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
   import type { Row } from "./model";
 
   /** Shape of an `Actor`-kind combatant's `engine.kind` narrowed cast, read for its
@@ -30,6 +30,13 @@
   const { combatId, rows, groups, frozen = false }: Props = $props();
 
   const ctx = getAppContext();
+
+  /** Whether the user may rewrite the combat's turn order; every add appends to `/engine/order`, so the
+   * controls are offered only when that path is writable. */
+  const mayEditOrder = $derived.by((): boolean => {
+    const combat = ctx.documents.get(combatId);
+    return combat !== undefined && ctx.canEdit(combat, "/engine/order");
+  });
 
   const alreadyAdded = $derived.by((): Set<string> => {
     const ids = new Set<string>();
@@ -111,7 +118,7 @@
   }
 </script>
 
-{#if ctx.canCreate(COMBATANT_DOC_TYPE)}
+{#if ctx.canCreate(COMBATANT_DOC_TYPE) && mayEditOrder}
   <fieldset class="add-combatants" disabled={frozen}>
     <label>
       <input type="checkbox" bind:checked={hiddenOnAdd} />
@@ -124,7 +131,9 @@
         {#each groups as g (g.id)}
           <option value={g.id}>{(g.engine as CombatantGroupEngine).name}</option>
         {/each}
-        <option value="new">{ctx.t("combatTracker.groupNew")}</option>
+        {#if ctx.canCreate(COMBATANT_GROUP_DOC_TYPE)}
+          <option value="new">{ctx.t("combatTracker.groupNew")}</option>
+        {/if}
       </select>
     </label>
     {#if groupChoice === "new"}

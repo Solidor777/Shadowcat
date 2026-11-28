@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { TokenSelection } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildCombatantDoc, buildCombatantGroupDoc, type CombatantEngine, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type CombatantEngine, type WireDocument } from "@shadowcat/core";
 import AddCombatants from "./AddCombatants.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import type { Row } from "./model";
@@ -20,8 +20,16 @@ function actorRow(id: string, tokenId: string | null): Row {
 // `i18n` singleton's actual English catalog text.
 const fixturePlural = (key: string, count: number): string => `${key}=${count}`;
 
-function renderAdd(rows: Row[], selectedTokenIds: string[], groups: WireDocument[] = []) {
+/** Creates a store already holding the combat document `"combat-1"`, which the component reads to ask
+ * whether the combat's turn order may be edited. */
+function storeWithCombat(): DocumentStore {
   const store = new DocumentStore();
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildCombatDoc("w1", newCombatEngine("scene-1"), "combat-1") }] });
+  return store;
+}
+
+function renderAdd(rows: Row[], selectedTokenIds: string[], groups: WireDocument[] = []) {
+  const store = storeWithCombat();
   const combat = fakeCombatApi(store);
   const tokenSelection = new TokenSelection();
   tokenSelection.set(selectedTokenIds);
@@ -118,11 +126,11 @@ describe("AddCombatants", () => {
 });
 
 describe("AddCombatants role gating", () => {
-  function renderGated(canCreate: (docType: string) => boolean) {
-    const store = new DocumentStore();
+  function renderGated(canCreate: (docType: string) => boolean, canEdit: (doc: WireDocument, path: string) => boolean = () => true) {
+    const store = storeWithCombat();
     return render(AddCombatants, {
       props: { combatId: "combat-1", rows: [], groups: [] },
-      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), canCreate, plural: fixturePlural }),
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), canCreate, canEdit, plural: fixturePlural }),
     });
   }
 
@@ -139,5 +147,24 @@ describe("AddCombatants role gating", () => {
     });
     expect(container.querySelector("fieldset")).not.toBeNull();
     expect(asked).toContain("combatant");
+  });
+
+  it("renders no controls when the combat's turn order is not editable, since adding rewrites it", () => {
+    const edited: string[] = [];
+    const { container } = renderGated(() => true, (doc, path) => {
+      edited.push(`${doc.id}${path}`);
+      return false;
+    });
+    expect(container.querySelector("fieldset")).toBeNull();
+    expect(edited).toContain("combat-1/engine/order");
+  });
+
+  it("offers the new-group choice only when the user may create combatant groups", () => {
+    const allowed = renderGated(() => true);
+    expect(Array.from(allowed.container.querySelectorAll("option")).some((o) => o.value === "new")).toBe(true);
+    cleanup();
+    const denied = renderGated((docType) => docType !== "combatant-group");
+    expect(denied.container.querySelector("fieldset")).not.toBeNull();
+    expect(Array.from(denied.container.querySelectorAll("option")).some((o) => o.value === "new")).toBe(false);
   });
 });
