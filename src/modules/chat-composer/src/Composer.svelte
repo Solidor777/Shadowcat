@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
 
   let {
@@ -500,7 +500,7 @@
   ></textarea>
   <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>{t("chat.composer.docLinkButton")}</button>
   {#if imagesEnabled}
-    <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}>🖼</button>
+    <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}><Icon svg={ICONS.image} /></button>
   {/if}
   <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
 </div>

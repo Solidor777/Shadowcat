@@ -848,6 +848,14 @@ describe("Composer — image insertion", () => {
     expect(textarea.value).toBe("[[asset:00000000-0000-0000-0000-000000000001|00000000]]");
   });
 
+  it("the button draws an svg icon and keeps its title", () => {
+    renderComposer({ documents: storeWithImagesToggle(true) });
+    const btn = screen.getByTestId("image-insert");
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent?.trim()).toBe("");
+    expect(btn.getAttribute("title")).toBe("chat.composer.insertImage");
+  });
+
   it("a cancelled pick (null) inserts nothing", async () => {
     const pickAsset = vi.fn(async () => null) as unknown as AppContext["pickAsset"];
     renderComposer({ documents: storeWithImagesToggle(true), pickAsset });

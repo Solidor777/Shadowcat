@@ -113,9 +113,11 @@ describe("ChatPanel — server-seeded channel registry", () => {
 });
 
 describe("ChatPanel — GM channel editor visibility", () => {
-  it("GM sees the ⚙ editor toggle, player does not", () => {
+  it("GM sees the channel editor toggle as an svg icon, player does not", () => {
     const gmRender = render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
-    expect(screen.getByLabelText("chat.channels.edit")).toBeTruthy();
+    const toggle = screen.getByLabelText("chat.channels.edit");
+    expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle.textContent?.trim()).toBe("");
     gmRender.unmount();
 
     const { queryByLabelText } = render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });

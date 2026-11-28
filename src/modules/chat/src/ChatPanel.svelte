@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import {
     randomUuid,
     buildUpdate,
@@ -426,7 +426,7 @@
       <button type="button" role="tab" aria-selected={view.kind === "gm"} onclick={() => (view = { kind: "gm" })}>{t("chat.gmChannel")}</button>
     </div>
     {#if ctx.role === "gm"}
-      <button type="button" class="edit-toggle" aria-label={t("chat.channels.edit")} aria-pressed={editing} onclick={() => (editing = !editing)}>⚙</button>
+      <button type="button" class="edit-toggle" aria-label={t("chat.channels.edit")} aria-pressed={editing} onclick={() => (editing = !editing)}><Icon svg={ICONS.gear} /></button>
     {/if}
   </div>
 
