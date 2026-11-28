@@ -16,6 +16,13 @@
   let error = $state<string | null>(null);
   let created = $state<string | null>(null);
   let deleteError = $state<string | null>(null);
+  // The created-account notice; scrolled into view so the result is not left
+  // below the fold of a long user list.
+  let createdEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (created && createdEl) createdEl.scrollIntoView({ block: "nearest" });
+  });
 
   /**
    * Deletes user `u` after an explicit confirm dialog, then reloads the user list.
@@ -150,10 +157,10 @@
         <input type="checkbox" bind:checked={makeAdmin} />
         {t("settings.users.makeAdmin")}
       </label>
-      <button type="submit" disabled={busy}>{t("settings.users.create")}</button>
+      <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.create")}</button>
     </form>
     {#if created}
-      <p class="ok">{t("settings.users.created", { username: created })}</p>
+      <p class="ok" role="status" bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
     {/if}
     {#if error}
       <p class="error">{t("settings.users.error", { message: error })}</p>

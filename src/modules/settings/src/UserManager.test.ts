@@ -25,7 +25,29 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
 });
 
 describe("UserManager", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("gives the create button the primary class and announces a created account", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const create = screen.getByText("settings.users.create");
+    expect(create.classList.contains("btn-primary")).toBe(true);
+
+    await fireEvent.input(screen.getByLabelText("settings.users.username"), {
+      target: { value: "new-player" },
+    });
+    await fireEvent.input(screen.getByLabelText("settings.users.password"), {
+      target: { value: "pw-new-player" },
+    });
+    await fireEvent.click(create);
+    const status = await screen.findByText("settings.users.created");
+    expect(status.getAttribute("role")).toBe("status");
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
 
   it("renders nothing and fetches nothing for a non-admin, even a world GM", async () => {
     const { listUsers } = await import("@shadowcat/core");
@@ -152,10 +174,12 @@ describe("UserManager", () => {
 });
 
 describe("UserManager buttons", () => {
-  it("Users has no primary button", async () => {
+  it("Users has exactly one primary button, the create submit", async () => {
     const { container } = render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
     await screen.findByText("root-admin");
-    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0].textContent).toBe("settings.users.create");
   });
 
   it("Users's delete button is the danger outline", async () => {

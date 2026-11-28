@@ -22,7 +22,10 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
 });
 
 describe("InviteManager", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
 
   it("renders nothing for a non-GM member", () => {
     const { container } = render(InviteManager, {
@@ -43,8 +46,18 @@ describe("InviteManager", () => {
     await vi.waitFor(() =>
       expect(vi.mocked(createWorldInvite)).toHaveBeenCalledWith("w1", "spectator"),
     );
-    const field = (await screen.findByLabelText("settings.invites.code")) as HTMLInputElement;
+    const field = (await screen.findByLabelText("settings.invites.code")) as HTMLTextAreaElement;
+    expect(field.tagName).toBe("TEXTAREA");
     expect(field.value).toBe(CODE);
+  });
+
+  it("announces the minted result as a status and scrolls it into view once", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    const status = await screen.findByText("settings.invites.minted");
+    expect(status.getAttribute("role")).toBe("status");
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
   it("offers only world-tier roles — no server tier is selectable", () => {

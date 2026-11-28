@@ -29,6 +29,13 @@
   // The code is shown exactly once: the server stores only a hash of it, so it
   // is unrecoverable after this render.
   let minted = $state<string | null>(null);
+  // The minted-result block; scrolled into view when a code appears so the
+  // one-time code is not left below the fold.
+  let resultEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (minted && resultEl) resultEl.scrollIntoView({ block: "nearest" });
+  });
 
   /**
    * Re-reads this GM's invite list and the world roster from the server. Not
@@ -192,8 +199,20 @@
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
-      <p class="ok">{t("settings.invites.minted")}</p>
-      <input class="code" readonly value={minted} aria-label={t("settings.invites.code")} />
+      <div class="result" bind:this={resultEl}>
+        <p class="ok" role="status">{t("settings.invites.minted")}</p>
+        <!-- A textarea wraps the 65-character code instead of clipping it;
+             focusing selects it so the GM can copy without a clipboard API
+             (plain-HTTP LAN has none). -->
+        <textarea
+          class="code"
+          readonly
+          rows="3"
+          aria-label={t("settings.invites.code")}
+          value={minted}
+          onfocus={(e) => e.currentTarget.select()}
+        ></textarea>
+      </div>
     {/if}
     {#if error}
       <p class="error">{t("settings.invites.error", { message: error })}</p>
@@ -240,9 +259,15 @@
   .error {
     color: var(--danger);
   }
+  .result {
+    display: grid;
+    gap: var(--gap-row);
+    justify-self: stretch;
+  }
   .code {
     justify-self: stretch;
     font-family: monospace;
+    overflow-wrap: anywhere;
   }
   .empty {
     color: var(--text-muted);
@@ -262,7 +287,7 @@
     justify-content: space-between;
   }
   @media (pointer: fine) {
-    input,
+    textarea,
     select,
     button {
       min-height: 32px;

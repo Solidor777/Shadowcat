@@ -106,7 +106,7 @@
   <p>{t("settings.role", { role })}</p>
   <label>{t("settings.language")}
     <select data-tour="settings.language" value={locale()} onchange={(e) => i18n.setLocale(e.currentTarget.value)}>
-      {#each i18n.locales as loc (loc)}<option value={loc}>{loc}</option>{/each}
+      {#each i18n.locales as loc (loc)}<option value={loc}>{new Intl.DisplayNames([loc], { type: "language" }).of(loc) ?? loc}</option>{/each}
     </select>
   </label>
   <label>{t("settings.theme.label")}

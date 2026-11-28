@@ -51,6 +51,15 @@ describe("Settings theme picker", () => {
   });
 });
 
+describe("Settings language picker", () => {
+  it("labels each locale option with its own-language name", () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    const select = screen.getByLabelText("settings.language") as HTMLSelectElement;
+    const en = Array.from(select.options).find((o) => o.value === "en");
+    expect(en?.textContent).toBe("English");
+  });
+});
+
 describe("Settings trash section", () => {
   it("mounts the trash manager for a server admin and not for a plain user", () => {
     const admin = render(Settings, {
