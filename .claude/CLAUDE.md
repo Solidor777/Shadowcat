@@ -207,7 +207,8 @@ pnpm gate:push
 - **Good:** `OPEN_BUGS.md`: "[Crash] Unhandled panic on Esc keydown during main menu transition."
 
 ### Debug Dumps
-- Write all debug artifacts to `debug/dumps/` at the workspace root, never to the repo root or `target/`.
+- `debug/dumps/` at the workspace root holds automated debug logs only: command and gate output, traces, panic logs. Never write them to the repo root or `target/`.
+- Anything else goes elsewhere, even when it is scratch. Audit and walk evidence (screenshots, videos, probe scripts, measurement data), planning records (ledgers, briefs, agent reports, designs) and any file a person will look at go in the campaign's folder in the project's Claude Code data directory (`~/.claude/projects/<project-dir>/campaign/<campaign>/`). Evidence a finding keeps is committed under `docs/`.
 - Trash dumps (`trash <path>`) once the bug family is resolved. Never commit them.
 - **Good:** `fs.writeFileSync("./debug/dumps/trace_output.json", dump)`
 - **Bad:** `fs.writeFileSync("./trace_output_final.json", dump)`; `git add debug/dumps/memory_leak_trace.ppm`
