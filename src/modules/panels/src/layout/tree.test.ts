@@ -91,6 +91,30 @@ describe("placeNewRegistrations", () => {
     expect(l1.compact.activeView).toBe("chat");
   });
 
+  it("seeds a fresh compact view with the first panel the default layout opens, not the first registered", () => {
+    // Registration order puts closed panels (no placement) ahead of the docked chat.
+    const l = defaultLayout([
+      { id: "settings" },
+      { id: "game-settings" },
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+    ]);
+    expect(l.compact.order[0]).toBe("settings");
+    expect(l.compact.activeView).toBe("chat");
+  });
+
+  it("seeds a fresh compact view with a floating default when no panel is docked", () => {
+    const l = defaultLayout([
+      { id: "settings" },
+      { id: "notes", placement: { kind: "floating", rect: { x: 0, y: 0, w: 300, h: 200 } } },
+    ]);
+    expect(l.compact.activeView).toBe("notes");
+  });
+
+  it("falls back to the first registered id when no default placement opens a panel", () => {
+    const l = defaultLayout([{ id: "settings" }, { id: "assets", placement: { kind: "minimized" } }]);
+    expect(l.compact.activeView).toBe("settings");
+  });
+
   it("keeps a null activeView after every compact panel closed, when a later registration arrives", () => {
     let l = defaultLayout([
       { id: "chat", placement: { kind: "docked", zone: "right" } },

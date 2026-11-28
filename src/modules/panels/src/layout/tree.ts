@@ -1103,7 +1103,8 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
  * A null compact view stays null when `l` already has panels, or when `persistedSource` records a
  * null `activeView` over a non-empty order (the user closed every panel). Otherwise a placed
- * registration seeds it from `persistedSource`'s view when that view survives, else the first id.
+ * registration seeds it from `persistedSource`'s view when that view survives, else the first
+ * panel in `compact.order` that is docked or floating, else the first id.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1157,9 +1158,18 @@ export function placeNewRegistrations(
   }
   if (changed && !hadKnownPanels && out.compact.activeView === null && out.compact.order.length > 0) {
     const preferred = persistedSource?.compact.activeView;
+    // The compact view shows what the expanded layout shows: the first panel placed docked or
+    // floating, so a fresh layout never opens on a closed-but-known panel that merely registered first.
+    const firstOpen = out.compact.order.find((id) => {
+      const where = locate(out, id).where;
+      return where === "docked" || where === "floating";
+    });
     out = {
       ...out,
-      compact: { ...out.compact, activeView: preferred && out.compact.order.includes(preferred) ? preferred : out.compact.order[0] },
+      compact: {
+        ...out.compact,
+        activeView: preferred && out.compact.order.includes(preferred) ? preferred : (firstOpen ?? out.compact.order[0]),
+      },
     };
   }
   return changed ? out : l;
