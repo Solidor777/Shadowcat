@@ -24,6 +24,8 @@
 
   const engine = $derived(combat.engine as CombatEngine);
   const can = $derived(ctx.combat.canAct(combat.id));
+  /** Display name of the combatant whose turn it is; null when no turn is set or its row is absent (redacted). */
+  const turnName = $derived(rows.find((r) => r.doc.id === engine.turn)?.name ?? null);
   /** Whether the first round has begun; before it, Start is the header's one primary button, after it, Advance (or End my turn) is. */
   const started = $derived(engine.round > 0);
 
@@ -84,7 +86,7 @@
 
 <header class:compact>
   <span>{engine.round > 0 ? ctx.t("combatTracker.round", { n: engine.round }) : ctx.t("combatTracker.notStarted")}</span>
-  <span>{engine.turn ? ctx.t("combatTracker.turn") : ctx.t("combatTracker.noTurn")}</span>
+  <span>{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
 
   {#if can.start}
     <button type="button" class:btn-primary={!started} disabled={busy} onclick={() => void run(() => ctx.combat.start(combat.id))}>{ctx.t("combatTracker.start")}</button>

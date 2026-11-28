@@ -935,3 +935,20 @@ describe("Composer button names", () => {
     }
   });
 });
+
+describe("Composer — selector titles and Send reason", () => {
+  it("gives the speak-as and roll-mode selects a title equal to their label", () => {
+    renderComposer();
+    expect(screen.getByLabelText("chat.composer.speakAs").getAttribute("title")).toBe("chat.composer.speakAs");
+    expect(screen.getByLabelText("chat.composer.rollMode").getAttribute("title")).toBe("chat.composer.rollMode");
+  });
+
+  it("explains a disabled Send with a title that clears once there is text", async () => {
+    renderComposer();
+    const send = screen.getByText("chat.composer.send") as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("title")).toBe("chat.composer.sendDisabled");
+    await fireEvent.input(screen.getByRole("textbox"), { target: { value: "hello" } });
+    expect(send.hasAttribute("title")).toBe(false);
+  });
+});

@@ -526,6 +526,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-row);
+    // Fades the top edge so scrolled-away messages dissolve instead of being cut off.
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--space-3));
   }
   .empty {
     margin: 0;

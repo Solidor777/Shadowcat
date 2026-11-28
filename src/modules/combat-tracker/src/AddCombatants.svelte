@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
-  import type { CombatantEngine, CombatantGroupEngine, WireDocument } from "@shadowcat/core";
+  import { COMBATANT_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
   import type { Row } from "./model";
 
   /** Shape of an `Actor`-kind combatant's `engine.kind` narrowed cast, read for its
@@ -111,54 +111,56 @@
   }
 </script>
 
-<fieldset class="add-combatants" disabled={frozen}>
-  <label>
-    <input type="checkbox" bind:checked={hiddenOnAdd} />
-    {ctx.t("combatTracker.hidden")}
-  </label>
-  <label>
-    {ctx.t("combatTracker.group")}
-    <select aria-label={ctx.t("combatTracker.group")} data-testid="combat-tracker:group-picker" bind:value={groupChoice}>
-      <option value="">{ctx.t("combatTracker.groupNone")}</option>
-      {#each groups as g (g.id)}
-        <option value={g.id}>{(g.engine as CombatantGroupEngine).name}</option>
-      {/each}
-      <option value="new">{ctx.t("combatTracker.groupNew")}</option>
-    </select>
-  </label>
-  {#if groupChoice === "new"}
-    <input type="text" aria-label={ctx.t("combatTracker.groupName")} bind:value={newGroupName} />
-    <input type="color" aria-label={ctx.t("combatTracker.groupColor")} bind:value={newGroupColor} />
-  {/if}
-  <button type="button" data-testid="combat-tracker:add-selected" disabled={selectableTokenIds.length === 0} onclick={addSelected}>
-    {ctx.plural("combatTracker.addSelected", selectableTokenIds.length, { n: selectableTokenIds.length })}
-  </button>
+{#if ctx.canCreate(COMBATANT_DOC_TYPE)}
+  <fieldset class="add-combatants" disabled={frozen}>
+    <label>
+      <input type="checkbox" bind:checked={hiddenOnAdd} />
+      {ctx.t("combatTracker.hidden")}
+    </label>
+    <label>
+      {ctx.t("combatTracker.group")}
+      <select aria-label={ctx.t("combatTracker.group")} data-testid="combat-tracker:group-picker" bind:value={groupChoice}>
+        <option value="">{ctx.t("combatTracker.groupNone")}</option>
+        {#each groups as g (g.id)}
+          <option value={g.id}>{(g.engine as CombatantGroupEngine).name}</option>
+        {/each}
+        <option value="new">{ctx.t("combatTracker.groupNew")}</option>
+      </select>
+    </label>
+    {#if groupChoice === "new"}
+      <input type="text" aria-label={ctx.t("combatTracker.groupName")} bind:value={newGroupName} />
+      <input type="color" aria-label={ctx.t("combatTracker.groupColor")} bind:value={newGroupColor} />
+    {/if}
+    <button type="button" data-testid="combat-tracker:add-selected" disabled={selectableTokenIds.length === 0} onclick={addSelected}>
+      {ctx.plural("combatTracker.addSelected", selectableTokenIds.length, { n: selectableTokenIds.length })}
+    </button>
 
-  {#if showEventForm}
-    <form onsubmit={(e) => { e.preventDefault(); addEvent(); }}>
-      <label>
-        {ctx.t("combatTracker.eventName")}
-        <input type="text" aria-label={ctx.t("combatTracker.eventName")} bind:value={eventName} required />
-      </label>
-      <label>
-        {ctx.t("combatTracker.eventLifespan")}
-        <input type="number" aria-label={ctx.t("combatTracker.eventLifespan")} value={eventLifespan}
-          oninput={(e) => (eventLifespan = (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      <label>
-        {ctx.t("combatTracker.eventMessage")}
-        <input type="text" aria-label={ctx.t("combatTracker.eventMessage")} bind:value={eventMessage} />
-      </label>
-      <label>
-        <input type="checkbox" bind:checked={eventHidden} />
-        {ctx.t("combatTracker.hidden")}
-      </label>
-      <button type="submit" data-testid="combat-tracker:add-event">{ctx.t("combatTracker.addEvent")}</button>
-    </form>
-  {:else}
-    <button type="button" onclick={() => (showEventForm = true)}>{ctx.t("combatTracker.addEvent")}</button>
-  {/if}
-</fieldset>
+    {#if showEventForm}
+      <form onsubmit={(e) => { e.preventDefault(); addEvent(); }}>
+        <label>
+          {ctx.t("combatTracker.eventName")}
+          <input type="text" aria-label={ctx.t("combatTracker.eventName")} bind:value={eventName} required />
+        </label>
+        <label>
+          {ctx.t("combatTracker.eventLifespan")}
+          <input type="number" aria-label={ctx.t("combatTracker.eventLifespan")} value={eventLifespan}
+            oninput={(e) => (eventLifespan = (e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label>
+          {ctx.t("combatTracker.eventMessage")}
+          <input type="text" aria-label={ctx.t("combatTracker.eventMessage")} bind:value={eventMessage} />
+        </label>
+        <label>
+          <input type="checkbox" bind:checked={eventHidden} />
+          {ctx.t("combatTracker.hidden")}
+        </label>
+        <button type="submit" data-testid="combat-tracker:add-event">{ctx.t("combatTracker.addEvent")}</button>
+      </form>
+    {:else}
+      <button type="button" onclick={() => (showEventForm = true)}>{ctx.t("combatTracker.addEvent")}</button>
+    {/if}
+  </fieldset>
+{/if}
 
 <style lang="scss">
   /* A fieldset carries the native disabled-subtree behavior; strip its default frame so it lays

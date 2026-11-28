@@ -224,3 +224,37 @@ describe("CombatHeader buttons", () => {
     expect(getByText("combatTracker.delete").classList.contains("btn-danger")).toBe(true);
   });
 });
+
+describe("CombatHeader turn label", () => {
+  const named: Row = {
+    doc: { ...combat("c1"), id: "combatant-1", doc_type: "combatant", engine: { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} } },
+    kind: "actor", view: null, name: "Goblin Scout", group: null, art: {},
+  };
+
+  function renderTurn(turn: string | null, rows: Row[]) {
+    const store = new DocumentStore();
+    const c = combat("c1", true);
+    (c.engine as { turn: string | null }).turn = turn;
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+    const combatApi = fakeCombatApi(store, { role: "gm" });
+    return render(CombatHeader, {
+      props: { combat: c, rows, busy: false, run: async (fn: () => Promise<void>) => { await fn(); }, notation: "1d20" },
+      context: setAppContextForTest({
+        store, documents: store, combat: combatApi, role: "gm",
+        t: (key: string, params?: Record<string, unknown>) => (params?.name ? `${key}|${params.name}` : key),
+      }),
+    });
+  }
+
+  it("names the combatant whose turn it is", () => {
+    const { container } = renderTurn("combatant-1", [named]);
+    expect(container.querySelector("header")?.textContent).toContain("combatTracker.turnOf|Goblin Scout");
+  });
+
+  it("falls back to the nameless label when no row matches the turn", () => {
+    const { container } = renderTurn("combatant-9", [named]);
+    const text = container.querySelector("header")?.textContent ?? "";
+    expect(text).toContain("combatTracker.turn");
+    expect(text).not.toContain("turnOf");
+  });
+});

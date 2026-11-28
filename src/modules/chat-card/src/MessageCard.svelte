@@ -464,39 +464,42 @@
             {/if}
             {#if isGm && rollBlock.raw}
               {@const rollId = rollBlock!.roll_id!}
-              <div class="recalc-menu">
-                {#each baseRollDice(rollBlock.raw) as die, i (die.id)}
-                  {@const bounds = numericBounds(die.kind)}
-                  <div class="recalc-die-row">
-                    <span class="recalc-die-natural">{die.natural}</span>
-                    <button type="button" onclick={() => sendRecalc(rollId, { kind: "reroll_dice", ids: [die.id] })}>
-                      {t("chat.roll.reroll")}
-                    </button>
-                    <button type="button" onclick={() => sendRecalc(rollId, { kind: "remove_dice", ids: [die.id] })}>
-                      {t("chat.roll.remove")}
-                    </button>
-                    {#if bounds}
-                      <input
-                        type="number"
-                        aria-label={t("chat.roll.replaceInput", { index: i + 1 })}
-                        min={bounds.min}
-                        max={bounds.max}
-                        value={replaceDrafts[die.id] ?? ""}
-                        oninput={(e) => (replaceDrafts[die.id] = (e.currentTarget as HTMLInputElement).value)}
-                      />
-                      <button
-                        type="button"
-                        onclick={() => {
-                          const n = Number(replaceDrafts[die.id]);
-                          if (Number.isFinite(n)) sendRecalc(rollId, { kind: "replace_die", id: die.id, natural: n });
-                        }}
-                      >
-                        {t("chat.roll.replace")}
+              <details class="recalc">
+                <summary>{t("chat.roll.editRoll")}</summary>
+                <div class="recalc-menu">
+                  {#each baseRollDice(rollBlock.raw) as die, i (die.id)}
+                    {@const bounds = numericBounds(die.kind)}
+                    <div class="recalc-die-row">
+                      <span class="recalc-die-natural">{die.natural}</span>
+                      <button type="button" onclick={() => sendRecalc(rollId, { kind: "reroll_dice", ids: [die.id] })}>
+                        {t("chat.roll.reroll")}
                       </button>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
+                      <button type="button" onclick={() => sendRecalc(rollId, { kind: "remove_dice", ids: [die.id] })}>
+                        {t("chat.roll.remove")}
+                      </button>
+                      {#if bounds}
+                        <input
+                          type="number"
+                          aria-label={t("chat.roll.replaceInput", { index: i + 1 })}
+                          min={bounds.min}
+                          max={bounds.max}
+                          value={replaceDrafts[die.id] ?? ""}
+                          oninput={(e) => (replaceDrafts[die.id] = (e.currentTarget as HTMLInputElement).value)}
+                        />
+                        <button
+                          type="button"
+                          onclick={() => {
+                            const n = Number(replaceDrafts[die.id]);
+                            if (Number.isFinite(n)) sendRecalc(rollId, { kind: "replace_die", id: die.id, natural: n });
+                          }}
+                        >
+                          {t("chat.roll.replace")}
+                        </button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </details>
             {/if}
             {#if rollBlock.outcome.positive_counter !== 0 || rollBlock.outcome.negative_counter !== 0}
               <div class="roll-counters">
@@ -718,6 +721,16 @@
   .chip.recalculated {
     font-style: normal;
     opacity: 0.9;
+  }
+  .recalc > summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
   }
   .recalc-menu {
     display: flex;

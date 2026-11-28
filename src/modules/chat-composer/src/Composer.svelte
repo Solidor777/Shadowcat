@@ -474,14 +474,14 @@
 {/if}
 <div class="composer">
   <label class="visually-hidden" for="chat-composer-speak-as">{t("chat.composer.speakAs")}</label>
-  <select id="chat-composer-speak-as" bind:value={ctx.speakAs.actorId}>
+  <select id="chat-composer-speak-as" title={t("chat.composer.speakAs")} bind:value={ctx.speakAs.actorId}>
     <option value="">{t("chat.composer.myself")}</option>
     {#each speakableActors as actor (actor.id)}
       <option value={actor.id}>{actorDisplayName({ name: actor.name, displayName: (actor.engine as { /** The actor's authored display name, if any. */ displayName?: string } | undefined)?.displayName })}</option>
     {/each}
   </select>
   <label class="visually-hidden" for="chat-composer-roll-mode">{t("chat.composer.rollMode")}</label>
-  <select id="chat-composer-roll-mode" data-testid="roll-mode" data-tour="chat-composer.roll-mode" bind:value={rollMode} onchange={() => applyRollMode(rollMode)}>
+  <select id="chat-composer-roll-mode" title={t("chat.composer.rollMode")} data-testid="roll-mode" data-tour="chat-composer.roll-mode" bind:value={rollMode} onchange={() => applyRollMode(rollMode)}>
     <option value="">{t("chat.composer.rollMode")}</option>
     {#each ROLL_MODES as mode (mode.command)}
       <option value={mode.command}>{t(mode.labelKey)}</option>
@@ -502,7 +502,7 @@
   {#if imagesEnabled}
     <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}>🖼</button>
   {/if}
-  <button type="button" class="btn-primary" onclick={() => void send()} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
+  <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
 </div>
 {#if docPickerOpen}
   <div class="doc-picker">
@@ -537,6 +537,12 @@
     flex: 0 0 auto;
     min-height: 44px;
     max-width: 8em;
+  }
+  // The roll-mode label is longer than the shared 8em cap; size it to its content.
+  #chat-composer-roll-mode {
+    width: auto;
+    min-width: 10ch;
+    max-width: 40%;
   }
   textarea {
     // The 14em basis forces a wrap before the field is narrower than that; min-width 0 lets it

@@ -164,6 +164,8 @@ test("chat keeps its composer in view after the message list overflows", async (
   await expect(list.getByText("mock message 11")).toBeVisible();
   const metrics = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
   expect(metrics.sh).toBeGreaterThan(metrics.ch);
+  // The list fades its top edge through a mask.
+  expect(await list.evaluate((el) => getComputedStyle(el).maskImage)).toContain("linear-gradient");
   expect(await page.locator('[data-panel="chat:panel"]').evaluate((el) => el.scrollTop)).toBe(0);
   expect(await insideViewport(page, composer)).toBe(true);
   expect(await insideViewport(page, page.locator(".dv-tab", { hasText: "Chat" }).first())).toBe(true);

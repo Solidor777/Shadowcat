@@ -116,3 +116,28 @@ describe("AddCombatants", () => {
     expect(combat.calls.addEvent).toEqual([["combat-1", { name: "The floor shakes", lifespan: 3, message: "Rumble!", hidden: false }]]);
   });
 });
+
+describe("AddCombatants role gating", () => {
+  function renderGated(canCreate: (docType: string) => boolean) {
+    const store = new DocumentStore();
+    return render(AddCombatants, {
+      props: { combatId: "combat-1", rows: [], groups: [] },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), canCreate, plural: fixturePlural }),
+    });
+  }
+
+  it("renders no controls when the user may not create combatants", () => {
+    const { container } = renderGated(() => false);
+    expect(container.querySelector("fieldset")).toBeNull();
+  });
+
+  it("renders the controls when the user may create combatants", () => {
+    const asked: string[] = [];
+    const { container } = renderGated((docType) => {
+      asked.push(docType);
+      return true;
+    });
+    expect(container.querySelector("fieldset")).not.toBeNull();
+    expect(asked).toContain("combatant");
+  });
+});

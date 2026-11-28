@@ -1352,3 +1352,25 @@ describe("MessageCard — blind rolls", () => {
     expect(select.value).toBe("blind");
   });
 });
+
+describe("MessageCard — recalc menu is collapsed", () => {
+  it("keeps the per-die recalc controls inside a closed details until opened", () => {
+    const doc = msgDoc("m1", baseSystem({
+      kind: "roll",
+      content: [{
+        kind: "roll_embed", formula: "1d6", outcome: rollOutcome(), roll_id: "roll-1",
+        raw: { dice: [{ id: 0, kind: { Numeric: { min: 1, max: 6 } }, natural: 4 }], group_spans: [[0, 1]] },
+      }],
+    }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), role: "gm" }),
+    });
+    const details = container.querySelector("details.recalc") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toContain("chat.roll.editRoll");
+    expect(details.querySelector(".recalc-menu")).not.toBeNull();
+    expect(details.querySelectorAll("button").length).toBeGreaterThan(0);
+  });
+});
