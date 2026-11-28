@@ -1311,3 +1311,10 @@ are observations awaiting triage, not committed work.
   `pnpm -r typecheck` after every coder (every run exit 0). Fail-first proofs were not run for some
   test-strength items (each report says which). One coder restored files from `HEAD` to undo a
   formatter run while no other agent was active. Status: Needs Review.
+
+- Title: `lint:props` passes undocumented shorthand properties of an exported object.
+  Summary: 33 shorthand entries of ui-kit's `ICONS` (`select,`, `chat,` and so on) carried no doc comment and
+  passed `pnpm lint:props` on every commit; only the strict doc build in `pnpm build:all` reported
+  them, as TypeDoc warnings. The push tier still fails on them, so nothing ships undocumented, but
+  the commit tier misses the class. Status: Needs Review (whether `lint:props` should cover shorthand
+  properties).

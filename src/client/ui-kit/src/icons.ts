@@ -67,38 +67,71 @@ import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
  * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries, as is `fileText` for
  * the sheets panel. The entries after `vfx` draw in-panel controls. */
 export const ICONS = {
+  /** The select tool. */
   select,
+  /** The place-token tool. */
   place,
+  /** The draw tool. */
   draw,
+  /** The area-template tool. */
   template,
+  /** The measure tool. */
   measure,
+  /** The ping tool. */
   ping,
+  /** The wall tool. */
   wall,
+  /** The region tool. */
   region,
+  /** The light tool. */
   light,
+  /** Grid snapping, on or off. */
   snap,
+  /** Snap to cell centres. */
   snapCenter,
+  /** Snap to cell corners. */
   snapVertex,
+  /** Snap to cell edges. */
   snapEdge,
+  /** Share the measure ruler with other players. */
   shareRuler,
+  /** Center the view on my token. */
   panToOwned,
+  /** Use a portal to another scene. */
   usePortal,
+  /** Speak as the selected token. */
   speakAs,
+  /** Send a message. */
   send,
+  /** A tool with no icon of its own, and the top bar settings entry. */
   tool,
+  /** A paused session. */
   pause,
+  /** Audio, such as an audio channel that is playing and an audio asset tile. */
   audio,
+  /** The actors panel. */
   actors,
+  /** The assets panel. */
   assetBrowser,
+  /** The chat panel. */
   chat,
+  /** The combat tracker panel. */
   combat,
+  /** The conditions panel. */
   conditions,
+  /** The factions panel. */
   factions,
+  /** The game settings panel. */
   gameSettings,
+  /** The notes panel. */
   notes,
+  /** The scenes panel. */
   sceneBrowser,
+  /** The settings panel. */
   settings,
+  /** The rollable tables panel. */
   tables,
+  /** The visual effects panel. */
   vfx,
   /** A folder: a folder-tree node and a narrow-view tree toggle. */
   folder,
