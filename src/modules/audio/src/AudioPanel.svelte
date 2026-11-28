@@ -111,9 +111,10 @@
 
   const canCreate = $derived(ctx.canCreate(PLAYLIST_DOC_TYPE));
   const isGm = $derived(ctx.role === "gm");
-  // Only the GM sees the listen-as picker (it is rendered under `isGm`), so a candidate's actor name,
-  // even for a hidden-identity token, never reaches a player. The GM's picker candidates: every token of the viewed scene (the
-  // reactive-subscription bridge every other derived read in this panel uses).
+  // The GM's listen-as picker candidates: every token of the viewed scene, read through the
+  // reactive-subscription bridge every other derived read in this panel uses. Only the GM sees the
+  // picker (it is rendered under `isGm`), so a candidate's actor name, even for a hidden-identity
+  // token, never reaches a player.
   const sceneTokens = $derived.by((): WireDocument[] => {
     subscribe();
     const scene = ctx.viewedSceneId;

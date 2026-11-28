@@ -913,7 +913,7 @@
     {#each emoteChoices as emoji, i (emoji)}
       <button
         type="button"
-        class="tool icon-only emote"
+        class="tool icon-only"
         disabled={!canActAsSelected}
         data-testid="emote-{i}"
         title={emoji}
