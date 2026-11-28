@@ -9,7 +9,7 @@ describe("KeybindingsSection", () => {
   let controller: KeybindingsController | undefined;
 
   /** Renders the section over a real controller with one binding on `KeyK`. */
-  function renderSection(): { fired: { count: number } } {
+  function renderSection(): { fired: { count: number }; container: HTMLElement } {
     const target = new EventTarget();
     controller = new KeybindingsController(new HookBus(silentLogger), target);
     const fired = { count: 0 };
@@ -27,8 +27,11 @@ describe("KeybindingsSection", () => {
       allBindings: () => controller!.allBindings(),
       subscribe: (l: () => void) => controller!.subscribe(l),
     };
-    render(KeybindingsSection, { props: { keybindings }, context: setAppContextForTest({}) });
-    return { fired };
+    const { container } = render(KeybindingsSection, {
+      props: { keybindings },
+      context: setAppContextForTest({}),
+    });
+    return { fired, container };
   }
 
   /** Dispatches a keydown on `window` the way the browser does for a real keystroke. */
@@ -43,11 +46,22 @@ describe("KeybindingsSection", () => {
     controller = undefined;
   });
 
-  it("lists every registered binding with its label, owner and current combo", () => {
-    renderSection();
+  it("lists every registered binding with its label and current combo in a keycap, owner only as the row title", () => {
+    const { container } = renderSection();
     expect(screen.getByText("example.ping")).toBeTruthy();
-    expect(screen.getByText("example")).toBeTruthy();
-    expect(screen.getByText("K")).toBeTruthy();
+    expect(screen.queryByText("example")).toBeNull();
+    const keycaps = container.querySelectorAll("kbd.keycap");
+    expect(keycaps).toHaveLength(1);
+    expect(keycaps[0].textContent).toBe("K");
+    expect(container.querySelector(".row")?.getAttribute("title")).toBe("example");
+  });
+
+  it("Change and Clear share one actions parent", () => {
+    renderSection();
+    const change = screen.getByRole("button", { name: "settings.keybindings.rebind" });
+    const clear = screen.getByRole("button", { name: "settings.keybindings.clear" });
+    expect(change.parentElement).toBe(clear.parentElement);
+    expect(change.parentElement?.classList.contains("actions")).toBe(true);
   });
 
   it("a capture keypress rebinds to the normalized combo, with modifiers", async () => {

@@ -290,6 +290,9 @@
         <button
           type="button"
           onclick={applyNow}
+          title={listing.policy.keep_last === null && listing.policy.keep_days === null
+            ? t("settings.backups.applyNowDisabled")
+            : undefined}
           disabled={busy || staged !== null ||
             (listing.policy.keep_last === null && listing.policy.keep_days === null)}
         >
@@ -303,7 +306,7 @@
           </p>
         {/if}
       </div>
-      <p class="hint">{t("settings.backups.root", { root: listing.root })}</p>
+      <p class="hint root" title={listing.root}>{t("settings.backups.root", { root: listing.root })}</p>
       {#if listing.entries.length === 0}
         <p>{t("settings.backups.empty")}</p>
       {:else}
@@ -399,7 +402,8 @@
     min-width: 0;
     flex: 1 1 14rem;
   }
-  .when {
+  .when,
+  .root {
     overflow-wrap: anywhere;
   }
   .actions {

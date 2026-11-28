@@ -93,37 +93,38 @@
 <div class="keybindings">
   {#each bindings as binding (`${binding.moduleId}:${binding.bindingId}`)}
     {@const name = t(binding.labelKey)}
-    <div class="row">
+    <div class="row" title={binding.moduleId}>
       <span class="name">{name}</span>
-      <span class="module">{binding.moduleId}</span>
       <span class="combo">
         {#if capturing?.moduleId === binding.moduleId && capturing.bindingId === binding.bindingId}
           {t("settings.keybindings.prompt")}
         {:else if binding.combo === null}
           {t("settings.keybindings.unbound")}
         {:else}
-          {describeCombo(binding.combo, t)}
+          <kbd class="keycap">{describeCombo(binding.combo, t)}</kbd>
         {/if}
       </span>
-      {#if capturing?.moduleId === binding.moduleId && capturing.bindingId === binding.bindingId}
-        <button type="button" onclick={cancelCapture}>{t("settings.keybindings.cancel")}</button>
-      {:else}
-        <button
-          type="button"
-          aria-label={t("settings.keybindings.rebind", { name })}
-          onclick={() => startCapture(binding.moduleId, binding.bindingId)}
-        >
-          {t("settings.keybindings.rebindButton")}
-        </button>
-        <button
-          type="button"
-          aria-label={t("settings.keybindings.clear", { name })}
-          disabled={binding.combo === null}
-          onclick={() => keybindings.rebind(binding.moduleId, binding.bindingId, null)}
-        >
-          {t("settings.keybindings.clearButton")}
-        </button>
-      {/if}
+      <span class="actions">
+        {#if capturing?.moduleId === binding.moduleId && capturing.bindingId === binding.bindingId}
+          <button type="button" onclick={cancelCapture}>{t("settings.keybindings.cancel")}</button>
+        {:else}
+          <button
+            type="button"
+            aria-label={t("settings.keybindings.rebind", { name })}
+            onclick={() => startCapture(binding.moduleId, binding.bindingId)}
+          >
+            {t("settings.keybindings.rebindButton")}
+          </button>
+          <button
+            type="button"
+            aria-label={t("settings.keybindings.clear", { name })}
+            disabled={binding.combo === null}
+            onclick={() => keybindings.rebind(binding.moduleId, binding.bindingId, null)}
+          >
+            {t("settings.keybindings.clearButton")}
+          </button>
+        {/if}
+      </span>
     </div>
   {:else}
     <p>{t("settings.keybindings.empty")}</p>
@@ -144,9 +145,18 @@
   .name {
     flex: 1 1 8rem;
   }
-  .module {
-    color: var(--text-muted);
+  .actions {
+    display: flex;
+    gap: var(--gap-group);
+    white-space: nowrap;
+  }
+  .keycap {
+    font-family: inherit;
     font-size: var(--font-size-sm);
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+    background: var(--surface-raised);
   }
   @media (pointer: coarse) {
     button {
