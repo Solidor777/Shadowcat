@@ -2009,18 +2009,23 @@ export class WorldSession {
           );
         }
       }
+      // The world name read is started without being awaited, so a slow world list never
+      // delays the member fetch, topology reconcile or scene re-subscribe below. A failed
+      // read keeps the id as the name; a read that lands after `leave()` is dropped.
+      void listWorlds()
+        .then((worlds) => {
+          const entry = worlds.find((x) => x.id === w.world);
+          if (entry && !this.#left) this.worldName = entry.name;
+        })
+        .catch((e: unknown) => {
+          this.#logger.warn("world name fetch failed", e);
+        });
       // Fetch member usernames: every role needs these to resolve chat author
       // names and whisper recipient labels; the GM additionally uses them for
       // see-as labels. Best-effort: a failure leaves those UIs on short-id
       // fallback. The members SvelteMap is mutated in place, so consumers
       // (already rendered after activation) populate reactively when this
       // resolves.
-      try {
-        const entry = (await listWorlds()).find((x) => x.id === w.world);
-        if (entry) this.worldName = entry.name;
-      } catch (e) {
-        this.#logger.warn("world name fetch failed", e);
-      }
       try {
         const list = await listWorldMembers(w.world);
         // Mutate in place (not reassign) so the AppContext-captured reference
@@ -2435,5 +2440,6 @@ export class WorldSession {
     this.role = null;
     this.world = null;
     this.#gmViewedScene = null;
+    this.worldName = "";
   }
 }

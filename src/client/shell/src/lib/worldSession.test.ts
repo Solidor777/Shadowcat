@@ -567,9 +567,29 @@ test("worldName keeps the id when the world list read fails", async () => {
   const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
   await session.enter("w1");
   push(welcomeFrame);
-  // The member fetch runs in the same best-effort block, after the world list read.
+  // The member fetch runs once the Welcome is handled; waiting on it lets the failed name read settle.
   await vi.waitFor(() => expect(listWorldMembers).toHaveBeenCalled());
   expect(session.worldName).toBe("w1");
+});
+
+test("the member fetch does not wait for a slow world list read", async () => {
+  vi.mocked(listWorlds).mockReturnValueOnce(new Promise(() => {}));
+  vi.mocked(listWorldMembers).mockClear();
+  const { connect, push } = pushConnect([]);
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  push(welcomeFrame);
+  await vi.waitFor(() => expect(listWorldMembers).toHaveBeenCalled());
+  expect(session.worldName).toBe("w1");
+});
+
+test("leave() resets worldName", async () => {
+  const { connect } = pushConnect([]);
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  expect(session.worldName).toBe("w1");
+  session.leave();
+  expect(session.worldName).toBe("");
 });
 
 test("a Welcome fills memberProfiles in place from the roster, with the world-scoped avatar URL", async () => {
