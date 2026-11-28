@@ -3,6 +3,7 @@ import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
 import { render, fireEvent, waitFor, type RenderResult } from "@testing-library/svelte";
 import { SessionPausedError, type PortalOfferNotice } from "@shadowcat/core";
 import PortalChooser from "./PortalChooser.svelte";
+import chooserSource from "./PortalChooser.svelte?raw";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
 
 /** One offer with a revealed name, a hidden name and an unavailable destination. */
@@ -183,5 +184,12 @@ describe("PortalChooser", () => {
     const dialog = await waitFor(() => view.getByTestId("portal-chooser"));
     expect(dialog.getAttribute("data-layout")).toBe("card");
     expect(dialog.getAttribute("aria-modal")).toBeNull();
+  });
+});
+
+describe("PortalChooser disabled option", () => {
+  it("does not fade the destination text on top of the disabled colours", () => {
+    // jsdom applies no component styles, so the stylesheet text is read directly.
+    expect(chooserSource).toMatch(/\.option:disabled\s+\.destination\s*\{\s*opacity:\s*1;/);
   });
 });

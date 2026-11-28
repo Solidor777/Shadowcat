@@ -187,6 +187,10 @@
     opacity: 0.7;
     font-size: var(--font-size-sm);
   }
+  // A disabled option already swaps to the muted disabled colours, so the fade is dropped there.
+  .option:disabled .destination {
+    opacity: 1;
+  }
   .label {
     display: block;
     font-weight: 600;

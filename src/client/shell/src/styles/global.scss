@@ -77,8 +77,9 @@ button:where([aria-pressed="true"], [aria-selected="true"]) {
   background: var(--selected-fill);
   border-color: var(--accent);
 }
-// A disabled button swaps to muted text on the base surface instead of fading, so its label keeps
-// 4.5:1 (--text-muted on --surface-base is an audited pairing). The (0,1,1) selector outranks
+// A plain disabled button swaps to muted text on the base surface instead of fading, so its label
+// keeps 4.5:1 (--text-muted on --surface-base is an audited pairing); a selected disabled button
+// (rule below) sits on the tinted fill and falls short of that (about 4.18:1 in slate-dark). The (0,1,1) selector outranks
 // the variant fills, so a disabled primary or danger button goes flat as well.
 button:disabled {
   color: var(--text-muted);
