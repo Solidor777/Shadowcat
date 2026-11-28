@@ -21,7 +21,7 @@ describe("FallbackSheet reactive doc", () => {
     const documents = storeWith(doc);
     render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system" },
+      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
     });
 
     const input = screen.getByLabelText("foo") as HTMLInputElement;
@@ -55,7 +55,7 @@ describe("FallbackSheet primary button", () => {
     const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
     const { container, getByLabelText } = render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system" },
+      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
     });
     expect(getByLabelText("foo")).toBeTruthy();
     expect(container.querySelectorAll(".btn-primary").length).toBe(0);
@@ -67,18 +67,20 @@ describe("FallbackSheet landmarks", () => {
     const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
     const { container } = render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system" },
+      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
     });
     expect(container.querySelector("header")).toBeNull();
     expect(container.querySelector("div.sheet-header")).not.toBeNull();
   });
 
-  it("has no in-content close button", () => {
+  it("renders a close button wired to the close prop", async () => {
+    const close = vi.fn();
     const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
-    const { queryByLabelText } = render(FallbackSheet, {
+    const { getByLabelText } = render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system" },
+      props: { docId: "d1", systemPrefix: "/system", close },
     });
-    expect(queryByLabelText("sheets.close")).toBeNull();
+    await fireEvent.click(getByLabelText("sheets.close"));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
