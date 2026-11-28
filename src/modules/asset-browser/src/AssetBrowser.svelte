@@ -454,9 +454,9 @@
   @container (max-width: 44rem) {
     .layout {
       grid-template-columns: 10rem minmax(0, 1fr);
-      // The listing row is at least as tall as the column's content (the listing's own two-row floor, two
-      // tile rows in the grid view and two list rows in the list view, included; see `.content` below), so a tall preview pane cannot take the whole panel and leave the
-      // tiles beneath it. Past that the grid overflows and the panel slot scrolls.
+      // The listing row is at least as tall as the column's content, the listing's own two-row floor
+      // included (two tile rows in the grid view, two list rows in the list view; see `.content`
+      // below), so a tall preview pane cannot take the whole panel and leave the tiles beneath it. Past that the grid overflows and the panel slot scrolls.
       grid-template-rows: 1fr auto;
     }
     .content {

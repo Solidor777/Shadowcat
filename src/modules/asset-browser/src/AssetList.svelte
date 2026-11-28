@@ -208,7 +208,7 @@
     overflow-y: auto;
     flex: 1;
     // Size containment makes the box's content size nothing to its parent: a column that sizes itself
-    // from its content (the stacked layouts' auto row) reads only the floor below, never the full
+    // from its content (the stacked layouts' auto row) reads only the inline min-height floor, never the full
     // virtualized list, so this box stays the scroll container and the window stays small.
     contain: size;
   }
