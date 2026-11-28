@@ -132,6 +132,7 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   // On a narrow screen the offer is centred in the viewport, clear of the chat composer and the
   // bottom rail.
   await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator(".layout.compact")).toBeVisible();
   const composer = page.locator("#chat-composer-input");
   await expect(composer).toBeVisible();
   const narrowOffer = await offer.boundingBox();

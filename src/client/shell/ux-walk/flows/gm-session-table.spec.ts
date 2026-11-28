@@ -57,7 +57,9 @@ test("gm-session-table", async ({ openWalk, walkServer }) => {
     async (io) => {
       await io.tapAt(await heroPoint(), `cell (${HERO_CELL.col},${HERO_CELL.row})`);
     },
-    speakAs,
+    async () => {
+      await expect(speakAs).toBeEnabled();
+    },
     { dependsOn: ["choose-select-tool"] },
   );
 

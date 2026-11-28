@@ -1,8 +1,13 @@
 import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
+import { walkProfile } from "../e2e-support/ux-walk/profiles";
 
 /** Laptop-class viewport the default-layout proof runs at. */
 const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
+
+/** The Android-tablet device profile the walk suite uses; its coarse pointer raises each launcher
+ * item to the touch height, so the registered panel list overruns the menu's viewport cap. */
+const TABLET = walkProfile("android-tablet", {});
 
 /** Smallest content height every opened panel keeps, in CSS px. */
 const MIN_PANEL_CONTENT_HEIGHT = 300;
@@ -166,15 +171,27 @@ test("Reset layout restores the default split and one group of tabs", async ({ p
   await expectOneGroup(page, 2);
 });
 
-// On a short viewport the launcher menu caps its height and scrolls, so its last item stays reachable.
-test("the launcher menu scrolls so Reset layout is reachable on a short viewport", async ({ page, account }) => {
-  await enterFreshWorld(page, "Launcher Scroll World", account);
-  await page.setViewportSize({ width: 800, height: 420 });
-  await page.getByTestId("launcher-trigger").click();
-  const menu = page.getByTestId("launcher-menu");
-  const reset = page.getByTestId("launcher-reset-layout");
-  await reset.scrollIntoViewIfNeeded();
-  await expect(reset).toBeInViewport();
-  const box = await menu.boundingBox();
-  expect(box!.y + box!.height).toBeLessThanOrEqual(420);
+// On a tablet the launcher menu caps its height and scrolls, so its last item stays reachable.
+test.describe("on the Android tablet profile", () => {
+  test.use({
+    viewport: TABLET.viewport,
+    deviceScaleFactor: TABLET.deviceScaleFactor,
+    isMobile: TABLET.isMobile,
+    hasTouch: TABLET.hasTouch,
+    userAgent: TABLET.userAgent,
+  });
+
+  test("the launcher menu scrolls so Reset layout is reachable", async ({ page, account }) => {
+    await enterFreshWorld(page, "Launcher Scroll World", account);
+    await page.getByTestId("launcher-trigger").click();
+    const menu = page.getByTestId("launcher-menu");
+    const reset = page.getByTestId("launcher-reset-layout");
+    // The cap only matters when the items overrun it: the menu must hold more than it shows.
+    const overflows = await menu.evaluate((el) => el.scrollHeight > el.clientHeight);
+    expect(overflows).toBe(true);
+    await reset.scrollIntoViewIfNeeded();
+    await expect(reset).toBeInViewport();
+    const box = await menu.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(TABLET.viewport.height);
+  });
 });
