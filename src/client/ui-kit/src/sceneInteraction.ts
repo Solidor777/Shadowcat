@@ -25,6 +25,9 @@ export interface SceneInteraction extends SceneToolHost {
 export class SceneInteractionBridge implements SceneInteraction {
   /** The attached live engine, or `null` before attach / after detach. */
   #host: SceneToolHost | null = null;
+  /** The last tool handed to `setActiveTool`, replayed to a host attached afterwards: a tool
+   * controller can choose its starting tool before the lazily created engine attaches. */
+  #tool: SceneTool | null = null;
 
   /** Attach `host` as the live engine. A later `attach` replaces the current host outright
    * (no stacking). The returned detach only clears `#host` if `host` is STILL the current
@@ -36,6 +39,7 @@ export class SceneInteractionBridge implements SceneInteraction {
    */
   attach(host: SceneToolHost): () => void {
     this.#host = host;
+    if (this.#tool) host.setActiveTool(this.#tool);
     return () => {
       if (this.#host === host) this.#host = null;
     };
@@ -46,6 +50,7 @@ export class SceneInteractionBridge implements SceneInteraction {
    * @example sceneInteraction.setActiveTool(null);
    */
   setActiveTool(tool: SceneTool | null): void {
+    this.#tool = tool;
     this.#host?.setActiveTool(tool);
   }
 

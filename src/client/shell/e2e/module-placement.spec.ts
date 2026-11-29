@@ -1,7 +1,7 @@
 import { randomUuid } from "@shadowcat/core";
 import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 
 // Module-declared placements, end to end. The installed fixture module `placement-fixture` (see
 // `e2e-support/fixture-modules`) declares three effects in its manifest: `gm-zone` (who `gm`),
@@ -184,7 +184,7 @@ test("module placement: the GM places a declared area, a player is refused it un
     await clickScene(gm, TOKEN_AT);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await openPanel(gm, "actors:panel");
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, TOKEN_AT);
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });

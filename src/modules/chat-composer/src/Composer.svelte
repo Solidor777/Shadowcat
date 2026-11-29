@@ -1,7 +1,8 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, Popover, Select, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
+  import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
 
   let {
     channel,
@@ -33,6 +34,16 @@
     const all = ctx.documents.query("actor");
     return ctx.role === "gm" ? all : all.filter((doc) => doc.owner === ctx.selfId);
   });
+
+  // Speak-as picker options: "" (the user speaking as themselves, labelled with their username
+  // from the member roster) followed by every speakable actor.
+  const speakAsOptions = $derived.by((): SelectOption[] => [
+    { value: "", label: ctx.members.get(ctx.selfId) ?? t("chat.composer.myself") },
+    ...speakableActors.map((actor) => ({
+      value: actor.id,
+      label: actorDisplayName({ name: actor.name, displayName: (actor.engine as { /** The actor's authored display name, if any. */ displayName?: string } | undefined)?.displayName }),
+    })),
+  ]);
 
   // The sticky speak-as selection lives in session state (`ctx.speakAs`, ui-kit's `SpeakAs`) so
   // every roll-producing surface — this composer and the chat card's roll buttons — resolves
@@ -179,37 +190,76 @@
     });
   }
 
-  // Roll-mode picker: each entry is a leading command the server's `parse_command` already
-  // accepts. Picking one rewrites the visible draft's leading roll command, so the user reads
-  // exactly what will be sent and the server stays the only parser of what it means.
-  const ROLL_MODES = [
-    { command: "/blindroll ", labelKey: "chat.composer.rollModeBlind" },
-    { command: "/selfroll ", labelKey: "chat.composer.rollModeSelf" },
-  ] as const;
-  // Every leading roll command the picker replaces: the picker's own, their aliases, and `/roll`.
-  const REPLACEABLE_ROLL_COMMANDS = ["/blindroll ", "/br ", "/selfroll ", "/sr ", "/roll ", "/r "];
-  let rollMode = $state("");
+  // Roll-mode picker: who may see a roll. Public sends the message unchanged; Blind and Self put the
+  // matching leading command, which the server's `parse_command` already accepts, in front of a
+  // roll at send time, so the server stays the only parser of what a command means. The choice
+  // persists across sends.
+  /** Who may see a roll: everyone, the GM only, or only the roller. */
+  type RollMode = "public" | "blind" | "self";
+  const ROLL_MODE_OPTIONS: SelectOption[] = [
+    { value: "public", label: t("chat.composer.rollModePublic") },
+    { value: "blind", label: t("chat.composer.rollModeBlind") },
+    { value: "self", label: t("chat.composer.rollModeSelf") },
+  ];
+  const ROLL_MODE_COMMANDS = { blind: "/blindroll ", self: "/selfroll " } as const;
+  // Leading roll commands that carry no audience; the picker's command replaces them.
+  const REPLACEABLE_ROLL_COMMANDS = ["/roll ", "/r "];
+  // Leading commands that already choose who sees a roll; one typed by the author beats the picker.
+  const EXPLICIT_ROLL_AUDIENCE_COMMANDS = ["/blindroll ", "/br ", "/selfroll ", "/sr ", "/gmroll ", "/publicroll "];
+  let rollMode = $state<RollMode>("public");
 
-  /** Puts `command` at the start of the draft, replacing a roll command the draft already
-   * starts with, then returns focus to the textarea and resets the picker to its prompt.
-   * @param command One of the picker's `ROLL_MODES` commands, trailing space included.
+  /** Applies the roll picker to the text about to be sent: a draft that starts with a plain roll
+   * command gets that command replaced by the picker's `/blindroll ` or `/selfroll `. Public, a
+   * draft that is not a roll, and a draft that already starts with an audience command pass through.
+   * @param text The text to send.
+   * @returns The text to put in the frame.
    * @example
    * ```
-   * // internal; wired to the roll-mode select's change handler
-   * applyRollMode("/blindroll ");
+   * // internal; used by send
+   * withRollMode("/r 1d20");
    * ```
    */
-  function applyRollMode(command: string): void {
-    if (!command) return;
-    let body = value.trimStart();
-    const existing = REPLACEABLE_ROLL_COMMANDS.find((c) => body.startsWith(c));
-    if (existing) body = body.slice(existing.length);
-    value = command + body;
-    rollMode = "";
-    queueMicrotask(() => {
-      autoGrow();
-      textarea?.focus();
+  function withRollMode(text: string): string {
+    if (rollMode === "public") return text;
+    const body = text.trimStart();
+    if (EXPLICIT_ROLL_AUDIENCE_COMMANDS.some((c) => body.startsWith(c))) return text;
+    const plain = REPLACEABLE_ROLL_COMMANDS.find((c) => body.startsWith(c));
+    return plain ? ROLL_MODE_COMMANDS[rollMode] + body.slice(plain.length) : text;
+  }
+
+  // Layout: the chosen preference plus the measured width decide the drawn shape. The width comes
+  // from a ResizeObserver on the composer root, whose own width does not depend on the shape.
+  let root = $state<HTMLDivElement | undefined>(undefined);
+  let width = $state(0);
+  const horizontal = $derived(resolveComposerLayout(composerLayoutPreference.layout, width) === "horizontal");
+  $effect(() => {
+    if (!root) return;
+    const observer = new ResizeObserver((entries) => {
+      width = entries[entries.length - 1].contentRect.width;
     });
+    observer.observe(root);
+    return () => observer.disconnect();
+  });
+  let layoutOpen = $state(false);
+  let layoutButton = $state<HTMLButtonElement | null>(null);
+  const LAYOUT_LABEL_KEYS: Record<ComposerLayout, string> = {
+    auto: "chatComposer.layoutAuto",
+    vertical: "chatComposer.layoutVertical",
+    horizontal: "chatComposer.layoutHorizontal",
+  };
+
+  /** Chooses a layout and closes the menu.
+   * @param layout The picked layout.
+   * @example
+   * ```
+   * // internal; wired to each layout menu row
+   * chooseLayout("vertical");
+   * ```
+   */
+  function chooseLayout(layout: ComposerLayout): void {
+    composerLayoutPreference.set(layout);
+    layoutOpen = false;
+    layoutButton?.focus();
   }
 
   // The server's player-presentable rejection reason for the last send, shown
@@ -322,6 +372,7 @@
       // never itself inspected or branched on here. (MessageCard's own ROLL_COMMAND_PREFIXES
       // strips a prefix purely for DISPLAY of an already-server-classified roll message — a
       // separate, read-only concern from parsing at send time.)
+      const sentText = withRollMode(outgoing.text);
       const pendingToken = ctx.speakAsToken.consume();
       const actorOwner: WireActorOwnerRef | undefined = pendingToken
         ? { kind: "token_instance", token_id: pendingToken }
@@ -333,7 +384,7 @@
       // awaited here — see the guard's own doc for why blocking on the wire round-trip would
       // disable Send for the ordinary-success silence-timeout window.
       Promise.resolve(
-        ctx.chat.send(actorOwner ? { channel, content: outgoing.text, audience, actorOwner } : { channel, content: outgoing.text, audience }),
+        ctx.chat.send(actorOwner ? { channel, content: sentText, audience, actorOwner } : { channel, content: sentText, audience }),
       ).catch((e: unknown) => {
         errorMsg = e instanceof Error ? e.message : t("chat.composer.sendFailed");
         // Restore the sent draft only if no later send attempt has started and the composer is
@@ -472,37 +523,49 @@
 {#if speakAsTokenName}
   <div class="speaking-as">{t("chat.composer.speakingAsToken", { name: speakAsTokenName })}</div>
 {/if}
-<div class="composer">
-  <label class="visually-hidden" for="chat-composer-speak-as">{t("chat.composer.speakAs")}</label>
-  <select id="chat-composer-speak-as" title={t("chat.composer.speakAs")} bind:value={ctx.speakAs.actorId}>
-    <option value="">{t("chat.composer.myself")}</option>
-    {#each speakableActors as actor (actor.id)}
-      <option value={actor.id}>{actorDisplayName({ name: actor.name, displayName: (actor.engine as { /** The actor's authored display name, if any. */ displayName?: string } | undefined)?.displayName })}</option>
-    {/each}
-  </select>
-  <label class="visually-hidden" for="chat-composer-roll-mode">{t("chat.composer.rollMode")}</label>
-  <select id="chat-composer-roll-mode" title={t("chat.composer.rollMode")} data-testid="roll-mode" data-tour="chat-composer.roll-mode" bind:value={rollMode} onchange={() => applyRollMode(rollMode)}>
-    <option value="">{t("chat.composer.rollMode")}</option>
-    {#each ROLL_MODES as mode (mode.command)}
-      <option value={mode.command}>{t(mode.labelKey)}</option>
-    {/each}
-  </select>
-  <label class="visually-hidden" for="chat-composer-input">{placeholder}</label>
-  <textarea
-    id="chat-composer-input"
-    data-tour="chat-composer.input"
-    bind:this={textarea}
-    bind:value
-    {placeholder}
-    onkeydown={onKeydown}
-    oninput={onInput}
-    rows="1"
-  ></textarea>
-  <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>{t("chat.composer.docLinkButton")}</button>
-  {#if imagesEnabled}
-    <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} onclick={() => void insertImage()}><Icon svg={ICONS.image} /></button>
-  {/if}
-  <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
+<div class="composer" class:horizontal class:vertical={!horizontal} bind:this={root}>
+  <div class="composer-pickers">
+    <Select id="chat-composer-speak-as" testid="speak-as" label={t("chat.composer.speakAs")} options={speakAsOptions} value={ctx.speakAs.actorId} onchange={(next) => (ctx.speakAs.actorId = next)} />
+    <span class="picker" data-tour="chat-composer.roll-mode">
+      <Select id="chat-composer-roll-mode" testid="roll-mode" label={t("chat.composer.rollMode")} options={ROLL_MODE_OPTIONS} value={rollMode} onchange={(next) => (rollMode = next as RollMode)} />
+    </span>
+    <button type="button" data-testid="doc-link-trigger" data-tour="chat-composer.doc-link" title={t("chat.composer.insertDocLink")} onclick={() => (docPickerOpen = !docPickerOpen)}>{t("chat.composer.docLinkButton")}</button>
+    {#if imagesEnabled}
+      <button type="button" data-testid="image-insert" title={t("chat.composer.insertImage")} aria-label={t("chat.composer.insertImage")} onclick={() => void insertImage()}><Icon svg={ICONS.image} /></button>
+    {/if}
+    <button
+      type="button"
+      class="layout-button"
+      data-testid="layout-trigger"
+      title={t("chatComposer.layout")}
+      aria-label={t("chatComposer.layout")}
+      aria-haspopup="menu"
+      aria-expanded={layoutOpen}
+      bind:this={layoutButton}
+      onclick={() => (layoutOpen = !layoutOpen)}
+    ><Icon svg={ICONS.layout} /></button>
+    <Popover anchor={layoutButton} open={layoutOpen} onClose={() => (layoutOpen = false)} placement="above" label={t("chatComposer.layout")}>
+      <div class="layout-menu" role="menu">
+        {#each COMPOSER_LAYOUTS as layout (layout)}
+          <button type="button" role="menuitemradio" aria-checked={composerLayoutPreference.layout === layout} onclick={() => chooseLayout(layout)}>{t(LAYOUT_LABEL_KEYS[layout])}</button>
+        {/each}
+      </div>
+    </Popover>
+  </div>
+  <div class="composer-line">
+    <label class="visually-hidden" for="chat-composer-input">{placeholder}</label>
+    <textarea
+      id="chat-composer-input"
+      data-tour="chat-composer.input"
+      bind:this={textarea}
+      bind:value
+      {placeholder}
+      onkeydown={onKeydown}
+      oninput={onInput}
+      rows="1"
+    ></textarea>
+    <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
+  </div>
 </div>
 {#if docPickerOpen}
   <div class="doc-picker">
@@ -527,27 +590,38 @@
 <style lang="scss">
   .composer {
     display: flex;
-    // Wrap so the pickers and buttons drop under the field on a narrow panel instead of
-    // squeezing it or pushing Send off screen.
+    gap: var(--gap-group);
+  }
+  // Vertical: the pickers row sits above the input-and-Send row.
+  .vertical {
+    flex-direction: column;
+  }
+  // Horizontal: pickers, input and Send share one row.
+  .horizontal {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+  .composer-pickers {
+    display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .composer-line {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     align-items: flex-end;
     gap: var(--gap-group);
   }
-  select {
-    flex: 0 0 auto;
-    min-height: 44px;
-    max-width: 8em;
-  }
-  // The roll-mode label is longer than the shared 8em cap; size it to its content.
-  #chat-composer-roll-mode {
-    width: auto;
-    min-width: 10ch;
-    max-width: 40%;
+  // Long actor names truncate inside the picker trigger instead of widening the row.
+  .composer-pickers :global(.sc-select) {
+    max-width: 9em;
   }
   textarea {
-    // The 14em basis forces a wrap before the field is narrower than that; min-width 0 lets it
-    // shrink below its intrinsic width when the panel itself is narrower still.
-    flex: 1 1 14em;
+    // min-width 0 lets the field shrink below its intrinsic width when the panel is narrow.
+    flex: 1 1 0;
     min-width: 0;
     resize: none;
     max-height: 12em;
@@ -555,8 +629,21 @@
   }
   button {
     flex: 0 0 auto;
+  }
+  .composer-line button {
     min-height: 44px;
     min-width: 44px;
+  }
+  .layout-menu {
+    display: flex;
+    flex-direction: column;
+  }
+  .layout-menu button {
+    justify-content: flex-start;
+    text-align: start;
+    &[aria-checked="true"] {
+      background: color-mix(in srgb, var(--accent) 22%, var(--surface-overlay));
+    }
   }
   .counter {
     text-align: right;

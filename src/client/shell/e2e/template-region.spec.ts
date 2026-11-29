@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, login } from "./fixtures";
-import { clickScene, dragScene, sceneCenter } from "./stage-gestures";
+import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestures";
 
 // A GM draws a circle template, selects it with the select tool and presses "Make this a
 // region". The template is replaced by a region in one batch: the shape count (drawings +
@@ -19,7 +19,7 @@ test("a GM turns a drawn template into a region", async ({ page, account }) => {
   await dragScene(page, center, { x: center.x + 60, y: center.y }, 3);
   await expect(host).toHaveAttribute("data-shape-count", "1", { timeout: 15_000 });
 
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, center);
   await expect(page.getByTestId("template-editor")).toBeVisible();
 
@@ -101,7 +101,7 @@ test("making a template a region commits one batch, and the region covers the te
   await page.getByTestId("tool-template").click();
   await dragScene(page, center, { x: center.x + 60, y: center.y }, 3);
   await expect(host).toHaveAttribute("data-shape-count", "1", { timeout: 15_000 });
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, center);
   await expect(page.getByTestId("template-editor")).toBeVisible();
 

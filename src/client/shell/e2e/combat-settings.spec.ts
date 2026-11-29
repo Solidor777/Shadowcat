@@ -267,7 +267,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // before the game-settings edits).
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
@@ -289,7 +289,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // player drag below (`hex-movement.spec.ts`'s pattern — frames arrive in sequence order on
     // one socket).
     await dragScene(gm, { x: PLACE_X, y: TOKEN_Y }, { x: HANDOFF_X, y: TOKEN_Y });
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await expect
       .poll(async () => (await stageHost(player).getAttribute("data-token-positions")) ?? "", { timeout: 20_000 })
       .toContain(":" + HANDOFF_X + ",");

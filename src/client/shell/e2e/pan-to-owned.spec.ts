@@ -1,5 +1,5 @@
 import { test, expect, login } from "./fixtures";
-import { clickScene, dragScene, sceneCenter } from "./stage-gestures";
+import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestures";
 
 // A 1x1 PNG used as token art.
 const PNG_1X1 = Buffer.from(
@@ -51,7 +51,7 @@ test("pan-to-owned returns the camera centre to the owned token after a camera d
   // A placed token has no owner, so the button stays disabled until the GM assigns the token to
   // themself: select it, then set the override in the Actors panel's token-owner control.
   await expect(page.getByTestId("pan-to-owned")).toBeDisabled();
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, center);
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-actors:panel").click();
@@ -62,7 +62,7 @@ test("pan-to-owned returns the camera centre to the owned token after a camera d
   const token = parsePoint(positions.split(":")[1] ?? null);
 
   // Drag the camera away from the token; the drag starts on empty canvas far from the token.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   const before = parsePoint(await host.getAttribute("data-camera-center"));
   await dragScene(page, { x: center.x + 300, y: center.y + 200 }, { x: center.x + 100, y: center.y + 100 }, 5);
   await expect

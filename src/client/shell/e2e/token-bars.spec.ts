@@ -1,6 +1,6 @@
 import { test, expect, login } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 
 // Token nameplate and attribute-bar authoring e2e: the GM authors an actor with a nameplate mode
 // and one bar through the actors panel, places a linked token, then switches the token to its own
@@ -124,7 +124,7 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
   await page.getByTestId("tool-place").click();
   await clickScene(page, PLACE_AT);
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, PLACE_AT);
   const source = actors.getByTestId("token-bars-source");
   await expect(source).toHaveValue("inherit");

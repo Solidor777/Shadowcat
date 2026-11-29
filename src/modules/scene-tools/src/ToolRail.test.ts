@@ -22,8 +22,7 @@ test("a GM sees tool buttons; selecting toggles the active tool on the scene", a
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
 
   const select = screen.getByTestId("tool-select");
-  await fireEvent.click(select);
-  expect(tools.at(-1)).not.toBeNull(); // a tool was activated
+  expect(tools.at(-1)).not.toBeNull(); // the select tool is active from the start
   expect(select.getAttribute("aria-pressed")).toBe("true");
 
   await fireEvent.click(select);
@@ -43,7 +42,6 @@ test("unmounting the rail deactivates the active tool so its live state ends wit
 test("selecting a different tool switches the active tool", async () => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   await fireEvent.click(screen.getByTestId("tool-place"));
   expect(tools.at(-1)).not.toBeNull(); // place tool now active (select replaced)
   expect(screen.getByTestId("tool-select").getAttribute("aria-pressed")).toBe("false");
@@ -334,7 +332,6 @@ test("a GM still sees the full rail (every player tool AND every authoring tool)
 test("a non-GM's ToolController is constructed and activates the select tool on the scene bridge", async () => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "player", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   expect(tools.at(-1)).not.toBeNull();
   expect(screen.getByTestId("tool-select").getAttribute("aria-pressed")).toBe("true");
 });
@@ -375,7 +372,6 @@ test("a non-GM's select drag issues a moveRequest and writes no document update"
       },
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   const tool = tools.at(-1)!;
   const ev = { shiftKey: false } as PointerEvent;
   tool.onPointerDown({ x: 0, y: 0 }, ev);
@@ -813,7 +809,6 @@ test("selecting a wall with the select tool opens the flag editor; a flag toggle
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("wall-editor")).toBeTruthy();
 
@@ -832,7 +827,6 @@ test("the wall editor's blocksSound checkbox authors an explicit override with r
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("wall-editor")).toBeTruthy();
   const wallId = docs.query("wall")[0].id;
@@ -855,7 +849,6 @@ test("the wall editor's door select dispatches /engine/door with the raw stored 
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("wall-editor")).toBeTruthy();
 
@@ -897,7 +890,6 @@ test("the wall editor's one-way and limited controls dispatch /engine/direction 
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("wall-editor")).toBeTruthy();
   const wallId = docs.query("wall")[0].id;
@@ -950,7 +942,6 @@ test("the wall editor's proximity controls write the whole /engine/proximity tie
       notify: (message, level) => notified.push({ message, level }),
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("wall-editor")).toBeTruthy();
   const wallId = docs.query("wall")[0].id;
@@ -1407,7 +1398,6 @@ test("the wall editor's band inputs write the whole /engine/elevation object, pr
       },
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("wall-editor");
   const wallId = docs.query("wall")[0].id;
@@ -1445,7 +1435,6 @@ test("selecting a region with the select tool opens its elevation editor; the ba
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("region-editor")).toBeTruthy();
 
@@ -1472,7 +1461,6 @@ test("the region editor's sense checkboxes write /engine/occludes and clearing t
       },
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("region-editor");
 
@@ -1513,7 +1501,6 @@ test("the region editor's delete dispatches the full pre-image and closes the ed
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("region-editor");
   await fireEvent.click(screen.getByTestId("region-delete"));
@@ -1550,7 +1537,6 @@ test("the region editor's Follows token picker attaches without moving the regio
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: anchoredEditorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent); // the static region
   await screen.findByTestId("region-editor");
   expect(screen.queryByTestId("region-follow-rotation")).toBeNull(); // flags only appear once attached
@@ -1571,7 +1557,6 @@ test("an anchored region is picked where it is drawn (at its carrier); its flags
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: anchoredEditorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   // The stored offsets put the box at the scene origin; the pick lands only at the carrier.
   tools.at(-1)!.onPointerDown({ x: -10, y: -10 }, { shiftKey: false } as PointerEvent);
   expect(screen.queryByTestId("region-editor")).toBeNull();
@@ -1602,7 +1587,6 @@ test("selecting a drawing with the select tool opens its elevation editor; the b
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("drawing-editor")).toBeTruthy();
 
@@ -1619,7 +1603,6 @@ test("the drawing editor's delete dispatches the full pre-image and closes the e
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("drawing-editor");
   await fireEvent.click(screen.getByTestId("drawing-delete"));
@@ -1635,7 +1618,6 @@ test("selecting a template with the select tool opens its elevation editor; the 
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
   expect(await screen.findByTestId("template-editor")).toBeTruthy();
 
@@ -1652,7 +1634,6 @@ test("the template editor's delete dispatches the full pre-image and closes the 
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("template-editor");
   await fireEvent.click(screen.getByTestId("template-delete"));
@@ -1693,7 +1674,6 @@ test("the template editor's make-region action dispatches one create-region + de
       },
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("template-editor");
   await fireEvent.click(screen.getByTestId("template-make-region"));
@@ -1719,7 +1699,6 @@ test("a zero-width line template shows a disabled make-region button with its re
   render(ToolRail, {
     context: setAppContextForTest({ role: "gm", scene, documents: editorStoreWithBareLine(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown({ x: 2050, y: 2000 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("template-editor");
   const button = screen.getByTestId("template-make-region") as HTMLButtonElement;
@@ -1735,7 +1714,6 @@ test("the make-region action is absent when the caller cannot create regions or 
     const view = render(ToolRail, {
       context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), ...denied }),
     });
-    await fireEvent.click(screen.getByTestId("tool-select"));
     tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
     await screen.findByTestId("template-editor");
     expect(screen.queryByTestId("template-make-region")).toBeNull();
@@ -1852,7 +1830,6 @@ const EDITOR_DELETES: { editor: string; remove: string; at: { x: number; y: numb
 test.each(EDITOR_DELETES)("tool rail's $remove button is the danger outline", async ({ editor, remove, at }) => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: editorStore() }) });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   tools.at(-1)!.onPointerDown(at, { shiftKey: false } as PointerEvent);
   await screen.findByTestId(editor);
   expect(screen.getByTestId(remove).classList.contains("btn-danger")).toBe(true);

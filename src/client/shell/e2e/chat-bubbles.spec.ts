@@ -1,5 +1,5 @@
 import { test, expect, login, openPanel } from "./fixtures";
-import { clickScene, sceneCenter } from "./stage-gestures";
+import { activateTool, clickScene, sceneCenter } from "./stage-gestures";
 
 // A 1x1 PNG used as token art.
 const PNG_1X1 = Buffer.from(
@@ -43,7 +43,7 @@ test("a message sent as a placed token shows a bubble over the token that later 
   await expect(page.getByTestId("chat-bubble")).toHaveCount(0);
 
   // Select the token, mark the next message as spoken by it, and send.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, center);
   await page.getByTestId("speak-as-token").click();
   const text = `bubble-${Date.now().toString(36)}`;
