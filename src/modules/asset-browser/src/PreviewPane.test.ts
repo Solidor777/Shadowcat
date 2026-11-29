@@ -3,6 +3,7 @@ import { test, expect, vi, beforeEach } from "vitest";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import PreviewPane from "./PreviewPane.svelte";
+import { en } from "../../../client/ui-kit/src/locales/en";
 import type { Asset } from "@shadowcat/types";
 
 beforeEach(() => vi.restoreAllMocks());
@@ -73,6 +74,27 @@ test("removing a tag patches the remaining set; derived tags carry no remover", 
   await waitFor(() => expect(patch).toHaveBeenCalledWith("a1", { tags: [] }));
   expect(screen.queryByTestId("preview-tag-remove-image")).toBeNull();
   expect(screen.getByTestId("preview-derived-image")).toBeTruthy();
+});
+
+/** Renders the pane with the real English strings so button and line text can be asserted. */
+function englishPane(a: Asset) {
+  const t = (key: string, params?: Record<string, string | number>) =>
+    String(en[key] ?? key).replace(/\{(\w+)\}/g, (_: string, k: string) => String(params?.[k] ?? ""));
+  render(PreviewPane, {
+    props: { asset: a, mutable: true, onChanged: vi.fn() },
+    context: setAppContextForTest({ t }),
+  });
+}
+
+test("the original line names the format and size; the action buttons use the short words", () => {
+  englishPane(asset({ original_content_type: "image/png", original_byte_size: 30310 }));
+  expect(screen.getByText("Original: PNG, 29.6 KiB")).toBeTruthy();
+  expect(screen.getByTestId("preview-reconvert").textContent?.trim()).toBe("Reimport");
+  expect(screen.getByTestId("preview-replace").closest("label")?.textContent?.trim()).toBe(
+    "Reimport from…",
+  );
+  expect(screen.getByTestId("pair-sheet").textContent?.trim()).toBe("Sprites");
+  expect(en["assetBrowser.reconverting"]).toBe("Reimporting {name}");
 });
 
 test("original affordances render only when the original is retained", () => {

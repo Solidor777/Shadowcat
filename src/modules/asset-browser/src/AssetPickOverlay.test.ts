@@ -74,6 +74,7 @@ test("the request's tag presets seed the filter chips", async () => {
   const c = overlay();
   void c.request({ tags: ["map"] });
   await screen.findByTestId("asset-pick-dialog");
+  await fireEvent.click(await screen.findByTestId("filter-toggle"));
   expect(await screen.findByTestId("filter-tag-remove-map")).toBeTruthy();
 });
 

@@ -7,6 +7,7 @@ import gridSource from "./AssetGrid.svelte?raw";
 import listSource from "./AssetList.svelte?raw";
 import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
+import { assetLayoutPreference } from "./layoutPreference.svelte";
 
 /**
  * Opens the app dropdown behind `trigger` and returns its option elements.
@@ -44,7 +45,10 @@ async function readOptions(
   return result;
 }
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  assetLayoutPreference.set("auto");
+});
 
 test("the audio container selector appears only once a queued file is audio", async () => {
   vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
@@ -137,6 +141,8 @@ test("dragging a tile onto a folder row files it there, and onto the all-assets 
   const patch = vi.spyOn(api, "patchAsset").mockResolvedValue({} as never);
   const store = new api.DocumentStore();
   store.seedDocuments([{ ...buildFolderDoc("w1", "maps", null), id: "f1" }]);
+  // The folder tree is drawn only in the horizontal layout; the drop-down has no rows to drop on.
+  assetLayoutPreference.set("horizontal");
   render(AssetBrowser, {
     props: { mode: "manage" },
     context: setAppContextForTest({ store, documents: store }),
@@ -221,6 +227,7 @@ test("the favorites-only toggle narrows the rendered tiles to the stored favorit
   stubPrefs({ favorites: ["a2"] });
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
   await fireEvent.click(screen.getByTestId("filter-favorites"));
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(1));
   expect(screen.getByTestId("asset-tile").getAttribute("title")).toBe("a2.png");
@@ -247,6 +254,7 @@ test("the stored list view renders rows, and the toggle swaps views keeping the 
   expect(screen.queryByTestId("asset-tile")).toBeNull();
   await fireEvent.click(rows[1]);
 
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
   await fireEvent.click(screen.getByTestId("view-mode-grid"));
   const tiles = await screen.findAllByTestId("asset-tile");
   expect(tiles[1].getAttribute("aria-pressed")).toBe("true");
@@ -282,6 +290,7 @@ test("favorites-only mode fetches just the favorites' ids, never the whole libra
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
   const query = vi.mocked(api.queryAssets);
   const before = query.mock.calls.length;
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
   await fireEvent.click(screen.getByTestId("filter-favorites"));
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(1));
   const after = query.mock.calls.slice(before);
@@ -295,18 +304,79 @@ test("favorites-only mode with no favorites sends no request and shows the empty
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
   const query = vi.mocked(api.queryAssets);
   const before = query.mock.calls.length;
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
   await fireEvent.click(screen.getByTestId("filter-favorites"));
   await screen.findByTestId("asset-browser-empty");
   expect(query.mock.calls.length).toBe(before);
 });
 
-test("asset browser has exactly one primary button", async () => {
+test("asset browser has exactly one primary button, the upload icon button", async () => {
   vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
   const { container } = render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   await screen.findByTestId("asset-browser-empty");
   const primary = container.querySelectorAll(".btn-primary");
   expect(primary).toHaveLength(1);
-  expect(primary[0]?.textContent?.trim()).toMatch(/upload/i);
+  expect(primary[0]?.contains(screen.getByTestId("asset-upload-input"))).toBe(true);
+});
+
+test("the controls are one row: search, Filters, then Upload and New folder as named icon buttons", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  const row = screen.getByTestId("filter-query").closest(".filter-bar") as HTMLElement;
+  for (const id of ["filter-toggle", "asset-upload-input", "asset-new-folder"]) expect(row.contains(screen.getByTestId(id)), id).toBe(true);
+  expect(screen.getByTestId("asset-upload-input").getAttribute("aria-label")).toBe("assetBrowser.upload");
+  const newFolder = screen.getByTestId("asset-new-folder");
+  expect(newFolder.getAttribute("aria-label")).toBe("assetBrowser.newFolder");
+  expect(newFolder.querySelector("svg")).not.toBeNull();
+  expect(newFolder.textContent?.trim()).toBe("");
+  // None of the filter groups is drawn until the popover opens.
+  expect(screen.queryByTestId("filter-kind")).toBeNull();
+});
+
+test("pick mode draws neither the upload nor the new-folder button", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "pick" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(screen.queryByTestId("asset-upload-input")).toBeNull();
+  expect(screen.queryByTestId("asset-new-folder")).toBeNull();
+});
+
+test("changing kind inside the Filters popover filters the grid", async () => {
+  const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  await fireEvent.click(screen.getByTestId("filter-toggle"));
+  const kindOptions = await openOptions(screen.getByTestId("filter-kind"));
+  await fireEvent.click(kindOptions.find((o) => o.dataset.value === "audio") as HTMLElement);
+  await waitFor(() => expect(q).toHaveBeenLastCalledWith("w1", expect.objectContaining({ kind: "audio" })));
+  expect(screen.getByTestId("filter-count").textContent).toBe("1");
+});
+
+test("New folder asks for a name and creates the folder under the selected folder", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  const dispatchIntent = vi.fn();
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest({ dispatchIntent }) });
+  await screen.findByTestId("asset-browser-empty");
+  const prompt = vi.spyOn(await import("@shadowcat/ui-kit"), "promptDialog").mockResolvedValue("maps");
+  await fireEvent.click(screen.getByTestId("asset-new-folder"));
+  await waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+  expect(prompt).toHaveBeenCalled();
+  const [ops] = dispatchIntent.mock.calls[0] as [{ op: string; doc: { name: string; doc_type: string; parent_id: string | null } }[]];
+  expect(ops[0].op).toBe("create");
+  expect(ops[0].doc).toMatchObject({ name: "maps", doc_type: "asset_folder", parent_id: null });
+});
+
+test("a cancelled New folder prompt creates nothing", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  const dispatchIntent = vi.fn();
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest({ dispatchIntent }) });
+  await screen.findByTestId("asset-browser-empty");
+  const ui = await import("@shadowcat/ui-kit");
+  const prompt = vi.spyOn(ui, "promptDialog").mockResolvedValue(null);
+  await fireEvent.click(screen.getByTestId("asset-new-folder"));
+  await waitFor(() => expect(prompt).toHaveBeenCalled());
+  expect(dispatchIntent).not.toHaveBeenCalled();
 });
 
 test("the grid star is a ghost button that reports its pressed state", async () => {
@@ -352,9 +422,9 @@ test("a selected grid tile draws a ring over the image that coexists with the fo
 
 test("the stacked layouts size the listing row from the column's content, whose listing contributes only its two-row floor (tiles or list rows)", () => {
   // jsdom does not apply component styles, so the container rules and the listing floor are read from the source.
-  const stacked = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("// Compact (<48rem)"));
+  const stacked = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("// The vertical layout's folder drop-down"));
   expect(stacked).not.toMatch(/minmax\(\s*[\d.]+rem/);
-  expect(stacked.match(/\.content\s*\{([^}]*)\}/g)).toHaveLength(2);
+  expect(stacked.match(/\.content\s*\{([^}]*)\}/g)).toHaveLength(1);
   for (const rule of stacked.match(/\.content\s*\{[^}]*\}/g) ?? []) expect(rule).toContain("min-height: auto");
   const start = gridSource.indexOf(".grid-viewport {");
   const viewport = gridSource.slice(start, gridSource.indexOf("\n  }", start));
@@ -368,13 +438,6 @@ test("the stacked layouts size the listing row from the column's content, whose 
   expect(listSource.slice(listStart, listSource.indexOf("\n  }", listStart))).toMatch(/contain:\s*size/);
   expect(listSource).toMatch(/style:min-height="\{MIN_VISIBLE_ROWS \* ROW_HEIGHT\}px"/);
   expect(listSource).toMatch(/MIN_VISIBLE_ROWS\s*=\s*2\b/);
-});
-
-test("the narrow-panel tree strip applies only outside the compact layout, which keeps its 1fr listing row", () => {
-  // jsdom does not apply component styles, so the container rule is read from the source.
-  const block = browserSource.slice(browserSource.indexOf("@container (max-width: 30rem)"));
-  expect(block.slice(0, block.indexOf("// Compact"))).toContain(".asset-browser:not(.compact)");
-  expect(browserSource.indexOf(".tree {")).toBeLessThan(browserSource.indexOf("@container (max-width: 44rem)"));
 });
 
 test("a focused grid tile draws an outline ring distinct from the selection box shadow", () => {

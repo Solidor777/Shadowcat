@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
 // Following-region e2e: a GM draws a fog region (blocks sight and light) beyond the player's torch
 // reach, attaches it to the player's token with the region editor's "Follows token" picker, and
@@ -214,7 +214,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
 
     // Attach it to the bearer. The picker re-expresses the region's offsets, so it does not
     // move: the lit area is unchanged until the token does.
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();
     await gm.getByTestId("region-follow-token").selectOption({ label: "Bearer" });

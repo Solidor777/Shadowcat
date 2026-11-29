@@ -49,6 +49,12 @@ h1 {
 .section-title {
   font-size: var(--font-size-section);
 }
+// A panel's heading repeats its tab name, so inside a panel it shows only while the group's tabs are
+// collapsed to icons (the group carries data-sc-tabs-icons). Dialogs and other headings outside a panel
+// slot are unaffected, and the compact switcher has no tabs, so its headings stay hidden.
+.panel-slot .panel-title:not([data-sc-tabs-icons="true"] .panel-title) {
+  display: none;
+}
 
 button {
   font: inherit;

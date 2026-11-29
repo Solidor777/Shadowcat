@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
@@ -105,7 +105,8 @@ async function uploadAsset(page: Page, filename: string, expectedCount: number):
 async function authorTwoLevels(gm: Page): Promise<{ groundId: string; upperId: string }> {
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-scene-browser:panel").click();
-  await gm.getByTestId("levels-toggle").first().click();
+  await gm.getByRole("button", { name: "Scene actions" }).first().click();
+  await gm.getByTestId("context-menu-item-levels").click();
   const editor = gm.getByTestId("levels-editor");
   await expect(editor).toBeVisible();
 
@@ -228,7 +229,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // panel.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, PLAYER_START);
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
@@ -287,7 +288,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
 
     // --- The player walks from their start point into the region: the "enter" trigger fires,
     // teleporting them to NPC_START at TELEPORT_ELEVATION (Upper's floor). ---
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await dragScene(player, PLAYER_START, WALK_TARGET);
 
     await expect(stageHost(player)).toHaveAttribute("data-level", upperId, { timeout: 20_000 });
@@ -389,7 +390,7 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
   // `ServerMsg::ScrollingText`; `Stage`'s `onScrollingText` handler plays it through
   // `EmoteView.addEmote` — the same floating-overlay mechanism a player-fired emote uses — and
   // records the fired text on the stage host for e2e observability.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await dragScene(page, ST_START, ST_WALK_TARGET);
 
   // Escapes every regex-special character in ST_TEXT (not just the first "."), so this

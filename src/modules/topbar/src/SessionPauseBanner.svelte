@@ -15,28 +15,44 @@
 </script>
 
 {#if pause.paused}
-  <!-- The GM's message is rendered as a text node (never `{@html}`), so markup in it stays inert. -->
-  <p class="pause-banner" role="status" data-testid="session-pause-banner">
+  <!-- The tint ignores pointer events, so a GM can still work the stage beneath it. -->
+  <div class="pause-tint" data-testid="session-pause-tint" aria-hidden="true"></div>
+  <!-- The GM's note is rendered as a text node (never `{@html}`), so markup in it stays inert. -->
+  <div class="pause-banner" role="status" data-testid="session-pause-banner">
+    <strong class="pause-title" data-testid="session-pause-title">{ctx.t("topbar.pause.banner")}</strong>
     {#if pause.message}
-      {ctx.t("topbar.pause.bannerWithMessage", { message: pause.message })}
-    {:else}
-      {ctx.t("topbar.pause.banner")}
+      <span class="pause-note" data-testid="session-pause-note">{pause.message}</span>
     {/if}
-  </p>
+  </div>
 {/if}
 
 <style lang="scss">
+  /* Both layers sit inside the stage overlay host, which is absolutely positioned over the stage. */
+  .pause-tint {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    pointer-events: none;
+  }
   .pause-banner {
-    margin: 0;
-    padding: var(--space-1) var(--space-2);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border: 1px solid var(--warning, var(--border));
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-overlay);
     color: var(--text-primary);
+    pointer-events: none;
+  }
+  .pause-title {
     font-weight: var(--font-weight-heading);
+  }
+  /* The note wraps, breaking inside a long unbroken word, so it is never cut off. */
+  .pause-note {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 </style>

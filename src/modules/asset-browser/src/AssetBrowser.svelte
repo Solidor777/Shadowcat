@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, sizeClass, Icon, ICONS, type PickAssetOptions, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, promptDialog, Icon, ICONS, type PickAssetOptions, Select } from "@shadowcat/ui-kit";
   import { queryAssets, patchAsset, bulkPatchAssets, type AssetQuery } from "@shadowcat/core";
   import FilterBar from "./FilterBar.svelte";
   import { queryFavoriteAssets } from "./favoritesListing";
@@ -10,7 +10,8 @@
   import AssetList from "./AssetList.svelte";
   import { getFavorites, toggleFavorite, getViewMode, setViewMode, type ViewMode } from "./favorites";
   import FolderTree from "./FolderTree.svelte";
-  import { ROOT_DROP_ID } from "./folderOps";
+  import { ROOT_DROP_ID, ASSET_FOLDER_DOC_TYPE, buildFolderDoc, appendFolderSortKey } from "./folderOps";
+  import { assetLayoutPreference, resolveLayout } from "./layoutPreference.svelte";
   import type { DropResult } from "@shadowcat/core";
   import PreviewPane from "./PreviewPane.svelte";
   import BulkBar from "./BulkBar.svelte";
@@ -35,7 +36,7 @@
     onCancel?: () => void;
   } = $props();
 
-  const { world, assets: resolver, onAssetChanged, t, notifyProgress } = getAppContext();
+  const { world, assets: resolver, onAssetChanged, t, notifyProgress, documents, dispatchIntent } = getAppContext();
 
   // The pick request's presets seed the filter ONCE — the browser owns it afterward — so the
   // props are read untracked.
@@ -64,9 +65,12 @@
   let error = $state<string | null>(null);
   /** The folder filtering the grid (`null` = all assets, recursive off). */
   let selectedFolder = $state<string | null>(null);
-  /** Compact-mode drawer visibility for the folder tree. */
-  let treeOpen = $state(false);
-  const compact = $derived(sizeClass() === "compact");
+  /** The browser's own measured box, which Auto layout reads. */
+  let boxWidth = $state(0);
+  /** See `boxWidth`. */
+  let boxHeight = $state(0);
+  /** The arrangement drawn: the chosen layout, or for Auto the one the box's shape suits. */
+  const layout = $derived(resolveLayout(assetLayoutPreference.value, boxWidth, boxHeight));
   /** Mutation affordances render only in the managing panel, never pick mode. */
   const mutable = $derived(mode === "manage");
   /** The audio derivative container selection applied to uploads (`"both"` = the `.opus.ogg`
@@ -258,6 +262,31 @@
     }
   }
 
+  /** Asks for a name and creates an `asset_folder` under the selected folder (the root when none).
+   * @returns Resolves once the prompt is answered and the create is dispatched; a dismissed or
+   * blank answer creates nothing.
+   * @example
+   * ```
+   * // private function; wired to the New folder button below
+   * void createFolder();
+   * ```
+   */
+  async function createFolder(): Promise<void> {
+    const answer = await promptDialog(
+      { t },
+      {
+        titleKey: "assetBrowser.newFolderTitle",
+        messageKey: "assetBrowser.newFolderMessage",
+        confirmLabelKey: "assetBrowser.newFolderCreate",
+        cancelLabelKey: "assetBrowser.pickCancel",
+      },
+    );
+    const name = answer?.trim();
+    if (!name) return;
+    const sort = appendFolderSortKey(documents.query(ASSET_FOLDER_DOC_TYPE), selectedFolder);
+    dispatchIntent([{ op: "create", doc: buildFolderDoc(world, name, selectedFolder, sort) }]);
+  }
+
   /** Switches the layout and stores the choice for the account.
    * @param mode - The chosen layout.
    * @returns Resolves once the choice is stored (or `error` is set).
@@ -304,22 +333,84 @@
 
 </script>
 
-<div class="asset-browser" class:compact data-testid="asset-browser">
+{#snippet controls()}
+  <FilterBar
+    {filter}
+    onChange={onFilterChange}
+    {viewMode}
+    onViewModeChange={(mode) => void chooseViewMode(mode)}
+    layout={assetLayoutPreference.value}
+    onLayoutChange={(choice) => assetLayoutPreference.set(choice)}
+  >
+    {#snippet actions()}
+      {#if mutable}
+        <label class="icon-button upload-fallback btn-primary" title={t("assetBrowser.upload")}>
+          <Icon svg={ICONS.upload} />
+          <input
+            type="file"
+            multiple
+            data-testid="asset-upload-input"
+            aria-label={t("assetBrowser.upload")}
+            onchange={(e) => {
+              const files = Array.from(e.currentTarget.files ?? []);
+              e.currentTarget.value = "";
+              if (files.length > 0) uploads.enqueue(files, selectedFolder, audioContainers);
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          class="icon-button"
+          data-testid="asset-new-folder"
+          aria-label={t("assetBrowser.newFolder")}
+          title={t("assetBrowser.newFolder")}
+          onclick={() => void createFolder()}
+        ><Icon svg={ICONS.folderPlus} /></button>
+      {/if}
+    {/snippet}
+  </FilterBar>
+  {#if mutable && uploads.entries.some((e) => e.file.type.startsWith("audio/"))}
+    <label class="audio-containers">
+      {t("assetBrowser.audioContainers")}
+      <Select
+        label={t("assetBrowser.audioContainers")}
+        options={[{ value: "both", label: t("assetBrowser.containersBoth") }, { value: "ogg", label: t("assetBrowser.containersOgg") }, { value: "webm", label: t("assetBrowser.containersWebm") }]}
+        value={audioContainers}
+        onchange={(picked) => (audioContainers = picked as typeof audioContainers)}
+        testid="audio-containers"
+      />
+    </label>
+  {/if}
+{/snippet}
+
+{#snippet folders(variant: "tree" | "dropdown")}
+  <FolderTree
+    bind:this={tree}
+    {variant}
+    {selectedFolder}
+    {mutable}
+    {assetDropHover}
+    onSelectFolder={(id) => {
+      selectedFolder = id;
+      void reload();
+    }}
+    onDropFiles={mutable ? (files, folderId) => uploads.enqueue(files, folderId) : undefined}
+  />
+{/snippet}
+
+<div
+  class="asset-browser"
+  class:vertical={layout === "vertical"}
+  class:horizontal={layout === "horizontal"}
+  data-testid="asset-browser"
+  bind:clientWidth={boxWidth}
+  bind:clientHeight={boxHeight}
+>
   <div class="layout">
-    {#if !compact || treeOpen}
+    {#if layout === "horizontal"}
       <aside class="tree" data-testid="asset-browser-tree">
-        <FolderTree
-          bind:this={tree}
-          {selectedFolder}
-          {mutable}
-          {assetDropHover}
-          onSelectFolder={(id) => {
-            selectedFolder = id;
-            treeOpen = false;
-            void reload();
-          }}
-          onDropFiles={mutable ? (files, folderId) => uploads.enqueue(files, folderId) : undefined}
-        />
+        {@render controls()}
+        {@render folders("tree")}
       </aside>
     {/if}
     <div
@@ -337,48 +428,11 @@
         }
       }}
     >
-      {#if compact}
-        <button
-          type="button"
-          class="tree-toggle"
-          data-testid="tree-toggle"
-          aria-expanded={treeOpen}
-          aria-label={t("assetBrowser.folders")}
-          onclick={() => (treeOpen = !treeOpen)}
-        ><Icon svg={ICONS.folder} /></button>
-      {/if}
-      <FilterBar
-        {filter}
-        onChange={onFilterChange}
-        {viewMode}
-        onViewModeChange={(mode) => void chooseViewMode(mode)}
-      />
-      {#if mutable}
-        <label class="upload-fallback btn-primary">
-          {t("assetBrowser.upload")}
-          <input
-            type="file"
-            multiple
-            data-testid="asset-upload-input"
-            onchange={(e) => {
-              const files = Array.from(e.currentTarget.files ?? []);
-              e.currentTarget.value = "";
-              if (files.length > 0) uploads.enqueue(files, selectedFolder, audioContainers);
-            }}
-          />
-        </label>
-        {#if uploads.entries.some((e) => e.file.type.startsWith("audio/"))}
-          <label class="audio-containers">
-            {t("assetBrowser.audioContainers")}
-            <Select
-              label={t("assetBrowser.audioContainers")}
-              options={[{ value: "both", label: t("assetBrowser.containersBoth") }, { value: "ogg", label: t("assetBrowser.containersOgg") }, { value: "webm", label: t("assetBrowser.containersWebm") }]}
-              value={audioContainers}
-              onchange={(picked) => (audioContainers = picked as typeof audioContainers)}
-              testid="audio-containers"
-            />
-          </label>
-        {/if}
+      {#if layout === "vertical"}
+        {@render controls()}
+        <div class="folder-select" data-testid="asset-browser-folders">
+          {@render folders("dropdown")}
+        </div>
       {/if}
       {#if error}
         <p class="error">{error}</p>
@@ -430,15 +484,24 @@
   }
   .layout {
     display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr) 16rem;
     height: 100%;
     min-height: 0;
+  }
+  // Horizontal: a side column (controls over the folder tree), the listing, then the preview.
+  .asset-browser.horizontal .layout {
+    grid-template-columns: 14rem minmax(0, 1fr) 16rem;
+  }
+  // Vertical: controls, folders and listing stacked in one column, then the preview.
+  .asset-browser.vertical .layout {
+    grid-template-columns: minmax(0, 1fr) 16rem;
   }
   .preview {
     overflow-y: auto;
     border-left: 1px solid var(--border);
   }
   .tree {
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
     padding-right: var(--gap-group);
     border-right: 1px solid var(--border);
@@ -450,8 +513,13 @@
     min-height: 0;
   }
   @container (max-width: 44rem) {
+    .asset-browser.horizontal .layout {
+      grid-template-columns: 12rem minmax(0, 1fr);
+    }
+    .asset-browser.vertical .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .layout {
-      grid-template-columns: 10rem minmax(0, 1fr);
       // The listing row is at least as tall as the column's content, the listing's own two-row floor
       // included (two tile rows in the grid view, two list rows in the list view; see `.content`
       // below), so a tall preview pane cannot take the whole panel and leave the tiles beneath it. Past that the grid overflows and the panel slot scrolls.
@@ -469,66 +537,26 @@
       border-top: 1px solid var(--border);
     }
   }
-  // A narrow panel stacks the folder tree as a strip above the listing, so the listing keeps the
-  // panel's full width. The compact layout has no tree row (the tree is a drawer), so it keeps its own rows.
-  @container (max-width: 30rem) {
-    .asset-browser:not(.compact) {
-      .layout {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto 1fr auto;
-      }
-      .content {
-        min-height: auto;
-      }
-      .tree {
-        max-height: 8rem;
-        padding-right: 0;
-        border-right: none;
-        border-bottom: 1px solid var(--border);
-      }
-      .preview {
-        grid-column: 1;
-      }
-    }
+  // The vertical layout's folder drop-down sits between the controls row and the listing.
+  .folder-select {
+    display: flex;
+    padding: var(--space-2);
   }
-  // Compact (<48rem): single column; the tree becomes a toggleable drawer
-  // overlaying the content column, the preview stacks below.
-  .asset-browser.compact {
-    .layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .tree {
-      position: absolute;
-      inset: 0 30% 0 0;
-      z-index: 10;
-      background: var(--surface-raised);
-      border-right: 1px solid var(--border);
-    }
-    .preview {
-      border-left: none;
-      border-top: 1px solid var(--border);
-    }
-  }
-  .tree-toggle {
-    align-self: flex-start;
-    min-width: 44px;
+  .icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
     min-height: 2rem;
-    margin: var(--space-1);
   }
   // The Upload label is the view's one primary: it takes the button box, and the native file input
   // is an invisible layer over the whole box, so a click or tap lands on the input itself and the
   // label draws the focus ring.
   .upload-fallback {
     position: relative;
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    margin: 0 var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1) var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-1);
-    font-weight: var(--font-weight-label);
-    line-height: var(--line-height-tight);
     cursor: pointer;
     input {
       position: absolute;
@@ -544,10 +572,8 @@
     }
   }
   @media (pointer: coarse) {
-    .tree-toggle {
-      min-height: var(--input-height-coarse);
-    }
-    .upload-fallback {
+    .icon-button {
+      min-width: var(--input-height-coarse);
       min-height: var(--input-height-coarse);
     }
   }

@@ -397,9 +397,9 @@ const ROUTE_PREVIEW_DEBOUNCE_MS = 100;
 /** Owns the active-tool + selected-asset UI state and routes activation to the engine
  * via the scene bridge. */
 export class ToolController {
-  /** The currently activated tool, or `null` when back to the plain camera (`toggle`'s
-   * re-select-clears rule). */
-  active = $state<ToolId | null>(null);
+  /** The currently activated tool: `"select"` at construction for every role, or `null` when back
+   * to the plain camera (`toggle`'s re-select-clears rule). */
+  active = $state<ToolId | null>("select");
   /** The currently-active CONTRIBUTED tool's id (a `SceneToolMeta.id`, from any module's
    * `SCENE_TOOL_CONTRACT` registration), or `null`. Deliberately a PARALLEL field to `active`
    * rather than widening `ToolId` to `string | null` — every existing `active === "..."` branch
@@ -528,6 +528,8 @@ export class ToolController {
       region: makeRegionTool(ctx, this),
       light: makeLightTool(ctx, this),
     };
+    // `active` starts at "select", so the engine is handed the same tool.
+    ctx.scene.setActiveTool(this.#tools.select);
   }
 
   /** Toggle a tool: re-selecting the active one clears it (back to camera).

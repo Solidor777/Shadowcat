@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, within } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
@@ -13,6 +13,24 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
     listAssets: vi.fn().mockResolvedValue([]),
   };
 });
+
+/**
+ * Opens the context menu of the nth scene row through its menu button and clicks one item.
+ * @param utils The render result.
+ * @param row Zero-based row index.
+ * @param itemId The menu item id, as in the `context-menu-item-<id>` test id.
+ */
+async function chooseFromMenu(
+  utils: {
+    getAllByRole: (role: string, opts: { name: string }) => HTMLElement[];
+    getByTestId: (id: string) => HTMLElement;
+  },
+  row: number,
+  itemId: string,
+): Promise<void> {
+  await fireEvent.click(utils.getAllByRole("button", { name: "sceneBrowser.actions" })[row]);
+  await fireEvent.click(utils.getByTestId("context-menu-item-" + itemId));
+}
 
 function seed(): DocumentStore {
   const s = new DocumentStore();
@@ -33,10 +51,11 @@ describe("SceneBrowserPanel", () => {
       { op: "create", doc: { ...buildSceneDoc("w1", {}, "z-older"), created_at: 100 } },
     ] });
     const roams: (string | null)[] = [];
-    const context = setAppContextForTest({ documents: s, store: s, role: "gm", setGmViewedScene: (id) => roams.push(id) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
-    await fireEvent.click(getAllByRole("button", { name: /view/i })[0]);
-    await fireEvent.click(getAllByRole("button", { name: /view/i })[1]);
+    const context = setAppContextForTest({ documents: s, store: s, role: "gm", viewedSceneId: "elsewhere", setGmViewedScene: (id) => roams.push(id) });
+    const { container } = render(SceneBrowserPanel, { context });
+    const rows = container.querySelectorAll(".row");
+    await fireEvent.click(rows[0]);
+    await fireEvent.click(rows[1]);
     expect(roams).toEqual(["z-older", "a-newer"]);
   });
 
@@ -49,20 +68,120 @@ describe("SceneBrowserPanel", () => {
     expect(placeholder.textContent?.trim()).toBe("");
   });
 
-  it("lists every scene", () => {
+  it("lists every scene as a compact row with one menu button and no action buttons", () => {
     const store = seed();
     const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container, getAllByRole, queryAllByRole } = render(SceneBrowserPanel, { context });
+    expect(container.querySelectorAll(".row")).toHaveLength(2);
+    expect(getAllByRole("button", { name: "sceneBrowser.actions" })).toHaveLength(2);
+    expect(queryAllByRole("button", { name: /^sceneBrowser\.(activate|view|configure)$/ })).toHaveLength(0);
+  });
+
+  it("the menu lists Activate, View, Configure, Background and Levels", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const utils = render(SceneBrowserPanel, { context });
+    await fireEvent.click(utils.getAllByRole("button", { name: "sceneBrowser.actions" })[1]);
+    const names = within(utils.getByRole("menu")).getAllByRole("menuitem").map((b) => b.textContent);
+    // ContextMenu resolves labels through the real catalog, not the fixture's identity stub.
+    expect(names).toEqual(["Activate", "View", "Configure", "Background…", "Levels…"]);
+  });
+
+  it("the menu shows Activate as a disabled Already active entry for the active scene", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const utils = render(SceneBrowserPanel, { context });
+    await fireEvent.click(utils.getAllByRole("button", { name: "sceneBrowser.actions" })[0]);
+    const item = utils.getByTestId("context-menu-item-activate") as HTMLButtonElement;
+    expect(item.textContent).toBe("Already active");
+    expect(item.disabled).toBe(true);
+  });
+
+  it("a right-click on a row opens the menu", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container, getByRole } = render(SceneBrowserPanel, { context });
+    await fireEvent.contextMenu(container.querySelectorAll(".row")[0]);
+    expect(getByRole("menu")).not.toBeNull();
+  });
+
+  it("a click views a scene that is not the viewed one and does nothing on the viewed one", async () => {
+    const store = seed();
+    const roams: (string | null)[] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", viewedSceneId: "sA", setGmViewedScene: (id) => roams.push(id) });
+    const { container } = render(SceneBrowserPanel, { context });
+    const rows = container.querySelectorAll(".row");
+    await fireEvent.click(rows[0]);
+    expect(roams).toEqual([]);
+    await fireEvent.click(rows[1]);
+    expect(roams).toEqual(["sB"]);
+  });
+
+  it("a double-click activates the scene for a GM and does nothing for a player", async () => {
+    const store = seed();
+    const gmSent: unknown[] = [];
+    const gm = render(SceneBrowserPanel, { context: setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => gmSent.push(ops) }) });
+    await fireEvent.dblClick(gm.container.querySelectorAll(".row")[1]);
+    expect(gmSent).toHaveLength(1);
+    gm.unmount();
+
+    const playerSent: unknown[] = [];
+    const player = render(SceneBrowserPanel, { context: setAppContextForTest({ documents: store, store, role: "player", dispatchIntent: (ops) => playerSent.push(ops) }) });
+    await fireEvent.dblClick(player.container.querySelectorAll(".row")[1]);
+    expect(playerSent).toEqual([]);
+  });
+
+  it("clicking the menu button does not also view the scene", async () => {
+    const store = seed();
+    const roams: (string | null)[] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", setGmViewedScene: (id) => roams.push(id) });
     const { getAllByRole } = render(SceneBrowserPanel, { context });
-    // one row per scene (each row has an Activate button)
-    expect(getAllByRole("button", { name: /activate/i })).toHaveLength(2);
+    await fireEvent.click(getAllByRole("button", { name: "sceneBrowser.actions" })[1]);
+    expect(roams).toEqual([]);
+  });
+
+  it("a thumbnail is aria-busy until its image loads, then shows the picture", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const tile = container.querySelectorAll(".thumb")[1];
+    expect(tile.getAttribute("aria-busy")).toBe("true");
+    expect(tile.querySelector(".spinner")).not.toBeNull();
+    await fireEvent.load(tile.querySelector("img") as HTMLImageElement);
+    expect(tile.getAttribute("aria-busy")).toBeNull();
+    expect(tile.querySelector("img")?.classList.contains("hidden")).toBe(false);
+  });
+
+  it("an image error shows the error tile and Retry loads the image from a new src", async () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container, getByRole } = render(SceneBrowserPanel, { context });
+    const tile = container.querySelectorAll(".thumb")[1];
+    const before = tile.querySelector("img")!.getAttribute("src");
+    await fireEvent.error(tile.querySelector("img") as HTMLImageElement);
+    expect(tile.getAttribute("aria-busy")).toBeNull();
+    await fireEvent.click(getByRole("button", { name: "sceneBrowser.retry" }));
+    const after = tile.querySelector("img")!.getAttribute("src");
+    expect(after).not.toBe(before);
+    expect(tile.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("a scene with no background shows the icon only, not busy", () => {
+    const store = seed();
+    const context = setAppContextForTest({ documents: store, store, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const tile = container.querySelectorAll(".thumb")[0];
+    expect(tile.getAttribute("aria-busy")).toBeNull();
+    expect(tile.querySelector("img")).toBeNull();
+    expect(tile.querySelector(".spinner")).toBeNull();
   });
 
   it("Activate writes world-settings.activeScene with the real pre-image as old", async () => {
     const store = seed();
     const sent: unknown[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
-    await fireEvent.click(getAllByRole("button", { name: /activate/i })[1]); // activate sB
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "activate"); // activate sB
     const op = (sent[0] as { op: string; doc_id: string; changes: { path: string; old: unknown; new: unknown }[] }[])[0];
     expect(op.op).toBe("update");
     expect(op.changes[0].path).toBe("/engine/activeScene");
@@ -74,12 +193,12 @@ describe("SceneBrowserPanel", () => {
     const store = seed();
     const roams: (string | null)[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", setGmViewedScene: (id) => roams.push(id) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
     // The default test-fixture `t()` returns the raw i18n key (identity stub, matching the
     // convention every other module test in this repo relies on, e.g. GameSettingsPanel's
     // getByLabelText("gameSettings.movementRestriction")) — match the key substring, not
     // translated English text.
-    await fireEvent.click(getAllByRole("button", { name: /view/i })[1]);
+    await chooseFromMenu(utils, 1, "view");
     expect(roams).toEqual(["sB"]);
   });
 
@@ -91,8 +210,8 @@ describe("SceneBrowserPanel", () => {
       documents: store, store, role: "gm", sceneSelection: selection,
       panels: { open: (id: string) => opened.push(id), close() {}, focus() {}, toggle() {}, minimized: [], metaMap: new Map(), restore() {} } as never,
     });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
-    await fireEvent.click(getAllByRole("button", { name: /configure/i })[1]);
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "configure");
     expect(selection.configureSceneId).toBe("sB");
     expect(opened).toEqual(["game-settings:panel"]);
   });
@@ -116,10 +235,11 @@ describe("SceneBrowserPanel", () => {
     ]);
     const sent: unknown[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { getAllByRole } = utils;
 
-    // sA (no background) is the first row's thumbnail toggle button.
-    await fireEvent.click(getAllByRole("button", { name: "sceneBrowser.backgroundPicker" })[0]);
+    // sA (no background) is the first row.
+    await chooseFromMenu(utils, 0, "background");
     await vi.waitFor(() => expect(getAllByRole("button", { name: "bg.png" }).length).toBeGreaterThan(0));
     await fireEvent.click(getAllByRole("button", { name: "bg.png" })[0]);
 
@@ -138,10 +258,11 @@ describe("SceneBrowserPanel", () => {
     ]);
     const sent: unknown[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { getAllByRole } = utils;
 
     // sB already has a background.
-    await fireEvent.click(getAllByRole("button", { name: "sceneBrowser.backgroundPicker" })[1]);
+    await chooseFromMenu(utils, 1, "background");
     await vi.waitFor(() => expect(getAllByRole("button", { name: "new-bg.png" }).length).toBeGreaterThan(0));
     await fireEvent.click(getAllByRole("button", { name: "new-bg.png" })[0]);
 
@@ -156,9 +277,10 @@ describe("SceneBrowserPanel", () => {
     const store = seed();
     const sent: unknown[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
-    const { getAllByRole, getByText } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { getByText } = utils;
 
-    await fireEvent.click(getAllByRole("button", { name: "sceneBrowser.backgroundPicker" })[1]);
+    await chooseFromMenu(utils, 1, "background");
     await fireEvent.click(getByText("sceneBrowser.backgroundClear"));
 
     const op = (sent[0] as { op: string; doc_id: string; changes: { path: string; old: unknown; new: unknown }[] }[])[0];
@@ -175,9 +297,10 @@ describe("SceneBrowserPanel", () => {
       { id: "asset-1", world_id: "w1", original_name: "bg.png", content_type: "image/png" } as never,
     ]);
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: () => {} });
-    const { getAllByRole, queryAllByRole } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { getAllByRole, queryAllByRole } = utils;
 
-    await fireEvent.click(getAllByRole("button", { name: "sceneBrowser.backgroundPicker" })[0]);
+    await chooseFromMenu(utils, 0, "background");
     await vi.waitFor(() => expect(getAllByRole("button", { name: "bg.png" }).length).toBeGreaterThan(0));
     await fireEvent.click(getAllByRole("button", { name: "bg.png" })[0]);
 
@@ -195,9 +318,10 @@ describe("SceneBrowserPanel", () => {
     });
     const sent: unknown[] = [];
     const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
-    const { getAllByRole } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { getAllByRole } = utils;
 
-    await fireEvent.click(getAllByRole("button", { name: "levels.editorTitle" })[0]);
+    await chooseFromMenu(utils, 0, "levels");
     await fireEvent.click(getAllByRole("button", { name: "levels.addLevel" })[0]);
 
     const op = (sent[0] as { op: string; doc_id: string; changes: { path: string; old: unknown; new: unknown }[] }[])[0];
@@ -267,9 +391,10 @@ describe("SceneBrowserPanel buttons", () => {
     ] as unknown as Awaited<ReturnType<typeof listAssets>>);
     const store = seed();
     const context = setAppContextForTest({ documents: store, store, role: "gm" });
-    const { container, getAllByRole, findByTitle } = render(SceneBrowserPanel, { context });
+    const utils = render(SceneBrowserPanel, { context });
+    const { container, findByTitle } = utils;
     // The second scene (sB) has background "existing-asset-id"; open its picker.
-    await fireEvent.click(getAllByRole("button", { name: /background/i })[1]);
+    await chooseFromMenu(utils, 1, "background");
     const current = await findByTitle("one.png");
     const other = await findByTitle("two.png");
     expect(current.getAttribute("aria-pressed")).toBe("true");
@@ -280,8 +405,9 @@ describe("SceneBrowserPanel buttons", () => {
   it("an open background picker keeps one primary button and offers a clear button", async () => {
     const store = seed();
     const context = setAppContextForTest({ documents: store, store, role: "gm" });
-    const { container, getAllByRole } = render(SceneBrowserPanel, { context });
-    await fireEvent.click(getAllByRole("button", { name: /background/i })[0]);
+    const utils = render(SceneBrowserPanel, { context });
+    const { container } = utils;
+    await chooseFromMenu(utils, 0, "background");
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(1);
     expect(container.querySelector(".picker .clear")).not.toBeNull();
   });

@@ -1090,6 +1090,6 @@ describe("ActorsPanel — buttons and title", () => {
     const { container } = render(ActorsPanel, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }),
     });
-    expect(container.querySelector("h3")?.classList.contains("panel-title")).toBe(true);
+    expect(container.querySelector("h2")?.classList.contains("panel-title")).toBe(true);
   });
 });

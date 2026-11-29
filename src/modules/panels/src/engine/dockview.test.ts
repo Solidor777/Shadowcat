@@ -1,6 +1,7 @@
 import { test, expect, afterEach, vi } from "vitest";
 import { defaultLayout, applyOp, type LayoutOp, type PanelLayoutV1 } from "../layout/tree";
 import { DockviewEngine } from "./dockview";
+import { tabSizers } from "./tabStrip";
 import { STAGE_ID } from "./policy";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
 import { i18n, theme, performanceController } from "@shadowcat/ui-kit";
@@ -1127,7 +1128,84 @@ test("custom tab: renders icon + label from the meta map, not dockview's own tit
   // itself, which doubles as an unambiguous "this came from our own meta
   // map, not dockview's title" signal.
   expect(tabEl.querySelector(".sc-tab-label")!.textContent).toBe("test.chatLabel");
-  expect(tabEl.querySelector(".sc-tab-menu-btn")).toBeTruthy();
+});
+
+test("a tab holds no button", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(["chat"]), stageEl);
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map<string, PanelMeta>([["chat", { icon: "c", labelKey: "test.chatLabel" }]]));
+
+  const tabEl = host.querySelector<HTMLElement>(".sc-tab")!;
+  expect(tabEl.querySelector("button")).toBeNull();
+  expect(host.querySelector(".dv-tab")!.querySelector("button")).toBeNull();
+});
+
+test("right-click on a tab opens its panel menu", async () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, makeSlots(["chat", "notes"]), document.createElement("div"));
+  let layout = defaultLayout([{ id: "chat" }, { id: "notes" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  layout = applyOp(layout, { op: "dock", id: "notes", zone: "right", group: 0 });
+  engine.apply(layout.expanded, new Map());
+  const ops: LayoutOp[] = [];
+  engine.onOp((op) => ops.push(op));
+  // The tab wrapper is wired one microtask after the tab renderer is built.
+  await Promise.resolve();
+
+  const inactiveTab = [...attachedHost.querySelectorAll<HTMLElement>(".dv-tab")].find((el) => el.textContent?.includes("notes"))!;
+  const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40 });
+  inactiveTab.dispatchEvent(event);
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(event.defaultPrevented).toBe(true);
+  const menu = document.querySelector<HTMLElement>('.sc-panel-menu-popover [role="menu"]');
+  expect(menu).toBeTruthy();
+  const popover = menu!.closest<HTMLElement>(".sc-panel-menu-popover")!;
+  expect(popover.style.left).toBe("30px");
+  expect(popover.style.top).toBe("40px");
+  document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-close"]')!.click();
+  expect(ops).toContainEqual({ op: "close", id: "notes" });
+});
+
+test("right-click on a tab being dragged opens no menu", async () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, makeSlots(["chat"]), document.createElement("div"));
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map());
+  await Promise.resolve();
+
+  const tab = attachedHost.querySelector<HTMLElement>(".sc-tab")!.parentElement!;
+  tab.classList.add("dv-tab--dragging");
+  tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  expect(document.querySelector(".sc-panel-menu-popover")).toBeNull();
+});
+
+test("Shift+F10 on a focused tab opens its panel menu", async () => {
+  attachedHost = document.createElement("div");
+  document.body.appendChild(attachedHost);
+  engine = new DockviewEngine(silentLogger);
+  engine.init(attachedHost, makeSlots(["chat"]), document.createElement("div"));
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map());
+  await Promise.resolve();
+
+  const tab = attachedHost.querySelector<HTMLElement>(".sc-tab")!.parentElement!;
+  tab.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+  expect(document.querySelector('.sc-panel-menu-popover [role="menu"]')).toBeTruthy();
+  document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-close"]')!.click();
+  tab.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }));
+  expect(document.querySelector('.sc-panel-menu-popover [role="menu"]')).toBeTruthy();
 });
 
 test("custom tab: a curated icon name renders as an svg and any other icon string as text", () => {
@@ -1151,27 +1229,6 @@ test("custom tab: a curated icon name renders as an svg and any other icon strin
   expect(icons).toHaveLength(2);
   expect(icons.filter((el) => el.querySelector("svg") !== null)).toHaveLength(1);
   expect(icons.find((el) => el.querySelector("svg") === null)!.textContent).toBe("N");
-});
-
-test("custom tab: tab wrappers carry exactly one dv-active-tab and the rest dv-inactive-tab, the classes the stylesheet's inactive-tab menu button hide rule keys on", () => {
-  const host = document.createElement("div");
-  const stageEl = document.createElement("div");
-  const slotFor = makeSlots(["tab-1", "tab-2"]);
-
-  engine = new DockviewEngine(silentLogger);
-  engine.init(host, slotFor, stageEl);
-
-  let layout = defaultLayout([{ id: "tab-1" }, { id: "tab-2" }]);
-  layout = applyOp(layout, { op: "dock", id: "tab-1", zone: "right", group: "new" });
-  layout = applyOp(layout, { op: "dock", id: "tab-2", zone: "right", group: 0 });
-  engine.apply(layout.expanded, new Map());
-
-  // The stylesheet hides the menu button under `.dv-tab.dv-inactive-tab` (unit tests do not load
-  // SCSS), so exactly one tab wrapper must carry the active class and the other the inactive one.
-  const wrappers = [...host.querySelectorAll<HTMLElement>(".dv-tab")].filter((el) => el.querySelector(".sc-tab-menu-btn"));
-  expect(wrappers).toHaveLength(2);
-  expect(wrappers.filter((el) => el.classList.contains("dv-active-tab"))).toHaveLength(1);
-  expect(wrappers.filter((el) => el.classList.contains("dv-inactive-tab"))).toHaveLength(1);
 });
 
 class FakeBadge {
@@ -1253,6 +1310,65 @@ test("custom tab: disposes its badge subscription so a stale tab never re-render
   expect(() => badge.set(5)).not.toThrow();
 });
 
+/** A live panel title source whose text is set from the test. */
+class FakeTitle {
+  #text: string | null;
+  #listeners = new Set<() => void>();
+  constructor(text: string | null) {
+    this.#text = text;
+  }
+  get(): string | null {
+    return this.#text;
+  }
+  set(text: string | null): void {
+    this.#text = text;
+    for (const cb of this.#listeners) cb();
+  }
+  subscribe(cb: () => void): () => void {
+    this.#listeners.add(cb);
+    return () => this.#listeners.delete(cb);
+  }
+}
+
+test("custom tab: a supplied title replaces the label, follows its source, and null falls back to the label key", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+
+  const labelEl = host.querySelector<HTMLElement>(".sc-tab-label")!;
+  expect(labelEl.textContent).toBe("Mock Goblin");
+  title.set("Mock Orc");
+  expect(labelEl.textContent).toBe("Mock Orc");
+  title.set(null);
+  expect(labelEl.textContent).toBe(i18n.t("chat.tab"));
+});
+
+test("custom tab: disposes its title subscription when the tab is removed", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+  layout = applyOp(layout, { op: "close", id: "chat" });
+  engine.apply(layout.expanded, new Map());
+
+  expect(() => title.set("Mock Orc")).not.toThrow();
+});
+
 test("roving tabindex: ArrowRight/ArrowLeft move focus between tabs without activating; Enter activates the focused tab", () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
@@ -1312,7 +1428,7 @@ test("menu 'Float' command: the resulting floating dialog gets aria-label + focu
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
   menuBtn.click();
   // `mountPanelMenu` mounts synchronously but defers the first-item focus by
   // a microtask; give both a turn.
@@ -1440,7 +1556,7 @@ test("Tab on a panel-menu item closes the popup but does NOT force focus back to
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(layout.expanded, new Map());
 
-  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
   menuBtn.click();
   await Promise.resolve();
   await Promise.resolve();
@@ -1471,7 +1587,7 @@ test("opening a tab menu sets aria-expanded on its button and closing restores f
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(layout.expanded, new Map());
 
-  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
   expect(menuBtn.getAttribute("aria-expanded")).toBe("false");
   menuBtn.click();
   await Promise.resolve();
@@ -1504,7 +1620,7 @@ function dockedMenuButton(): HTMLButtonElement {
   let layout = defaultLayout([{ id: "chat" }]);
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(layout.expanded, new Map());
-  return attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  return attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
 }
 
 /** Opens the menu with one click, lets the deferred item focus run, and returns nothing. */
@@ -1572,7 +1688,7 @@ test("docked->floating preserves the #floatInvokers entry across the transient r
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
   menuBtn.click();
   await Promise.resolve();
   await Promise.resolve();
@@ -1627,7 +1743,7 @@ test("destroy() clears #floatInvokers and disposes+clears #floatingEscapeSubs", 
   layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(layout.expanded, new Map());
 
-  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+  const menuBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
   menuBtn.click();
   await Promise.resolve();
   await Promise.resolve();
@@ -1679,7 +1795,7 @@ test("Escape pressed outside a floating dialog neither closes it nor is consumed
   expect(outside.defaultPrevented).toBe(false);
 });
 
-test("the stage's own tab never renders a .sc-tab-menu-btn — no menu-command affordance exists for it to invoke", () => {
+test("the stage's own group shows no .sc-group-menu-btn — no menu-command affordance exists for it to invoke", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
   const slotFor = makeSlots(["chat"]);
@@ -1690,10 +1806,10 @@ test("the stage's own tab never renders a .sc-tab-menu-btn — no menu-command a
 
   const stagePanel = engine.debugApi!.getPanel(STAGE_ID)!;
   expect(stagePanel.group.id).toBe("sc-stage-group");
-  // The stage group is headerless: no tab strip renders for it at all,
-  // so no `.sc-tab-menu-btn` for the stage exists anywhere in the host.
+  // The stage group is headerless and its header actions stay hidden, so no visible
+  // `.sc-group-menu-btn` for the stage exists anywhere in the host.
   const stageGroupEl = stagePanel.group.element;
-  expect(stageGroupEl.querySelector(".sc-tab-menu-btn")).toBeNull();
+  expect(stageGroupEl.querySelector(".sc-group-actions:not([hidden]) .sc-group-menu-btn")).toBeNull();
 });
 
 /** Mounts an engine on a body-attached host with one docked panel and clicks
@@ -1717,7 +1833,7 @@ async function popOutViaMenu(driver: (panel: IDockviewPanel, options?: DockviewP
   l = applyOp(l, { op: "dock", id: "chat", zone: "right", group: "new" });
   engine.apply(l.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab" } as PanelMeta]]));
 
-  const menuBtn = host.querySelector<HTMLButtonElement>(".sc-tab-menu-btn");
+  const menuBtn = host.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn");
   menuBtn?.click();
   const popOutItem = document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]');
   popOutItem?.click();
@@ -1786,7 +1902,7 @@ async function popOutInFlight(initial: "docked" | "floating"): Promise<{
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  host.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")?.click();
+  host.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")?.click();
   document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]')?.click();
   return { api: engine.debugApi!, ops, stale: l, settle };
 }
@@ -1912,7 +2028,7 @@ test("a duplicate pop-out request on the same id before the first settles invoke
   // renderer's toggle latch set; a fresh open therefore needs the menu button
   // clicked until the item actually re-appears.
   const clickPopOut = (): void => {
-    const menuBtn = host.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")!;
+    const menuBtn = host.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")!;
     menuBtn.click();
     if (!document.querySelector('[data-testid="panel-menu-popOut"]')) menuBtn.click();
     document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]')!.click();
@@ -2132,7 +2248,7 @@ async function popOutToRealGroup(
   // Click CHAT's own tab menu button — with a second panel docked
   // (`opts.dockNotes`), a bare host-wide querySelector would hit whichever tab
   // renders first instead.
-  const menuBtn = engine.debugApi!.getPanel("chat")!.group.element.querySelector<HTMLButtonElement>(".sc-tab-menu-btn");
+  const menuBtn = engine.debugApi!.getPanel("chat")!.group.element.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn");
   menuBtn?.click();
   const popOutItem = document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]');
   popOutItem?.click();
@@ -2470,7 +2586,7 @@ async function popOutFloatingWithDormantRecord(
   };
   engine.apply(l.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab" } as PanelMeta]]));
 
-  host.querySelector<HTMLButtonElement>(".sc-tab-menu-btn")?.click();
+  host.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-menu-btn")?.click();
   document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-popOut"]')?.click();
   await Promise.resolve();
   await Promise.resolve();
@@ -2795,7 +2911,7 @@ test("apply() keeps a zone size the user dragged past half the host", () => {
   expect(setSize).not.toHaveBeenCalled();
 });
 
-test("tab close button: a docked tab shows a named close button with an icon that emits a close op", () => {
+test("header close button: a docked group shows a named close button with an icon that emits a close op", () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
   const stageEl = document.createElement("div");
@@ -2808,16 +2924,16 @@ test("tab close button: a docked tab shows a named close button with an icon tha
   const ops: LayoutOp[] = [];
   engine.onOp((op) => ops.push(op));
 
-  const closeBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-tab-close-btn")!;
+  const closeBtn = attachedHost.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-close-btn")!;
   expect(closeBtn).toBeTruthy();
   expect(closeBtn.getAttribute("aria-label")).toBe(i18n.t("panels.close"));
   expect(closeBtn.querySelector("svg")).not.toBeNull();
-  expect(attachedHost.querySelector(".sc-tab-menu-btn")).toBeTruthy();
+  expect(attachedHost.querySelector(".sc-group-actions:not([hidden]) .sc-group-menu-btn")).toBeTruthy();
   closeBtn.click();
   expect(ops).toEqual([{ op: "close", id: "chat" }]);
 });
 
-test("tab close button: a floating panel's tab shows the same close button", () => {
+test("header close button: a floating panel's group shows the same close button", () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
   const stageEl = document.createElement("div");
@@ -2831,8 +2947,58 @@ test("tab close button: a floating panel's tab shows the same close button", () 
   engine.onOp((op) => ops.push(op));
 
   const floating = attachedHost.querySelector<HTMLElement>('[role="dialog"]')!;
-  const closeBtn = floating.querySelector<HTMLButtonElement>(".sc-tab-close-btn")!;
+  const closeBtn = floating.querySelector<HTMLButtonElement>(".sc-group-actions:not([hidden]) .sc-group-close-btn")!;
   expect(closeBtn).toBeTruthy();
   closeBtn.click();
   expect(ops).toEqual([{ op: "close", id: "chat" }]);
+});
+
+test("a group whose tab labels do not fit shows icons only, and full labels again once the strip is wide enough", () => {
+  const resizeCallbacks: Array<() => void> = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        // Only observers of the tab strip are driven; dockview's own overflow observer watches it too, so
+        // the entry carries the fields that observer reads.
+        if (target.classList.contains("dv-tabs-container")) {
+          const entry = { target, contentRect: { width: 0, height: 0 } } as unknown as ResizeObserverEntry;
+          resizeCallbacks.push(() => this.cb([entry], this as unknown as ResizeObserver));
+        }
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  try {
+    attachedHost = document.createElement("div");
+    document.body.appendChild(attachedHost);
+    engine = new DockviewEngine(silentLogger);
+    engine.init(attachedHost, makeSlots(["chat", "notes", "assets"]), document.createElement("div"));
+    let layout = defaultLayout([{ id: "chat" }, { id: "notes" }, { id: "assets" }]);
+    layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+    layout = applyOp(layout, { op: "dock", id: "notes", zone: "right", group: 0 });
+    layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: 0 });
+    engine.apply(layout.expanded, new Map());
+
+    const tabs = [...attachedHost.querySelectorAll<HTMLElement>(".sc-tab")];
+    expect(tabs).toHaveLength(3);
+    const strip = tabs[0]!.closest<HTMLElement>(".dv-tabs-container")!;
+    const groupEl = strip.closest<HTMLElement>(".dv-groupview")!;
+    let stripWidth = 120;
+    Object.defineProperty(strip, "clientWidth", { get: () => stripWidth });
+    // Labels need 300px in total, icons alone 120px.
+    for (const tab of tabs) tabSizers.set(tab, { fullWidth: () => 100, iconWidth: () => 40 });
+
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.getAttribute("data-sc-tabs-icons")).toBe("true");
+    expect(tabs.every((tab) => tab.querySelector(".sc-tab-label")?.textContent)).toBe(true);
+
+    stripWidth = 400;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.hasAttribute("data-sc-tabs-icons")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

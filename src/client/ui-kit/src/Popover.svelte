@@ -31,11 +31,12 @@
   let left = $state(0);
   let top = $state(0);
 
-  // Lifetime while open: Escape through the shared coordinator (focus returns to the anchor) and a
+  // Lifetime while open: Escape through the shared coordinator at POPOVER priority, so a popover in
+  // a floating panel or modal closes before the surface holding it (focus returns to the anchor) and a
   // capture-phase outside-press listener, so a stopPropagation inside the page cannot hide a press.
   $effect(() => {
     if (!open) return;
-    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.TOOLTIP, () => {
+    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.POPOVER, () => {
       onClose();
       anchor?.focus();
     });

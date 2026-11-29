@@ -509,7 +509,7 @@ test("a fieldset draws no border and its legend reads as a section label", async
 
 test("panel and section titles take the title sizes with no margin", async ({ page }) => {
   await page.goto("/");
-  const pt = await probeElement(page, '<h3 class="panel-title">T</h3>');
+  const pt = await probeElement(page, '<h2 class="panel-title">T</h2>');
   expect(pt.fontSize).toBe("18px");
   expect(pt.marginTop).toBe("0px");
   expect(pt.fontWeight).toBe("600");

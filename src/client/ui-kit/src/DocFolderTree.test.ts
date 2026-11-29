@@ -183,6 +183,15 @@ describe("DocFolderTree parametrization", () => {
     expect(row.classList.contains("drop-into")).toBe(true);
   });
 
+  it("creatable=false removes the inline new-folder input and the default keeps it", async () => {
+    const { unmount } = mount();
+    expect(await screen.findByTestId("folder-create-name")).toBeTruthy();
+    unmount();
+    mount({}, { creatable: false });
+    await screen.findByTestId("folder-node-pa");
+    expect(screen.queryByTestId("folder-create-name")).toBeNull();
+  });
+
   it("right-click on a row opens the menu with the supplied labels", async () => {
     mount();
     await fireEvent.contextMenu(await screen.findByTestId("folder-node-pb"));

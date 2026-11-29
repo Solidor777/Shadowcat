@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene, stageCanvas } from "./stage-gestures";
+import { activateTool, clickScene, dragScene, stageCanvas } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
@@ -321,7 +321,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // and needs the token selected, which is the select tool's job.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({
@@ -350,7 +350,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // write of its own, so every value it shows came back from the server.
     await watchPositions(gm);
     await watchPositions(player);
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
 
     // --- Control leg: a LEGAL drag by the same player, same token, same session. ---
     await assertCanvasFitsGestures(player);

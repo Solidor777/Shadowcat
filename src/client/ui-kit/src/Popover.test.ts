@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import Popover from "./Popover.svelte";
+import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
 
 afterEach(cleanup);
 
@@ -25,6 +26,21 @@ describe("Popover", () => {
     open(onClose);
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes before the floating panel or modal that holds it on Escape", async () => {
+    const panelClose = vi.fn();
+    const modalClose = vi.fn();
+    const disposePanel = escapeCoordinator.register(ESCAPE_PRIORITY.FLOATING_PANEL, panelClose);
+    const disposeModal = escapeCoordinator.register(ESCAPE_PRIORITY.MODAL, modalClose);
+    const onClose = vi.fn();
+    open(onClose);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    disposePanel();
+    disposeModal();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(panelClose).not.toHaveBeenCalled();
+    expect(modalClose).not.toHaveBeenCalled();
   });
 
   it("calls onClose on a pointerdown outside", async () => {

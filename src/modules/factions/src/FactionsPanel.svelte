@@ -94,7 +94,7 @@
 </script>
 
 <section class="factions">
-  <h3 class="panel-title">{t("factions.title")}</h3>
+  <h2 class="panel-title">{t("factions.title")}</h2>
   <ul class="list">
     {#each factionEntries as [id, f] (id)}
       <li>

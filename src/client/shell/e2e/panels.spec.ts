@@ -118,3 +118,20 @@ test("the layout grid keys compact/expanded off the single 48rem axis", async ({
   await firstTool.scrollIntoViewIfNeeded();
   await expect(firstTool).toBeVisible();
 });
+
+// A panel's heading repeats its tab name, so it shows only while the group's tabs are collapsed to
+// icons. The tab strip is narrowed with a stylesheet; dragging the dock's sash is not under test.
+test("panel titles show only when the tabs are icons", async ({ page, account }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await enterFreshWorld(page, "Tab Icons World", account);
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-notes:panel").click();
+  const title = page.locator('[data-panel="notes:panel"] .panel-title');
+  await expect(title).toBeHidden();
+  await expect(page.locator('[data-sc-tabs-icons="true"]')).toHaveCount(0);
+
+  await page.addStyleTag({ content: ".dv-tabs-container { flex: none !important; max-width: 56px !important; }" });
+  await expect(page.locator('[data-sc-tabs-icons="true"]').first()).toBeVisible();
+  await expect(title).toBeVisible();
+});

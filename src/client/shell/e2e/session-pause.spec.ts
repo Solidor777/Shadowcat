@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
 import { pickDropdown } from "./dropdown-support";
 
@@ -112,7 +112,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, TOKEN_AT);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
 
     // The GM pauses with a message through the topbar toggle and its prompt.
     await gm.getByTestId("topbar-pause-toggle").click();
@@ -126,7 +126,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await expect(player.getByTestId("topbar-pause-toggle")).toHaveCount(0);
 
     // The player's drag is refused: the paused notice shows and the token stays where it was.
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await expect(player.getByTestId("tool-select")).toHaveAttribute("data-moves-frozen", "true");
     const before = await stageHost(player).getAttribute("data-token-positions");
     expect(before).toBeTruthy();
@@ -153,6 +153,62 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await clickScene(player, TOKEN_AT);
     await dragScene(player, TOKEN_AT, TOKEN_TO, 4);
     await expect(stageHost(player)).not.toHaveAttribute("data-token-positions", before!, { timeout: 15_000 });
+  } finally {
+    await playerCtx.close();
+  }
+});
+
+test("at 768 by 1024 the banner shows the whole note inside the viewport, over a tint that lets the GM work", async ({
+  page,
+  browser,
+  account,
+}) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const tablet = { width: 768, height: 1024 };
+  const longNote = "Back in five minutes, please refill your drinks and check your character sheets before we resume";
+  const playerName = `player-${test.info().workerIndex}-${Date.now().toString(36)}`;
+  const playerPassword = "pw-player-e2e";
+  const worldName = `Pause Banner World ${Date.now().toString(36)}`;
+
+  const gm = page;
+  await login(gm, account.username, account.password);
+  await gm.getByLabel("New world name").fill(worldName);
+  await gm.getByRole("button", { name: "Create world" }).click();
+  await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await togglePanel(gm, "settings:panel");
+  await createAccount(gm, playerName, playerPassword);
+  await gm.getByLabel("World role").selectOption("player");
+  await gm.getByRole("button", { name: "Create invite" }).click();
+  const code = await gm.getByLabel("Invite code").inputValue();
+  expect(code.length).toBeGreaterThan(0);
+
+  const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL, viewport: tablet });
+  const player = await playerCtx.newPage();
+  try {
+    await login(player, playerName, playerPassword);
+    await player.getByLabel("Invite code").fill(code);
+    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+    await gm.getByTestId("topbar-pause-toggle").click();
+    await gm.getByTestId("prompt-dialog-input").fill(longNote);
+    await gm.getByTestId("prompt-dialog-confirm").click();
+
+    const note = player.getByTestId("session-pause-note");
+    await expect(note).toHaveText(longNote, { timeout: 15_000 });
+    const box = await note.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(tablet.width);
+    // The note is not clipped: its text fits its own box.
+    expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The banner sits over the stage, below the top bar, not inside it.
+    expect(await player.getByTestId("session-pause-banner").evaluate((el) => !el.closest("header"))).toBe(true);
+
+    // The tint never captures pointer input.
+    const tint = gm.getByTestId("session-pause-tint");
+    await expect(tint).toHaveCount(1);
+    expect(await tint.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
   } finally {
     await playerCtx.close();
   }

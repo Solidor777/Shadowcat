@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 
 // Facing-limited vision e2e: with the world switch on and the token's actor carrying a narrow
 // forward arc, the player's lit region sits on the side the token faces; the player then turns
@@ -146,7 +146,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
     expect(faced[0]).toBeGreaterThanOrEqual(tokenCol);
 
     // The player selects the token and turns it half a circle through the rotation control.
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await clickScene(player, WATCHER);
     // The rotation control lives in the actors panel, which is closed until opened.
     await openPanel(player, "actors:panel");

@@ -1,6 +1,8 @@
-import { PANEL_CONTRACT, type Module } from "@shadowcat/core";
+import { PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, type Module } from "@shadowcat/core";
+import { registerSetting } from "@shadowcat/module-settings";
 import AssetBrowserPanel from "./AssetBrowserPanel.svelte";
 import AssetPickOverlay from "./AssetPickOverlay.svelte";
+import { assetLayoutPreference, type LayoutChoice } from "./layoutPreference.svelte";
 
 export {
   folderChildren,
@@ -13,14 +15,15 @@ export { UploadQueue } from "./uploadQueueModel.svelte";
 
 /** GM asset browser (folder tree / filter bar / thumbnail grid / preview
  * pane, uploads, bulk operations, and the pick-mode overlay). Requires the
- * panel-manager's contract; contributes the browser panel at order 1
+ * panel-manager's contract and the settings-section contract (its layout choice shows in the
+ * settings dialog as well as in the browser's Filters popover); contributes the browser panel at order 1
  * (after chat's order 0), launcher-closed and GM-only. */
 export const assetBrowser: Module = {
   manifest: {
     id: "asset-browser",
     version: "0.1.0",
     dependencies: { "core-ui": "^0.1.0" },
-    requires: [PANEL_CONTRACT],
+    requires: [PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT],
     provides: [],
   },
   register(ctx) {
@@ -30,6 +33,20 @@ export const assetBrowser: Module = {
       order: 1,
       component: AssetBrowserPanel,
       panel: { icon: "assetBrowser", labelKey: "assetBrowser.tab", gmOnly: true },
+    });
+    registerSetting(ctx, {
+      id: "asset-browser:layout",
+      labelKey: "assetBrowser.layoutSetting",
+      field: {
+        kind: "select",
+        get: () => assetLayoutPreference.value,
+        set: (value) => assetLayoutPreference.set(value as LayoutChoice),
+        options: [
+          { value: "auto", labelKey: "assetBrowser.layoutAuto" },
+          { value: "vertical", labelKey: "assetBrowser.layoutVertical" },
+          { value: "horizontal", labelKey: "assetBrowser.layoutHorizontal" },
+        ],
+      },
     });
     // Pick-mode modal: usable by ANY member (VisualKindEditor and the place
     // tool call pickAsset), so this contribution is deliberately not GM-gated
