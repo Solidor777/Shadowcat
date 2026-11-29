@@ -94,6 +94,7 @@ export { default as EffectsList } from "./EffectsList.svelte";
 export { listEffects, effectOriginText } from "./effectsList";
 export type { EffectEntry, EffectLookup } from "./effectsList";
 export { default as RollTooltip } from "./RollTooltip.svelte";
+export { copyText } from "./clipboard";
 export { default as SegmentList } from "./SegmentList.svelte";
 export {
   THEME_TOKEN_NAMES,

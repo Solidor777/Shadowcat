@@ -3,7 +3,7 @@ import { existsSync, renameSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeRepo, runScriptIn } from "./lib/temp-repo.mjs";
-import { scanSecureContext, scanSecureContextDetailed, isCovered, assertGateLive, runGate, allowedFileSet, svelteRegions, SEAM_FILE, HTTPS_SPEC_FILE, MIC_SEAM_FILE, RULES } from "./check-secure-context-apis.mjs";
+import { scanSecureContext, scanSecureContextDetailed, isCovered, assertGateLive, runGate, allowedFileSet, svelteRegions, SEAM_FILE, HTTPS_SPEC_FILE, MIC_SEAM_FILE, CLIPBOARD_SEAM_FILE, RULES } from "./check-secure-context-apis.mjs";
 
 test("a raw crypto.randomUUID call is a violation", () => {
   const v = scanSecureContext("src/modules/chat/src/ChatPanel.svelte", "const a = 1;\nconst id = crypto.randomUUID();\n");
@@ -83,8 +83,16 @@ test("assertGateLive throws on an empty scan, a scan that misses the seam file, 
   expect(SEAM_FILE).toBe("src/client/core/src/uuid.ts");
 });
 
-test("only the randomUUID and microphone rules have allowed files, and those are exactly the seams", () => {
-  expect(RULES.filter((r) => r.allowedFiles.length > 0).map((r) => r.id)).toEqual(["randomUUID", "navigator.mediaDevices", "AudioContext.audioWorklet"]);
+test("a navigator.clipboard read passes in the copy seam and its test only", () => {
+  expect(scanSecureContext(CLIPBOARD_SEAM_FILE, "await navigator.clipboard.writeText(s);")).toEqual([]);
+  expect(scanSecureContext("src\\client\\ui-kit\\src\\clipboard.test.ts", "navigator.clipboard")).toEqual([]);
+  expect(scanSecureContext("src/client/ui-kit/src/clipboard2.ts", "navigator.clipboard")).toHaveLength(1);
+  expect(scanSecureContext("src/modules/x/src/a.ts", "await navigator.clipboard.writeText(s);").map((v) => v.rule.id)).toEqual(["navigator.clipboard"]);
+  expect(RULES.find((r) => r.id === "navigator.clipboard").allowedFiles).toEqual([CLIPBOARD_SEAM_FILE, "src/client/ui-kit/src/clipboard.test.ts"]);
+});
+
+test("only the randomUUID, clipboard and microphone rules have allowed files, and those are exactly the seams", () => {
+  expect(RULES.filter((r) => r.allowedFiles.length > 0).map((r) => r.id)).toEqual(["randomUUID", "navigator.clipboard", "navigator.mediaDevices", "AudioContext.audioWorklet"]);
   // A member the client only READS as a property yields undefined on an insecure origin and never
   // throws, so it has no rule.
   expect(RULES.some((r) => r.members.includes("deviceMemory"))).toBe(false);

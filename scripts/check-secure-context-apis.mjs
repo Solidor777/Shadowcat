@@ -10,7 +10,9 @@
 // seam's own test (`uuid.test.ts`) and the HTTPS secure-context e2e test file (`HTTPS_SPEC_FILE`). That
 // file is listed for the `randomUUID` rule alone: it asserts that the member IS a function on the
 // built-in HTTPS origin, the positive counterpart of the plain-HTTP absence the rest of this gate
-// protects, and no other rule or file is widened for it.
+// protects, and no other rule or file is widened for it. `navigator.clipboard` has one seam as well:
+// `copyText` in `@shadowcat/ui-kit` (`CLIPBOARD_SEAM_FILE`), which falls back to a selection copy
+// where the member is absent, together with its own test.
 //
 // The gate bans only members whose ABSENCE BREAKS THE CLIENT: a call or a property read on
 // `undefined` throws `TypeError` on a LAN origin. A member the client merely READS as a property
@@ -72,6 +74,10 @@ export const SEAM_FILE = "src/client/core/src/uuid.ts";
  * is a function on the HTTPS origin. Allowed for the `randomUUID` rule only. */
 export const HTTPS_SPEC_FILE = "src/client/shell/e2e/https-secure-context.spec.ts";
 
+/** The copy helper `copyText`: the only file that names `navigator.clipboard`; it feature-detects
+ * `isSecureContext` and falls back to `document.execCommand("copy")`. */
+export const CLIPBOARD_SEAM_FILE = "src/client/ui-kit/src/clipboard.ts";
+
 /** The microphone source: the only file that names `navigator.mediaDevices` and `audioWorklet`. */
 export const MIC_SEAM_FILE = "src/modules/ducking/src/micVad.ts";
 
@@ -104,7 +110,14 @@ export const RULES = [
     replacement: "`randomUuid()` from `@shadowcat/core` (falls back to `crypto.getRandomValues` where `crypto.randomUUID` is absent)",
   },
   { id: "crypto.subtle", owner: "crypto", members: ["subtle"], allowedFiles: [], replacement: UNUSED_MEMBER_REPLACEMENT },
-  { id: "navigator.clipboard", owner: "navigator", members: ["clipboard"], allowedFiles: [], replacement: UNUSED_MEMBER_REPLACEMENT },
+  {
+    id: "navigator.clipboard",
+    owner: "navigator",
+    members: ["clipboard"],
+    // `clipboard.ts` is the copy seam and `clipboard.test.ts` pins both of its paths.
+    allowedFiles: [CLIPBOARD_SEAM_FILE, "src/client/ui-kit/src/clipboard.test.ts"],
+    replacement: "`copyText` from `@shadowcat/ui-kit` (falls back to a selection copy where `navigator.clipboard` is absent)",
+  },
   { id: "navigator.serviceWorker", owner: "navigator", members: ["serviceWorker"], allowedFiles: [], replacement: UNUSED_MEMBER_REPLACEMENT },
   { id: "navigator.storage", owner: "navigator", members: ["storage"], allowedFiles: [], replacement: UNUSED_MEMBER_REPLACEMENT },
   { id: "navigator.locks", owner: "navigator", members: ["locks"], allowedFiles: [], replacement: UNUSED_MEMBER_REPLACEMENT },
