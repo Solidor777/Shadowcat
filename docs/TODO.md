@@ -288,8 +288,6 @@ so they wait for a ruling rather than shipping with the uncontested batch.
   heading). No separate log-in title string exists; the fix is one new locale key and a heading change.
 
 ## Actionable now — UI polish follow-ups
-- TODO: Replace the coarse-pointer 44px override block copied across the actors, conditions and
-  factions components with one shared rule.
 - TODO: Add a walk profile narrower than 48rem; the compact asset browser and the compact panel
   switcher are never walked today.
 

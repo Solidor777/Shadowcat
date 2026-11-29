@@ -273,6 +273,7 @@
       content: "";
       position: absolute;
       inset: 0;
+      transform: none;
       border-radius: inherit;
       box-shadow: inset 0 0 0 2px var(--accent);
       pointer-events: none;
