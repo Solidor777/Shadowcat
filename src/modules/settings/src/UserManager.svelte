@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, PasswordField } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, LiveRegion, PasswordField } from "@shadowcat/ui-kit";
   import { listUsers, createUser, deleteUser, type ServerUser } from "@shadowcat/core";
 
   // Server-administration surface: creating accounts and listing them are both
@@ -16,6 +16,9 @@
   let error = $state<string | null>(null);
   let created = $state<string | null>(null);
   let deleteError = $state<string | null>(null);
+  // The text the live region announces; written when a result arrives so assistive technology
+  // reads it once (the visible status lines carry no live-region attributes).
+  let announcement = $state("");
   // The created-account notice; scrolled into view so the result is not left
   // below the fold of a long user list.
   let createdEl = $state<HTMLElement | null>(null);
@@ -61,6 +64,7 @@
       await load();
     } catch (e) {
       deleteError = e instanceof Error ? e.message : String(e);
+      announcement = t("settings.users.deleteError", { message: deleteError });
     } finally {
       busy = false;
     }
@@ -86,6 +90,7 @@
       users = await listUsers();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      announcement = t("settings.users.error", { message: error });
     } finally {
       loaded = true;
     }
@@ -127,6 +132,7 @@
         serverRole: makeAdmin ? "admin" : "user",
       });
       created = user.username;
+      announcement = t("settings.users.created", { username: created });
       // Success path only — see this function's JSDoc for what a rejected
       // submit leaves in place.
       username = "";
@@ -135,6 +141,7 @@
       await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
+      announcement = t("settings.users.error", { message: error });
     } finally {
       busy = false;
     }
@@ -144,6 +151,7 @@
 {#if serverRole === "admin"}
   <section class="user-manager">
     <h3 class="section-title">{t("settings.users.title")}</h3>
+    <LiveRegion message={announcement} />
     <form onsubmit={submit}>
       <label>
         {t("settings.users.username")}
@@ -162,7 +170,7 @@
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.create")}</button>
     </form>
     {#if created}
-      <p class="ok" role="status" bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
+      <p class="ok" bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
     {/if}
     {#if error}
       <p class="error">{t("settings.users.error", { message: error })}</p>

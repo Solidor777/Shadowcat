@@ -27,6 +27,11 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
 /** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
 const originalScrollIntoView = Element.prototype.scrollIntoView;
 
+/** @returns The single live region element in the document. */
+function liveRegion(): HTMLElement {
+  return document.querySelector("[aria-live]") as HTMLElement;
+}
+
 describe("UserManager", () => {
   afterEach(() => {
     if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
@@ -41,6 +46,7 @@ describe("UserManager", () => {
   it("gives the create button the primary class and announces a created account", async () => {
     render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
     await screen.findByText("root-admin");
+    expect(liveRegion().textContent).toBe("");
     const create = screen.getByText("settings.users.create");
     expect(create.classList.contains("btn-primary")).toBe(true);
 
@@ -51,8 +57,11 @@ describe("UserManager", () => {
       target: { value: "pw-new-player" },
     });
     await fireEvent.click(create);
-    const status = await screen.findByText("settings.users.created");
-    expect(status.getAttribute("role")).toBe("status");
+    const status = await screen.findByText("settings.users.created", { selector: "p" });
+    expect(status.hasAttribute("role")).toBe(false);
+    expect(status.hasAttribute("aria-live")).toBe(false);
+    expect(document.querySelectorAll("[aria-live]").length).toBe(1);
+    expect(liveRegion().textContent).toBe("settings.users.created");
     await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
@@ -165,7 +174,7 @@ describe("UserManager", () => {
     vi.mocked(deleteUser).mockRejectedValueOnce(new Error("nope"));
     buttons = await screen.findAllByRole("button", { name: "settings.users.delete" });
     await fireEvent.click(buttons[0]);
-    expect(await screen.findByText("settings.users.deleteError")).toBeTruthy();
+    expect(await screen.findByText("settings.users.deleteError", { selector: "p" })).toBeTruthy();
   });
 
   it("surfaces the server's rejection instead of silently failing", async () => {
@@ -182,7 +191,7 @@ describe("UserManager", () => {
     });
     await fireEvent.click(screen.getByText("settings.users.create"));
 
-    expect(await screen.findByText("settings.users.error")).toBeTruthy();
+    expect(await screen.findByText("settings.users.error", { selector: "p" })).toBeTruthy();
   });
 
   it("does not offer Back up now: the backup manager is its one home", async () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, EmptyState, Select, copyText } from "@shadowcat/ui-kit";
+  import { getAppContext, EmptyState, LiveRegion, Select, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -36,10 +36,28 @@
   let codeEl = $state<HTMLTextAreaElement | null>(null);
   // True after a failed copy; shows the manual-copy line.
   let copyFailed = $state(false);
+  // The text the live region announces; written when a result arrives so assistive technology
+  // reads it once (the visible status lines carry no live-region attributes).
+  let announcement = $state("");
 
   $effect(() => {
     if (minted && resultEl) resultEl.scrollIntoView({ block: "nearest" });
   });
+
+  /**
+   * Shows an error and announces its text through the live region.
+   * @param reason The caught value; an `Error`'s message is used, anything else is stringified.
+   * @returns Nothing.
+   * @example
+   * ```
+   * // private function; not part of the public API — called from each catch below
+   * fail(new Error("offline"));
+   * ```
+   */
+  function fail(reason: unknown): void {
+    error = reason instanceof Error ? reason.message : String(reason);
+    announcement = t("settings.invites.error", { message: error });
+  }
 
   /**
    * Re-reads this GM's invite list and the world roster from the server. Not
@@ -78,7 +96,7 @@
     const failed = [gotInvites, gotMembers].find((r) => r.status === "rejected");
     if (failed) {
       const reason = (failed as PromiseRejectedResult).reason;
-      error = reason instanceof Error ? reason.message : String(reason);
+      fail(reason);
     }
   }
   if (role === "gm") void refresh();
@@ -107,9 +125,10 @@
     copyFailed = false;
     try {
       minted = (await createWorldInvite(world, worldRole)).code;
+      announcement = t("settings.invites.minted");
       await refresh();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      fail(err);
     } finally {
       busy = false;
     }
@@ -134,6 +153,7 @@
       return;
     }
     copyFailed = true;
+    announcement = t("settings.invites.copyFailed");
     codeEl?.focus();
     codeEl?.select();
   }
@@ -158,7 +178,7 @@
       await revokeWorldInvite(world, id);
       await refresh();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      fail(err);
     }
   }
 
@@ -218,6 +238,7 @@
 {#if role === "gm"}
   <section class="invite-manager" data-tour="settings.invites">
     <h3 class="section-title">{t("settings.invites.title")}</h3>
+    <LiveRegion message={announcement} />
     <form onsubmit={mint}>
       <div>
         {t("settings.invites.role")}
@@ -232,7 +253,7 @@
     </form>
     {#if minted}
       <div class="result" bind:this={resultEl}>
-        <p class="ok" role="status">{t("settings.invites.minted")}</p>
+        <p class="ok">{t("settings.invites.minted")}</p>
         <!-- A textarea wraps the 65-character code instead of clipping it;
              focusing selects it so the GM can copy without a clipboard API
              (plain-HTTP LAN has none). -->
@@ -247,7 +268,7 @@
         ></textarea>
         <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>
         {#if copyFailed}
-          <p class="error" role="status">{t("settings.invites.copyFailed")}</p>
+          <p class="error">{t("settings.invites.copyFailed")}</p>
         {/if}
       </div>
     {/if}
