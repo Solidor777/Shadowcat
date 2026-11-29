@@ -8,6 +8,42 @@ import listSource from "./AssetList.svelte?raw";
 import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
+ * @example
+ * ```
+ * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function readOptions(
+  trigger: HTMLElement,
+): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
+  const options = await openOptions(trigger);
+  const result = {
+    values: options.map((o) => o.dataset.value ?? ""),
+    labels: options.map((o) => o.textContent?.trim() ?? ""),
+    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
+  };
+  await fireEvent.click(trigger);
+  return result;
+}
+
 beforeEach(() => vi.restoreAllMocks());
 
 test("the audio container selector appears only once a queued file is audio", async () => {
@@ -25,9 +61,11 @@ test("the audio container selector appears only once a queued file is audio", as
   const input = screen.getByTestId("asset-upload-input");
   const audioFile = new File([new Uint8Array([1, 2, 3])], "loop.wav", { type: "audio/wav" });
   await fireEvent.change(input, { target: { files: [audioFile] } });
-  const select = (await screen.findByTestId("audio-containers")) as HTMLSelectElement;
-  expect(select.value).toBe("both");
-  expect(Array.from(select.options).map((o) => o.value)).toEqual(["both", "ogg", "webm"]);
+  const select = await screen.findByTestId("audio-containers");
+  expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+  const { selected, values } = await readOptions(select);
+  expect(selected).toBe("both");
+  expect(values).toEqual(["both", "ogg", "webm"]);
 
   // The default selection reaches the upload options.
   const { waitFor } = await import("@testing-library/svelte");

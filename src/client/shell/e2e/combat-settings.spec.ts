@@ -2,6 +2,7 @@ import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2ECont
 import type { Page } from "@playwright/test";
 import { clickScene, dblclickScene, dragScene, sceneOrigin } from "./stage-gestures";
 import type { ScenePoint } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgAB" +
@@ -224,43 +225,43 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // confines a player's route to the cells their token can see, and this token carries no
     // vision source. The gate under proof is the movement BUDGET, so the world tier lifts the
     // restriction (`hex-movement.spec.ts` authors the same).
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
 
     // --- Resources editor: add a Tracked "movement" resource. `max`/`turnStart` reference the
     // actor's own named `system.speed` leaf authored above.
     await gm.getByLabel("Key", { exact: true }).fill("movement");
     await gm.getByRole("button", { name: "Add resource" }).click();
-    await gm.getByLabel("Kind for resource movement", { exact: true }).selectOption("tracked");
+    await pickDropdown(gm.getByLabel("Kind for resource movement", { exact: true }), "tracked");
     await gm.getByLabel("Max for resource movement", { exact: true }).fill("speed");
     await gm.getByLabel("Turn start for resource movement", { exact: true }).fill("speed");
 
     // --- Chain editor (world tier): movementResource = movement, interpretation = per_cell,
     // enforcement = hard.
-    await gm.getByLabel("Movement resource", { exact: true }).selectOption("movement");
+    await pickDropdown(gm.getByLabel("Movement resource", { exact: true }), "movement");
     await expect(gm.getByTestId("provenance:combat.movementResource")).toHaveText("World setting");
     // `spaces`: the resource IS the cell count (`per_cell` would divide `speed` by the scene's
     // distance-per-cell), so `speed` = 2 is the 2-cell budget the geometry above assumes.
-    await gm.getByLabel("Budget interpretation", { exact: true }).selectOption("spaces");
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("hard");
+    await pickDropdown(gm.getByLabel("Budget interpretation", { exact: true }), "spaces");
+    await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "hard");
     await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("World setting");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // --- Scene tier: enforcement = warn overrides the world's hard on the selected scene.
-    await gm.getByLabel("Enforcement (override)", { exact: true }).selectOption("warn");
+    await pickDropdown(gm.getByLabel("Enforcement (override)", { exact: true }), "warn");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
     await expect(gm.getByTestId("provenance:combat.scene.enforcement")).toHaveText("Scene override");
 
     // Reset the scene override — falls back to the world's hard.
-    await gm.getByLabel("Enforcement (override)", { exact: true }).selectOption("__inherit");
+    await pickDropdown(gm.getByLabel("Enforcement (override)", { exact: true }), "__inherit");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // World reset — falls all the way back to the engine default (none) — then re-arm hard for
     // the gate proof below.
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("__inherit");
+    await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "__inherit");
     await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("Engine default");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"none"');
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("hard");
+    await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "hard");
     await closeGameSettings(gm);
 
     // --- Assign the seated token's ownership (the actor + linked token were placed above,
@@ -320,7 +321,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // combat: end this one, then create and start another over the same selected token — its
     // fresh combatant reads its budget as full (lazy-full), so no refill is needed.
     await openGameSettings(gm);
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("warn");
+    await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "warn");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
     await closeGameSettings(gm);
     await gm.getByTestId("launcher-trigger").click();

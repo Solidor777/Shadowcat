@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, TagChips, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import type { FilterState } from "./filterState";
   import type { ViewMode } from "./favorites";
 
@@ -73,32 +73,25 @@
     />
   </span>
 
-  <select
-    data-testid="filter-kind"
-    aria-label={t("assetBrowser.filterKind")}
+  <Select
+    label={t("assetBrowser.filterKind")}
+    options={[{ value: "", label: t("assetBrowser.kindAll") }, { value: "image", label: t("assetBrowser.kindImage") }, { value: "audio", label: t("assetBrowser.kindAudio") }, { value: "other", label: t("assetBrowser.kindOther") }]}
     value={filter.kind ?? ""}
-    onchange={(e) =>
-      onChange({
-        ...filter,
-        kind: e.currentTarget.value === "" ? undefined : (e.currentTarget.value as "image" | "other" | "audio"),
-      })}
-  >
-    <option value="">{t("assetBrowser.kindAll")}</option>
-    <option value="image">{t("assetBrowser.kindImage")}</option>
-    <option value="audio">{t("assetBrowser.kindAudio")}</option>
-    <option value="other">{t("assetBrowser.kindOther")}</option>
-  </select>
+    onchange={(picked) =>
+    onChange({
+    ...filter,
+    kind: picked === "" ? undefined : (picked as "image" | "other" | "audio"),
+    })}
+    testid="filter-kind"
+  />
 
-  <select
-    data-testid="filter-sort"
-    aria-label={t("assetBrowser.filterSort")}
+  <Select
+    label={t("assetBrowser.filterSort")}
+    options={[{ value: "created", label: t("assetBrowser.sortCreated") }, { value: "name", label: t("assetBrowser.sortName") }, { value: "size", label: t("assetBrowser.sortSize") }]}
     value={filter.sort}
-    onchange={(e) => onChange({ ...filter, sort: e.currentTarget.value as FilterState["sort"] })}
-  >
-    <option value="created">{t("assetBrowser.sortCreated")}</option>
-    <option value="name">{t("assetBrowser.sortName")}</option>
-    <option value="size">{t("assetBrowser.sortSize")}</option>
-  </select>
+    onchange={(picked) => onChange({ ...filter, sort: picked as FilterState["sort"] })}
+    testid="filter-sort"
+  />
 
   <button
     type="button"
@@ -142,7 +135,7 @@
     border-bottom: 1px solid var(--border);
 
     input,
-    select,
+    :global(.sc-select),
     button {
       min-height: 2rem;
     }
@@ -174,7 +167,7 @@
   }
   @media (pointer: coarse) {
     .filter-bar input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]),
-    .filter-bar select,
+    .filter-bar :global(.sc-select),
     .filter-bar button {
       min-height: var(--input-height-coarse);
     }

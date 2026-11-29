@@ -48,6 +48,27 @@ describe("Popover", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("places the box against the viewport inside a containing block that is offset from it", async () => {
+    // Simulates a transformed ancestor at (100, 50): a fixed box's applied left/top land that far from the viewport origin.
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const box = (left: number, top: number, width: number, height: number): DOMRect =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this.classList.contains("sc-popover")) {
+        return box((parseFloat(this.style.left) || 0) + 100, (parseFloat(this.style.top) || 0) + 50, 50, 20);
+      }
+      return box(300, 320, 80, 20);
+    });
+    try {
+      open(vi.fn());
+      await Promise.resolve();
+      const dialog = screen.getByRole("dialog", { name: "Panel" });
+      expect(dialog.style.left).toBe("200px");
+      expect(dialog.style.top).toBe("294px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("calls onClose when focus tabs out", async () => {
     const onClose = vi.fn();
     open(onClose);

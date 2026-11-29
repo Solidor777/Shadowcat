@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
 
   let {
@@ -61,14 +61,19 @@
     };
   });
 
-  // Place beside the anchor, then shift so the whole box stays inside the viewport.
+  // Place beside the anchor, then shift so the whole box stays inside the viewport. A transformed,
+  // filtered or contained ancestor (a floating panel group) becomes the containing block of a fixed
+  // box, so the applied left/top are relative to that ancestor's origin rather than the viewport; the
+  // origin is the box's measured viewport position minus the left/top currently applied.
   $effect(() => {
     if (!open || !el || !anchor) return;
     const a = anchor.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
+    const originX = rect.left - untrack(() => left);
+    const originY = rect.top - untrack(() => top);
     const wantedTop = placement === "above" ? a.top - rect.height - EDGE_PX : a.bottom + EDGE_PX;
-    left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX));
-    top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX));
+    left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX)) - originX;
+    top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX)) - originY;
   });
 
   /**

@@ -2,6 +2,7 @@ import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./f
 import type { Page, Locator } from "@playwright/test";
 import { clickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
+import { pickDropdown } from "./dropdown-support";
 
 // Multi-destination portal e2e: a GM authors a `portal_choice` region with two same-scene
 // destinations, hands a token to a player, and the player walks it into the region. The
@@ -120,7 +121,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     // restriction would refuse the player's route regardless of the portal.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

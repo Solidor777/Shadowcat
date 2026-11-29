@@ -2,6 +2,7 @@ import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2ECont
 import type { Page, Locator } from "@playwright/test";
 import { clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
+import { pickDropdown } from "./dropdown-support";
 
 // Whole-session pause, two sessions: the GM pauses with a message; the player sees the banner,
 // the player's token drag is refused with the paused notice and the token stays put, chat still
@@ -84,7 +85,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     // Unrestricted movement removes the visibility mask: the player's token carries no sense, so
     // under the default restriction no drag could ever move it and the resume step would prove nothing.
     await togglePanel(gm, "game-settings:panel");
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     await togglePanel(gm, "game-settings:panel");
 
     await togglePanel(gm, "asset-browser:panel");

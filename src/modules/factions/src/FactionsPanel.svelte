@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, MovementTagsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, MovementTagsEditor, Select } from "@shadowcat/ui-kit";
   import { randomUuid, resolveTokenActor, buildUpdate, type Faction, type FactionRegistryEngine, type WireDocument } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -102,11 +102,12 @@
         {#if ctx.role === "gm"}
           <input aria-label={t("factions.name")} value={f.name} onchange={(e) => update(id, { name: e.currentTarget.value })} />
           <input type="color" aria-label={t("factions.color")} value={f.color} onchange={(e) => update(id, { color: e.currentTarget.value })} />
-          <select aria-label={t("factions.stance")} value={f.stance} onchange={(e) => update(id, { stance: e.currentTarget.value as Faction["stance"] })}>
-            <option value="friendly">{t("factions.friendly")}</option>
-            <option value="neutral">{t("factions.neutral")}</option>
-            <option value="hostile">{t("factions.hostile")}</option>
-          </select>
+          <Select
+            label={t("factions.stance")}
+            options={[{ value: "friendly", label: t("factions.friendly") }, { value: "neutral", label: t("factions.neutral") }, { value: "hostile", label: t("factions.hostile") }]}
+            value={f.stance}
+            onchange={(picked) => update(id, { stance: picked as Faction["stance"] })}
+          />
           <!-- Per-row movement-tag editor; `update` reads the raw stored list as the OCC
                pre-image (whole-array write, one op). -->
           <MovementTagsEditor value={f.movement ?? []} onCommit={(next) => update(id, { movement: next })} />
@@ -151,14 +152,14 @@
     flex: 0 0 auto;
   }
   input,
-  select,
+  :global(.sc-select),
   button {
     min-height: 32px;
   }
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
     input,
-    select {
+    :global(.sc-select) {
       min-height: var(--input-height-coarse);
     }
   }

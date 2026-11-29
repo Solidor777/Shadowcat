@@ -4,6 +4,35 @@ import { DocumentStore, buildNoteDoc, type WireDocument, type WireSearchHit } fr
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import NotesPanel from "./NotesPanel.svelte";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
+ * @param trigger - The dropdown's trigger button.
+ * @param value - The option's value.
+ * @example
+ * ```
+ * await pickOption(screen.getByTestId("filter-kind"), "image");
+ * ```
+ */
+async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
+  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
+  if (!option) throw new Error(`no option with value "${value}"`);
+  await fireEvent.click(option);
+}
+
 const SELF = "u-self";
 
 function storeWith(...docs: WireDocument[]) {
@@ -137,7 +166,8 @@ describe("NotesPanel row gating", () => {
     const { getAllByTestId, getByTestId } = render(NotesPanel, { context });
     const moveButtons = getAllByTestId("note-move").filter((b) => b.dataset.noteId === "n1");
     await fireEvent.click(moveButtons[0]);
-    await fireEvent.change(getByTestId("note-move-target"), { target: { value: "n2" } });
+    expect(getByTestId("note-move-target").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByTestId("note-move-target"), "n2");
     expect(calls).toEqual([[{ op: "move", doc_id: "n1", parent_id: "n2", old_parent_id: null }]]);
   });
 });

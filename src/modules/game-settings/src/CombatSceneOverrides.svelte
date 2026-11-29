@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { resolveSettingProvenance, type WireDocument, type SceneEngine, type CombatDefaults, type ExpiryNotice, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
   import { coerceFormula } from "@shadowcat/formula";
 
@@ -193,54 +193,57 @@
 
   <label>
     {ctx.t("gameSettings.combat.scene.movementResource")}
-    <select aria-label={ctx.t("gameSettings.combat.scene.movementResource")} value={prov("combat.movementResource").value ?? "__inherit"}
-      onchange={(e) => onMovementResourceChange((e.currentTarget as HTMLSelectElement).value)}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      <option value="__none">{ctx.t("gameSettings.combat.none")}</option>
-      {#each registryKeys as key (key)}<option value={key}>{key}</option>{/each}
-    </select>
+    <Select
+      label={ctx.t("gameSettings.combat.scene.movementResource")}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, { value: "__none", label: ctx.t("gameSettings.combat.none") }, ...registryKeys.map((key) => ({ value: key, label: key }))]}
+      value={String(prov("combat.movementResource").value ?? "__inherit")}
+      onchange={(picked) => onMovementResourceChange(picked)}
+    />
   </label>
   <p data-testid="provenance:combat.scene.movementResource">{ctx.t("gameSettings.source." + prov("combat.movementResource").source)}</p>
 
   <label>
     {ctx.t("gameSettings.combat.scene.interpretation")}
-    <select aria-label={ctx.t("gameSettings.combat.scene.interpretation")} value={ssys?.combat?.interpretation ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("interpretation");
-        else leafSet("interpretation", v as CombatDefaults["interpretation"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each INTERPRETATION as v}<option value={v}>{v}</option>{/each}
-    </select>
+    <Select
+      label={ctx.t("gameSettings.combat.scene.interpretation")}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...INTERPRETATION.map((v) => ({ value: v, label: v }))]}
+      value={ssys?.combat?.interpretation ?? "__inherit"}
+      onchange={(picked) => {
+      const v = picked;
+      if (v === "__inherit") leafRemove("interpretation");
+      else leafSet("interpretation", v as CombatDefaults["interpretation"]);
+      }}
+    />
   </label>
   <p data-testid="provenance:combat.scene.interpretation">{ctx.t("gameSettings.source." + prov("combat.interpretation").source)}</p>
 
   <label>
     {ctx.t("gameSettings.combat.scene.enforcement")}
-    <select aria-label={ctx.t("gameSettings.combat.scene.enforcement")} value={ssys?.combat?.enforcement ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("enforcement");
-        else leafSet("enforcement", v as CombatDefaults["enforcement"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each ENFORCEMENT as v}<option value={v}>{v}</option>{/each}
-    </select>
+    <Select
+      label={ctx.t("gameSettings.combat.scene.enforcement")}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...ENFORCEMENT.map((v) => ({ value: v, label: v }))]}
+      value={ssys?.combat?.enforcement ?? "__inherit"}
+      onchange={(picked) => {
+      const v = picked;
+      if (v === "__inherit") leafRemove("enforcement");
+      else leafSet("enforcement", v as CombatDefaults["enforcement"]);
+      }}
+    />
   </label>
   <p data-testid="provenance:combat.scene.enforcement">{ctx.t("gameSettings.source." + prov("combat.enforcement").source)}</p>
 
   <label>
     {ctx.t("gameSettings.combat.scene.turnControl")}
-    <select aria-label={ctx.t("gameSettings.combat.scene.turnControl")} value={ssys?.combat?.turnControl ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("turnControl");
-        else leafSet("turnControl", v as CombatDefaults["turnControl"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each TURN_CONTROL as v}<option value={v}>{v}</option>{/each}
-    </select>
+    <Select
+      label={ctx.t("gameSettings.combat.scene.turnControl")}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...TURN_CONTROL.map((v) => ({ value: v, label: v }))]}
+      value={ssys?.combat?.turnControl ?? "__inherit"}
+      onchange={(picked) => {
+      const v = picked;
+      if (v === "__inherit") leafRemove("turnControl");
+      else leafSet("turnControl", v as CombatDefaults["turnControl"]);
+      }}
+    />
   </label>
   <p data-testid="provenance:combat.scene.turnControl">{ctx.t("gameSettings.source." + prov("combat.turnControl").source)}</p>
 
@@ -248,31 +251,32 @@
     {@const k = key as "effectCleanup" | "rewindRestore" | "forwardRestore"}
     <label>
       {ctx.t(labelKey)}
-      <select aria-label={ctx.t(labelKey)} value={ssys?.combat?.[k] === undefined || ssys?.combat?.[k] === null ? "__inherit" : String(ssys.combat[k])}
-        onchange={(e) => {
-          const v = (e.currentTarget as HTMLSelectElement).value;
-          if (v === "__inherit") leafRemove(k);
-          else leafSet(k, v === "true");
-        }}>
-        <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-        <option value="true">{ctx.t("gameSettings.combat.on")}</option>
-        <option value="false">{ctx.t("gameSettings.combat.off")}</option>
-      </select>
+      <Select
+        label={ctx.t(labelKey)}
+        options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.combat.on") }, { value: "false", label: ctx.t("gameSettings.combat.off") }]}
+        value={ssys?.combat?.[k] === undefined || ssys?.combat?.[k] === null ? "__inherit" : String(ssys.combat[k])}
+        onchange={(picked) => {
+        const v = picked;
+        if (v === "__inherit") leafRemove(k);
+        else leafSet(k, v === "true");
+        }}
+      />
     </label>
     <p data-testid={"provenance:combat.scene." + key}>{ctx.t("gameSettings.source." + prov(("combat." + key) as SettingPath).source)}</p>
   {/each}
 
   <label>
     {ctx.t("gameSettings.combat.scene.expiryNotice")}
-    <select aria-label={ctx.t("gameSettings.combat.scene.expiryNotice")} value={ssys?.combat?.expiryNotice ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("expiryNotice");
-        else leafSet("expiryNotice", v as ExpiryNotice);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each EXPIRY_NOTICE as v (v)}<option value={v}>{ctx.t("gameSettings.combat.expiryNotice." + v)}</option>{/each}
-    </select>
+    <Select
+      label={ctx.t("gameSettings.combat.scene.expiryNotice")}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...EXPIRY_NOTICE.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.expiryNotice." + v) }))]}
+      value={ssys?.combat?.expiryNotice ?? "__inherit"}
+      onchange={(picked) => {
+      const v = picked;
+      if (v === "__inherit") leafRemove("expiryNotice");
+      else leafSet("expiryNotice", v as ExpiryNotice);
+      }}
+    />
   </label>
   <p data-testid="provenance:combat.scene.expiryNotice">{ctx.t("gameSettings.source." + prov("combat.expiryNotice").source)}</p>
 

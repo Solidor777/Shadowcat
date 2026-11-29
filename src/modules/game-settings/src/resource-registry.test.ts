@@ -4,6 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildResourceRegistryDoc, type Resource, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -98,8 +99,9 @@ describe("ResourceRegistryEditor", () => {
   it("switching kind dispatches ONE update at the binding path with the new kind's defaults, preserving name/order", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 3, binding: { kind: "mirror", value: 7 } } })), dispatchIntent, t }) });
-    const kind = screen.getByLabelText("Kind for resource gold") as HTMLSelectElement;
-    await fireEvent.change(kind, { target: { value: "tracked" } });
+    const kind = screen.getByLabelText("Kind for resource gold");
+    expect(kind.getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(kind, "tracked");
     expect(dispatchIntent).toHaveBeenCalledTimes(1);
     expect(dispatchIntent).toHaveBeenCalledWith([
       {

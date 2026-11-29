@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { TABLE_DOC_TYPE, type TableEntry, type WireSearchHit } from "@shadowcat/core";
 
   // One result entry inside a `RowEditor` row. Purely presentational + local picker state —
@@ -74,19 +74,20 @@
 
 <div class="entry">
   <label>{t("sheetTable.entryKind")}
-    <select data-testid="entry-kind" aria-label={t("sheetTable.entryKind")} value={entry.kind} {disabled}
-      onchange={(e) => {
-        const kind = (e.currentTarget as HTMLSelectElement).value as TableEntry["kind"];
-        if (kind === "text") onChange({ kind: "text", text: "" });
-        else if (kind === "doc") onChange({ kind: "doc", target: { kind: "doc", doc_id: "", embedded_path: null }, label: "" });
-        else if (kind === "image") onChange({ kind: "image", asset_id: "", alt: "" });
-        else onChange({ kind: "draw", table_id: "", count: 1 });
-      }}>
-      <option value="text">{t("sheetTable.kindText")}</option>
-      <option value="doc">{t("sheetTable.kindDoc")}</option>
-      <option value="image">{t("sheetTable.kindImage")}</option>
-      <option value="draw">{t("sheetTable.kindDraw")}</option>
-    </select></label>
+    <Select
+      label={t("sheetTable.entryKind")}
+      options={[{ value: "text", label: t("sheetTable.kindText") }, { value: "doc", label: t("sheetTable.kindDoc") }, { value: "image", label: t("sheetTable.kindImage") }, { value: "draw", label: t("sheetTable.kindDraw") }]}
+      value={entry.kind}
+      onchange={(picked) => {
+      const kind = picked as TableEntry["kind"];
+      if (kind === "text") onChange({ kind: "text", text: "" });
+      else if (kind === "doc") onChange({ kind: "doc", target: { kind: "doc", doc_id: "", embedded_path: null }, label: "" });
+      else if (kind === "image") onChange({ kind: "image", asset_id: "", alt: "" });
+      else onChange({ kind: "draw", table_id: "", count: 1 });
+      }}
+      testid="entry-kind"
+      {disabled}
+    /></label>
 
   {#if entry.kind === "text"}
     <textarea data-testid="entry-text" aria-label={t("sheetTable.kindText")} {disabled}

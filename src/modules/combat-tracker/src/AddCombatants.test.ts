@@ -8,6 +8,57 @@ import AddCombatants from "./AddCombatants.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import type { Row } from "./model";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
+ * @param trigger - The dropdown's trigger button.
+ * @param value - The option's value.
+ * @example
+ * ```
+ * await pickOption(screen.getByTestId("filter-kind"), "image");
+ * ```
+ */
+async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
+  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
+  if (!option) throw new Error(`no option with value "${value}"`);
+  await fireEvent.click(option);
+}
+
+/**
+ * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
+ * @example
+ * ```
+ * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function readOptions(
+  trigger: HTMLElement,
+): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
+  const options = await openOptions(trigger);
+  const result = {
+    values: options.map((o) => o.dataset.value ?? ""),
+    labels: options.map((o) => o.textContent?.trim() ?? ""),
+    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
+  };
+  await fireEvent.click(trigger);
+  return result;
+}
+
 afterEach(() => cleanup());
 
 function actorRow(id: string, tokenId: string | null): Row {
@@ -70,7 +121,7 @@ describe("AddCombatants", () => {
 
   it("an existing group picked in the picker is stamped on every added combatant", async () => {
     const { getByTestId, combat } = renderAdd([], ["token-1"], [buildCombatantGroupDoc("w1", "combat-1", "Wolves", undefined, "g1")]);
-    await fireEvent.change(getByTestId("combat-tracker:group-picker"), { target: { value: "g1" } });
+    await pickOption(getByTestId("combat-tracker:group-picker"), "g1");
     await fireEvent.click(getByTestId("combat-tracker:add-selected"));
     expect(combat.calls.addCombatants).toEqual([["combat-1", [{ tokenId: "token-1", hidden: false, group: "g1" }]]]);
     expect(combat.calls.createGroup).toBeUndefined();
@@ -78,7 +129,7 @@ describe("AddCombatants", () => {
 
   it("the new-group choice creates the group first, then stamps its id on the batch", async () => {
     const { getByTestId, getByLabelText, combat } = renderAdd([], ["token-1"]);
-    await fireEvent.change(getByTestId("combat-tracker:group-picker"), { target: { value: "new" } });
+    await pickOption(getByTestId("combat-tracker:group-picker"), "new");
     await fireEvent.input(getByLabelText("combatTracker.groupName"), { target: { value: "Wolves" } });
     await fireEvent.click(getByTestId("combat-tracker:add-selected"));
     expect(combat.calls.createGroup?.[0].slice(0, 2)).toEqual(["combat-1", "Wolves"]);
@@ -87,7 +138,7 @@ describe("AddCombatants", () => {
 
   it("the new-group choice with a blank name adds nothing", async () => {
     const { getByTestId, combat } = renderAdd([], ["token-1"]);
-    await fireEvent.change(getByTestId("combat-tracker:group-picker"), { target: { value: "new" } });
+    await pickOption(getByTestId("combat-tracker:group-picker"), "new");
     await fireEvent.click(getByTestId("combat-tracker:add-selected"));
     expect(combat.calls.createGroup).toBeUndefined();
     expect(combat.calls.addCombatants).toBeUndefined();
@@ -172,12 +223,14 @@ describe("AddCombatants role gating", () => {
     expect(container.querySelector("fieldset")).not.toBeNull();
   });
 
-  it("offers the new-group choice only when the user may create combatant groups", () => {
+  it("offers the new-group choice only when the user may create combatant groups", async () => {
     const allowed = renderGated(() => true);
-    expect(Array.from(allowed.container.querySelectorAll("option")).some((o) => o.value === "new")).toBe(true);
+    const allowedPicker = allowed.getByTestId("combat-tracker:group-picker");
+    expect(allowedPicker.getAttribute("aria-haspopup")).toBe("listbox");
+    expect((await readOptions(allowedPicker)).values).toContain("new");
     cleanup();
     const denied = renderGated((docType) => docType !== "combatant-group");
     expect(denied.container.querySelector("fieldset")).not.toBeNull();
-    expect(Array.from(denied.container.querySelectorAll("option")).some((o) => o.value === "new")).toBe(false);
+    expect((await readOptions(denied.getByTestId("combat-tracker:group-picker"))).values).not.toContain("new");
   });
 });

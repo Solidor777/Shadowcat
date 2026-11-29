@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, Select } from "@shadowcat/ui-kit";
   import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
@@ -268,12 +268,12 @@
   {#if combats.length > 1}
     <label>
       {ctx.t("combatTracker.pick")}
-      <select aria-label={ctx.t("combatTracker.pick")} value={selectedCombat?.id}
-        onchange={(e) => (selectedId = (e.currentTarget as HTMLSelectElement).value)}>
-        {#each combats as c (c.id)}
-          <option value={c.id}>{c.name ?? c.id}</option>
-        {/each}
-      </select>
+      <Select
+        label={ctx.t("combatTracker.pick")}
+        options={[...combats.map((c) => ({ value: c.id, label: c.name ?? c.id }))]}
+        value={selectedCombat?.id ?? ""}
+        onchange={(picked) => (selectedId = picked)}
+      />
     </label>
   {/if}
 
@@ -306,7 +306,7 @@
 
     &.compact {
       button,
-      select {
+      :global(.sc-select) {
         min-height: 44px;
       }
     }
