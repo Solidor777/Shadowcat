@@ -30,6 +30,11 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
 /** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
 const originalScrollIntoView = Element.prototype.scrollIntoView;
 
+/** @returns The single live region element in the document. */
+function liveRegion(): HTMLElement {
+  return document.querySelector("[aria-live]") as HTMLElement;
+}
+
 describe("InviteManager", () => {
   afterEach(() => {
     if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
@@ -81,8 +86,9 @@ describe("InviteManager", () => {
     await fireEvent.click(screen.getByText("settings.invites.mint"));
     await screen.findByLabelText("settings.invites.code");
     await fireEvent.click(screen.getByRole("button", { name: "settings.invites.copy" }));
-    const line = await screen.findByText("settings.invites.copyFailed");
-    expect(line.getAttribute("role")).toBe("status");
+    const line = await screen.findByText("settings.invites.copyFailed", { selector: "p" });
+    expect(line.hasAttribute("role")).toBe(false);
+    expect(liveRegion().textContent).toBe("settings.invites.copyFailed");
     expect(notify).not.toHaveBeenCalled();
     const field = screen.getByLabelText("settings.invites.code") as HTMLTextAreaElement;
     expect(field.readOnly).toBe(true);
@@ -91,11 +97,59 @@ describe("InviteManager", () => {
     expect(field.selectionEnd - field.selectionStart).toBe(CODE.length);
   });
 
-  it("announces the minted result as a status and scrolls it into view once", async () => {
+  it("renders one empty live region at mount and fills it when the mint result arrives", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    expect(document.querySelectorAll("[aria-live]").length).toBe(1);
+    expect(liveRegion().textContent).toBe("");
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(liveRegion().textContent).toBe("settings.invites.minted"));
+    const visible = await screen.findByText("settings.invites.minted", { selector: "p" });
+    expect(visible.hasAttribute("role")).toBe(false);
+    expect(visible.hasAttribute("aria-live")).toBe(false);
+  });
+
+  it("writes the live region again for every mint, even with identical text", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes).toEqual(["settings.invites.minted", "settings.invites.minted"]);
+  });
+
+  it("writes the live region again for a repeated identical copy failure", async () => {
+    vi.mocked(copyText).mockResolvedValue(false);
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
     await fireEvent.click(screen.getByText("settings.invites.mint"));
-    const status = await screen.findByText("settings.invites.minted");
-    expect(status.getAttribute("role")).toBe("status");
+    await screen.findByLabelText("settings.invites.code");
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    const copy = screen.getByRole("button", { name: "settings.invites.copy" });
+    await fireEvent.click(copy);
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(copy);
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    vi.mocked(copyText).mockResolvedValue(true);
+  });
+
+  it("announces a failed mint through the live region", async () => {
+    const { createWorldInvite } = await import("@shadowcat/core");
+    vi.mocked(createWorldInvite).mockRejectedValueOnce(new Error("boom"));
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(liveRegion().textContent).toBe("settings.invites.error"));
+  });
+
+  it("scrolls the minted result into view once", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByText("settings.invites.minted", { selector: "p" });
     await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
@@ -165,7 +219,7 @@ describe("InviteManager", () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
     expect(await screen.findByText("settings.invites.revoke")).toBeTruthy();
-    expect(await screen.findByText("settings.invites.error")).toBeTruthy();
+    expect(await screen.findByText("settings.invites.error", { selector: "p" })).toBeTruthy();
   });
 
   it("offers no revoke for a spent invite", async () => {
@@ -220,7 +274,7 @@ describe("InviteManager", () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
     await fireEvent.click(screen.getByText("settings.invites.mint"));
-    expect(await screen.findByText("settings.invites.error")).toBeTruthy();
+    expect(await screen.findByText("settings.invites.error", { selector: "p" })).toBeTruthy();
   });
 
   it("shows the empty state's icon, line and one button that creates an invite", async () => {
