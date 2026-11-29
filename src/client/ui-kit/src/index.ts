@@ -21,6 +21,7 @@ export type { Dice3DHost, Dice3DInteraction } from "./dice3dInteraction";
 export { createMenuKeyboard } from "./MenuKeyboard";
 export type { MenuKeyboard } from "./MenuKeyboard";
 export { default as ContextMenu } from "./ContextMenu.svelte";
+export { default as RowMenuButton } from "./RowMenuButton.svelte";
 export {
   createContextMenuTrigger,
   DEFAULT_CONTEXT_MENU_LONG_PRESS_MS,

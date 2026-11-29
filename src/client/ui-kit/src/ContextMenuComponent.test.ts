@@ -124,6 +124,25 @@ describe("ContextMenu", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("draws an item's icon before its label", () => {
+    const list: ContextMenuItem[] = [{ id: "a", labelKey: "k", icon: "close", action: vi.fn() }];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+
+    const item = screen.getByTestId("context-menu-item-a");
+    const svg = item.querySelector("svg");
+    expect(svg).not.toBeNull();
+    const label = Array.from(item.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes("k"));
+    expect(label).toBeDefined();
+    expect(svg!.compareDocumentPosition(label as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("marks a danger item", () => {
+    const list: ContextMenuItem[] = [{ id: "a", labelKey: "k", danger: true, action: vi.fn() }];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+
+    expect(screen.getByTestId("context-menu-item-a").classList.contains("danger")).toBe(true);
+  });
+
   it("the open menu enters with the shared drop entrance", () => {
     render(ContextMenu, { props: { items: items().list, x: 0, y: 0, onClose: () => {} } });
 

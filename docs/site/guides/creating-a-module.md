@@ -347,6 +347,10 @@ under a different theme.
   surface/text/accent itself and ignores the user's theme entirely. The default
   (`"host"`) is what modules should almost always choose.
 
+## Row menus
+
+A row that offers actions builds one list of `ContextMenuItem` entries (each may carry an `icon` name from the ui-kit `ICONS` set and a `danger` flag). The same list opens from three gestures: right-click and long press through `createContextMenuTrigger` spread on the row, and a click on `RowMenuButton`, the "…" button placed in the row. Both report a `ContextMenuRequest` to one `onOpen` callback that stores it, and the row renders `ContextMenu` from that state.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:

@@ -17,6 +17,10 @@ export interface ContextMenuItem {
   action: () => void;
   /** Renders the item inert when `true`. */
   disabled?: boolean;
+  /** A name in the ui-kit `ICONS` set, drawn before the label. */
+  icon?: string;
+  /** Draws the item in the danger text colour, for a destructive action. */
+  danger?: boolean;
 }
 
 /** Where and with what a context menu opens. */

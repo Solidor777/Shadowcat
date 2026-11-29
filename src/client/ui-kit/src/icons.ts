@@ -60,6 +60,7 @@ import arrowUp from "@phosphor-icons/core/assets/regular/arrow-up.svg?raw";
 import arrowDown from "@phosphor-icons/core/assets/regular/arrow-down.svg?raw";
 import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
 import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
+import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
 import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
@@ -181,6 +182,8 @@ export const ICONS = {
   plus,
   /** An unlimited quantity. */
   infinity,
+  /** More actions: opens a row's menu. */
+  more,
 } as const;
 
 /** A name in `ICONS`. */

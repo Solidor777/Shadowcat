@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createMenuKeyboard } from "./MenuKeyboard";
   import { t } from "./i18n.svelte";
+  import Icon from "./Icon.svelte";
+  import { ICONS, type IconName } from "./icons";
   import type { ContextMenuItem } from "./contextMenu";
 
   let {
@@ -119,12 +121,13 @@
       type="button"
       role="menuitem"
       class="sc-context-item btn-ghost"
+      class:danger={item.danger}
       data-testid={"context-menu-item-" + item.id}
       disabled={item.disabled}
       bind:this={itemEls[i]}
       onclick={() => choose(item)}
       onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledEls().indexOf(itemEls[i] as HTMLButtonElement))}
-    >{t(item.labelKey)}</button>
+    >{#if item.icon}<Icon svg={ICONS[item.icon as IconName]} />{/if}{t(item.labelKey)}</button>
   {/each}
 </div>
 
@@ -150,12 +153,18 @@
   }
   /* Touch-target floor (mobile invariant). */
   .sc-context-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     min-height: 44px;
     padding: 0 var(--space-2);
     border-radius: var(--radius-1);
     color: var(--text-primary);
     text-align: left;
     cursor: pointer;
+    &.danger {
+      color: var(--danger);
+    }
     &:disabled {
       opacity: 0.5;
       cursor: default;
