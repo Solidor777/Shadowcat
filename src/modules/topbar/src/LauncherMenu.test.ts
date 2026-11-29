@@ -3,14 +3,14 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { PanelsBridge, confirmDialog } from "@shadowcat/ui-kit";
+import { PanelsBridge, confirmDialog, promptDialog } from "@shadowcat/ui-kit";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import LauncherMenu from "./LauncherMenu.svelte";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
-  return { ...actual, confirmDialog: vi.fn() };
+  return { ...actual, confirmDialog: vi.fn(), promptDialog: vi.fn() };
 });
 
 afterEach(() => cleanup());
@@ -19,7 +19,11 @@ afterEach(() => cleanup());
  * metaMap — no `module-panels` import (seam boundary). */
 function bridgeWith(
   meta: [string, PanelMeta][],
-): { bridge: PanelsBridge; toggles: string[]; resets: number[]; openIds: SvelteSet<string> } {
+  saved: string[] = [],
+  limit = Infinity,
+): { bridge: PanelsBridge; toggles: string[]; resets: number[]; openIds: SvelteSet<string>; layoutCalls: string[]; names: SvelteSet<string> } {
+  const layoutCalls: string[] = [];
+  const names = new SvelteSet<string>(saved);
   const toggles: string[] = [];
   const resets: number[] = [];
   const bridge = new PanelsBridge(silentLogger);
@@ -40,12 +44,26 @@ function bridgeWith(
     isOpen: (id) => openIds.has(id),
     restore: () => {},
     resetLayout: () => resets.push(resets.length),
+    onResized: () => () => {},
+    layouts: {
+      list: () => [...names].sort(),
+      save: (name) => {
+        layoutCalls.push(`save:${name}`);
+        if (names.size < limit) names.add(name);
+      },
+      load: (name) => layoutCalls.push(`load:${name}`),
+      remove: (name) => {
+        layoutCalls.push(`remove:${name}`);
+        names.delete(name);
+      },
+      subscribe: () => () => {},
+    },
     revealAnchor: () => false,
     minimized: [],
     metaMap: new Map(meta),
   };
   bridge.bind(impl);
-  return { bridge, toggles, resets, openIds };
+  return { bridge, toggles, resets, openIds, layoutCalls, names };
 }
 
 const META: [string, PanelMeta][] = [
@@ -193,6 +211,8 @@ function reactiveBridgeWith(meta: [string, PanelMeta][]): { bridge: PanelsBridge
     isOpen: () => false,
     restore: () => {},
     resetLayout: () => {},
+    onResized: () => () => {},
+    layouts: { list: () => [], save: () => {}, load: () => {}, remove: () => {}, subscribe: () => () => {} },
     revealAnchor: () => false,
     minimized: [],
     metaMap: live,
@@ -309,14 +329,20 @@ test("a confirmed Reset layout restores the default arrangement through the brid
   await vi.waitFor(() => expect(resets).toHaveLength(1));
 });
 
-test("ArrowDown from the last panel item reaches Reset layout", async () => {
-  const { bridge } = bridgeWith(META);
+test("ArrowDown walks from the last panel item through Save layout and the saved layouts to Reset layout", async () => {
+  const { bridge } = bridgeWith(META, ["Mock layout"]);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
   await fireEvent.click(screen.getByTestId("launcher-trigger"));
-  const last = screen.getByTestId("launcher-item-assets:panel");
-  last.focus();
-  await fireEvent.keyDown(last, { key: "ArrowDown" });
-  expect(document.activeElement).toBe(screen.getByTestId("launcher-reset-layout"));
+  for (const [from, to] of [
+    ["launcher-item-assets:panel", "launcher-save-layout"],
+    ["launcher-save-layout", "launcher-layout-Mock layout"],
+    ["launcher-layout-Mock layout", "launcher-reset-layout"],
+  ]) {
+    const item = screen.getByTestId(from);
+    item.focus();
+    await fireEvent.keyDown(item, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByTestId(to));
+  }
 });
 
 test("a launcher item draws a curated icon name as an svg and any other icon as text", async () => {
@@ -330,4 +356,57 @@ test("a launcher item draws a curated icon name as an svg and any other icon as 
   const text = screen.getByTestId("launcher-item-b:panel").querySelector(".sc-launcher-icon")!;
   expect(text.querySelector("svg")).toBeNull();
   expect(text.textContent).toBe("B");
+});
+
+test("the Layouts group lists the saved names and choosing one loads it", async () => {
+  const { bridge, layoutCalls } = bridgeWith(META, ["Mock layout", "Mock other"]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  expect(screen.getByTestId("launcher-layout-Mock layout")).toBeTruthy();
+  expect(screen.getByTestId("launcher-layout-Mock other")).toBeTruthy();
+
+  await fireEvent.click(screen.getByTestId("launcher-layout-Mock layout"));
+
+  expect(layoutCalls).toEqual(["load:Mock layout"]);
+  expect(screen.queryByTestId("launcher-menu")).toBeNull();
+});
+
+test("Save layout asks for a name and saves the layout under it", async () => {
+  vi.mocked(promptDialog).mockResolvedValueOnce("Mock layout");
+  const { bridge, layoutCalls } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+
+  await fireEvent.click(screen.getByTestId("launcher-save-layout"));
+  await vi.waitFor(() => expect(layoutCalls).toEqual(["save:Mock layout"]));
+});
+
+test("a cancelled name prompt saves nothing", async () => {
+  vi.mocked(promptDialog).mockResolvedValueOnce(null);
+  const { bridge, layoutCalls } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  await fireEvent.click(screen.getByTestId("launcher-save-layout"));
+  await vi.waitFor(() => expect(promptDialog).toHaveBeenCalled());
+  expect(layoutCalls).toEqual([]);
+});
+
+test("a save the panel manager refuses shows a warning notice", async () => {
+  vi.mocked(promptDialog).mockResolvedValueOnce("Mock extra");
+  const notify = vi.fn();
+  const { bridge } = bridgeWith(META, ["Mock layout"], 1);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge, notify }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  await fireEvent.click(screen.getByTestId("launcher-save-layout"));
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("panels.layoutLimit", "warning"));
+});
+
+test("a saved layout's menu deletes it after a confirmation", async () => {
+  vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+  const { bridge, layoutCalls } = bridgeWith(META, ["Mock layout"]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  await fireEvent.click(screen.getByTestId("launcher-layout-menu-Mock layout").querySelector("button")!);
+  await fireEvent.click(await screen.findByTestId("context-menu-item-delete"));
+  await vi.waitFor(() => expect(layoutCalls).toEqual(["remove:Mock layout"]));
 });

@@ -12,7 +12,7 @@ function fakePanels(): PanelsApi & PanelCloseEvents & { opened: string[]; closed
   const opened: string[] = [], closed: string[] = [], focused: string[] = [];
   const listeners = new Set<(id: string) => void>();
   const resized = new Set<(id: string, size: PanelSize) => void>();
-  return { opened, closed, focused, onResized: (cb) => { resized.add(cb); return () => resized.delete(cb); }, emitResized: (id, size) => { for (const cb of resized) cb(id, size); }, onClosed: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, emitClosed: (id) => { for (const cb of listeners) cb(id); }, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, revealAnchor: () => false };
+  return { opened, closed, focused, onResized: (cb) => { resized.add(cb); return () => resized.delete(cb); }, emitResized: (id, size) => { for (const cb of resized) cb(id, size); }, onClosed: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, emitClosed: (id) => { for (const cb of listeners) cb(id); }, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, layouts: { list: () => [], save: () => {}, load: () => {}, remove: () => {}, subscribe: () => () => {} }, revealAnchor: () => false };
 }
 
 function seed() {

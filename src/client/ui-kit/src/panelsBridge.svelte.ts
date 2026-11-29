@@ -7,8 +7,50 @@
 // forever) rather than passing an undetected no-op through the whole session.
 import type { Logger, PanelMeta, PanelSize } from "@shadowcat/core";
 
+/** The most named layouts one account keeps. Saving a new name past it is refused. */
+export const MAX_NAMED_LAYOUTS = 20;
+
+/** The longest named-layout name, in characters. */
+export const MAX_LAYOUT_NAME_CHARS = 40;
+
+/** Whether `name` is a storable layout name: 1 to {@link MAX_LAYOUT_NAME_CHARS} characters. The
+ * launcher's name prompt and the panel manager's save both decide through this one function.
+ * @param name - The candidate name, already trimmed.
+ * @returns `true` iff the name may be saved.
+ * @example isValidLayoutName("Mock layout");
+ */
+export function isValidLayoutName(name: string): boolean {
+  return name.length >= 1 && name.length <= MAX_LAYOUT_NAME_CHARS;
+}
+
+/** The account's named panel layouts: saved arrangements the user can load back later. */
+export interface PanelLayoutsApi {
+  /** The saved names, sorted with the shared locale compare.
+   * @returns The names; empty when none are saved. */
+  list(): string[];
+  /** Saves the current arrangement under `name`, replacing a layout of that name. Refused (nothing
+   * changes) when the name is not valid or the account already keeps {@link MAX_NAMED_LAYOUTS}
+   * other names.
+   * @param name - The name to save under. */
+  save(name: string): void;
+  /** Replaces the live arrangement with the saved one. Panels that are not registered now are
+   * left out, and the result persists as the world's last layout. An unknown name changes nothing.
+   * @param name - The saved name to load. */
+  load(name: string): void;
+  /** Deletes a saved layout; an unknown name changes nothing.
+   * @param name - The saved name to delete. */
+  remove(name: string): void;
+  /** Listens for changes to the saved names (a save that added or replaced one, or a removal).
+   * @param cb - Called after each change.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.layouts.subscribe(() => refresh()); off(); */
+  subscribe(cb: () => void): () => void;
+}
+
 /** Imperative panel-host control by panel id. */
 export interface PanelsApi {
+  /** The account's named layouts. */
+  readonly layouts: PanelLayoutsApi;
   /** Open (docking/floating per the panel's persisted layout) the panel `id`.
    * @param id - The panel id to open. */
   open(id: string): void;
@@ -90,8 +132,35 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvent
    * bound implementation once it arrives — a plain field carries no reactive signal, so a
    * derived that already ran with `#impl === null` would stay frozen at `[]`/empty forever. */
   #impl = $state<(PanelsApi & PanelsChipsView) | null>(null);
+  /** Listeners registered through `layouts.subscribe`; held here so a listener added before
+   * {@link PanelsBridge.bind} still hears changes after it. */
+  #layoutListeners = new Set<() => void>();
   /** Whether `#warnOnce` has already logged for this instance. */
   #warned = false;
+
+  /** The named layouts, forwarded to the bound host. Reads are empty and silent before
+   * {@link PanelsBridge.bind}; the mutators warn once and no-op, like the rest of the bridge. */
+  readonly layouts: PanelLayoutsApi = {
+    list: () => this.#impl?.layouts.list() ?? [],
+    save: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.save(name);
+    },
+    load: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.load(name);
+    },
+    remove: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.remove(name);
+    },
+    subscribe: (cb) => {
+      this.#layoutListeners.add(cb);
+      return () => {
+        this.#layoutListeners.delete(cb);
+      };
+    },
+  };
 
   /** Build an unbound bridge; every call/read no-ops until {@link PanelsBridge.bind} runs.
    * @param logger - Used to emit the one-time "used before bind()" warning.
@@ -107,6 +176,9 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvent
     this.#impl = impl;
     impl.onResized((panelId, size) => {
       for (const listener of [...this.#resizedListeners]) listener(panelId, size);
+    });
+    impl.layouts.subscribe(() => {
+      for (const listener of [...this.#layoutListeners]) listener();
     });
   }
 

@@ -36,7 +36,7 @@ test("DockChipsContribution reflects a layout change made through the shared bri
     contributions,
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge,
     logger: silentLogger,
   });
@@ -64,7 +64,7 @@ test("clicking a chip restores the panel through the bridge", async () => {
     contributions,
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge,
     logger: silentLogger,
   });

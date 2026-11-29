@@ -119,7 +119,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     logout: over.logout ?? (async () => {}),
     uiState: over.uiState ?? {
       getPanelLayout: () => null,
-      setPanelLayout: () => {},
+      setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
       getChatRead: () => null,
       setChatRead: () => {},
       getChatHistory: () => [],

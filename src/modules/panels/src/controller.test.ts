@@ -3,7 +3,7 @@
 // the package-default jsdom environment would be constructed per file and never touched.
 import { test, expect, vi } from "vitest";
 import { ContributionRegistry, PANEL_CONTRACT, silentLogger } from "@shadowcat/core";
-import type { PanelsApi } from "@shadowcat/ui-kit";
+import { MAX_NAMED_LAYOUTS, type PanelsApi } from "@shadowcat/ui-kit";
 import { PanelsController, regsForRole, type PanelsBridgeLike } from "./controller.svelte";
 import { applyOp, defaultLayout, locate, type Rect, type ViewportSize } from "./layout/tree";
 import { encodeLayout } from "./layout/persist";
@@ -37,6 +37,8 @@ test("open on a closed reg uses its defaultPlacement", () => {
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -76,6 +78,8 @@ function sharedGroupController(): PanelsController {
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -157,6 +161,8 @@ test("in the compact view toggle brings a panel that is not the shown view forwa
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     compact: () => true,
@@ -238,6 +244,8 @@ test("an op (engine gesture or PanelsApi call) persists the encoded new tree", (
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -258,6 +266,8 @@ test("a no-op dispatch (same-reference contract) never re-persists", () => {
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -277,6 +287,8 @@ test("an absent persisted blob builds the default without firing the reset callb
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     onReset,
@@ -295,6 +307,8 @@ test("an invalid persisted blob resets to default, fires the reset callback, and
     role: "gm",
     getPanelLayout: () => ({ version: 2, garbage: true }),
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     onReset,
@@ -326,7 +340,7 @@ test("syncRegistrations default-places a panel that registers AFTER construction
     contributions,
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -357,6 +371,8 @@ test("syncRegistrations persists only when something actually changed", () => {
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -375,6 +391,8 @@ test("syncRegistrations keeps the compact view empty after the last open panel c
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     compact: () => true,
@@ -433,6 +451,8 @@ test("late registrations against an empty-registry construction restore their SA
     role: "gm",
     getPanelLayout: () => saved,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -495,6 +515,8 @@ test("rehydratePoppedOut: a persisted popped-out id comes back as floating + a n
     role: "gm",
     getPanelLayout: () => saved,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     onNotice: (key) => notices.push(key),
@@ -555,6 +577,8 @@ test("rehydratePoppedOut: two persisted popped-out ids cascade to distinct float
     role: "gm",
     getPanelLayout: () => saved,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -598,7 +622,7 @@ test("rehydratePoppedOut: one saved window's panels cascade adjacently, behind a
     contributions,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -650,7 +674,7 @@ test("rehydratePoppedOut: a legacy poppedOut blob migrates, floats, and retains 
     contributions,
     role: "gm",
     getPanelLayout: () => legacy,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -686,7 +710,7 @@ test("rehydratePoppedOut: a blob carrying only dormant entries converts nothing 
     contributions,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -699,6 +723,8 @@ test("rehydratePoppedOut: a blob carrying only dormant entries converts nothing 
     role: "gm",
     getPanelLayout: () => secondBlob,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     onNotice: (key, action) => notices.push({ key, ...(action ? { action } : {}) }),
@@ -747,7 +773,7 @@ test("restorablePopouts returns the full pre-prune arrangement across the boot r
     contributions,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -796,7 +822,7 @@ test("the restore notice keys on the saved arrangement even when the panel has n
     contributions,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
     onNotice: (key, action) => notices.push({ key, ...(action ? { action } : {}) }),
@@ -831,7 +857,7 @@ test("restorablePopouts is empty with no persisted source", () => {
     contributions: registry(),
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -883,7 +909,7 @@ function rectViaRehydration(alreadyFloating: number): Rect {
     contributions,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -903,7 +929,7 @@ test("the controller binds itself into the supplied bridge at construction", () 
     contributions: registry(),
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge,
     logger: silentLogger,
   });
@@ -917,7 +943,7 @@ test("isOpen tracks every PanelLocation the layout can produce, driven through t
     contributions: registry(),
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -960,6 +986,8 @@ function controllerAt(viewport: ViewportSize, blob: unknown = null) {
     role: "gm",
     getPanelLayout: () => blob,
     setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     viewport: () => viewport,
@@ -1036,6 +1064,8 @@ test("resetLayout builds the arrangement for the shape the viewport has now", ()
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     viewport: () => viewport,
@@ -1061,6 +1091,8 @@ test("resetLayout drops the saved arrangement a late registration would otherwis
     role: "gm",
     getPanelLayout: () => encodeLayout(saved),
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     viewport: () => ({ width: 1366, height: 768 }),
@@ -1094,6 +1126,8 @@ function controllerWithUndeclared(viewport: ViewportSize) {
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     viewport: () => viewport,
@@ -1158,6 +1192,8 @@ test("a saved layout with every panel closed stays closed when panels register a
     role: "gm",
     getPanelLayout: () => encodeLayout(saved),
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -1174,6 +1210,8 @@ test("a never-saved layout gets a compact view when its first panels register", 
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -1188,6 +1226,8 @@ test("onResized hears a resizeFloating op's new size, and not after it unsubscri
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
   });
@@ -1213,6 +1253,8 @@ test("open hands the floating area to the reducer so a floating size is clamped 
     role: "gm",
     getPanelLayout: () => null,
     setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
     bridge: fakeBridge(),
     logger: silentLogger,
     floatingArea: () => ({ width: 1280, height: 800 }),
@@ -1222,4 +1264,109 @@ test("open hands the floating area to the reducer so a floating size is clamped 
   const rect = ctrl.layout.expanded.floating.find((f) => f.id === "sheet:x")?.rect;
   expect(rect?.w).toBe(760);
   expect(rect?.h).toBe(768);
+});
+
+/** Builds a controller whose named layouts live in the returned mutable holder.
+ * @param contributions The registry whose panels the controller manages.
+ * @param holder The shared named-layout store, so two controllers can see one account's layouts.
+ * @returns The controller and the persisted-layout spy.
+ * @example
+ * ```
+ * // private test helper; not part of the public API
+ * declare const contributions: ContributionRegistry;
+ * namedController(contributions, { store: {} });
+ * ```
+ */
+function namedController(
+  contributions: ContributionRegistry,
+  holder: { store: Record<string, unknown> },
+): { ctrl: PanelsController; setPanelLayout: ReturnType<typeof vi.fn> } {
+  const setPanelLayout = vi.fn();
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout,
+    getNamedLayouts: () => holder.store,
+    setNamedLayouts: (store) => {
+      holder.store = store;
+    },
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  return { ctrl, setPanelLayout };
+}
+
+test("loading a saved layout restores it after the layout changed", () => {
+  const holder = { store: {} };
+  const { ctrl } = namedController(registry(), holder);
+  ctrl.layouts.save("Mock layout");
+  const saved = ctrl.layout;
+  ctrl.dispatch({ op: "float", id: "a:panel", rect: { x: 10, y: 10, w: 300, h: 200 } });
+  expect(ctrl.layout).not.toEqual(saved);
+
+  ctrl.layouts.load("Mock layout");
+
+  expect(ctrl.layout).toEqual(saved);
+});
+
+test("loading a saved layout persists it as the world's last layout", () => {
+  const { ctrl, setPanelLayout } = namedController(registry(), { store: {} });
+  ctrl.layouts.save("Mock layout");
+  ctrl.dispatch({ op: "minimize", id: "a:panel" });
+  setPanelLayout.mockClear();
+
+  ctrl.layouts.load("Mock layout");
+
+  expect(setPanelLayout).toHaveBeenCalledTimes(1);
+  expect(setPanelLayout).toHaveBeenCalledWith(encodeLayout(ctrl.layout));
+});
+
+test("a loaded layout drops panels that are no longer registered", () => {
+  const holder = { store: {} };
+  namedController(registry(), holder).ctrl.layouts.save("Mock layout");
+  const onlyA = new ContributionRegistry();
+  onlyA.contribute({
+    id: "a:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "a", labelKey: "a.tab", defaultPlacement: { kind: "docked", zone: "bottom" } },
+  });
+  const { ctrl } = namedController(onlyA, holder);
+  ctrl.dispatch({ op: "minimize", id: "a:panel" });
+
+  ctrl.layouts.load("Mock layout");
+
+  expect(locate(ctrl.layout, "b:panel").where).toBe("closed");
+  expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
+});
+
+test("loading an unknown name changes nothing", () => {
+  const { ctrl } = namedController(registry(), { store: {} });
+  const before = ctrl.layout;
+  ctrl.layouts.load("Missing");
+  expect(ctrl.layout).toBe(before);
+});
+
+test("list, save and remove keep the named layouts sorted and notify subscribers", () => {
+  const { ctrl } = namedController(registry(), { store: {} });
+  let heard = 0;
+  const off = ctrl.layouts.subscribe(() => heard++);
+  ctrl.layouts.save("beta");
+  ctrl.layouts.save("Alpha");
+  expect(ctrl.layouts.list()).toEqual(["Alpha", "beta"]);
+  ctrl.layouts.remove("Alpha");
+  expect(ctrl.layouts.list()).toEqual(["beta"]);
+  expect(heard).toBe(3);
+  off();
+  ctrl.layouts.remove("beta");
+  expect(heard).toBe(3);
+});
+
+test("saving past the limit leaves the list unchanged", () => {
+  const { ctrl } = namedController(registry(), { store: {} });
+  for (let i = 0; i < MAX_NAMED_LAYOUTS; i++) ctrl.layouts.save(`Mock ${i}`);
+  ctrl.layouts.save("One more");
+  expect(ctrl.layouts.list()).toHaveLength(MAX_NAMED_LAYOUTS);
+  expect(ctrl.layouts.list()).not.toContain("One more");
 });

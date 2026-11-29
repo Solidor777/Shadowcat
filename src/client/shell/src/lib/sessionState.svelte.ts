@@ -25,7 +25,7 @@ let persistInFlight: Promise<void> | null = null;
 let persistQueued: Promise<void> | null = null;
 
 /** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, `"theme"`,
- * `"keybindings"` or `"sheetSizes"`). */
+ * `"keybindings"`, `"sheetSizes"` or `"panelLayouts"`). */
 type GlobalField = keyof UiState["global"];
 /** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"`, `"chatRead"`,
  * `"chatHistory"` or `"viewedLevel"`). */
@@ -158,6 +158,9 @@ function copyGlobalField(
       return;
     case "sheetSizes":
       patch.sheetSizes = g.sheetSizes;
+      return;
+    case "panelLayouts":
+      patch.panelLayouts = g.panelLayouts;
       return;
     default:
       field satisfies never;
@@ -623,6 +626,32 @@ export function setSheetSize(key: string, size: PanelSize): void {
   if (prev && prev.w === size.w && prev.h === size.h) return;
   state.global.sheetSizes = { ...getSheetSizes(), [key]: size };
   dirty.global.add("sheetSizes");
+  schedulePersist();
+}
+
+/** Reads the account's saved named panel layouts. The shell never inspects the blobs —
+ * ownership belongs to `@shadowcat/module-panels`' persistence codec.
+ * @returns The layouts keyed by name; empty when none are saved.
+ * @example
+ * ```
+ * const layouts = getNamedLayouts();
+ * ```
+ */
+export function getNamedLayouts(): Record<string, unknown> {
+  return state.global.panelLayouts ?? {};
+}
+
+/** Stores the account's saved named panel layouts, replacing the whole record, marks it dirty,
+ * and schedules a persist.
+ * @param store - The record of name to opaque layout blob.
+ * @example
+ * ```
+ * setNamedLayouts({ "Mock layout": { version: 1 } });
+ * ```
+ */
+export function setNamedLayouts(store: Record<string, unknown>): void {
+  state.global.panelLayouts = store;
+  dirty.global.add("panelLayouts");
   schedulePersist();
 }
 

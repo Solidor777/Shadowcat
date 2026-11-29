@@ -503,6 +503,13 @@ export interface AppContext {
     /** Persist the panel-layout blob.
      * @param blob - The panel host's dock/size/order blob to persist. */
     setPanelLayout(blob: unknown): void;
+    /** The account's saved named panel layouts: name to the panel host's opaque layout blob.
+     * Account-wide, not per world.
+     * @returns The saved layouts; empty if none were saved. */
+    getNamedLayouts(): Record<string, unknown>;
+    /** Persist the account's saved named panel layouts, replacing the whole record.
+     * @param store - The record of name to layout blob. */
+    setNamedLayouts(store: Record<string, unknown>): void;
     /** Opaque per-channel chat read-marker blob, owned by the chat module
      * (unread tab badge).
      * @returns The persisted read-marker blob, or `null` if never saved. */

@@ -65,6 +65,14 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
 - `PanelsApi.onResized(listener)` calls `listener(panelId, size)` after a floating window is
   resized, and returns a function that removes the listener. Sheets use it to remember each
   sheet kind's last size.
+- `PanelsApi.layouts` is the account's named layouts (`list()`, `save(name)`, `load(name)`,
+  `remove(name)`, `subscribe(cb)`). `save` stores the current arrangement under a name of 1 to 40
+  characters (`MAX_LAYOUT_NAME_CHARS`) and replaces an existing layout of that name; it is refused
+  once the account keeps 20 names (`MAX_NAMED_LAYOUTS`). `load` replaces the live arrangement,
+  leaves out panels that are not registered now, and persists the result as the world's last
+  layout. `list()` is sorted and reactive inside a rune context. The saved layouts are stored per
+  account under `UiState.global.panelLayouts`, and the launcher lists them in its Layouts group.
+  `AppContext.uiState.getNamedLayouts/setNamedLayouts` is the storage seam.
 - `ctx.panels` (`PanelsApi` + chips view) is the imperative seam other modules
   use; `ctx.uiState.get/setPanelLayout` persists the layout blob per world.
 - The stage well has special veto rules (`STAGE_ID` in `engine/policy`).

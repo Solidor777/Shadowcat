@@ -170,7 +170,7 @@ function historyState(initial: string[] = []): AppContext["uiState"] & { history
   const state = {
     history: [...initial],
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     getChatRead: () => null,
     setChatRead: () => {},
     getChatHistory: () => state.history,

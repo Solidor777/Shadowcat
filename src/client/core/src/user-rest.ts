@@ -405,6 +405,9 @@ export interface UiState {
     /** The last size each sheet kind was resized to, keyed `"<contributionId>|<deviceClass>"`.
      * Optional: blobs written before the field existed omit it. */
     sheetSizes?: Record<string, PanelSize>;
+    /** The account's saved named panel layouts: name to the panel manager's opaque layout blob.
+     * Optional: blobs written before the field existed omit it. The server stores it opaquely. */
+    panelLayouts?: Record<string, unknown>;
   };
   /** Per-world settings, keyed by world id. */
   worlds: Record<

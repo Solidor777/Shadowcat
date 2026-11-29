@@ -8,6 +8,7 @@ import { DockviewEngine } from "./engine/dockview";
 
 export * from "./layout/tree";
 export * from "./layout/persist";
+export * from "./layout/namedLayouts";
 export type { EngineAdapter } from "./engine/adapter";
 export { FakeEngine } from "./engine/fake";
 export { DockviewEngine } from "./engine/dockview";

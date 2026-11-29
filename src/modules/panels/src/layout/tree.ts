@@ -291,6 +291,13 @@ export type LayoutOp =
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
       placement?: DefaultPlacement;
+    }
+  | {
+      /** Replace the whole arrangement with `layout` (loading a saved layout). The caller
+       * supplies a layout already pruned to the registered panels. */
+      op: "replace";
+      /** The layout that becomes the live one. */
+      layout: PanelLayoutV1;
     };
 
 /** Where a single panel id currently lives, as returned by `locate`. Mutually exclusive
@@ -875,6 +882,9 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
       const [l1] = detach(l, o.id);
       return placeByPlacement(l1, o.id, o.placement ?? { kind: "docked", zone: "right" });
     }
+
+    case "replace":
+      return o.layout;
   }
 }
 

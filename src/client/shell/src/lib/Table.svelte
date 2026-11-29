@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import { logout } from "./api";
   import { navigate } from "./route.svelte";
-  import { getPanelLayout, setPanelLayout, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, resetSessionState } from "./sessionState.svelte";
+  import { getPanelLayout, setPanelLayout, getNamedLayouts, setNamedLayouts, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, resetSessionState } from "./sessionState.svelte";
   import type { WorldSession } from "./worldSession.svelte";
   import { createPresentedNoteHandler } from "./presentedNote";
 
@@ -223,6 +223,8 @@
     uiState: {
       getPanelLayout: () => getPanelLayout(session.world!),
       setPanelLayout: (blob) => setPanelLayout(session.world!, blob),
+      getNamedLayouts,
+      setNamedLayouts,
       getChatRead: () => getChatRead(session.world!),
       setChatRead: (blob) => setChatRead(session.world!, blob),
       getChatHistory: () => getChatHistory(session.world!),

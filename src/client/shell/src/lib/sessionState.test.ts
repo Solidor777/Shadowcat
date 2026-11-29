@@ -11,6 +11,8 @@ import {
   getKeybindings,
   getSheetSizes,
   setSheetSize,
+  getNamedLayouts,
+  setNamedLayouts,
   setKeybindings,
   getChatRead,
   setChatRead,
@@ -598,4 +600,17 @@ test("a sheet size change persists ONLY global.sheetSizes, and an equal size is 
   setSheetSize("sheet-actor:sheet|pc", { w: 500, h: 600 });
   await flushSessionState();
   expect(put.mock.calls.length).toBe(calls);
+});
+
+test("saving named layouts persists ONLY global.panelLayouts, replacing the whole record", async () => {
+  vi.spyOn(api, "getUiState").mockResolvedValue({ modules: {}, global: { locale: "en", lastWorld: "w1" }, worlds: {} });
+  const put = vi.spyOn(api, "putUiState").mockResolvedValue();
+  await loadSessionState();
+  expect(getNamedLayouts()).toEqual({});
+  setNamedLayouts({ "Mock layout": { version: 1 } });
+  await flushSessionState();
+  expect(put.mock.calls.at(-1)?.[0].global).toEqual({ panelLayouts: { "Mock layout": { version: 1 } } });
+  setNamedLayouts({});
+  await flushSessionState();
+  expect(put.mock.calls.at(-1)?.[0].global).toEqual({ panelLayouts: {} });
 });

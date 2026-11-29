@@ -87,7 +87,7 @@ function controllerFor(contributions: ContributionRegistry): PanelsController {
     contributions,
     role: "gm",
     getPanelLayout: () => null,
-    setPanelLayout: () => {},
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: { bind: () => {}, notifyClosed: () => {} },
     logger: silentLogger,
   });

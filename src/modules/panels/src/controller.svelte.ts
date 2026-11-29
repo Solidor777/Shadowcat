@@ -7,7 +7,7 @@
 // round-trip, so it is usable and testable without mounting any component.
 import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
-import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
+import type { PanelLayoutsApi, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
 import {
   applyOp,
@@ -23,6 +23,7 @@ import {
   type ViewportSize,
 } from "./layout/tree";
 import { decodeLayout, encodeLayout } from "./layout/persist";
+import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
  * UI, exactly like `PanelHost`'s prior inline filter. It is not a security
@@ -84,6 +85,10 @@ export interface PanelsControllerDeps {
   getPanelLayout: () => unknown;
   /** Persists a new layout blob. */
   setPanelLayout: (blob: unknown) => void;
+  /** Reads the account's saved named layouts: a record of name to `encodeLayout` blob. */
+  getNamedLayouts: () => Record<string, unknown>;
+  /** Persists the account's saved named layouts, replacing the whole record. */
+  setNamedLayouts: (store: Record<string, unknown>) => void;
   /** The shell's `PanelsBridge`, into which this controller binds itself as the live
    * `PanelsApi` implementation. */
   bridge: PanelsBridgeLike;
@@ -173,6 +178,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   /** The live layout state; the sole value every `PanelsApi`/`PanelsChipsView` method reads
    * and every layout-changing input mutates via `applyOp`/`prune`/`placeNewRegistrations`. */
   #layout = $state<PanelLayoutV1>(EMPTY_LAYOUT);
+  /** Bumped on every change to the saved names, so a reader of `layouts.list` inside a rune
+   * context re-runs. */
+  #namedRevision = $state(0);
+  /** Listeners registered through `layouts.subscribe`. */
+  #namedListeners = new Set<() => void>();
   /** Listeners registered through `onResized`. */
   #resizedListeners = new Set<(panelId: string, size: PanelSize) => void>();
   /** The pre-`prune` structurally-validated blob `#layout` was decoded from at construction
@@ -262,37 +272,10 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * ```
    */
   #rehydratePoppedOut(): void {
-    const live = this.#layout.expanded.popouts.filter((w) => w.dormant !== true);
-    if (live.length > 0) {
-      let l = this.#layout;
-      for (const w of live) {
-        for (const id of w.panels) {
-          // Cascade off the CURRENT floating count each iteration (not the loop
-          // index) so rehydrated popouts interleave correctly with any panel
-          // that was already floating before rehydration ran.
-          const n = l.expanded.floating.length;
-          const off = (n % 6) * REHYDRATE_FLOAT_STEP;
-          const rect = { x: REHYDRATE_FLOAT_BASE.x + off, y: REHYDRATE_FLOAT_BASE.y + off, w: REHYDRATE_FLOAT_BASE.w, h: REHYDRATE_FLOAT_BASE.h };
-          l = applyOp(l, { op: "float", id, rect });
-        }
-      }
-      // Retain the arrangement record: each converted window's entry is written
-      // back marked dormant. Its panels are now floating, so `locate` never
-      // resolves them through the entry; the entry exists purely as the saved
-      // grouping/rect a restore gesture reads. A direct tree write, not an op:
-      // this is construction-time normalization (like the constructor's own
-      // decode assignment), not a user/engine gesture. A same-keyed entry still
-      // present above (a crafted blob that listed an already-floating panel —
-      // its `float` no-op'd, leaving the window undrained) is replaced by this
-      // record, never duplicated.
-      const liveKeys = new Set(live.map((w) => w.key));
-      const popouts = [
-        ...l.expanded.popouts.filter((w) => !liveKeys.has(w.key)),
-        ...live.map((w): PopoutWindowLayout => ({ ...w, dormant: true })),
-      ];
-      l = { ...l, expanded: { ...l.expanded, popouts } };
-      this.#layout = l;
-      this.#persist(l);
+    const floated = this.#floatLivePopouts(this.#layout);
+    if (floated !== this.#layout) {
+      this.#layout = floated;
+      this.#persist(floated);
     }
     // The restore notice is keyed on the SAVED arrangement, not on what this
     // load converted: a reload whose blob carried only dormant entries (a
@@ -312,6 +295,52 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     ) {
       this.#pendingNotice = { key: "panels.popoutRestoredFloating", action: { labelKey: "panels.reopenWindows" } };
     }
+  }
+
+  /** Converts every live (non-dormant) pop-out window of `layout` to floating panels, cascading
+   * them window by window, and keeps each converted window's record marked dormant. A page load
+   * and a loaded saved layout both need this: neither can reopen a real popup without a user
+   * gesture.
+   * @param layout The layout whose live pop-out windows to convert.
+   * @returns `layout` itself when it has no live window, else the converted layout.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from the rehydration and loadNamed
+   * declare const layout: PanelLayoutV1;
+   * this.#floatLivePopouts(layout);
+   * ```
+   */
+  #floatLivePopouts(layout: PanelLayoutV1): PanelLayoutV1 {
+    const live = layout.expanded.popouts.filter((w) => w.dormant !== true);
+    if (live.length === 0) return layout;
+    let l = layout;
+    for (const w of live) {
+      for (const id of w.panels) {
+        // Cascade off the CURRENT floating count each iteration (not the loop
+        // index) so rehydrated popouts interleave correctly with any panel
+        // that was already floating before rehydration ran.
+        const n = l.expanded.floating.length;
+        const off = (n % 6) * REHYDRATE_FLOAT_STEP;
+        const rect = { x: REHYDRATE_FLOAT_BASE.x + off, y: REHYDRATE_FLOAT_BASE.y + off, w: REHYDRATE_FLOAT_BASE.w, h: REHYDRATE_FLOAT_BASE.h };
+        l = applyOp(l, { op: "float", id, rect });
+      }
+    }
+    // Retain the arrangement record: each converted window's entry is written
+    // back marked dormant. Its panels are now floating, so `locate` never
+    // resolves them through the entry; the entry exists purely as the saved
+    // grouping/rect a restore gesture reads. A direct tree write, not an op:
+    // this is normalization of a decoded layout (the constructor's own decode
+    // assignment, a loaded saved layout), not a user/engine gesture. A same-keyed entry still
+    // present above (a crafted blob that listed an already-floating panel —
+    // its `float` no-op'd, leaving the window undrained) is replaced by this
+    // record, never duplicated.
+    const liveKeys = new Set(live.map((w) => w.key));
+    const popouts = [
+      ...l.expanded.popouts.filter((w) => !liveKeys.has(w.key)),
+      ...live.map((w): PopoutWindowLayout => ({ ...w, dormant: true })),
+    ];
+    l = { ...l, expanded: { ...l.expanded, popouts } };
+    return l;
   }
 
   /** Flushes a notice queued during construction (currently only
@@ -797,6 +826,77 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     this.#pendingNotice = null;
     this.#layout = next;
     this.#persist(next);
+  }
+
+  /** The account's named layouts. `list` is reactive (it reads a revision counter that every
+   * save and removal bumps); `subscribe` serves callers outside a rune context. */
+  readonly layouts: PanelLayoutsApi = {
+    list: () => {
+      void this.#namedRevision;
+      return listNamed(this.#deps.getNamedLayouts());
+    },
+    save: (name) => {
+      const store = this.#deps.getNamedLayouts();
+      const next = saveNamed(store, name.trim(), this.#layout);
+      if (next !== store) this.#writeNamed(next);
+    },
+    load: (name) => this.loadNamed(name),
+    remove: (name) => {
+      const store = this.#deps.getNamedLayouts();
+      const next = removeNamed(store, name);
+      if (next !== store) this.#writeNamed(next);
+    },
+    subscribe: (cb) => {
+      this.#namedListeners.add(cb);
+      return () => {
+        this.#namedListeners.delete(cb);
+      };
+    },
+  };
+
+  /** Stores a changed named-layout record and tells every reader the names changed.
+   * @param next The record to persist.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from layouts.save and layouts.remove
+   * this.#writeNamed({});
+   * ```
+   */
+  #writeNamed(next: Record<string, unknown>): void {
+    this.#deps.setNamedLayouts(next);
+    this.#namedRevision++;
+    for (const cb of [...this.#namedListeners]) cb();
+  }
+
+  /** Replaces the live layout with the saved layout `name`, dropping panels that are not
+   * registered now (the pruning a stale per-world layout gets) and floating any saved pop-out
+   * window (a load is not a gesture that can reopen one). The replacement goes through the
+   * reducer, so it persists as the world's last layout like any change. An unknown name, or a
+   * blob that no longer decodes, changes nothing. The retained persisted source is dropped, as
+   * in `resetLayout`, so a panel that registers later is placed by its default.
+   * @param name The saved name to load.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.loadNamed("Mock layout");
+   * ```
+   */
+  loadNamed(name: string): void {
+    const store = this.#deps.getNamedLayouts();
+    if (!Object.hasOwn(store, name)) return;
+    const known = new Set(this.visibleRegs.map((c) => c.id));
+    const { layout, reset } = decodeLayout(store[name], known, () => this.#layout);
+    if (reset) {
+      this.#deps.logger.warn("panels: saved layout blob was invalid; not loaded");
+      return;
+    }
+    this.#persistedSource = null;
+    this.#pendingNotice = null;
+    this.dispatch({ op: "replace", layout: this.#floatLivePopouts(layout) });
   }
 
   // --- PanelsChipsView ---

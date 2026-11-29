@@ -1,6 +1,21 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { getAppContext, sizeClass, createMenuKeyboard, confirmDialog, PanelIcon, Icon, ICONS } from "@shadowcat/ui-kit";
+  import {
+    getAppContext,
+    sizeClass,
+    createMenuKeyboard,
+    confirmDialog,
+    promptDialog,
+    isValidLayoutName,
+    MAX_LAYOUT_NAME_CHARS,
+    MAX_NAMED_LAYOUTS,
+    ContextMenu,
+    RowMenuButton,
+    PanelIcon,
+    Icon,
+    ICONS,
+    type ContextMenuRequest,
+  } from "@shadowcat/ui-kit";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -14,6 +29,12 @@
   // backed on the bridge, so this unfreezes once the panel host binds and tracks
   // module install/uninstall.
   const panels = $derived([...ctx.panels.metaMap.entries()].map(([id, meta]) => ({ id, meta })));
+
+  // The saved layout names, read reactively through the bridge (`layouts.list` tracks every save and
+  // removal made after the panel host binds).
+  const layoutNames = $derived(ctx.panels.layouts.list());
+  // The row menu of one saved layout while it is open.
+  let contextMenu = $state<ContextMenuRequest | null>(null);
 
   let open = $state(false);
   let triggerEl: HTMLButtonElement;
@@ -103,6 +124,76 @@
       },
     );
     if (confirmed) ctx.panels.resetLayout();
+  }
+  /**
+   * Loads the saved layout `name` (`ctx.panels.layouts.load`), then closes the menu.
+   * @param name The saved layout to load.
+   * @returns Nothing; replaces the panel arrangement and closes the menu as side effects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each saved layout's onclick
+   * loadLayout("Mock layout");
+   * ```
+   */
+  function loadLayout(name: string): void {
+    ctx.panels.layouts.load(name);
+    closeMenu();
+  }
+  /**
+   * Asks for a name, then saves the current arrangement under it. The panel manager decides
+   * whether the save is accepted; a name that is still absent from the list afterwards was
+   * refused (the account already keeps the most layouts), which raises a warning notice. The menu
+   * closes first so the prompt takes focus from a closed menu.
+   * @returns Resolves once the prompt is answered and any save is done.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Save layout item's onclick
+   * await saveLayout();
+   * ```
+   */
+  async function saveLayout(): Promise<void> {
+    closeMenu();
+    const answer = await promptDialog(
+      { t },
+      {
+        titleKey: "panels.saveLayoutTitle",
+        messageKey: "panels.saveLayoutMessage",
+        confirmLabelKey: "panels.saveLayoutConfirm",
+        cancelLabelKey: "panels.saveLayoutCancel",
+        placeholder: t("panels.layoutNamePlaceholder"),
+        validate: (value) => (isValidLayoutName(value.trim()) ? null : t("panels.layoutNameInvalid", { max: MAX_LAYOUT_NAME_CHARS })),
+      },
+    );
+    if (answer === null) return;
+    const name = answer.trim();
+    ctx.panels.layouts.save(name);
+    if (!ctx.panels.layouts.list().includes(name)) ctx.notify(t("panels.layoutLimit", { max: MAX_NAMED_LAYOUTS }), "warning");
+  }
+  /**
+   * Asks for confirmation, then deletes the saved layout `name`. The launcher closes first so the
+   * confirm dialog takes focus from a closed menu; a dismissed dialog changes nothing.
+   * @param name The saved layout to delete.
+   * @returns Resolves once the dialog is answered and, on confirmation, the layout is removed.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to a saved layout's row menu
+   * await deleteLayout("Mock layout");
+   * ```
+   */
+  async function deleteLayout(name: string): Promise<void> {
+    closeMenu();
+    const confirmed = await confirmDialog(
+      { t },
+      {
+        titleKey: "panels.deleteLayoutTitle",
+        messageKey: "panels.deleteLayoutConfirm",
+        messageParams: { name },
+        confirmLabelKey: "panels.deleteLayout",
+        cancelLabelKey: "panels.deleteLayoutCancel",
+        danger: true,
+      },
+    );
+    if (confirmed) ctx.panels.layouts.remove(name);
   }
   // Focus recovery: a live module unload can remove the currently-focused menu item's
   // panel from `metaMap` while the menu is open (`panels`'s own $derived above already
@@ -221,19 +312,61 @@
         </button>
       {/each}
       <div class="sc-launcher-separator" role="separator"></div>
+      <div role="group" aria-label={t("panels.layouts")}>
+        <span class="sc-launcher-heading" aria-hidden="true">{t("panels.layouts")}</span>
+        <button
+          type="button"
+          role="menuitem"
+          class="sc-launcher-item btn-ghost"
+          data-testid="launcher-save-layout"
+          bind:this={itemEls[panels.length]}
+          onclick={saveLayout}
+          onkeydown={(e) => onItemKeydown(e, panels.length)}
+        >
+          <span class="sc-launcher-icon" aria-hidden="true"><Icon svg={ICONS.plus} /></span>
+          <span>{t("panels.saveLayout")}</span>
+        </button>
+        {#each layoutNames as name, i (name)}
+          <div class="sc-launcher-layout">
+            <button
+              type="button"
+              role="menuitem"
+              class="sc-launcher-item btn-ghost"
+              data-testid="launcher-layout-{name}"
+              bind:this={itemEls[panels.length + 1 + i]}
+              onclick={() => loadLayout(name)}
+              onkeydown={(e) => onItemKeydown(e, panels.length + 1 + i)}
+            >
+              <span class="sc-launcher-icon" aria-hidden="true"><Icon svg={ICONS.list} /></span>
+              <span class="sc-launcher-layout-name">{name}</span>
+            </button>
+            <span data-testid="launcher-layout-menu-{name}">
+              <RowMenuButton
+                getItems={() => [{ id: "delete", labelKey: "panels.deleteLayout", danger: true, action: () => void deleteLayout(name) }]}
+                label={t("panels.layoutActions")}
+                onOpen={(request) => (contextMenu = request)}
+              />
+            </span>
+          </div>
+        {/each}
+      </div>
+      <div class="sc-launcher-separator" role="separator"></div>
       <button
         type="button"
         role="menuitem"
         class="sc-launcher-item btn-ghost"
         data-testid="launcher-reset-layout"
-        bind:this={itemEls[panels.length]}
+        bind:this={itemEls[panels.length + 1 + layoutNames.length]}
         onclick={resetLayout}
-        onkeydown={(e) => onItemKeydown(e, panels.length)}
+        onkeydown={(e) => onItemKeydown(e, panels.length + 1 + layoutNames.length)}
       >
         <span class="sc-launcher-icon" aria-hidden="true">↺</span>
         <span>{t("panels.resetLayout")}</span>
       </button>
     </div>
+  {/if}
+  {#if contextMenu}
+    <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
   {/if}
 </div>
 
@@ -297,6 +430,26 @@
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
     }
+  }
+  .sc-launcher-heading {
+    display: block;
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+  .sc-launcher-layout {
+    display: flex;
+    align-items: center;
+    // The load button takes the row; the row menu button keeps its own touch-sized box.
+    .sc-launcher-item {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  .sc-launcher-layout-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .sc-launcher-separator {
     margin: var(--space-1) 0;

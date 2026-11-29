@@ -160,6 +160,8 @@
         role: ctx.role,
         getPanelLayout: () => ctx.uiState.getPanelLayout(),
         setPanelLayout: (blob) => ctx.uiState.setPanelLayout(blob),
+        getNamedLayouts: () => ctx.uiState.getNamedLayouts(),
+        setNamedLayouts: (store) => ctx.uiState.setNamedLayouts(store),
         bridge,
         logger: log,
         // The shape-aware default (landscape side column, portrait bottom group) and its zone

@@ -6,8 +6,9 @@ import PanelsBridgeProbe from "./__fixtures__/PanelsBridgeProbe.svelte";
 
 afterEach(() => cleanup());
 
-function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[]; emitResized: (id: string, size: PanelSize) => void } {
+function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[]; emitResized: (id: string, size: PanelSize) => void; emitLayouts: () => void } {
   const calls: string[] = [];
+  const layoutListeners = new Set<() => void>();
   const resized = new Set<(id: string, size: PanelSize) => void>();
   const meta = new Map<string, PanelMeta>([["a", { icon: "a", labelKey: "a.tab" }]]);
   return {
@@ -18,6 +19,19 @@ function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[]; emitResize
     },
     emitResized: (id, size) => {
       for (const cb of resized) cb(id, size);
+    },
+    emitLayouts: () => {
+      for (const cb of layoutListeners) cb();
+    },
+    layouts: {
+      list: () => ["Mock layout"],
+      save: (name) => calls.push(`layouts.save:${name}`),
+      load: (name) => calls.push(`layouts.load:${name}`),
+      remove: (name) => calls.push(`layouts.remove:${name}`),
+      subscribe: (cb) => {
+        layoutListeners.add(cb);
+        return () => layoutListeners.delete(cb);
+      },
     },
     open: (id) => calls.push(`open:${id}`),
     close: (id) => calls.push(`close:${id}`),
@@ -144,4 +158,35 @@ test("onResized listeners added before bind() hear the bound host's resizes unti
   off();
   impl.emitResized("sheet:a", { w: 1, h: 1 });
   expect(heard).toEqual(["sheet:a:500x600"]);
+});
+
+test("PanelsBridge.layouts reads empty and warns once before bind, then forwards to the host", () => {
+  const logger = capturingLogger();
+  const bridge = new PanelsBridge(logger);
+  expect(bridge.layouts.list()).toEqual([]);
+  bridge.layouts.save("Mock layout");
+  bridge.layouts.load("Mock layout");
+  bridge.layouts.remove("Mock layout");
+  expect(logger.warnings).toHaveLength(1);
+
+  const impl = fakeImpl();
+  bridge.bind(impl);
+  expect(bridge.layouts.list()).toEqual(["Mock layout"]);
+  bridge.layouts.save("a");
+  bridge.layouts.load("b");
+  bridge.layouts.remove("c");
+  expect(impl.calls).toEqual(["layouts.save:a", "layouts.load:b", "layouts.remove:c"]);
+});
+
+test("a layouts listener added before bind hears the host's changes after it", () => {
+  const bridge = new PanelsBridge(capturingLogger());
+  let heard = 0;
+  const off = bridge.layouts.subscribe(() => heard++);
+  const impl = fakeImpl();
+  bridge.bind(impl);
+  impl.emitLayouts();
+  expect(heard).toBe(1);
+  off();
+  impl.emitLayouts();
+  expect(heard).toBe(1);
 });
