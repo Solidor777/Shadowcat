@@ -159,6 +159,7 @@
     display: none;
   }
 }
+.sc-group-collapse-btn,
 .sc-group-menu-btn,
 .sc-group-close-btn {
   flex: none;
@@ -196,6 +197,10 @@
 // own `.dv-tab` wrapper already carries its own focus styling via its theme
 // vars; this covers the parts the skin introduces (the header buttons, popover
 // menu items — the latter styled in `PanelMenu` itself, scoped there).
+.sc-group-collapse-btn[hidden] {
+  display: none;
+}
+.sc-group-collapse-btn:focus-visible,
 .sc-group-menu-btn:focus-visible,
 .sc-group-close-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -208,6 +213,34 @@
 // `PanelMenu`'s scoped `<style>`; this class only positions it.
 .sc-panel-menu-popover {
   z-index: var(--z-popover);
+}
+
+// The sash between the stage and the bottom zone (`DockviewEngine` tags it `sc-drawer-sash`): the
+// drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area to 24px
+// (12px each side of the line) and `::after` draws a centred 40x4 grip so the drawer reads as
+// draggable on touch.
+.sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash.sc-drawer-sash {
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -10px;
+    bottom: -10px;
+    background: transparent;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 4px;
+    transform: translate(-50%, -50%);
+    border-radius: 2px;
+    background: var(--text-muted);
+    pointer-events: none;
+  }
 }
 
 // Resize hit targets: dockview's own `.dv-resize-handle-*` elements are 4px

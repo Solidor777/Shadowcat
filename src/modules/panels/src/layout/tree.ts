@@ -77,6 +77,9 @@ export interface GroupNode {
 export interface ZoneNode {
   /** The zone's tab groups, in display order. */
   groups: GroupNode[];
+  /** True while the zone renders at its tab-strip height only; `size` is kept for the expand.
+   * Absent means expanded. */
+  collapsed?: boolean;
   /** The zone's own px basis, independent of its groups' fractions; see this interface's
    * own doc. */
   size: number;
@@ -218,6 +221,15 @@ export type LayoutOp =
       zone: ZoneId;
       /** The zone's new px basis. */
       size: number;
+    }
+  | {
+      /** Collapse a zone to its tab strip or expand it again, keeping the zone's `size`; a no-op
+       * if the zone is already in the requested state. */
+      op: "collapseZone";
+      /** The zone to collapse or expand. */
+      zone: ZoneId;
+      /** True to collapse, false to expand. */
+      collapsed: boolean;
     }
   | {
       /** Set one group's fraction of its zone; a no-op if unchanged. */
@@ -778,6 +790,13 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
       const zoneNode = l.expanded.zones[o.zone];
       if (zoneNode.size === o.size) return l;
       return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [o.zone]: { ...zoneNode, size: o.size } } } };
+    }
+
+    case "collapseZone": {
+      const { collapsed: wasCollapsed, ...rest } = l.expanded.zones[o.zone];
+      if ((wasCollapsed ?? false) === o.collapsed) return l;
+      const zoneNode = o.collapsed ? { ...rest, collapsed: true } : rest;
+      return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [o.zone]: zoneNode } } };
     }
 
     case "resizeGroup": {

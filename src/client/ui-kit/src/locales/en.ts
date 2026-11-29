@@ -1007,6 +1007,8 @@ export const en: Messages = {
   "panels.minimize": "Minimize",
   "panels.restore": "Restore",
   "panels.close": "Close",
+  "panels.collapse": "Collapse",
+  "panels.expand": "Expand",
   "panels.dockRight": "Dock right",
   "panels.dockBottom": "Dock bottom",
   "panels.dockLeft": "Dock left",

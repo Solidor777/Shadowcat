@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { GroupHeaderActions, type HeaderActionsGroup } from "./headerActions";
+import { GroupHeaderActions, type HeaderActionsGroup, type ZoneCollapseControl } from "./headerActions";
+import type { LayoutOp } from "../layout/tree";
 import { STAGE_ID } from "./policy";
 
 /** A group stand-in exposing only the members `GroupHeaderActions` reads: the active panel and the
@@ -18,6 +19,7 @@ function fakeGroup(initial: string | undefined): {
     activePanel: { id: string } | undefined;
   } = { activePanel: initial === undefined ? undefined : { id: initial } };
   const group = {
+    id: "group-a",
     get activePanel() {
       return state.activePanel;
     },
@@ -63,7 +65,7 @@ function mountActions(
   document.body.appendChild(actions.element);
   return {
     menu: actions.element.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")!,
-    close: actions.element.querySelector<HTMLButtonElement>("button:not([aria-haspopup])")!,
+    close: actions.element.querySelector<HTMLButtonElement>(".sc-group-close-btn")!,
   };
 }
 
@@ -129,4 +131,81 @@ test("dispose unsubscribes from the group and closes an open popover", async () 
   actions!.dispose();
   expect(listeners.size).toBe(0);
   expect(document.querySelector(".sc-panel-menu-popover")).toBeNull();
+});
+
+/** A zone-collapse stand-in whose group lives at `where`.
+ * @param where The zone and index the group reports, or `undefined` for an unknown group.
+ * @param collapsed Whether the group's zone starts collapsed.
+ */
+function fakeCollapse(
+  where: { zone: "right" | "bottom" | "left"; index: number } | undefined,
+  collapsed = false,
+): {
+  /** The stand-in handed to `GroupHeaderActions`. */
+  control: ZoneCollapseControl;
+  /** Ops the buttons emitted. */
+  ops: LayoutOp[];
+  /** Sets the zone's collapsed state and notifies subscribers. */
+  setCollapsed: (value: boolean) => void;
+} {
+  const ops: LayoutOp[] = [];
+  const listeners = new Set<() => void>();
+  let state = collapsed;
+  return {
+    ops,
+    control: {
+      zoneOf: () => where,
+      isCollapsed: () => state,
+      emit: (op) => ops.push(op),
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    setCollapsed: (value) => {
+      state = value;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+/** Mounts the actions with a collapse control and returns the collapse button.
+ * @param zone The zone and index the group reports.
+ * @param collapsed Whether the zone starts collapsed.
+ */
+function mountCollapsible(
+  zone: { zone: "right" | "bottom" | "left"; index: number },
+  collapsed = false,
+): ReturnType<typeof fakeCollapse> & {
+  /** The collapse button. */
+  button: HTMLButtonElement;
+} {
+  const fake = fakeCollapse(zone, collapsed);
+  actions = new GroupHeaderActions(fakeGroup("chat").group, () => {}, fake.control);
+  document.body.appendChild(actions.element);
+  return { ...fake, button: actions.element.querySelector<HTMLButtonElement>(".sc-group-collapse-btn")! };
+}
+
+test("the bottom zone's first group shows Collapse and emits collapseZone", () => {
+  const { button, ops } = mountCollapsible({ zone: "bottom", index: 0 });
+  expect(button.hidden).toBe(false);
+  expect(button.getAttribute("aria-label")).toBe("Collapse");
+  button.click();
+  expect(ops).toEqual([{ op: "collapseZone", zone: "bottom", collapsed: true }]);
+});
+
+test("a collapsed bottom zone shows Expand and emits an expand op, following later state changes", () => {
+  const { button, ops, setCollapsed } = mountCollapsible({ zone: "bottom", index: 0 }, true);
+  expect(button.getAttribute("aria-label")).toBe("Expand");
+  button.click();
+  expect(ops).toEqual([{ op: "collapseZone", zone: "bottom", collapsed: false }]);
+  setCollapsed(false);
+  expect(button.getAttribute("aria-label")).toBe("Collapse");
+});
+
+test("a right-zone group and a later bottom group show no collapse button", () => {
+  expect(mountCollapsible({ zone: "right", index: 0 }).button.hidden).toBe(true);
+  actions?.dispose();
+  document.body.innerHTML = "";
+  expect(mountCollapsible({ zone: "bottom", index: 1 }).button.hidden).toBe(true);
 });

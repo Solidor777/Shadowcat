@@ -30,6 +30,26 @@ describe("encodeLayout / decodeLayout round-trip", () => {
   });
 });
 
+describe("a zone's collapsed flag", () => {
+  it("round-trips a collapsed zone", () => {
+    const l = applyOp(base(), { op: "collapseZone", zone: "bottom", collapsed: true });
+    const { layout, reset } = decodeLayout(encodeLayout(l), KNOWN, fallback);
+    expect(reset).toBe(false);
+    expect(layout.expanded.zones.bottom.collapsed).toBe(true);
+  });
+
+  it("resets when collapsed is not a boolean", () => {
+    const encoded = structuredClone(encodeLayout(base())) as PanelLayoutV1 & Record<string, unknown>;
+    const zones = encoded.expanded.zones as Record<string, unknown>;
+    const bottom = zones.bottom as Record<string, unknown>;
+    const bad = { ...encoded, expanded: { ...encoded.expanded, zones: { ...zones, bottom: { ...bottom, collapsed: "yes" } } } };
+    const fb = fallback();
+    const { layout, reset } = decodeLayout(bad, KNOWN, () => fb);
+    expect(reset).toBe(true);
+    expect(layout).toBe(fb);
+  });
+});
+
 describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
   it("returns the untouched pre-prune blob as source when valid, even with a partial known set", () => {
     const l = base(); // records both "chat" and "assets"

@@ -169,7 +169,7 @@ function isGroupNode(v: unknown): v is GroupNode {
 /** Type guard for a `ZoneNode`.
  * @param v The value to check.
  * @returns Whether `v` structurally satisfies `ZoneNode` (an array of `GroupNode`s plus a
- * non-negative `size`).
+ * non-negative `size`, plus an optional boolean `collapsed`).
  * @example
  * ```
  * // private function; not part of the public API — used by isExpandedLayout to
@@ -180,7 +180,7 @@ function isGroupNode(v: unknown): v is GroupNode {
 function isZoneNode(v: unknown): v is ZoneNode {
   if (typeof v !== "object" || v === null) return false;
   const z = v as Record<string, unknown>;
-  return Array.isArray(z.groups) && z.groups.every(isGroupNode) && isFiniteNonNeg(z.size);
+  return Array.isArray(z.groups) && z.groups.every(isGroupNode) && isFiniteNonNeg(z.size) && (z.collapsed === undefined || typeof z.collapsed === "boolean");
 }
 
 /** Type guard for an `ExpandedLayout`. `popouts` is back-compat-optional (see the inline

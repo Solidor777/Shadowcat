@@ -41,6 +41,8 @@ import folder from "@phosphor-icons/core/assets/regular/folder.svg?raw";
 import edit from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";
 import trash from "@phosphor-icons/core/assets/regular/trash.svg?raw";
 import close from "@phosphor-icons/core/assets/regular/x.svg?raw";
+import caretDown from "@phosphor-icons/core/assets/regular/caret-down.svg?raw";
+import caretUp from "@phosphor-icons/core/assets/regular/caret-up.svg?raw";
 import star from "@phosphor-icons/core/assets/regular/star.svg?raw";
 import starFilled from "@phosphor-icons/core/assets/fill/star-fill.svg?raw";
 import list from "@phosphor-icons/core/assets/regular/list.svg?raw";
@@ -150,6 +152,10 @@ export const ICONS = {
   trash,
   /** Dismiss or remove. */
   close,
+  /** Collapse a drawer to its tab strip. */
+  caretDown,
+  /** Expand a collapsed drawer. */
+  caretUp,
   /** An unfavourited item. */
   star,
   /** A favourited item. */
