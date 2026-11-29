@@ -54,7 +54,7 @@
     flex: none;
     min-width: var(--input-height-coarse);
     min-height: var(--input-height-coarse);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     cursor: pointer;
     &:disabled {
       opacity: 0.5;
