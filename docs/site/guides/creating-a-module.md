@@ -357,6 +357,10 @@ A row that offers actions builds one list of `ContextMenuItem` entries (each may
 
 `Select` is the dropdown for a choice from a list: pass `options` (`{ value, label }` entries), the chosen `value`, `onchange`, a translated `label`, and optionally `disabled`, `id` and `testid`. A list of `SELECT_MENU_MAX_OPTIONS` (12) entries or fewer opens an app-styled listbox in a `Popover` (arrow keys, Home, End, type-ahead, Enter or Space to pick, Escape to close); a longer list renders the native `<select>`.
 
+## Empty blocks and live regions
+
+`EmptyState` fills a panel that has nothing to show: pass an `icon` (an `ICONS` key), a translated `message`, and optionally an `actionLabel` with `onaction` for one button. It holds no text of its own. `LiveRegion` announces a change to screen readers: pass `message` and optionally `politeness` (`"polite"` or `"assertive"`). The region is in the page from mount with no text, and the text is written when `message` changes.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:
