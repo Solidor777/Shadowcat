@@ -65,4 +65,40 @@ describe("OverflowBar", () => {
     expect(actions[2]).toHaveBeenCalledOnce();
     expect(actions[1]).not.toHaveBeenCalled();
   });
+
+  it("returns focus to the More button after Escape and after choosing an item", async () => {
+    stubObserver(100);
+    stubWidths();
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    const more = screen.getByRole("button", { name: "More" });
+
+    await fireEvent.click(more);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(more);
+
+    await fireEvent.click(more);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Item 2" }));
+    await tick();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("counts the flex gap so the visible items and the More button fit", async () => {
+    stubObserver(130);
+    stubWidths();
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = real(el, pseudo);
+      return (el as HTMLElement).dataset?.measure ? ({ columnGap: "8px" } as CSSStyleDeclaration) : style;
+    });
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+
+    // Three 40px icons plus two 8px gaps need 136px, over the 130px bar: one item and More fit.
+    const bar = screen.getByRole("toolbar", { name: "Tools" });
+    expect(bar.querySelectorAll(".sc-overflow-visible button")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
+  });
 });

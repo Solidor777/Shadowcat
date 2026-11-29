@@ -42,12 +42,19 @@
   let fullRow = $state<HTMLDivElement | null>(null);
   let iconRow = $state<HTMLDivElement | null>(null);
   let moreEl = $state<HTMLButtonElement | null>(null);
+  let moreButton = $state<HTMLButtonElement | null>(null);
+  let gap = $state(0);
   let moreOpen = $state(false);
   let menuEls: HTMLButtonElement[] = $state([]);
 
   const layout = $derived(
     fullWidths.length === items.length && iconWidths.length === items.length
-      ? overflowLayout(available, fullWidths, iconWidths, moreWidth)
+      ? overflowLayout(
+          available + gap,
+          fullWidths.map((w) => w + gap),
+          iconWidths.map((w) => w + gap),
+          moreWidth + gap,
+        )
       : { mode: "full" as const, visible: items.length },
   );
   const iconOnly = $derived(layout.mode !== "full");
@@ -69,6 +76,8 @@
 
   const menuKeyboard = createMenuKeyboard(enabledMenuEls, () => (moreOpen = false));
 
+  // Each width carries one trailing flex gap and the available width one extra gap, so the layout's
+  // sums equal the rendered row width (n widths have n - 1 gaps between them).
   // Measures the width of every item with and without its label, and of the More button, from the
   // hidden measuring rows; reruns when the items change.
   $effect(() => {
@@ -77,6 +86,7 @@
     fullWidths = Array.from(fullRow.children, (c) => (c as HTMLElement).offsetWidth);
     iconWidths = Array.from(iconRow.children, (c) => (c as HTMLElement).offsetWidth).slice(0, items.length);
     moreWidth = moreEl.offsetWidth;
+    gap = Number.parseFloat(getComputedStyle(fullRow).columnGap) || 0;
   });
 
   // Tracks the bar's own width.
@@ -107,6 +117,7 @@
    */
   function choose(item: OverflowBarItem): void {
     moreOpen = false;
+    moreButton?.focus();
     item.onclick();
   }
 </script>
@@ -132,11 +143,12 @@
         aria-expanded={moreOpen}
         aria-label={t("ui.more")}
         title={t("ui.more")}
+        bind:this={moreButton}
         onclick={() => (moreOpen = !moreOpen)}
       ><Icon svg={ICONS.more} /></button>
     {/if}
   </div>
-  <Popover anchor={rootEl} open={moreOpen} onClose={() => (moreOpen = false)} label={t("ui.more")} placement="below">
+  <Popover anchor={moreButton} open={moreOpen} onClose={() => (moreOpen = false)} label={t("ui.more")} placement="below">
     <div role="menu" class="sc-overflow-menu">
       {#each hidden as item, i (item.id)}
         <button
