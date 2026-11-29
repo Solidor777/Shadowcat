@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { GroupHeaderActions, type HeaderActionsGroup, type ZoneCollapseControl } from "./headerActions";
+import { GroupHeaderActions, mountPanelMenu, type HeaderActionsGroup, type ZoneCollapseControl } from "./headerActions";
 import type { LayoutOp } from "../layout/tree";
 import { STAGE_ID } from "./policy";
 
@@ -208,4 +208,41 @@ test("a right-zone group and a later bottom group show no collapse button", () =
   actions?.dispose();
   document.body.innerHTML = "";
   expect(mountCollapsible({ zone: "bottom", index: 1 }).button.hidden).toBe(true);
+});
+
+/** Makes every element report a rect: the popover a fixed menu size, any other element `anchorRect`.
+ * @param anchorRect The rect the anchor reports.
+ */
+function stubRects(anchorRect: DOMRect): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("sc-panel-menu-popover") ? new DOMRect(0, 0, 144, 120) : anchorRect;
+  });
+}
+
+test("a menu opened from a button at the right edge is moved inside the viewport", () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  const anchor = document.createElement("button");
+  document.body.appendChild(anchor);
+  stubRects(new DOMRect(1230, 0, 24, 30));
+  const close = mountPanelMenu(anchor, () => {});
+  const popover = document.querySelector<HTMLElement>(".sc-panel-menu-popover")!;
+  expect(popover.style.left).toBe("1136px");
+  expect(popover.style.top).toBe("30px");
+  close();
+  vi.restoreAllMocks();
+});
+
+test("a menu opened at a point near the bottom-right corner is moved inside the viewport", () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  const anchor = document.createElement("div");
+  document.body.appendChild(anchor);
+  stubRects(new DOMRect(1200, 10, 80, 30));
+  const close = mountPanelMenu(anchor, () => {}, undefined, { x: 1270, y: 790 });
+  const popover = document.querySelector<HTMLElement>(".sc-panel-menu-popover")!;
+  expect(popover.style.left).toBe("1136px");
+  expect(popover.style.top).toBe("680px");
+  close();
+  vi.restoreAllMocks();
 });

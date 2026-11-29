@@ -31,7 +31,8 @@ export interface HeaderActionsSubscription {
  * listener/DOM/state behind. With no `at`, the popover sits under `anchor` and a pointerdown inside
  * `anchor` does not close it, because the anchor's own click handler toggles it closed (closing on
  * the press would let that click reopen it). With `at`, the popover opens at that viewport point and
- * every pointerdown outside the popover closes it, since no toggle handler owns the anchor.
+ * every pointerdown outside the popover closes it, since no toggle handler owns the anchor. Either
+ * way the popover is kept inside the viewport.
  * @param anchor The element the popover is positioned under (unless `at` is given) and, on close,
  * refocused (unless a Tab-driven close asked to skip that).
  * @param onCommand Called with the chosen `MenuCommand` once, right before the popover closes itself.
@@ -62,6 +63,11 @@ export function mountPanelMenu(
   container.style.top = `${at?.y ?? rect.bottom}px`;
   container.style.left = `${at?.x ?? rect.left}px`;
   document.body.appendChild(container);
+  const clamp = (): void => {
+    const box = container.getBoundingClientRect();
+    container.style.left = `${Math.max(0, Math.min(at?.x ?? rect.left, window.innerWidth - box.width))}px`;
+    container.style.top = `${Math.max(0, Math.min(at?.y ?? rect.bottom, window.innerHeight - box.height))}px`;
+  };
 
   let closed = false;
   // `returnFocus` (default true) lets a Tab-driven close (APG Menu Button
@@ -85,6 +91,9 @@ export function mountPanelMenu(
     close();
   };
   const app = mount(PanelMenu, { target: container, props: { onCommand, onClose: close } });
+  // The menu has a minimum width and a header button sits at the viewport's right edge in a right
+  // dock, so the popover is moved back inside the viewport once its size is known.
+  clamp();
   document.addEventListener("pointerdown", onDocPointerDown, true);
   // First menu item takes focus (WAI-ARIA Menu pattern: opening a menu moves
   // focus onto it). Deferred a tick: `mount()` has already appended the
