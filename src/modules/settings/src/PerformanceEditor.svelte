@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import type { PerformancePreset, PerformanceSettings } from "@shadowcat/core";
 
   const { t, performance } = getAppContext();
@@ -16,15 +16,14 @@
   type BooleanKey = "antialias" | "tokenFx" | "nameplatesAndBars" | "vfx" | "dice3d" | "spatialAudio" | "idleSkip" | "reducedMotion";
 
   /** Applies the fps-cap select's value (`"uncapped"` stays the literal; digits parse).
-   * @param e The select's change event.
+   * @param raw The picked option's value.
    * @example
    * ```
-   * // private function; not part of the public API — wired to the fps-cap <select>'s onchange
-   * setFpsCap(new Event("change"));
+   * // private function; not part of the public API — wired to the fps-cap Select's onchange
+   * setFpsCap("30");
    * ```
    */
-  function setFpsCap(e: Event): void {
-    const raw = (e.currentTarget as HTMLSelectElement).value;
+  function setFpsCap(raw: string): void {
     performance.set({ fpsCap: raw === "uncapped" ? "uncapped" : (Number(raw) as 30 | 60 | 120) });
   }
 
@@ -41,15 +40,15 @@
   }
 
   /** Applies the lighting-quality select's value.
-   * @param e The select's change event.
+   * @param raw The picked option's value.
    * @example
    * ```
-   * // private function; not part of the public API — wired to the lighting <select>'s onchange
-   * setLighting(new Event("change"));
+   * // private function; not part of the public API — wired to the lighting Select's onchange
+   * setLighting("full");
    * ```
    */
-  function setLighting(e: Event): void {
-    performance.set({ lighting: (e.currentTarget as HTMLSelectElement).value as PerformanceSettings["lighting"] });
+  function setLighting(raw: string): void {
+    performance.set({ lighting: raw as PerformanceSettings["lighting"] });
   }
 
   /** Builds the change handler for one boolean budget checkbox.
@@ -85,13 +84,15 @@
       <span class="custom-badge">{t("performance.preset.custom")}</span>
     {/if}
   </div>
-  <label>{t("performance.fpsCap")}
-    <select data-testid="perf-fps-cap" value={String(performance.current.fpsCap)} onchange={setFpsCap}>
-      {#each FPS_CAPS as cap (cap)}
-        <option value={String(cap)}>{cap === "uncapped" ? t("performance.uncapped") : cap}</option>
-      {/each}
-    </select>
-  </label>
+  <div>{t("performance.fpsCap")}
+    <Select
+      testid="perf-fps-cap"
+      label={t("performance.fpsCap")}
+      options={FPS_CAPS.map((cap) => ({ value: String(cap), label: cap === "uncapped" ? t("performance.uncapped") : String(cap) }))}
+      value={String(performance.current.fpsCap)}
+      onchange={setFpsCap}
+    />
+  </div>
   <label>{t("performance.renderScale")}
     <input
       type="range"
@@ -102,13 +103,15 @@
     />
     <span>{performance.current.renderScale.toFixed(2)}</span>
   </label>
-  <label>{t("performance.lighting")}
-    <select data-testid="perf-lighting" value={performance.current.lighting} onchange={setLighting}>
-      {#each LIGHTING_MODES as mode (mode)}
-        <option value={mode}>{t(`performance.lighting.${mode}`)}</option>
-      {/each}
-    </select>
-  </label>
+  <div>{t("performance.lighting")}
+    <Select
+      testid="perf-lighting"
+      label={t("performance.lighting")}
+      options={LIGHTING_MODES.map((mode) => ({ value: mode, label: t(`performance.lighting.${mode}`) }))}
+      value={performance.current.lighting}
+      onchange={setLighting}
+    />
+  </div>
   <label><input type="checkbox" data-testid="perf-antialias" checked={performance.current.antialias} onchange={toggle("antialias")} /> {t("performance.antialias")}</label>
   <label><input type="checkbox" data-testid="perf-token-fx" checked={performance.current.tokenFx} onchange={toggle("tokenFx")} /> {t("performance.tokenFx")}</label>
   <label><input type="checkbox" data-testid="perf-nameplates-and-bars" checked={performance.current.nameplatesAndBars} onchange={toggle("nameplatesAndBars")} /> {t("performance.nameplatesAndBars")}</label>

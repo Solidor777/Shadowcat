@@ -1,7 +1,8 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // Multi-level authoring, viewing and teleport e2e: a GM authors two floors on the world's
 // single (default, unnamed) scene via LevelsEditor, places a player-owned token on the lower
@@ -104,7 +105,8 @@ async function uploadAsset(page: Page, filename: string, expectedCount: number):
 async function authorTwoLevels(gm: Page): Promise<{ groundId: string; upperId: string }> {
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-scene-browser:panel").click();
-  await gm.getByTestId("levels-toggle").first().click();
+  await gm.getByRole("button", { name: "Scene actions" }).first().click();
+  await gm.getByTestId("context-menu-item-levels").click();
   const editor = gm.getByTestId("levels-editor");
   await expect(editor).toBeVisible();
 
@@ -164,7 +166,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -195,8 +197,8 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // needs no vision/lighting authoring, so unrestricted movement is the correct setup here too.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 
@@ -229,7 +231,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await gm.getByTestId("launcher-item-actors:panel").click();
     await activateTool(gm, "select");
     await clickScene(gm, PLAYER_START);
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // --- Switch to Upper and place the NPC token there. ---
@@ -269,7 +271,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // for why that is the correct same-scene authoring path). ---
     await gm.getByTestId("tool-region").click();
     await gm.getByTestId("region-trigger-add").click();
-    await gm.getByTestId("region-trigger-effect").selectOption("teleport");
+    await chooseOption(gm.getByTestId("region-trigger-effect"), "teleport");
     await gm.getByTestId("region-trigger-teleport-x").fill(String(NPC_START.x));
     await gm.getByTestId("region-trigger-teleport-y").fill(String(NPC_START.y));
     const teleportElevation = gm.getByTestId("region-trigger-teleport-elevation");
@@ -380,7 +382,7 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
   // Author a ScrollingText region trigger covering a cell the token will walk through.
   await page.getByTestId("tool-region").click();
   await page.getByTestId("region-trigger-add").click();
-  await page.getByTestId("region-trigger-effect").selectOption("scrolling_text");
+  await chooseOption(page.getByTestId("region-trigger-effect"), "scrolling_text");
   await page.getByTestId("region-trigger-scrolling-text").fill(ST_TEXT);
   await dragScene(page, ST_REGION_A, ST_REGION_B);
 

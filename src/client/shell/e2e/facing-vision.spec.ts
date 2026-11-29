@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -59,7 +59,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -113,11 +113,11 @@ test("a player turning a facing-limited token moves the lit region to the side i
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await row.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(row.getByLabel("Owner"), playerName);
 
     // Sight for the actor, so the dark default scene lights what it perceives.
     await row.getByTestId("vision-add").click();
-    await row.getByTestId("vision-mode-0").selectOption({ index: 0 });
+    await chooseOption(row.getByTestId("vision-mode-0"), "Darkvision");
     await row.getByTestId("vision-range-0").fill("12");
     await row.getByTestId("vision-range-0").press("Tab");
 

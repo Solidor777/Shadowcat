@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dblclickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -176,7 +176,7 @@ async function setupTorchScene(
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -224,7 +224,7 @@ async function setupTorchScene(
   await actors.getByRole("button", { name: "Create actor" }).click();
   const watcher = actors.getByRole("listitem").filter({ hasText: "Watcher" });
   await expect(watcher).toHaveCount(1);
-  await watcher.getByLabel("Owner").selectOption({ label: playerName });
+  await chooseOption(watcher.getByLabel("Owner"), playerName);
 
   await actors.getByLabel("Name", { exact: true }).fill("Bearer");
   await pickActorArt(gm);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -69,9 +69,9 @@ describe("TokenLightControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-light-mode") as HTMLSelectElement;
-    expect(select.value).toBe("inherit");
-    await fireEvent.change(select, { target: { value: "suppress" } });
+    const select = screen.getByTestId("token-light-mode");
+    expect(selectedLabel(select)).toBe("actors.lightInherit");
+    await pickOption(select, "actors.lightSuppress");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -95,7 +95,7 @@ describe("TokenLightControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-light-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-light-mode"))).toBe("actors.lightCustom");
     await fireEvent.change(screen.getByTestId("emission-dim"), { target: { value: "9" } });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -120,8 +120,8 @@ describe("TokenLightControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-light-mode") as HTMLSelectElement).value).toBe("suppress");
-    await fireEvent.change(screen.getByTestId("token-light-mode"), { target: { value: "inherit" } });
+    expect(selectedLabel(screen.getByTestId("token-light-mode"))).toBe("actors.lightSuppress");
+    await pickOption(screen.getByTestId("token-light-mode"), "actors.lightInherit");
     const call = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];
     if (call[0].op !== "update") throw new Error("expected update");
     expect(call[0].changes[0].new).toMatchObject({ light: null });

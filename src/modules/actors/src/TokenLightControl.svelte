@@ -5,7 +5,7 @@
   // token's embedded copy ignores them and a raw token has no actor to inherit from (mirrors
   // `resolveTokenActor`'s precedence), so both render nothing here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, LightEmissionEditor, Select } from "@shadowcat/ui-kit";
   import { resolveTokenActor, DEFAULT_LIGHT_EMISSION, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type LightEmission } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -89,18 +89,20 @@
 
 {#if token && linked && editable}
   <div class="token-light">
-    <label>
+    <div>
       {t("actors.tokenLight")}
-      <select
-        data-testid="token-light-mode"
+      <Select
+        testid="token-light-mode"
+        label={t("actors.tokenLight")}
+        options={[
+          { value: "inherit", label: t("actors.lightInherit") },
+          { value: "suppress", label: t("actors.lightSuppress") },
+          { value: "custom", label: t("actors.lightCustom") },
+        ]}
         value={mode}
-        onchange={(e) => chooseMode(e.currentTarget.value)}
-      >
-        <option value="inherit">{t("actors.lightInherit")}</option>
-        <option value="suppress">{t("actors.lightSuppress")}</option>
-        <option value="custom">{t("actors.lightCustom")}</option>
-      </select>
-    </label>
+        onchange={chooseMode}
+      />
+    </div>
     {#if mode === "custom" && rawOverride}
       <LightEmissionEditor value={rawOverride} carriedByToken onCommit={(next) => setOverride(next)} />
     {/if}
@@ -112,8 +114,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .token-light select {
-    min-height: 44px;
   }
 </style>

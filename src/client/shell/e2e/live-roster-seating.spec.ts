@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 
 // A member seated while the GM is connected appears in the GM's roster with no reload: the
@@ -37,7 +37,7 @@ test("a member who redeems an invite appears in a connected GM's roster without 
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);

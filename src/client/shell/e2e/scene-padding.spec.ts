@@ -1,6 +1,7 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -114,7 +115,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -144,7 +145,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
     // Unrestricted removes the visibility mask, so the margin's reach is the only thing under test.
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     const margin = gm.getByLabel("Margin around the scene (cells)", { exact: true });
     await margin.fill(String(MARGIN_CELLS));
     await margin.press("Tab"); // the input commits on change, which a number field fires on blur
@@ -178,7 +179,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-item-actors:panel").click();
     await activateTool(gm, "select");
     await clickScene(gm, canvasOf(PLACE));
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();

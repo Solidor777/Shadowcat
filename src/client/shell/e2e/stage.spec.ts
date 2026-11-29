@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, chooseOption } from "./fixtures";
 import { activateTool, clickScene, dragScenePath, sceneCenter } from "./stage-gestures";
 
 // A 1×1 PNG used as token art.
@@ -135,7 +135,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   // "Name" label text — an unscoped locator would be ambiguous.
   const actorsPanel = page.locator(".actors");
   await actorsPanel.getByPlaceholder("Name", { exact: true }).fill("Wisp");
-  await actorsPanel.getByLabel("Visual").selectOption("animated");
+  await chooseOption(actorsPanel.getByLabel("Visual"), "Animated");
   // Ordered multi-pick through the modal: both frames, in upload order.
   await actorsPanel.getByTestId("visual-pick-frames").click();
   const pickDialog = page.getByTestId("asset-pick-dialog");
@@ -307,12 +307,12 @@ test("GM vision dropdown: see-all / preview-fog drive the fog in real GL", async
   await expect(host).toHaveAttribute("data-gm-view", "all");
 
   // "Preview fog" → the player view (full fog) renders in real GL; the effective mode flips to masked.
-  await page.getByTestId("gm-view-select").selectOption("fog");
+  await chooseOption(page.getByTestId("gm-view-select"), "Preview fog");
   await expect(host).toHaveAttribute("data-gm-view", "fog");
   await expect(host).toHaveAttribute("data-vision-mode", "masked");
 
   // Back to "See all" → no fog restored.
-  await page.getByTestId("gm-view-select").selectOption("all");
+  await chooseOption(page.getByTestId("gm-view-select"), "See all");
   await expect(host).toHaveAttribute("data-gm-view", "all");
   await expect(host).toHaveAttribute("data-vision-mode", "all");
 });
@@ -391,7 +391,8 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-scene-browser:panel").click();
   const scenesPanel = page.getByRole("region", { name: "Scenes" });
-  await scenesPanel.getByRole("button", { name: "Set background image" }).first().click();
+  await scenesPanel.getByRole("button", { name: "Scene actions" }).first().click();
+  await page.getByTestId("context-menu-item-background").click();
   const pick = scenesPanel.getByRole("button", { name: "bg.png" });
   await expect(pick).toBeVisible({ timeout: 10_000 });
   await pick.click();

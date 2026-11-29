@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { duckPercent } from "./duckPercent";
   import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
@@ -26,6 +26,9 @@
   // Reactive subscription bridge: every derived below calls subscribe() before reading the
   // document store (the sheets-skill invariant — a plain read establishes no dependency).
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
+
+  /** The token the GM listens as; "" follows the GM's own token. */
+  let listenAsChoice = $state("");
 
   const CHANNELS: AudioChannelId[] = ["master", "music", "ambience", "sfx", "ui"];
   const CHANNEL_LABEL: Record<AudioChannelId, string> = {
@@ -281,16 +284,16 @@
   {#if isGm}
     <label>
       {t("audio.listenAs")}
-      <select
-        data-testid="audio-listen-as"
-        aria-label={t("audio.listenAs")}
-        onchange={(e) => ctx.audio.listenAs((e.currentTarget as HTMLSelectElement).value || null)}
-      >
-        <option value="">{t("audio.listenAsOwn")}</option>
-        {#each sceneTokens as tok, i (tok.id)}
-          <option value={tok.id}>{tokenLabel(tok, i)}</option>
-        {/each}
-      </select>
+      <Select
+        label={t("audio.listenAs")}
+        options={[{ value: "", label: t("audio.listenAsOwn") }, ...sceneTokens.map((tok, i) => ({ value: tok.id, label: tokenLabel(tok, i) }))]}
+        value={listenAsChoice}
+        onchange={(picked) => {
+        listenAsChoice = picked;
+        ctx.audio.listenAs(picked || null);
+        }}
+        testid="audio-listen-as"
+      />
     </label>
   {/if}
 

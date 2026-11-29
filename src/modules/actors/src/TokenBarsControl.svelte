@@ -5,7 +5,7 @@
   // ignores them and a raw token has no actor to inherit from (mirrors `resolveTokenActor`'s
   // precedence), so both render nothing here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { buildUpdate, type ActorEngine, type BarAttribute, type BarDisplayMode, type TokenEngine, type TokenOverrides, type WireDocument } from "@shadowcat/core";
   import BarModeSelect from "./BarModeSelect.svelte";
   import BarsEditor from "./BarsEditor.svelte";
@@ -88,7 +88,7 @@
 
 {#if token && linked && editable}
   <div class="token-bars">
-    <label>
+    <div>
       {t("actors.tokenNameplateMode")}
       <BarModeSelect
         value={rawNameplateMode}
@@ -97,14 +97,20 @@
         testId="token-nameplate-mode"
         onChange={(mode: BarDisplayMode | null) => writeOverrides({ nameplate_mode: mode ?? undefined })}
       />
-    </label>
-    <label>
+    </div>
+    <div>
       {t("actors.tokenBars")}
-      <select data-testid="token-bars-source" value={rawBars === null ? "inherit" : "custom"} onchange={(e) => setCustom(e.currentTarget.value === "custom")}>
-        <option value="inherit">{t("actors.barsInherit")}</option>
-        <option value="custom">{t("actors.barsCustom")}</option>
-      </select>
-    </label>
+      <Select
+        testid="token-bars-source"
+        label={t("actors.tokenBars")}
+        options={[
+          { value: "inherit", label: t("actors.barsInherit") },
+          { value: "custom", label: t("actors.barsCustom") },
+        ]}
+        value={rawBars === null ? "inherit" : "custom"}
+        onchange={(next) => setCustom(next === "custom")}
+      />
+    </div>
     {#if rawBars !== null}
       <BarsEditor bars={rawBars} onCommit={(next) => writeOverrides({ bars: next })} />
     {/if}
@@ -116,8 +122,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .token-bars select {
-    min-height: 44px;
   }
 </style>

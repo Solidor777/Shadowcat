@@ -1,4 +1,4 @@
-import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { test, expect, login, type WorkerAccount, chooseOption } from "./fixtures";
 
 async function enterFreshWorld(
   page: import("@playwright/test").Page,
@@ -62,7 +62,7 @@ test("a theme switch applies immediately, persists to ui-state, and survives a r
       return false;
     }
   });
-  await themeSelect.selectOption("slate-light");
+  await chooseOption(themeSelect, "Slate (light)");
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
   await persistResponse;
 
@@ -154,7 +154,7 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
       page.evaluate(() => document.documentElement.style.getPropertyValue("--accent")),
     )
     .toBe("#2d6ee8");
-  await expect(page.getByLabel("Theme")).toHaveValue("slate-dark");
+  await expect(page.getByLabel("Theme")).toHaveText("Slate (dark)");
 });
 
 // Theme isolation end to end in a real browser: with a non-default theme
@@ -169,7 +169,7 @@ test("an isolated subtree keeps engine defaults under a non-default theme", asyn
 }) => {
   await enterFreshWorld(page, "Theme Isolation World", account);
   await page.getByTestId("topbar-settings").click();
-  await page.getByLabel("Theme").selectOption("slate-light");
+  await chooseOption(page.getByLabel("Theme"), "Slate (light)");
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
 
   const probe = await page.evaluate(() => {

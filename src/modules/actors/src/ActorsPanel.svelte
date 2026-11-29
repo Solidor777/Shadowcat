@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select } from "@shadowcat/ui-kit";
   import { ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
   import FaceSwapPalette from "./FaceSwapPalette.svelte";
@@ -104,6 +104,11 @@
   let hideName = $state(false);
   let faction = $state<string | null>(null);
   let shape = $state<"square" | "circle">("square");
+  /** The two footprint shapes, offered by the per-row and create-form shape selects. */
+  const shapeOptions = $derived([
+    { value: "square", label: t("actors.shapeSquare") },
+    { value: "circle", label: t("actors.shapeCircle") },
+  ]);
   let sizeW = $state(1);
   let sizeH = $state(1);
   /** The create form's pending vision-mode assignments (empty = the new actor has no senses).
@@ -518,7 +523,7 @@
 </script>
 
 <section class="actors" data-tour="actors.panel">
-  <h3 class="panel-title">{t("actors.title")}</h3>
+  <h2 class="panel-title">{t("actors.title")}</h2>
   <TokenOwnerControl tokenId={selectedTokenId} />
   <TokenRotationControl tokenId={selectedTokenId} />
   <TokenQuickEdit tokenId={quickEditTokenId} />
@@ -571,32 +576,27 @@
                resolves through it server-side (`effective_owner`), so re-assigning
                re-owns all of them with no per-token write. `old` is the raw stored
                `owner` — the server's field-level OCC check compares against it. -->
-          <select
-            aria-label={t("actors.actorOwner")}
+          <Select
+            label={t("actors.actorOwner")}
+            options={[
+              { value: "", label: t("actors.ownerNobody") },
+              ...[...ctx.members.entries()].map(([uid, uname]) => ({ value: uid, label: uname })),
+            ]}
             value={a.owner ?? ""}
-            onchange={(e) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/owner", old: a.owner ?? null, value: e.currentTarget.value || null }])])}
-          >
-            <option value="">{t("actors.ownerNobody")}</option>
-            {#each [...ctx.members.entries()] as [uid, uname] (uid)}
-              <option value={uid}>{uname}</option>
-            {/each}
-          </select>
-          <select
-            aria-label={t("actors.faction")}
+            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/owner", old: a.owner ?? null, value: next || null }])])}
+          />
+          <Select
+            label={t("actors.faction")}
+            options={[{ value: "", label: "—" }, ...factionOptions.map(([id, f]) => ({ value: id, label: f.name }))]}
             value={(a.engine as FactionEngineShape | undefined)?.faction ?? ""}
-            onchange={(e) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/faction", old: (a.engine as FactionEngineShape | undefined)?.faction ?? null, value: e.currentTarget.value || null }])])}
-          >
-            <option value="">—</option>
-            {#each factionOptions as [id, f] (id)}<option value={id}>{f.name}</option>{/each}
-          </select>
-          <select
-            aria-label={t("actors.shape")}
+            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/faction", old: (a.engine as FactionEngineShape | undefined)?.faction ?? null, value: next || null }])])}
+          />
+          <Select
+            label={t("actors.shape")}
+            options={shapeOptions}
             value={(a.engine as ShapeEngineShape | undefined)?.shape ?? "square"}
-            onchange={(e) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/shape", old: (a.engine as ShapeEngineShape | undefined)?.shape ?? "square", value: e.currentTarget.value }])])}
-          >
-            <option value="square">{t("actors.shapeSquare")}</option>
-            <option value="circle">{t("actors.shapeCircle")}</option>
-          </select>
+            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/shape", old: (a.engine as ShapeEngineShape | undefined)?.shape ?? "square", value: next }])])}
+          />
           <!-- Per-row size inputs dispatch an update op (not bind:value), so e.currentTarget.value
                is a string; Number(...) coerces it because `ActorEngine.size` is numeric — the
                server reads those fields as `f64` in `footprint::resolve_footprint_cells`. -->
@@ -632,12 +632,12 @@
                whole-payload /engine/bars updates with the raw stored values as the OCC pre-image. -->
           <div class="bars-edit" aria-label={t("actors.bars")}>
             <span>{t("actors.bars")}</span>
-            <label>{t("actors.nameplateMode")}
+            <div class="field">{t("actors.nameplateMode")}
               <BarModeSelect
                 value={nameplateModeOf(a) ?? "hover"} label={t("actors.nameplateMode")} testId="actor-nameplate-mode"
                 onChange={(mode) => mode !== null && commitNameplateMode(a, mode)}
               />
-            </label>
+            </div>
             <BarsEditor bars={barsOf(a) ?? []} onCommit={(next) => commitBars(a, next)} />
           </div>
           <!-- Per-row carried-light toggle + editor; commits whole-payload /engine/light updates. -->
@@ -688,18 +688,17 @@
     <input placeholder={t("actors.displayName")} aria-label={t("actors.displayName")} bind:value={displayName} />
     <label><input type="checkbox" bind:checked={instanceOnDrop} /> {t("actors.instanceOnDrop")}</label>
     <label><input type="checkbox" bind:checked={hideName} /> {t("actors.hideName")}</label>
-    <label>{t("actors.faction")}
-      <select bind:value={faction}>
-        <option value={null}>—</option>
-        {#each factionOptions as [id, f] (id)}<option value={id}>{f.name}</option>{/each}
-      </select>
-    </label>
-    <label>{t("actors.shape")}
-      <select bind:value={shape}>
-        <option value="square">{t("actors.shapeSquare")}</option>
-        <option value="circle">{t("actors.shapeCircle")}</option>
-      </select>
-    </label>
+    <div class="field">{t("actors.faction")}
+      <Select
+        label={t("actors.faction")}
+        options={[{ value: "", label: "—" }, ...factionOptions.map(([id, f]) => ({ value: id, label: f.name }))]}
+        value={faction ?? ""}
+        onchange={(next) => (faction = next || null)}
+      />
+    </div>
+    <div class="field">{t("actors.shape")}
+      <Select label={t("actors.shape")} options={shapeOptions} value={shape} onchange={(next) => (shape = next as typeof shape)} />
+    </div>
     <label>{t("actors.size")}
       <input type="number" min="0.5" step="0.5" aria-label={t("actors.width")} bind:value={sizeW} />
       <input type="number" min="0.5" step="0.5" aria-label={t("actors.height")} bind:value={sizeH} />
@@ -718,12 +717,12 @@
     </div>
     <div class="bars-edit">
       <span>{t("actors.bars")}</span>
-      <label>{t("actors.nameplateMode")}
+      <div class="field">{t("actors.nameplateMode")}
         <BarModeSelect
           value={pendingNameplateMode ?? "hover"} label={t("actors.nameplateMode")} testId="create-nameplate-mode"
           onChange={(mode) => (pendingNameplateMode = mode)}
         />
-      </label>
+      </div>
       <BarsEditor bars={pendingBars} onCommit={(next) => (pendingBars = next)} />
     </div>
     {#if ctx.role === "gm"}
@@ -803,13 +802,15 @@
   }
   input,
   label,
+  .field,
   button[type="submit"] {
     min-height: 32px;
   }
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
     input,
-    label {
+    label,
+    .field {
       min-height: var(--input-height-coarse);
     }
   }

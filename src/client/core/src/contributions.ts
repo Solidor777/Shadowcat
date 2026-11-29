@@ -57,6 +57,19 @@ export interface PanelBadge {
   subscribe(cb: () => void): () => void;
 }
 
+/** Live panel title seam (e.g. a sheet showing its document's name). Like `PanelBadge`, the
+ * value changes over a session independent of any panel-manager `apply()` cycle, so it
+ * carries its own subscribe/read pair. */
+export interface PanelTitle {
+  /** Current title text; `null` makes the host fall back to the translated `labelKey`.
+   * @returns The title to show, or `null`. */
+  get(): string | null;
+  /** Notifies on every title change; returns an unsubscribe.
+   * @param cb Called with no arguments after the title changes.
+   * @returns An unsubscribe function. */
+  subscribe(cb: () => void): () => void;
+}
+
 /** Panel metadata for the `shadowcat.panel` contract (the panel-manager host's
  * contribution shape). Plain data — framework-neutral. `labelKey` is an i18n key the HOST resolves at
  * render (locale-reactive); `gmOnly` panels are hidden from non-GM users by the host. */
@@ -73,6 +86,8 @@ export interface PanelMeta {
   defaultPlacement?: DefaultPlacement;
   /** Optional live unread/notification count rendered in the tab chrome. */
   badge?: PanelBadge;
+  /** Optional live title the host shows instead of the translated `labelKey` while `get()` returns a string. */
+  title?: PanelTitle;
 }
 
 /** Contract id panel modules contribute under for the panel-manager host. */

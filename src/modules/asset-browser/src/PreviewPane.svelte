@@ -163,15 +163,19 @@
     <dd>{asset.content_type}</dd>
     <dt>{t("assetBrowser.metaSize")}</dt>
     <dd>{fmtBytes(asset.byte_size)}</dd>
-    {#if asset.original_retained}
-      <dt>{t("assetBrowser.metaOriginal")}</dt>
-      <dd>{asset.original_content_type} · {fmtBytes(asset.original_byte_size)}</dd>
-    {/if}
     {#if asset.conversion_note}
       <dt>{t("assetBrowser.metaNote")}</dt>
       <dd>{asset.conversion_note}</dd>
     {/if}
   </dl>
+  {#if asset.original_retained}
+    <p class="original">
+      {t("assetBrowser.metaOriginal", {
+        format: (asset.original_content_type ?? "").split("/").pop()?.toUpperCase() ?? "",
+        size: fmtBytes(asset.original_byte_size),
+      })}
+    </p>
+  {/if}
 
   <div class="tags">
     {#each asset.tags as tag (tag)}
@@ -305,6 +309,11 @@
     dd {
       margin: 0;
     }
+  }
+  .original {
+    margin: 0;
+    font-size: var(--font-size-label);
+    color: var(--text-muted);
   }
   .tags {
     display: flex;

@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { activateTool, clickScene, dragScenePath, sceneCenter, sceneOrigin } from "./stage-gestures";
 import { measureSecureContextMembers, SECURE_CONTEXT_MEMBERS, ALWAYS_PRESENT } from "../e2e-support/secure-context";
@@ -156,7 +156,8 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   // Level authoring (`LevelsEditor` id).
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-scene-browser:panel").click();
-  await page.getByTestId("levels-toggle").first().click();
+  await page.getByRole("button", { name: "Scene actions" }).first().click();
+  await page.getByTestId("context-menu-item-levels").click();
   const editor = page.getByTestId("levels-editor");
   await editor.getByTestId("level-add").click();
   await expect(editor.getByTestId("level-row")).toHaveCount(1);
@@ -221,7 +222,7 @@ test("a player session without secure-context APIs joins by invite, chats and sh
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);

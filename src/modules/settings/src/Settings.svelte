@@ -4,7 +4,7 @@
   import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
   import { i18n, locale } from "@shadowcat/ui-kit";
-  import { BUILTIN_THEMES, theme } from "@shadowcat/ui-kit";
+  import { BUILTIN_THEMES, theme, Select, type SelectOption } from "@shadowcat/ui-kit";
   import ModuleManager from "./ModuleManager.svelte";
   import InviteManager from "./InviteManager.svelte";
   import UserManager from "./UserManager.svelte";
@@ -39,6 +39,16 @@
   }
   /** The open editor's target, or `null` when the editor is closed. */
   let editing = $state<EditingTarget | null>(null);
+
+  // Each locale is named in its own language so a reader can find theirs in any active locale.
+  const languageOptions: SelectOption[] = $derived(
+    i18n.locales.map((loc) => ({ value: loc, label: new Intl.DisplayNames([loc], { type: "language" }).of(loc) ?? loc })),
+  );
+  // Built-in themes first, then the user's saved custom themes under their verbatim labels.
+  const themeOptions: SelectOption[] = $derived([
+    ...BUILTIN_THEMES.map((builtin) => ({ value: builtin.id, label: t(builtin.labelKey) })),
+    ...Object.entries(theme.customThemes).map(([id, custom]) => ({ value: `custom:${id}`, label: custom.label })),
+  ]);
 
   /**
    * Deletes a saved custom theme after an explicit confirm dialog. Declining
@@ -104,21 +114,14 @@
 <section class="panel" data-tour="settings.panel">
   <h2 class="panel-title">{t("settings.title")}</h2>
   <p>{t("settings.role", { role })}</p>
-  <label>{t("settings.language")}
-    <select data-tour="settings.language" value={locale()} onchange={(e) => i18n.setLocale(e.currentTarget.value)}>
-      {#each i18n.locales as loc (loc)}<option value={loc}>{new Intl.DisplayNames([loc], { type: "language" }).of(loc) ?? loc}</option>{/each}
-    </select>
-  </label>
-  <label>{t("settings.theme.label")}
-    <select value={theme.active} onchange={(e) => theme.setActive(e.currentTarget.value)}>
-      {#each BUILTIN_THEMES as builtin (builtin.id)}
-        <option value={builtin.id}>{t(builtin.labelKey)}</option>
-      {/each}
-      {#each Object.entries(theme.customThemes) as [id, custom] (id)}
-        <option value={`custom:${id}`}>{custom.label}</option>
-      {/each}
-    </select>
-  </label>
+  <div>{t("settings.language")}
+    <span data-tour="settings.language">
+      <Select options={languageOptions} value={locale()} onchange={(next) => i18n.setLocale(next)} label={t("settings.language")} />
+    </span>
+  </div>
+  <div>{t("settings.theme.label")}
+    <Select options={themeOptions} value={theme.active} onchange={(next) => theme.setActive(next)} label={t("settings.theme.label")} />
+  </div>
   <div class="custom-themes">
     {#each Object.entries(theme.customThemes) as [id, custom] (id)}
       <div class="custom-theme-row">

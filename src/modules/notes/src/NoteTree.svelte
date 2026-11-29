@@ -8,6 +8,7 @@
     type ContextMenuItem,
     type ContextMenuRequest,
     type ContextMenuTrigger,
+    Select,
   } from "@shadowcat/ui-kit";
   import { buildMoveOp, buildReorderOps, createDragController, dropIndex, type DropResult, type WireDocument } from "@shadowcat/core";
   import { noteSiblings, type NoteTreeNode } from "./tree";
@@ -308,20 +309,13 @@
       {/if}
     </div>
     {#if moveOpenFor === node.doc.id}
-      <select
-        data-testid="note-move-target"
-        data-note-id={node.doc.id}
-        aria-label={t("notes.moveTo")}
-        onchange={(e) => {
-          const v = (e.currentTarget as HTMLSelectElement).value;
-          move(node.doc, v === "" ? null : v);
-        }}
-      >
-        <option value="">{t("notes.root")}</option>
-        {#each allNotes.filter((n) => n.id !== node.doc.id) as target (target.id)}
-          <option value={target.id}>{target.name ?? t("sheetNote.untitled")}</option>
-        {/each}
-      </select>
+      <Select
+        label={t("notes.moveTo")}
+        options={[{ value: "", label: t("notes.root") }, ...(allNotes.filter((n) => n.id !== node.doc.id)).map((target) => ({ value: target.id, label: target.name ?? t("sheetNote.untitled") }))]}
+        value=""
+        onchange={(picked) => move(node.doc, picked === "" ? null : picked)}
+        testid="note-move-target"
+      />
     {/if}
     {#if node.children.length > 0 && expanded.has(node.doc.id)}
       <ul>

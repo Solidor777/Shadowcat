@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
+import { render, screen } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildDiceSettingsDoc, buildChannelRegistryDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -36,7 +37,7 @@ describe("per-channel dice-settings editor", () => {
     expect(screen.queryByText("Channel overrides")).toBeNull();
   });
 
-  it("renders without crashing when the stored doc predates channel_overrides (no key at all)", () => {
+  it("renders without crashing when the stored doc predates channel_overrides (no key at all)", async () => {
     // Simulates a dice-settings document created before this feature shipped:
     // the server's #[serde(default)] only fills the field when DESERIALIZING
     // into the typed Rust struct, never rewrites the stored JSON, and there
@@ -53,20 +54,20 @@ describe("per-channel dice-settings editor", () => {
       render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) }),
     ).not.toThrow();
 
-    const sel = screen.getByLabelText("Custom settings for channel general") as HTMLSelectElement;
-    expect(sel.value).toBe("");
+    const sel = screen.getByLabelText("Custom settings for channel general");
+    expect((await readOptions(sel)).selected).toBe("");
   });
 
-  it("renders one row per registered channel, defaulting to inherit", () => {
+  it("renders one row per registered channel, defaulting to inherit", async () => {
     const dispatchIntent = vi.fn();
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" }, ic: { name: "In Character" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const generalSel = screen.getByLabelText("Custom settings for channel general") as HTMLSelectElement;
-    const icSel = screen.getByLabelText("Custom settings for channel ic") as HTMLSelectElement;
-    expect(generalSel.value).toBe("");
-    expect(icSel.value).toBe("");
+    const generalSel = screen.getByLabelText("Custom settings for channel general");
+    const icSel = screen.getByLabelText("Custom settings for channel ic");
+    expect((await readOptions(generalSel)).selected).toBe("");
+    expect((await readOptions(icSel)).selected).toBe("");
     expect(screen.queryByLabelText("Mode for channel general")).toBeNull();
   });
 
@@ -76,8 +77,8 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const sel = screen.getByLabelText("Custom settings for channel general") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "override" } });
+    const sel = screen.getByLabelText("Custom settings for channel general");
+    await pickOption(sel, "override");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/channel_overrides/general", old: null, new: { mode: "total", direction: "high_wins" } }] },
@@ -94,8 +95,8 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const modeSel = screen.getByLabelText("Mode for channel general") as HTMLSelectElement;
-    await fireEvent.change(modeSel, { target: { value: "success_count" } });
+    const modeSel = screen.getByLabelText("Mode for channel general");
+    await pickOption(modeSel, "success_count");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -119,8 +120,8 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const dirSel = screen.getByLabelText("Direction for channel general") as HTMLSelectElement;
-    await fireEvent.change(dirSel, { target: { value: "low_wins" } });
+    const dirSel = screen.getByLabelText("Direction for channel general");
+    await pickOption(dirSel, "low_wins");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -144,8 +145,8 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const sel = screen.getByLabelText("Custom settings for channel general") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "" } });
+    const sel = screen.getByLabelText("Custom settings for channel general");
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {

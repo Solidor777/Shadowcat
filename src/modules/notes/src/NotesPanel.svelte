@@ -63,7 +63,7 @@
 </script>
 
 <section class="notes" data-testid="notes-panel" data-tour="notes.panel">
-  <h3 class="panel-title">{t("notes.tab")}</h3>
+  <h2 class="panel-title">{t("notes.tab")}</h2>
   <input
     class="search"
     type="search"

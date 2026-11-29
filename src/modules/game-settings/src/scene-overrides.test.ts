@@ -6,6 +6,7 @@ import { SceneSelection } from "@shadowcat/ui-kit";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
 import { confirmDialog } from "@shadowcat/ui-kit";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -36,8 +37,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.movementRestriction") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "unrestricted" } });
+    const sel = screen.getByLabelText("gameSettings.scene.movementRestriction");
+    await pickOption(sel, "unrestricted");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/movementRestriction", old: null, new: "unrestricted" }] },
@@ -63,8 +64,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.fog") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "true" } });
+    const sel = screen.getByLabelText("gameSettings.scene.fog");
+    await pickOption(sel, "true");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/fog", old: null, new: true }] },
@@ -81,9 +82,9 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: true, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.fog") as HTMLSelectElement;
+    const sel = screen.getByLabelText("gameSettings.scene.fog");
     // The control must reflect the current override value ("true"); switching to inherit writes null.
-    await fireEvent.change(sel, { target: { value: "" } });
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/fog", old: true, new: null }] },
@@ -99,9 +100,9 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: "unrestricted", movementModel: null, fogPooling: null } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.movementRestriction") as HTMLSelectElement;
+    const sel = screen.getByLabelText("gameSettings.scene.movementRestriction");
     // The control reflects the current override ("unrestricted"); selecting "" clears it to null.
-    await fireEvent.change(sel, { target: { value: "" } });
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/movementRestriction", old: "unrestricted", new: null }] },
@@ -208,8 +209,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.movementModel") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "continuous" } });
+    const sel = screen.getByLabelText("gameSettings.scene.movementModel");
+    await pickOption(sel, "continuous");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/movementModel", old: null, new: "continuous" }] },
@@ -223,9 +224,9 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: null, movementModel: "continuous", fogPooling: null } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.movementModel") as HTMLSelectElement;
+    const sel = screen.getByLabelText("gameSettings.scene.movementModel");
     // The control reflects the current override ("continuous"); selecting "" clears it to null.
-    await fireEvent.change(sel, { target: { value: "" } });
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/movementModel", old: "continuous", new: null }] },
@@ -238,8 +239,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.autoRotateTokens") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "true" } });
+    const sel = screen.getByLabelText("gameSettings.scene.autoRotateTokens");
+    await pickOption(sel, "true");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/autoRotateTokens", old: null, new: true }] },
     ]);
@@ -251,9 +252,9 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null, autoRotateTokens: false } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.autoRotateTokens") as HTMLSelectElement;
-    expect(sel.value).toBe("false");
-    await fireEvent.change(sel, { target: { value: "" } });
+    const sel = screen.getByLabelText("gameSettings.scene.autoRotateTokens");
+    expect((await readOptions(sel)).selected).toBe("false");
+    await pickOption(sel, "");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/autoRotateTokens", old: false, new: null }] },
     ]);
@@ -265,7 +266,7 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     const view = render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.scene.facingVision"), { target: { value: "true" } });
+    await pickOption(screen.getByLabelText("gameSettings.scene.facingVision"), "true");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/facingVision", old: null, new: true }] },
     ]);
@@ -273,9 +274,9 @@ describe("per-scene overrides", () => {
     view.unmount();
     const stored = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null, facingVision: false } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, stored), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.scene.facingVision") as HTMLSelectElement;
-    expect(sel.value).toBe("false");
-    await fireEvent.change(sel, { target: { value: "" } });
+    const sel = screen.getByLabelText("gameSettings.scene.facingVision");
+    expect((await readOptions(sel)).selected).toBe("false");
+    await pickOption(sel, "");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/facingVision", old: false, new: null }] },
     ]);
@@ -287,13 +288,13 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null, facingTurnRule: "own_turn" } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.facingTurnRule") as HTMLSelectElement;
-    expect(sel.value).toBe("own_turn");
-    await fireEvent.change(sel, { target: { value: "free" } });
+    const sel = screen.getByLabelText("gameSettings.scene.facingTurnRule");
+    expect((await readOptions(sel)).selected).toBe("own_turn");
+    await pickOption(sel, "free");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/facingTurnRule", old: "own_turn", new: "free" }] },
     ]);
-    await fireEvent.change(sel, { target: { value: "" } });
+    await pickOption(sel, "");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/facingTurnRule", old: "own_turn", new: null }] },
     ]);
@@ -305,8 +306,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.fogPooling") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "shared" } });
+    const sel = screen.getByLabelText("gameSettings.scene.fogPooling");
+    await pickOption(sel, "shared");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/fogPooling", old: null, new: "shared" }] },
@@ -320,9 +321,9 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { vision: { losRestriction: null, fog: null, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: "shared" } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.fogPooling") as HTMLSelectElement;
+    const sel = screen.getByLabelText("gameSettings.scene.fogPooling");
     // The control reflects the current override ("shared"); selecting "" clears it to null.
-    await fireEvent.change(sel, { target: { value: "" } });
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/vision/fogPooling", old: "shared", new: null }] },
@@ -338,8 +339,8 @@ describe("per-scene overrides", () => {
     const scene = buildSceneDoc("w1", { grid: { kind: "hex", size: 50, distance: null } }, "scene1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.scene.gridKind") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "square" } });
+    const sel = screen.getByLabelText("gameSettings.scene.gridKind");
+    await pickOption(sel, "square");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "scene1", changes: [{ path: "/engine/grid/kind", old: "hex", new: "square" }] },
@@ -375,8 +376,8 @@ describe("per-scene overrides", () => {
     selection.select("sB");
     await tick();
 
-    const sel = screen.getByLabelText("gameSettings.scene.pick") as HTMLSelectElement;
-    expect(sel.value).toBe("sB");
+    const sel = screen.getByLabelText("gameSettings.scene.pick");
+    expect((await readOptions(sel)).selected).toBe("sB");
   });
 
   it("the scene picker shows the scene's name, not its raw UUID", async () => {
@@ -386,9 +387,11 @@ describe("per-scene overrides", () => {
     const store = gmStoreWith(ws, sA, sB);
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store }) });
 
-    const option = screen.getByRole("option", { name: /The Sunken Temple/ }) as HTMLOptionElement;
-    expect(option.value).not.toBe("The Sunken Temple");
-    expect(option.textContent).not.toContain("sA");
+    const { values, labels } = await readOptions(screen.getByLabelText("gameSettings.scene.pick"));
+    const index = labels.findIndex((l) => /The Sunken Temple/.test(l));
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(values[index]).not.toBe("The Sunken Temple");
+    expect(labels[index]).not.toContain("sA");
   });
 
   it("a scene with no name falls back to its id", async () => {
@@ -398,7 +401,6 @@ describe("per-scene overrides", () => {
     const store = gmStoreWith(ws, sA, sB);
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store }) });
 
-    const option = screen.getByRole("option", { name: "sA" }) as HTMLOptionElement;
-    expect(option).toBeTruthy();
+    expect((await readOptions(screen.getByLabelText("gameSettings.scene.pick"))).labels).toContain("sA");
   });
 });

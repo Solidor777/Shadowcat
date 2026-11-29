@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, Select } from "@shadowcat/ui-kit";
   import {
     DEFAULT_WORLD_SETTINGS,
     resolveSettingProvenance,
@@ -623,28 +623,34 @@
     <!-- World-defaults: movement, lighting, light mode, fog, pathfinding, animation -->
     <label>
       {ctx.t("gameSettings.movementRestriction")}
-      <select aria-label={ctx.t("gameSettings.movementRestriction")} value={prov("scene.movementRestriction").value as string}
-        onchange={(e) => set(ws.id, "/engine/scene/movementRestriction", wsys.scene?.movementRestriction, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each MOVEMENT as m}<option value={m}>{ctx.t(MOVEMENT_LABEL[m])}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.movementRestriction")}
+        options={[...MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) }))]}
+        value={prov("scene.movementRestriction").value as string}
+        onchange={(picked) => set(ws.id, "/engine/scene/movementRestriction", wsys.scene?.movementRestriction, picked)}
+      />
     </label>
     {@render provControl("scene.movementRestriction", wsys.scene?.movementRestriction, "gameSettings.movementRestriction")}
 
     <label>
       {ctx.t("gameSettings.movementModel")}
-      <select aria-label={ctx.t("gameSettings.movementModel")} value={prov("scene.movementModel").value as string}
-        onchange={(e) => set(ws.id, "/engine/scene/movementModel", wsys.scene?.movementModel, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each MOVEMENT_MODEL as m}<option value={m}>{ctx.t(MOVEMENT_MODEL_LABEL[m])}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.movementModel")}
+        options={[...MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) }))]}
+        value={prov("scene.movementModel").value as string}
+        onchange={(picked) => set(ws.id, "/engine/scene/movementModel", wsys.scene?.movementModel, picked)}
+      />
     </label>
     {@render provControl("scene.movementModel", wsys.scene?.movementModel, "gameSettings.movementModel")}
 
     <label>
       {ctx.t("gameSettings.fogPooling")}
-      <select aria-label={ctx.t("gameSettings.fogPooling")} value={prov("scene.fogPooling").value as string}
-        onchange={(e) => set(ws.id, "/engine/scene/fogPooling", wsys.scene?.fogPooling, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each FOG_POOLING as f}<option value={f}>{f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared")}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.fogPooling")}
+        options={[...FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") }))]}
+        value={prov("scene.fogPooling").value as string}
+        onchange={(picked) => set(ws.id, "/engine/scene/fogPooling", wsys.scene?.fogPooling, picked)}
+      />
     </label>
     {@render provControl("scene.fogPooling", wsys.scene?.fogPooling, "gameSettings.fogPooling")}
 
@@ -664,10 +670,12 @@
 
     <label>
       {ctx.t("gameSettings.facingTurnRule")}
-      <select aria-label={ctx.t("gameSettings.facingTurnRule")} value={prov("scene.facingTurnRule").value as string}
-        onchange={(e) => set(ws.id, "/engine/scene/facingTurnRule", wsys.scene?.facingTurnRule, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each FACING_TURN_RULE as r}<option value={r}>{r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn")}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.facingTurnRule")}
+        options={[...FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") }))]}
+        value={prov("scene.facingTurnRule").value as string}
+        onchange={(picked) => set(ws.id, "/engine/scene/facingTurnRule", wsys.scene?.facingTurnRule, picked)}
+      />
     </label>
     {@render provControl("scene.facingTurnRule", wsys.scene?.facingTurnRule, "gameSettings.facingTurnRule")}
 
@@ -680,10 +688,12 @@
 
     <label>
       {ctx.t("gameSettings.lightMode")}
-      <select aria-label={ctx.t("gameSettings.lightMode")} value={prov("scene.lightMode").value as string}
-        onchange={(e) => set(ws.id, "/engine/scene/lightMode", wsys.scene?.lightMode, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each LIGHTMODE as m}<option value={m}>{ctx.t(LIGHTMODE_LABEL[m])}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.lightMode")}
+        options={[...LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) }))]}
+        value={prov("scene.lightMode").value as string}
+        onchange={(picked) => set(ws.id, "/engine/scene/lightMode", wsys.scene?.lightMode, picked)}
+      />
     </label>
     {@render provControl("scene.lightMode", wsys.scene?.lightMode, "gameSettings.lightMode")}
 
@@ -698,10 +708,12 @@
 
     <label>
       {ctx.t("gameSettings.diagonalRule")}
-      <select aria-label={ctx.t("gameSettings.diagonalRule")} value={prov("pathfinding.diagonalRule").value as string}
-        onchange={(e) => set(ws.id, "/engine/pathfinding/diagonalRule", wsys.pathfinding?.diagonalRule, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each DIAGONAL as d}<option value={d}>{ctx.t(DIAGONAL_LABEL[d])}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.diagonalRule")}
+        options={[...DIAGONAL.map((d) => ({ value: d, label: ctx.t(DIAGONAL_LABEL[d]) }))]}
+        value={prov("pathfinding.diagonalRule").value as string}
+        onchange={(picked) => set(ws.id, "/engine/pathfinding/diagonalRule", wsys.pathfinding?.diagonalRule, picked)}
+      />
     </label>
     {@render provControl("pathfinding.diagonalRule", wsys.pathfinding?.diagonalRule, "gameSettings.diagonalRule")}
 
@@ -714,10 +726,12 @@
 
     <label>
       {ctx.t("gameSettings.animEasing")}
-      <select aria-label={ctx.t("gameSettings.animEasing")} value={prov("animation.easing").value as string}
-        onchange={(e) => set(ws.id, "/engine/animation/easing", wsys.animation?.easing, (e.currentTarget as HTMLSelectElement).value)}>
-        {#each EASING as ea}<option value={ea}>{ctx.t(EASING_LABEL[ea])}</option>{/each}
-      </select>
+      <Select
+        label={ctx.t("gameSettings.animEasing")}
+        options={[...EASING.map((ea) => ({ value: ea, label: ctx.t(EASING_LABEL[ea]) }))]}
+        value={prov("animation.easing").value as string}
+        onchange={(picked) => set(ws.id, "/engine/animation/easing", wsys.animation?.easing, picked)}
+      />
     </label>
     {@render provControl("animation.easing", wsys.animation?.easing, "gameSettings.animEasing")}
 
@@ -778,13 +792,12 @@
                  non-optional, so the legacy shape is invisible to the compiler) while the
                  server resolves it as the `terrain` serde default — display THAT. The write's
                  `old` still passes the raw stored value (`set` coalesces absent to null). -->
-            <select
-              aria-label={ctx.t("gameSettings.visionModePerceivesFor", { id: mode.id })}
+            <Select
+              label={ctx.t("gameSettings.visionModePerceivesFor", { id: mode.id })}
+              options={[...PERCEPTIONS.map((p) => ({ value: p, label: p === "terrain" ? ctx.t("gameSettings.perceivesTerrain") : ctx.t("gameSettings.perceivesCreatures") }))]}
               value={mode.perceives ?? "terrain"}
-              onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/perceives`, mode.perceives, (e.currentTarget as HTMLSelectElement).value)}
-            >
-              {#each PERCEPTIONS as p}<option value={p}>{p === "terrain" ? ctx.t("gameSettings.perceivesTerrain") : ctx.t("gameSettings.perceivesCreatures")}</option>{/each}
-            </select>
+              onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/perceives`, mode.perceives, picked)}
+            />
           </label>
           <label>
             <!-- `?? true`: same legacy-entry read as `perceives` above — the server resolves an
@@ -800,19 +813,12 @@
           </label>
           <label>
             {ctx.t("gameSettings.visionModeRenderHint")}
-            <select
-              aria-label={ctx.t("gameSettings.visionModeRenderHintFor", { id: mode.id })}
+            <Select
+              label={ctx.t("gameSettings.visionModeRenderHintFor", { id: mode.id })}
+              options={[{ value: "", label: ctx.t("gameSettings.renderHintNone") }, { value: "desaturate", label: ctx.t("gameSettings.renderHintDesaturate") }, { value: "colorWash", label: ctx.t("gameSettings.renderHintColorWash") }, { value: "outline", label: ctx.t("gameSettings.renderHintOutline") }, ...(treatmentKinds.length > 0 || mode.renderHint?.kind === "custom" ? [{ value: "custom", label: ctx.t("gameSettings.renderHintCustom") }] : [])]}
               value={hintKind(mode.renderHint)}
-              onchange={(e) => commitModeRenderHintKind(mode.id, (e.currentTarget as HTMLSelectElement).value)}
-            >
-              <option value="">{ctx.t("gameSettings.renderHintNone")}</option>
-              <option value="desaturate">{ctx.t("gameSettings.renderHintDesaturate")}</option>
-              <option value="colorWash">{ctx.t("gameSettings.renderHintColorWash")}</option>
-              <option value="outline">{ctx.t("gameSettings.renderHintOutline")}</option>
-              {#if treatmentKinds.length > 0 || mode.renderHint?.kind === "custom"}
-                <option value="custom">{ctx.t("gameSettings.renderHintCustom")}</option>
-              {/if}
-            </select>
+              onchange={(picked) => commitModeRenderHintKind(mode.id, picked)}
+            />
           </label>
           {#if mode.renderHint?.kind === "colorWash" || mode.renderHint?.kind === "outline"}
             {@const hint = mode.renderHint}
@@ -870,18 +876,12 @@
           {/if}
           <label>
             {ctx.t("gameSettings.illuminationFloor")}
-            <select
-              aria-label={ctx.t("gameSettings.visionModeFloorFor", { id: mode.id })}
+            <Select
+              label={ctx.t("gameSettings.visionModeFloorFor", { id: mode.id })}
+              options={[...floorOptions.map((f) => ({ value: f, label: f })), ...(!floorOptions.includes(mode.illuminationFloor) ? [{ value: mode.illuminationFloor, label: mode.illuminationFloor }] : [])]}
               value={mode.illuminationFloor}
-              onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/illuminationFloor`, mode.illuminationFloor, (e.currentTarget as HTMLSelectElement).value)}
-            >
-              {#each floorOptions as f}<option value={f}>{f}</option>{/each}
-              {#if !floorOptions.includes(mode.illuminationFloor)}
-                <!-- A floor naming a removed/absent band stays visible as its raw stored
-                     value rather than silently displaying a different band. -->
-                <option value={mode.illuminationFloor}>{mode.illuminationFloor}</option>
-              {/if}
-            </select>
+              onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/illuminationFloor`, mode.illuminationFloor, picked)}
+            />
           </label>
           <label>
             {ctx.t("gameSettings.visionModeRange")}
@@ -913,31 +913,32 @@
       <legend>{ctx.t("gameSettings.dice.title")}</legend>
       <label>
         {ctx.t("gameSettings.dice.mode")}
-        <select aria-label={ctx.t("gameSettings.dice.mode")} value={dicesys.mode}
-          onchange={(e) => set(diceDoc.id, "/engine/mode", dicesys.mode, (e.currentTarget as HTMLSelectElement).value)}>
-          {#each DICE_MODE as m}
-            <option value={m}>{m === "total" ? ctx.t("gameSettings.dice.modeTotal") : ctx.t("gameSettings.dice.modeSuccess")}</option>
-          {/each}
-        </select>
+        <Select
+          label={ctx.t("gameSettings.dice.mode")}
+          options={[...DICE_MODE.map((m) => ({ value: m, label: m === "total" ? ctx.t("gameSettings.dice.modeTotal") : ctx.t("gameSettings.dice.modeSuccess") }))]}
+          value={dicesys.mode}
+          onchange={(picked) => set(diceDoc.id, "/engine/mode", dicesys.mode, picked)}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.dice.direction")}
-        <select aria-label={ctx.t("gameSettings.dice.direction")} value={dicesys.direction}
-          onchange={(e) => set(diceDoc.id, "/engine/direction", dicesys.direction, (e.currentTarget as HTMLSelectElement).value)}>
-          {#each DICE_DIRECTION as d}
-            <option value={d}>{d === "high_wins" ? ctx.t("gameSettings.dice.directionHigh") : ctx.t("gameSettings.dice.directionLow")}</option>
-          {/each}
-        </select>
+        <Select
+          label={ctx.t("gameSettings.dice.direction")}
+          options={[...DICE_DIRECTION.map((d) => ({ value: d, label: d === "high_wins" ? ctx.t("gameSettings.dice.directionHigh") : ctx.t("gameSettings.dice.directionLow") }))]}
+          value={dicesys.direction}
+          onchange={(picked) => set(diceDoc.id, "/engine/direction", dicesys.direction, picked)}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.dice.sound")}
-        <select aria-label={ctx.t("gameSettings.dice.sound")} value={dicesys.sound ?? ""}
-          onchange={(e) => set(diceDoc.id, "/engine/sound", dicesys.sound ?? null, (e.currentTarget as HTMLSelectElement).value || null)}>
-          <option value="">{ctx.t("gameSettings.dice.soundNone")}</option>
-          {#each soundAssets as a (a.id)}<option value={a.id}>{a.original_name}</option>{/each}
-        </select>
+        <Select
+          label={ctx.t("gameSettings.dice.sound")}
+          options={[{ value: "", label: ctx.t("gameSettings.dice.soundNone") }, ...soundAssets.map((a) => ({ value: a.id, label: a.original_name }))]}
+          value={dicesys.sound ?? ""}
+          onchange={(picked) => set(diceDoc.id, "/engine/sound", dicesys.sound ?? null, picked || null)}
+        />
       </label>
 
       {#if channelEntries.length > 0}
@@ -950,40 +951,40 @@
               <span>{channel.name}</span>
               <label>
                 {ctx.t("gameSettings.dice.channelOverride")}
-                <select aria-label={ctx.t("gameSettings.dice.channelOverrideFor", { channel: id })}
+                <Select
+                  label={ctx.t("gameSettings.dice.channelOverrideFor", { channel: id })}
+                  options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "override", label: ctx.t("gameSettings.dice.channelOverrideCustom") }]}
                   value={override != null ? "override" : ""}
-                  onchange={(e) => {
-                    const v = (e.currentTarget as HTMLSelectElement).value;
-                    if (v === "") {
-                      const next = { ...overrides };
-                      delete next[id];
-                      set(diceDoc.id, "/engine/channel_overrides", overrides, next);
-                    } else {
-                      set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: dicesys.mode, direction: dicesys.direction });
-                    }
-                  }}>
-                  <option value="">{ctx.t("gameSettings.inherit")}</option>
-                  <option value="override">{ctx.t("gameSettings.dice.channelOverrideCustom")}</option>
-                </select>
+                  onchange={(picked) => {
+                  const v = picked;
+                  if (v === "") {
+                  const next = { ...overrides };
+                  delete next[id];
+                  set(diceDoc.id, "/engine/channel_overrides", overrides, next);
+                  } else {
+                  set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: dicesys.mode, direction: dicesys.direction });
+                  }
+                  }}
+                />
               </label>
               {#if override != null}
                 <label>
                   {ctx.t("gameSettings.dice.mode")}
-                  <select aria-label={ctx.t("gameSettings.dice.channelModeFor", { channel: id })} value={override.mode}
-                    onchange={(e) => set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: (e.currentTarget as HTMLSelectElement).value, direction: override.direction })}>
-                    {#each DICE_MODE as m}
-                      <option value={m}>{m === "total" ? ctx.t("gameSettings.dice.modeTotal") : ctx.t("gameSettings.dice.modeSuccess")}</option>
-                    {/each}
-                  </select>
+                  <Select
+                    label={ctx.t("gameSettings.dice.channelModeFor", { channel: id })}
+                    options={[...DICE_MODE.map((m) => ({ value: m, label: m === "total" ? ctx.t("gameSettings.dice.modeTotal") : ctx.t("gameSettings.dice.modeSuccess") }))]}
+                    value={override.mode}
+                    onchange={(picked) => set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: picked, direction: override.direction })}
+                  />
                 </label>
                 <label>
                   {ctx.t("gameSettings.dice.direction")}
-                  <select aria-label={ctx.t("gameSettings.dice.channelDirectionFor", { channel: id })} value={override.direction}
-                    onchange={(e) => set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: override.mode, direction: (e.currentTarget as HTMLSelectElement).value })}>
-                    {#each DICE_DIRECTION as d}
-                      <option value={d}>{d === "high_wins" ? ctx.t("gameSettings.dice.directionHigh") : ctx.t("gameSettings.dice.directionLow")}</option>
-                    {/each}
-                  </select>
+                  <Select
+                    label={ctx.t("gameSettings.dice.channelDirectionFor", { channel: id })}
+                    options={[...DICE_DIRECTION.map((d) => ({ value: d, label: d === "high_wins" ? ctx.t("gameSettings.dice.directionHigh") : ctx.t("gameSettings.dice.directionLow") }))]}
+                    value={override.direction}
+                    onchange={(picked) => set(diceDoc.id, `/engine/channel_overrides/${id}`, override, { mode: override.mode, direction: picked })}
+                  />
                 </label>
               {/if}
             </div>
@@ -1023,16 +1024,15 @@
 
       <label>
         {ctx.t("gameSettings.chat.linkPreviews")}
-        <select aria-label={ctx.t("gameSettings.chat.linkPreviews")}
+        <Select
+          label={ctx.t("gameSettings.chat.linkPreviews")}
+          options={[{ value: "", label: ctx.t("gameSettings.chat.linkPreviewsDefault") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={chatsys.link_previews == null ? "" : chatsys.link_previews ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            set(chatDoc.id, "/engine/link_previews", chatsys.link_previews ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.chat.linkPreviewsDefault")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          set(chatDoc.id, "/engine/link_previews", chatsys.link_previews ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <label>
@@ -1067,30 +1067,28 @@
 
       <label>
         {ctx.t("gameSettings.audio.spatial")}
-        <select aria-label={ctx.t("gameSettings.audio.spatial")}
+        <Select
+          label={ctx.t("gameSettings.audio.spatial")}
+          options={[{ value: "", label: ctx.t("gameSettings.audio.spatialDefault") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={wsys.audio?.spatial == null ? "" : wsys.audio.spatial ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setAudio({ spatial: v === "" ? null : v === "true" });
-          }}>
-          <option value="">{ctx.t("gameSettings.audio.spatialDefault")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setAudio({ spatial: v === "" ? null : v === "true" });
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.audio.occlusion")}
-        <select aria-label={ctx.t("gameSettings.audio.occlusion")}
+        <Select
+          label={ctx.t("gameSettings.audio.occlusion")}
+          options={[{ value: "", label: ctx.t("gameSettings.audio.occlusionDefault") }, { value: "walls", label: ctx.t("gameSettings.audio.occlusionWalls") }, { value: "none", label: ctx.t("gameSettings.audio.occlusionNone") }]}
           value={wsys.audio?.occlusion ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setAudio({ occlusion: v === "" ? null : (v as Occlusion) });
-          }}>
-          <option value="">{ctx.t("gameSettings.audio.occlusionDefault")}</option>
-          <option value="walls">{ctx.t("gameSettings.audio.occlusionWalls")}</option>
-          <option value="none">{ctx.t("gameSettings.audio.occlusionNone")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setAudio({ occlusion: v === "" ? null : (v as Occlusion) });
+          }}
+        />
       </label>
 
       <label>
@@ -1122,10 +1120,12 @@
         <!-- Scene picker — only shown when >1 scene exists in this world. -->
         <label>
           {ctx.t("gameSettings.scene.pick")}
-          <select aria-label={ctx.t("gameSettings.scene.pick")} value={scene.id}
-            onchange={(e) => (selectedSceneId = (e.currentTarget as HTMLSelectElement).value)}>
-            {#each scenes as s}<option value={s.id}>{s.name ?? s.id}</option>{/each}
-          </select>
+          <Select
+            label={ctx.t("gameSettings.scene.pick")}
+            options={[...scenes.map((s) => ({ value: s.id, label: s.name ?? s.id }))]}
+            value={scene.id}
+            onchange={(picked) => (selectedSceneId = picked)}
+          />
         </label>
       {/if}
 
@@ -1133,110 +1133,106 @@
            back to the world default (null ?? default → default in resolveSceneSettings). -->
       <label>
         {ctx.t("gameSettings.scene.movementRestriction")}
-        <select aria-label={ctx.t("gameSettings.scene.movementRestriction")}
+        <Select
+          label={ctx.t("gameSettings.scene.movementRestriction")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, ...MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) }))]}
           value={ssys.vision?.movementRestriction ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/movementRestriction", ssys.vision?.movementRestriction ?? null, v === "" ? null : v);
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each MOVEMENT as m}<option value={m}>{ctx.t(MOVEMENT_LABEL[m])}</option>{/each}
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/movementRestriction", ssys.vision?.movementRestriction ?? null, v === "" ? null : v);
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.movementModel")}
-        <select aria-label={ctx.t("gameSettings.scene.movementModel")}
+        <Select
+          label={ctx.t("gameSettings.scene.movementModel")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, ...MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) }))]}
           value={ssys.vision?.movementModel ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/movementModel", ssys.vision?.movementModel ?? null, v === "" ? null : v);
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each MOVEMENT_MODEL as m}<option value={m}>{ctx.t(MOVEMENT_MODEL_LABEL[m])}</option>{/each}
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/movementModel", ssys.vision?.movementModel ?? null, v === "" ? null : v);
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.fogPooling")}
-        <select aria-label={ctx.t("gameSettings.scene.fogPooling")}
+        <Select
+          label={ctx.t("gameSettings.scene.fogPooling")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, ...FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") }))]}
           value={ssys.vision?.fogPooling ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/fogPooling", ssys.vision?.fogPooling ?? null, v === "" ? null : v);
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each FOG_POOLING as f}<option value={f}>{f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared")}</option>{/each}
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/fogPooling", ssys.vision?.fogPooling ?? null, v === "" ? null : v);
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.autoRotateTokens")}
-        <select aria-label={ctx.t("gameSettings.scene.autoRotateTokens")}
+        <Select
+          label={ctx.t("gameSettings.scene.autoRotateTokens")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.vision?.autoRotateTokens == null ? "" : ssys.vision.autoRotateTokens ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/autoRotateTokens", ssys.vision?.autoRotateTokens ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/autoRotateTokens", ssys.vision?.autoRotateTokens ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.facingVision")}
-        <select aria-label={ctx.t("gameSettings.scene.facingVision")}
+        <Select
+          label={ctx.t("gameSettings.scene.facingVision")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.vision?.facingVision == null ? "" : ssys.vision.facingVision ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/facingVision", ssys.vision?.facingVision ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/facingVision", ssys.vision?.facingVision ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.facingTurnRule")}
-        <select aria-label={ctx.t("gameSettings.scene.facingTurnRule")}
+        <Select
+          label={ctx.t("gameSettings.scene.facingTurnRule")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, ...FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") }))]}
           value={ssys.vision?.facingTurnRule ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/facingTurnRule", ssys.vision?.facingTurnRule ?? null, v === "" ? null : v);
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each FACING_TURN_RULE as r}<option value={r}>{r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn")}</option>{/each}
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/facingTurnRule", ssys.vision?.facingTurnRule ?? null, v === "" ? null : v);
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.losRestriction")}
-        <select aria-label={ctx.t("gameSettings.scene.losRestriction")}
+        <Select
+          label={ctx.t("gameSettings.scene.losRestriction")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.vision?.losRestriction == null ? "" : ssys.vision.losRestriction ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/losRestriction", ssys.vision?.losRestriction ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/losRestriction", ssys.vision?.losRestriction ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.fog")}
-        <select aria-label={ctx.t("gameSettings.scene.fog")}
+        <Select
+          label={ctx.t("gameSettings.scene.fog")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.vision?.fog == null ? "" : ssys.vision.fog ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/fog", ssys.vision?.fog ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/fog", ssys.vision?.fog ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <button type="button" data-testid="reset-explored-fog"
@@ -1246,44 +1242,42 @@
 
       <label>
         {ctx.t("gameSettings.scene.observerVision")}
-        <select aria-label={ctx.t("gameSettings.scene.observerVision")}
+        <Select
+          label={ctx.t("gameSettings.scene.observerVision")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.vision?.observerVision == null ? "" : ssys.vision.observerVision ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/vision/observerVision", ssys.vision?.observerVision ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/vision/observerVision", ssys.vision?.observerVision ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <!-- Lighting overrides -->
       <label>
         {ctx.t("gameSettings.scene.lightingEnabled")}
-        <select aria-label={ctx.t("gameSettings.scene.lightingEnabled")}
+        <Select
+          label={ctx.t("gameSettings.scene.lightingEnabled")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }]}
           value={ssys.lighting?.enabled == null ? "" : ssys.lighting.enabled ? "true" : "false"}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/lighting/enabled", ssys.lighting?.enabled ?? null, v === "" ? null : v === "true");
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="true">{ctx.t("gameSettings.enabled")}</option>
-          <option value="false">{ctx.t("gameSettings.disabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/lighting/enabled", ssys.lighting?.enabled ?? null, v === "" ? null : v === "true");
+          }}
+        />
       </label>
 
       <label>
         {ctx.t("gameSettings.scene.lightMode")}
-        <select aria-label={ctx.t("gameSettings.scene.lightMode")}
+        <Select
+          label={ctx.t("gameSettings.scene.lightMode")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, ...LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) }))]}
           value={ssys.lighting?.mode ?? ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            setScene("/engine/lighting/mode", ssys.lighting?.mode ?? null, v === "" ? null : v);
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          {#each LIGHTMODE as m}<option value={m}>{ctx.t(LIGHTMODE_LABEL[m])}</option>{/each}
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          setScene("/engine/lighting/mode", ssys.lighting?.mode ?? null, v === "" ? null : v);
+          }}
+        />
       </label>
 
       <!-- Environment lighting override: a tri-state select gates the color+intensity inputs.
@@ -1294,22 +1288,22 @@
            because DEFAULT_WORLD_SETTINGS is deep-frozen. -->
       <label>
         {ctx.t("gameSettings.scene.environment")}
-        <select aria-label={ctx.t("gameSettings.scene.environment")}
+        <Select
+          label={ctx.t("gameSettings.scene.environment")}
+          options={[{ value: "", label: ctx.t("gameSettings.inherit") }, { value: "override", label: ctx.t("gameSettings.enabled") }]}
           value={ssys.lighting?.environment != null ? "override" : ""}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            const curEnv = ssys?.lighting?.environment != null ? { ...ssys.lighting.environment } : null;
-            if (v === "") {
-              setScene("/engine/lighting/environment", curEnv, null);
-            } else {
-              // Seed from the current override if present; fall back to the built-in default
-              // (cloned — DEFAULT_WORLD_SETTINGS is deep-frozen and must not be dispatched by ref).
-              setScene("/engine/lighting/environment", curEnv, curEnv ?? { ...DEFAULT_WORLD_SETTINGS.scene.environment });
-            }
-          }}>
-          <option value="">{ctx.t("gameSettings.inherit")}</option>
-          <option value="override">{ctx.t("gameSettings.enabled")}</option>
-        </select>
+          onchange={(picked) => {
+          const v = picked;
+          const curEnv = ssys?.lighting?.environment != null ? { ...ssys.lighting.environment } : null;
+          if (v === "") {
+          setScene("/engine/lighting/environment", curEnv, null);
+          } else {
+          // Seed from the current override if present; fall back to the built-in default
+          // (cloned — DEFAULT_WORLD_SETTINGS is deep-frozen and must not be dispatched by ref).
+          setScene("/engine/lighting/environment", curEnv, curEnv ?? { ...DEFAULT_WORLD_SETTINGS.scene.environment });
+          }
+          }}
+        />
       </label>
 
       {#if ssys.lighting?.environment != null}
@@ -1348,10 +1342,12 @@
            tri-state the vision/lighting overrides above use. -->
       <label>
         {ctx.t("gameSettings.scene.gridKind")}
-        <select aria-label={ctx.t("gameSettings.scene.gridKind")} value={ssys.grid?.kind ?? "square"}
-          onchange={(e) => setScene("/engine/grid/kind", ssys.grid?.kind ?? "square", (e.currentTarget as HTMLSelectElement).value)}>
-          {#each GRID_KIND as k}<option value={k}>{ctx.t(GRID_KIND_LABEL[k])}</option>{/each}
-        </select>
+        <Select
+          label={ctx.t("gameSettings.scene.gridKind")}
+          options={[...GRID_KIND.map((k) => ({ value: k, label: ctx.t(GRID_KIND_LABEL[k]) }))]}
+          value={ssys.grid?.kind ?? "square"}
+          onchange={(picked) => setScene("/engine/grid/kind", ssys.grid?.kind ?? "square", picked)}
+        />
       </label>
 
       <label>
@@ -1477,7 +1473,7 @@
     gap: var(--gap-group);
     max-width: 100%;
   }
-  label :where(select, input) {
+  label :where(:global(.sc-select), input) {
     min-width: 0;
     max-width: 100%;
   }

@@ -230,8 +230,15 @@
           role="option"
           tabindex="-1"
           aria-selected={option.value === value}
+          data-value={option.value}
           bind:this={optionEls[i]}
-          onclick={() => pick(option.value)}
+          onclick={(e) => {
+            // The listbox renders inline, so inside a <label> this click would activate the label,
+            // which re-clicks the trigger and reopens the list. A cancelled click skips that
+            // activation; stopPropagation cannot, because Svelte delegates click to the document.
+            e.preventDefault();
+            pick(option.value);
+          }}
           onkeydown={(e) => onOptionKeydown(e, i)}
         >
           {option.label}

@@ -1,5 +1,5 @@
 import { test as base, expect } from "@playwright/test";
-import type { Page, Browser, BrowserContext, Request } from "@playwright/test";
+import type { Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
 import { PERFORMANCE_STORAGE_KEY } from "@shadowcat/core";
 
 /** The full-fidelity mirror seed every e2e session boots with. The shell's boot-time auto
@@ -89,6 +89,27 @@ export async function login(
   }
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+/** Chooses an option of an app dropdown (a `Select`) by its visible label: opens the listbox
+ * and clicks the option. A native select (a list past the dropdown's option cap) gets
+ * `selectOption` by label instead.
+ * @param control The dropdown's trigger button, or the native select it fell back to.
+ * @param label The visible text of the option to choose.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await chooseOption(page.getByLabel("World role"), "player");
+ * ```
+ */
+export async function chooseOption(control: Locator, label: string): Promise<void> {
+  const tag = await control.evaluate((el) => el.tagName);
+  if (tag === "SELECT") {
+    await control.selectOption({ label });
+    return;
+  }
+  await control.click();
+  await control.page().getByRole("option", { name: label, exact: true }).click();
 }
 
 /** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a

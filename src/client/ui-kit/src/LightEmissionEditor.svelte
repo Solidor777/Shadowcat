@@ -5,6 +5,7 @@
   // it (no emission vs. inherit) and owns the dispatch, so the raw-`old` OCC pre-image read
   // stays at the call site that knows the document path.
   import { getAppContext } from "./appContext";
+  import Select from "./Select.svelte";
   import type { LightEmission, FalloffCurve } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -213,15 +214,14 @@
       onchange={(e) => commitNumber("dimRadius", e.currentTarget.value)}
     />
   </label>
-  <select
-    data-testid="emission-falloff"
-    aria-label={t("tools.falloff")}
+  <Select
+    testid="emission-falloff"
+    label={t("tools.falloff")}
+    options={falloffCurves.map((f) => ({ value: f, label: falloffLabel(f) }))}
     value={value.falloff?.curve ?? "linear"}
     {disabled}
-    onchange={(e) => commit({ falloff: { curve: e.currentTarget.value as FalloffCurve } })}
-  >
-    {#each falloffCurves as f (f)}<option value={f}>{falloffLabel(f)}</option>{/each}
-  </select>
+    onchange={(next) => commit({ falloff: { curve: next as FalloffCurve } })}
+  />
   <label>
     <input
       type="checkbox"
@@ -303,8 +303,7 @@
     flex-direction: column;
     gap: var(--gap-row);
   }
-  .light-emission-editor input,
-  .light-emission-editor select {
+  .light-emission-editor input {
     min-height: 32px;
 
     @media (pointer: coarse) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
   import type { Row } from "./model";
@@ -133,15 +133,13 @@
     </label>
     <label>
       {ctx.t("combatTracker.group")}
-      <select aria-label={ctx.t("combatTracker.group")} data-testid="combat-tracker:group-picker" bind:value={groupChoice}>
-        <option value="">{ctx.t("combatTracker.groupNone")}</option>
-        {#each groups as g (g.id)}
-          <option value={g.id}>{(g.engine as CombatantGroupEngine).name}</option>
-        {/each}
-        {#if ctx.canCreate(COMBATANT_GROUP_DOC_TYPE)}
-          <option value="new">{ctx.t("combatTracker.groupNew")}</option>
-        {/if}
-      </select>
+      <Select
+        label={ctx.t("combatTracker.group")}
+        options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groups.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name })), ...(ctx.canCreate(COMBATANT_GROUP_DOC_TYPE) ? [{ value: "new", label: ctx.t("combatTracker.groupNew") }] : [])]}
+        value={groupChoice}
+        onchange={(picked) => (groupChoice = picked as typeof groupChoice)}
+        testid="combat-tracker:group-picker"
+      />
     </label>
     {#if groupChoice === "new"}
       <input type="text" aria-label={ctx.t("combatTracker.groupName")} bind:value={newGroupName} />

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { render, screen } from "@testing-library/svelte";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -64,7 +64,7 @@ describe("TokenDispositionControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-disposition") as HTMLSelectElement).value).toBe("inherit");
+    expect(selectedLabel(screen.getByTestId("token-disposition"))).toBe("actors.dispositionInherit");
   });
 
   it("choosing a stance writes the whole overrides object with the raw stored old (null on a fresh token)", async () => {
@@ -73,7 +73,7 @@ describe("TokenDispositionControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-disposition"), { target: { value: "friendly" } });
+    await pickOption(screen.getByTestId("token-disposition"), "actors.dispositionFriendly");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: null, new: { ...NO_OVERRIDES, disposition: "friendly" } }] },
     ]);
@@ -86,9 +86,9 @@ describe("TokenDispositionControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(stored), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-disposition") as HTMLSelectElement;
-    expect(select.value).toBe("hostile");
-    await fireEvent.change(select, { target: { value: "inherit" } });
+    const select = screen.getByTestId("token-disposition");
+    expect(selectedLabel(select)).toBe("actors.dispositionHostile");
+    await pickOption(select, "actors.dispositionInherit");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: stored, new: { ...stored, disposition: null } }] },
     ]);
@@ -100,7 +100,7 @@ describe("TokenDispositionControl", () => {
       context: setAppContextForTest({ documents: linkedSetup({ ...NO_OVERRIDES, disposition: "neutral" }), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-disposition"), { target: { value: "neutral" } });
+    await pickOption(screen.getByTestId("token-disposition"), "actors.dispositionNeutral");
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 });

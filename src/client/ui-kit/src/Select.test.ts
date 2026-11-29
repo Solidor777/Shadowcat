@@ -101,6 +101,24 @@ describe("Select", () => {
     expect(screen.getByRole("option", { name: "Option 1" }).getAttribute("aria-selected")).toBe("false");
   });
 
+  it("carries each option's value as data-value", async () => {
+    render(Select, { props: { options: makeOptions(3), value: "v1", onchange: vi.fn(), label: "Pick" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    const values = screen.getAllByRole("option").map((o) => o.getAttribute("data-value"));
+    expect(values).toEqual(["v1", "v2", "v3"]);
+  });
+
+  it("cancels an option click so an enclosing label does not re-click the trigger", async () => {
+    // Browsers re-click a label's control for a click inside the label unless the click is
+    // cancelled; jsdom has no label activation, so the test checks the cancellation itself.
+    const onchange = vi.fn();
+    render(Select, { props: { options: makeOptions(3), value: "v1", onchange, label: "Pick" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    const notCancelled = await fireEvent.click(screen.getByRole("option", { name: "Option 2" }));
+    expect(onchange).toHaveBeenCalledWith("v2");
+    expect(notCancelled).toBe(false);
+  });
+
   it("Escape closes and focuses the button", async () => {
     const button = await openSelect(vi.fn());
     await fireEvent.keyDown(window, { key: "Escape" });

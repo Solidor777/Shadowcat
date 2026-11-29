@@ -96,6 +96,8 @@
   height: 100%;
   padding: 0 var(--space-1-5);
   min-width: 0; // lets .sc-tab-label truncate instead of forcing tab-strip overflow
+  // Anchors the visually hidden label of an icons-only tab.
+  position: relative;
 }
 .sc-tab-icon {
   flex: none;
@@ -106,6 +108,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+// While a group's tabs are collapsed to icons (`TabStripFit` sets the attribute) the label leaves the
+// layout but stays in the accessibility tree, so it remains the tab's accessible name.
+[data-sc-tabs-icons="true"] .sc-tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  flex: none;
+  clip-path: inset(50%);
+}
+// An icon-only tab keeps the touch hit size.
+@media (pointer: coarse) {
+  [data-sc-tabs-icons="true"] .sc-tab {
+    min-width: var(--input-height-coarse);
+    justify-content: center;
+  }
 }
 .sc-tab-badge {
   flex: none;

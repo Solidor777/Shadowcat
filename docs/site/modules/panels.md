@@ -37,14 +37,28 @@ menus and notifications draw. Only a drag in progress draws higher, at 99999. A
 dialog or overlay a module adds belongs on `var(--z-popover)`; a fixed number
 near 1000 would hide behind floating windows once a few are open.
 
+## Tabs and panel headings
+
+A group's tab labels collapse to their `PanelMeta.icon` when they no longer fit the tab strip; when the
+icons still do not fit, the docking library's own tab overflow list shows the rest. While the tabs show
+icons only, the group element carries `data-sc-tabs-icons="true"`, a hook a module's CSS can select on.
+A tab's label stays in the page as its accessible name.
+
+A panel's heading (an `h2` with class `panel-title`) repeats the tab's name, so inside a panel it is
+hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a panel's heading.
+
 ## Contracts & seams
 
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;
   depends on `core-ui ^0.1.0`.
 - **Provides** `shadowcat.panel` (multi) — the contract panels contribute into,
-  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge). `icon` is a name
+  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge, title). `icon` is a name
   from the ui-kit icon set or any text (such as an emoji); a name is resolved first, and
   any other string is drawn as plain text, never as markup.
+- `PanelMeta.title` is an optional live `PanelTitle` (`get(): string | null` plus
+  `subscribe(cb)`, the same shape as `badge`). While `get()` returns a string the tab and window
+  heading show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
+  it to show the document's name.
 - `ctx.panels` (`PanelsApi` + chips view) is the imperative seam other modules
   use; `ctx.uiState.get/setPanelLayout` persists the layout blob per world.
 - The stage well has special veto rules (`STAGE_ID` in `engine/policy`).

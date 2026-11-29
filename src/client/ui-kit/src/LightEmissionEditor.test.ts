@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import LightEmissionEditor from "./LightEmissionEditor.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { pickOption } from "./__fixtures__/selectFixture";
 import type { LightEmission } from "@shadowcat/core";
 
 const torch: LightEmission = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true, rotation: 0, followTokenRotation: false };
@@ -18,7 +19,8 @@ describe("LightEmissionEditor", () => {
     await fireEvent.click(getByTestId("emission-enabled"));
     expect(onCommit).toHaveBeenCalledWith({ ...torch, enabled: false });
     // An absent falloff reads as the linear default; choosing a curve writes the wrapper object.
-    await fireEvent.change(getByTestId("emission-falloff"), { target: { value: "quadratic" } });
+    expect(getByTestId("emission-falloff").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByTestId("emission-falloff"), "tools.falloffQuadratic");
     expect(onCommit).toHaveBeenCalledWith({ ...torch, falloff: { curve: "quadratic" } });
   });
 
@@ -111,6 +113,6 @@ describe("LightEmissionEditor", () => {
       context: setAppContextForTest({}),
     });
     expect((getByTestId("emission-enabled") as HTMLInputElement).disabled).toBe(true);
-    expect((getByTestId("emission-falloff") as HTMLSelectElement).disabled).toBe(true);
+    expect((getByTestId("emission-falloff") as HTMLButtonElement).disabled).toBe(true);
   });
 });

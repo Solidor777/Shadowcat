@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select } from "@shadowcat/ui-kit";
   import { getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
@@ -123,16 +123,21 @@
         <input aria-label={t("sheetActor.displayName")} value={engine.displayName ?? ""} disabled={readOnly}
           onchange={(e) => setEngine("displayName", (e.currentTarget as HTMLInputElement).value)} /></label>
       <label>{t("sheetActor.faction")}
-        <select aria-label={t("sheetActor.faction")} value={engine.faction ?? ""} disabled={readOnly}
-          onchange={(e) => setEngine("faction", (e.currentTarget as HTMLSelectElement).value || null)}>
-          <option value="">{t("sheetActor.noFaction")}</option>
-          {#each factions as [id, f] (id)}<option value={id}>{f.name}</option>{/each}
-        </select></label>
+        <Select
+          label={t("sheetActor.faction")}
+          options={[{ value: "", label: t("sheetActor.noFaction") }, ...factions.map(([id, f]) => ({ value: id, label: f.name }))]}
+          value={engine.faction ?? ""}
+          onchange={(picked) => setEngine("faction", picked || null)}
+          disabled={readOnly}
+        /></label>
       <label>{t("sheetActor.shape")}
-        <select aria-label={t("sheetActor.shape")} value={engine.shape} disabled={readOnly}
-          onchange={(e) => setEngine("shape", (e.currentTarget as HTMLSelectElement).value)}>
-          <option value="square">{t("actors.shapeSquare")}</option><option value="circle">{t("actors.shapeCircle")}</option>
-        </select></label>
+        <Select
+          label={t("sheetActor.shape")}
+          options={[{ value: "square", label: t("actors.shapeSquare") }, { value: "circle", label: t("actors.shapeCircle") }]}
+          value={engine.shape}
+          onchange={(picked) => setEngine("shape", picked)}
+          disabled={readOnly}
+        /></label>
       <label>{t("sheetActor.sizeW")}
         <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeW")} value={engine.size?.w ?? 1} disabled={readOnly}
           onchange={(e) => {

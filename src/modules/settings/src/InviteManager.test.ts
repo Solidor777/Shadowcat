@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import InviteManager from "./InviteManager.svelte";
 
 const CODE = "0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210";
@@ -46,9 +46,7 @@ describe("InviteManager", () => {
     const { createWorldInvite } = await import("@shadowcat/core");
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
-    await fireEvent.change(screen.getByLabelText("settings.invites.role"), {
-      target: { value: "spectator" },
-    });
+    await pickOption(screen.getByLabelText("settings.invites.role"), "spectator");
     await fireEvent.click(screen.getByText("settings.invites.mint"));
 
     await vi.waitFor(() =>
@@ -68,10 +66,13 @@ describe("InviteManager", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
-  it("offers only world-tier roles — no server tier is selectable", () => {
+  it("offers only world-tier roles — no server tier is selectable", async () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
-    const select = screen.getByLabelText("settings.invites.role") as HTMLSelectElement;
-    const values = [...select.options].map((o) => o.value);
+    const select = screen.getByLabelText("settings.invites.role");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(selectedLabel(select)).toBe("player");
+    await fireEvent.click(select);
+    const values = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
     expect(values).toEqual(["player", "spectator", "gm"]);
     expect(values).not.toContain("admin");
     expect(values).not.toContain("user");
