@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dblclickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dblclickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
 // Moving-light e2e: a GM walks a torch-bearing token (a carried `LightEmission` authored
@@ -357,7 +357,7 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
     // Select the bearer while the panel is closed (the docked panel narrows the canvas past it),
     // then open the actors panel: the selection outlives the panel, and the rotation control
     // needs it.
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, START);
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
@@ -511,7 +511,7 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     // Pick the wall with the select tool (a GM's empty-space click picks a wall segment into the
     // rail editor) and switch its light occlusion off: the torch's glow now crosses the wall
     // while the observer's line of sight still ends at it.
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await expect(gm.getByTestId("wall-blocks-light")).toBeChecked();

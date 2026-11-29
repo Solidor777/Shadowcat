@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
 // Multi-destination portal e2e: a GM authors a `portal_choice` region with two same-scene
@@ -140,7 +140,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
 
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, PLAYER_START);
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
@@ -156,7 +156,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     await dragScene(gm, REGION_A, REGION_B);
 
     // The player walks in: the chooser lists both labels.
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await dragScene(player, PLAYER_START, WALK_IN);
     const chooser = player.getByTestId("portal-chooser");
     await expect(chooser).toBeVisible({ timeout: 20_000 });

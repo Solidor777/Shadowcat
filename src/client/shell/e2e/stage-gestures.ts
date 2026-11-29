@@ -10,6 +10,22 @@ export interface ScenePoint {
   y: number;
 }
 
+/** Makes a tool-rail tool the active one. A rail button toggles, so a click on the tool that is
+ * already active would clear it; the click happens only when the button is not pressed.
+ * @param page - The page whose tool rail to use.
+ * @param id - The tool id, as in the button's `tool-<id>` test id.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await activateTool(page, "select");
+ * ```
+ */
+export async function activateTool(page: Page, id: string): Promise<void> {
+  const button = page.getByTestId(`tool-${id}`);
+  if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
 /** The stage canvas element.
  * @param page - The page whose stage to address.
  * @returns The canvas locator.

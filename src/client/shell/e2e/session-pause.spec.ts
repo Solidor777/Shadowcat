@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
 
 // Whole-session pause, two sessions: the GM pauses with a message; the player sees the banner,
@@ -111,7 +111,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, TOKEN_AT);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
 
     // The GM pauses with a message through the topbar toggle and its prompt.
     await gm.getByTestId("topbar-pause-toggle").click();
@@ -125,7 +125,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await expect(player.getByTestId("topbar-pause-toggle")).toHaveCount(0);
 
     // The player's drag is refused: the paused notice shows and the token stays where it was.
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await expect(player.getByTestId("tool-select")).toHaveAttribute("data-moves-frozen", "true");
     const before = await stageHost(player).getAttribute("data-token-positions");
     expect(before).toBeTruthy();

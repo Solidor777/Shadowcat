@@ -1,6 +1,6 @@
 import { test, expect, login } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 
 // Token quick-edit e2e: with one token selected, the actors panel's quick-edit section holds the
 // elevation control, the condition palette and one nudge row per delivered bar. A bar whose
@@ -83,7 +83,7 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await page.getByTestId("tool-place").click();
   await clickScene(page, PLACE_AT);
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, PLACE_AT);
   const quick = actors.getByTestId("token-quick-edit");
   await expect(quick).toBeVisible();

@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
 // Senses e2e: a creature-sense (tremorsense) assignment reveals a grounded token through
@@ -211,7 +211,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
       .toEqual([targetId]);
 
     // --- The grounding rule: raising the target off the ground ends the perception. ---
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: TARGET.x, y: TARGET.y });
     const elevation = actors.getByTestId("token-elevation");
     await expect(elevation).toBeVisible();
@@ -266,7 +266,7 @@ test("a token off the ground renders its elevation badge, and returning to groun
   // Select the token and raise it through the token elevation control.
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-actors:panel").click();
-  await gm.getByTestId("tool-select").click();
+  await activateTool(gm, "select");
   await clickScene(gm, { x: TARGET.x, y: TARGET.y });
   const elevation = gm.locator(".actors").getByTestId("token-elevation");
   await expect(elevation).toBeVisible();

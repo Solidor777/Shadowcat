@@ -156,3 +156,11 @@ test("animateSamples forwards moverLight to the host", () => {
   bridge.animateSamples("t1", samples, 1000, 0, () => 0, null, moverLight);
   expect(got).toEqual(moverLight);
 });
+
+test("a tool set while detached is handed to the host that attaches later", () => {
+  const bridge = new SceneInteractionBridge();
+  bridge.setActiveTool(tool);
+  const host = fakeHost();
+  bridge.attach(host);
+  expect(host.tools).toEqual([tool]);
+});

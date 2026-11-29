@@ -1,6 +1,6 @@
 import { test, expect, login } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
 // Token delete e2e: with one token selected, the actors panel's quick-edit section carries a
 // "Delete token" button for a viewer `ctx.canDelete` allows (a GM always). The button sends a full
@@ -107,7 +107,7 @@ async function placeToken(page: Page, account: { username: string; password: str
 test("a GM deletes the selected token from the quick-edit section", async ({ page, account }) => {
   const actors = await placeToken(page, account);
 
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, TOKEN_AT);
   const quick = actors.getByTestId("token-quick-edit");
   await expect(quick).toBeVisible();
@@ -124,7 +124,7 @@ test("deleting the token a region follows lists the region as dormant, and the l
   // A region drawn with the region tool, then attached to the token with the follow picker.
   await page.getByTestId("tool-region").click();
   await dragScene(page, REGION_FROM, REGION_TO, 4);
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, REGION_INSIDE);
   await expect(page.getByTestId("region-editor")).toBeVisible();
   await page.getByTestId("region-follow-token").selectOption({ label: "Fallen" });
@@ -135,7 +135,7 @@ test("deleting the token a region follows lists the region as dormant, and the l
   await expect(page.getByTestId("region-dormant-list")).toHaveCount(0);
 
   // Delete the carrier from the quick-edit section.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, TOKEN_AT);
   await actors.getByTestId("token-quick-edit").getByTestId("token-delete").click();
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "0", { timeout: 15_000 });

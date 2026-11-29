@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, login } from "./fixtures";
-import { clickScene, sceneCenter, sceneOrigin } from "./stage-gestures";
+import { activateTool, clickScene, sceneCenter, sceneOrigin } from "./stage-gestures";
 import { latchAttributeValues } from "./transient-latch";
 
 // A 1x1 PNG used as token art.
@@ -57,7 +57,7 @@ async function setupWorldWithToken(
   const center = await sceneCenter(page);
   await clickScene(page, center);
   await expect(host).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   // The panels share one tab group; bring Chat forward so the composer is reachable mid-gesture.
   await page.getByRole("tab", { name: /^Chat/ }).click();
   await expect(page.locator("#chat-composer-input")).toBeVisible();

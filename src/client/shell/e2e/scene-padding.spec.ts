@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -176,7 +176,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     // Hand the token to the player (the per-token owner control lives in the Actors panel).
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, canvasOf(PLACE));
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
@@ -190,7 +190,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await expectTokenX(gm, HANDOFF.x, "the GM's own nudge must commit");
 
     // --- The player drags the token out of the margin, across the authored rectangle's left edge. ---
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
     await dragScene(player, canvasOf(HANDOFF), canvasOf(TARGET));
     await expectTokenX(gm, TARGET_CENTER_X, "the server must route a move that starts inside the margin");
     await expectTokenX(player, TARGET_CENTER_X, "the routed move must stand on the player's client");

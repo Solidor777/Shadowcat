@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { clickScene, dragScenePath, sceneCenter, sceneOrigin } from "./stage-gestures";
+import { activateTool, clickScene, dragScenePath, sceneCenter, sceneOrigin } from "./stage-gestures";
 import { measureSecureContextMembers, SECURE_CONTEXT_MEMBERS, ALWAYS_PRESENT } from "../e2e-support/secure-context";
 
 // Plain-HTTP LAN play. This file runs under the `lan-plain-http` Playwright project, which serves
@@ -125,7 +125,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   await expect(stageHost(page)).toHaveAttribute("data-shape-count", "1", { timeout: 15_000 });
 
   // Combat: create + add the selected token (client doc ids), then Start (`combat_start` request id).
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, center);
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-combat-tracker:panel").click();
