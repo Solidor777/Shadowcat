@@ -27,6 +27,14 @@ export { default as RowMenuButton } from "./RowMenuButton.svelte";
 export { default as EmptyState } from "./EmptyState.svelte";
 export { default as LiveRegion } from "./LiveRegion.svelte";
 export { default as SettingsRow } from "./SettingsRow.svelte";
+export { default as SettingsLayout } from "./SettingsLayout.svelte";
+export { groupSections, SETTINGS_FILTER_KEY } from "./settingsCategories";
+export type {
+  SettingsCategory,
+  SettingsCategorySection,
+  SettingsFilter,
+  SettingsSectionEntry,
+} from "./settingsCategories";
 export { disabledReason } from "./disabledReason";
 export type { DisabledReasonParams } from "./disabledReason";
 export { longPressLabel } from "./longPressLabel";

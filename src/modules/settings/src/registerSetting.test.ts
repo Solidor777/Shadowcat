@@ -17,6 +17,20 @@ describe("registerSetting", () => {
     expect(entries[0].props).toEqual({ field, labelKey: "example.flag" });
   });
 
+  it("carries the optional category, scope and description into the section metadata", () => {
+    const contributions = new ContributionRegistry();
+    registerSetting(
+      { contributions },
+      { id: "example:flag", labelKey: "example.flag", field, category: "appearance", scope: "world", description: "example.flagHelp" },
+    );
+    expect(contributions.contributionsFor(SETTINGS_SECTION_CONTRACT)[0]!.settingsSection).toEqual({
+      labelKey: "example.flag",
+      category: "appearance",
+      scope: "world",
+      description: "example.flagHelp",
+    });
+  });
+
   it("returns a dispose function that removes the contribution", () => {
     const contributions = new ContributionRegistry();
     const dispose = registerSetting({ contributions }, { id: "example:flag", labelKey: "example.flag", field });

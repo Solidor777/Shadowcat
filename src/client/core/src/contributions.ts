@@ -221,20 +221,28 @@ export interface SheetMeta {
 }
 
 /** Metadata for the `shadowcat.settings-section` contract family: a labeled section
- * `Settings.svelte` renders after its own built-in content (the settings-panel extension
- * seam). */
+ * the settings window places in a category page (the settings-panel extension seam). */
 export interface SettingsSectionMeta {
-  /** i18n key for the section's heading, resolved by the host (`Settings.svelte`) at render
+  /** i18n key for the section's heading, resolved by the host (the settings window) at render
    * (locale-reactive). */
   labelKey: string;
   /** When `true`, the host renders the section (heading included) only for a server admin; any
    * other viewer sees neither. Advisory like every client gate: the section's own routes are
    * re-checked server-side. */
   serverAdminOnly?: boolean;
+  /** The settings category page the section joins: a built-in category id (`general`,
+   * `appearance`, `performance`, `account`, `keys`, `invites`, `server`). Any other value, or none,
+   * places the section in a category named after its module. */
+  category?: string;
+  /** Which settings window shows the section: `"user"` (default) for User Settings, `"world"` for
+   * World Settings. */
+  scope?: "user" | "world";
+  /** i18n key of a one-line description shown under the section heading. */
+  description?: string;
 }
 
 /** Contract id modules contribute a settings section under (`shadowcat.settings-section`,
- * multi). Rendered by `Settings.svelte` after its built-in content, each under its
+ * multi). Rendered by the settings window inside its category, under the
  * `settingsSection.labelKey` heading. */
 export const SETTINGS_SECTION_CONTRACT = "shadowcat.settings-section";
 

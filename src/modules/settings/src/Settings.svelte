@@ -1,10 +1,18 @@
 <script lang="ts">
-  import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
   import { i18n, locale } from "@shadowcat/ui-kit";
-  import { BUILTIN_THEMES, theme, Select, type SelectOption } from "@shadowcat/ui-kit";
+  import {
+    BUILTIN_THEMES,
+    theme,
+    Select,
+    SettingsLayout,
+    SettingsRow,
+    groupSections,
+    type SelectOption,
+    type SettingsCategory,
+  } from "@shadowcat/ui-kit";
   import InviteManager from "./InviteManager.svelte";
   import UserManager from "./UserManager.svelte";
   import ChangePasswordForm from "./ChangePasswordForm.svelte";
@@ -17,8 +25,8 @@
 
   // Bridges the framework-neutral registry's subscribe/snapshot to Svelte's reactivity —
   // the same pattern `Surface` uses, inlined here (rather than reusing `<Surface>`)
-  // because each section also needs its own `settingsSection.labelKey` heading, which
-  // `Surface` does not render.
+  // because `SettingsLayout` places each section under its own category and heading, which
+  // `Surface` does not do.
   const subscribeSections = createSubscriber((update) => {
     const off = contributions.subscribe(update);
     return () => off();
@@ -26,9 +34,83 @@
   const sections = $derived.by(() => {
     subscribeSections();
     return contributions
-      .contributionsFor(SETTINGS_SECTION_CONTRACT)
-      .filter((section) => !section.settingsSection?.serverAdminOnly || serverRole === "admin");
+      .entriesFor(SETTINGS_SECTION_CONTRACT)
+      .filter(({ contribution }) => (contribution.settingsSection?.scope ?? "user") === "user")
+      .filter(({ contribution }) => !contribution.settingsSection?.serverAdminOnly || serverRole === "admin");
   });
+
+  /** The built-in categories. A category with no section is dropped from the layout, so the
+   * GM-only and admin-only pages are absent for other viewers. */
+  const builtins: SettingsCategory[] = $derived([
+    {
+      id: "general",
+      label: t("settings.category.general"),
+      description: t("settings.category.generalDescription"),
+      group: "core",
+      sections: [
+        { id: "language", label: t("settings.language"), render: languageSection },
+        { id: "session", label: t("settings.session"), render: sessionSection },
+      ],
+    },
+    {
+      id: "appearance",
+      label: t("settings.category.appearance"),
+      description: t("settings.category.appearanceDescription"),
+      group: "core",
+      sections: [{ id: "theme", label: t("settings.theme.label"), render: themeSection }],
+    },
+    {
+      id: "performance",
+      label: t("settings.category.performance"),
+      description: t("settings.category.performanceDescription"),
+      group: "core",
+      sections: [{ id: "performance", label: t("performance.title"), render: performanceSection }],
+    },
+    {
+      id: "account",
+      label: t("settings.category.account"),
+      description: t("settings.category.accountDescription"),
+      group: "core",
+      sections: [
+        { id: "profile", label: t("settings.profile.title"), render: profileSection },
+        { id: "password", label: t("settings.account.title"), render: passwordSection },
+      ],
+    },
+    {
+      id: "keys",
+      label: t("settings.category.keys"),
+      description: t("settings.category.keysDescription"),
+      group: "core",
+      sections: [],
+    },
+    {
+      id: "invites",
+      label: t("settings.category.invites"),
+      description: t("settings.category.invitesDescription"),
+      group: "core",
+      sections: role === "gm" ? [{ id: "invites", label: t("settings.invites.title"), render: invitesSection }] : [],
+    },
+    {
+      id: "server",
+      label: t("settings.category.server"),
+      description: t("settings.category.serverDescription"),
+      group: "core",
+      sections:
+        serverRole === "admin"
+          ? [
+              { id: "users", label: t("settings.users.title"), render: usersSection },
+              { id: "trash", label: t("settings.trash.title"), render: trashSection },
+            ]
+          : [],
+    },
+  ]);
+  const categories = $derived(
+    groupSections(sections, builtins, (moduleId) => moduleId, (key) => t(key)).filter((category) => category.sections.length > 0),
+  );
+  const groups = $derived([
+    { id: "core", label: t("settings.group.core") },
+    { id: "modules", label: t("settings.group.modules") },
+  ]);
 
   /** Which theme the editor is open on, when it is open. */
   interface EditingTarget {
@@ -111,16 +193,29 @@
 </script>
 
 <section class="panel" data-tour="settings.panel">
-  <h2 class="panel-title">{t("settings.title")}</h2>
-  <p>{t("settings.role", { role: t("role." + role) })}</p>
-  <div>{t("settings.language")}
+  <SettingsLayout title={t("settings.title")} {groups} {categories} />
+</section>
+
+{#snippet languageSection()}
+  <SettingsRow label={t("settings.language")}>
     <span data-tour="settings.language">
       <Select options={languageOptions} value={locale()} onchange={(next) => i18n.setLocale(next)} label={t("settings.language")} />
     </span>
+  </SettingsRow>
+{/snippet}
+
+{#snippet sessionSection()}
+  <p class="role">{t("settings.role", { role: t("role." + role) })}</p>
+  <div class="session-buttons">
+    <button onclick={leaveWorld}>{t("settings.leaveWorld")}</button>
+    <button onclick={doLogout}>{t("settings.logout")}</button>
   </div>
-  <div>{t("settings.theme.label")}
+{/snippet}
+
+{#snippet themeSection()}
+  <SettingsRow label={t("settings.theme.label")}>
     <Select options={themeOptions} value={theme.active} onchange={(next) => theme.setActive(next)} label={t("settings.theme.label")} />
-  </div>
+  </SettingsRow>
   <div class="custom-themes">
     {#each Object.entries(theme.customThemes) as [id, custom] (id)}
       <div class="custom-theme-row">
@@ -139,46 +234,50 @@
       <ThemeEditor themeId={editing.id} onclose={closeEditor} />
     {/key}
   {/if}
+{/snippet}
+
+{#snippet performanceSection()}
   <PerformanceEditor />
-  {#each sections as section (section.id)}
-    {@const SectionComponent = section.component as Component<Record<string, unknown>>}
-    <section class="contributed-settings-section">
-      <h3 class="section-title">{t(section.settingsSection?.labelKey ?? "")}</h3>
-      <SectionComponent {...(section.props ?? {})} />
-    </section>
-  {/each}
-  <!-- Each self-gates: InviteManager on the world GM role, UserManager and TrashManager on
-       the server admin tier. All gates are advisory; the server re-checks. -->
-  <InviteManager />
+{/snippet}
+
+{#snippet profileSection()}
   <ProfileEditor />
+{/snippet}
+
+{#snippet passwordSection()}
   <ChangePasswordForm />
+{/snippet}
+
+{#snippet invitesSection()}
+  <InviteManager />
+{/snippet}
+
+{#snippet usersSection()}
   <UserManager />
+{/snippet}
+
+{#snippet trashSection()}
   <TrashManager />
-  <button onclick={leaveWorld}>{t("settings.leaveWorld")}</button>
-  <button onclick={doLogout}>{t("settings.logout")}</button>
-</section>
+{/snippet}
 
 <style lang="scss">
   .panel {
     display: grid;
     gap: var(--gap-row);
   }
-  // A section that opens with a heading sits a section gap below the controls above it.
-  .panel > :global(section) {
-    margin-block-start: calc(var(--gap-section) - var(--gap-row));
-  }
-  .panel p {
+  .role {
     color: var(--text-muted);
     margin: 0;
+  }
+  .session-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-group);
   }
   .custom-themes {
     display: grid;
     gap: var(--gap-row);
     justify-items: start;
-  }
-  .contributed-settings-section {
-    display: grid;
-    gap: var(--gap-row);
   }
   .custom-theme-row {
     display: flex;

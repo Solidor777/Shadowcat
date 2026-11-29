@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
   import type { SettingField } from "./registerSetting";
 
   let {
@@ -13,6 +13,8 @@
   } = $props();
 
   const { t } = getAppContext();
+  /** The id tying the row label to a toggle or text input. */
+  const controlId = $props.id();
 
   /** Bumped after every write so `value` re-reads `field.get()` even when the getter reads no
    * reactive state of its own. */
@@ -24,11 +26,10 @@
 
 </script>
 
-<!-- A select draws its listbox inside this element; a <label> would forward a click on an option to the select's button and reopen it, so only the toggle and text rows are labels. -->
-<svelte:element this={field.kind === "select" ? "div" : "label"} class="setting-row">
-  <span>{t(labelKey)}</span>
+<SettingsRow label={t(labelKey)} controlId={field.kind === "select" ? undefined : controlId}>
   {#if field.kind === "toggle"}
     <input
+      id={controlId}
       type="checkbox"
       aria-label={t(labelKey)}
       checked={value as boolean}
@@ -49,6 +50,7 @@
     />
   {:else}
     <input
+      id={controlId}
       type="text"
       aria-label={t(labelKey)}
       placeholder={field.placeholder}
@@ -59,16 +61,11 @@
       }}
     />
   {/if}
-</svelte:element>
+</SettingsRow>
 
 <style lang="scss">
-  .setting-row {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-group);
-  }
   @media (pointer: coarse) {
-    .setting-row input {
+    :global(.sc-settings-row-control) input {
       min-height: var(--input-height-coarse);
     }
   }

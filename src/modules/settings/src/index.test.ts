@@ -39,6 +39,7 @@ describe("settings module", () => {
     expect(backups?.settingsSection).toEqual({
       labelKey: "settings.backups.title",
       serverAdminOnly: true,
+      category: "server",
     });
   });
 
@@ -51,6 +52,7 @@ describe("settings module", () => {
     expect(section?.settingsSection).toEqual({
       labelKey: "settings.portForward.title",
       serverAdminOnly: true,
+      category: "server",
     });
   });
 

@@ -17,7 +17,7 @@ describe("onboarding module", () => {
     expect(overlay.map((c) => c.id)).toEqual(["onboarding:host"]);
     const sections = contributions.contributionsFor(SETTINGS_SECTION_CONTRACT);
     expect(sections.map((c) => c.id)).toEqual(["onboarding:replay"]);
-    expect(sections[0].settingsSection).toEqual({ labelKey: "onboarding.replay.title" });
+    expect(sections[0].settingsSection).toEqual({ labelKey: "onboarding.replay.title", category: "general" });
   });
 
   it("hands the host and the replay list the same controller", () => {

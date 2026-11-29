@@ -41,7 +41,7 @@ test("backup and restore: a world made after a backup is gone once the restore i
     await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
     await page.getByTestId("topbar-settings").click();
-    await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+    await expect(page.locator("summary", { hasText: "Backups" })).toBeVisible();
     const before = await page.getByRole("button", { name: /^Restore the backup from / }).count();
     await page.getByRole("button", { name: "Back up now" }).click();
     await expect(page.getByRole("button", { name: /^Restore the backup from / })).toHaveCount(before + 1, {

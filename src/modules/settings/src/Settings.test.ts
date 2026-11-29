@@ -147,10 +147,10 @@ describe("Settings contributed sections", () => {
     render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
     const heading = screen.getByText("example.sectionTitle");
     const logoutButton = screen.getByRole("button", { name: "settings.logout" });
-    // DOM order: the contributed section renders after Modules and BEFORE the built-in
-    // leave/logout buttons.
+    // DOM order: a section outside every built-in category sits in its module's category, after
+    // the built-in categories (and so after the logout button).
     expect(
-      logoutButton.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_PRECEDING,
+      logoutButton.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByTestId("section-probe")).toBeTruthy();
   });
@@ -184,9 +184,63 @@ describe("Settings contributed sections", () => {
       { id: "example:flag", labelKey: "example.flag", field: { kind: "toggle", get: () => on, set: (v) => (on = v) } },
     );
     render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
-    expect(screen.getByRole("heading", { name: "example.flag" })).toBeTruthy();
+    expect(screen.getByText("example.flag", { selector: "summary" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("checkbox", { name: "example.flag" }));
     expect(on).toBe(true);
+  });
+});
+
+describe("Settings layout", () => {
+  /** The category names in the category list, `All settings` excluded. */
+  function categoryIds(container: HTMLElement): string[] {
+    return [...container.querySelectorAll<HTMLElement>("[data-category]")].map((el) => el.dataset.category!).filter((id) => id !== "all");
+  }
+
+  it("renders the seven core categories for a GM server admin", () => {
+    const contributions = new ContributionRegistry();
+    contributions.contribute({
+      id: "example:keys",
+      contract: SETTINGS_SECTION_CONTRACT,
+      component: SectionProbe,
+      settingsSection: { labelKey: "example.keys", category: "keys" },
+    });
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "gm", serverRole: "admin", contributions }) });
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "server"]);
+    expect(screen.getByText("settings.group.core")).toBeTruthy();
+  });
+
+  it("leaves out the invites and server categories for a player who is not a server admin", () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", serverRole: "user" }) });
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account"]);
+  });
+
+  it("opens a category and shows only its sections", async () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(screen.getByLabelText("settings.theme.label")).toBeTruthy();
+    expect(screen.queryByLabelText("settings.language")).toBeNull();
+  });
+
+  it("does not show a world-scoped setting in User Settings", () => {
+    const contributions = new ContributionRegistry();
+    registerSetting(
+      { contributions },
+      { id: "example:world", labelKey: "example.world", scope: "world", field: { kind: "toggle", get: () => false, set: () => {} } },
+    );
+    render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    expect(screen.queryByText("example.world", { selector: "summary" })).toBeNull();
+  });
+
+  it("puts a section into the built-in category its metadata names", async () => {
+    const contributions = new ContributionRegistry();
+    registerSetting(
+      { contributions },
+      { id: "example:look", labelKey: "example.look", category: "appearance", field: { kind: "toggle", get: () => false, set: () => {} } },
+    );
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    expect(categoryIds(container)).not.toContain("module:");
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(screen.getByText("example.look", { selector: "summary" })).toBeTruthy();
   });
 });
 

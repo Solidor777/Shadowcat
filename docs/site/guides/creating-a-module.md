@@ -382,6 +382,8 @@ so the list may change. Menus keep `createMenuKeyboard`.
 
 `SettingsRow` lays out one setting: pass `label`, an optional `description`, the control as the child snippet, and `controlId` (the control's id) so the label targets it. When `changed` is true and `onreset` is given, a reset arrow sits beside the control. `disabledReason` is an action for a control that is unavailable: `use:disabledReason={{ disabled, reason }}` sets `aria-disabled` instead of `disabled`, so a tap still arrives and shows `reason` in a short bubble for three seconds. `longPressLabel` is an action that shows an icon's name above it when a finger rests on it: `use:longPressLabel={{ label }}`. Mouse and pen never trigger it.
 
+`SettingsLayout` draws a whole settings window: pass `title`, `groups` (`{ id, label }` headings) and `categories` (`{ id, label, description, group, sections }`, each section `{ id, label, description?, render }`). It lists the categories on the left on a desktop and as tabs on a touch device, adds an "All settings" page first, and offers a category search and a settings search. A `SettingsRow` inside it hides while the settings search matches neither its label nor its description. `groupSections(entries, builtins, moduleName, translate?)` sorts contributed settings sections into the built-in categories, or into one category per module.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:

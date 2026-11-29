@@ -50,14 +50,20 @@ export interface RegisterSettingOptions {
   labelKey: string;
   /** The row's value binding. */
   field: SettingField;
+  /** The settings category page the row joins; see `SettingsSectionMeta.category`. */
+  category?: string;
+  /** Which settings window shows the row; see `SettingsSectionMeta.scope`. */
+  scope?: "user" | "world";
+  /** i18n key of a one-line description under the section heading. */
+  description?: string;
 }
 
 /**
  * Contributes one single-field settings section: a `SETTINGS_SECTION_CONTRACT` contribution
- * rendering `SettingRow` for `field`, under a `labelKey` heading. A strict subset of the raw
+ * rendering `SettingRow` for `field`, under a `labelKey` heading in the given category. A strict subset of the raw
  * contribution shape; a module needing a richer control contributes its own component instead.
  * @param ctx The registering module's context; only `contributions` is read.
- * @param opts The contribution id, label key and value binding.
+ * @param opts The contribution id, label key, value binding and optional category, scope and description.
  * @returns A dispose function that removes the contribution.
  * @example
  * ```ts
@@ -80,6 +86,11 @@ export function registerSetting(ctx: Pick<ModuleContext, "contributions">, opts:
     contract: SETTINGS_SECTION_CONTRACT,
     component: SettingRow,
     props: { field: opts.field, labelKey: opts.labelKey },
-    settingsSection: { labelKey: opts.labelKey },
+    settingsSection: {
+      labelKey: opts.labelKey,
+      ...(opts.category === undefined ? {} : { category: opts.category }),
+      ...(opts.scope === undefined ? {} : { scope: opts.scope }),
+      ...(opts.description === undefined ? {} : { description: opts.description }),
+    },
   });
 }
