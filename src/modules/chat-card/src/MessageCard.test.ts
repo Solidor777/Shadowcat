@@ -929,35 +929,98 @@ describe("MessageCard — deletion tombstone", () => {
     expect(container.querySelector(".tombstone")).not.toBeNull();
     expect(container.querySelector(".body")).toBeNull();
     expect(container.querySelector(".actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.delete" })).toBeNull();
   });
 });
 
+/** Opens the card's actions menu and clicks the item whose accessible name matches.
+ * @param name - Matches the menu item's accessible name.
+ * @example
+ * ```
+ * await chooseMenuItem(/^Edit$/);
+ * ```
+ */
+async function chooseMenuItem(name: RegExp): Promise<void> {
+  await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+  await fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
+/** The accessible names of the open menu's items.
+ * @returns The names in display order.
+ * @example
+ * ```
+ * menuItemNames();
+ * ```
+ */
+function menuItemNames(): string[] {
+  return screen.getAllByRole("menuitem").map((el) => el.textContent ?? "");
+}
+
 describe("MessageCard — moderation actions visibility", () => {
-  it("shows actions for the message owner", () => {
+  it("an own message offers Edit and Delete in the menu plus a Delete icon, and no Change audience", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    expect(container.querySelector(".actions")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "chat.delete" })).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(menuItemNames()).toEqual([expect.stringMatching(/^(chat\.edit|Edit)$/), expect.stringMatching(/^(chat\.delete|Delete)$/)]);
+    expect(container.querySelector(".actions")).toBeNull();
   });
 
-  it("shows actions for a GM who is not the owner", () => {
+  it("a GM who is not the owner also gets Change audience, between Edit and Delete", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
-    const { container } = render(MessageCard, {
+    render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u2", role: "gm" }),
     });
-    expect(container.querySelector(".actions")).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(menuItemNames()).toEqual([
+      expect.stringMatching(/^(chat\.edit|Edit)$/),
+      expect.stringMatching(/^(chat\.revise\.open|Change audience)$/),
+      expect.stringMatching(/^(chat\.delete|Delete)$/),
+    ]);
   });
 
-  it("hides actions for another player who is neither owner nor GM", () => {
+  it("right-click on the card opens the same menu", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
+    });
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(menuItemNames()).toHaveLength(2);
+  });
+
+  it("another player's message shows no menu button, no Delete icon and no menu on right-click", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u2", role: "player" }),
     });
+    expect(screen.queryByRole("button", { name: "chat.actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.delete" })).toBeNull();
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(container.querySelector(".actions")).toBeNull();
+  });
+
+  it("selected text inside the card suppresses the menu", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
+    });
+    const text = container.querySelector(".seg-text")!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(screen.queryByRole("menu")).toBeNull();
+    window.getSelection()!.removeAllRanges();
   });
 });
 
@@ -968,7 +1031,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     expect((screen.getByLabelText("chat.edit") as HTMLTextAreaElement).value).toBe("raw *markdown* source");
   });
 
@@ -978,7 +1041,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     expect((screen.getByLabelText("chat.edit") as HTMLTextAreaElement).value).toBe("hello world");
   });
 
@@ -989,7 +1052,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     const textarea = screen.getByLabelText("chat.edit") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "edited text" } });
     await fireEvent.click(screen.getByText("chat.save"));
@@ -1004,7 +1067,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     await fireEvent.click(screen.getByText("chat.cancel"));
     expect(edit).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("chat.edit")).toBeNull();
@@ -1024,7 +1087,7 @@ describe("MessageCard — delete", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.delete"));
+    await fireEvent.click(screen.getByRole("button", { name: "chat.delete" }));
     expect(confirmDialog).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ messageKey: "chat.deleteConfirm", danger: true }),
@@ -1040,7 +1103,7 @@ describe("MessageCard — delete", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.delete"));
+    await fireEvent.click(screen.getByRole("button", { name: "chat.delete" }));
     await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     // Let the resolved `false` reach the handler before asserting nothing was deleted.
     await new Promise((r) => setTimeout(r, 0));
@@ -1055,13 +1118,14 @@ describe("MessageCard — revise audience", () => {
     ["u3", "Other"],
   ]);
 
-  it("never renders the control for a non-GM viewer, even the message's owner", () => {
+  it("never renders the control for a non-GM viewer, even the message's owner", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", members }),
     });
-    expect(screen.queryByText("chat.revise.open")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(screen.queryByRole("menuitem", { name: /^(chat\.revise\.open|Change audience)$/ })).toBeNull();
   });
 
   it("a GM conceals to a whisper: the author is not offered and the chosen recipients are sent", async () => {
@@ -1077,7 +1141,7 @@ describe("MessageCard — revise audience", () => {
         chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience, drawTable: () => Promise.resolve() },
       }),
     });
-    await fireEvent.click(screen.getByText("chat.revise.open"));
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
     await fireEvent.change(screen.getByLabelText("chat.revise.audience"), { target: { value: "whisper" } });
     expect(screen.queryByLabelText("Author")).toBeNull();
     await fireEvent.click(screen.getByLabelText("Friend"));
@@ -1098,7 +1162,7 @@ describe("MessageCard — revise audience", () => {
         chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience, drawTable: () => Promise.resolve() },
       }),
     });
-    await fireEvent.click(screen.getByText("chat.revise.open"));
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
     expect((screen.getByLabelText("chat.revise.audience") as HTMLSelectElement).value).toBe("gm_only");
     await fireEvent.change(screen.getByLabelText("chat.revise.audience"), { target: { value: "public" } });
     await fireEvent.click(screen.getByText("chat.revise.apply"));
@@ -1354,7 +1418,7 @@ describe("MessageCard — blind rolls", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, role: "gm" }),
     });
-    await fireEvent.click(screen.getByText("chat.revise.open"));
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
     const select = container.querySelector(".revise-box select") as HTMLSelectElement;
     expect(select.value).toBe("blind");
   });

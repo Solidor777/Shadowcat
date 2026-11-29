@@ -86,7 +86,7 @@
 }
 
 // The custom tab component (`PanelTabRenderer`) — icon +
-// label + menu button, rendered as the CONTENT of dockview's own `.dv-tab`
+// label + badge, rendered as the CONTENT of dockview's own `.dv-tab`
 // wrapper (which supplies `role="tab"` + roving tabindex, whose OWN focus/selection
 // state is never re-styled here — only its content).
 .sc-tab {
@@ -96,9 +96,6 @@
   height: 100%;
   padding: 0 var(--space-1-5);
   min-width: 0; // lets .sc-tab-label truncate instead of forcing tab-strip overflow
-  // An inactive group's tab is painted --surface-overlay, so a ghost button's default hover fill
-  // would match it.
-  --ghost-hover-fill: var(--surface-base);
 }
 .sc-tab-icon {
   flex: none;
@@ -129,10 +126,25 @@
     display: none;
   }
 }
-.sc-tab-menu-btn,
-.sc-tab-close-btn {
+// The group header's right action slot (`GroupHeaderActions`): the menu and close buttons for the
+// active panel.
+.sc-group-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--space-1);
+  // An inactive group's header is painted --surface-overlay, so a ghost button's default hover fill
+  // would match it.
+  --ghost-hover-fill: var(--surface-base);
+
+  &[hidden] {
+    display: none;
+  }
+}
+.sc-group-menu-btn,
+.sc-group-close-btn {
   flex: none;
-  // Touch target floor (mobile invariant: interactive targets ≥24px).
+  // Pointer target floor of 24px.
   min-width: 24px;
   min-height: 24px;
   padding: 0 var(--space-1);
@@ -145,8 +157,8 @@
       color: var(--text-primary);
     }
   }
-  // A touch hit area of --input-height-coarse that overflows the button's own box, so the tab strip
-  // keeps its height; the strip clips the overflow vertically, so the area grows to the strip's
+  // A touch hit area of --input-height-coarse that overflows the button's own box, so the header
+  // keeps its height; the header clips the overflow vertically, so the area grows to the header's
   // own height there and to the full target width.
   @media (pointer: coarse) {
     position: relative;
@@ -162,23 +174,12 @@
   }
 }
 
-// Only the active tab of a group shows its menu button, so inactive tabs stay narrow. An inactive
-// tab reveals it on hover and on `:focus-within`, which keeps the menu reachable by keyboard: the
-// focusable tab wrapper takes focus first, which reveals the button for the next Tab stop. A tap
-// activates the tab, so touch reaches the menu through the active tab. A button whose menu is open
-// (`aria-expanded="true"`) stays shown: focus sits in the popover under `document.body`, and a
-// hidden button cannot take the focus the menu returns to it on close.
-.dv-tab.dv-inactive-tab:not(:hover):not(:focus-within) .sc-tab-menu-btn:not([aria-expanded="true"]),
-.dv-tab.dv-inactive-tab:not(:hover):not(:focus-within) .sc-tab-close-btn {
-  display: none;
-}
-
 // `:focus-visible` ring on every interactive part the stage-well skin owns — dockview's
 // own `.dv-tab` wrapper already carries its own focus styling via its theme
-// vars; this covers the parts the skin introduces (menu button, popover
+// vars; this covers the parts the skin introduces (the header buttons, popover
 // menu items — the latter styled in `PanelMenu` itself, scoped there).
-.sc-tab-menu-btn:focus-visible,
-.sc-tab-close-btn:focus-visible {
+.sc-group-menu-btn:focus-visible,
+.sc-group-close-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

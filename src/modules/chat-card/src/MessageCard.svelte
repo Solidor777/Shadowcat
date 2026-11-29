@@ -1,7 +1,18 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SegmentList, confirmDialog } from "@shadowcat/ui-kit";
+  import {
+    getAppContext,
+    SegmentList,
+    confirmDialog,
+    ContextMenu,
+    RowMenuButton,
+    Icon,
+    ICONS,
+    createContextMenuTrigger,
+    type ContextMenuItem,
+    type ContextMenuRequest,
+  } from "@shadowcat/ui-kit";
   import {
     CHAT_CARD_EXTENSION_CONTRACT,
     parseMessageEngine,
@@ -229,8 +240,7 @@
   // delete); this gate only decides whether to SHOW the actions, never whether one succeeds.
   const canModerate = $derived(!!sys && (sys.user_owner === ctx.selfId || ctx.role === "gm"));
 
-  const isGm = $derived(ctx.role === "gm");
-  // Per-die "replace with" draft input, keyed by die id -- a plain object
+  const isGm = $derived(ctx.role === "gm");  // Per-die "replace with" draft input, keyed by die id -- a plain object
   // (not a Map) so Svelte's reactivity tracks individual key writes.
   let replaceDrafts = $state<Record<number, string>>({});
 
@@ -309,6 +319,9 @@
 
   let editing = $state(false);
   let draft = $state("");
+  // A deleted message and a message being edited offer no actions: the tombstone has nothing
+  // to act on, and the edit box has its own Save and Cancel.
+  const actionsAllowed = $derived(!!sys && canModerate && !sys.deleted_at && !editing);
 
   /** Enters edit mode, prefilling the draft from the raw author input (falling back to the
    * rendered text when `source` is absent).
@@ -373,10 +386,54 @@
     );
     if (confirmed) ctx.chat.delete(message.id);
   }
+
+  /** The card element, read by `noTextSelected` to scope the selection check to this card. */
+  let cardEl = $state<HTMLElement | null>(null);
+  /** The open actions menu's position and items, or null when none is open. */
+  let contextMenu = $state<ContextMenuRequest | null>(null);
+
+  /** The actions the viewer may run on this message, in menu order: Edit and Delete for the
+   * author or a GM, Change audience for a GM only. Advisory like `canModerate`: the server
+   * re-authorizes each action.
+   * @returns The allowed items; empty when none is allowed.
+   * @example
+   * ```
+   * // internal; read by the menu button and the context-menu trigger
+   * menuItems();
+   * ```
+   */
+  function menuItems(): ContextMenuItem[] {
+    if (!actionsAllowed) return [];
+    const items: ContextMenuItem[] = [{ id: "edit", labelKey: "chat.edit", icon: "edit", action: startEdit }];
+    if (isGm) items.push({ id: "revise", labelKey: "chat.revise.open", icon: "users", action: startRevise });
+    items.push({ id: "delete", labelKey: "chat.delete", icon: "trash", danger: true, action: doDelete });
+    return items;
+  }
+
+  /** Whether no text inside this card is selected. A held touch on selected text is the
+   * browser's selection gesture, so the menu must not open over it.
+   * @returns `false` while a non-empty selection starts inside the card.
+   * @example
+   * ```
+   * // internal; passed to the context-menu trigger as `canOpen`
+   * noTextSelected();
+   * ```
+   */
+  function noTextSelected(): boolean {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !cardEl) return true;
+    return !cardEl.contains(selection.anchorNode);
+  }
+
+  const menuTrigger = createContextMenuTrigger({
+    getItems: menuItems,
+    onOpen: (request) => (contextMenu = request),
+    canOpen: noTextSelected,
+  });
 </script>
 
 {#if sys}
-  <article class="card" class:emote={sys.kind === "emote"} class:ooc={sys.kind === "ooc"} class:system={sys.kind === "system"}>
+  <article bind:this={cardEl} {...menuTrigger} class="card" class:emote={sys.kind === "emote"} class:ooc={sys.kind === "ooc"} class:system={sys.kind === "system"}>
     <header class="header">
       <span class="author" style:color={authorColour ?? undefined}>{authorName}</span>
       {#if actorName}
@@ -407,6 +464,12 @@
       {/if}
       {#if sys.kind === "ooc"}
         <span class="chip ooc-badge">{t("chat.kind.ooc")}</span>
+      {/if}
+      {#if actionsAllowed}
+        <span class="header-actions">
+          <button type="button" class="delete-button btn-ghost" aria-label={t("chat.delete")} onclick={doDelete}><Icon svg={ICONS.trash} /></button>
+          <RowMenuButton getItems={menuItems} label={t("chat.actions")} onOpen={(request) => (contextMenu = request)} />
+        </span>
       {/if}
     </header>
 
@@ -540,15 +603,6 @@
         </div>
       {/each}
 
-      {#if canModerate}
-        <div class="actions">
-          <button type="button" onclick={startEdit}>{t("chat.edit")}</button>
-          <button type="button" onclick={doDelete}>{t("chat.delete")}</button>
-          {#if isGm}
-            <button type="button" onclick={startRevise}>{t("chat.revise.open")}</button>
-          {/if}
-        </div>
-      {/if}
       {#if isGm && revising}
         <div class="revise-box">
           <select aria-label={t("chat.revise.audience")} bind:value={reviseKind}>
@@ -577,6 +631,9 @@
       {/if}
     {/if}
   </article>
+  {#if contextMenu}
+    <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
+  {/if}
 {/if}
 
 <style lang="scss">
@@ -765,30 +822,26 @@
     // message collapses to one visual line despite the \n surviving in the DOM text node.
     white-space: pre-wrap;
   }
-  .actions {
-    display: flex;
-    gap: var(--gap-group);
+  // The buttons keep the touch-sized hit area but take no height in the header row: a negative
+  // block margin cancels the excess over one text line, so a message is no taller than its text.
+  // position: relative paints the overflow above the body, which follows the header in the DOM.
+  .header-actions {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    margin-inline-start: auto;
+    margin-block: calc((1lh - var(--input-height-coarse)) / 2);
   }
-  .actions button {
-    // Touch floor: these buttons are permanently visible on touch devices (no
-    // hover concept to reveal them), so they must clear the 44px minimum even
-    // though they render as small pill-style controls on desktop.
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0 var(--space-1);
-  }
-  // Hover/focus-reveal on hover-capable devices, always-visible on touch (no hover concept
-  // to reveal on). Uses opacity/pointer-events, never visibility/display, so the buttons
-  // stay in the tab order — Tab-focusing one triggers :focus-within on .card and reveals it.
-  @media (hover: hover) {
-    .actions {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .card:hover .actions,
-    .card:focus-within .actions {
-      opacity: 1;
-      pointer-events: auto;
+  .delete-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--danger);
+    cursor: pointer;
+    @media (pointer: coarse) {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
     }
   }
   .edit-box {

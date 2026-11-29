@@ -3,6 +3,16 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Floating panels — dockview writes `aria-level` onto panels to order them
+
+- [Minor, FIXED] The dockview-core overlay (`AriaLevelTracker`) set `aria-level` on each floating
+  window (`role="dialog"`) and `overlayRenderContainer` read it back for z-order, so assistive tech
+  and axe saw a heading level on a dialog. Fixed: a pnpm patch (`patches/dockview-core@7.0.2.patch`,
+  registered under `pnpm.patchedDependencies`) renames the attribute to `data-sc-overlay-level` in
+  the write, the read-back and the observer filter, so z-order is unchanged. `pnpm install` re-applies
+  it; a dockview-core version change no longer matches the `dockview-core@7.0.2` key, the two
+  `dockview.test.ts` floating-level tests fail, and the patch must be re-made for the new version.
+
 ## Stage — the map and tokens stayed undrawn until the first tool click
 
 - [High, FIXED] On load the stage showed only the grid; the map image, tokens and regions appeared
@@ -977,3 +987,4 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   and cancels an in-flight load. Live check on the release build (desktop 1920, Chromium): after View
   the stage reads the second scene's art at 0.5, 2 and 6 s, and again after reload then View; Activate
   unchanged. One configuration only.
+

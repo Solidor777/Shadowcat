@@ -2,7 +2,7 @@
 // Exercises plain controller state and pure functions: no component render and no DOM API
 // use, so the package-default jsdom environment would be constructed per file and never
 // touched.
-import { test, expect } from "vitest";
+import { test, expect, it } from "vitest";
 import { DocumentStore, AssetResolver, type SceneToolMeta } from "@shadowcat/core";
 import type { SceneTool } from "@shadowcat/render";
 import { SceneInteractionBridge } from "@shadowcat/ui-kit";
@@ -12,7 +12,7 @@ import { ToolController, type ToolContext } from "./controller.svelte";
 const ev = {} as PointerEvent;
 
 /** A controller over a bridge that records `setActiveTool`, plus the recording list. */
-function makeController(): { controller: ToolController; tools: (SceneTool | null)[] } {
+function makeController(role: ToolContext["role"] = "gm"): { controller: ToolController; tools: (SceneTool | null)[] } {
   const tools: (SceneTool | null)[] = [];
   const bridge = new SceneInteractionBridge();
   bridge.attach(fakeSceneHost({ setActiveTool: (t) => tools.push(t) }));
@@ -23,7 +23,7 @@ function makeController(): { controller: ToolController; tools: (SceneTool | nul
     t: (k) => k,
     assets: new AssetResolver(),
     world: "w1",
-    role: "gm",
+    role,
     sendPing: () => {},
   };
   return { controller: new ToolController(ctx), tools };
@@ -66,4 +66,18 @@ test("built-in and contributed activations are mutually exclusive in both direct
   expect(controller.active).toBeNull();
   expect(controller.activeContributedId).toBe("fx");
   expect(tools.at(-1)).not.toBeNull();
+});
+
+it.each(["gm", "player"] as const)("%s starts with the select tool", (role) => {
+  const { controller, tools } = makeController(role);
+  expect(controller.active).toBe("select");
+  expect(tools).toHaveLength(1);
+  expect(tools[0]).not.toBeNull();
+});
+
+test("toggling select while it is the start tool deactivates to the camera", () => {
+  const { controller, tools } = makeController();
+  controller.toggle("select");
+  expect(controller.active).toBeNull();
+  expect(tools.at(-1)).toBeNull();
 });

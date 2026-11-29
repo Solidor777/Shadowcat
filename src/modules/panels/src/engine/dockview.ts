@@ -17,12 +17,21 @@ import type {
 } from "dockview-core";
 import { mount, unmount } from "svelte";
 import { consoleLogger, randomUuid, type Logger, type PanelMeta, type ZoneId } from "@shadowcat/core";
-import { i18n, theme, escapeCoordinator, ESCAPE_PRIORITY, performanceController, PanelIcon } from "@shadowcat/ui-kit";
+import {
+  i18n,
+  theme,
+  escapeCoordinator,
+  ESCAPE_PRIORITY,
+  performanceController,
+  PanelIcon,
+  createContextMenuTrigger,
+  type ContextMenuItem,
+} from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
 import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
 import { classifyDrop, opForMenuCommand, MENU_FLOAT_RECT, STAGE_ID, type DropSite, type MenuCommand } from "./policy";
-import PanelMenu from "../PanelMenu.svelte";
+import { GroupHeaderActions, mountPanelMenu, type ViewportPoint } from "./headerActions";
 // Minimal wiring: imports dockview's base stylesheet + our token overrides —
 // only paid for when a real docking engine is actually instantiated, never
 // by `FakeEngine`-only hosts.
@@ -316,80 +325,18 @@ function groupIdFor(zone: ZoneId, index: number, tabs: readonly string[]): strin
   return `sc-group:${tabs[0] ?? `${zone}:${index}:empty`}`;
 }
 
-/** Mounts `PanelMenu` into a small popover positioned under `anchor` (the tab's
- * menu button); returns a `close()` that unmounts it and restores focus to
- * `anchor`. A pointerdown outside the popover, the menu's own `onClose`
- * (Escape/Tab) and a command pick all close it through this single teardown, so
- * no path can leave another's listener/DOM/state behind. The anchor is the one exception: a
- * pointerdown inside `anchor` does not close the menu, because the anchor's own click handler
- * toggles it closed (closing on the press would let that click reopen it).
- * @param anchor The tab's own menu button; the popover is positioned under it
- * and, on close, refocused (unless a Tab-driven close asked to skip that).
- * @param onCommand Called with the chosen `MenuCommand` once, right before the
- * popover closes itself.
- * @param onClosed Called once at the end of every close, after the anchor
- * refocus, so the caller can reset state that must outlive the focus call.
- * @returns A `close(returnFocus?)` teardown: unmounts the popover and, unless
- * `returnFocus` is explicitly `false`, returns DOM focus to `anchor`.
- * @example
- * ```
- * // private function; not part of the public API
- * declare const menuButton: HTMLElement;
- * declare function handleCommand(cmd: MenuCommand): void;
- * const close = mountPanelMenu(menuButton, (cmd) => handleCommand(cmd));
- * close(); // later, or from the menu's own onClose/pointerdown-outside paths
- * ```
- */
-function mountPanelMenu(
-  anchor: HTMLElement,
-  onCommand: (cmd: MenuCommand) => void,
-  onClosed?: () => void,
-): (returnFocus?: boolean) => void {
-  const container = document.createElement("div");
-  container.className = "sc-panel-menu-popover";
-  const rect = anchor.getBoundingClientRect();
-  container.style.position = "fixed";
-  container.style.top = `${rect.bottom}px`;
-  container.style.left = `${rect.left}px`;
-  document.body.appendChild(container);
+/** The single placeholder item `createContextMenuTrigger` needs to open a tab menu: the trigger only
+ * checks that the list is non-empty, and `PanelMenu` draws the real entries. */
+const TAB_MENU_PLACEHOLDER: ContextMenuItem[] = [{ id: "panel", labelKey: "panels.menu", action: () => {} }];
 
-  let closed = false;
-  // `returnFocus` (default true) lets a Tab-driven close (APG Menu Button
-  // pattern) skip forcing focus back onto `anchor`, so native Tab traversal
-  // can proceed to the next tabbable element instead of being bounced.
-  const close = (returnFocus = true): void => {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener("pointerdown", onDocPointerDown, true);
-    unmount(app);
-    container.remove();
-    if (returnFocus) anchor.focus();
-    onClosed?.();
-  };
-  const onDocPointerDown = (event: PointerEvent): void => {
-    // A press on the anchor itself is left to the anchor's click handler, which toggles the menu
-    // closed; closing here would clear the caller's close handle and let that click reopen it.
-    const target = event.target as Node;
-    if (!container.contains(target) && !anchor.contains(target)) close();
-  };
-  const app = mount(PanelMenu, { target: container, props: { onCommand, onClose: close } });
-  document.addEventListener("pointerdown", onDocPointerDown, true);
-  // First menu item takes focus (WAI-ARIA Menu pattern: opening a menu moves
-  // focus onto it). Deferred a tick: `mount()` has already appended the
-  // buttons synchronously, but queuing avoids fighting the click event that
-  // opened this same menu (still bubbling) for focus.
-  queueMicrotask(() => container.querySelector<HTMLButtonElement>("button")?.focus());
-  return close;
-}
-
-/** Renders a tab's visible chrome — icon, `i18n.t(labelKey)` label, and a
- * command-menu button — as the CONTENT of dockview's own tab wrapper
+/** Renders a tab's visible chrome — icon, `i18n.t(labelKey)` label and badge — as the CONTENT of dockview's own tab wrapper
  * (`Tab#_element`, `role="tab"`), which already implements APG
  * roving tabindex (arrow keys move that wrapper's focus without activating;
  * Enter/Space activates) and is not reimplemented here. `getMeta` is read
  * lazily (not snapshotted at construction) so a later `apply()` call's meta
  * map is always current; an `i18n.subscribe` re-renders the label on locale
- * change. */
+ * change. The tab holds no button: right-click, long press, Shift+F10 and the ContextMenu key on the
+ * tab wrapper open the panel menu for this tab's panel. */
 class PanelTabRenderer implements ITabRenderer {
   /** This tab's chrome wrapper, rendered as the content of dockview's own tab element. */
   readonly element: HTMLElement;
@@ -407,12 +354,10 @@ class PanelTabRenderer implements ITabRenderer {
   #labelEl: HTMLElement;
   /** The tab's badge count element; visibility/text driven by `#unsubBadge`'s callback. */
   #badgeEl: HTMLElement;
-  /** The tab's command-menu button. */
-  #menuBtn: HTMLButtonElement;
-  /** The tab's close button: the one visible close control a panel frame carries. */
-  #closeBtn: HTMLButtonElement;
-  /** The mounted close icon inside `#closeBtn`; `null` after `dispose`. */
-  #closeIcon: ReturnType<typeof mount> | null = null;
+  /** Removes the menu-gesture listeners from dockview's tab wrapper; `null` until attached. */
+  #detachGestures: (() => void) | null = null;
+  /** Set by `dispose` so a gesture attach still queued does nothing. */
+  #disposed = false;
   /** Unsubscribes this renderer's `i18n.subscribe` locale-change listener. */
   #unsubLocale: () => void;
   // `PanelMeta.badge`'s own subscribe, bound once at construction: unlike
@@ -427,7 +372,7 @@ class PanelTabRenderer implements ITabRenderer {
   /** Closes the currently-open command-menu popover; `null` when no popover is open. */
   #closeMenu: (() => void) | null = null;
 
-  /** Builds this tab's chrome (icon/label/badge/menu-button elements) and wires
+  /** Builds this tab's chrome (icon/label/badge elements) and wires
    * its live subscriptions (`i18n.subscribe` for locale changes, the panel's
    * own `PanelMeta.badge` for count changes) — see the class doc comment for
    * why label/icon stay live through `getMeta()` while the badge subscription
@@ -436,8 +381,8 @@ class PanelTabRenderer implements ITabRenderer {
    * resolves to nothing, and passed back through `onCommand`.
    * @param getMeta Resolves this tab's current `PanelMeta` (icon/label/badge),
    * read live on every render rather than snapshotted at construction.
-   * @param onCommand Called with `(id, cmd, invoker)` when this tab's menu
-   * button chooses a command — `invoker` is always this tab's own menu button.
+   * @param onCommand Called with `(id, cmd, invoker)` when this tab's context menu
+   * chooses a command — `invoker` is always this tab's own wrapper element.
    * @example
    * ```
    * // private class; not part of the public API — constructed only by
@@ -460,33 +405,53 @@ class PanelTabRenderer implements ITabRenderer {
     this.#labelEl.className = "sc-tab-label";
     this.#badgeEl = document.createElement("span");
     this.#badgeEl.className = "sc-tab-badge";
-    this.#menuBtn = document.createElement("button");
-    this.#menuBtn.type = "button";
-    this.#menuBtn.className = "sc-tab-menu-btn btn-ghost";
-    this.#menuBtn.setAttribute("aria-haspopup", "menu");
-    this.#menuBtn.setAttribute("aria-expanded", "false");
-    this.#menuBtn.textContent = "⋮";
-    this.#closeBtn = document.createElement("button");
-    this.#closeBtn.type = "button";
-    this.#closeBtn.className = "sc-tab-close-btn btn-ghost";
-    this.#closeIcon = mount(PanelIcon, { target: this.#closeBtn, props: { icon: "close" } });
-    this.element.append(this.#iconEl, this.#labelEl, this.#badgeEl, this.#menuBtn, this.#closeBtn);
+    this.element.append(this.#iconEl, this.#labelEl, this.#badgeEl);
     this.#renderLabels();
     this.#renderBadge();
     this.#unsubLocale = i18n.subscribe(() => this.#renderLabels());
     this.#unsubBadge = this.getMeta()?.badge?.subscribe(() => this.#renderBadge()) ?? null;
-    this.#menuBtn.addEventListener("click", (event) => {
-      // Never let a menu-button click bubble into the tab wrapper's own
-      // click handling (`Tab#_onTabClick`), which would also activate this
-      // tab as a side effect of opening its menu.
-      event.stopPropagation();
-      this.#toggleMenu();
+    // Dockview appends `element` to its tab wrapper right after this constructor returns, so the
+    // wrapper is read one microtask later.
+    queueMicrotask(() => this.#attachGestures());
+  }
+
+  /** Wires right-click, touch long press, Shift+F10 and the ContextMenu key on dockview's tab wrapper
+   * (this element's parent) to the panel menu. The trigger is suppressed while dockview marks the
+   * wrapper as being dragged, so a drag never also opens a menu.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#attachGestures();
+   * ```
+   */
+  #attachGestures(): void {
+    const wrapper = this.element.parentElement;
+    if (this.#disposed || !wrapper) return;
+    const trigger = createContextMenuTrigger({
+      getItems: () => TAB_MENU_PLACEHOLDER,
+      onOpen: (request) => this.#openMenu(wrapper, { x: request.x, y: request.y }),
+      canOpen: () => !wrapper.classList.contains("dv-tab--dragging"),
     });
-    this.#closeBtn.addEventListener("click", (event) => {
-      // Same containment as the menu button: closing must not also activate this tab.
-      event.stopPropagation();
-      this.onCommand(this.id, "close", this.#closeBtn);
-    });
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (event.target !== wrapper) return;
+      if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+      event.preventDefault();
+      this.#openMenu(wrapper);
+    };
+    wrapper.addEventListener("contextmenu", trigger.oncontextmenu);
+    wrapper.addEventListener("pointerdown", trigger.onpointerdown);
+    wrapper.addEventListener("pointerup", trigger.onpointerup);
+    wrapper.addEventListener("pointercancel", trigger.onpointercancel);
+    wrapper.addEventListener("pointermove", trigger.onpointermove);
+    wrapper.addEventListener("keydown", onKeydown);
+    this.#detachGestures = () => {
+      wrapper.removeEventListener("contextmenu", trigger.oncontextmenu);
+      wrapper.removeEventListener("pointerdown", trigger.onpointerdown);
+      wrapper.removeEventListener("pointerup", trigger.onpointerup);
+      wrapper.removeEventListener("pointercancel", trigger.onpointercancel);
+      wrapper.removeEventListener("pointermove", trigger.onpointermove);
+      wrapper.removeEventListener("keydown", onKeydown);
+    };
   }
 
   /** No-op: no per-panel state to read from dockview's own init parameters —
@@ -503,8 +468,7 @@ class PanelTabRenderer implements ITabRenderer {
    */
   init(_params: TabPartInitParameters): void {}
 
-  /** Re-renders the icon/label from a fresh `getMeta()` read, and the menu
-   * button's `aria-label`. Called at construction and again on every
+  /** Re-renders the icon/label from a fresh `getMeta()` read. Called at construction and again on every
    * `i18n.subscribe` locale-change notification, so a live locale switch
    * relabels every open tab without a remount.
    * @example
@@ -522,8 +486,6 @@ class PanelTabRenderer implements ITabRenderer {
       this.#iconMount = { view: mount(PanelIcon, { target: this.#iconEl, props: { icon } }), icon };
     }
     this.#labelEl.textContent = meta ? i18n.t(meta.labelKey) : this.id;
-    this.#menuBtn.setAttribute("aria-label", i18n.t("panels.menu"));
-    this.#closeBtn.setAttribute("aria-label", i18n.t("panels.close"));
   }
 
   /** Re-renders the badge count from `PanelMeta.badge`, hiding the badge
@@ -546,37 +508,32 @@ class PanelTabRenderer implements ITabRenderer {
     }
   }
 
-  /** Opens the command popover on a closed menu, or closes it via the SAME
-   * `#closeMenu` teardown `mountPanelMenu` returned on the alternate call —
-   * mirrors the popover's own pointerdown-outside/Escape close paths, so no
-   * path can leave the other's listener/DOM behind (see `mountPanelMenu`'s
-   * doc comment).
+  /** Opens this panel's command popover, replacing one already open. The popover sits at `at` when
+   * given (pointer gestures) and under `wrapper` otherwise (keyboard); a command pick reports
+   * `wrapper` as the invoker, which `DockviewEngine.#handleMenuCommand` records as the focus-return
+   * target of a float.
+   * @param wrapper Dockview's tab wrapper: the popover anchor and the focus-return element.
+   * @param at Optional viewport point to open the popover at.
    * @example
    * ```
-   * // private method; not part of the public API — invoked only by this
-   * // tab's own menu-button click handler
-   * this.#toggleMenu();
+   * // private method; not part of the public API
+   * declare const wrapper: HTMLElement;
+   * this.#openMenu(wrapper, { x: 10, y: 20 });
    * ```
    */
-  #toggleMenu(): void {
-    if (this.#closeMenu) {
-      this.#closeMenu();
-      return;
-    }
-    // The reset runs after `mountPanelMenu`'s anchor refocus: the stylesheet keeps an
-    // `aria-expanded="true"` button shown, so it must still be shown when it takes focus.
+  #openMenu(wrapper: HTMLElement, at?: ViewportPoint): void {
+    this.#closeMenu?.();
     const close = mountPanelMenu(
-      this.#menuBtn,
+      wrapper,
       (cmd) => {
         close();
-        this.onCommand(this.id, cmd, this.#menuBtn);
+        this.onCommand(this.id, cmd, wrapper);
       },
       () => {
-        this.#menuBtn.setAttribute("aria-expanded", "false");
         this.#closeMenu = null;
       },
+      at,
     );
-    this.#menuBtn.setAttribute("aria-expanded", "true");
     this.#closeMenu = close;
   }
 
@@ -591,13 +548,13 @@ class PanelTabRenderer implements ITabRenderer {
    * ```
    */
   dispose(): void {
+    this.#disposed = true;
+    this.#detachGestures?.();
     this.#closeMenu?.();
     this.#unsubLocale();
     this.#unsubBadge?.();
     if (this.#iconMount) void unmount(this.#iconMount.view);
     this.#iconMount = null;
-    if (this.#closeIcon) void unmount(this.#closeIcon);
-    this.#closeIcon = null;
   }
 }
 
@@ -960,6 +917,9 @@ export class DockviewEngine implements EngineAdapter {
       // the `undefined` fallback (dockview's `DefaultTab`) is defense-in-depth
       // only, matching `apply`/`focus`'s belt-and-suspenders STAGE_ID guards
       // elsewhere in this class.
+      // The menu and close buttons live in the group header, acting on the group's active panel.
+      createRightHeaderActionComponent: (group) =>
+        new GroupHeaderActions(group, (id, cmd, invoker) => this.#handleMenuCommand(id, cmd, invoker)),
       createTabComponent: (options: CreateComponentOptions) =>
         options.id === STAGE_ID
           ? undefined

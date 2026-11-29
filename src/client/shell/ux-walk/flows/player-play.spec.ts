@@ -130,8 +130,8 @@ test("player-play", async ({ openWalk, walkServer }) => {
   await player.step(
     "close-sheet",
     async (io) => {
-      if (await itemSheet.isVisible()) await io.tap(itemSheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }));
-      await io.tap(actorSheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }));
+      if (await itemSheet.isVisible()) await io.tap(itemSheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }));
+      await io.tap(actorSheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }));
     },
     async () => {
       await expect(itemSheet).toBeHidden();
@@ -334,7 +334,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
     );
     await player.step(
       "close-presented-note",
-      (io) => io.tap(playerNote.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" })),
+      (io) => io.tap(playerNote.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" })),
       async () => {
         await expect(playerNote).toBeHidden();
       },

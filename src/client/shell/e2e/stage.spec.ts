@@ -1,5 +1,5 @@
 import { test, expect, login } from "./fixtures";
-import { clickScene, dragScenePath, sceneCenter } from "./stage-gestures";
+import { activateTool, clickScene, dragScenePath, sceneCenter } from "./stage-gestures";
 
 // A 1×1 PNG used as token art.
 const PNG_1X1 = Buffer.from(
@@ -42,6 +42,16 @@ test("stage canvas mounts, renders, and tears down on leave", async ({
   await expect(page.getByTestId("stage-canvas")).toHaveCount(0);
 });
 
+test("the GM starts with the select tool active", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Select Start World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("place a token via the tool rail, then drag it", async ({
   page,
   account,
@@ -80,7 +90,7 @@ test("place a token via the tool rail, then drag it", async ({
   });
 
   // Drag the token with the select/move tool: it must not throw and the token persists.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await dragScenePath(page, center, [{ x: center.x + 60, y: center.y + 40 }], 4);
   await expect(host).toHaveAttribute("data-token-count", "1");
 });

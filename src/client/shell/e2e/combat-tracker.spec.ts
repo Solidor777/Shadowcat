@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
 import type { ScenePoint } from "./stage-gestures";
 
@@ -108,7 +108,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     // Assign the first token's owner to the player via the actors panel.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: 200, y: 300 });
     await gm.getByLabel("Token owner").selectOption({ label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });

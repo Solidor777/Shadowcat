@@ -62,5 +62,10 @@
     "vite": "^8.0.0",
     "vitepress": "^1.6.4",
     "vitest": "^4.1.9"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "dockview-core@7.0.2": "patches/dockview-core@7.0.2.patch"
+    }
   }
 }

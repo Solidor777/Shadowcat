@@ -66,6 +66,7 @@ import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
 import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
 import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
 import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
+import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
@@ -178,6 +179,8 @@ export const ICONS = {
   folderPlus,
   /** Open a set of listing filters. */
   filter,
+  /** Choose how a control group is arranged, such as the chat composer's layout menu. */
+  layout,
   /** Move an item to another place, such as a folder's move-to picker. */
   move,
   /** A drag handle: six dots in two columns. */
@@ -200,3 +203,4 @@ export const ICONS = {
 
 /** A name in `ICONS`. */
 export type IconName = keyof typeof ICONS;
+

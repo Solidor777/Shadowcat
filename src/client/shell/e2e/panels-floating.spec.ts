@@ -23,13 +23,13 @@ async function enterFreshWorld(
   );
 }
 
-/** Opens the chat tab's per-tab command menu (the `⋮` button the tab renderer
- * appends) and clicks one command item. */
+/** Opens the command menu of the group holding the chat tab (the `⋮` button in its header, which
+ * acts on the group's active panel) and clicks one command item. */
 async function chatTabMenu(page: Page, commandTestId: string): Promise<void> {
   const chatTab = page.locator(".dv-tab", { hasText: "Chat" }).first();
-  // Only the active tab of a group shows its menu button, so activate Chat first.
+  // The header menu acts on the group's active panel, so activate Chat first.
   await chatTab.locator(".sc-tab-label").click();
-  await chatTab.locator(".sc-tab-menu-btn").click();
+  await page.locator(".dv-groupview", { has: chatTab }).locator(".sc-group-menu-btn").click();
   await page.getByTestId(commandTestId).click();
 }
 

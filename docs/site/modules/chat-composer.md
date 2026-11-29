@@ -12,6 +12,7 @@ claiming the same singleton contract.
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `chat-composer:main` | `shadowcat.surface:chat.composer` | `Composer` | — |
+| `chat-composer.layout` | `shadowcat.settings-section` | select via `registerSetting` | `auto`, `vertical`, `horizontal` |
 | `chat-composer:tour` | `shadowcat.tour` | none | tour `chat-composer.dice`, first use (anchors `chat-composer.input`, `chat-composer.roll-mode`, `chat-composer.doc-link`) |
 
 ## Components
@@ -21,9 +22,22 @@ claiming the same singleton contract.
   insertion via the asset picker (`ctx.pickAsset({ kind: "image" })`, hidden
   when the world's `chat-settings.images` toggle is off).
 
+## Layout and pickers
+
+The pickers (speak as, roll visibility, link, image) sit in a thin row. The input and Send share one line.
+Speak as lists the current user's username first, then the actors they may speak as. The roll picker offers
+Public (default), Blind and Self; it keeps its value across sends. On send, a message that starts with
+`/roll` or `/r` and no audience command of its own gets `/blindroll` or `/selfroll` in place of that
+command; a typed `/blindroll`, `/selfroll` or other audience command wins over the picker.
+
+The layout button at the end of the picker row opens a menu for the `chat-composer.layout` setting
+(per device, stored in `localStorage`). Auto draws the pickers, the input and Send in one row when the
+composer is at least `COMPOSER_HORIZONTAL_MIN_PX` (560) wide, and stacks the pickers above the input row
+when it is narrower. Vertical and Horizontal force a shape.
+
 ## Contracts & seams
 
-- **Requires** `shadowcat.surface:chat.composer` (declared by chat).
+- **Requires** `shadowcat.surface:chat.composer` (declared by chat) and the settings-section contract.
 - Uses `ctx.chat.send` and actor-attribution types (`WireActorOwnerRef`,
   `WireAudience`).
 - Inserts a `[[asset:<id>|<label>]]` span at the cursor on a resolved pick

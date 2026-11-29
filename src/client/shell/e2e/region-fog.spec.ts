@@ -1,6 +1,6 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
 // Fog-region e2e: a GM draws a region that blocks sight and light with the region tool's sense
 // checkboxes, and the observing player's lit area (the stage's read-only `data-lit-bbox`,
@@ -174,7 +174,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
       .toBeLessThanOrEqual(FOGGED_MAX_COL);
 
     // Clear both senses in the region editor: the region stays but no longer occludes.
-    await gm.getByTestId("tool-select").click();
+    await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();
     await gm.getByTestId("region-editor-occludes-sight").uncheck();

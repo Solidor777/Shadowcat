@@ -1,6 +1,6 @@
 import { test, expect, login } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
 
 // Token quick-edit e2e: with one token selected, the actors panel's quick-edit section holds the
 // elevation control, the condition palette and one nudge row per delivered bar. A bar whose
@@ -76,14 +76,14 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await sheet.getByLabel("New field value").fill("7");
   await sheet.getByRole("button", { name: "Add field" }).click();
   await expect(sheet.getByLabel("hp", { exact: true })).toHaveValue("7");
-  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }).click();
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
 
   // Place a linked token and select it; the quick-edit section appears.
   await actors.getByRole("button", { name: "Brute" }).click();
   await page.getByTestId("tool-place").click();
   await clickScene(page, PLACE_AT);
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await clickScene(page, PLACE_AT);
   const quick = actors.getByTestId("token-quick-edit");
   await expect(quick).toBeVisible();
