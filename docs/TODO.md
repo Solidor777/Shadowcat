@@ -265,11 +265,6 @@ so they wait for a ruling rather than shipping with the uncontested batch.
   measure the stutter before building. (M)
 
 ## Awaiting an owner decision
-- TODO: Add the owner's fonts: Lato for the product name, headings, toasts and the app's own chat
-  notices; Open Sans for body text and typed chat. Bundled, never loaded from a third party. Lato has
-  no 600 weight, so headings move to 700. Cost: one font file per weight (inferred: about 30 to 60 KB each as a Latin WOFF2
-  subset), an `@font-face` rule, a `--font-display` token and a licence check; the release binary grows
-  but stays far under the 60 MiB gate.
 - TODO: Add a gate that fails when a stylesheet reads a `var(--x)` no theme declares. Owner approved. Cost: one script under
   `scripts/`, a test, an entry in `scripts/gates.toml` and `ci.yml`, and an allowlist for tokens that
   components declare on purpose (like `--group-color`).

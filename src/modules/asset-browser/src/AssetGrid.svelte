@@ -247,8 +247,8 @@
   }
   .star {
     position: absolute;
-    bottom: 2px;
-    left: 2px;
+    bottom: var(--space-0-5);
+    left: var(--space-0-5);
     min-width: 44px;
     min-height: 44px;
     padding: 0;
@@ -313,8 +313,8 @@
     }
     .order-badge {
       position: absolute;
-      top: 2px;
-      right: 2px;
+      top: var(--space-0-5);
+      right: var(--space-0-5);
       min-width: 1.1rem;
       border-radius: 0.55rem;
       background: var(--accent);

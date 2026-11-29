@@ -56,7 +56,7 @@
   .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   .envelope { display: grid; grid-template-columns: auto 1fr; gap: var(--gap-group); margin: 0; }
-  dt { font-weight: 700; opacity: 0.7; }
-  .mono { font-family: monospace; }
+  dt { font-weight: var(--font-weight-bold); opacity: 0.7; }
+  .mono { font-family: var(--font-mono); }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

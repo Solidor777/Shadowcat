@@ -422,7 +422,7 @@
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   // The source editor edits markup, so it stays monospace.
-  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  textarea { font-family: var(--font-mono); }
   .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc a { display: inline-block; min-height: 44px; line-height: 44px; }
   .media { display: flex; flex-direction: column; gap: var(--gap-row); }

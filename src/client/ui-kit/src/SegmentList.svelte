@@ -404,7 +404,7 @@
     color: inherit;
   }
   .link-preview-title {
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
   .link-preview-description {
     opacity: 0.75;
@@ -486,7 +486,7 @@
     border-radius: var(--radius-1, 4px);
   }
   .table-draw-row-label {
-    font-weight: 600;
+    font-weight: var(--font-weight-heading);
   }
   .table-draw-no-row {
     font-style: italic;

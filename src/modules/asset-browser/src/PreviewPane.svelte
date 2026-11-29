@@ -316,8 +316,8 @@
     display: inline-flex;
     align-items: center;
     // Spacing inside one chip, between its label and its remove control.
-    gap: 0.125rem;
-    padding: 0.125rem 0.375rem;
+    gap: var(--space-0-5);
+    padding: var(--space-0-5) var(--space-1-5);
     border: 1px solid var(--border);
     border-radius: 1rem;
     font-size: var(--font-size-label);

@@ -143,7 +143,7 @@
     gap: var(--gap-row);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--font-weight-heading);
   }
   .hint {
     color: var(--text-muted);

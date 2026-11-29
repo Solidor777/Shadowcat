@@ -309,7 +309,12 @@ under a different theme.
   - `--line-height-body`: body text.
   - `--line-height-tight`: headings and buttons.
   - `--font-weight-label`: buttons and legends.
-  - `--font-weight-heading`: headings and title classes.
+  - `--font-weight-heading`: headings and title classes (700).
+  - `--font-weight-bold`: bold running text such as a term or a total (700).
+  - `--font-sans`: body text (Open Sans, bundled with the shell).
+  - `--font-display`: the product name, toasts and the app's own chat notices (Lato, bundled with the shell; headings use it through `h1` to `h4`, `.panel-title` and `.section-title`).
+  - `--font-mono`: code, ids and tabular figures.
+  - `--space-0-5` (2px) and `--space-1-5` (6px): the fine spacing steps between `--space-1` and `--space-2`.
   - `--motion-in`: hover, focus and entrance.
   - `--motion-out`: the duration for an exit transition. The host has no runtime exit-transition entry point, so nothing in the host uses it; a module that animates its own exit may.
   - `--motion-press`: press feedback.

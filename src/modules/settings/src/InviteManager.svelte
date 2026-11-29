@@ -266,7 +266,7 @@
   }
   .code {
     justify-self: stretch;
-    font-family: monospace;
+    font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
   .empty {

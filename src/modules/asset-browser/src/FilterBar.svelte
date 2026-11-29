@@ -148,7 +148,7 @@
     }
   }
   .regex {
-    font-family: monospace;
+    font-family: var(--font-mono);
     padding: 0 var(--space-2);
   }
   .toggle {
@@ -168,7 +168,7 @@
   button.chip.quick {
     display: inline-flex;
     align-items: center;
-    padding: 0.125rem 0.375rem;
+    padding: var(--space-0-5) var(--space-1-5);
     border-radius: 1rem;
     font-size: var(--font-size-label);
   }

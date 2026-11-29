@@ -92,9 +92,9 @@
 .sc-tab {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-1-5);
   height: 100%;
-  padding: 0 0.375rem;
+  padding: 0 var(--space-1-5);
   min-width: 0; // lets .sc-tab-label truncate instead of forcing tab-strip overflow
   // An inactive group's tab is painted --surface-overlay, so a ghost button's default hover fill
   // would match it.
@@ -122,7 +122,7 @@
   background: var(--accent);
   color: var(--surface-base);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
 
   &[hidden] {
