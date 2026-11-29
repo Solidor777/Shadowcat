@@ -223,9 +223,32 @@ test("a player session without secure-context APIs joins by invite, chats and sh
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await gm.getByRole("button", { name: "Create invite" }).first().click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
+
+  // Copy goes through `copyText`: either the clipboard holds the code (read back by pasting into a
+  // textarea, since the clipboard read API is absent here) or the fallback line and field show.
+  await gm.getByRole("button", { name: "Copy", exact: true }).click();
+  const copiedOrFallback = gm
+    .getByText("Copied", { exact: true })
+    .or(gm.getByText("Copy failed. Select the code and copy it."));
+  await expect(copiedOrFallback.first()).toBeVisible();
+  if (await gm.getByText("Copied", { exact: true }).count()) {
+    await gm.evaluate(() => {
+      const probe = document.createElement("textarea");
+      probe.id = "paste-probe";
+      document.body.appendChild(probe);
+      probe.focus();
+    });
+    await gm.keyboard.press("ControlOrMeta+V");
+    await expect(gm.locator("#paste-probe")).toHaveValue(code);
+    await gm.evaluate(() => document.getElementById("paste-probe")?.remove());
+    test.info().annotations.push({ type: "copy-path", description: "clipboard written" });
+  } else {
+    await expect(gm.getByLabel("Invite code")).toHaveValue(code);
+    test.info().annotations.push({ type: "copy-path", description: "fallback field shown" });
+  }
 
   const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL, viewport: VIEWPORT });
   const player = await playerCtx.newPage();

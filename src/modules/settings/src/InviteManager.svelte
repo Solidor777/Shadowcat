@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, EmptyState, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, EmptyState, Select, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -17,7 +17,7 @@
   // band, revoke it if it goes astray. The GM never names an account — naming
   // one would make the membership route a username-existence oracle — so the
   // invited user redeems the code from their own session.
-  const { t, role, world } = getAppContext();
+  const { t, role, world, notify } = getAppContext();
 
   const ROLES: WorldRole[] = ["player", "spectator", "gm"];
 
@@ -32,6 +32,10 @@
   // The minted-result block; scrolled into view when a code appears so the
   // one-time code is not left below the fold.
   let resultEl = $state<HTMLElement | null>(null);
+  // The code's read-only field; selected when the clipboard write fails so a manual copy is one gesture.
+  let codeEl = $state<HTMLTextAreaElement | null>(null);
+  // True after a failed copy; shows the manual-copy line.
+  let copyFailed = $state(false);
 
   $effect(() => {
     if (minted && resultEl) resultEl.scrollIntoView({ block: "nearest" });
@@ -100,6 +104,7 @@
     busy = true;
     error = null;
     minted = null;
+    copyFailed = false;
     try {
       minted = (await createWorldInvite(world, worldRole)).code;
       await refresh();
@@ -108,6 +113,29 @@
     } finally {
       busy = false;
     }
+  }
+
+  /**
+   * Copies the minted code with the shared `copyText` helper, which also works on plain-HTTP LAN
+   * pages. Success is announced through the notification host; failure shows the manual-copy line
+   * and selects the code field.
+   * @returns Resolves once the outcome is shown; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Copy button
+   * await copyCode();
+   * ```
+   */
+  async function copyCode(): Promise<void> {
+    if (minted === null) return;
+    copyFailed = false;
+    if (await copyText(minted)) {
+      notify(t("settings.invites.copied"));
+      return;
+    }
+    copyFailed = true;
+    codeEl?.focus();
+    codeEl?.select();
   }
 
   /**
@@ -214,8 +242,13 @@
           rows="3"
           aria-label={t("settings.invites.code")}
           value={minted}
+          bind:this={codeEl}
           onfocus={(e) => e.currentTarget.select()}
         ></textarea>
+        <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>
+        {#if copyFailed}
+          <p class="error" role="status">{t("settings.invites.copyFailed")}</p>
+        {/if}
       </div>
     {/if}
     {#if error}

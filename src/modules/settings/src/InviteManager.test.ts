@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import InviteManager from "./InviteManager.svelte";
+import { copyText } from "@shadowcat/ui-kit";
+
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, copyText: vi.fn().mockResolvedValue(true) };
+});
 
 const CODE = "0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210";
 
@@ -55,6 +61,34 @@ describe("InviteManager", () => {
     const field = (await screen.findByLabelText("settings.invites.code")) as HTMLTextAreaElement;
     expect(field.tagName).toBe("TEXTAREA");
     expect(field.value).toBe(CODE);
+  });
+
+  it("copies the code with the shared helper and announces it", async () => {
+    const notify = vi.fn();
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByLabelText("settings.invites.code");
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.copy" }));
+    await vi.waitFor(() => expect(vi.mocked(copyText)).toHaveBeenCalledWith(CODE));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("settings.invites.copied"));
+    expect(screen.queryByText("settings.invites.copyFailed")).toBeNull();
+  });
+
+  it("shows the fallback line and a selected read-only field when the copy fails", async () => {
+    vi.mocked(copyText).mockResolvedValueOnce(false);
+    const notify = vi.fn();
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByLabelText("settings.invites.code");
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.copy" }));
+    const line = await screen.findByText("settings.invites.copyFailed");
+    expect(line.getAttribute("role")).toBe("status");
+    expect(notify).not.toHaveBeenCalled();
+    const field = screen.getByLabelText("settings.invites.code") as HTMLTextAreaElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe(CODE);
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionEnd - field.selectionStart).toBe(CODE.length);
   });
 
   it("announces the minted result as a status and scrolls it into view once", async () => {
