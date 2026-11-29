@@ -311,6 +311,55 @@ input[type="file"]::file-selector-button {
   }
 }
 
+// Touch hit areas: a control keeps its drawn box and gains an invisible 44px target. An absolutely
+// positioned ::after is out of flow, so the drawn size and the layout are unchanged, and a pointer
+// landing on it targets the control. :where() keeps specificity at 0 so a component's own
+// `position` wins and still anchors the pseudo-element. A label wrapping a checkbox or radio is
+// excluded: its own coarse min-height already reaches the target, and an overlay would sit over
+// the input it wraps. A component that draws its own ::after on
+// one of these controls sets `transform: none` there when it positions the box with `inset`.
+@media (pointer: coarse) {
+  :where(
+      button,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [role="option"],
+      a[href],
+      summary
+    ) {
+    position: relative;
+  }
+  :where(
+      button,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [role="option"],
+      a[href],
+      summary
+    )::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--input-height-coarse));
+    height: max(100%, var(--input-height-coarse));
+    transform: translate(-50%, -50%);
+  }
+  // The track is thin; the input box carries the 44px target.
+  input[type="range"] {
+    min-height: var(--input-height-coarse);
+  }
+  // Transparent padding grows the box to the target while the swatch keeps about its drawn size.
+  input[type="color"] {
+    box-sizing: border-box;
+    min-height: var(--input-height-coarse);
+    padding-block: calc((var(--input-height-coarse) - 1.75rem) / 2);
+    background: transparent;
+  }
+}
+
 // A fieldset draws no box; its legend is a muted section label.
 fieldset {
   border: 0;
