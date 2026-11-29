@@ -105,7 +105,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const row = page
     .locator('[data-tour="actors.list"] li')
     .filter({ has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }) });
-  const actorSheet = sheetWith(page, page.getByRole("heading", { name: SEED_NAMES.heroA }));
+  const actorSheet = sheetWith(page, page.locator("h2.panel-title", { hasText: SEED_NAMES.heroA }));
   await player.step("open-own-sheet", (io) => io.tap(row.getByRole("button", { name: "Open sheet" })), actorSheet, {
     dependsOn: actorsDeps,
   });
@@ -113,7 +113,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const chatDeps = (await chatPanel.isVisible()) ? [] : ["open-chat"];
   await openPanelSteps(player, "chat:panel", "open-chat", chatPanel);
   const messages = chatPanel.locator('[data-tour="chat.messages"]');
-  const itemSheet = sheetWith(page, page.getByRole("heading", { name: "Mock Longsword" }));
+  const itemSheet = sheetWith(page, page.locator("h2.panel-title", { hasText: "Mock Longsword" }));
   const attackCard = messages.getByLabel("Formula").filter({ hasText: ATTACK_FORMULA });
   await player.step(
     "roll-from-sheet",

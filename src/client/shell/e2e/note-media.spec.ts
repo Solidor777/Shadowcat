@@ -189,7 +189,7 @@ test("note media: image, PDF and video pages render, a deleted asset shows the p
   const openNote = async (name: string) => {
     await page.getByTestId("note-row").filter({ hasText: name }).getByTestId("note-open").click();
     const sheet = page.getByRole("dialog", { name: "Sheet", exact: true }).filter({
-      has: page.getByRole("heading", { name, level: 2 }),
+      has: page.locator("h2.panel-title", { hasText: name }),
     });
     await expect(sheet).toBeVisible({ timeout: 15_000 });
     return sheet;
