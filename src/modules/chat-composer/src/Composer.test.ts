@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { AppContext } from "@shadowcat/ui-kit";
@@ -7,6 +7,94 @@ import { DocumentStore, buildActorDoc, buildChatSettingsDoc, MAX_MESSAGE_CHARS, 
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
 import composerSource from "./Composer.svelte?raw";
+import { COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
+
+/** The size callback of the stubbed `ResizeObserver` the composer registered, or `null` before one exists. */
+let reportSize: ((width: number) => void) | null = null;
+
+beforeEach(() => {
+  composerLayoutPreference.set("auto");
+  reportSize = null;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      /** Remembers the callback so a test can report a width. */
+      constructor(callback: ResizeObserverCallback) {
+        reportSize = (width) => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      /** Starts observing; the stub reports only when a test says so. */
+      observe(): void {}
+      /** Stops observing. */
+      disconnect(): void {}
+    },
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Reports `width` as the composer's measured width.
+ * @param width The width in CSS pixels.
+ * @example
+ * ```
+ * // internal; used by the layout tests
+ * setComposerWidth(600);
+ * ```
+ */
+function setComposerWidth(width: number): void {
+  reportSize?.(width);
+}
+
+/** The speak-as picker's trigger button.
+ * @returns The trigger element.
+ * @example
+ * ```
+ * // internal; used by the speak-as tests
+ * speakAsPicker();
+ * ```
+ */
+function speakAsPicker(): HTMLElement {
+  return screen.getByLabelText("chat.composer.speakAs");
+}
+
+/** The roll picker's trigger button.
+ * @returns The trigger element.
+ * @example
+ * ```
+ * // internal; used by the roll tests
+ * rollPicker();
+ * ```
+ */
+function rollPicker(): HTMLElement {
+  return screen.getByTestId("roll-mode");
+}
+
+/** The labels of the options in the open picker list.
+ * @returns The option texts in display order.
+ * @example
+ * ```
+ * // internal; used by the speak-as tests
+ * optionLabels();
+ * ```
+ */
+function optionLabels(): string[] {
+  return screen.queryAllByRole("option").map((o) => o.textContent?.trim() ?? "");
+}
+
+/** Opens the picker named `label` and clicks its option reading `text`.
+ * @param label The picker's accessible name.
+ * @param text The option's visible text.
+ * @example
+ * ```
+ * // internal; used by the speak-as and roll tests
+ * await choose("chat.composer.speakAs", "Goblin");
+ * ```
+ */
+async function choose(label: string, text: string): Promise<void> {
+  await fireEvent.click(screen.getByLabelText(label));
+  await fireEvent.click(await screen.findByRole("option", { name: text }));
+}
 
 const publicAudience: WireAudience = { kind: "public" };
 const gmAudience: WireAudience = { kind: "gm_only" };
@@ -36,6 +124,7 @@ function renderComposer(
     pickAsset?: AppContext["pickAsset"];
     hooks?: AppContext["hooks"];
     uiState?: AppContext["uiState"];
+    members?: Map<string, string>;
   } = {},
 ) {
   const send = opts.send ?? vi.fn<(o: unknown) => Promise<void>>(async () => {});
@@ -49,6 +138,7 @@ function renderComposer(
     pickAsset: opts.pickAsset,
     hooks: opts.hooks,
     uiState: opts.uiState,
+    members: opts.members,
   });
   render(Composer, { props: { channel: "general", audience: opts.audience ?? publicAudience, placeholderName: "Alice" }, context });
   return { send };
@@ -276,27 +366,53 @@ describe("Composer — sending", () => {
     expect(send).toHaveBeenCalledWith({ channel: "general", content: "secret", audience: gmAudience });
   });
 
-  it("the roll-mode picker puts the blind command in front of the draft, which then sends verbatim", async () => {
+  it("the roll picker shows Public at mount and sends a roll unchanged", async () => {
     const { send } = renderComposer();
+    expect(rollPicker().textContent?.trim()).toBe("chat.composer.rollModePublic");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
-    await fireEvent.input(textarea, { target: { value: "1d20+5" } });
-    const picker = screen.getByTestId("roll-mode") as HTMLSelectElement;
-    await fireEvent.change(picker, { target: { value: "/blindroll " } });
-    expect(textarea.value).toBe("/blindroll 1d20+5");
-    expect(picker.value).toBe("");
+    await fireEvent.input(textarea, { target: { value: "/r 1d20" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
-    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/blindroll 1d20+5", audience: publicAudience });
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/r 1d20", audience: publicAudience });
   });
 
-  it("the roll-mode picker swaps the command a draft already starts with", async () => {
-    renderComposer();
+  it("Blind puts the blind command in front of a roll on send and the picker keeps reading Blind", async () => {
+    const { send } = renderComposer();
+    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
-    const picker = screen.getByTestId("roll-mode") as HTMLSelectElement;
+    await fireEvent.input(textarea, { target: { value: "/r 1d20" } });
+    await fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/blindroll 1d20", audience: publicAudience });
+    expect(rollPicker().textContent?.trim()).toBe("chat.composer.rollModeBlind");
     await fireEvent.input(textarea, { target: { value: "/roll 2d6" } });
-    await fireEvent.change(picker, { target: { value: "/selfroll " } });
-    expect(textarea.value).toBe("/selfroll 2d6");
-    await fireEvent.change(picker, { target: { value: "/blindroll " } });
-    expect(textarea.value).toBe("/blindroll 2d6");
+    await fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(send).toHaveBeenLastCalledWith({ channel: "general", content: "/blindroll 2d6", audience: publicAudience });
+  });
+
+  it("Self puts the self command in front of a roll", async () => {
+    const { send } = renderComposer();
+    await choose("chat.composer.rollMode", "chat.composer.rollModeSelf");
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await fireEvent.input(textarea, { target: { value: "/roll 2d6" } });
+    await fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/selfroll 2d6", audience: publicAudience });
+  });
+
+  it("a typed /selfroll wins over the Blind picker", async () => {
+    const { send } = renderComposer();
+    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await fireEvent.input(textarea, { target: { value: "/selfroll /r 1d20" } });
+    await fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/selfroll /r 1d20", audience: publicAudience });
+  });
+
+  it("a message that is not a roll is sent unchanged whatever the picker reads", async () => {
+    const { send } = renderComposer();
+    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await fireEvent.input(textarea, { target: { value: "hello there" } });
+    await fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "hello there", audience: publicAudience });
   });
 
   it("sends a slash-command body verbatim without any client-side parsing", async () => {
@@ -652,11 +768,10 @@ describe("Composer — placeholder", () => {
 });
 
 describe("Composer — speak-as-actor picker", () => {
-  it("defaults to Myself and sends with no actorOwner", async () => {
+  it("defaults to the user's username and sends with no actorOwner", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
-    const { send } = renderComposer({ documents });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    expect(select.value).toBe("");
+    const { send } = renderComposer({ documents, members: new Map([["u-self", "MockUserA"]]) });
+    expect(speakAsPicker().textContent?.trim()).toBe("MockUserA");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "hello" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -665,11 +780,16 @@ describe("Composer — speak-as-actor picker", () => {
     expect(sentArg.actorOwner).toBeUndefined();
   });
 
+  it("the first option reads the current user's username", async () => {
+    renderComposer({ members: new Map([["u-self", "MockUserA"], ["u-other", "MockUserB"]]) });
+    await fireEvent.click(speakAsPicker());
+    expect(optionLabels()[0]).toBe("MockUserA");
+  });
+
   it("picking an actor sends actorOwner: {kind: actor, actor_id} exactly", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "act1" } });
+    await choose("chat.composer.speakAs", "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "grr" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -681,20 +801,20 @@ describe("Composer — speak-as-actor picker", () => {
     });
   });
 
-  it("a player sees only their own actors, not another player's", () => {
+  it("a player sees only their own actors, not another player's", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Mine"), ownedActor("act2", "u-other", "TheirsNotMine"));
     renderComposer({ documents, role: "player", selfId: "u-self" });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    const labels = Array.from(select.options).map((o) => o.textContent);
+    await fireEvent.click(speakAsPicker());
+    const labels = optionLabels();
     expect(labels).toContain("Mine");
     expect(labels).not.toContain("TheirsNotMine");
   });
 
-  it("a GM sees every actor regardless of owner", () => {
+  it("a GM sees every actor regardless of owner", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Mine"), ownedActor("act2", "u-other", "TheirsButGmSees"));
     renderComposer({ documents, role: "gm", selfId: "u-self" });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    const labels = Array.from(select.options).map((o) => o.textContent);
+    await fireEvent.click(speakAsPicker());
+    const labels = optionLabels();
     expect(labels).toContain("Mine");
     expect(labels).toContain("TheirsButGmSees");
   });
@@ -702,25 +822,21 @@ describe("Composer — speak-as-actor picker", () => {
   it("reacts to a newly created actor doc appearing in the store", async () => {
     const documents = new DocumentStore();
     renderComposer({ documents, role: "player", selfId: "u-self" });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.textContent)).not.toContain("LateJoiner");
+    await fireEvent.click(speakAsPicker());
+    expect(optionLabels()).not.toContain("LateJoiner");
     documents.applyCommand(cmd([{ op: "create", doc: ownedActor("act9", "u-self", "LateJoiner") }]));
-    await Promise.resolve();
-    expect(Array.from(select.options).map((o) => o.textContent)).toContain("LateJoiner");
+    await waitFor(() => expect(optionLabels()).toContain("LateJoiner"));
   });
 
   it("prunes a dangling selection when the selected actor is deleted", async () => {
     const actor = ownedActor("act1", "u-self", "Goblin");
     const documents = storeWith(actor);
-    const { send } = renderComposer({ documents });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "act1" } });
-    expect(select.value).toBe("act1");
+    const { send } = renderComposer({ documents, members: new Map([["u-self", "MockUserA"]]) });
+    await choose("chat.composer.speakAs", "Goblin");
+    expect(speakAsPicker().textContent?.trim()).toBe("Goblin");
 
     documents.applyCommand(cmd([{ op: "delete", doc: actor }]));
-    await Promise.resolve();
-
-    expect(select.value).toBe("");
+    await waitFor(() => expect(speakAsPicker().textContent?.trim()).toBe("MockUserA"));
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "hello" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -732,14 +848,13 @@ describe("Composer — speak-as-actor picker", () => {
   it("selection is sticky across a send", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    const select = screen.getByLabelText("chat.composer.speakAs") as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "act1" } });
+    await choose("chat.composer.speakAs", "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "first" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
     await fireEvent.input(textarea, { target: { value: "second" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
-    expect(select.value).toBe("act1");
+    expect(speakAsPicker().textContent?.trim()).toBe("Goblin");
     expect(send).toHaveBeenLastCalledWith({
       channel: "general",
       content: "second",
@@ -919,14 +1034,47 @@ function styleRule(selector: string): string {
 }
 
 describe("Composer layout", () => {
-  it("wraps the control row so the pickers and Send drop below a full-width field on a narrow panel", () => {
-    expect(styleRule(".composer")).toMatch(/flex-wrap:\s*wrap/);
+  it("keeps the input and Send on one line", () => {
+    renderComposer();
+    const line = document.querySelector(".composer-line") as HTMLElement;
+    expect(line.contains(screen.getByRole("textbox"))).toBe(true);
+    expect(line.contains(screen.getByText("chat.composer.send"))).toBe(true);
   });
 
-  it("gives the textarea a wrap-triggering basis and a zero min-width so it can never collapse to a sliver", () => {
-    const rule = styleRule("textarea");
-    expect(rule).toMatch(/flex:\s*1 1 14em/);
-    expect(rule).toMatch(/min-width:\s*0/);
+  it("gives the textarea a zero min-width so it can never collapse to a sliver", () => {
+    expect(styleRule("textarea")).toMatch(/min-width:\s*0/);
+  });
+
+  it("is horizontal at 600px wide under Auto and vertical at 400px", async () => {
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(600);
+    await waitFor(() => expect(composer.classList.contains("horizontal")).toBe(true));
+    setComposerWidth(400);
+    await waitFor(() => expect(composer.classList.contains("vertical")).toBe(true));
+    expect(composer.classList.contains("horizontal")).toBe(false);
+  });
+
+  it("switches at exactly COMPOSER_HORIZONTAL_MIN_PX", async () => {
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(COMPOSER_HORIZONTAL_MIN_PX - 1);
+    await waitFor(() => expect(composer.classList.contains("vertical")).toBe(true));
+    setComposerWidth(COMPOSER_HORIZONTAL_MIN_PX);
+    await waitFor(() => expect(composer.classList.contains("horizontal")).toBe(true));
+  });
+
+  it("the layout menu forces vertical on a wide composer and horizontal on a narrow one", async () => {
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(600);
+    await fireEvent.click(screen.getByTestId("layout-trigger"));
+    await fireEvent.click(await screen.findByRole("menuitemradio", { name: "chatComposer.layoutVertical" }));
+    await waitFor(() => expect(composer.classList.contains("vertical")).toBe(true));
+    await fireEvent.click(screen.getByTestId("layout-trigger"));
+    setComposerWidth(400);
+    await fireEvent.click(await screen.findByRole("menuitemradio", { name: "chatComposer.layoutHorizontal" }));
+    await waitFor(() => expect(composer.classList.contains("horizontal")).toBe(true));
   });
 });
 
@@ -937,6 +1085,8 @@ describe("Composer button names", () => {
     expect(buttons.length).toBeGreaterThan(0);
     const named: Array<[string, string]> = [];
     for (const button of buttons) {
+      // A picker's trigger shows the chosen value; its accessible name is the field's label.
+      if (button.classList.contains("sc-select")) continue;
       const text = button.textContent?.trim() ?? "";
       if (!text) continue;
       const name = button.getAttribute("aria-label") ?? text;
@@ -951,10 +1101,10 @@ describe("Composer button names", () => {
 });
 
 describe("Composer — selector titles and Send reason", () => {
-  it("gives the speak-as and roll-mode selects a title equal to their label", () => {
+  it("names the speak-as and roll pickers by their label", () => {
     renderComposer();
-    expect(screen.getByLabelText("chat.composer.speakAs").getAttribute("title")).toBe("chat.composer.speakAs");
-    expect(screen.getByLabelText("chat.composer.rollMode").getAttribute("title")).toBe("chat.composer.rollMode");
+    expect(speakAsPicker().getAttribute("aria-label")).toBe("chat.composer.speakAs");
+    expect(rollPicker().getAttribute("aria-label")).toBe("chat.composer.rollMode");
   });
 
   it("explains a disabled Send with a title that clears once there is text", async () => {

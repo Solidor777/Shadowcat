@@ -56,10 +56,12 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
     const playerStates = await latchAttributeValues(dice3dOverlay(player), "data-dice3d-state");
     const playerBefore = (await playerStates.transitions()).length;
 
-    // The player picks the blind roll mode from the composer's roll-mode picker, then sends.
-    await player.locator("#chat-composer-input").fill("1d20");
-    await player.getByTestId("roll-mode").selectOption({ label: "Blind roll (only the GM sees it)" });
-    await expect(player.locator("#chat-composer-input")).toHaveValue("/blindroll 1d20");
+    // The player picks Blind in the composer's roll picker (Public until then), types a roll and sends.
+    await expect(player.getByTestId("roll-mode")).toHaveText("Public");
+    await player.getByTestId("roll-mode").click();
+    await player.getByRole("option", { name: "Blind" }).click();
+    await expect(player.getByTestId("roll-mode")).toHaveText("Blind");
+    await player.locator("#chat-composer-input").fill("/r 1d20");
     await player.locator("#chat-composer-input").press("Enter");
 
     // GM: the full roll with a result and the blind badge, and the dice tumble.
