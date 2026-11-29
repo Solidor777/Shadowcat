@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -190,12 +190,15 @@
   <section class="invite-manager" data-tour="settings.invites">
     <h3 class="section-title">{t("settings.invites.title")}</h3>
     <form onsubmit={mint}>
-      <label>
+      <div>
         {t("settings.invites.role")}
-        <select bind:value={worldRole}>
-          {#each ROLES as r (r)}<option value={r}>{r}</option>{/each}
-        </select>
-      </label>
+        <Select
+          label={t("settings.invites.role")}
+          options={ROLES.map((r) => ({ value: r, label: r }))}
+          value={worldRole}
+          onchange={(next) => (worldRole = next as WorldRole)}
+        />
+      </div>
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
@@ -288,7 +291,6 @@
   }
   @media (pointer: fine) {
     textarea,
-    select,
     button {
       min-height: 32px;
     }

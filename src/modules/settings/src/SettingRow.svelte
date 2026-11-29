@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import type { SettingField } from "./registerSetting";
 
   let {
@@ -24,7 +24,8 @@
 
 </script>
 
-<label class="setting-row">
+<!-- A select draws its listbox inside this element; a <label> would forward a click on an option to the select's button and reopen it, so only the toggle and text rows are labels. -->
+<svelte:element this={field.kind === "select" ? "div" : "label"} class="setting-row">
   <span>{t(labelKey)}</span>
   {#if field.kind === "toggle"}
     <input
@@ -37,18 +38,15 @@
       }}
     />
   {:else if field.kind === "select"}
-    <select
-      aria-label={t(labelKey)}
+    <Select
+      label={t(labelKey)}
+      options={field.options.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
       value={value as string}
-      onchange={(e) => {
-        field.set(e.currentTarget.value);
+      onchange={(next) => {
+        field.set(next);
         revision += 1;
       }}
-    >
-      {#each field.options as option (option.value)}
-        <option value={option.value}>{t(option.labelKey)}</option>
-      {/each}
-    </select>
+    />
   {:else}
     <input
       type="text"
@@ -61,7 +59,7 @@
       }}
     />
   {/if}
-</label>
+</svelte:element>
 
 <style lang="scss">
   .setting-row {
@@ -70,7 +68,7 @@
     gap: var(--gap-group);
   }
   @media (pointer: coarse) {
-    .setting-row :is(input, select) {
+    .setting-row input {
       min-height: var(--input-height-coarse);
     }
   }

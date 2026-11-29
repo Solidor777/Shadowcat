@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 
@@ -67,7 +67,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -116,7 +116,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await row.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(row.getByLabel("Owner"), playerName);
     await row.getByRole("button", { name: "Lurker" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, LURKER);
@@ -153,7 +153,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     // Assign the mode to the actor.
     await togglePanel(gm, "actors:panel");
     await row.getByTestId("vision-add").click();
-    await row.getByTestId("vision-mode-0").selectOption("custom-1");
+    await chooseOption(row.getByTestId("vision-mode-0"), "custom-1");
     await row.getByTestId("vision-range-0").fill("12");
     await row.getByTestId("vision-range-0").press("Tab");
 

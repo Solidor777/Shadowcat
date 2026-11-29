@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -64,7 +64,7 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await form.getByTestId("bar-current").press("Tab");
   await form.getByTestId("bar-max").fill("10");
   await form.getByTestId("bar-max").press("Tab");
-  await form.getByTestId("bar-mode").selectOption("always");
+  await chooseOption(form.getByTestId("bar-mode"), "To everyone, always");
   await actors.getByRole("button", { name: "Create actor" }).click();
 
   // The `hp` leaf, authored through the actor sheet's `SystemTreeEditor`.

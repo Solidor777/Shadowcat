@@ -2,8 +2,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/sv
 import { test, expect } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
 import { SceneInteractionBridge, type AppContext } from "@shadowcat/ui-kit";
-import { fakeSceneHost } from "@shadowcat/ui-kit/test";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { fakeSceneHost, setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildLightDoc, buildSceneEntityDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
 import { TokenSelection, SpeakAsToken, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
 import ToolRail from "./ToolRail.svelte";
@@ -68,15 +67,15 @@ test("the template tool's angle/width inputs appear only for their respective sh
   expect(screen.queryByTestId("template-angle")).toBeNull();
   expect(screen.queryByTestId("template-width")).toBeNull();
 
-  await fireEvent.change(screen.getByTestId("template-mode"), { target: { value: "cone" } });
+  await pickOption(screen.getByTestId("template-mode"), "cone");
   expect(screen.getByTestId("template-angle")).toBeTruthy();
   expect(screen.queryByTestId("template-width")).toBeNull();
 
-  await fireEvent.change(screen.getByTestId("template-mode"), { target: { value: "line" } });
+  await pickOption(screen.getByTestId("template-mode"), "line");
   expect(screen.queryByTestId("template-angle")).toBeNull();
   expect(screen.getByTestId("template-width")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("template-mode"), { target: { value: "rect" } });
+  await pickOption(screen.getByTestId("template-mode"), "rect");
   expect(screen.queryByTestId("template-angle")).toBeNull();
   expect(screen.getByTestId("template-width")).toBeTruthy();
 });
@@ -88,11 +87,11 @@ test("selecting the ambient_light region behavior reveals the mode/level inputs;
   expect(screen.queryByTestId("region-ambient-mode")).toBeNull();
   expect(screen.queryByTestId("region-ambient-level")).toBeNull();
 
-  await fireEvent.change(screen.getByTestId("region-behavior"), { target: { value: "ambient_light" } });
+  await pickOption(screen.getByTestId("region-behavior"), "ambient_light");
   expect(screen.getByTestId("region-ambient-mode")).toBeTruthy();
   expect(screen.getByTestId("region-ambient-level")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("region-behavior"), { target: { value: "terrain" } });
+  await pickOption(screen.getByTestId("region-behavior"), "terrain");
   expect(screen.queryByTestId("region-ambient-mode")).toBeNull();
   expect(screen.queryByTestId("region-ambient-level")).toBeNull();
 });
@@ -104,10 +103,10 @@ test("the per-tag cost table is shown only for the terrain behavior", async () =
   // Default behavior is "terrain": the add button is present.
   expect(screen.getByTestId("region-cost-by-tag-add")).toBeTruthy();
 
-  await fireEvent.change(screen.getByTestId("region-behavior"), { target: { value: "impassable" } });
+  await pickOption(screen.getByTestId("region-behavior"), "impassable");
   expect(screen.queryByTestId("region-cost-by-tag-add")).toBeNull();
 
-  await fireEvent.change(screen.getByTestId("region-behavior"), { target: { value: "terrain" } });
+  await pickOption(screen.getByTestId("region-behavior"), "terrain");
   expect(screen.getByTestId("region-cost-by-tag-add")).toBeTruthy();
 });
 
@@ -671,7 +670,7 @@ test("select/input controls get a touch-target-floor coarse-pointer min-height",
   // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule's
   // presence directly in the component's source styles instead (mirrors the
   // "select/input controls get a 44px coarse-pointer min-height" convention used elsewhere).
-  const controlsRuleMatch = toolRailSource.match(/\.controls select,\s*\.controls input\s*\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
+  const controlsRuleMatch = toolRailSource.match(/\.controls :global\(\.sc-select\),\s*\.controls input\s*\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
   expect(controlsRuleMatch).toBeTruthy();
   expect(controlsRuleMatch?.[1]).toMatch(/@media \(pointer: coarse\)\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}/);
 });
@@ -680,7 +679,7 @@ test("select/input controls fit the rail's content box instead of overflowing it
   // The rail's containing cell is sized to exactly the touch-target floor (see
   // `Layout.test`'s toolrail-column test), so every child — buttons already carried
   // `min-width: 44px` — must also cap its own box at the container width or it clips.
-  const controlsRuleMatch = toolRailSource.match(/\.controls select,\s*\.controls input\s*\{([^}]*)\}/);
+  const controlsRuleMatch = toolRailSource.match(/\.controls :global\(\.sc-select\),\s*\.controls input\s*\{([^}]*)\}/);
   expect(controlsRuleMatch).toBeTruthy();
   expect(controlsRuleMatch?.[1]).toMatch(/min-width:\s*0;/);
   expect(controlsRuleMatch?.[1]).toMatch(/max-width:\s*100%;/);
@@ -778,7 +777,7 @@ test("clicking a light with the light tool opens the editor; edits dispatch whol
 
   // Falloff select writes the wrapper object inside the whole payload; the raw stored
   // `falloff` was absent → null in both pre-image and payload.
-  await fireEvent.change(screen.getByTestId("emission-falloff"), { target: { value: "quadratic" } });
+  await pickOption(screen.getByTestId("emission-falloff"), "tools.falloffQuadratic");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "light-1",
     changes: [{ path: "/engine/emission", old: stored, new: { ...stored, falloff: { curve: "quadratic" } } }],
@@ -854,11 +853,11 @@ test("the wall editor's door select dispatches /engine/door with the raw stored 
 
   // The fixture wall carries no door: the select reads "none".
   const wallId = docs.query("wall")[0].id;
-  const select = screen.getByTestId("wall-door") as HTMLSelectElement;
-  expect(select.value).toBe("none");
+  const select = screen.getByTestId("wall-door");
+  expect(selectedLabel(select)).toBe("—");
 
   // Authoring a closed door: old is the raw ABSENT value (null), per the OCC convention.
-  await fireEvent.change(select, { target: { value: "closed" } });
+  await pickOption(select, "tools.doorState.closed");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/door", old: null, new: "closed" }],
@@ -876,7 +875,7 @@ test("the wall editor's door select dispatches /engine/door with the raw stored 
   // select value ("closed" now) settles before the event's own value assignment — otherwise
   // the flush lands between assignment and dispatch and the handler reads the stale value.
   await new Promise((r) => setTimeout(r, 0));
-  await fireEvent.change(screen.getByTestId("wall-door"), { target: { value: "none" } });
+  await pickOption(screen.getByTestId("wall-door"), "—");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId,
     changes: [{ path: "/engine/door", old: "closed", new: null }],
@@ -1052,8 +1051,10 @@ test("the trigger-event select offers every event the server fires, and the row 
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   await openRegionTriggerRow();
-  const select = screen.getByTestId("region-trigger-on") as HTMLSelectElement;
-  expect(Array.from(select.options).map((o) => o.value)).toEqual([
+  const select = screen.getByTestId("region-trigger-on");
+  expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+  await fireEvent.click(select);
+  expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual([
     "enter",
     "arrest",
     "exit",
@@ -1063,15 +1064,16 @@ test("the trigger-event select offers every event the server fires, and the row 
     "round_end",
   ]);
 
-  await fireEvent.change(select, { target: { value: "turn_start" } });
-  expect(select.value).toBe("turn_start");
+  await fireEvent.click(select);
+  await pickOption(select, "turn_start");
+  expect(selectedLabel(select)).toBe("turn_start");
 });
 
 test("the scrolling-text limit is visible text beside the input, not a tooltip", async () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "scrolling_text" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "scrolling_text");
   expect(screen.getByTestId("region-trigger-scrolling-text-hint").textContent).toContain("tools.triggerScrollingTextHint");
   expect(screen.getByTestId("region-trigger-scrolling-text").getAttribute("title")).toBeNull();
 });
@@ -1126,7 +1128,7 @@ test("selecting teleport seeds the default target (same scene, origin, no elevat
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
 
   expect((screen.getByTestId("region-trigger-teleport-x") as HTMLInputElement).value).toBe("0");
   expect((screen.getByTestId("region-trigger-teleport-y") as HTMLInputElement).value).toBe("0");
@@ -1148,7 +1150,7 @@ test("editing scene/x/y/elevation/vfx updates the trigger row's target", async (
     }),
   });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
 
   await fireEvent.input(screen.getByTestId("region-trigger-teleport-scene"), { target: { value: "vault" } });
   await fireEvent.click(screen.getByTestId("region-trigger-teleport-scene-hit"));
@@ -1172,7 +1174,7 @@ test("the teleport VFX clear button resets target.vfx to null and disappears unt
     }),
   });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
 
   // No clear button until a VFX is picked.
   expect(screen.queryByTestId("region-trigger-teleport-vfx-clear")).toBeNull();
@@ -1196,7 +1198,7 @@ test("a persisted region document's triggers includes the authored Teleport effe
     }),
   });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
   await fireEvent.change(screen.getByTestId("region-trigger-teleport-x"), { target: { value: "50" } });
   await fireEvent.change(screen.getByTestId("region-trigger-teleport-y"), { target: { value: "75" } });
 
@@ -1221,14 +1223,14 @@ test("the several-destinations switch turns a teleport row into a portal_choice 
     context: setAppContextForTest({ role: "gm", scene, documents: sceneStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
   });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
   await fireEvent.change(screen.getByTestId("region-trigger-teleport-x"), { target: { value: "50" } });
 
   await fireEvent.click(screen.getByTestId("region-trigger-portal-several"));
   expect(screen.getAllByTestId("region-trigger-portal-option")).toHaveLength(1);
   expect((screen.getByTestId("region-trigger-teleport-x") as HTMLInputElement).value).toBe("50");
   // The effect select keeps reading "teleport" while the row holds a portal_choice effect.
-  expect((screen.getByTestId("region-trigger-effect") as HTMLSelectElement).value).toBe("teleport");
+  expect(selectedLabel(screen.getByTestId("region-trigger-effect"))).toBe("teleport");
 
   await fireEvent.input(screen.getByTestId("region-trigger-portal-label"), { target: { value: "The Library" } });
   await fireEvent.click(screen.getByTestId("region-trigger-portal-reveal"));
@@ -1259,7 +1261,7 @@ test("removing an option drops it from the row", async () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
   await fireEvent.click(screen.getByTestId("region-trigger-portal-several"));
   await fireEvent.click(screen.getByTestId("region-trigger-portal-add"));
   await fireEvent.click(screen.getAllByTestId("region-trigger-portal-remove")[0]);
@@ -1270,7 +1272,7 @@ test("removing an option does not hand its search text to the option that took i
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
   await fireEvent.click(screen.getByTestId("region-trigger-portal-several"));
   await fireEvent.click(screen.getByTestId("region-trigger-portal-add"));
   const searches = (): HTMLInputElement[] => screen.getAllByTestId("region-trigger-teleport-scene") as HTMLInputElement[];
@@ -1360,7 +1362,7 @@ test("beginPickPortalTarget switches ctx.setGmViewedScene and overrides the acti
     }),
   });
   await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
+  await pickOption(screen.getByTestId("region-trigger-effect"), "teleport");
   // Author a destination scene distinct from the viewed one, so beginPickPortalTarget has
   // somewhere to roam to.
   await fireEvent.input(screen.getByTestId("region-trigger-teleport-scene"), { target: { value: "vault" } });
@@ -1540,7 +1542,9 @@ test("the region editor's Follows token picker attaches without moving the regio
   tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent); // the static region
   await screen.findByTestId("region-editor");
   expect(screen.queryByTestId("region-follow-rotation")).toBeNull(); // flags only appear once attached
-  await fireEvent.change(screen.getByTestId("region-follow-token"), { target: { value: "carrier-1" } });
+  await fireEvent.click(screen.getByTestId("region-follow-token"));
+  // The first option is "none"; the only carrier token on the scene follows it.
+  await fireEvent.click(screen.getAllByRole("option")[1]);
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "region-1",
     changes: [
@@ -1571,7 +1575,7 @@ test("an anchored region is picked where it is drawn (at its carrier); its flags
     new: { include_carrier: true, follow_rotation: false, token: "carrier-1" },
   });
 
-  await fireEvent.change(screen.getByTestId("region-follow-token"), { target: { value: "" } });
+  await pickOption(screen.getByTestId("region-follow-token"), "tools.regionFollowNone");
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: "region-2",
     changes: [

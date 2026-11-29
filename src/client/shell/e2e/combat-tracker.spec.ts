@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -68,7 +68,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await gm.getByTestId("launcher-item-actors:panel").click();
     await activateTool(gm, "select");
     await clickScene(gm, { x: 200, y: 300 });
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // Extend the selection to the NPC token for the tracker's "add selected": Shift+click adds

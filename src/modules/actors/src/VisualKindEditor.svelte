@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, TagChips } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Select } from "@shadowcat/ui-kit";
   import { queryAssets, type TokenVisual, type RenderVisual, type VisualTransform, type FaceVisual, type AnimatedSource, type Condition, type GeneratedCrop } from "@shadowcat/core";
   // The random-variant kind nests this same editor for its fallback visual (self-import).
   import VisualKindEditor from "./VisualKindEditor.svelte";
@@ -420,6 +420,13 @@
   let topTransform = $state<TransformState>(seed?.kind === "image" || seed?.kind === "animated" ? transformStateFrom(seed.transform) : newTransformState());
   let faceRows = $state<FaceRowState[]>(seed?.kind === "faces" ? faceRowStatesFrom(seed.faces) : []);
   let defaultFace = $state(seed?.kind === "faces" ? seed.default : "");
+  // The choosable face names: the blank placeholder plus each distinct non-empty name. A face row
+  // still being typed (empty name) or sharing a name offers no extra choice, and `Select` keys its
+  // options by value, so they must be unique.
+  const faceNameOptions = $derived([
+    { value: "", label: "—" },
+    ...[...new Set(faceRows.map((f) => f.name).filter((name) => name !== ""))].map((name) => ({ value: name, label: name })),
+  ]);
   let faceMapRows = $state<{
     /** The condition registry id this row maps from; `""` when unset. */
     conditionId: string;
@@ -574,17 +581,20 @@
   });
 </script>
 
-<label>{t("actors.visualKind")}
-  <select bind:value={visualKind} aria-label={t("actors.visualKind")}>
-    <option value="image">{t("actors.visualKindImage")}</option>
-    <option value="faces">{t("actors.visualKindFaces")}</option>
-    <option value="animated">{t("actors.visualKindAnimated")}</option>
-    <option value="generated">{t("actors.visualKindGenerated")}</option>
-    {#if allowRandomVariant}
-      <option value="randomVariant">{t("actors.visualKindRandomVariant")}</option>
-    {/if}
-  </select>
-</label>
+<div class="field">{t("actors.visualKind")}
+  <Select
+    label={t("actors.visualKind")}
+    options={[
+      { value: "image", label: t("actors.visualKindImage") },
+      { value: "faces", label: t("actors.visualKindFaces") },
+      { value: "animated", label: t("actors.visualKindAnimated") },
+      { value: "generated", label: t("actors.visualKindGenerated") },
+      ...(allowRandomVariant ? [{ value: "randomVariant", label: t("actors.visualKindRandomVariant") }] : []),
+    ]}
+    value={visualKind}
+    onchange={(next) => (visualKind = next as typeof visualKind)}
+  />
+</div>
 
 {#snippet assetPicker(selected: string | null, onPick: (id: string) => void)}
   <div class="picker">
@@ -603,12 +613,17 @@
 {/snippet}
 
 {#snippet animatedEditor(anim: AnimSourceState)}
-  <label>{t("actors.animSourceType")}
-    <select bind:value={anim.sourceType}>
-      <option value="frames">{t("actors.animSourceFrames")}</option>
-      <option value="sheet">{t("actors.animSourceSheet")}</option>
-    </select>
-  </label>
+  <div class="field">{t("actors.animSourceType")}
+    <Select
+      label={t("actors.animSourceType")}
+      options={[
+        { value: "frames", label: t("actors.animSourceFrames") },
+        { value: "sheet", label: t("actors.animSourceSheet") },
+      ]}
+      value={anim.sourceType}
+      onchange={(next) => (anim.sourceType = next as typeof anim.sourceType)}
+    />
+  </div>
   {#if anim.sourceType === "frames"}
     <p class="hint">{t("actors.animFramesHint")}</p>
     <button
@@ -653,15 +668,20 @@
       <input type="color" aria-label={t("actors.transformTint")} value={s.tint ?? "#ffffff"} onchange={(e) => (s.tint = e.currentTarget.value)} oninput={(e) => (s.tint = e.currentTarget.value)} />
     </label>
     <button type="button" disabled={s.tint === null} onclick={() => (s.tint = null)}>{t("actors.transformClearTint")}</button>
-    <label>{t("actors.transformFacing")}
-      <select aria-label={t("actors.transformFacing")} value={[0, 90, 180, 270].includes(s.facing) ? String(s.facing) : ""} onchange={(e) => { if (e.currentTarget.value !== "") s.facing = Number(e.currentTarget.value); }}>
-        <option value="0">{t("actors.transformFacingRight")}</option>
-        <option value="90">{t("actors.transformFacingDown")}</option>
-        <option value="180">{t("actors.transformFacingLeft")}</option>
-        <option value="270">{t("actors.transformFacingUp")}</option>
-        <option value="">{t("actors.transformFacingOther")}</option>
-      </select>
-    </label>
+    <div class="field">{t("actors.transformFacing")}
+      <Select
+        label={t("actors.transformFacing")}
+        options={[
+          { value: "0", label: t("actors.transformFacingRight") },
+          { value: "90", label: t("actors.transformFacingDown") },
+          { value: "180", label: t("actors.transformFacingLeft") },
+          { value: "270", label: t("actors.transformFacingUp") },
+          { value: "", label: t("actors.transformFacingOther") },
+        ]}
+        value={[0, 90, 180, 270].includes(s.facing) ? String(s.facing) : ""}
+        onchange={(next) => { if (next !== "") s.facing = Number(next); }}
+      />
+    </div>
     <label>{t("actors.transformFacingDegrees")}
       <input type="number" step="any" aria-label={t("actors.transformFacingDegrees")} value={s.facing} onchange={(e) => (s.facing = Number(e.currentTarget.value))} oninput={(e) => (s.facing = Number(e.currentTarget.value))} />
     </label>
@@ -678,24 +698,34 @@
   <div class="generated-editor">
     <!-- The art sub-editor is the face-row pattern one level down: an image-or-animated kind
          select gating the same `assetPicker`/`animatedEditor` snippets each face row nests. -->
-    <label>{t("actors.genArt")}
-      <select bind:value={gen.artKind} aria-label={t("actors.genArt")}>
-        <option value="image">{t("actors.visualKindImage")}</option>
-        <option value="animated">{t("actors.visualKindAnimated")}</option>
-      </select>
-    </label>
+    <div class="field">{t("actors.genArt")}
+      <Select
+        label={t("actors.genArt")}
+        options={[
+          { value: "image", label: t("actors.visualKindImage") },
+          { value: "animated", label: t("actors.visualKindAnimated") },
+        ]}
+        value={gen.artKind}
+        onchange={(next) => (gen.artKind = next as typeof gen.artKind)}
+      />
+    </div>
     {#if gen.artKind === "image"}
       {@render assetPicker(gen.asset, (id: string) => (gen.asset = id))}
     {:else}
       {@render animatedEditor(gen.anim)}
     {/if}
     {@render transformEditor(gen.transform)}
-    <label>{t("actors.genCrop")}
-      <select bind:value={gen.crop} aria-label={t("actors.genCrop")}>
-        <option value="circle">{t("actors.shapeCircle")}</option>
-        <option value="square">{t("actors.shapeSquare")}</option>
-      </select>
-    </label>
+    <div class="field">{t("actors.genCrop")}
+      <Select
+        label={t("actors.genCrop")}
+        options={[
+          { value: "circle", label: t("actors.shapeCircle") },
+          { value: "square", label: t("actors.shapeSquare") },
+        ]}
+        value={gen.crop}
+        onchange={(next) => (gen.crop = next as GeneratedCrop)}
+      />
+    </div>
     <label><input type="checkbox" bind:checked={gen.borderOn} /> {t("actors.genBorder")}</label>
     {#if gen.borderOn}
       <label>{t("actors.genBorderColor")}
@@ -716,17 +746,18 @@
 {:else if visualKind === "randomVariant"}
   <div class="random-variant-editor">
     <p class="hint">{t("actors.randomVariantHint")}</p>
-    <label>{t("actors.randomVariantFolder")}
-      <select
-        data-testid="random-variant-folder"
-        aria-label={t("actors.randomVariantFolder")}
+    <div class="field">{t("actors.randomVariantFolder")}
+      <Select
+        testid="random-variant-folder"
+        label={t("actors.randomVariantFolder")}
+        options={[
+          { value: "", label: t("actors.randomVariantAnyFolder") },
+          ...folderDocs.map((f) => ({ value: f.id, label: f.name ?? f.id })),
+        ]}
         value={rv.folder ?? ""}
-        onchange={(e) => (rv.folder = e.currentTarget.value === "" ? null : e.currentTarget.value)}
-      >
-        <option value="">{t("actors.randomVariantAnyFolder")}</option>
-        {#each folderDocs as f (f.id)}<option value={f.id}>{f.name ?? f.id}</option>{/each}
-      </select>
-    </label>
+        onchange={(next) => (rv.folder = next === "" ? null : next)}
+      />
+    </div>
     <div class="pool-tags">
       <span>{t("actors.randomVariantTags")}</span>
       <TagChips
@@ -755,10 +786,15 @@
     {#each faceRows as f, i (i)}
       <div class="face-row">
         <input placeholder={t("actors.faceName")} aria-label={t("actors.faceName")} bind:value={f.name} />
-        <select bind:value={f.kind} aria-label={t("actors.faceKind")}>
-          <option value="image">{t("actors.visualKindImage")}</option>
-          <option value="animated">{t("actors.visualKindAnimated")}</option>
-        </select>
+        <Select
+          label={t("actors.faceKind")}
+          options={[
+            { value: "image", label: t("actors.visualKindImage") },
+            { value: "animated", label: t("actors.visualKindAnimated") },
+          ]}
+          value={f.kind}
+          onchange={(next) => (f.kind = next as typeof f.kind)}
+        />
         {#if f.kind === "image"}
           {@render assetPicker(f.asset, (id: string) => (f.asset = id))}
         {:else}
@@ -769,24 +805,30 @@
       </div>
     {/each}
     <button type="button" onclick={() => (faceRows = [...faceRows, { name: "", kind: "image", asset: null, anim: newAnimSourceState(), transform: newTransformState() }])}>{t("actors.faceAdd")}</button>
-    <label>{t("actors.faceDefault")}
-      <select bind:value={defaultFace} aria-label={t("actors.faceDefault")}>
-        <option value="">—</option>
-        {#each faceRows as f, fi (fi)}<option value={f.name}>{f.name}</option>{/each}
-      </select>
-    </label>
+    <div class="field">{t("actors.faceDefault")}
+      <Select
+        label={t("actors.faceDefault")}
+        options={faceNameOptions}
+        value={defaultFace}
+        onchange={(next) => (defaultFace = next)}
+      />
+    </div>
     <div class="face-map-editor">
       <p class="hint">{t("actors.faceMapHint")}</p>
       {#each faceMapRows as r, i (i)}
         <div class="face-map-row">
-          <select bind:value={r.conditionId} aria-label={t("actors.faceMapCondition")}>
-            <option value="">—</option>
-            {#each conditionOptions as [id, c] (id)}<option value={id}>{c.name}</option>{/each}
-          </select>
-          <select bind:value={r.faceName} aria-label={t("actors.faceMapFace")}>
-            <option value="">—</option>
-            {#each faceRows as f, fi (fi)}<option value={f.name}>{f.name}</option>{/each}
-          </select>
+          <Select
+            label={t("actors.faceMapCondition")}
+            options={[{ value: "", label: "—" }, ...conditionOptions.map(([id, c]) => ({ value: id, label: c.name }))]}
+            value={r.conditionId}
+            onchange={(next) => (r.conditionId = next)}
+          />
+          <Select
+            label={t("actors.faceMapFace")}
+            options={faceNameOptions}
+            value={r.faceName}
+            onchange={(next) => (r.faceName = next)}
+          />
           <button type="button" onclick={() => (faceMapRows = faceMapRows.filter((_, j) => j !== i))}>{t("actors.faceRemove")}</button>
         </div>
       {/each}
@@ -817,13 +859,15 @@
     display: block;
   }
   input,
-  label {
+  label,
+  .field {
     min-height: 32px;
   }
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
     input,
-    label {
+    label,
+    .field {
       min-height: var(--input-height-coarse);
     }
   }

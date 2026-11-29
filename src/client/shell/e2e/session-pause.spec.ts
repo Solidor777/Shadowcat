@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -55,7 +55,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -106,7 +106,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await row.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(row.getByLabel("Owner"), playerName);
     await row.getByRole("button", { name: "Mover" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, TOKEN_AT);
@@ -176,7 +176,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);

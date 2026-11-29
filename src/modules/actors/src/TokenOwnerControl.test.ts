@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { render, screen } from "@testing-library/svelte";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildActorDoc, buildTokenFromActor, type WireDocument, type WireOperation } from "@shadowcat/core";
 import TokenOwnerControl from "./TokenOwnerControl.svelte";
 
@@ -65,7 +65,7 @@ describe("TokenOwnerControl", () => {
       props: { tokenId: "tok1" },
     });
     // The select itself sits on "inherit" — the token carries no override...
-    expect((screen.getByLabelText("actors.tokenOwner") as HTMLSelectElement).value).toBe("");
+    expect(selectedLabel(screen.getByLabelText("actors.tokenOwner"))).toBe("actors.ownerInherit");
     // ...while the resolved label names the actor's owner, not "nobody".
     expect(screen.getByText("actors.tokenOwnerEffective:MOCK_PLAYER_A")).toBeTruthy();
   });
@@ -76,7 +76,7 @@ describe("TokenOwnerControl", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", members, t, documents: storeWith(actor, linkedToken(actor, PLAYER_B)), dispatchIntent: vi.fn() }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByLabelText("actors.tokenOwner") as HTMLSelectElement).value).toBe(PLAYER_B);
+    expect(selectedLabel(screen.getByLabelText("actors.tokenOwner"))).toBe("MOCK_PLAYER_B");
     expect(screen.getByText("actors.tokenOwnerEffective:MOCK_PLAYER_B")).toBeTruthy();
     expect(screen.queryByText("actors.tokenOwnerEffective:MOCK_PLAYER_A")).toBeNull();
   });
@@ -90,7 +90,7 @@ describe("TokenOwnerControl", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", members, t, documents: storeWith(actor, linkedToken(actor, null)), dispatchIntent }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByLabelText("actors.tokenOwner"), { target: { value: PLAYER_B } });
+    await pickOption(screen.getByLabelText("actors.tokenOwner"), "MOCK_PLAYER_B");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/owner", old: null, new: PLAYER_B }] },
     ]);
@@ -103,7 +103,7 @@ describe("TokenOwnerControl", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", members, t, documents: storeWith(actor, linkedToken(actor, PLAYER_B)), dispatchIntent }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByLabelText("actors.tokenOwner"), { target: { value: "" } });
+    await pickOption(screen.getByLabelText("actors.tokenOwner"), "actors.ownerInherit");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/owner", old: PLAYER_B, new: null }] },
     ]);

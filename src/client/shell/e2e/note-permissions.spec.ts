@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 function stageHost(page: Page) {
@@ -29,7 +29,7 @@ test("note permissions: a per-user override and the default role each reveal a n
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -59,20 +59,20 @@ test("note permissions: a per-user override and the default role each reveal a n
 
     const editor = sheet.getByTestId("permissions-editor");
     await expect(editor).toBeVisible();
-    await expect(editor.getByTestId("permissions-default")).toHaveValue("none");
+    await expect(editor.getByTestId("permissions-default")).toHaveText("No access");
 
     // A per-user override: the player is granted "Can view" while the default stays "No access".
     // The creator already holds an override row of their own, so the player's row is found by name.
     const override = editor
-      .locator("label", { has: gm.getByTestId("permissions-user-role") })
+      .locator(".field", { has: gm.getByTestId("permissions-user-role") })
       .filter({ hasText: playerName })
       .getByTestId("permissions-user-role");
     await expect(override).toHaveCount(0);
     await editor.getByRole("checkbox", { name: playerName }).check();
     await expect(override).toHaveCount(1);
-    await expect(override).toHaveValue("observer");
+    await expect(override).toHaveText("Can view");
     await expect(player.getByTestId("note-row")).toHaveCount(1, { timeout: 15_000 });
-    await expect(editor.getByTestId("permissions-default")).toHaveValue("none");
+    await expect(editor.getByTestId("permissions-default")).toHaveText("No access");
 
     // The player opens the note as a reader: no edit control, no permissions editor.
     await player.getByTestId("note-open").click();
@@ -89,7 +89,7 @@ test("note permissions: a per-user override and the default role each reveal a n
     await expect(player.getByTestId("note-row")).toHaveCount(0, { timeout: 15_000 });
 
     // The default role: "Can view" reveals the note with no override.
-    await editor.getByTestId("permissions-default").selectOption("observer");
+    await chooseOption(editor.getByTestId("permissions-default"), "Can view");
     await expect(player.getByTestId("note-row")).toHaveCount(1, { timeout: 15_000 });
     await expect(override).toHaveCount(0);
   } finally {

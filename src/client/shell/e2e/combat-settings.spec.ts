@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { clickScene, dblclickScene, dragScene, sceneOrigin } from "./stage-gestures";
 import type { ScenePoint } from "./stage-gestures";
@@ -146,7 +146,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -269,7 +269,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await gm.getByTestId("launcher-item-actors:panel").click();
     await activateTool(gm, "select");
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     // That click also left the token selected for the tracker's "add selected" below.
     await gm.getByTestId("launcher-trigger").click();

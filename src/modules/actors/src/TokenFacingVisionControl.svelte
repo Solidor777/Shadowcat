@@ -6,7 +6,7 @@
   // it renders nothing here, mirroring `resolveTokenFacingVision`'s precedence. The value takes
   // effect only on a scene whose resolved `facingVision` switch is on.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { resolveTokenFacingVision, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type FacingVision } from "@shadowcat/core";
   import FacingVisionControl from "./FacingVisionControl.svelte";
 
@@ -105,17 +105,19 @@
   <div class="token-facing-vision">
     <span>{t("actors.tokenFacingVision")}</span>
     {#if linked}
-      <label>
+      <div>
         {t("actors.tokenFacingVision")}
-        <select
-          data-testid="token-facing-mode"
+        <Select
+          testid="token-facing-mode"
+          label={t("actors.tokenFacingVision")}
+          options={[
+            { value: "inherit", label: t("actors.facingInherit") },
+            { value: "custom", label: t("actors.facingCustom") },
+          ]}
           value={mode}
-          onchange={(e) => chooseMode(e.currentTarget.value)}
-        >
-          <option value="inherit">{t("actors.facingInherit")}</option>
-          <option value="custom">{t("actors.facingCustom")}</option>
-        </select>
-      </label>
+          onchange={chooseMode}
+        />
+      </div>
       {#if mode === "custom"}
         <FacingVisionControl value={rawOverride} toggleable={false} onCommit={setOverride} />
       {/if}
@@ -130,8 +132,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .token-facing-vision select {
-    min-height: 44px;
   }
 </style>

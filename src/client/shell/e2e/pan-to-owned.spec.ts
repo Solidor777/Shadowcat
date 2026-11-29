@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, chooseOption } from "./fixtures";
 import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestures";
 
 // A 1x1 PNG used as token art.
@@ -55,7 +55,7 @@ test("pan-to-owned returns the camera centre to the owned token after a camera d
   await clickScene(page, center);
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-actors:panel").click();
-  await page.locator(".actors").getByLabel("Token owner").selectOption({ label: account.username });
+  await chooseOption(page.locator(".actors").getByLabel("Token owner"), account.username);
   await expect(page.getByTestId("pan-to-owned")).toBeEnabled();
 
   const positions = (await host.getAttribute("data-token-positions")) ?? "";

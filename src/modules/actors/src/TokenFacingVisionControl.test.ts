@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -68,10 +68,10 @@ describe("TokenFacingVisionControl", () => {
 
   it("a linked token inherits by default and custom seeds from the actor's value in a whole overrides write", async () => {
     const dispatchIntent = mount(linkedToken());
-    const mode = screen.getByTestId("token-facing-mode") as HTMLSelectElement;
-    expect(mode.value).toBe("inherit");
+    const mode = screen.getByTestId("token-facing-mode");
+    expect(selectedLabel(mode)).toBe("actors.facingInherit");
     expect(screen.queryByTestId("facing-arc")).toBeNull();
-    await fireEvent.change(mode, { target: { value: "custom" } });
+    await pickOption(mode, "actors.facingCustom");
     const call = dispatchIntent.mock.calls[0][0][0];
     expect(call.changes[0].path).toBe("/engine/overrides");
     expect(call.changes[0].old).toBeNull();
@@ -80,14 +80,14 @@ describe("TokenFacingVisionControl", () => {
 
   it("a linked token with an override shows custom, edits the arc, and inherit drops the override", async () => {
     const dispatchIntent = mount(linkedToken({ arc: 60, near: 0 }));
-    expect((screen.getByTestId("token-facing-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-facing-mode"))).toBe("actors.facingCustom");
     expect((screen.getByTestId("facing-arc") as HTMLInputElement).value).toBe("60");
     expect(screen.queryByTestId("facing-enabled")).toBeNull();
 
     await fireEvent.change(screen.getByTestId("facing-arc"), { target: { value: "90" } });
     expect(dispatchIntent.mock.calls[0][0][0].changes[0].new.facing_vision).toEqual({ arc: 90, near: 0 });
 
-    await fireEvent.change(screen.getByTestId("token-facing-mode"), { target: { value: "inherit" } });
+    await pickOption(screen.getByTestId("token-facing-mode"), "actors.facingInherit");
     const cleared = dispatchIntent.mock.calls[1][0][0].changes[0];
     expect(cleared.old.facing_vision).toEqual({ arc: 60, near: 0 });
     expect(cleared.new.facing_vision).toBeUndefined();

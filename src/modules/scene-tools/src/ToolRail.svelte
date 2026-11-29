@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, LightEmissionEditor, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, actorDisplayName, resolveTokenActor, templateToRegionShape, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type LightEngine, type TokenEngine, type WallEngine, type WallProximity, type WallSense,type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type RegionTrigger, type TriggerEvent, type NoticeAudience, type SceneEngine, type ElevationBand, type SceneToolMeta, type AmbientLightMode } from "@shadowcat/core";
   import { ToolController, type HostToolContext, type ToolId, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode, type ViewedLevelBand } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
@@ -951,16 +951,24 @@
       <AssetPicker {controller} />
     {:else if controller.active === "draw"}
       <div class="controls">
-        <select data-testid="draw-mode" aria-label={t("tools.shape")} bind:value={controller.drawMode}>
-          {#each drawModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
+        <Select
+          testid="draw-mode"
+          label={t("tools.shape")}
+          options={drawModes.map((m) => ({ value: m, label: m }))}
+          value={controller.drawMode}
+          onchange={(next) => (controller.drawMode = next as DrawMode)}
+        />
         <input type="color" data-testid="draw-color" aria-label={t("tools.color")} bind:value={controller.strokeColor} />
       </div>
     {:else if controller.active === "template"}
       <div class="controls">
-        <select data-testid="template-mode" aria-label={t("tools.shape")} bind:value={controller.templateMode}>
-          {#each templateModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
+        <Select
+          testid="template-mode"
+          label={t("tools.shape")}
+          options={templateModes.map((m) => ({ value: m, label: m }))}
+          value={controller.templateMode}
+          onchange={(next) => (controller.templateMode = next as TemplateMode)}
+        />
         <input type="color" data-testid="template-color" aria-label={t("tools.color")} bind:value={controller.templateColor} />
         {#if controller.templateMode === "cone"}
           <!-- Cone full aperture, degrees; empty persists an absent `shape.angle` (the render
@@ -1002,12 +1010,20 @@
       </div>
     {:else if controller.active === "region"}
       <div class="controls">
-        <select data-testid="region-shape" aria-label={t("tools.shape")} bind:value={controller.regionShapeMode}>
-          {#each regionShapeModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
-        <select data-testid="region-behavior" aria-label={t("tools.behavior")} bind:value={controller.regionBehavior}>
-          {#each regionBehaviors as b (b)}<option value={b}>{b}</option>{/each}
-        </select>
+        <Select
+          testid="region-shape"
+          label={t("tools.shape")}
+          options={regionShapeModes.map((m) => ({ value: m, label: m }))}
+          value={controller.regionShapeMode}
+          onchange={(next) => (controller.regionShapeMode = next as RegionShapeMode)}
+        />
+        <Select
+          testid="region-behavior"
+          label={t("tools.behavior")}
+          options={regionBehaviors.map((b) => ({ value: b, label: b }))}
+          value={controller.regionBehavior}
+          onchange={(next) => (controller.regionBehavior = next as RegionBehaviorMode)}
+        />
         <input type="number" data-testid="region-cost" aria-label={t("tools.cost")} min="1" step="0.5" bind:value={controller.regionCost} disabled={controller.regionBehavior !== "terrain"} />
         {#if controller.regionBehavior === "terrain"}
           <!-- Per-movement-tag cost overrides: the flat `regionCost` above stays the fallback
@@ -1039,9 +1055,13 @@
           <button type="button" data-testid="region-cost-by-tag-add" onclick={addRegionCostByTagRow}>{t("tools.addTagCost")}</button>
         {/if}
         {#if controller.regionBehavior === "ambient_light"}
-          <select data-testid="region-ambient-mode" aria-label={t("tools.regionAmbientLight")} bind:value={controller.regionAmbientMode}>
-            {#each ambientLightModes as m (m)}<option value={m}>{m === "darken" ? t("tools.ambientDarken") : m === "brighten" ? t("tools.ambientBrighten") : t("tools.ambientOverride")}</option>{/each}
-          </select>
+          <Select
+            testid="region-ambient-mode"
+            label={t("tools.regionAmbientLight")}
+            options={ambientLightModes.map((m) => ({ value: m, label: m === "darken" ? t("tools.ambientDarken") : m === "brighten" ? t("tools.ambientBrighten") : t("tools.ambientOverride") }))}
+            value={controller.regionAmbientMode}
+            onchange={(next) => (controller.regionAmbientMode = next as AmbientLightMode)}
+          />
           <input type="number" data-testid="region-ambient-level" aria-label={t("tools.ambientLevel")} min="0" max={controller.regionAmbientMode === "override" ? 1 : undefined} step="0.05" bind:value={controller.regionAmbientLevel} />
         {/if}
         <label>
@@ -1084,17 +1104,20 @@
         {/if}
         {#each controller.regionTriggers as trig, i (i)}
           <div class="trigger-row">
-            <select data-testid="region-trigger-on" aria-label={t("tools.triggerOn")} bind:value={trig.on}>
-              {#each triggerEvents as ev (ev)}<option value={ev}>{ev}</option>{/each}
-            </select>
-            <select
-              data-testid="region-trigger-effect"
-              aria-label={t("tools.triggerEffect")}
+            <Select
+              testid="region-trigger-on"
+              label={t("tools.triggerOn")}
+              options={triggerEvents.map((ev) => ({ value: ev, label: ev }))}
+              value={trig.on}
+              onchange={(next) => (trig.on = next as TriggerEvent)}
+            />
+            <Select
+              testid="region-trigger-effect"
+              label={t("tools.triggerEffect")}
+              options={triggerEffectTypes.map((et) => ({ value: et, label: et }))}
               value={trig.effect.type === "portal_choice" ? "teleport" : trig.effect.type}
-              onchange={(e) => setRegionTriggerEffectType(trig, e.currentTarget.value)}
-            >
-              {#each triggerEffectTypes as et (et)}<option value={et}>{et}</option>{/each}
-            </select>
+              onchange={(next) => setRegionTriggerEffectType(trig, next)}
+            />
             {#if trig.effect.type === "condition_add" || trig.effect.type === "condition_remove"}
               <input data-testid="region-trigger-condition" aria-label={t("tools.triggerCondition")} bind:value={trig.effect.condition} />
             {:else if trig.effect.type === "resource_delta"}
@@ -1107,9 +1130,15 @@
               />
             {:else if trig.effect.type === "chat_notice"}
               <input data-testid="region-trigger-text" aria-label={t("tools.triggerText")} bind:value={trig.effect.text} />
-              <select data-testid="region-trigger-audience" aria-label={t("tools.triggerAudience")} bind:value={trig.effect.audience}>
-                {#each noticeAudiences as a (a)}<option value={a}>{a}</option>{/each}
-              </select>
+              <Select
+                testid="region-trigger-audience"
+                label={t("tools.triggerAudience")}
+                options={noticeAudiences.map((a) => ({ value: a, label: a }))}
+                value={trig.effect.audience}
+                onchange={(next) => {
+                  if (trig.effect.type === "chat_notice") trig.effect.audience = next as NoticeAudience;
+                }}
+              />
             {:else if trig.effect.type === "teleport" || trig.effect.type === "portal_choice"}
               <RegionTriggerTeleportEditor bind:effect={trig.effect} row={i} {controller} />
             {:else if trig.effect.type === "scrolling_text"}
@@ -1296,21 +1325,21 @@
              `closed`/`open`/`locked`. This select is the GM's authoring surface (and the ONLY
              way onto or off `locked`); the player-facing flip is the select tool's
              click-to-toggle (`toggleDoorAt`), which never routes through this editor. -->
-        <label>
+        <div>
           {t("tools.doorToggle")}
-          <select
-            data-testid="wall-door"
-            aria-label={t("tools.doorToggle")}
+          <Select
+            testid="wall-door"
+            label={t("tools.doorToggle")}
+            options={[
+              { value: "none", label: "—" },
+              { value: "closed", label: t("tools.doorState.closed") },
+              { value: "open", label: t("tools.doorState.open") },
+              { value: "locked", label: t("tools.doorState.locked") },
+            ]}
             value={eng.door ?? "none"}
-            onchange={(e) =>
-              editSelected("/engine/door", eng.door ?? null, e.currentTarget.value === "none" ? null : e.currentTarget.value)}
-          >
-            <option value="none">—</option>
-            <option value="closed">{t("tools.doorState.closed")}</option>
-            <option value="open">{t("tools.doorState.open")}</option>
-            <option value="locked">{t("tools.doorState.locked")}</option>
-          </select>
-        </label>
+            onchange={(next) => editSelected("/engine/door", eng.door ?? null, next === "none" ? null : next)}
+          />
+        </div>
         <!-- The elevation band the wall's sight/light occlusion applies to; both ends empty =
              unbounded (stored as an absent band, which occludes every elevation). -->
         <label>
@@ -1374,19 +1403,19 @@
         <!-- Attach the region to a token on this scene. Picking a token or ticking a flag
              re-expresses the stored shape so the region does not move on the canvas. A list
              (not a pointer gesture) so it works on touch. -->
-        <label>
+        <div>
           {t("tools.regionFollowToken")}
-          <select
-            data-testid="region-follow-token"
+          <Select
+            testid="region-follow-token"
+            label={t("tools.regionFollowToken")}
+            options={[
+              { value: "", label: t("tools.regionFollowNone") },
+              ...regionCarrierOptions(editingDoc).map((opt) => ({ value: opt.id, label: opt.label })),
+            ]}
             value={eng.anchor?.token ?? ""}
-            onchange={(e) => editRegionAnchor(eng, e.currentTarget.value, {})}
-          >
-            <option value="">{t("tools.regionFollowNone")}</option>
-            {#each regionCarrierOptions(editingDoc) as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </label>
+            onchange={(next) => editRegionAnchor(eng, next, {})}
+          />
+        </div>
         {#if eng.anchor}
           <label>
             <input
@@ -1529,7 +1558,7 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
-  .controls select,
+  .controls :global(.sc-select),
   .controls input {
     min-width: 0;
     max-width: 100%;
@@ -1540,7 +1569,7 @@
     }
   }
   @media (pointer: fine) {
-    .controls select,
+    .controls :global(.sc-select),
     .controls input {
       min-height: 32px;
     }

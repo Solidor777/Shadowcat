@@ -2,6 +2,7 @@
   import type { Asset } from "@shadowcat/types";
   import { listAssets, type AuraEmission, type SoundEmission, type VfxEmission, type VfxAnchor } from "@shadowcat/core";
   import { getAppContext } from "./appContext";
+  import Select from "./Select.svelte";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -148,12 +149,15 @@
   </label>
   {#if sound}
     <div class="emission-fields">
-      <label>{t("actors.emissionAsset")}
-        <select aria-label={t("actors.emissionAsset")} value={sound.asset} {disabled} onchange={(e) => onSound({ ...sound, asset: e.currentTarget.value })}>
-          <option value="">—</option>
-          {#each audioAssets as a (a.id)}<option value={a.id}>{a.original_name}</option>{/each}
-        </select>
-      </label>
+      <div class="emission-field">{t("actors.emissionAsset")}
+        <Select
+          label={t("actors.emissionAsset")}
+          options={[{ value: "", label: "—" }, ...audioAssets.map((a) => ({ value: a.id, label: a.original_name }))]}
+          value={sound.asset}
+          {disabled}
+          onchange={(next) => onSound({ ...sound, asset: next })}
+        />
+      </div>
       <label>{t("actors.emissionRadius")}
         <input type="number" min="0" step="0.5" aria-label={t("actors.soundRadius")} value={sound.radius} {disabled} onchange={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} oninput={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} />
       </label>
@@ -181,22 +185,31 @@
         <input type="checkbox" aria-label={t("actors.vfxOnlyFilter")} bind:checked={vfxOnly} {disabled} />
         {t("actors.vfxOnlyFilter")}
       </label>
-      <label>{t("actors.vfxAsset")}
-        <select aria-label={t("actors.vfxAsset")} value={vfx.asset} {disabled} onchange={(e) => onVfx({ ...vfx, asset: e.currentTarget.value })}>
-          <option value="">—</option>
-          {#each vfxOptions as a (a.id)}<option value={a.id}>{a.original_name}</option>{/each}
-        </select>
-      </label>
+      <div class="emission-field">{t("actors.vfxAsset")}
+        <Select
+          label={t("actors.vfxAsset")}
+          options={[{ value: "", label: "—" }, ...vfxOptions.map((a) => ({ value: a.id, label: a.original_name }))]}
+          value={vfx.asset}
+          {disabled}
+          onchange={(next) => onVfx({ ...vfx, asset: next })}
+        />
+      </div>
       {#if vfx.asset}
         <img class="vfx-preview" src={ctx.assets.url(vfx.asset)} alt="" data-testid="vfx-preview" />
       {/if}
-      <label>{t("actors.vfxAnchor")}
-        <select aria-label={t("actors.vfxAnchor")} value={vfx.anchor} {disabled} onchange={(e) => onVfx({ ...vfx, anchor: e.currentTarget.value as VfxAnchor })}>
-          <option value="token">{t("actors.vfxAnchorToken")}</option>
-          <option value="above">{t("actors.vfxAnchorAbove")}</option>
-          <option value="below">{t("actors.vfxAnchorBelow")}</option>
-        </select>
-      </label>
+      <div class="emission-field">{t("actors.vfxAnchor")}
+        <Select
+          label={t("actors.vfxAnchor")}
+          options={[
+            { value: "token", label: t("actors.vfxAnchorToken") },
+            { value: "above", label: t("actors.vfxAnchorAbove") },
+            { value: "below", label: t("actors.vfxAnchorBelow") },
+          ]}
+          value={vfx.anchor}
+          {disabled}
+          onchange={(next) => onVfx({ ...vfx, anchor: next as VfxAnchor })}
+        />
+      </div>
       <label><input type="checkbox" aria-label={t("actors.vfxLoop")} checked={vfx.loop} {disabled} onchange={(e) => onVfx({ ...vfx, loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
       <label><input type="checkbox" aria-label={t("actors.vfxEnabled")} checked={vfx.enabled} {disabled} onchange={(e) => onVfx({ ...vfx, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>
     </div>
@@ -221,7 +234,8 @@
     gap: var(--gap-row);
     padding-left: var(--space-2);
   }
-  .emission-fields label {
+  .emission-fields label,
+  .emission-field {
     min-height: 32px;
   }
   .vfx-preview {

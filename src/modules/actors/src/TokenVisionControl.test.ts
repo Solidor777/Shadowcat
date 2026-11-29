@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -65,9 +65,9 @@ describe("TokenVisionControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-vision-mode") as HTMLSelectElement;
-    expect(select.value).toBe("inherit");
-    await fireEvent.change(select, { target: { value: "custom" } });
+    const select = screen.getByTestId("token-vision-mode");
+    expect(selectedLabel(select)).toBe("actors.visionInherit");
+    await pickOption(select, "actors.visionCustom");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -89,7 +89,7 @@ describe("TokenVisionControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-vision-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-vision-mode"))).toBe("actors.visionCustom");
   });
 
   it("the list editor commits whole-payload override writes with the raw stored old", async () => {
@@ -100,7 +100,7 @@ describe("TokenVisionControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-vision-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-vision-mode"))).toBe("actors.visionCustom");
     await fireEvent.change(screen.getByTestId("vision-range-0"), { target: { value: "9" } });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -124,7 +124,7 @@ describe("TokenVisionControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-vision-mode"), { target: { value: "inherit" } });
+    await pickOption(screen.getByTestId("token-vision-mode"), "actors.visionInherit");
     const call = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];
     if (call[0].op !== "update") throw new Error("expected update");
     expect(call[0].changes[0].new).toMatchObject({ vision: null });

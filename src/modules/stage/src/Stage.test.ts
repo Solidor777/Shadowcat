@@ -1,11 +1,11 @@
 import { test, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, within } from "@testing-library/svelte";
 import Stage from "./Stage.svelte";
 import type { DisplayBackend, RemoteRulerPath, TokenNodeSpec } from "@shadowcat/render";
 import { RenderEngine } from "@shadowcat/render";
 import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, resolveViewedScene, EMPTY_FOOTPRINTS, EMPTY_BARS, silentLogger, STAGE_OVERLAY_CONTRACT } from "@shadowcat/core";
 import type { ReadableDocuments, FootprintLookup, BarsLookup, Logger, RulerNotice } from "@shadowcat/core";
-import { setAppContextForTest, Probe } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, Probe, selectedLabel } from "@shadowcat/ui-kit/test";
 import { __APP_CONTEXT_KEY__, theme, TokenSelection, PerformanceController, SnapModePreference, StageView } from "@shadowcat/ui-kit";
 
 const OWNER = "11111111-2222-3333-4444-555555555555";
@@ -95,11 +95,27 @@ test("mounts a canvas, subscribes to the scene channel, and tears down on unmoun
 });
 
 /** A `t` that renders the see-as option template, passing every other key through. */
+/**
+ * Opens the GM-view dropdown of a rendered stage and returns its option list.
+ * @param getByTestId - The render result's test-id query.
+ * @returns The open listbox element.
+ * @example
+ * ```
+ * // test helper; `view` is a rendered Stage
+ * declare const view: { getByTestId: (id: string) => HTMLElement };
+ * await openGmView(view.getByTestId);
+ * ```
+ */
+async function openGmView(getByTestId: (id: string) => HTMLElement): Promise<HTMLElement> {
+  await fireEvent.click(getByTestId("gm-view-select"));
+  return document.querySelector("[role='listbox']") as HTMLElement;
+}
+
 const seeAsT = (k: string, p?: Record<string, unknown>): string => (k === "stage.gmView.seeAs" ? `See as ${String(p?.name)}` : k);
 
 test("the GM vision select takes its label and option texts from the locale keys", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
-  const { getByLabelText, getByText } = render(Stage, {
+  const { getByLabelText, getByTestId } = render(Stage, {
     props: { createBackend },
     context: setAppContextForTest({
       role: "gm",
@@ -110,14 +126,16 @@ test("the GM vision select takes its label and option texts from the locale keys
     }),
   });
   await vi.waitFor(() => expect(getByLabelText("stage.gmView.label")).toBeTruthy());
-  expect(getByText("stage.gmView.all")).toBeTruthy();
-  expect(getByText("stage.gmView.fog")).toBeTruthy();
-  await vi.waitFor(() => expect(getByText('stage.gmView.seeAs|{"name":"Alice"}')).toBeTruthy());
+  expect(getByTestId("gm-view-select").getAttribute("aria-haspopup")).toBe("listbox");
+  const list = within(await openGmView(getByTestId));
+  expect(list.getByText("stage.gmView.all")).toBeTruthy();
+  expect(list.getByText("stage.gmView.fog")).toBeTruthy();
+  await vi.waitFor(() => expect(list.getByText('stage.gmView.seeAs|{"name":"Alice"}')).toBeTruthy());
 });
 
 test("see-as picker labels options by username from the members map", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
-  const { getByText } = render(Stage, {
+  const { getByTestId } = render(Stage, {
     props: { createBackend },
     context: setAppContextForTest({
       role: "gm",
@@ -127,7 +145,8 @@ test("see-as picker labels options by username from the members map", async () =
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
-  await vi.waitFor(() => expect(getByText("See as Alice")).toBeTruthy());
+  const list = within(await openGmView(getByTestId));
+  await vi.waitFor(() => expect(list.getByText("See as Alice")).toBeTruthy());
 });
 
 test("see-as picker lists the player who owns a token through its linked actor", async () => {
@@ -142,7 +161,7 @@ test("see-as picker lists the player who owns a token through its linked actor",
     appliedSeq: 0,
   } as unknown as ReadableDocuments;
   const createBackend = vi.fn(async () => fakeBackend());
-  const { getByText } = render(Stage, {
+  const { getByTestId } = render(Stage, {
     props: { createBackend },
     context: setAppContextForTest({
       role: "gm",
@@ -152,7 +171,8 @@ test("see-as picker lists the player who owns a token through its linked actor",
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
-  await vi.waitFor(() => expect(getByText("See as Alice")).toBeTruthy());
+  const list = within(await openGmView(getByTestId));
+  await vi.waitFor(() => expect(list.getByText("See as Alice")).toBeTruthy());
 });
 
 test("see-as picker lists nobody for a linked token whose actor has no owner", async () => {
@@ -176,15 +196,17 @@ test("see-as picker lists nobody for a linked token whose actor has no owner", a
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
-  const select = getByTestId("gm-view-select") as HTMLSelectElement;
+  const select = getByTestId("gm-view-select");
   // The ready marker is set after the first document projection, which assigns the see-as options.
   await vi.waitFor(() => expect(container.querySelector("[data-render-ready='true']")).not.toBeNull());
-  expect(Array.from(select.options).map((o) => o.value)).toEqual(["all", "fog"]);
+  const options = within(await openGmView(getByTestId)).getAllByRole("option");
+  expect(options.map((o) => o.textContent?.trim())).toEqual(["stage.gmView.all", "stage.gmView.fog"]);
+  expect(selectedLabel(select)).toBe("stage.gmView.all");
 });
 
 test("see-as picker falls back to the short id for an unknown owner", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
-  const { getByText } = render(Stage, {
+  const { getByTestId } = render(Stage, {
     props: { createBackend },
     context: setAppContextForTest({
       role: "gm",
@@ -194,7 +216,8 @@ test("see-as picker falls back to the short id for an unknown owner", async () =
       subscribeScene: () => ({ unsubscribe() {} }),
     }),
   });
-  await vi.waitFor(() => expect(getByText(`See as ${OWNER.slice(0, 8)}`)).toBeTruthy());
+  const list = within(await openGmView(getByTestId));
+  await vi.waitFor(() => expect(list.getByText(`See as ${OWNER.slice(0, 8)}`)).toBeTruthy());
 });
 
 test("the ghost-other-levels toggle is GM-only", async () => {

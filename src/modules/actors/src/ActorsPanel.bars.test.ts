@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildActorDoc, type BarAttribute, type WireDocument } from "@shadowcat/core";
 import ActorsPanel from "./ActorsPanel.svelte";
 
@@ -46,9 +46,10 @@ describe("ActorsPanel — bars and nameplate", () => {
     const dispatchIntent = vi.fn();
     const actor = buildActorDoc("w1", "Troll", base, "act1");
     render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor), dispatchIntent }) });
-    const select = within(screen.getByRole("listitem")).getByTestId("actor-nameplate-mode") as HTMLSelectElement;
-    expect(select.value).toBe("hover");
-    await fireEvent.change(select, { target: { value: "always" } });
+    const select = within(screen.getByRole("listitem")).getByTestId("actor-nameplate-mode");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(selectedLabel(select)).toBe("actors.barMode.hover");
+    await pickOption(select, "actors.barMode.always");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "act1", changes: [{ path: "/engine/nameplate_mode", old: null, new: "always" }] },
     ]);
@@ -76,7 +77,7 @@ describe("ActorsPanel — bars and nameplate", () => {
     await fireEvent.click(screen.getByTestId("visual-pick"));
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledTimes(2));
     await fireEvent.click(screen.getByTestId("bar-add"));
-    await fireEvent.change(screen.getByTestId("create-nameplate-mode"), { target: { value: "always" } });
+    await pickOption(screen.getByTestId("create-nameplate-mode"), "actors.barMode.always");
     await fireEvent.click(screen.getByText("actors.create"));
     expect(dispatchIntent.mock.calls[1][0][0].doc.engine).toMatchObject({
       bars: [{ label: "actors.barDefaultLabel", current: 0, max: 1, color: "#cc2222", mode: "hover" }],

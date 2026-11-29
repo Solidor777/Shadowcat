@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import { DocumentStore, type TokenVisual } from "@shadowcat/core";
 import VisualKindEditor from "./VisualKindEditor.svelte";
@@ -30,7 +30,7 @@ describe("VisualKindEditor random variant", () => {
     const onBuild = vi.fn();
     render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild } });
 
-    await fireEvent.change(screen.getAllByLabelText("actors.visualKind")[0], { target: { value: "randomVariant" } });
+    await pickOption(screen.getAllByLabelText("actors.visualKind")[0], "actors.visualKindRandomVariant");
     // The fallback is still unpicked: the pool is incomplete.
     expect(onBuild).toHaveBeenLastCalledWith(null);
 
@@ -63,8 +63,8 @@ describe("VisualKindEditor random variant", () => {
     documents.seedDocuments([{ id: "folder-1", doc_type: "asset_folder", name: "Goblins", engine: { sort: 0 } } as never]);
     render(VisualKindEditor, { context, props: { conditionOptions: [], onBuild } });
 
-    await fireEvent.change(screen.getAllByLabelText("actors.visualKind")[0], { target: { value: "randomVariant" } });
-    await fireEvent.change(screen.getByTestId("random-variant-folder"), { target: { value: "folder-1" } });
+    await pickOption(screen.getAllByLabelText("actors.visualKind")[0], "actors.visualKindRandomVariant");
+    await pickOption(screen.getByTestId("random-variant-folder"), "Goblins");
     await fireEvent.click(screen.getByTestId("visual-pick"));
 
     await vi.waitFor(() =>
@@ -86,30 +86,35 @@ describe("VisualKindEditor random variant", () => {
       assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never,
     });
     render(VisualKindEditor, { context, props: { conditionOptions: [], onBuild: vi.fn() } });
-    await fireEvent.change(screen.getAllByLabelText("actors.visualKind")[0], { target: { value: "randomVariant" } });
-    expect(within(screen.getByTestId("random-variant-folder")).queryByText("Goblins")).toBeNull();
+    await pickOption(screen.getAllByLabelText("actors.visualKind")[0], "actors.visualKindRandomVariant");
+    await fireEvent.click(screen.getByTestId("random-variant-folder"));
+    expect(within(screen.getByRole("listbox")).queryByText("Goblins")).toBeNull();
+    await fireEvent.click(screen.getByTestId("random-variant-folder"));
 
     documents.seedDocuments([{ id: "folder-1", doc_type: "asset_folder", name: "Goblins", engine: { sort: 0 } } as never]);
-    await vi.waitFor(() => expect(within(screen.getByTestId("random-variant-folder")).getByText("Goblins")).toBeTruthy());
+    await fireEvent.click(screen.getByTestId("random-variant-folder"));
+    await vi.waitFor(() => expect(within(screen.getByRole("listbox")).getByText("Goblins")).toBeTruthy());
   });
 
   it("the nested fallback editor does not offer the random-variant kind", async () => {
     mockPage([]);
     render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild: vi.fn() } });
-    const outer = screen.getAllByLabelText("actors.visualKind")[0] as HTMLSelectElement;
-    expect(within(outer).queryByText("actors.visualKindRandomVariant")).not.toBeNull();
+    const outer = screen.getAllByLabelText("actors.visualKind")[0];
+    await fireEvent.click(outer);
+    expect(within(screen.getByRole("listbox")).queryByText("actors.visualKindRandomVariant")).not.toBeNull();
+    await fireEvent.click(outer);
 
-    await fireEvent.change(outer, { target: { value: "randomVariant" } });
-    const selects = screen.getAllByLabelText("actors.visualKind") as HTMLSelectElement[];
+    await pickOption(outer, "actors.visualKindRandomVariant");
+    const selects = screen.getAllByLabelText("actors.visualKind");
     expect(selects).toHaveLength(2);
-    expect(within(selects[0]).queryByText("actors.visualKindRandomVariant")).not.toBeNull();
-    expect(within(selects[1]).queryByText("actors.visualKindRandomVariant")).toBeNull();
+    await fireEvent.click(selects[1]);
+    expect(within(screen.getByRole("listbox")).queryByText("actors.visualKindRandomVariant")).toBeNull();
   });
 
   it("previews the first query-order match and requeries only the first image of the filter", async () => {
     const spy = mockPage(["first", "second"]);
     render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild: vi.fn() } });
-    await fireEvent.change(screen.getAllByLabelText("actors.visualKind")[0], { target: { value: "randomVariant" } });
+    await pickOption(screen.getAllByLabelText("actors.visualKind")[0], "actors.visualKindRandomVariant");
 
     const img = (await screen.findByTestId("random-variant-preview")) as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("/assets/first");
@@ -119,7 +124,7 @@ describe("VisualKindEditor random variant", () => {
   it("falls back to the fallback image in the preview when the pool matches nothing", async () => {
     mockPage([]);
     render(VisualKindEditor, { context: ctxFor("fallback-1"), props: { conditionOptions: [], onBuild: vi.fn() } });
-    await fireEvent.change(screen.getAllByLabelText("actors.visualKind")[0], { target: { value: "randomVariant" } });
+    await pickOption(screen.getAllByLabelText("actors.visualKind")[0], "actors.visualKindRandomVariant");
     await fireEvent.click(screen.getByTestId("visual-pick"));
 
     const img = (await screen.findByTestId("random-variant-preview-fallback")) as HTMLImageElement;

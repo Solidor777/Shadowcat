@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -64,12 +64,12 @@ describe("TokenMovementControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-movement-mode") as HTMLSelectElement;
-    expect(select.value).toBe("inherit");
+    const select = screen.getByTestId("token-movement-mode");
+    expect(selectedLabel(select)).toBe("actors.movementInherit");
     // The inherited resolved set is displayed (read-only) in inherit mode.
     expect(screen.getByTestId("movement-inherited").textContent).toContain("flying");
 
-    await fireEvent.change(select, { target: { value: "custom" } });
+    await pickOption(select, "actors.movementCustom");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -104,7 +104,7 @@ describe("TokenMovementControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-movement-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-movement-mode"))).toBe("actors.movementCustom");
   });
 
   it("the tag editor commits whole-payload override writes with the raw stored old", async () => {
@@ -115,7 +115,7 @@ describe("TokenMovementControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-movement-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-movement-mode"))).toBe("actors.movementCustom");
     await fireEvent.click(screen.getByTestId("movement-toggle-incorporeal"));
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -139,7 +139,7 @@ describe("TokenMovementControl", () => {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-movement-mode"), { target: { value: "inherit" } });
+    await pickOption(screen.getByTestId("token-movement-mode"), "actors.movementInherit");
     const call = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];
     if (call[0].op !== "update") throw new Error("expected update");
     expect(call[0].changes[0].new).toMatchObject({ movement: null });

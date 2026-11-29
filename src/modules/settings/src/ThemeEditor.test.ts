@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   BUILTIN_THEMES,
   DEFAULT_THEME_ID,
@@ -138,8 +138,8 @@ describe("ThemeEditor", () => {
     expect((screen.getByLabelText("settings.theme.editor.name") as HTMLInputElement).value).toBe(
       "Mine",
     );
-    expect((screen.getByLabelText("settings.theme.editor.base") as HTMLSelectElement).value).toBe(
-      "slate-light",
+    expect(selectedLabel(screen.getByLabelText("settings.theme.editor.base"))).toBe(
+      BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey,
     );
     expect((screen.getByLabelText("--accent") as HTMLInputElement).value).toBe("#123456");
     expect(theme.resolved.tokens.accent).toBe("#123456");
