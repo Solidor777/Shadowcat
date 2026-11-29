@@ -947,6 +947,7 @@ export const en: Messages = {
   "chat.openActor": "Open {name}'s sheet",
   "chat.edit": "Edit",
   "chat.delete": "Delete",
+  "chat.actions": "Actions",
   "chat.save": "Save",
   "chat.cancel": "Cancel",
   "chat.revise.open": "Change audience",

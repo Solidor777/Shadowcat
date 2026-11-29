@@ -106,13 +106,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
 
-## Floating panels — dockview writes `aria-level` onto panels to order them
-
-- [Minor, CAUSE READ, OWNER DECISION] The vendored dockview-core overlay (`AriaLevelTracker`) sets
-  `aria-level` on floating panel containers and reads it back for z-order, so screen readers hear a
-  heading level on a non-heading. A fix either moves z-order to Shadowcat's own state or patches the
-  vendored crate; owner decision batch item.
-
 ## Settings — a mod's languages are not listed, and a bad language code crashes the panel
 
 - [Medium, MEASURED] Settings reads the language list once when it mounts, which on a normal load is

@@ -63,7 +63,7 @@ const apiOf = (group: IDockviewGroupPanel): GroupApiInternals =>
  * dockview-core's entry point). */
 interface FloatingEntryProbe {
   group: unknown;
-  overlay: { element: HTMLElement };
+  overlay: { element: HTMLElement; bringToFront(): void };
   position(bounds: { left?: number; top?: number; width?: number; height?: number }): void;
 }
 
@@ -786,6 +786,38 @@ test("a floating window draws no separate drag strip and moves by its tab row", 
   const frame = floatingEntryOf(engine.debugApi!, "chat").overlay.element;
   expect(frame.querySelector(".dv-floating-titlebar")).toBeNull();
   expect(frame.querySelector(".dv-void-container")).not.toBeNull();
+});
+
+/** Floats `ids` at staggered rects through the engine and returns the host. */
+function floatPanels(ids: string[]): HTMLElement {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(ids), stageEl);
+  host.getBoundingClientRect = () => domRectOf(0, 0, 1400, 900);
+  let layout = defaultLayout(ids.map((id) => ({ id })));
+  ids.forEach((id, i) => {
+    layout = applyOp(layout, { op: "float", id, rect: { x: 100 + i * 20, y: 50 + i * 20, w: 300, h: 200 } });
+  });
+  engine.apply(layout.expanded, new Map());
+  return host;
+}
+
+test("a floating window carries no aria-level", () => {
+  const host = floatPanels(["chat"]);
+  const dialog = host.querySelector('.dv-resize-container[role="dialog"]')!;
+  expect(dialog.hasAttribute("aria-level")).toBe(false);
+  expect(dialog.hasAttribute("data-sc-overlay-level")).toBe(true);
+});
+
+test("floating windows order by data-sc-overlay-level, the front window highest", () => {
+  const host = floatPanels(["chat", "notes"]);
+  floatingEntryOf(engine!.debugApi!, "chat").overlay.bringToFront();
+  const level = (id: string): string | null =>
+    floatingEntryOf(engine!.debugApi!, id).overlay.element.getAttribute("data-sc-overlay-level");
+  expect(host.querySelectorAll('.dv-resize-container[role="dialog"]').length).toBe(2);
+  expect(level("chat")).toBe("1");
+  expect(level("notes")).toBe("0");
 });
 
 test("apply() sizes dockview's root to the host before creating a floating window so its saved position is not clamped to the root's placeholder size", () => {
