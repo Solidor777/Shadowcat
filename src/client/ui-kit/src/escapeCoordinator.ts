@@ -5,7 +5,7 @@ export const ESCAPE_PRIORITY = {
   TOOL: 50,
   /** Menu popups driven by `createMenuKeyboard`. */
   MENU: 100,
-  /** Hover/focus tooltips and popovers. */
+  /** Hover/focus tooltips. */
   TOOLTIP: 150,
   /** Inline overlays: asset picker, folder-tree dialogs, preview confirms. */
   OVERLAY: 200,
@@ -13,6 +13,8 @@ export const ESCAPE_PRIORITY = {
   FLOATING_PANEL: 250,
   /** Blocking modals: confirm/prompt dialogs, the merge-conflict modal. */
   MODAL: 300,
+  /** A popover opened from any surface, above the panel or modal that holds its trigger. */
+  POPOVER: 350,
 } as const;
 
 /** One registered dismissible surface. */

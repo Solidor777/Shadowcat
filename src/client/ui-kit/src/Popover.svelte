@@ -31,11 +31,12 @@
   let left = $state(0);
   let top = $state(0);
 
-  // Lifetime while open: Escape through the shared coordinator (focus returns to the anchor) and a
+  // Lifetime while open: Escape through the shared coordinator at POPOVER priority, so a popover in
+  // a floating panel or modal closes before the surface holding it (focus returns to the anchor) and a
   // capture-phase outside-press listener, so a stopPropagation inside the page cannot hide a press.
   $effect(() => {
     if (!open) return;
-    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.TOOLTIP, () => {
+    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.POPOVER, () => {
       onClose();
       anchor?.focus();
     });
@@ -61,14 +62,19 @@
     };
   });
 
-  // Place beside the anchor, then shift so the whole box stays inside the viewport.
+  // Place beside the anchor, then shift so the whole box stays inside the viewport. A transformed
+  // ancestor (a floating panel window) becomes the containing block of a fixed box, so left/top are
+  // measured from that ancestor's origin: the box is parked at 0,0 to read the origin, which is then
+  // subtracted from the viewport position wanted.
   $effect(() => {
     if (!open || !el || !anchor) return;
+    el.style.left = "0px";
+    el.style.top = "0px";
+    const origin = el.getBoundingClientRect();
     const a = anchor.getBoundingClientRect();
-    const rect = el.getBoundingClientRect();
-    const wantedTop = placement === "above" ? a.top - rect.height - EDGE_PX : a.bottom + EDGE_PX;
-    left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX));
-    top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX));
+    const wantedTop = placement === "above" ? a.top - origin.height - EDGE_PX : a.bottom + EDGE_PX;
+    left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - origin.width - EDGE_PX)) - origin.left;
+    top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - origin.height - EDGE_PX)) - origin.top;
   });
 
   /**

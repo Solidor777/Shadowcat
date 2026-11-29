@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { DocFolderTree, type FolderTreeLabels, type FolderDeleteChoice } from "@shadowcat/ui-kit";
+  import { createSubscriber } from "svelte/reactivity";
+  import { DocFolderTree, Select, getAppContext, type FolderTreeLabels, type FolderDeleteChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { deleteAssetFolder, type DragTarget, type DropResult, type WireDocument } from "@shadowcat/core";
-  import { ASSET_FOLDER_DOC_TYPE, ROOT_DROP_ID } from "./folderOps";
+  import { ASSET_FOLDER_DOC_TYPE, ROOT_DROP_ID, folderChildren, folderPathNames } from "./folderOps";
 
   let {
     selectedFolder,
@@ -9,6 +10,7 @@
     onDropFiles,
     mutable = true,
     assetDropHover = null,
+    variant = "tree",
   }: {
     /** The folder filtering the grid, or `null` = all assets. */
     selectedFolder: string | null;
@@ -22,7 +24,13 @@
     /** The drop resolution of an in-progress asset-tile drag (owned by the grid), used to
      * highlight the folder row or all-assets row it would land on. */
     assetDropHover?: DropResult | null;
+    /** `tree` draws the nested folder tree; `dropdown` draws one select listing all assets and
+     * every folder, for a layout with no room for the tree. */
+    variant?: "tree" | "dropdown";
   } = $props();
+
+  const ctx = getAppContext();
+  const t = ctx.t;
 
   /** The shared tree's labels for asset folders. */
   const LABELS: FolderTreeLabels = {
@@ -43,6 +51,37 @@
     { id: "reparent", labelKey: "assetBrowser.deleteReparent" },
     { id: "purge", labelKey: "assetBrowser.deletePurge", danger: true },
   ];
+
+  /** The select value that stands for the all-assets row, which no folder id (a UUID) equals. */
+  const ALL_VALUE = "";
+
+  // Reactive bridge: the drop-down's options follow folder document changes.
+  const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
+  /** Every folder document, re-read on each change. */
+  const folders = $derived.by((): WireDocument[] => {
+    subscribe();
+    return ctx.documents.query(ASSET_FOLDER_DOC_TYPE);
+  });
+  /** The drop-down's options: all assets, then each folder in tree order labelled by its path. */
+  const options = $derived.by((): SelectOption[] => {
+    const out: SelectOption[] = [{ value: ALL_VALUE, label: t(LABELS.all) }];
+    /** Appends the folders under `parent`, each followed by its own subtree.
+     * @param parent - The parent folder id, or `null` for the root.
+     * @example
+     * ```
+     * // private function; walks the folder tree depth first for the options above
+     * walk(null);
+     * ```
+     */
+    const walk = (parent: string | null): void => {
+      for (const f of folderChildren(folders, parent, ctx.compare)) {
+        out.push({ value: f.id, label: folderPathNames(folders, f.id).join(" / ") });
+        walk(f.id);
+      }
+    };
+    walk(null);
+    return out;
+  });
 
   /** The shared tree instance, read for its drop targets. */
   let tree = $state<ReturnType<typeof DocFolderTree> | null>(null);
@@ -75,6 +114,15 @@
   }
 </script>
 
+{#if variant === "dropdown"}
+  <Select
+    {options}
+    value={selectedFolder ?? ALL_VALUE}
+    onchange={(value) => onSelectFolder(value === ALL_VALUE ? null : value)}
+    label={t("assetBrowser.folders")}
+    testid="folder-dropdown"
+  />
+{:else}
 <DocFolderTree
   bind:this={tree}
   folderDocType={ASSET_FOLDER_DOC_TYPE}
@@ -86,5 +134,7 @@
   {onSelectFolder}
   {onDropFiles}
   {mutable}
+  creatable={false}
   dropHover={assetDropHover}
 />
+{/if}

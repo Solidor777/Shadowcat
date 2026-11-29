@@ -143,7 +143,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
   );
   await session.step(
     "close-sheet",
-    (io) => io.tap(sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" })),
+    (io) => io.tap(sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" })),
     async () => {
       await expect(sheet).toBeHidden();
     },
