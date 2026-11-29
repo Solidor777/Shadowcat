@@ -808,6 +808,59 @@ describe("floating default placement (sheets)", () => {
   });
 });
 
+describe("floating placement size", () => {
+  it("opens at the given size, clamped to the container minus a 16px margin on every side", () => {
+    const l = applyOp(defaultLayout([]), {
+      op: "open",
+      id: "sheet:d1",
+      placement: { kind: "floating", size: { w: 760, h: 820 } },
+      container: { width: 1280, height: 800 },
+    });
+    const rect = l.expanded.floating[0].rect;
+    expect(rect.w).toBe(760);
+    expect(rect.h).toBe(768);
+    expect(rect.y).toBeGreaterThanOrEqual(16);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(800 - 16);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(1280 - 16);
+  });
+
+  it("clamps the width the same way", () => {
+    const l = applyOp(defaultLayout([]), {
+      op: "open",
+      id: "sheet:d1",
+      placement: { kind: "floating", size: { w: 760, h: 400 } },
+      container: { width: 500, height: 800 },
+    });
+    expect(l.expanded.floating[0].rect.w).toBe(468);
+    expect(l.expanded.floating[0].rect.x).toBe(16);
+  });
+
+  it("keeps the cascade offset when the window fits", () => {
+    let l = applyOp(defaultLayout([]), { op: "open", id: "a", placement: { kind: "floating", size: { w: 300, h: 300 } }, container: { width: 1280, height: 800 } });
+    l = applyOp(l, { op: "open", id: "b", placement: { kind: "floating", size: { w: 300, h: 300 } }, container: { width: 1280, height: 800 } });
+    const a = l.expanded.floating.find((f) => f.id === "a")!.rect;
+    const b = l.expanded.floating.find((f) => f.id === "b")!.rect;
+    expect(b.x - a.x).toBeGreaterThan(0);
+    expect(b.y - a.y).toBeGreaterThan(0);
+  });
+
+  it("without a size the base size is used", () => {
+    const l = applyOp(defaultLayout([]), { op: "open", id: "sheet:d1", placement: { kind: "floating" }, container: { width: 1280, height: 800 } });
+    expect(l.expanded.floating[0].rect.w).toBe(420);
+    expect(l.expanded.floating[0].rect.h).toBe(520);
+  });
+});
+
+describe("placeNewRegistrations after an explicit open", () => {
+  it("leaves a panel an open op already floated at that one floating entry", () => {
+    const opened = applyOp(defaultLayout([]), { op: "open", id: "sheet:d1", placement: { kind: "floating", size: { w: 500, h: 400 } } });
+    const placed = placeNewRegistrations(opened, [{ id: "sheet:d1", placement: { kind: "floating", size: { w: 500, h: 400 } } }]);
+    expect(placed.expanded.floating).toHaveLength(1);
+    expect(placed.expanded.floating[0].rect).toEqual(opened.expanded.floating[0].rect);
+    expect(placed.compact.order).toContain("sheet:d1");
+  });
+});
+
 describe("popOut / popIn", () => {
   function docked(): PanelLayoutV1 {
     const l = defaultLayout([{ id: "chat" }]);

@@ -4,7 +4,8 @@
 // panel. This controller is generic host glue (constructed by the shell alongside
 // `PanelsBridge`); it imports no module. Dedup + disposer tracking live here; placement,
 // cascade, focus, and prune live in the panel manager.
-import { PANEL_CONTRACT, pickSheet, resolveDocRef, type ContributionRegistry, type Logger, type ReadableDocuments, type SheetRef } from "@shadowcat/core";
+import { PANEL_CONTRACT, pickSheetContribution, resolveDocRef, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type ReadableDocuments, type SheetRef } from "@shadowcat/core";
+import { deviceClass } from "./deviceClass.svelte";
 import type { PanelCloseEvents, PanelsApi } from "./panelsBridge.svelte";
 import SheetHost from "./SheetHost.svelte";
 
@@ -20,6 +21,12 @@ export interface SheetsControllerDeps {
   panels: PanelsApi & PanelCloseEvents;
   /** Sink for the warnings logged on a dangling/unresolvable open attempt. */
   logger: Logger;
+  /** Reads the remembered sheet sizes, keyed `"<contributionId>|<deviceClass>"`. */
+  getSheetSizes: () => Record<string, PanelSize>;
+  /** Remembers the size one sheet kind was last resized to; the key is the one `getSheetSizes` reads.
+   * @param key `"<contributionId>|<deviceClass>"`.
+   * @param size The window's new size in CSS px. */
+  setSheetSize: (key: string, size: PanelSize) => void;
 }
 
 /**
@@ -35,6 +42,8 @@ export class SheetsController {
   #deps: SheetsControllerDeps;
   /** panelId -> the contribution disposer, for every sheet this controller has registered. */
   #open = new Map<string, () => void>();
+  /** panelId -> the `getSheetSizes` key its window's resizes are recorded under. */
+  #sizeKeys = new Map<string, string>();
 
   /** Build a controller wired to its collaborators; starts with no sheets open.
    * @param deps - The controller's collaborators (contributions/documents/panels/logger).
@@ -45,6 +54,10 @@ export class SheetsController {
     // Lives as long as the panel host, which this controller is constructed alongside.
     deps.panels.onClosed((panelId) => {
       if (this.#open.has(panelId)) this.closeDocument(panelId);
+    });
+    deps.panels.onResized((panelId, size) => {
+      const key = this.#sizeKeys.get(panelId);
+      if (key) deps.setSheetSize(key, size);
     });
   }
 
@@ -64,12 +77,12 @@ export class SheetsController {
       this.#deps.panels.focus(target.panelId);
       return;
     }
-    const component = pickSheet(this.#deps.contributions, target.doc);
-    if (!component) {
+    const provider = pickSheetContribution(this.#deps.contributions, target.doc);
+    if (!provider) {
       this.#deps.logger.warn(`openDocument: no sheet provider (not even a fallback) for doc_type "${target.doc.doc_type}"`);
       return;
     }
-    this.#register(target.panelId, component, target.writeDocId, target.writePrefix);
+    this.#register(target.panelId, provider, target.writeDocId, target.writePrefix);
     this.#deps.panels.open(target.panelId);
   }
 
@@ -86,6 +99,7 @@ export class SheetsController {
       dispose();
       this.#open.delete(panelId);
     }
+    this.#sizeKeys.delete(panelId);
   }
 
   /** Boot restore: re-registers every `sheet:<docId>` id found anywhere in the
@@ -105,21 +119,28 @@ export class SheetsController {
       const ref: SheetRef = embeddedPath ? { docId, embeddedPath } : { docId };
       const target = resolveDocRef(ref, this.#deps.documents);
       if (!target || target.panelId !== panelId) continue;
-      const component = pickSheet(this.#deps.contributions, target.doc);
-      if (!component) continue;
-      this.#register(target.panelId, component, target.writeDocId, target.writePrefix);
+      const provider = pickSheetContribution(this.#deps.contributions, target.doc);
+      if (!provider) continue;
+      this.#register(target.panelId, provider, target.writeDocId, target.writePrefix);
     }
   }
 
   /** Register `panelId` as a `shadowcat.panel` contribution wrapping `component` in
    * `SheetHost`, and track its disposer in `#open` for later `closeDocument`.
    * @param panelId - The `sheet:<docId>`-shaped panel id to register.
-   * @param component - The resolved sheet component (from `pickSheet`) to host.
+   * @param provider - The picked sheet provider (from `pickSheetContribution`); its component is hosted and its
+   *   id and `SheetMeta.defaultSize` set the window's starting size.
    * @param docId - The write-target document id `SheetHost` passes through to `component`.
    * @param systemPrefix - The write-target's system-body prefix `SheetHost` passes through.
-   * @example this.#register(panelId, component, docId, "/system");
+   * @example this.#register(panelId, provider, docId, "/system");
    */
-  #register(panelId: string, component: unknown, docId: string, systemPrefix: string): void {
+  #register(panelId: string, provider: Contribution, docId: string, systemPrefix: string): void {
+    // The window opens at the size the user last gave this sheet kind on this device class, else
+    // the provider's declared default, else the panel manager's own default.
+    const device = deviceClass();
+    const sizeKey = `${provider.id}|${device}`;
+    const size = this.#deps.getSheetSizes()[sizeKey] ?? provider.sheet?.defaultSize?.[device];
+    this.#sizeKeys.set(panelId, sizeKey);
     // The window title is the document's envelope name as the optimistic view holds it for this
     // viewer, so a redacted name shows as redacted; null falls back to the generic sheet label.
     const documents = this.#deps.documents;
@@ -132,8 +153,8 @@ export class SheetsController {
         id: panelId,
         contract: PANEL_CONTRACT,
         component: SheetHost,
-        props: { docId, systemPrefix, close: () => this.closeDocument(panelId), inner: component },
-        panel: { icon: "fileText", labelKey: "sheets.title", defaultPlacement: { kind: "floating" }, title },
+        props: { docId, systemPrefix, close: () => this.closeDocument(panelId), inner: provider.component },
+        panel: { icon: "fileText", labelKey: "sheets.title", defaultPlacement: size ? { kind: "floating", size } : { kind: "floating" }, title },
       },
       { module: "sheets" },
     );

@@ -16,6 +16,29 @@ takes over by registering higher (see
 |---|---|---|---|
 | `sheet-actor:sheet` | `shadowcat.sheet:actor` | `ActorSheet` | sheet priority 0 |
 
+## Default size
+
+A sheet contribution declares its window's starting size per device class in
+`SheetMeta.defaultSize`, a `Partial<Record<DeviceClass, PanelSize>>` of CSS
+pixels (`{ w, h }`). The device classes are `"phone"` (a compact viewport),
+`"tablet"` (a wide viewport with a coarse pointer) and `"pc"` (a wide viewport
+with a fine pointer); `deviceClass()` in `@shadowcat/ui-kit` reads the current
+one. A class left out opens at the panel manager's own default. The built-in
+sheets declare `pc` 760x820, `tablet` 700x900 and `phone` 400x720. A sheet stays
+resizable, and the size a user last gave one sheet kind on one device class
+replaces its declared default (stored per account under
+`UiState.global.sheetSizes`, keyed `"<contributionId>|<deviceClass>"`).
+`SheetMeta.defaultSize` is optional, so an existing sheet provider needs no change.
+
+```ts
+ctx.contributions.contribute({
+  id: "my-sheet:sheet",
+  contract: sheetContract("actor"),
+  component: MySheet,
+  sheet: { priority: 10, defaultSize: { pc: { w: 900, h: 700 }, tablet: { w: 700, h: 900 } } },
+});
+```
+
 ## Components
 
 - `ActorSheet.svelte` — the reference implementation of the sheet prop

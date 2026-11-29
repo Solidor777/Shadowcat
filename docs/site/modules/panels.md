@@ -59,6 +59,12 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
   `subscribe(cb)`, the same shape as `badge`). While `get()` returns a string the tab and window
   heading show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
   it to show the document's name.
+- `DefaultPlacement` `{ kind: "floating"; size?: PanelSize }`: a floating panel opens at `size`
+  (`PanelSize` is `{ w, h }` in CSS pixels), clamped to the panel area minus a 16px margin on
+  every side; without `size` it opens at a built-in default. The cascade offset still applies.
+- `PanelsApi.onResized(listener)` calls `listener(panelId, size)` after a floating window is
+  resized, and returns a function that removes the listener. Sheets use it to remember each
+  sheet kind's last size.
 - `ctx.panels` (`PanelsApi` + chips view) is the imperative seam other modules
   use; `ctx.uiState.get/setPanelLayout` persists the layout blob per world.
 - The stage well has special veto rules (`STAGE_ID` in `engine/policy`).

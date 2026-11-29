@@ -62,6 +62,8 @@ export { ShareRulerPreference, shareRulerStorageKey } from "./shareRulerPreferen
 export type { ShareRulerStorage } from "./shareRulerPreference.svelte";
 export { sizeClass, isCompactViewport } from "./sizeClass.svelte";
 export type { SizeClass } from "./sizeClass.svelte";
+export { deviceClass } from "./deviceClass.svelte";
+export type { DeviceClass } from "./deviceClass.svelte";
 export { PanelsBridge } from "./panelsBridge.svelte";
 export type { PanelCloseEvents, PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
 export { setField, setFields, unsetField } from "./sheetEdit";

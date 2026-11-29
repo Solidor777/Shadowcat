@@ -2,26 +2,30 @@
 // Exercises plain state and pure functions: no component render and no DOM API use, so
 // the package-default jsdom environment would be constructed per file and never touched.
 import { describe, it, expect } from "vitest";
-import { DocumentStore, ContributionRegistry, PANEL_CONTRACT, silentLogger, envelope, sheetContract } from "@shadowcat/core";
+import { DocumentStore, ContributionRegistry, PANEL_CONTRACT, silentLogger, envelope, sheetContract, type PanelSize } from "@shadowcat/core";
 import { SheetsController } from "./sheetsController.svelte";
 import SheetHost from "./SheetHost.svelte";
 import type { PanelsApi, PanelCloseEvents } from "./panelsBridge.svelte";
 
 /** A panel host double; `emitClosed` simulates the frame closing a panel (tab menu, close button, Escape). */
-function fakePanels(): PanelsApi & PanelCloseEvents & { opened: string[]; closed: string[]; focused: string[]; emitClosed: (id: string) => void } {
+function fakePanels(): PanelsApi & PanelCloseEvents & { opened: string[]; closed: string[]; focused: string[]; emitClosed: (id: string) => void; emitResized: (id: string, size: PanelSize) => void } {
   const opened: string[] = [], closed: string[] = [], focused: string[] = [];
   const listeners = new Set<(id: string) => void>();
-  return { opened, closed, focused, onClosed: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, emitClosed: (id) => { for (const cb of listeners) cb(id); }, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, revealAnchor: () => false };
+  const resized = new Set<(id: string, size: PanelSize) => void>();
+  return { opened, closed, focused, onResized: (cb) => { resized.add(cb); return () => resized.delete(cb); }, emitResized: (id, size) => { for (const cb of resized) cb(id, size); }, onClosed: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, emitClosed: (id) => { for (const cb of listeners) cb(id); }, open: (id) => opened.push(id), close: (id) => closed.push(id), focus: (id) => focused.push(id), toggle: () => {}, isOpen: () => false, resetLayout: () => {}, revealAnchor: () => false };
 }
 
 function seed() {
   const contributions = new ContributionRegistry();
-  contributions.contribute({ id: "actor-sheet", contract: sheetContract("actor"), component: "ACTOR", sheet: { priority: 0 } }, { module: "sheet-actor" });
+  contributions.contribute({ id: "actor-sheet", contract: sheetContract("actor"), component: "ACTOR", sheet: { priority: 0, defaultSize: { pc: { w: 760, h: 820 } } } }, { module: "sheet-actor" });
+  contributions.contribute({ id: "note-sheet", contract: sheetContract("note"), component: "NOTE", sheet: { priority: 0, defaultSize: { pc: { w: 600, h: 700 } } } }, { module: "sheet-note" });
   const documents = new DocumentStore();
   documents.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: envelope("w1", "actor", null, { name: "A" }, "a1") }] });
   const panels = fakePanels();
-  const ctrl = new SheetsController({ contributions, documents, panels, logger: silentLogger });
-  return { contributions, documents, panels, ctrl };
+  documents.applyCommand({ seq: 9, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: envelope("w1", "actor", null, { name: "B" }, "a3") }, { op: "create", doc: envelope("w1", "note", null, { name: "N" }, "n1") }] });
+  const sizes: Record<string, PanelSize> = {};
+  const ctrl = new SheetsController({ contributions, documents, panels, logger: silentLogger, getSheetSizes: () => sizes, setSheetSize: (key, size) => { sizes[key] = size; } });
+  return { contributions, documents, panels, ctrl, sizes };
 }
 
 describe("SheetsController.openDocument", () => {
@@ -31,7 +35,7 @@ describe("SheetsController.openDocument", () => {
     const reg = contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:a1");
     expect(reg?.component).toBe(SheetHost);
     expect((reg?.props as { inner: unknown }).inner).toBe("ACTOR");
-    expect(reg?.panel?.defaultPlacement).toEqual({ kind: "floating" });
+    expect(reg?.panel?.defaultPlacement).toEqual({ kind: "floating", size: { w: 760, h: 820 } });
     expect(reg?.panel?.icon).toBe("fileText");
     expect((reg?.props as { systemPrefix: string }).systemPrefix).toBe("/system");
     expect(panels.opened).toEqual(["sheet:a1"]);
@@ -58,6 +62,33 @@ describe("SheetsController.openDocument", () => {
     ctrl.closeDocument("sheet:a1");
     expect(contributions.contributionsFor(PANEL_CONTRACT).some((c) => c.id === "sheet:a1")).toBe(false);
     expect(panels.closed).toEqual(["sheet:a1"]);
+  });
+});
+
+describe("SheetsController sheet sizes", () => {
+  it("opens an actor at the provider's pc default when nothing is remembered", () => {
+    const { contributions, ctrl } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    expect(contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:a1")?.panel?.defaultPlacement).toEqual({ kind: "floating", size: { w: 760, h: 820 } });
+  });
+
+  it("reopens at the size a sheet was resized to, per sheet kind", () => {
+    const { contributions, panels, ctrl, sizes } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    panels.emitResized("sheet:a1", { w: 500, h: 600 });
+    expect(sizes["actor-sheet|pc"]).toEqual({ w: 500, h: 600 });
+    ctrl.openDocument({ docId: "a3" });
+    ctrl.openDocument({ docId: "n1" });
+    const placement = (id: string) => contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === id)?.panel?.defaultPlacement;
+    expect(placement("sheet:a3")).toEqual({ kind: "floating", size: { w: 500, h: 600 } });
+    expect(placement("sheet:n1")).toEqual({ kind: "floating", size: { w: 600, h: 700 } });
+  });
+
+  it("ignores the resize of a panel that is not a sheet", () => {
+    const { panels, ctrl, sizes } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    panels.emitResized("chat", { w: 1, h: 1 });
+    expect(sizes).toEqual({});
   });
 });
 

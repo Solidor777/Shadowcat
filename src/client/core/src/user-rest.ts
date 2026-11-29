@@ -1,5 +1,6 @@
 import type { WorldRole } from "@shadowcat/types";
 import { apiPath } from "./base-path";
+import type { PanelSize } from "./contributions";
 
 // Account + membership REST, beside the `module-rest` module. Core stays framework-neutral,
 // so no Svelte in its dependency closure — the settings module's admin user-management and
@@ -401,6 +402,9 @@ export interface UiState {
      * explicitly unbound binding. Optional: blobs written before the field existed omit it. The
      * server stores it opaquely — `KeybindingsController.loadOverrides` canonicalizes it. */
     keybindings?: Record<string, string | null>;
+    /** The last size each sheet kind was resized to, keyed `"<contributionId>|<deviceClass>"`.
+     * Optional: blobs written before the field existed omit it. */
+    sheetSizes?: Record<string, PanelSize>;
   };
   /** Per-world settings, keyed by world id. */
   worlds: Record<

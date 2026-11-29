@@ -1,16 +1,24 @@
 import { test, expect, afterEach } from "vitest";
 import { render, screen, waitFor, cleanup } from "@testing-library/svelte";
-import type { Logger, PanelMeta } from "@shadowcat/core";
+import type { Logger, PanelMeta, PanelSize } from "@shadowcat/core";
 import { PanelsBridge, type PanelsApi, type PanelsChipsView } from "./panelsBridge.svelte";
 import PanelsBridgeProbe from "./__fixtures__/PanelsBridgeProbe.svelte";
 
 afterEach(() => cleanup());
 
-function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[] } {
+function fakeImpl(): PanelsApi & PanelsChipsView & { calls: string[]; emitResized: (id: string, size: PanelSize) => void } {
   const calls: string[] = [];
+  const resized = new Set<(id: string, size: PanelSize) => void>();
   const meta = new Map<string, PanelMeta>([["a", { icon: "a", labelKey: "a.tab" }]]);
   return {
     calls,
+    onResized: (cb) => {
+      resized.add(cb);
+      return () => resized.delete(cb);
+    },
+    emitResized: (id, size) => {
+      for (const cb of resized) cb(id, size);
+    },
     open: (id) => calls.push(`open:${id}`),
     close: (id) => calls.push(`close:${id}`),
     focus: (id) => calls.push(`focus:${id}`),
@@ -124,4 +132,16 @@ test("onClosed listeners hear every notifyClosed until they unsubscribe, bound o
   off();
   bridge.notifyClosed("sheet:b");
   expect(heard).toEqual(["sheet:a", "chat"]);
+});
+
+test("onResized listeners added before bind() hear the bound host's resizes until they unsubscribe", () => {
+  const bridge = new PanelsBridge(capturingLogger());
+  const heard: string[] = [];
+  const off = bridge.onResized((id, size) => heard.push(`${id}:${size.w}x${size.h}`));
+  const impl = fakeImpl();
+  bridge.bind(impl);
+  impl.emitResized("sheet:a", { w: 500, h: 600 });
+  off();
+  impl.emitResized("sheet:a", { w: 1, h: 1 });
+  expect(heard).toEqual(["sheet:a:500x600"]);
 });

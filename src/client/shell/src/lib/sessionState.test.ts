@@ -9,6 +9,8 @@ import {
   getPanelLayout,
   setPanelLayout,
   getKeybindings,
+  getSheetSizes,
+  setSheetSize,
   setKeybindings,
   getChatRead,
   setChatRead,
@@ -582,4 +584,18 @@ test("load exposes the saved keybinding overrides", async () => {
   });
   await loadSessionState();
   expect(getKeybindings()).toEqual({ "a:b": null });
+});
+
+test("a sheet size change persists ONLY global.sheetSizes, and an equal size is a no-op", async () => {
+  vi.spyOn(api, "getUiState").mockResolvedValue({ modules: {}, global: { locale: "en", lastWorld: "w1" }, worlds: {} });
+  const put = vi.spyOn(api, "putUiState").mockResolvedValue();
+  await loadSessionState();
+  expect(getSheetSizes()).toEqual({});
+  setSheetSize("sheet-actor:sheet|pc", { w: 500, h: 600 });
+  await flushSessionState();
+  expect(put.mock.calls.at(-1)?.[0].global).toEqual({ sheetSizes: { "sheet-actor:sheet|pc": { w: 500, h: 600 } } });
+  const calls = put.mock.calls.length;
+  setSheetSize("sheet-actor:sheet|pc", { w: 500, h: 600 });
+  await flushSessionState();
+  expect(put.mock.calls.length).toBe(calls);
 });

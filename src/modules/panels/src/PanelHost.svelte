@@ -165,6 +165,9 @@
         // The shape-aware default (landscape side column, portrait bottom group) and its zone
         // size read the live window at the moment a default is built.
         viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
+        // Floating windows live inside the engine host, which is smaller than the viewport once
+        // zones are docked; a sheet's declared size is clamped to it.
+        floatingArea: () => (hostEl && hostEl.clientWidth > 0 && hostEl.clientHeight > 0 ? { width: hostEl.clientWidth, height: hostEl.clientHeight } : undefined),
         // Compact presentation shows one panel at a time (`compact.activeView`), so the launcher
         // selects that view instead of reading a group's active tab.
         compact: () => sizeClass() === "compact",
