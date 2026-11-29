@@ -1,6 +1,8 @@
 import { mount, unmount } from "svelte";
 import { i18n, PanelIcon } from "@shadowcat/ui-kit";
 import PanelMenu from "../PanelMenu.svelte";
+import type { ZoneId } from "@shadowcat/core";
+import type { LayoutOp } from "../layout/tree";
 import { STAGE_ID, type MenuCommand } from "./policy";
 
 /** A viewport point in CSS pixels. */
@@ -92,9 +94,39 @@ export function mountPanelMenu(
   return close;
 }
 
+/** What `GroupHeaderActions` needs to offer a zone collapse button: where a group sits, whether its
+ * zone is collapsed, and a way to dispatch the resulting op. */
+export interface ZoneCollapseControl {
+  /** Finds where a group sits.
+   * @param groupId The dockview group id.
+   * @returns The group's zone and positional index, or `undefined` when it is not a docked zone
+   * group. */
+  zoneOf(groupId: string):
+    | {
+        /** The zone the group belongs to. */
+        zone: ZoneId;
+        /** The group's index within its zone. */
+        index: number;
+      }
+    | undefined;
+  /** Reports whether a zone is collapsed.
+   * @param zone The zone to read.
+   * @returns True while `zone` is collapsed. */
+  isCollapsed(zone: ZoneId): boolean;
+  /** Dispatches a layout op.
+   * @param op The op to apply. */
+  emit(op: LayoutOp): void;
+  /** Calls `listener` after the zone placement or collapsed state may have changed.
+   * @param listener The callback to run.
+   * @returns A function that ends the subscription. */
+  subscribe(listener: () => void): () => void;
+}
+
 /** The slice of a dockview group that `GroupHeaderActions` reads, declared structurally so this module
  * imports nothing from the docking library: dockview's group panel satisfies it. */
 export interface HeaderActionsGroup {
+  /** The group's id. */
+  readonly id: string;
   /** The group's active panel; `undefined` when the group is empty. */
   readonly activePanel: HeaderActionsPanel | undefined;
   /** The group's own API. */
@@ -107,8 +139,9 @@ export interface HeaderActionsGroup {
   };
 }
 
-/** The menu and close buttons at the right end of a dockview group header. Both act on the group's
- * active panel and are hidden while the group has no active panel or the stage is active. Satisfies
+/** The menu and close buttons at the right end of a dockview group header, plus a collapse button on
+ * the bottom zone's first group. The menu and close buttons act on the group's active panel and are
+ * hidden while the group has no active panel or the stage is active. Satisfies
  * dockview's `IHeaderActionsRenderer` structurally (`element`, `init`, `dispose`) and is passed to
  * its `createRightHeaderActionComponent` option. */
 export class GroupHeaderActions {
@@ -118,6 +151,12 @@ export class GroupHeaderActions {
   #menuBtn: HTMLButtonElement;
   /** The button that closes the active panel. */
   #closeBtn: HTMLButtonElement;
+  /** The button that collapses or expands the bottom zone; hidden on every other group. */
+  #collapseBtn: HTMLButtonElement;
+  /** The mounted icon inside `#collapseBtn`; `null` before the first render and after `dispose`. */
+  #collapseIcon: ReturnType<typeof mount> | null = null;
+  /** The icon name `#collapseIcon` currently shows. */
+  #collapseIconName: string | null = null;
   /** The mounted close icon inside `#closeBtn`; `null` after `dispose`. */
   #closeIcon: ReturnType<typeof mount> | null;
   /** Closes the open command-menu popover; `null` when none is open. */
@@ -129,6 +168,8 @@ export class GroupHeaderActions {
    * @param group The dockview group whose header these buttons sit in.
    * @param onCommand Called with `(panelId, command, invoker)` when a button chooses a command;
    * `invoker` is the button that was used.
+   * @param collapse Supplies the group's zone and collapsed state; without it no collapse button
+   * is shown.
    * @example
    * ```
    * declare const group: HeaderActionsGroup;
@@ -138,6 +179,7 @@ export class GroupHeaderActions {
   constructor(
     private readonly group: HeaderActionsGroup,
     private readonly onCommand: (id: string, cmd: MenuCommand, invoker: HTMLElement) => void,
+    private readonly collapse?: ZoneCollapseControl,
   ) {
     this.element = document.createElement("div");
     this.element.className = "sc-group-actions";
@@ -151,7 +193,15 @@ export class GroupHeaderActions {
     this.#closeBtn.type = "button";
     this.#closeBtn.className = "sc-group-close-btn btn-ghost";
     this.#closeIcon = mount(PanelIcon, { target: this.#closeBtn, props: { icon: "close" } });
-    this.element.append(this.#menuBtn, this.#closeBtn);
+    this.#collapseBtn = document.createElement("button");
+    this.#collapseBtn.type = "button";
+    this.#collapseBtn.className = "sc-group-collapse-btn btn-ghost";
+    this.element.append(this.#collapseBtn, this.#menuBtn, this.#closeBtn);
+    this.#collapseBtn.addEventListener("click", () => {
+      const where = this.collapse?.zoneOf(this.group.id);
+      if (!where) return;
+      this.collapse?.emit({ op: "collapseZone", zone: where.zone, collapsed: !this.collapse.isCollapsed(where.zone) });
+    });
     this.#menuBtn.addEventListener("click", () => this.#toggleMenu());
     this.#closeBtn.addEventListener("click", () => {
       const id = this.group.activePanel?.id;
@@ -160,6 +210,7 @@ export class GroupHeaderActions {
     this.#render();
     const activeSub = this.group.api.onDidActivePanelChange(() => this.#render());
     this.#unsubs.push(() => activeSub.dispose(), i18n.subscribe(() => this.#render()));
+    if (this.collapse) this.#unsubs.push(this.collapse.subscribe(() => this.#render()));
   }
 
   /** No-op: the group is already held from construction. Present because dockview calls it.
@@ -184,6 +235,29 @@ export class GroupHeaderActions {
     this.#closeBtn.setAttribute("aria-label", i18n.t("panels.close"));
     const id = this.group.activePanel?.id;
     this.element.hidden = id === undefined || id === STAGE_ID;
+    this.#renderCollapse();
+  }
+
+  /** Shows the collapse button on the bottom zone's first group only, naming and drawing it for the
+   * zone's current state: "Collapse" with a down caret, or "Expand" with an up caret.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#renderCollapse();
+   * ```
+   */
+  #renderCollapse(): void {
+    const where = this.collapse?.zoneOf(this.group.id);
+    const applies = where?.zone === "bottom" && where.index === 0;
+    this.#collapseBtn.hidden = !applies;
+    if (!applies || !this.collapse) return;
+    const collapsed = this.collapse.isCollapsed("bottom");
+    this.#collapseBtn.setAttribute("aria-label", i18n.t(collapsed ? "panels.expand" : "panels.collapse"));
+    const icon = collapsed ? "caretUp" : "caretDown";
+    if (icon === this.#collapseIconName) return;
+    if (this.#collapseIcon) void unmount(this.#collapseIcon);
+    this.#collapseIcon = mount(PanelIcon, { target: this.#collapseBtn, props: { icon } });
+    this.#collapseIconName = icon;
   }
 
   /** Opens the command popover under the menu button, or closes it when already open. The
@@ -229,5 +303,7 @@ export class GroupHeaderActions {
     this.#unsubs = [];
     if (this.#closeIcon) void unmount(this.#closeIcon);
     this.#closeIcon = null;
+    if (this.#collapseIcon) void unmount(this.#collapseIcon);
+    this.#collapseIcon = null;
   }
 }

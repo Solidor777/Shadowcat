@@ -43,6 +43,30 @@ import "../panels.scss";
  * and namespaced under a different prefix. */
 const STAGE_GROUP_ID = "sc-stage-group";
 
+/** dockview-core's own minimum height for a docked group (its group-panel default, in px).
+ * `#syncDrawerCollapse` restores it after lowering the minimum for a collapsed zone; re-verify it
+ * on any dockview-core version bump. */
+const DOCKVIEW_GROUP_MIN_HEIGHT = 100;
+
+/** A dockview group's DOM element. `element` exists on the concrete group class but not on its
+ * public interface, so it is read structurally; re-verify on a dockview-core version bump.
+ * @param group The dockview group.
+ * @returns The group's element, or `undefined` when the group does not carry one.
+ * @example
+ * ```
+ * declare const group: import("dockview-core").IDockviewGroupPanel;
+ * groupElement(group)?.classList.add("example");
+ * ```
+ */
+function groupElement(group: object): HTMLElement | undefined {
+  return (
+    group as {
+      /** The group's DOM element (concrete class only). */
+      readonly element?: HTMLElement;
+    }
+  ).element;
+}
+
 /** The three dock zones this engine reconciles, in the fixed order `apply()`
  * walks them — an iteration order, not a priority; every zone is always
  * present (see `ExpandedLayout`'s own doc comment). */
@@ -779,6 +803,11 @@ export class DockviewEngine implements EngineAdapter {
    * churn (every layout pass fires this event, not just a user's splitter drag) — avoids
    * feedback-loop op spam. */
   #lastZonePx = new Map<ZoneId, number>();
+  /** Zones the last `apply()` rendered collapsed. A collapsed zone's live size is not its `size`,
+   * so `#handleGroupDimensionsChange` and `#syncZoneSizes` leave it alone. */
+  #collapsedZones = new Set<ZoneId>();
+  /** Callbacks the drawer collapse button subscribes through; run at the end of every `apply()`. */
+  #collapseListeners = new Set<() => void>();
   /** Last EMITTED px dimension per group, keyed by dockview group id; same purpose as
    * `#lastZonePx`. */
   #lastGroupPx = new Map<string, number>();
@@ -972,7 +1001,17 @@ export class DockviewEngine implements EngineAdapter {
       // elsewhere in this class.
       // The menu and close buttons live in the group header, acting on the group's active panel.
       createRightHeaderActionComponent: (group) =>
-        new GroupHeaderActions(group, (id, cmd, invoker) => this.#handleMenuCommand(id, cmd, invoker)),
+        new GroupHeaderActions(group, (id, cmd, invoker) => this.#handleMenuCommand(id, cmd, invoker), {
+          zoneOf: (groupId) => this.#zoneOfGroup.get(groupId),
+          isCollapsed: (zone) => this.#collapsedZones.has(zone),
+          emit: (op) => {
+            for (const cb of this.#opListeners) cb(op);
+          },
+          subscribe: (listener) => {
+            this.#collapseListeners.add(listener);
+            return () => this.#collapseListeners.delete(listener);
+          },
+        }),
       createTabComponent: (options: CreateComponentOptions) =>
         options.id === STAGE_ID
           ? undefined
@@ -996,7 +1035,10 @@ export class DockviewEngine implements EngineAdapter {
       api.onDidRemovePanel((panel) => this.#handleDidRemovePanel(panel)),
       api.onDidActivePanelChange((event) => this.#handleActivePanelChange(event)),
       api.onDidRemovePopoutGroup((event) => this.#handleRemovePopoutGroup(event)),
-      api.onDidLayoutChange(() => this.#handleFloatingLayoutChange()),
+      api.onDidLayoutChange(() => {
+        this.#handleFloatingLayoutChange();
+        this.#markDrawerSash(api);
+      }),
       api.onDidPopoutGroupSizeChange((event) => this.#handlePopoutGeometryChange(event.group)),
       api.onDidPopoutGroupPositionChange((event) => this.#handlePopoutGeometryChange(event.group)),
     );
@@ -2317,9 +2359,86 @@ export class DockviewEngine implements EngineAdapter {
         }
       }
       this.#syncZoneSizes(api, expanded);
+      this.#syncDrawerCollapse(api, expanded);
+      this.#markDrawerSash(api);
     } finally {
       this.#applying = false;
     }
+    for (const listener of [...this.#collapseListeners]) listener();
+  }
+
+  /** Renders the bottom zone collapsed to its tab strip or expanded to its tree `size`. A collapsed
+   * zone's groups are sized to the tab-strip height, with a matching minimum and maximum height
+   * that override dockview's own group minimum and keep a drag from reopening them; expanding restores that minimum, lifts the maximum and
+   * sizes the zone to the tree's `size` (clamped to the host), which collapsing left untouched.
+   * Re-applying a collapsed zone on every reconcile covers groups created while it is collapsed.
+   * @param api The dockview API.
+   * @param expanded The tree this `apply()` reconciled.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()
+   * declare const api: import("dockview-core").DockviewApi;
+   * declare const expanded: import("../layout/tree").ExpandedLayout;
+   * this.#syncDrawerCollapse(api, expanded);
+   * ```
+   */
+  #syncDrawerCollapse(api: DockviewApi, expanded: ExpandedLayout): void {
+    const zone: ZoneId = "bottom";
+    const zoneNode = expanded.zones[zone];
+    const groups = [...this.#zoneOfGroup]
+      .filter(([, info]) => info.zone === zone)
+      .flatMap(([id]) => api.getGroup(id) ?? []);
+    const collapsed = zoneNode.collapsed === true;
+    const wasCollapsed = this.#collapsedZones.has(zone);
+    if (collapsed) {
+      this.#collapsedZones.add(zone);
+      for (const group of groups) {
+        const strip = groupElement(group)?.querySelector<HTMLElement>(".dv-tabs-and-actions-container")?.offsetHeight ?? 0;
+        group.api.setConstraints({ minimumHeight: strip, maximumHeight: strip });
+        group.api.setSize({ height: strip });
+      }
+      return;
+    }
+    this.#collapsedZones.delete(zone);
+    if (!wasCollapsed) return;
+    for (const group of groups) {
+      group.api.setConstraints({ minimumHeight: DOCKVIEW_GROUP_MIN_HEIGHT, maximumHeight: Infinity });
+    }
+    const host = this.#hostSize();
+    const first = groups[0];
+    if (!host || !first) return;
+    const live = groups.reduce((sum, group) => sum + group.api.height, 0);
+    const target = clampZoneSize(zone, zoneNode.size, { width: host.w, height: host.h });
+    first.api.setSize({ height: first.api.height + target - live });
+  }
+
+  /** Tags the sash between the stage and the bottom zone's first group with `sc-drawer-sash` (and
+   * clears the tag elsewhere) so the stylesheet can draw its grip and widen its hit area. Dockview
+   * recreates sash elements when views are added or removed, so this runs after every `apply()`
+   * and layout change. Sash `i` of a split sits between views `i` and `i + 1`; no tag is placed
+   * when the two groups are not adjacent views of one split.
+   * @param api The dockview API.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from apply() and the layout-change
+   * // subscription
+   * declare const api: import("dockview-core").DockviewApi;
+   * this.#markDrawerSash(api);
+   * ```
+   */
+  #markDrawerSash(api: DockviewApi): void {
+    this.#host?.querySelectorAll(".sc-drawer-sash").forEach((el) => el.classList.remove("sc-drawer-sash"));
+    const firstId = [...this.#zoneOfGroup].find(([, info]) => info.zone === "bottom" && info.index === 0)?.[0];
+    const stageGroup = api.getGroup(STAGE_GROUP_ID);
+    const bottomGroup = firstId ? api.getGroup(firstId) : undefined;
+    const stageView = stageGroup ? groupElement(stageGroup)?.closest(".dv-view") : undefined;
+    const bottomView = bottomGroup ? groupElement(bottomGroup)?.closest(".dv-view") : undefined;
+    const views = stageView?.parentElement;
+    if (!stageView || !bottomView || !views) return;
+    const at = [...views.children].indexOf(stageView);
+    if (views.children[at + 1] !== bottomView) return;
+    const sashes = views.parentElement?.querySelectorAll(":scope > .dv-sash-container > .dv-sash");
+    sashes?.[at]?.classList.add("sc-drawer-sash");
   }
 
   /** Translates a managed group's live
@@ -2352,6 +2471,7 @@ export class DockviewEngine implements EngineAdapter {
     if (!api) return;
     const zoneInfo = this.#zoneOfGroup.get(groupId);
     if (!zoneInfo) return; // subscription outlived this group's zone membership; removal disposes it, but a same-tick race is defended here too
+    if (this.#collapsedZones.has(zoneInfo.zone)) return;
     const group = api.getGroup(groupId);
     if (!group) return;
 
@@ -2516,6 +2636,7 @@ export class DockviewEngine implements EngineAdapter {
       const firstId = [...this.#zoneOfGroup].find(([, info]) => info.zone === zone && info.index === 0)?.[0];
       const previous = this.#lastTreeZoneSize.get(zone);
       this.#lastTreeZoneSize.set(zone, zoneNode.size);
+      if (zoneNode.collapsed === true) continue;
       if (previous === undefined || previous === zoneNode.size || !firstId || !host) continue;
       const group = api.getGroup(firstId);
       if (!group) continue;
@@ -2830,6 +2951,8 @@ export class DockviewEngine implements EngineAdapter {
     this.#floatingEscapeSubs.clear();
     this.#floatInvokers.clear();
     this.#lastZonePx.clear();
+    this.#collapsedZones.clear();
+    this.#collapseListeners.clear();
     this.#lastGroupPx.clear();
     this.#lastFloatingRect.clear();
     this.#poppedOutGroupPanels.clear();

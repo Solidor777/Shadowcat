@@ -543,6 +543,25 @@ describe("op: resizeZone / resizeGroup", () => {
   });
 });
 
+describe("op: collapseZone", () => {
+  it("sets and clears collapsed on a zone and keeps its size", () => {
+    const l = applyOp(base(), { op: "resizeZone", zone: "bottom", size: 300 });
+    const collapsed = applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: true });
+    expect(collapsed.expanded.zones.bottom.collapsed).toBe(true);
+    expect(collapsed.expanded.zones.bottom.size).toBe(300);
+    const expanded = applyOp(collapsed, { op: "collapseZone", zone: "bottom", collapsed: false });
+    expect(expanded.expanded.zones.bottom.collapsed).toBeFalsy();
+    expect(expanded.expanded.zones.bottom.size).toBe(300);
+  });
+
+  it("returns the same reference when the zone is already in the requested state", () => {
+    const l = base();
+    expect(applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: false })).toBe(l);
+    const collapsed = applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: true });
+    expect(applyOp(collapsed, { op: "collapseZone", zone: "bottom", collapsed: true })).toBe(collapsed);
+  });
+});
+
 describe("op: resizeFloating", () => {
   it("updates an already-floating panel's rect in place (no detach/z churn)", () => {
     let l = base();
