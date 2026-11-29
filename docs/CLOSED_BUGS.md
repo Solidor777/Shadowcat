@@ -3,6 +3,21 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Stage — the map and tokens stayed undrawn until the first tool click
+
+- [High, FIXED] On load the stage showed only the grid; the map image, tokens and regions appeared
+  after the first tool click. Cause: `RenderEngine` repaints only when its dirty flag is set and every
+  performance preset has `idleSkip: true`; textures finished loading inside `PixiBackend` after the
+  first frame on a path that never set the flag. Fixed by the redraw-on-texture-load change in
+  `RenderEngine` (commit `5eaed073`, "Redraw the stage when a texture finishes loading after the first
+  frame"). Confirmed: the stage is drawn at load in 9 of 9 runs, 3 each on Chromium 1920x1080, WebKit
+  Android tablet 800x1280 and WebKit iPad 834x1194 (Measured: spec `runs/verify-e/ve.spec.ts`).
+- [Not a product bug] The old entry also named a blank stage after a 10px resize on iPad WebKit. That
+  is a Playwright-WebKit screenshot fault: a 15-line page with no Shadowcat code reproduces it, the
+  WebGL context is not lost, the redraw happens, and `readPixels` shows the map while the screenshot is
+  blank; Chromium shows it 0 of 6 (Measured: the resize diagnosis with its standalone repro). Not
+  checked on a real iPad.
+
 ## UX audit — "Center on my token" greyed and "See as" listing no player
 
 - [Major, FIXED] A player who owned a token saw "Center on my token" greyed, and the GM's "See as"
