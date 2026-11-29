@@ -74,7 +74,8 @@ test("a multi-chunk upload lands, takes a tag, and is found by the tag filter", 
   await page.getByTestId("preview-tag-input").press("Enter");
   await expect(page.getByTestId("preview-tag-remove-bulkmap")).toBeVisible();
 
-  // Find it by the tag filter (a chip in the filter bar).
+  // Find it by the tag filter (a chip inside the Filters popover).
+  await page.getByTestId("filter-toggle").click();
   await page.getByTestId("filter-tag-input").fill("bulkmap");
   await page.getByTestId("filter-tag-input").press("Enter");
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
@@ -98,14 +99,20 @@ test("a folder moves under another via the accessible move control", async ({
   await page.getByTestId("launcher-item-asset-browser:panel").click();
   await expect(page.getByTestId("asset-browser")).toBeVisible();
 
-  // Two root folders.
-  // The tables panel is open by default and carries its own folder-create input with the same
-  // test id, so the inputs are scoped to the asset browser's tree.
-  const createName = page.getByTestId("asset-browser-tree").getByTestId("folder-create-name");
-  await createName.fill("alpha");
-  await createName.press("Enter");
-  await createName.fill("beta");
-  await createName.press("Enter");
+  // The docked panel is narrow, so Auto draws the folder drop-down; the Move controls live on the
+  // tree, which the Horizontal layout (chosen in the Filters popover) draws.
+  await page.getByTestId("filter-toggle").click();
+  await page.getByTestId("filter-layout").selectOption("horizontal");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("asset-browser-tree")).toBeVisible();
+
+  // Two root folders, each named in the New folder prompt.
+  for (const name of ["alpha", "beta"]) {
+    await page.getByTestId("asset-new-folder").click();
+    await page.getByTestId("prompt-dialog-input").fill(name);
+    await page.getByTestId("prompt-dialog-input").press("Enter");
+    await expect(page.getByTestId("asset-browser-tree").locator(".row", { hasText: name })).toHaveCount(1);
+  }
   const betaRow = page.locator(".row", { hasText: "beta" });
   await expect(betaRow).toHaveCount(1);
   await expect(betaRow).toHaveAttribute("style", /padding-left: 0rem/);
@@ -132,10 +139,14 @@ test("a folder moves under another via the accessible move control", async ({
 /** The tile count the listing is seeded with: more than a docked listing shows at once, and under the server's per-minute upload budget. */
 const SEEDED_ASSETS = 30;
 
+/** The viewport height of the listing test: short enough that the compact controls row, which leaves the listing most of the docked panel, still has more items than its window mounts. */
+const SHORT_VIEWPORT_HEIGHT = 480;
+
 test("a docked listing scrolls inside its own box and mounts only the items in view, in grid and list views", async ({
   page,
   account,
 }) => {
+  await page.setViewportSize({ width: 1280, height: SHORT_VIEWPORT_HEIGHT });
   await login(page, account.username, account.password);
   await expect(page.getByText("Your worlds")).toBeVisible();
   await page.getByLabel("New world name").fill("Scroll Listing World");
@@ -171,7 +182,9 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
     const itemId = mode === "grid" ? "asset-tile" : "asset-row";
     // The shortest listing the layout keeps: two tile rows (2 x 96px tiles + gaps) or two 44px list rows.
     const floorPx = mode === "grid" ? 192 : 88;
+    await page.getByTestId("filter-toggle").click();
     await page.getByTestId(`view-mode-${mode}`).click();
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId(itemId).first()).toBeVisible();
 
     // The default docked panel is narrower than the stacked-layout container breakpoint (44rem).

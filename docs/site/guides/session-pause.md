@@ -10,8 +10,10 @@ a prompt for an optional note (at most 280 characters); cancelling leaves the se
 running. An **Also pause audio** checkbox pauses the playing tracks too. The default
 key is Alt+P and can be rebound ("Pause or resume the game").
 
-Everyone sees a banner: "The game is paused", or "The game is paused: " followed by
-the note.
+Everyone, the GM included, sees a banner across the top of the stage: "Game paused by the GM",
+with the note on its own line below it. The note wraps instead of being cut off. A faint
+tint covers the stage while the pause lasts; it ignores pointer input, so the GM can keep
+working.
 
 ## What a pause blocks for players
 
