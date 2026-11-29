@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, EmptyState } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -84,7 +84,8 @@
    * list. `minted` is set from the response's `code` — the only point in
    * this component's life the plaintext code exists (see the `minted`
    * declaration above: only its hash is persisted).
-   * @param e The form's submit event; only `preventDefault` is used.
+   * @param e The form's submit event; only `preventDefault` is used. Omitted when the empty
+   *   state's button calls it.
    * @returns Resolves once `minted`/`error`/`invites` reflect the outcome;
    *   never rejects.
    * @example
@@ -94,8 +95,8 @@
    * await mint(submitEvent);
    * ```
    */
-  async function mint(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function mint(e?: SubmitEvent): Promise<void> {
+    e?.preventDefault();
     busy = true;
     error = null;
     minted = null;
@@ -228,7 +229,18 @@
           {/if}
         </li>
       {/each}
-      {#if invites.length === 0}<li class="empty">{t("settings.invites.empty")}</li>{/if}
+      {#if invites.length === 0}
+        <li class="empty">
+          <EmptyState
+            icon="ticket"
+            message={t("settings.invites.empty")}
+            actionLabel={t("settings.invites.emptyAction")}
+            onaction={() => {
+              if (!busy) void mint();
+            }}
+          />
+        </li>
+      {/if}
     </ul>
     <h3 class="section-title">{t("settings.invites.members")}</h3>
     <!-- A redemption happens in the invitee's session, so nothing here can
@@ -270,7 +282,7 @@
     overflow-wrap: anywhere;
   }
   .empty {
-    color: var(--text-muted);
+    justify-content: center;
   }
   ul {
     list-style: none;

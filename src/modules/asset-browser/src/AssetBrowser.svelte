@@ -5,7 +5,7 @@
   import { queryAssets, patchAsset, bulkPatchAssets, type AssetQuery } from "@shadowcat/core";
   import FilterBar from "./FilterBar.svelte";
   import { queryFavoriteAssets } from "./favoritesListing";
-  import type { FilterState } from "./filterState";
+  import { countActiveFilters, type FilterState } from "./filterState";
   import AssetGrid from "./AssetGrid.svelte";
   import AssetList from "./AssetList.svelte";
   import { getFavorites, toggleFavorite, getViewMode, setViewMode, type ViewMode } from "./favorites";
@@ -245,6 +245,24 @@
     }, 250);
   }
 
+  /** Empties the search text and resets every filter group to its default, then refetches.
+   * @example
+   * ```
+   * // private function; wired to the listing's empty-state button below
+   * clearSearch();
+   * ```
+   */
+  function clearSearch(): void {
+    onFilterChange({
+      query: "",
+      queryIsRegex: false,
+      tags: [],
+      kind: undefined,
+      sort: "created",
+      favoritesOnly: false,
+    });
+  }
+
   /** Flips one asset's favorite state and adopts the stored list.
    * @param id - The asset id whose star was pressed.
    * @returns Resolves once the stored list is adopted (or `error` is set).
@@ -453,6 +471,7 @@
           getDropTargets={() => tree?.dropTargets() ?? []}
           onDropAssets={(ids: string[], targetId: string) => void fileAssets(ids, targetId)}
           onDragHover={(result: DropResult | null) => (assetDropHover = result)}
+          onClearSearch={filter.query !== "" || countActiveFilters(filter) > 0 ? clearSearch : undefined}
         />
       {/if}
       <UploadQueue queue={uploads} />

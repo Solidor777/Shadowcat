@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, EmptyState } from "@shadowcat/ui-kit";
   import {
     adminBackup,
     listBackups,
@@ -311,7 +311,14 @@
       </div>
       <p class="hint root" title={listing.root}>{t("settings.backups.root", { root: listing.root })}</p>
       {#if listing.entries.length === 0}
-        <p>{t("settings.backups.empty")}</p>
+        <EmptyState
+          icon="archive"
+          message={t("settings.backups.empty")}
+          actionLabel={t("settings.backups.emptyAction")}
+          onaction={() => {
+            if (!backingUp && !busy && staged === null) void backUpNow();
+          }}
+        />
       {:else}
         <ul>
           {#each listing.entries as entry (entry.id)}

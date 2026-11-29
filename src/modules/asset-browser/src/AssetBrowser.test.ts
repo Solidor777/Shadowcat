@@ -404,3 +404,31 @@ test("the stacked layouts size the listing row from the column's content, whose 
 test("a focused grid tile draws an outline ring distinct from the selection box shadow", () => {
   expect(gridSource).toMatch(/&:focus-visible\s*\{\s*outline:\s*2px solid var\(--text-primary\)/);
 });
+
+test("a search with no match shows the empty state with a Clear search button that restores the listing", async () => {
+  const library = [row("a1"), row("a2"), row("a3")];
+  vi.spyOn(api, "queryAssets").mockImplementation(
+    async (_world, q) => ({ items: q.q ? [] : library, next_cursor: null }) as never,
+  );
+  vi.spyOn(api, "getUiState").mockResolvedValue({
+    global: { locale: "en", lastWorld: null },
+    worlds: {},
+    modules: {},
+  });
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  expect(screen.queryByRole("button", { name: "assetBrowser.clearSearch" })).toBeNull();
+  await fireEvent.input(screen.getByTestId("filter-query"), { target: { value: "zzz" } });
+  const empty = await screen.findByTestId("asset-browser-empty");
+  expect(empty.querySelector("svg")).not.toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
+  expect((screen.getByTestId("filter-query") as HTMLInputElement).value).toBe("");
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+});
+
+test("an empty library with no search or filter draws no Clear search button", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(screen.queryByRole("button", { name: "assetBrowser.clearSearch" })).toBeNull();
+});

@@ -67,6 +67,9 @@ import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
 import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
 import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
 import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
+import ticket from "@phosphor-icons/core/assets/regular/ticket.svg?raw";
+import archive from "@phosphor-icons/core/assets/regular/archive.svg?raw";
+import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
@@ -199,6 +202,12 @@ export const ICONS = {
   more,
   /** Reset a setting to its default. */
   reset,
+  /** An invite to a world. */
+  ticket,
+  /** A stored backup. */
+  archive,
+  /** A search with no match. */
+  magnifyingGlass,
 } as const;
 
 /** A name in `ICONS`. */

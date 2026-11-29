@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, EmptyState } from "@shadowcat/ui-kit";
   import { createDragController, fmtBytes, type DragTarget, type DropResult } from "@shadowcat/core";
   import { computeListWindow } from "./windowing";
   import { applySelectionGesture } from "./selectionGesture";
@@ -23,6 +23,7 @@
     getDropTargets,
     onDropAssets,
     onDragHover,
+    onClearSearch,
   }: {
     /** The filtered listing, in server sort order. */
     items: Asset[];
@@ -47,6 +48,9 @@
     onDropAssets?: (ids: string[], targetId: string) => void;
     /** Reports the live drop resolution while a row is dragged, `null` when the drag ends. */
     onDragHover?: (result: DropResult | null) => void;
+    /** Called when the empty state's Clear search button is pressed. Omitted = the empty state is
+     * plain text with no button, as for a library that has no assets at all. */
+    onClearSearch?: () => void;
   } = $props();
 
   const { t } = getAppContext();
@@ -161,7 +165,18 @@
   onscroll={onScroll}
 >
   {#if items.length === 0}
-    <p class="empty" data-testid="asset-browser-empty">{t("assetBrowser.empty")}</p>
+    <div class="empty" data-testid="asset-browser-empty">
+      {#if onClearSearch}
+        <EmptyState
+          icon="magnifyingGlass"
+          message={t("assetBrowser.empty")}
+          actionLabel={t("assetBrowser.clearSearch")}
+          onaction={onClearSearch}
+        />
+      {:else}
+        <p>{t("assetBrowser.empty")}</p>
+      {/if}
+    </div>
   {:else}
     <div style:height="{topSpacer}px"></div>
     {#each windowedItems as a, i (a.id)}

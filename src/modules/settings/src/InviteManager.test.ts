@@ -187,6 +187,20 @@ describe("InviteManager", () => {
     await fireEvent.click(screen.getByText("settings.invites.mint"));
     expect(await screen.findByText("settings.invites.error")).toBeTruthy();
   });
+
+  it("shows the empty state's icon, line and one button that creates an invite", async () => {
+    const { createWorldInvite, listWorldInvites } = await import("@shadowcat/core");
+    vi.mocked(listWorldInvites).mockResolvedValue([]);
+    const { container } = render(InviteManager, {
+      context: setAppContextForTest({ role: "gm", world: "w1" }),
+    });
+    await vi.waitFor(() => expect(vi.mocked(listWorldInvites)).toHaveBeenCalledWith("w1"));
+    const empty = await screen.findByText("settings.invites.empty");
+    expect(empty.closest(".sc-empty-state")?.querySelector("svg")).not.toBeNull();
+    expect(container.querySelectorAll(".sc-empty-state button")).toHaveLength(1);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.emptyAction" }));
+    await vi.waitFor(() => expect(vi.mocked(createWorldInvite)).toHaveBeenCalledWith("w1", "player"));
+  });
 });
 
 describe("InviteManager buttons", () => {
