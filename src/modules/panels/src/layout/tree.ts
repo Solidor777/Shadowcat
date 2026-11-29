@@ -2,7 +2,7 @@
 // no dockview, no ui-kit — a host component maps this state onto whatever docking widget
 // it renders (dockview-core, in this codebase). All mutating functions return a NEW object;
 // unchanged-input calls return the SAME reference so a host can cheaply skip a re-render.
-import type { ZoneId, DefaultPlacement } from "@shadowcat/core";
+import type { ZoneId, DefaultPlacement, PanelSize } from "@shadowcat/core";
 
 /** A floating panel's position and size, in CSS px relative to the panel host's own
  * container (not the viewport). Carried on `floating` entries and on the `float`/
@@ -150,6 +150,9 @@ export type LayoutOp =
        * is already docked or floating. Absent docks it in zone `"right"`, joining that
        * zone's first group as a focused tab (see `placeByPlacement`). */
       placement?: DefaultPlacement;
+      /** The size of the area floating windows live in. A floating `placement.size` is clamped
+       * to it, leaving `FLOAT_MARGIN` px on every side. Absent leaves the size as given. */
+      container?: ViewportSize;
     }
   | {
       /** Detach `id` from wherever it currently lives. */
@@ -346,6 +349,37 @@ const ZONE_DEFAULT_SIZE: Record<ZoneId, number> = { right: 320, bottom: 240, lef
 // a rehydrated popout land on the identical rect" test, not a runtime assertion here.
 const SHEET_CASCADE_BASE: Rect = { x: 96, y: 96, w: 420, h: 520 };
 const SHEET_CASCADE_STEP = 28;
+/** Space in px kept free on every side of a floating window whose size is clamped to its container. */
+const FLOAT_MARGIN = 16;
+
+/** The rect a new floating window opens at: the cascade slot for the `n`th floating window at
+ * `size` (the cascade base size when absent). With a `container`, the size is clamped to the
+ * container minus `FLOAT_MARGIN` on each side and the window is shifted back inside that margin,
+ * so a large window never hangs off the container's bottom or right edge.
+ * @param n How many windows are already floating; picks the cascade slot.
+ * @param size The requested size, or `undefined` for the cascade base size.
+ * @param container The area floating windows live in, or `undefined` to leave the size unclamped.
+ * @returns The rect to float the new window at.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by placeByPlacement
+ * floatingRect(0, { w: 760, h: 820 }, { width: 1280, height: 800 });
+ * ```
+ */
+function floatingRect(n: number, size: PanelSize | undefined, container: ViewportSize | undefined): Rect {
+  const off = (n % 6) * SHEET_CASCADE_STEP;
+  let w = size?.w ?? SHEET_CASCADE_BASE.w;
+  let h = size?.h ?? SHEET_CASCADE_BASE.h;
+  let x = SHEET_CASCADE_BASE.x + off;
+  let y = SHEET_CASCADE_BASE.y + off;
+  if (container) {
+    w = Math.min(w, container.width - 2 * FLOAT_MARGIN);
+    h = Math.min(h, container.height - 2 * FLOAT_MARGIN);
+    x = Math.max(FLOAT_MARGIN, Math.min(x, container.width - FLOAT_MARGIN - w));
+    y = Math.max(FLOAT_MARGIN, Math.min(y, container.height - FLOAT_MARGIN - h));
+  }
+  return { x, y, w, h };
+}
 
 /** Builds the zones sub-tree for a brand-new `PanelLayoutV1` — every zone
  * present with no groups, at its `ZONE_DEFAULT_SIZE` px basis.
@@ -507,6 +541,7 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
  * @param id The panel id to place.
  * @param placement The explicit or defaulted placement; `undefined` docks the panel in zone
  * "right" (a focused tab of that zone's first group, or a new group when the zone is empty).
+ * @param container The area floating windows live in; a floating placement's size is clamped to it. Absent leaves the size as given.
  * @returns The resulting layout, with `id` placed per `placement`.
  * @example
  * ```
@@ -516,11 +551,9 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
  * placeByPlacement(layout, "chat", { kind: "docked", zone: "right" });
  * ```
  */
-function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement): PanelLayoutV1 {
+function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   if (placement?.kind === "floating") {
-    const n = l.expanded.floating.length;
-    const off = (n % 6) * SHEET_CASCADE_STEP;
-    const rect: Rect = { x: SHEET_CASCADE_BASE.x + off, y: SHEET_CASCADE_BASE.y + off, w: SHEET_CASCADE_BASE.w, h: SHEET_CASCADE_BASE.h };
+    const rect = floatingRect(l.expanded.floating.length, placement.size, container);
     const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
     const floating = compactZ([...l.expanded.floating, { id, rect, z: maxZ + 1 }]);
     return { ...l, expanded: { ...l.expanded, floating } };
@@ -546,6 +579,7 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
  * @param l The layout to open the panel in.
  * @param id The panel id to open.
  * @param placement Where to place the panel when it is not already docked or floating; absent docks it in zone "right".
+ * @param container The area floating windows live in, forwarded to `placeByPlacement`.
  * @returns The resulting layout, or `l` itself when the panel is already in front.
  * @example
  * ```
@@ -554,7 +588,7 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
  * openPanel(layout, "chat");
  * ```
  */
-function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement): PanelLayoutV1 {
+function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   const loc = locate(l, id);
   if (loc.where === "docked") {
     const zoneNode = l.expanded.zones[loc.zone];
@@ -577,7 +611,7 @@ function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement): 
   }
   // minimized, closed, or popped-out: detach (no-op if already closed), then surface it.
   const [l1] = detach(l, id);
-  return placeByPlacement(l1, id, placement);
+  return placeByPlacement(l1, id, placement, container);
 }
 
 /** Makes `id` the compact view's shown panel when it is a member of `compact.order`.
@@ -643,7 +677,7 @@ function leaveCompact(l: PanelLayoutV1, id: string): PanelLayoutV1 {
 export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
   switch (o.op) {
     case "open": {
-      const opened = openPanel(l, o.id, o.placement);
+      const opened = openPanel(l, o.id, o.placement, o.container);
       // An already-in-front panel leaves `l` untouched; only a real open changes the compact view.
       return opened === l ? l : showInCompact(opened, o.id);
     }
@@ -1153,6 +1187,10 @@ export function placeNewRegistrations(
     placedHere.push(reg.id);
     const persistedLoc = persistedSource ? locate(persistedSource, reg.id) : null;
     const knownToPersistedSource = persistedSource != null && (persistedSource.compact.order.includes(reg.id) || persistedLoc?.where !== "closed");
+    // A panel an explicit `open` already placed before its registration reached this pass (a
+    // sheet registers and opens in one call) keeps that spot; placing it again would add a second
+    // floating entry or tab for the same id.
+    if (locate(out, reg.id).where !== "closed") continue;
     if (knownToPersistedSource) {
       if (persistedLoc && persistedLoc.where !== "closed") out = placeFromPersistedLocation(out, reg.id, persistedSource!, persistedLoc);
       // else: closed-but-known in the persisted blob — stays closed, never re-defaulted.

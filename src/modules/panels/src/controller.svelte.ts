@@ -5,7 +5,7 @@
 // adapter and the compact/expanded presentation switch; this class owns
 // nothing but layout state, registration visibility, and the persistence
 // round-trip, so it is usable and testable without mounting any component.
-import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelMeta } from "@shadowcat/core";
+import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
@@ -94,6 +94,11 @@ export interface PanelsControllerDeps {
    * panels in the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
    * placements. */
   viewport?: () => ViewportSize;
+  /** Reads the size of the area floating windows live in (the panel host's engine element, which
+   * is smaller than the viewport once zones are docked). `PanelsController.open`
+   * clamps a floating placement's size to it. Returns `undefined` before the area has a layout;
+   * absent leaves a floating size unclamped. */
+  floatingArea?: () => ViewportSize | undefined;
   /** Whether the compact (narrow-viewport) presentation is active. There the shown panel is
    * `PanelLayoutV1.compact.activeView`, not a group's active tab, so `PanelsController.toggle`
    * brings a panel forward by selecting that view. Absent means expanded. */
@@ -168,6 +173,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   /** The live layout state; the sole value every `PanelsApi`/`PanelsChipsView` method reads
    * and every layout-changing input mutates via `applyOp`/`prune`/`placeNewRegistrations`. */
   #layout = $state<PanelLayoutV1>(EMPTY_LAYOUT);
+  /** Listeners registered through `onResized`. */
+  #resizedListeners = new Set<(panelId: string, size: PanelSize) => void>();
   /** The pre-`prune` structurally-validated blob `#layout` was decoded from at construction
    * (`null` on reset/first-run) — retained so `syncRegistrations` can place a
    * later-registering panel at its ACTUAL persisted location instead of `reg.placement`'s
@@ -464,6 +471,10 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     this.#layout = next;
     this.#persist(next);
     this.#deps.onOp?.(routed, prev);
+    if (routed.op === "resizeFloating") {
+      const size = { w: routed.rect.w, h: routed.rect.h };
+      for (const listener of [...this.#resizedListeners]) listener(routed.id, size);
+    }
   }
 
   /** Drops any panel id no longer present among current registrations
@@ -575,7 +586,30 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   open(id: string): void {
     const reg = this.visibleRegs.find((c) => c.id === id);
-    this.dispatch({ op: "open", id, placement: this.#openPlacementFor(reg) });
+    const container = this.#deps.floatingArea?.();
+    this.dispatch({ op: "open", id, placement: this.#openPlacementFor(reg), ...(container ? { container } : {}) });
+  }
+
+  /** Registers a listener for floating-window resizes: it is called with the panel id and the
+   * new size after every `resizeFloating` op the layout accepts.
+   * @param listener Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * const off = controller.onResized((id, size) => console.warn(id, size.w, size.h));
+   * off();
+   * ```
+   */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void {
+    this.#resizedListeners.add(listener);
+    return () => {
+      this.#resizedListeners.delete(listener);
+    };
   }
 
   /** Closes a panel — removes it from whatever zone/floating/minimized

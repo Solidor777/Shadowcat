@@ -16,7 +16,7 @@ export const sheetTable: Module = {
   },
   register(ctx) {
     ctx.contributions.contribute(
-      { id: "sheet-table:sheet", contract: sheetContract(TABLE_DOC_TYPE), component: TableSheet, sheet: { priority: 0 } },
+      { id: "sheet-table:sheet", contract: sheetContract(TABLE_DOC_TYPE), component: TableSheet, sheet: { priority: 0, defaultSize: { pc: { w: 760, h: 820 }, tablet: { w: 700, h: 900 }, phone: { w: 400, h: 720 } } } },
     );
   },
 };

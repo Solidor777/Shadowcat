@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import { logout } from "./api";
   import { navigate } from "./route.svelte";
-  import { getPanelLayout, setPanelLayout, getChatRead, setChatRead, getChatHistory, pushChatHistory, resetSessionState } from "./sessionState.svelte";
+  import { getPanelLayout, setPanelLayout, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, resetSessionState } from "./sessionState.svelte";
   import type { WorldSession } from "./worldSession.svelte";
   import { createPresentedNoteHandler } from "./presentedNote";
 
@@ -57,6 +57,8 @@
     documents: session.documents,
     panels,
     logger: consoleLogger(),
+    getSheetSizes,
+    setSheetSize,
   });
 
   // Scene "Configure" focus: the browser sets it, GameSettingsPanel reads it. Stable per Table,

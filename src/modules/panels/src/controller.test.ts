@@ -1181,3 +1181,45 @@ test("a never-saved layout gets a compact view when its first panels register", 
   ctrl.syncRegistrations(ctrl.visibleRegs);
   expect(ctrl.layout.compact.activeView).toBe("a:panel");
 });
+
+test("onResized hears a resizeFloating op's new size, and not after it unsubscribes", () => {
+  const ctrl = new PanelsController({
+    contributions: registry(),
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  ctrl.dispatch({ op: "float", id: "a:panel", rect: { x: 10, y: 10, w: 300, h: 200 } });
+  const heard: Array<[string, { w: number; h: number }]> = [];
+  const off = ctrl.onResized((id, size) => heard.push([id, size]));
+  ctrl.dispatch({ op: "resizeFloating", id: "a:panel", rect: { x: 10, y: 10, w: 500, h: 400 } });
+  off();
+  ctrl.dispatch({ op: "resizeFloating", id: "a:panel", rect: { x: 10, y: 10, w: 520, h: 420 } });
+  expect(heard).toEqual([["a:panel", { w: 500, h: 400 }]]);
+});
+
+test("open hands the floating area to the reducer so a floating size is clamped to it", () => {
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "sheet:x",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "x", labelKey: "x.tab", defaultPlacement: { kind: "floating", size: { w: 760, h: 820 } } },
+  });
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+    floatingArea: () => ({ width: 1280, height: 800 }),
+  });
+  ctrl.close("sheet:x");
+  ctrl.open("sheet:x");
+  const rect = ctrl.layout.expanded.floating.find((f) => f.id === "sheet:x")?.rect;
+  expect(rect?.w).toBe(760);
+  expect(rect?.h).toBe(768);
+});

@@ -5,7 +5,7 @@
 // late-attachment shape, but the panel host attaches via `bind` (a single
 // swap-in, not attach/detach), so calls before `bind` warn once (not silently
 // forever) rather than passing an undetected no-op through the whole session.
-import type { Logger, PanelMeta } from "@shadowcat/core";
+import type { Logger, PanelMeta, PanelSize } from "@shadowcat/core";
 
 /** Imperative panel-host control by panel id. */
 export interface PanelsApi {
@@ -37,6 +37,12 @@ export interface PanelsApi {
    * @param anchor - The tour anchor id, as a tour step's `target`.
    * @returns `true` iff an open panel holds the anchor and is now in front. */
   revealAnchor(anchor: string): boolean;
+  /** Listen for floating windows being resized (a drag of the frame's edge, or the same through
+   * the API). Called after the layout accepts the new size.
+   * @param listener - Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onResized((id, size) => console.warn(id, size.w)); off(); */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void;
 }
 
 /** Subscription to panels the host closed, whatever the gesture: the tab menu's Close, a frame
@@ -75,6 +81,9 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvent
   /** Listeners registered through {@link PanelsBridge.onClosed}; held here, not on the bound host,
    * so a listener added before {@link PanelsBridge.bind} still hears closes after it. */
   #closedListeners = new Set<(id: string) => void>();
+  /** Listeners registered through {@link PanelsBridge.onResized}; held here so a listener added
+   * before {@link PanelsBridge.bind} still hears resizes after it. */
+  #resizedListeners = new Set<(panelId: string, size: PanelSize) => void>();
   /** The bound host, or `null` before {@link PanelsBridge.bind} runs. `$state`: a reader that
    * evaluates `minimized`/`metaMap` inside a Svelte `$derived`/template BEFORE `bind()` runs
    * (the panel host mounts later than callers that read AppContext.panels) must still see the
@@ -96,6 +105,21 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvent
    */
   bind(impl: PanelsApi & PanelsChipsView): void {
     this.#impl = impl;
+    impl.onResized((panelId, size) => {
+      for (const listener of [...this.#resizedListeners]) listener(panelId, size);
+    });
+  }
+
+  /** Register a listener for floating-window resizes; works before and after {@link PanelsBridge.bind}.
+   * @param listener - Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onResized((id, size) => console.warn(id, size.h)); off();
+   */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void {
+    this.#resizedListeners.add(listener);
+    return () => {
+      this.#resizedListeners.delete(listener);
+    };
   }
 
   /** Log the "used before bind()" warning exactly once per instance; subsequent calls no-op.

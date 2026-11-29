@@ -15,7 +15,7 @@ export const sheetNote: Module = {
   },
   register(ctx) {
     ctx.contributions.contribute(
-      { id: "sheet-note:sheet", contract: sheetContract(NOTE_DOC_TYPE), component: NoteSheet, sheet: { priority: 0 } },
+      { id: "sheet-note:sheet", contract: sheetContract(NOTE_DOC_TYPE), component: NoteSheet, sheet: { priority: 0, defaultSize: { pc: { w: 760, h: 820 }, tablet: { w: 700, h: 900 }, phone: { w: 400, h: 720 } } } },
     );
   },
 };

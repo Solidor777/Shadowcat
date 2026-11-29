@@ -13,7 +13,7 @@ export const sheetItem: Module = {
   },
   register(ctx) {
     ctx.contributions.contribute(
-      { id: "sheet-item:sheet", contract: sheetContract(ITEM_DOC_TYPE), component: ItemSheet, sheet: { priority: 0 } },
+      { id: "sheet-item:sheet", contract: sheetContract(ITEM_DOC_TYPE), component: ItemSheet, sheet: { priority: 0, defaultSize: { pc: { w: 760, h: 820 }, tablet: { w: 700, h: 900 }, phone: { w: 400, h: 720 } } } },
     );
   },
 };

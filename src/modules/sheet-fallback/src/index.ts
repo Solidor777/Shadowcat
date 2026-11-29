@@ -17,7 +17,10 @@ export const sheetFallback: Module = {
       id: "sheet-fallback:sheet",
       contract: SHEET_FALLBACK_CONTRACT,
       component: FallbackSheet,
-      sheet: { priority: -Infinity },
+      sheet: {
+        priority: -Infinity,
+        defaultSize: { pc: { w: 760, h: 820 }, tablet: { w: 700, h: 900 }, phone: { w: 400, h: 720 } },
+      },
     });
   },
 };

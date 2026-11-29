@@ -1,4 +1,4 @@
-import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { COOLDOWN_MS } from "../src/lib/uiStatePersistCooldown";
 
@@ -345,4 +345,45 @@ test("the restore action reopens a multi-panel arrangement into one window hosti
   // persisted one window record listing both panels.
   await restoredPut;
   await restored.close();
+});
+
+// A sheet kind declares its default size per device class and remembers the size it was last
+// resized to: the note sheet's window opens at the bigger default, a keyboard resize (the same
+// `resizeFloating` op a pointer drag emits) is stored under `global.sheetSizes`, and the next
+// note sheet's window opens at that size.
+test("a sheet opens at its bigger default and reopens at the size it was resized to", async ({
+  page,
+  account,
+}) => {
+  // A window wide and tall enough that the built-in default fits the floating area beside the docked panels.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await enterFreshWorld(page, "Sheet Size World", account);
+
+  /** The floating window (the frame's dialog) that holds the sheet whose own dialog shows `title`. */
+  const frameOf = (title: string) =>
+    page.locator('[role="dialog"]').filter({ has: page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: title }) });
+
+  await openPanel(page, "notes:panel");
+  await page.getByTestId("notes-name").fill("Session 1");
+  await page.getByTestId("notes-create").click();
+  const first = frameOf("Session 1");
+  await expect(first).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await first.boundingBox())?.width).toBe(760);
+  await expect.poll(async () => (await first.boundingBox())?.height).toBe(820);
+
+  const sizePut = page.waitForResponse((r) => {
+    if (!/\/api\/me\/ui-state$/.test(r.url()) || r.request().method() !== "PUT" || !r.ok()) return false;
+    const body = r.request().postDataJSON() as { global?: { sheetSizes?: Record<string, { w: number }> } };
+    return Object.values(body?.global?.sheetSizes ?? {}).some((s) => s.w === 768);
+  });
+  await first.focus();
+  await page.keyboard.press("Control+ArrowRight");
+  await sizePut;
+  await expect.poll(async () => (await first.boundingBox())?.width).toBe(768);
+
+  await page.getByTestId("notes-name").fill("Session 2");
+  await page.getByTestId("notes-create").click();
+  const second = frameOf("Session 2");
+  await expect(second).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await second.boundingBox())?.width).toBe(768);
 });

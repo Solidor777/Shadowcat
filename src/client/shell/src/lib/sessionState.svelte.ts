@@ -1,4 +1,4 @@
-import { consoleLogger, parseChatHistory, pushChatHistory as pushBoundedChatHistory, type KeybindingOverrides } from "@shadowcat/core";
+import { consoleLogger, parseChatHistory, pushChatHistory as pushBoundedChatHistory, type KeybindingOverrides, type PanelSize } from "@shadowcat/core";
 import { defaultUiState, getUiState, putUiState, type UiState, type UiStatePatch } from "./api";
 import { i18n, theme, type PersistedTheme } from "@shadowcat/ui-kit";
 import { PERFORMANCE_STORAGE_KEY, parsePersisted, serializePersisted, type PersistedPerformance } from "@shadowcat/core";
@@ -24,8 +24,8 @@ let persistInFlight: Promise<void> | null = null;
  * settling always resolves every waiting caller together, once. */
 let persistQueued: Promise<void> | null = null;
 
-/** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, `"theme"`, or
- * `"keybindings"`). */
+/** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, `"theme"`,
+ * `"keybindings"` or `"sheetSizes"`). */
 type GlobalField = keyof UiState["global"];
 /** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"`, `"chatRead"`,
  * `"chatHistory"` or `"viewedLevel"`). */
@@ -155,6 +155,9 @@ function copyGlobalField(
       return;
     case "keybindings":
       patch.keybindings = g.keybindings;
+      return;
+    case "sheetSizes":
+      patch.sheetSizes = g.sheetSizes;
       return;
     default:
       field satisfies never;
@@ -592,6 +595,34 @@ export function setKeybindings(overrides: KeybindingOverrides): void {
   if (JSON.stringify(getKeybindings()) === JSON.stringify(overrides)) return;
   state.global.keybindings = overrides;
   dirty.global.add("keybindings");
+  schedulePersist();
+}
+
+/** Reads the account's remembered sheet window sizes.
+ * @returns The sizes keyed `"<contributionId>|<deviceClass>"`; empty when none are saved.
+ * @example
+ * ```
+ * const sizes = getSheetSizes();
+ * ```
+ */
+export function getSheetSizes(): Record<string, PanelSize> {
+  return state.global.sheetSizes ?? {};
+}
+
+/** Remembers the size one sheet kind was last resized to, marks it dirty, and schedules a
+ * persist. A no-op when the stored size already equals `size`.
+ * @param key - `"<contributionId>|<deviceClass>"`.
+ * @param size - The window's new size in CSS px.
+ * @example
+ * ```
+ * setSheetSize("sheet-actor:sheet|pc", { w: 800, h: 700 });
+ * ```
+ */
+export function setSheetSize(key: string, size: PanelSize): void {
+  const prev = getSheetSizes()[key];
+  if (prev && prev.w === size.w && prev.h === size.h) return;
+  state.global.sheetSizes = { ...getSheetSizes(), [key]: size };
+  dirty.global.add("sheetSizes");
   schedulePersist();
 }
 

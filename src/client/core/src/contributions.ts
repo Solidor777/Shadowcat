@@ -40,7 +40,22 @@ export type DefaultPlacement =
   | {
       /** Starts floating (its own window/overlay, not docked to a zone). */
       kind: "floating";
+      /** The window's starting size in CSS px. Absent opens it at the panel manager's own
+       * default size. The panel manager clamps it to fit its container with a 16px margin. */
+      size?: PanelSize;
     };
+
+/** A window size in CSS pixels. */
+export interface PanelSize {
+  /** Width in CSS px. */
+  w: number;
+  /** Height in CSS px. */
+  h: number;
+}
+
+/** The device class a sheet's default size is declared for: `"phone"` (compact viewport),
+ * `"tablet"` (wide viewport with a coarse pointer) or `"pc"` (wide viewport with a fine pointer). */
+export type DeviceClass = "phone" | "tablet" | "pc";
 
 /** Live tab-badge count seam (e.g. chat unread). A `PanelMeta` object is registered
  * ONCE at module install and is otherwise static — this is the one field on it whose
@@ -196,6 +211,10 @@ export interface SheetMeta {
    * not a candidate for it. Absent means the provider is a candidate for every document of its
    * contract's doc_type. */
   match?: (doc: WireDocument) => boolean;
+  /** The size the provider's window opens at, per device class. A class left out opens at the
+   * panel manager's own default size. The user's last resize of this provider's window on a
+   * device class replaces it. */
+  defaultSize?: Partial<Record<DeviceClass, PanelSize>>;
 }
 
 /** Metadata for the `shadowcat.settings-section` contract family: a labeled section
