@@ -216,18 +216,24 @@
 }
 
 // The sash between the stage and the bottom zone (`DockviewEngine` tags it `sc-drawer-sash`): the
-// drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area to 24px
-// (12px each side of the line) and `::after` draws a centred 40x4 grip so the drawer reads as
-// draggable on touch.
+// drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area beyond
+// dockview's own sash area (4px line plus 10px each side: 24px) to 34px with a mouse and 44px, the
+// touch floor, on a coarse pointer, and `::after` draws a centred 40x4 grip so the drawer reads as
+// draggable on touch. The extra reach goes up into the stage, because below the line the area would
+// cover the drawer's tab header and its buttons.
 .sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash.sc-drawer-sash {
   &::before {
     content: "";
     position: absolute;
     left: 0;
     right: 0;
-    top: -10px;
+    top: -20px;
     bottom: -10px;
     background: transparent;
+    @media (pointer: coarse) {
+      top: -32px;
+      bottom: -8px;
+    }
   }
   &::after {
     content: "";
