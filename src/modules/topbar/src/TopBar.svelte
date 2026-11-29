@@ -2,7 +2,6 @@
   import { getAppContext, sizeClass, Icon, ICONS } from "@shadowcat/ui-kit";
   import LauncherMenu from "./LauncherMenu.svelte";
   import Presence from "./Presence.svelte";
-  import SessionPauseBanner from "./SessionPauseBanner.svelte";
   import PauseControls from "./PauseControls.svelte";
   import InvitePrompt from "./InvitePrompt.svelte";
   import { basePath, TOUR_ANCHOR_ATTR, type KeybindingOptions, type KeybindingRegistration } from "@shadowcat/core";
@@ -122,8 +121,6 @@
     <strong class="app">{t("app.name")}</strong>
     <span class="world">{t("topbar.world", { world: ctx.worldName })}</span>
   </div>
-
-  <SessionPauseBanner />
 
   <div class="spacer"></div>
 
