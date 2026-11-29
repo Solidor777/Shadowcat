@@ -118,7 +118,7 @@
   h3 { margin: var(--gap-group) 0 0; font-size: var(--font-size-md); }
   .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-group); padding: var(--space-1); border-bottom: 1px solid var(--border); }
-  .field { font-family: monospace; font-weight: 600; }
+  .field { font-family: var(--font-mono); font-weight: var(--font-weight-heading); }
   .was { opacity: 0.7; }
   label { display: inline-flex; align-items: center; gap: var(--space-1); }
   .actions { display: flex; justify-content: flex-end; gap: var(--gap-group); margin-top: var(--gap-row); }

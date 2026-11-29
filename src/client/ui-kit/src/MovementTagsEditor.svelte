@@ -134,7 +134,7 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-0-5);
     min-height: 32px;
     padding: 0 var(--space-1);
     border-radius: var(--radius-1);

@@ -1,3 +1,8 @@
+import "@fontsource/lato/latin-400.css";
+import "@fontsource/lato/latin-700.css";
+import "@fontsource/open-sans/latin-400.css";
+import "@fontsource/open-sans/latin-500.css";
+import "@fontsource/open-sans/latin-700.css";
 import "./styles/global.scss";
 import { mount } from "svelte";
 import { theme, performanceController } from "@shadowcat/ui-kit";

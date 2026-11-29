@@ -138,9 +138,9 @@
   .roll-tooltip-trigger {
     position: relative;
     display: inline-flex;
-    padding: 0 6px;
+    padding: 0 var(--space-1-5);
     border-radius: var(--radius-1);
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     color: inherit;
     font: inherit;
     cursor: pointer;

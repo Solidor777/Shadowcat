@@ -563,13 +563,13 @@
   .folder-tree {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
-    padding: 0.375rem;
+    gap: var(--space-0-5);
+    padding: var(--space-1-5);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 0.125rem;
+    gap: var(--space-0-5);
   }
   .node {
     flex: 1;
@@ -608,9 +608,9 @@
   .delete-dialog {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: var(--space-0-5);
     margin: 0.25rem 0 0.25rem 1rem;
-    padding: 0.375rem;
+    padding: var(--space-1-5);
     border: 1px solid var(--border);
     background: var(--surface-raised);
     button {
@@ -623,6 +623,6 @@
   }
   input {
     min-height: 2.75rem;
-    margin-top: 0.375rem;
+    margin-top: var(--space-1-5);
   }
 </style>

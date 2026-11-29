@@ -37,6 +37,6 @@
     border-radius: var(--radius-1);
     background: var(--surface-raised);
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: var(--font-weight-heading);
   }
 </style>

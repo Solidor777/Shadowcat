@@ -62,6 +62,6 @@
 <style lang="scss">
   .template-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-group); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); background: var(--surface-base); }
   .badge { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); opacity: 0.85; }
-  .badge.changed .state { color: var(--accent); font-weight: 600; }
+  .badge.changed .state { color: var(--accent); font-weight: var(--font-weight-heading); }
   button { min-height: 44px; padding: 0 var(--space-2); border-radius: var(--radius-1); }
 </style>

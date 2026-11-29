@@ -274,7 +274,7 @@
   }
   .token-name {
     flex: 1;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-size-sm);
     color: var(--text-muted);
   }

@@ -133,7 +133,7 @@
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   .rolls { display: flex; flex-wrap: wrap; gap: var(--gap-group); }
-  .rolls button { min-height: 44px; font-family: monospace; }
+  .rolls button { min-height: 44px; font-family: var(--font-mono); }
   .rolls button:focus-visible { outline: 2px solid var(--accent); }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

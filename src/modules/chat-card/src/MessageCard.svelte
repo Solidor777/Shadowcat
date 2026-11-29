@@ -593,7 +593,7 @@
     gap: var(--gap-group);
   }
   .author {
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
   .chip {
     font-size: var(--font-size-label);
@@ -652,7 +652,7 @@
     font-style: italic;
   }
   .roll-pending {
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
   .roll-block {
     display: flex;
@@ -661,7 +661,7 @@
     padding: var(--space-1);
   }
   .roll-formula {
-    font-family: monospace;
+    font-family: var(--font-mono);
     opacity: 0.8;
   }
   .roll-result {
@@ -670,7 +670,7 @@
     gap: var(--gap-group);
     font-size: var(--font-size-figure);
     font-variant-numeric: tabular-nums;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
   .roll-pass.pass {
     color: var(--success);
@@ -687,7 +687,7 @@
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
-    padding: 0 6px;
+    padding: 0 var(--space-1-5);
     font-variant-numeric: tabular-nums;
   }
   .die-chip.dropped {
@@ -752,6 +752,7 @@
     padding: 0 var(--space-1);
   }
   .card.system {
+    font-family: var(--font-display);
     opacity: 0.75;
     font-style: italic;
   }

@@ -193,7 +193,7 @@
   }
   .label {
     display: block;
-    font-weight: 600;
+    font-weight: var(--font-weight-heading);
   }
   // Touch-target floor (mobile invariant).
   button {

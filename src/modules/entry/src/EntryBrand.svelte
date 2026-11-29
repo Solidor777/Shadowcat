@@ -31,6 +31,7 @@
     height: 64px;
   }
   .brand-name {
+    font-family: var(--font-display);
     font-size: var(--font-size-figure);
   }
   .brand-tagline {

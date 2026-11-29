@@ -95,7 +95,7 @@
   }
   .sc-panel-menu-hint {
     margin-top: var(--gap-group);
-    padding: 0.375rem 0.75rem 0.25rem;
+    padding: var(--space-1-5) 0.75rem 0.25rem;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
     font-size: var(--font-size-label);
