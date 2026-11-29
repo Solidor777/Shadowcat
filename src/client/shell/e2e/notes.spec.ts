@@ -41,7 +41,7 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await gm.getByRole("button", { name: "Create invite" }).first().click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 
@@ -104,12 +104,12 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
     // the player's tree under "Session 1" (no toggle renders: this recipient's view of the
     // parent has no children).
     await gmSheet.getByTestId("note-new-child").click();
-    // Scoped by the sheet's own <h2> heading, not `hasText` on the whole dialog: the PARENT
+    // Scoped by the sheet's own <h2> heading (found by its class, since a panel heading is hidden unless the tabs are icons), not `hasText` on the whole dialog: the PARENT
     // sheet's freshly re-rendered children list now also contains the text "Untitled note"
     // (as a child-row button), so a `hasText` filter would match both open dialogs.
     const gmChildSheet = gm
       .getByRole("dialog", { name: "Sheet", exact: true })
-      .filter({ has: gm.getByRole("heading", { name: "Untitled note", level: 2 }) });
+      .filter({ has: gm.locator("h2.panel-title", { hasText: "Untitled note" }) });
     await expect(gmChildSheet).toBeVisible({ timeout: 15_000 });
     await openPanel(player, "notes:panel");
     await expect(player.getByTestId("note-toggle")).toHaveCount(0);

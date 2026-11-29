@@ -28,11 +28,13 @@ test("rest-panels", async ({ openWalk, walkServer }) => {
     dependsOn: ["switch-to-chat-tab"],
   });
 
+  // The menu and close buttons sit in the header of the group that holds the active tab, not in the tab.
+  const notesGroup = page.locator(".dv-groupview", { has: notesTab });
   const floating = page.getByRole("dialog", { name: /Notes — floating window/ });
   await session.step(
     "pop-out-panel",
     async (io) => {
-      await io.tap(notesTab.getByRole("button", { name: "Panel options" }));
+      await io.tap(notesGroup.locator(".sc-group-menu-btn"));
       await io.tap(page.getByTestId("panel-menu-float"));
     },
     floating,
@@ -84,8 +86,7 @@ test("rest-panels", async ({ openWalk, walkServer }) => {
   await session.step(
     "close-panel",
     async (io) => {
-      await io.tap(notesTab.getByRole("button", { name: "Panel options" }));
-      await io.tap(page.getByTestId("panel-menu-close"));
+      await io.tap(notesGroup.locator(".sc-group-close-btn"));
     },
     async () => {
       await expect(notesTab).toBeHidden();

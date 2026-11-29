@@ -50,7 +50,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
     (io) => io.tap(page.getByTestId("notes-create")),
     async () => {
       await expect(notesPanel.getByTestId("note-open").filter({ hasText: NOTE_TITLE })).toBeVisible();
-      await expect(noteSheet.getByRole("heading", { name: NOTE_TITLE })).toBeVisible();
+      await expect(noteSheet.filter({ has: page.locator("h2.panel-title", { hasText: NOTE_TITLE }) })).toBeVisible();
     },
     { dependsOn: ["type-note-title"] },
   );
@@ -90,7 +90,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
     "open-weather-table",
     (io) => io.tap(weatherOpen),
     async () => {
-      await expect(tableSheet.getByRole("heading", { name: SEED_NAMES.table })).toBeVisible();
+      await expect(tableSheet.filter({ has: page.locator("h2.panel-title", { hasText: SEED_NAMES.table }) })).toBeVisible();
     },
     { dependsOn: tablesDeps },
   );
@@ -98,7 +98,7 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
   const chatPanel = page.locator('[data-tour="chat.panel"]');
   const chatDeps = (await chatPanel.isVisible()) ? [] : ["open-chat"];
   await openPanelSteps(session, "chat:panel", "open-chat", chatPanel);
-  const weatherSheet = tableSheet.filter({ has: page.getByRole("heading", { name: SEED_NAMES.table }) });
+  const weatherSheet = tableSheet.filter({ has: page.locator("h2.panel-title", { hasText: SEED_NAMES.table }) });
   await session.step(
     "draw-from-table",
     (io) => io.tap(weatherSheet.getByTestId("table-draw")),
@@ -124,11 +124,11 @@ test("rest-notes-tables", async ({ openWalk, walkServer }) => {
     (io) => io.tap(page.getByTestId("tables-create")),
     async () => {
       await expect(tablesPanel.getByTestId("table-open").filter({ hasText: TABLE_NAME })).toBeVisible();
-      await expect(tableSheet.getByRole("heading", { name: TABLE_NAME })).toBeVisible();
+      await expect(tableSheet.filter({ has: page.locator("h2.panel-title", { hasText: TABLE_NAME }) })).toBeVisible();
     },
     { dependsOn: ["name-table"] },
   );
-  const lootSheet = tableSheet.filter({ has: page.getByRole("heading", { name: TABLE_NAME }) });
+  const lootSheet = tableSheet.filter({ has: page.locator("h2.panel-title", { hasText: TABLE_NAME }) });
   await session.step(
     "add-row",
     (io) => io.tap(lootSheet.getByTestId("table-add-row")),

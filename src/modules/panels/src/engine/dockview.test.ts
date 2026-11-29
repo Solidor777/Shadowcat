@@ -2962,7 +2962,7 @@ test("a group whose tab labels do not fit shows icons only, and full labels agai
       observe(target: Element): void {
         // Only observers of the tab strip are driven; dockview's own overflow observer watches it too, so
         // the entry carries the fields that observer reads.
-        if (target.classList.contains("dv-tabs-container")) {
+        if (target.classList.contains("dv-tabs-and-actions-container")) {
           const entry = { target, contentRect: { width: 0, height: 0 } } as unknown as ResizeObserverEntry;
           resizeCallbacks.push(() => this.cb([entry], this as unknown as ResizeObserver));
         }
@@ -2985,17 +2985,40 @@ test("a group whose tab labels do not fit shows icons only, and full labels agai
     const tabs = [...attachedHost.querySelectorAll<HTMLElement>(".sc-tab")];
     expect(tabs).toHaveLength(3);
     const strip = tabs[0]!.closest<HTMLElement>(".dv-tabs-container")!;
+    const header = strip.closest<HTMLElement>(".dv-tabs-and-actions-container")!;
     const groupEl = strip.closest<HTMLElement>(".dv-groupview")!;
-    let stripWidth = 120;
-    Object.defineProperty(strip, "clientWidth", { get: () => stripWidth });
-    // Labels need 300px in total, icons alone 120px.
+    let roomWidth = 120;
+    Object.defineProperty(header, "clientWidth", { get: () => roomWidth });
+    // Labels need 100px per tab, icons alone 40px.
     for (const tab of tabs) tabSizers.set(tab, { fullWidth: () => 100, iconWidth: () => 40 });
+    // The strip is content-sized, as in the browser: as wide as its tabs in the mode they are in, never
+    // as wide as the room the header offers.
+    Object.defineProperty(strip, "clientWidth", {
+      get: () => strip.querySelectorAll(".sc-tab").length * (groupEl.hasAttribute("data-sc-tabs-icons") ? 40 : 100),
+    });
 
     for (const refit of resizeCallbacks) refit();
     expect(groupEl.getAttribute("data-sc-tabs-icons")).toBe("true");
     expect(tabs.every((tab) => tab.querySelector(".sc-tab-label")?.textContent)).toBe(true);
 
-    stripWidth = 400;
+    roomWidth = 400;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.hasAttribute("data-sc-tabs-icons")).toBe(false);
+
+    // Narrowing again collapses once more, and a room that is exactly enough keeps the labels.
+    roomWidth = 299;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.getAttribute("data-sc-tabs-icons")).toBe("true");
+    roomWidth = 300;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.hasAttribute("data-sc-tabs-icons")).toBe(false);
+
+    // Closing tabs gives the remaining ones their labels back without any resize.
+    roomWidth = 200;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.getAttribute("data-sc-tabs-icons")).toBe("true");
+    tabs[1]!.remove();
+    tabs[2]!.remove();
     for (const refit of resizeCallbacks) refit();
     expect(groupEl.hasAttribute("data-sc-tabs-icons")).toBe(false);
   } finally {

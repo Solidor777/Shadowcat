@@ -110,7 +110,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
     "open-own-sheet",
     (io) => io.tap(row.getByRole("button", { name: "Open sheet" })),
     async () => {
-      await expect(sheet.getByRole("heading", { name: SEED_NAMES.heroA })).toBeVisible();
+      await expect(sheet.filter({ has: page.locator("h2.panel-title", { hasText: SEED_NAMES.heroA }) })).toBeVisible();
     },
     { dependsOn: ["search-own-actor"] },
   );

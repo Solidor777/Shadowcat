@@ -211,7 +211,8 @@ export async function createAccount(
   await page.getByLabel("Password", { exact: true }).fill(password);
   if (opts.admin === true) await page.getByLabel("Server administrator").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText(`Created account ${username}.`)).toBeVisible({
+  // The result shows in the form and again in the live region, so the first match is the visible one.
+  await expect(page.getByText(`Created account ${username}.`).first()).toBeVisible({
     timeout: ACCOUNT_CREATED_TIMEOUT_MS,
   });
 }
