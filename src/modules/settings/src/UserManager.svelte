@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { getAppContext, confirmDialog, LiveRegion, PasswordField } from "@shadowcat/ui-kit";
   import { listUsers, createUser, deleteUser, type ServerUser } from "@shadowcat/core";
 
@@ -59,6 +60,9 @@
     if (!confirmed) return;
     busy = true;
     deleteError = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
     try {
       await deleteUser(u.id);
       await load();
@@ -125,6 +129,10 @@
     busy = true;
     error = null;
     created = null;
+    // The cleared text is flushed to the region before the result is written, so an identical
+    // result is a change and is announced again.
+    announcement = "";
+    await tick();
     try {
       const user = await createUser({
         username,

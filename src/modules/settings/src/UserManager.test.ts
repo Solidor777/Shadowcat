@@ -66,6 +66,24 @@ describe("UserManager", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it("writes the live region again for a repeated identical create error", async () => {
+    const { createUser } = await import("@shadowcat/core");
+    vi.mocked(createUser).mockRejectedValue(new Error("username already taken"));
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    await fireEvent.input(screen.getByLabelText("settings.users.username"), { target: { value: "root-admin" } });
+    await fireEvent.input(screen.getByLabelText("settings.users.password"), { target: { value: "pw-collision" } });
+    await fireEvent.click(screen.getByText("settings.users.create"));
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(screen.getByText("settings.users.create"));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    vi.mocked(createUser).mockResolvedValue({ id: "u-3", username: "new-player", server_role: "user" });
+  });
+
   it("renders nothing and fetches nothing for a non-admin, even a world GM", async () => {
     const { listUsers } = await import("@shadowcat/core");
     const { container } = render(UserManager, {

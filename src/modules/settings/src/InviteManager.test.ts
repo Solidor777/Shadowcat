@@ -108,6 +108,36 @@ describe("InviteManager", () => {
     expect(visible.hasAttribute("aria-live")).toBe(false);
   });
 
+  it("writes the live region again for every mint, even with identical text", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes).toEqual(["settings.invites.minted", "settings.invites.minted"]);
+  });
+
+  it("writes the live region again for a repeated identical copy failure", async () => {
+    vi.mocked(copyText).mockResolvedValue(false);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByLabelText("settings.invites.code");
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    const copy = screen.getByRole("button", { name: "settings.invites.copy" });
+    await fireEvent.click(copy);
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(copy);
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    vi.mocked(copyText).mockResolvedValue(true);
+  });
+
   it("announces a failed mint through the live region", async () => {
     const { createWorldInvite } = await import("@shadowcat/core");
     vi.mocked(createWorldInvite).mockRejectedValueOnce(new Error("boom"));

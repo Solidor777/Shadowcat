@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { getAppContext, EmptyState, LiveRegion, Select, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
@@ -121,6 +122,10 @@
     e?.preventDefault();
     busy = true;
     error = null;
+    // The cleared text is flushed to the region before the result is written, so an identical
+    // result is a change and is announced again.
+    announcement = "";
+    await tick();
     minted = null;
     copyFailed = false;
     try {
@@ -148,6 +153,9 @@
   async function copyCode(): Promise<void> {
     if (minted === null) return;
     copyFailed = false;
+    // Flush the cleared text first so a repeated copy failure re-announces.
+    announcement = "";
+    await tick();
     if (await copyText(minted)) {
       notify(t("settings.invites.copied"));
       return;
@@ -174,6 +182,9 @@
    */
   async function revoke(id: string): Promise<void> {
     error = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
     try {
       await revokeWorldInvite(world, id);
       await refresh();
@@ -302,7 +313,12 @@
     <h3 class="section-title">{t("settings.invites.members")}</h3>
     <!-- A redemption happens in the invitee's session, so nothing here can
          observe it: the GM re-reads on demand. -->
-    <button type="button" onclick={() => refresh()}>{t("settings.invites.refresh")}</button>
+    <button type="button" onclick={async () => {
+      // Flush the cleared text first so a repeated failure re-announces.
+      announcement = "";
+      await tick();
+      await refresh();
+    }}>{t("settings.invites.refresh")}</button>
     <ul>
       {#each members as member (member.user)}
         <li><span>{member.username} — {member.role}</span></li>
