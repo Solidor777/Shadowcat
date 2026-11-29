@@ -76,7 +76,7 @@ test("a GM nudges a bar leaf, raises elevation and toggles a condition from the 
   await sheet.getByLabel("New field value").fill("7");
   await sheet.getByRole("button", { name: "Add field" }).click();
   await expect(sheet.getByLabel("hp", { exact: true })).toHaveValue("7");
-  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }).click();
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
 
   // Place a linked token and select it; the quick-edit section appears.
   await actors.getByRole("button", { name: "Brute" }).click();

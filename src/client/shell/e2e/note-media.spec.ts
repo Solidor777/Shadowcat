@@ -209,7 +209,7 @@ test("note media: image, PDF and video pages render, a deleted asset shows the p
   await expect(handout.locator("embed")).toHaveCount(0);
   await expect(handout.getByTestId("note-media-missing")).toHaveCount(0);
   // Floating sheets stack over one another; each is closed once checked so a later one is clickable.
-  await handout.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }).click();
+  await handout.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
   await expect(handout).toBeHidden();
 
   // Video: the element loads the clip's metadata.
@@ -218,7 +218,7 @@ test("note media: image, PDF and video pages render, a deleted asset shows the p
   await expect(recording.getByTestId("note-media")).toHaveAttribute("data-media-kind", "video");
   await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(1);
   await expect(recording.getByTestId("note-media-missing")).toHaveCount(0);
-  await recording.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".dv-tab:not(.dv-inactive-tab)").getByRole("button", { name: "Close" }).click();
+  await recording.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
   await expect(recording).toBeHidden();
 
   // Change media: the image page is repointed at the second image.
