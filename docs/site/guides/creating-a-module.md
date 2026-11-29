@@ -528,7 +528,11 @@ but calling it, or reaching through it, throws a `TypeError`:
 reads as a property, such as `navigator.deviceMemory`, yields `undefined` without
 throwing and is not banned.
 Build ids with `randomUuid` from `@shadowcat/core`, which falls back to
-`crypto.getRandomValues` (available everywhere). For any other member, feature-detect
+`crypto.getRandomValues` (available everywhere). To copy text to the clipboard, call
+`copyText` from `@shadowcat/ui-kit`: it uses the clipboard API on a secure page and a
+select-and-copy fallback on plain HTTP, and resolves `false` instead of throwing. The
+gate allows `navigator.clipboard` only in that helper's file, so a direct call anywhere
+else fails it. For any other member, feature-detect
 it and degrade rather than assuming it exists. The engine's own modules are held to
 this by a lint gate that also rejects destructured, optional-chained and
 string-keyed spellings.
