@@ -64,7 +64,7 @@
     min-width: 0;
   }
   .sc-settings-row-description {
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--font-size-sm);
   }
   .sc-settings-row-control {
@@ -79,7 +79,7 @@
     flex: none;
     min-width: var(--input-height-coarse);
     min-height: var(--input-height-coarse);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     cursor: pointer;
     &:focus-visible {
       outline: 2px solid var(--accent);

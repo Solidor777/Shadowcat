@@ -37,7 +37,7 @@
     gap: var(--space-2);
     padding: var(--space-4);
     text-align: center;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
   .sc-empty-state-message {
     margin: 0;
