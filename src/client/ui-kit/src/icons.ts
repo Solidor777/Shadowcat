@@ -58,6 +58,7 @@ import move from "@phosphor-icons/core/assets/regular/arrows-left-right.svg?raw"
 import grip from "@phosphor-icons/core/assets/regular/dots-six-vertical.svg?raw";
 import arrowUp from "@phosphor-icons/core/assets/regular/arrow-up.svg?raw";
 import arrowDown from "@phosphor-icons/core/assets/regular/arrow-down.svg?raw";
+import reset from "@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg?raw";
 import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
 import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
 import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
@@ -184,6 +185,8 @@ export const ICONS = {
   infinity,
   /** More actions: opens a row's menu. */
   more,
+  /** Reset a setting to its default. */
+  reset,
 } as const;
 
 /** A name in `ICONS`. */

@@ -361,6 +361,8 @@ A row that offers actions builds one list of `ContextMenuItem` entries (each may
 
 `EmptyState` fills a panel that has nothing to show: pass an `icon` (an `ICONS` key), a translated `message`, and optionally an `actionLabel` with `onaction` for one button. It holds no text of its own. `LiveRegion` announces a change to screen readers: pass `message` and optionally `politeness` (`"polite"` or `"assertive"`). The region is in the page from mount with no text, and the text is written when `message` changes.
 
+`SettingsRow` lays out one setting: pass `label`, an optional `description`, the control as the child snippet, and `controlId` (the control's id) so the label targets it. When `changed` is true and `onreset` is given, a reset arrow sits beside the control. `disabledReason` is an action for a control that is unavailable: `use:disabledReason={{ disabled, reason }}` sets `aria-disabled` instead of `disabled`, so a tap still arrives and shows `reason` in a short bubble for three seconds. `longPressLabel` is an action that shows an icon's name above it when a finger rests on it: `use:longPressLabel={{ label }}`. Mouse and pen never trigger it.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:

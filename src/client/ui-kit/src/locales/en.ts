@@ -1124,6 +1124,8 @@ export const en: Messages = {
   "intent.rejected.paused": "The game is paused.",
   "contextMenu.label": "Actions",
   "ui.more": "More",
+  "ui.reset": "Reset",
+  "ui.resetSetting": "Reset {setting}",
   "notes.tab": "Notes",
   "notes.open": "Open",
   "notes.search": "Search notes",
