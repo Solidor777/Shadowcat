@@ -214,3 +214,22 @@ describe("Settings buttons and titles", () => {
     expect(screen.getByRole("heading", { level: 2, name: "settings.title" }).classList.contains("panel-title")).toBe(true);
   });
 });
+
+describe("Settings role and module manager", () => {
+  it("does not render the module manager", () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "gm" }) });
+    expect(container.querySelector(".module-manager")).toBeNull();
+  });
+
+  it("shows the translated role name, not the raw role value", () => {
+    const t = (key: string) => (key === "role.gm" ? "GM" : key === "settings.role" ? "Role: {role}" : key);
+    const { container } = render(Settings, {
+      context: setAppContextForTest({
+        role: "gm",
+        t: (key: string, params?: Record<string, string | number>) =>
+          key === "settings.role" ? `Role: ${params?.role}` : t(key),
+      }),
+    });
+    expect(container.textContent).toContain("Role: GM");
+  });
+});

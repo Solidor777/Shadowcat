@@ -18,7 +18,7 @@ export const tables: Module = {
       contract: PANEL_CONTRACT,
       order: 3,
       component: TablesPanel,
-      panel: { icon: "tables", labelKey: "tables.tab" },
+      panel: { icon: "tables", labelKey: "tables.tab", group: "content" },
     });
   },
 };

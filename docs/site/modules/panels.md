@@ -52,7 +52,7 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;
   depends on `core-ui ^0.1.0`.
 - **Provides** `shadowcat.panel` (multi) — the contract panels contribute into,
-  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge, title). `icon` is a name
+  with `PanelMeta` (icon, labelKey, gmOnly, group, defaultPlacement, badge, title). `icon` is a name
   from the ui-kit icon set or any text (such as an emoji); a name is resolved first, and
   any other string is drawn as plain text, never as markup.
 - `PanelMeta.title` is an optional live `PanelTitle` (`get(): string | null` plus

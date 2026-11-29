@@ -410,3 +410,40 @@ test("a saved layout's menu deletes it after a confirmation", async () => {
   await fireEvent.click(await screen.findByTestId("context-menu-item-delete"));
   await vi.waitFor(() => expect(layoutCalls).toEqual(["remove:Mock layout"]));
 });
+
+test("the launcher lists the panels under Play, Content and Settings headings, then ungrouped panels, then Layouts", async () => {
+  const { bridge } = bridgeWith([
+    ["mod:panel", { icon: "m", labelKey: "mod.tab" }],
+    ["settings:panel", { icon: "settings", labelKey: "settings.userTab", group: "settings" }],
+    ["actors:panel", { icon: "actors", labelKey: "actors.tab", group: "content" }],
+    ["chat:panel", { icon: "chat", labelKey: "chat.tab", group: "play" }],
+    ["notes:panel", { icon: "notes", labelKey: "notes.tab", group: "content" }],
+  ]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const menu = screen.getByTestId("launcher-menu");
+  const headings = [...menu.querySelectorAll(".sc-launcher-heading")].map((h) => h.textContent);
+  expect(headings).toEqual(["topbar.group.play", "topbar.group.content", "topbar.group.settings", "panels.layouts"]);
+  const order = [...menu.querySelectorAll("[data-testid^='launcher-item-'], .sc-launcher-heading")].map(
+    (e) => e.getAttribute("data-testid") ?? e.textContent,
+  );
+  expect(order).toEqual([
+    "topbar.group.play",
+    "launcher-item-chat:panel",
+    "topbar.group.content",
+    "launcher-item-actors:panel",
+    "launcher-item-notes:panel",
+    "topbar.group.settings",
+    "launcher-item-settings:panel",
+    "launcher-item-mod:panel",
+    "panels.layouts",
+  ]);
+});
+
+test("a group with no panel draws no heading", async () => {
+  const { bridge } = bridgeWith([["chat:panel", { icon: "chat", labelKey: "chat.tab", group: "play" }]]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const headings = [...screen.getByTestId("launcher-menu").querySelectorAll(".sc-launcher-heading")].map((h) => h.textContent);
+  expect(headings).toEqual(["topbar.group.play", "panels.layouts"]);
+});

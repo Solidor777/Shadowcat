@@ -65,7 +65,7 @@ describe("default module set — default docked panel", () => {
     expect(docked).toEqual(["chat:panel"]);
     expect(layout.expanded.minimized).toEqual([]);
     expect(layout.compact.order.sort()).toEqual(
-      ["chat:panel", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
+      ["chat:panel", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
     );
   });
 });
@@ -124,7 +124,7 @@ describe("default module set — panel icons", () => {
       m.register(ctx);
     }
     const icons = contributions.contributionsFor(PANEL_CONTRACT).map((c) => c.panel?.icon ?? "");
-    expect(icons).toHaveLength(13);
+    expect(icons).toHaveLength(14);
     for (const icon of icons) expect(Object.keys(ICONS), icon).toContain(icon);
     expect(new Set(icons).size).toBe(icons.length);
   });

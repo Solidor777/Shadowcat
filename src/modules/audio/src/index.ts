@@ -18,7 +18,7 @@ export const audio: Module = {
       contract: PANEL_CONTRACT,
       order: 4,
       component: AudioPanel,
-      panel: { icon: "audio", labelKey: "audio.tab" },
+      panel: { icon: "audio", labelKey: "audio.tab", group: "content" },
     });
   },
 };

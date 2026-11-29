@@ -22,6 +22,7 @@ describe("chat module", () => {
     expect(list[0].panel).toEqual({
       icon: "chat",
       labelKey: "chat.tab",
+      group: "play",
       defaultPlacement: { kind: "docked", zone: "right" },
       badge: chatUnreadBadge,
     });

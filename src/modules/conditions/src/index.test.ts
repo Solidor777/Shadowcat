@@ -13,6 +13,7 @@ describe("conditions module", () => {
     expect(list[0].panel).toEqual({
       icon: "conditions",
       labelKey: "conditions.tab",
+      group: "content",
     });
   });
 });

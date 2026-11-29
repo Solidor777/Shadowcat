@@ -21,7 +21,7 @@
 </script>
 
 <footer class="statusbar">
-  <span>{ctx.t("statusbar.role", { role })}</span>
+  <span>{ctx.t("statusbar.role", { role: ctx.t("role." + role) })}</span>
   {#if !unlocked || ctx.audio.needsGesture}
     <button
       type="button"

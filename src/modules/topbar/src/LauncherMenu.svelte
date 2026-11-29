@@ -30,6 +30,27 @@
   // module install/uninstall.
   const panels = $derived([...ctx.panels.metaMap.entries()].map(([id, meta]) => ({ id, meta })));
 
+  /** The built-in launcher groups in display order; a panel's `PanelMeta.group` names one by `id`. */
+  const GROUPS = [
+    { id: "play", headingKey: "topbar.group.play" },
+    { id: "content", headingKey: "topbar.group.content" },
+    { id: "settings", headingKey: "topbar.group.settings" },
+  ];
+  // Each non-empty group with its panels (metaMap order within a group).
+  const groups = $derived(
+    GROUPS.map((g) => ({ ...g, items: panels.filter((p) => p.meta.group === g.id) })).filter((g) => g.items.length > 0),
+  );
+  // Panels with an absent or unknown group, listed after the groups.
+  const ungrouped = $derived(panels.filter((p) => !GROUPS.some((g) => g.id === p.meta.group)));
+  // Every panel in display order; a panel's position is its roving-focus index in `itemEls`.
+  const ordered = $derived([...groups.flatMap((g) => g.items), ...ungrouped]);
+  // The rendered blocks: each headed group, then one headingless block of ungrouped panels.
+  const sections = $derived([
+    ...groups.map((g) => ({ id: g.id, headingKey: g.headingKey as string | undefined, items: g.items })),
+    ...(ungrouped.length > 0 ? [{ id: "ungrouped", headingKey: undefined as string | undefined, items: ungrouped }] : []),
+  ]);
+  const itemIndex = $derived(new Map(ordered.map((p, i) => [p.id, i])));
+
   // The saved layout names, read reactively through the bridge (`layouts.list` tracks every save and
   // removal made after the panel host binds).
   const layoutNames = $derived(ctx.panels.layouts.list());
@@ -296,20 +317,28 @@
       aria-label={t("topbar.launcher")}
       data-testid="launcher-menu"
     >
-      {#each panels as p, i (p.id)}
-        <button
-          type="button"
-          role="menuitemcheckbox"
-          class="sc-launcher-item btn-ghost"
-          data-testid="launcher-item-{p.id}"
-          aria-checked={ctx.panels.isOpen(p.id)}
-          bind:this={itemEls[i]}
-          onclick={() => activate(p.id)}
-          onkeydown={(e) => onItemKeydown(e, i)}
-        >
-          <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
-          <span>{t(p.meta.labelKey)}</span>
-        </button>
+      {#each sections as g (g.id)}
+        <div role={g.headingKey ? "group" : "none"} aria-label={g.headingKey ? t(g.headingKey) : undefined}>
+          {#if g.headingKey}
+            <span class="sc-launcher-heading" aria-hidden="true">{t(g.headingKey)}</span>
+          {/if}
+          {#each g.items as p (p.id)}
+            {@const i = itemIndex.get(p.id) ?? 0}
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              class="sc-launcher-item btn-ghost"
+              data-testid="launcher-item-{p.id}"
+              aria-checked={ctx.panels.isOpen(p.id)}
+              bind:this={itemEls[i]}
+              onclick={() => activate(p.id)}
+              onkeydown={(e) => onItemKeydown(e, i)}
+            >
+              <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
+              <span>{t(p.meta.labelKey)}</span>
+            </button>
+          {/each}
+        </div>
       {/each}
       <div class="sc-launcher-separator" role="separator"></div>
       <div role="group" aria-label={t("panels.layouts")}>
@@ -319,9 +348,9 @@
           role="menuitem"
           class="sc-launcher-item btn-ghost"
           data-testid="launcher-save-layout"
-          bind:this={itemEls[panels.length]}
+          bind:this={itemEls[ordered.length]}
           onclick={saveLayout}
-          onkeydown={(e) => onItemKeydown(e, panels.length)}
+          onkeydown={(e) => onItemKeydown(e, ordered.length)}
         >
           <span class="sc-launcher-icon" aria-hidden="true"><Icon svg={ICONS.plus} /></span>
           <span>{t("panels.saveLayout")}</span>
@@ -333,9 +362,9 @@
               role="menuitem"
               class="sc-launcher-item btn-ghost"
               data-testid="launcher-layout-{name}"
-              bind:this={itemEls[panels.length + 1 + i]}
+              bind:this={itemEls[ordered.length + 1 + i]}
               onclick={() => loadLayout(name)}
-              onkeydown={(e) => onItemKeydown(e, panels.length + 1 + i)}
+              onkeydown={(e) => onItemKeydown(e, ordered.length + 1 + i)}
             >
               <span class="sc-launcher-icon" aria-hidden="true"><Icon svg={ICONS.list} /></span>
               <span class="sc-launcher-layout-name">{name}</span>
@@ -356,9 +385,9 @@
         role="menuitem"
         class="sc-launcher-item btn-ghost"
         data-testid="launcher-reset-layout"
-        bind:this={itemEls[panels.length + 1 + layoutNames.length]}
+        bind:this={itemEls[ordered.length + 1 + layoutNames.length]}
         onclick={resetLayout}
-        onkeydown={(e) => onItemKeydown(e, panels.length + 1 + layoutNames.length)}
+        onkeydown={(e) => onItemKeydown(e, ordered.length + 1 + layoutNames.length)}
       >
         <span class="sc-launcher-icon" aria-hidden="true">↺</span>
         <span>{t("panels.resetLayout")}</span>

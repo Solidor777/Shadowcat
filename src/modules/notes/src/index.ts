@@ -19,7 +19,7 @@ export const notes: Module = {
       contract: PANEL_CONTRACT,
       order: 3,
       component: NotesPanel,
-      panel: { icon: "notes", labelKey: "notes.tab" },
+      panel: { icon: "notes", labelKey: "notes.tab", group: "content" },
     });
     ctx.contributions.contribute({ id: "notes:tour", contract: TOUR_CONTRACT, component: null, tour: notesTour });
   },

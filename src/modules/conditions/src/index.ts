@@ -19,7 +19,7 @@ export const conditions: Module = {
       contract: PANEL_CONTRACT,
       order: 4,
       component: ConditionsPanel,
-      panel: { icon: "conditions", labelKey: "conditions.tab" },
+      panel: { icon: "conditions", labelKey: "conditions.tab", group: "content" },
     });
   },
 };

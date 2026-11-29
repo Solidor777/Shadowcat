@@ -32,7 +32,7 @@ export const assetBrowser: Module = {
       contract: PANEL_CONTRACT,
       order: 1,
       component: AssetBrowserPanel,
-      panel: { icon: "assetBrowser", labelKey: "assetBrowser.tab", gmOnly: true },
+      panel: { icon: "assetBrowser", labelKey: "assetBrowser.tab", group: "content", gmOnly: true },
     });
     registerSetting(ctx, {
       id: "asset-browser:layout",

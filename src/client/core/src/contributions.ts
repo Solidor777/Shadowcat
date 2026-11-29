@@ -97,6 +97,9 @@ export interface PanelMeta {
   labelKey: string;
   /** Advisory UI filter only; the host is responsible for hiding gmOnly panels. */
   gmOnly?: boolean;
+  /** Launcher group the panel is listed under: `"play"`, `"content"` or `"settings"`. An absent or
+   * unknown value lists the panel after the groups. */
+  group?: string;
   /** Where the panel starts when first contributed; absent means launcher-only (closed). */
   defaultPlacement?: DefaultPlacement;
   /** Optional live unread/notification count rendered in the tab chrome. */

@@ -67,6 +67,7 @@ import reset from "@phosphor-icons/core/assets/regular/arrow-counter-clockwise.s
 import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
 import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
 import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
+import modules from "@phosphor-icons/core/assets/regular/puzzle-piece.svg?raw";
 import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
 import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
 import ticket from "@phosphor-icons/core/assets/regular/ticket.svg?raw";
@@ -214,6 +215,8 @@ export const ICONS = {
   archive,
   /** A search with no match. */
   magnifyingGlass,
+  /** The module manager panel. */
+  modules,
 } as const;
 
 /** A name in `ICONS`. */

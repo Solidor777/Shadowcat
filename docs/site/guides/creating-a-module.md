@@ -127,7 +127,9 @@ the tab. `icon` is either a name from the ui-kit icon set (such as `"audio"`) or
 text, such as an emoji; a name is resolved first, and any other string is drawn as
 plain text, never as markup. `gmOnly: true` hides the panel from non-GM users (a UI filter — the
 server still enforces real permissions on everything the panel does), and an
-absent `defaultPlacement` means the panel starts launcher-only (closed).
+absent `defaultPlacement` means the panel starts launcher-only (closed). The optional
+`group` (`"play"`, `"content"` or `"settings"`) lists the panel under that heading in the
+launcher; a panel with no group, or an unknown one, is listed after the groups.
 
 `labelKey` is resolved against the host's i18n catalog. Register your module's own
 messages via `ctx.i18n.addMessages(locale, messages)` before contributing the panel

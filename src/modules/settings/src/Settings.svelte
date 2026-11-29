@@ -5,7 +5,6 @@
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
   import { i18n, locale } from "@shadowcat/ui-kit";
   import { BUILTIN_THEMES, theme, Select, type SelectOption } from "@shadowcat/ui-kit";
-  import ModuleManager from "./ModuleManager.svelte";
   import InviteManager from "./InviteManager.svelte";
   import UserManager from "./UserManager.svelte";
   import ChangePasswordForm from "./ChangePasswordForm.svelte";
@@ -113,7 +112,7 @@
 
 <section class="panel" data-tour="settings.panel">
   <h2 class="panel-title">{t("settings.title")}</h2>
-  <p>{t("settings.role", { role })}</p>
+  <p>{t("settings.role", { role: t("role." + role) })}</p>
   <div>{t("settings.language")}
     <span data-tour="settings.language">
       <Select options={languageOptions} value={locale()} onchange={(next) => i18n.setLocale(next)} label={t("settings.language")} />
@@ -141,9 +140,6 @@
     {/key}
   {/if}
   <PerformanceEditor />
-  {#if role === "gm"}
-    <ModuleManager />
-  {/if}
   {#each sections as section (section.id)}
     {@const SectionComponent = section.component as Component<Record<string, unknown>>}
     <section class="contributed-settings-section">

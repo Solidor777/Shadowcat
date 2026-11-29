@@ -13,6 +13,7 @@ describe("factions module", () => {
     expect(list[0].panel).toEqual({
       icon: "factions",
       labelKey: "factions.tab",
+      group: "content",
     });
   });
 });

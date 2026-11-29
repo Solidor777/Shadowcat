@@ -17,6 +17,7 @@ describe("asset-browser module", () => {
     expect(list[0].panel).toEqual({
       icon: "assetBrowser",
       labelKey: "assetBrowser.tab",
+      group: "content",
       gmOnly: true,
     });
   });

@@ -16,6 +16,7 @@ describe("game-settings module", () => {
     expect(list[0].panel).toEqual({
       icon: "gameSettings",
       labelKey: "gameSettings.tab",
+      group: "settings",
       gmOnly: true,
     });
   });

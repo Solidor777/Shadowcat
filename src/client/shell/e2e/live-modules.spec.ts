@@ -74,6 +74,7 @@ test("live modules: enabling and disabling a module changes a seated player's cl
     expect(await fixtureProperty(player)).toBe("");
 
     // The GM enables the module: the player's stylesheet appears and applies.
+    await openPanel(gm, "settings:modules");
     const manager = gm.locator(".module-manager");
     await expect(manager).toBeVisible();
     await manager.getByRole("checkbox", { name: FIXTURE_MODULE }).check();

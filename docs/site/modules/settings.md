@@ -3,14 +3,15 @@
 ## Purpose
 
 The Settings panel: session controls (locale, leave world, logout) plus the
-administration managers — users, world invites, and installed-module
-enablement.
+administration managers — users and world invites. Installed-module
+enablement lives in the separate GM-only Modules panel.
 
 ## Contributions
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, icon `settings`, labelKey `settings.tab`, launcher-closed |
+| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, group `settings`, icon `settings`, labelKey `settings.userTab` ("User Settings"), launcher-closed |
+| `settings:modules` | `shadowcat.panel` | `ModulesPanel` | order 8, group `settings`, icon `modules`, labelKey `settings.modulesTab`, **gmOnly**, launcher-closed |
 | `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title` |
 | `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly` |
 | `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly` |
@@ -19,6 +20,7 @@ enablement.
 ## Components
 
 - `Settings.svelte` — the panel shell.
+- `ModulesPanel.svelte` — hosts `ModuleManager.svelte` in the GM-only Modules panel.
 - `UserManager.svelte` — admin account management.
 - `BackupManager.svelte` — server-admin backup management, mounted as a
   settings section (a section with `serverAdminOnly` is rendered, heading
@@ -38,8 +40,8 @@ enablement.
 ## Performance
 
 `PerformanceEditor.svelte` is a built-in section of the Settings panel (not a
-contribution — the theme editor is the precedent), inserted between the theme
-block and the module manager. It drives `AppContext.performance` (a
+contribution — the theme editor is the precedent), inserted after the theme
+block. It drives `AppContext.performance` (a
 `PerformanceController`, per-device only, persisted in `localStorage` — never
 the server `ui_state`). Its controls: a preset radio (`auto` / `mobile` /
 `balanced` / `quality`, with a `custom` badge once any field diverges), a
