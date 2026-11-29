@@ -62,7 +62,8 @@
 <style lang="scss">
   .sc-settings-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    // The label never shrinks below its longest word; a wide control gives way to it.
+    grid-template-columns: minmax(min-content, 1fr) auto;
     align-items: center;
     gap: var(--space-2) var(--space-3);
     padding: var(--space-1) 0;
@@ -84,6 +85,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
+    min-width: 0;
+    :global(.sc-select) {
+      min-width: 0;
+      max-width: 100%;
+    }
   }
   .sc-settings-row-reset {
     display: inline-flex;

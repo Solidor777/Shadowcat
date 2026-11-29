@@ -49,8 +49,10 @@ const seedBands = () => [
 ];
 
 function renderPanel(dispatchIntent: (ops: WireOperation[]) => void, docs: WireDocument[]) {
+  // The server seeds the world-settings document at world creation, and the vision page needs it.
+  const seeded = docs.some((doc) => doc.doc_type === "world-settings") ? docs : [buildWorldSettingsDoc("w1", undefined, "ws-seed"), ...docs];
   return render(GameSettingsPanel, {
-    context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(...docs), dispatchIntent, t }),
+    context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(...seeded), dispatchIntent, t }),
   });
 }
 
@@ -206,7 +208,7 @@ describe("vision-mode editor", () => {
     render(GameSettingsPanel, {
       context: setAppContextForTest({
         role: "gm", world: "w1", dispatchIntent, t, contributions,
-        documents: storeWith(buildVisionModesDoc("w1", { modes } as VisionModesEngine, "vm1")),
+        documents: storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildVisionModesDoc("w1", { modes } as VisionModesEngine, "vm1")),
       }),
     });
 
@@ -242,7 +244,7 @@ describe("vision-mode editor", () => {
     render(GameSettingsPanel, {
       context: setAppContextForTest({
         role: "gm", world: "w1", dispatchIntent: vi.fn(), t, contributions,
-        documents: storeWith(buildVisionModesDoc("w1", undefined, "vm1")),
+        documents: storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildVisionModesDoc("w1", undefined, "vm1")),
       }),
     });
     const select = screen.getByLabelText("Render hint for vision mode normal");
@@ -263,7 +265,7 @@ describe("vision-mode editor", () => {
         store.applyCommand({ seq: store.appliedSeq + 1, world_id: "w1", author: "a", ts: 0, ops: [change] });
       }
     });
-    const store = storeWith(buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1"));
+    const store = storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1"));
     render(GameSettingsPanel, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent, t }),
     });

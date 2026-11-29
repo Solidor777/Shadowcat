@@ -1,14 +1,13 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, confirmDialog, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, Select, SettingsLayout, type SettingsCategory } from "@shadowcat/ui-kit";
   import {
     DEFAULT_WORLD_SETTINGS,
     resolveSettingProvenance,
-    resolveGradation,
     buildUpdate,
     listAssets, queryScenesInCreationOrder,
-    VISION_TREATMENT_CONTRACT,
-    type WorldSettingsEngine, type LightGradationEngine, type VisionModesEngine, type VisionMode, type RenderHint, type Perception,
+    type WorldSettingsEngine,
     type SceneEngine, type WireDocument, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, type DiceSettingsEngine,
     type ChatSettingsEngine, type ChannelRegistryEngine,
     type SettingPath,
@@ -19,6 +18,14 @@
   import CombatSettings from "./CombatSettings.svelte";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
   import ResourceRegistryEditor from "./ResourceRegistryEditor.svelte";
+  import MovementSettings from "./MovementSettings.svelte";
+  import TokenSettings from "./TokenSettings.svelte";
+  import VisionSettings from "./VisionSettings.svelte";
+  import LightingSettings from "./LightingSettings.svelte";
+  import {
+    FACING_TURN_RULE, FOG_POOLING, GRID_KIND, GRID_KIND_LABEL, LIGHTMODE, LIGHTMODE_LABEL, MOVEMENT, MOVEMENT_LABEL,
+    MOVEMENT_MODEL, MOVEMENT_MODEL_LABEL, type WorldDefaultsPath,
+  } from "./worldDefaults";
 
   const ctx = getAppContext();
 
@@ -94,14 +101,6 @@
     return resolveSettingProvenance(ctx.documents, undefined, path);
   }
 
-  /** Exact `WorldSceneDefaults`/`Pathfinding`/`AnimationSettings` leaves this panel's
-   * world-defaults section renders a reset control for. The world layer is an
-   * `Option`-lifted overlay, so reset is a CLEAR: it writes `null` at the leaf
-   * (null and absent are wire-equivalent) and resolution falls through to the
-   * system layer, then the engine literal — the client never writes a
-   * resolved literal it would have to know. */
-  type WorldDefaultsPath = Exclude<SettingPath, `combat.${string}`>;
-
   /**
    * Clear a world-defaults overlay leaf: writes `null` at the leaf pointer so
    * resolution falls through to the system-or-engine baseline. `old` is the
@@ -119,18 +118,6 @@
     if (!ws) return;
     set(ws.id, "/engine/" + path.replace(".", "/"), old, null);
   }
-
-  const lgDoc = $derived.by((): WireDocument | undefined => {
-    subscribe();
-    return ctx.documents.query("light-gradation")[0];
-  });
-  const lgsys = $derived.by((): LightGradationEngine | undefined => lgDoc?.engine as LightGradationEngine | undefined);
-
-  const vmDoc = $derived.by((): WireDocument | undefined => {
-    subscribe();
-    return ctx.documents.query("vision-modes")[0];
-  });
-  const vmsys = $derived.by((): VisionModesEngine | undefined => vmDoc?.engine as VisionModesEngine | undefined);
 
   const diceDoc = $derived.by((): WireDocument | undefined => {
     subscribe();
@@ -205,60 +192,8 @@
     set(ws.id, "/engine/audio", wsys?.audio ?? null, { ...cur, ...patch });
   }
 
-  const MOVEMENT = ["visible", "revealed", "unrestricted"] as const;
-  const GRID_KIND = ["square", "hex"] as const;
-  const MOVEMENT_MODEL = ["grid-stepped", "continuous"] as const;
-  const FOG_POOLING = ["individual", "shared"] as const;
-  const FACING_TURN_RULE = ["free", "own_turn"] as const;
-  const LIGHTMODE = ["environmentLight", "globalIllumination"] as const;
-  const DIAGONAL = ["chebyshev", "alternating", "euclidean", "manhattan", "approximate", "orthogonal"] as const;
-  const EASING = ["easeInOut", "linear"] as const;
-  /** Label key for each stored movement-restriction value. */
-  const MOVEMENT_LABEL: Record<(typeof MOVEMENT)[number], string> = {
-    visible: "gameSettings.option.movementRestriction.visible",
-    revealed: "gameSettings.option.movementRestriction.revealed",
-    unrestricted: "gameSettings.option.movementRestriction.unrestricted",
-  };
-  /** Label key for each stored movement-model value. */
-  const MOVEMENT_MODEL_LABEL: Record<(typeof MOVEMENT_MODEL)[number], string> = {
-    "grid-stepped": "gameSettings.option.movementModel.gridStepped",
-    continuous: "gameSettings.option.movementModel.continuous",
-  };
-  /** Label key for each stored grid-kind value. */
-  const GRID_KIND_LABEL: Record<(typeof GRID_KIND)[number], string> = {
-    square: "gameSettings.option.gridKind.square",
-    hex: "gameSettings.option.gridKind.hex",
-  };
-  /** Label key for each stored light-mode value. */
-  const LIGHTMODE_LABEL: Record<(typeof LIGHTMODE)[number], string> = {
-    globalIllumination: "gameSettings.option.lightMode.globalIllumination",
-    environmentLight: "gameSettings.option.lightMode.environmentLight",
-  };
-  /** Label key for each stored diagonal-rule value. */
-  const DIAGONAL_LABEL: Record<(typeof DIAGONAL)[number], string> = {
-    chebyshev: "gameSettings.option.diagonal.chebyshev",
-    alternating: "gameSettings.option.diagonal.alternating",
-    euclidean: "gameSettings.option.diagonal.euclidean",
-    manhattan: "gameSettings.option.diagonal.manhattan",
-    approximate: "gameSettings.option.diagonal.approximate",
-    orthogonal: "gameSettings.option.diagonal.orthogonal",
-  };
-  /** Label key for each stored easing value. */
-  const EASING_LABEL: Record<(typeof EASING)[number], string> = {
-    easeInOut: "gameSettings.option.easing.easeInOut",
-    linear: "gameSettings.option.easing.linear",
-  };
-  const PERCEPTIONS: Perception[] = ["terrain", "creatures"];
   const DICE_MODE = ["total", "success_count"] as const;
   const DICE_DIRECTION = ["high_wins", "low_wins"] as const;
-
-  // The vision-mode floor dropdown derives from the RESOLVED gradation (the same read the
-  // server's floor resolution applies), never a hardcoded band list — a band add/remove in the
-  // gradation editor below is immediately visible here.
-  const floorOptions = $derived.by((): string[] => {
-    subscribe();
-    return resolveGradation(ctx.documents).map((b) => b.name);
-  });
 
   // Per-scene overrides: scene list + selection + resolved system body.
   // subscribe() is called inside each $derived.by so they re-resolve when the doc store
@@ -364,224 +299,6 @@
     setScene("/engine/bounds", ssys?.bounds ?? null, { ...cur, [axis]: value });
   }
 
-  /**
-   * Append a gradation band with a unique default name. Whole-array write at `/engine/bands`
-   * (the array is one value; a positional insert would depend on nested-pointer semantics the
-   * whole-array replace sidesteps). `old` is the raw stored (unsorted) band array.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to the gradation add button
-   * addBand();
-   * ```
-   */
-  function addBand(): void {
-    if (!lgDoc || !lgsys) return;
-    let n = 1;
-    while (lgsys.bands.some((b) => b.name === `band-${n}`)) n++;
-    set(lgDoc.id, "/engine/bands", lgsys.bands, [...lgsys.bands, { name: `band-${n}`, minIllumination: 0.5 }]);
-  }
-
-  /**
-   * Remove the gradation band at stored-array index `i` (whole-array replace, same rationale
-   * as `addBand`). Band NAMES are the reference key for `VisionMode.illuminationFloor`, so
-   * bands are deliberately not renamable here — a silent rename would strand every mode floor
-   * pointing at the old name; removing a referenced band leaves the floor select showing the
-   * raw stored name (fail-visible, never silently retargeted).
-   * @param i The band's index in the raw stored (unsorted) array.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to each band's remove button
-   * removeBand(0);
-   * ```
-   */
-  function removeBand(i: number): void {
-    if (!lgDoc || !lgsys) return;
-    set(lgDoc.id, "/engine/bands", lgsys.bands, lgsys.bands.filter((_, j) => j !== i));
-  }
-
-  /**
-   * Add a vision mode under a fresh `custom-N` id (the map key is the stable id that
-   * `VisionAssignment.mode` references; the display name starts equal to the id and is
-   * editable in the row). The new mode seeds as a terrain sense whose floor is the DARKEST
-   * resolved band (`resolveGradation` sorts brightest-first). Written as a single-key create
-   * at `/engine/modes/<id>` (`old: null`), the same set_pointer map-creation the dice
-   * channel-override editor uses.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to the vision-mode add button
-   * addVisionMode();
-   * ```
-   */
-  function addVisionMode(): void {
-    if (!vmDoc || !vmsys) return;
-    let n = 1;
-    while (vmsys.modes[`custom-${n}`]) n++;
-    const id = `custom-${n}`;
-    const mode: VisionMode = {
-      id,
-      name: id,
-      illuminationFloor: floorOptions[floorOptions.length - 1] ?? "dark",
-      defaultRange: 12,
-      perceives: "terrain",
-      requiresLos: true,
-      renderHint: null,
-    };
-    set(vmDoc.id, `/engine/modes/${id}`, null, mode);
-  }
-
-  /**
-   * Remove a vision mode by id: whole-map replace at `/engine/modes` minus the key (the same
-   * removal shape the dice channel-override editor uses — set_pointer has no map-key removal).
-   * Assignments referencing the removed id dangle harmlessly: the sense resolver ignores an
-   * unknown mode id, and the assignment editors show the raw id (fail-visible).
-   * @param id The mode's registry id (its `modes` map key).
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to each mode's remove button
-   * removeVisionMode("tremorsense");
-   * ```
-   */
-  function removeVisionMode(id: string): void {
-    if (!vmDoc || !vmsys) return;
-    const next = { ...vmsys.modes };
-    delete next[id];
-    set(vmDoc.id, "/engine/modes", vmsys.modes, next);
-  }
-
-  /**
-   * Commit a mode's display name edit; a blank name is ignored (a nameless row would be
-   * unidentifiable in every select that lists modes by name).
-   * @param id The mode's registry id.
-   * @param raw The name input's raw string value.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to each mode's name input
-   * commitModeName("darkvision", "Darkvision (60 ft)");
-   * ```
-   */
-  function commitModeName(id: string, raw: string): void {
-    const mode = vmsys?.modes[id];
-    if (!vmDoc || !mode) return;
-    const name = raw.trim();
-    if (name === "" || name === mode.name) return;
-    set(vmDoc.id, `/engine/modes/${id}/name`, mode.name, name);
-  }
-
-  // `ContributionRegistry` is not a Svelte store: reading `subscribeContributions()` inside the
-  // `$derived` re-runs it when a module registers or unregisters a treatment while the panel is
-  // mounted (a live module enable), the same bridge `Surface` uses.
-  const subscribeContributions = createSubscriber((update) => ctx.contributions.subscribe(update));
-
-  /** The treatment names modules registered under `VISION_TREATMENT_CONTRACT`, in contribution
-   * order: the names a `custom` render hint can resolve. */
-  const treatmentKinds = $derived.by(() => {
-    subscribeContributions();
-    return ctx.contributions.contributionsFor(VISION_TREATMENT_CONTRACT).flatMap((c) => (c.visionTreatment ? [c.visionTreatment.kind] : []));
-  });
-
-  /** Mode ids whose params JSON textarea currently holds text that does not parse. */
-  let paramsInvalid = $state<Record<string, boolean>>({});
-
-  /**
-   * The select value a render hint shows: a stored `none` hint and an absent hint both read as
-   * the empty "no treatment" option.
-   * @param hint The mode's stored render hint.
-   * @returns The hint's kind, or `""` for none.
-   * @example
-   * ```
-   * // private function; not part of the public API — drives each mode's render-hint select
-   * hintKind({ kind: "desaturate" }); // "desaturate"
-   * ```
-   */
-  function hintKind(hint: RenderHint | null | undefined): RenderHint["kind"] | "" {
-    return !hint || hint.kind === "none" ? "" : hint.kind;
-  }
-
-  /**
-   * Switch a mode's render hint to another kind, writing the whole hint at
-   * `/engine/modes/<id>/renderHint` with that kind's defaults (`""` writes `null`). A `custom`
-   * hint starts on the first registered treatment, since the server refuses an empty name.
-   * @param id The mode's registry id.
-   * @param kind The chosen kind, or `""` for no treatment.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to each mode's render-hint select
-   * commitModeRenderHintKind("darkvision", "outline");
-   * ```
-   */
-  function commitModeRenderHintKind(id: string, kind: string): void {
-    const mode = vmsys?.modes[id];
-    if (!vmDoc || !mode || kind === hintKind(mode.renderHint)) return;
-    let next: RenderHint | null;
-    switch (kind) {
-      case "desaturate": next = { kind: "desaturate" }; break;
-      case "colorWash": next = { kind: "colorWash", color: "#808080", opacity: 0.25 }; break;
-      case "outline": next = { kind: "outline", color: "#ffffff" }; break;
-      case "custom": next = { kind: "custom", treatment: treatmentKinds[0] ?? "", params: null }; break;
-      default: next = null;
-    }
-    paramsInvalid[id] = false;
-    set(vmDoc.id, `/engine/modes/${id}/renderHint`, mode.renderHint ?? null, next);
-  }
-
-  /**
-   * Write one field of a mode's current render hint, replacing the whole hint.
-   * @param id The mode's registry id.
-   * @param patch The hint fields to change.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to each hint sub-control
-   * patchModeRenderHint("darkvision", { color: "#ff0000" });
-   * ```
-   */
-  function patchModeRenderHint(id: string, patch: Record<string, unknown>): void {
-    const mode = vmsys?.modes[id];
-    if (!vmDoc || !mode?.renderHint) return;
-    set(vmDoc.id, `/engine/modes/${id}/renderHint`, mode.renderHint, { ...mode.renderHint, ...patch });
-  }
-
-  /**
-   * Commit a `custom` hint's treatment name; a blank name is ignored (the server refuses it).
-   * @param id The mode's registry id.
-   * @param raw The treatment input's raw string value.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to the treatment input
-   * commitHintTreatment("custom-1", "blood-sense");
-   * ```
-   */
-  function commitHintTreatment(id: string, raw: string): void {
-    const treatment = raw.trim();
-    if (treatment === "") return;
-    patchModeRenderHint(id, { treatment });
-  }
-
-  /**
-   * Commit a `custom` hint's opaque params from JSON text. Text that does not parse writes
-   * nothing and flags the textarea invalid; the engine never interprets the payload, so the
-   * registering module owns its shape.
-   * @param id The mode's registry id.
-   * @param raw The params textarea's raw text; blank means `null`.
-   * @example
-   * ```
-   * // private function; not part of the public API — wired to the params textarea
-   * commitHintParams("custom-1", '{"strength":2}');
-   * ```
-   */
-  function commitHintParams(id: string, raw: string): void {
-    let params: unknown = null;
-    if (raw.trim() !== "") {
-      try {
-        params = JSON.parse(raw);
-      } catch {
-        paramsInvalid[id] = true;
-        return;
-      }
-    }
-    paramsInvalid[id] = false;
-    patchModeRenderHint(id, { params });
-  }
-
   /** Asks the GM to confirm, then wipes the scene's explored fog for every player (the wipe cannot
    * be undone, so a stray click must not trigger it).
    * @param sceneId The scene whose explored fog to reset.
@@ -602,304 +319,53 @@
     });
     if (confirmed) ctx.resetExploredFog(sceneId);
   }
+
+  /** The group headings of the category list. */
+  const groups = $derived([{ id: "core", label: ctx.t("settings.group.core") }]);
+
+  /** Whether the world-settings document exists. A boolean derived on its own, so a document edit
+   * that leaves it true does not rebuild `categories` (the layout remounts a page whose section
+   * object changed, which would drop a focused control mid-edit). */
+  const ready = $derived(ws !== undefined && wsys !== undefined);
+
+  /** The pages, in display order. A page with no section is absent for a viewer who cannot edit
+   * the world defaults. */
+  const categories: SettingsCategory[] = $derived.by(() => {
+    if (ctx.role !== "gm") return [];
+    const page = (id: string, render: Snippet, sections: boolean): SettingsCategory => ({
+      id,
+      label: ctx.t("gameSettings.category." + id),
+      description: ctx.t("gameSettings.category." + id + "Description"),
+      group: "core",
+      sections: sections ? [{ id, label: ctx.t("gameSettings.category." + id), render }] : [],
+    });
+    return [
+      page("movement", movementBody, ready),
+      page("tokens", tokensBody, ready),
+      page("vision", visionBody, ready),
+      page("lighting", lightingBody, ready),
+      page("more", moreBody, true),
+    ].filter((category) => category.sections.length > 0);
+  });
 </script>
 
-<section aria-label={ctx.t("gameSettings.title")}>
-  <h2 class="panel-title">{ctx.t("gameSettings.title")}</h2>
-
-  <!-- Per-control provenance hint + reset-to-system-default button, shared by every world-defaults
-       control below. Provenance is structural on the overlay: a PRESENT world leaf IS an
-       override, so the reset button renders exactly when a stored leaf exists to clear. -->
-  {#snippet provControl(path: WorldDefaultsPath, old: unknown, labelKey: string)}
-    {@const p = prov(path)}
-    <p class="hint" data-testid={"provenance:" + path}>{ctx.t("gameSettings.source." + p.source)}</p>
-    {#if p.source === "world"}
-      <button type="button" class="reset-to-system" aria-label={ctx.t("gameSettings.resetToSystemFor", { setting: ctx.t(labelKey) })}
-        onclick={() => resetToSystem(path, old)}>{ctx.t("gameSettings.resetToSystem")}</button>
+{#snippet movementBody()}
+  {#if ws && wsys}<MovementSettings {ws} {wsys} {set} {prov} {resetToSystem} />{/if}
+{/snippet}
+{#snippet tokensBody()}
+  {#if ws && wsys}<TokenSettings {ws} {wsys} {set} {prov} {resetToSystem} />{/if}
+{/snippet}
+{#snippet visionBody()}
+  {#if ws && wsys}<VisionSettings {ws} {wsys} {set} {prov} {resetToSystem} />{/if}
+{/snippet}
+{#snippet lightingBody()}
+  {#if ws && wsys}<LightingSettings {ws} {wsys} {set} {prov} {resetToSystem} />{/if}
+{/snippet}
+{#snippet moreBody()}
+  <div class="more">
+    {#if ctx.role === "gm" && wsys && ws}
+      <CombatSettings {ws} {wsys} {set} {prov} {scene} />
     {/if}
-  {/snippet}
-
-  {#if ctx.role === "gm" && wsys && ws}
-    <!-- World-defaults: movement, lighting, light mode, fog, pathfinding, animation -->
-    <label>
-      {ctx.t("gameSettings.movementRestriction")}
-      <Select
-        label={ctx.t("gameSettings.movementRestriction")}
-        options={[...MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) }))]}
-        value={prov("scene.movementRestriction").value as string}
-        onchange={(picked) => set(ws.id, "/engine/scene/movementRestriction", wsys.scene?.movementRestriction, picked)}
-      />
-    </label>
-    {@render provControl("scene.movementRestriction", wsys.scene?.movementRestriction, "gameSettings.movementRestriction")}
-
-    <label>
-      {ctx.t("gameSettings.movementModel")}
-      <Select
-        label={ctx.t("gameSettings.movementModel")}
-        options={[...MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) }))]}
-        value={prov("scene.movementModel").value as string}
-        onchange={(picked) => set(ws.id, "/engine/scene/movementModel", wsys.scene?.movementModel, picked)}
-      />
-    </label>
-    {@render provControl("scene.movementModel", wsys.scene?.movementModel, "gameSettings.movementModel")}
-
-    <label>
-      {ctx.t("gameSettings.fogPooling")}
-      <Select
-        label={ctx.t("gameSettings.fogPooling")}
-        options={[...FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") }))]}
-        value={prov("scene.fogPooling").value as string}
-        onchange={(picked) => set(ws.id, "/engine/scene/fogPooling", wsys.scene?.fogPooling, picked)}
-      />
-    </label>
-    {@render provControl("scene.fogPooling", wsys.scene?.fogPooling, "gameSettings.fogPooling")}
-
-    <label>
-      {ctx.t("gameSettings.autoRotateTokens")}
-      <input type="checkbox" aria-label={ctx.t("gameSettings.autoRotateTokens")} checked={prov("scene.autoRotateTokens").value === true}
-        onchange={(e) => set(ws.id, "/engine/scene/autoRotateTokens", wsys.scene?.autoRotateTokens, (e.currentTarget as HTMLInputElement).checked)} />
-    </label>
-    {@render provControl("scene.autoRotateTokens", wsys.scene?.autoRotateTokens, "gameSettings.autoRotateTokens")}
-
-    <label>
-      {ctx.t("gameSettings.facingVision")}
-      <input type="checkbox" aria-label={ctx.t("gameSettings.facingVision")} checked={prov("scene.facingVision").value === true}
-        onchange={(e) => set(ws.id, "/engine/scene/facingVision", wsys.scene?.facingVision, (e.currentTarget as HTMLInputElement).checked)} />
-    </label>
-    {@render provControl("scene.facingVision", wsys.scene?.facingVision, "gameSettings.facingVision")}
-
-    <label>
-      {ctx.t("gameSettings.facingTurnRule")}
-      <Select
-        label={ctx.t("gameSettings.facingTurnRule")}
-        options={[...FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") }))]}
-        value={prov("scene.facingTurnRule").value as string}
-        onchange={(picked) => set(ws.id, "/engine/scene/facingTurnRule", wsys.scene?.facingTurnRule, picked)}
-      />
-    </label>
-    {@render provControl("scene.facingTurnRule", wsys.scene?.facingTurnRule, "gameSettings.facingTurnRule")}
-
-    <label>
-      {ctx.t("gameSettings.lightingEnabled")}
-      <input type="checkbox" aria-label={ctx.t("gameSettings.lightingEnabled")} checked={prov("scene.lightingEnabled").value === true}
-        onchange={(e) => set(ws.id, "/engine/scene/lightingEnabled", wsys.scene?.lightingEnabled, (e.currentTarget as HTMLInputElement).checked)} />
-    </label>
-    {@render provControl("scene.lightingEnabled", wsys.scene?.lightingEnabled, "gameSettings.lightingEnabled")}
-
-    <label>
-      {ctx.t("gameSettings.lightMode")}
-      <Select
-        label={ctx.t("gameSettings.lightMode")}
-        options={[...LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) }))]}
-        value={prov("scene.lightMode").value as string}
-        onchange={(picked) => set(ws.id, "/engine/scene/lightMode", wsys.scene?.lightMode, picked)}
-      />
-    </label>
-    {@render provControl("scene.lightMode", wsys.scene?.lightMode, "gameSettings.lightMode")}
-
-    <!-- No editable world-level fog control exists: only the per-scene override below has an
-         input. The row carries its own visible label so the provenance hint and the
-         reset-to-system button are not read as a second line of the light-mode row; the
-         current stored value from wsys is the reset's OCC pre-image. -->
-    <div class="prov-row">
-      <span class="prov-label">{ctx.t("gameSettings.fog")}</span>
-      {@render provControl("scene.fog", wsys.scene?.fog, "gameSettings.fog")}
-    </div>
-
-    <label>
-      {ctx.t("gameSettings.diagonalRule")}
-      <Select
-        label={ctx.t("gameSettings.diagonalRule")}
-        options={[...DIAGONAL.map((d) => ({ value: d, label: ctx.t(DIAGONAL_LABEL[d]) }))]}
-        value={prov("pathfinding.diagonalRule").value as string}
-        onchange={(picked) => set(ws.id, "/engine/pathfinding/diagonalRule", wsys.pathfinding?.diagonalRule, picked)}
-      />
-    </label>
-    {@render provControl("pathfinding.diagonalRule", wsys.pathfinding?.diagonalRule, "gameSettings.diagonalRule")}
-
-    <label>
-      {ctx.t("gameSettings.animSpeed")}
-      <input type="number" min="1" step="1" aria-label={ctx.t("gameSettings.animSpeed")} value={prov("animation.speedCellsPerSec").value as number}
-        onchange={(e) => set(ws.id, "/engine/animation/speedCellsPerSec", wsys.animation?.speedCellsPerSec, Number((e.currentTarget as HTMLInputElement).value))} />
-    </label>
-    {@render provControl("animation.speedCellsPerSec", wsys.animation?.speedCellsPerSec, "gameSettings.animSpeed")}
-
-    <label>
-      {ctx.t("gameSettings.animEasing")}
-      <Select
-        label={ctx.t("gameSettings.animEasing")}
-        options={[...EASING.map((ea) => ({ value: ea, label: ctx.t(EASING_LABEL[ea]) }))]}
-        value={prov("animation.easing").value as string}
-        onchange={(picked) => set(ws.id, "/engine/animation/easing", wsys.animation?.easing, picked)}
-      />
-    </label>
-    {@render provControl("animation.easing", wsys.animation?.easing, "gameSettings.animEasing")}
-
-    <CombatSettings {ws} {wsys} {set} {prov} {scene} />
-  {/if}
-
-  {#if ctx.role === "gm" && lgsys && lgDoc}
-    <!-- Gradation band editors: one numeric threshold input + one remove button per band.
-         JSON-pointer paths: /engine/bands/<i>/minIllumination; add/remove write the WHOLE
-         /engine/bands array. Band names are reference keys (VisionMode.illuminationFloor
-         names a band), so they are displayed but never editable here. -->
-    <fieldset>
-      <legend>{ctx.t("gameSettings.gradation")}</legend>
-      {#each lgsys.bands as band, i (band.name)}
-        <div class="band-row">
-          <label>
-            {band.name}
-            <input
-              type="number" min="0" max="1" step="0.01"
-              aria-label={ctx.t("gameSettings.gradationFloorFor", { band: band.name })}
-              value={band.minIllumination}
-              onchange={(e) => set(lgDoc.id, `/engine/bands/${i}/minIllumination`, band.minIllumination, Number((e.currentTarget as HTMLInputElement).value))}
-            />
-          </label>
-          <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.gradationRemoveFor", { band: band.name })}
-            onclick={() => removeBand(i)}>{ctx.t("gameSettings.gradationRemove")}</button>
-        </div>
-      {/each}
-      <button type="button" aria-label={ctx.t("gameSettings.gradationAdd")}
-        onclick={addBand}>{ctx.t("gameSettings.gradationAdd")}</button>
-    </fieldset>
-  {/if}
-
-  {#if ctx.role === "gm" && vmsys && vmDoc}
-    <!-- Vision-mode editors: one row per mode — name, what it perceives, LOS requirement,
-         render hint, illumination floor (options derive from the resolved gradation), default
-         range, remove. The add button creates a `custom-N` mode.
-         JSON-pointer paths: /engine/modes/<id>/<field>; removal replaces the whole
-         /engine/modes map. The mode id is the map key and never editable (assignments
-         reference it); the display name is. -->
-    <fieldset>
-      <legend>{ctx.t("gameSettings.visionModes")}</legend>
-      {#each Object.values(vmsys.modes) as mode (mode.id)}
-        <div class="mode-row">
-          <label>
-            {ctx.t("gameSettings.visionModeName")}
-            <input
-              type="text"
-              aria-label={ctx.t("gameSettings.visionModeNameFor", { id: mode.id })}
-              value={mode.name}
-              onchange={(e) => commitModeName(mode.id, (e.currentTarget as HTMLInputElement).value)}
-            />
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModePerceives")}
-            <!-- `?? "terrain"`: a mode entry stored before the descriptor gained `perceives`
-                 reads `undefined` at runtime (the generated TS type declares the field
-                 non-optional, so the legacy shape is invisible to the compiler) while the
-                 server resolves it as the `terrain` serde default — display THAT. The write's
-                 `old` still passes the raw stored value (`set` coalesces absent to null). -->
-            <Select
-              label={ctx.t("gameSettings.visionModePerceivesFor", { id: mode.id })}
-              options={[...PERCEPTIONS.map((p) => ({ value: p, label: p === "terrain" ? ctx.t("gameSettings.perceivesTerrain") : ctx.t("gameSettings.perceivesCreatures") }))]}
-              value={mode.perceives ?? "terrain"}
-              onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/perceives`, mode.perceives, picked)}
-            />
-          </label>
-          <label>
-            <!-- `?? true`: same legacy-entry read as `perceives` above — the server resolves an
-                 absent `requiresLos` as `true`, so the checkbox must display checked, not
-                 blank, for a mode entry that predates the field. -->
-            <input
-              type="checkbox"
-              aria-label={ctx.t("gameSettings.visionModeRequiresLosFor", { id: mode.id })}
-              checked={mode.requiresLos ?? true}
-              onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/requiresLos`, mode.requiresLos, (e.currentTarget as HTMLInputElement).checked)}
-            />
-            {ctx.t("gameSettings.visionModeRequiresLos")}
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModeRenderHint")}
-            <Select
-              label={ctx.t("gameSettings.visionModeRenderHintFor", { id: mode.id })}
-              options={[{ value: "", label: ctx.t("gameSettings.renderHintNone") }, { value: "desaturate", label: ctx.t("gameSettings.renderHintDesaturate") }, { value: "colorWash", label: ctx.t("gameSettings.renderHintColorWash") }, { value: "outline", label: ctx.t("gameSettings.renderHintOutline") }, ...(treatmentKinds.length > 0 || mode.renderHint?.kind === "custom" ? [{ value: "custom", label: ctx.t("gameSettings.renderHintCustom") }] : [])]}
-              value={hintKind(mode.renderHint)}
-              onchange={(picked) => commitModeRenderHintKind(mode.id, picked)}
-            />
-          </label>
-          {#if mode.renderHint?.kind === "colorWash" || mode.renderHint?.kind === "outline"}
-            {@const hint = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintColor")}
-              <input
-                type="color"
-                aria-label={ctx.t("gameSettings.renderHintColorFor", { id: mode.id })}
-                value={hint.color}
-                onchange={(e) => patchModeRenderHint(mode.id, { color: (e.currentTarget as HTMLInputElement).value })}
-              />
-            </label>
-          {/if}
-          {#if mode.renderHint?.kind === "colorWash"}
-            {@const wash = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintOpacity")}
-              <input
-                type="number" min="0" max="1" step="0.05"
-                aria-label={ctx.t("gameSettings.renderHintOpacityFor", { id: mode.id })}
-                value={wash.opacity}
-                onchange={(e) => {
-                  const opacity = Number((e.currentTarget as HTMLInputElement).value);
-                  if (Number.isFinite(opacity)) patchModeRenderHint(mode.id, { opacity });
-                }}
-              />
-            </label>
-          {/if}
-          {#if mode.renderHint?.kind === "custom"}
-            {@const hint = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintTreatment")}
-              <input
-                type="text" list={"treatments-" + mode.id}
-                aria-label={ctx.t("gameSettings.renderHintTreatmentFor", { id: mode.id })}
-                value={hint.treatment}
-                onchange={(e) => commitHintTreatment(mode.id, (e.currentTarget as HTMLInputElement).value)}
-              />
-              <datalist id={"treatments-" + mode.id}>
-                {#each treatmentKinds as k}<option value={k}></option>{/each}
-              </datalist>
-            </label>
-            <label>
-              {ctx.t("gameSettings.renderHintParams")}
-              <textarea
-                aria-label={ctx.t("gameSettings.renderHintParamsFor", { id: mode.id })}
-                aria-invalid={paramsInvalid[mode.id] ? "true" : undefined}
-                value={JSON.stringify(hint.params ?? null)}
-                onchange={(e) => commitHintParams(mode.id, (e.currentTarget as HTMLTextAreaElement).value)}
-              ></textarea>
-            </label>
-            {#if paramsInvalid[mode.id]}
-              <p class="hint" role="alert">{ctx.t("gameSettings.renderHintParamsInvalid")}</p>
-            {/if}
-          {/if}
-          <label>
-            {ctx.t("gameSettings.illuminationFloor")}
-            <Select
-              label={ctx.t("gameSettings.visionModeFloorFor", { id: mode.id })}
-              options={[...floorOptions.map((f) => ({ value: f, label: f })), ...(!floorOptions.includes(mode.illuminationFloor) ? [{ value: mode.illuminationFloor, label: mode.illuminationFloor }] : [])]}
-              value={mode.illuminationFloor}
-              onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/illuminationFloor`, mode.illuminationFloor, picked)}
-            />
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModeRange")}
-            <input
-              type="number" min="0" step="1"
-              aria-label={ctx.t("gameSettings.visionModeRangeFor", { id: mode.id })}
-              value={mode.defaultRange}
-              onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/defaultRange`, mode.defaultRange, Number((e.currentTarget as HTMLInputElement).value))}
-            />
-          </label>
-          <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.visionModeRemoveFor", { id: mode.id })}
-            onclick={() => removeVisionMode(mode.id)}>{ctx.t("gameSettings.visionModeRemove")}</button>
-        </div>
-      {/each}
-      <button type="button" aria-label={ctx.t("gameSettings.visionModeAdd")}
-        onclick={addVisionMode}>{ctx.t("gameSettings.visionModeAdd")}</button>
-    </fieldset>
-  {/if}
 
   {#if ctx.role === "gm" && dicesys && diceDoc}
     <!-- Ambient dice-notation context: world-default mode (Total/Success count) and
@@ -1433,7 +899,10 @@
       </div>
     </fieldset>
   {/if}
-</section>
+  </div>
+{/snippet}
+
+<SettingsLayout title={ctx.t("gameSettings.title")} {groups} {categories} />
 
 <style lang="scss">
   input,
@@ -1444,7 +913,7 @@
   }
   /* Rows of one list stack with the row gap; a fieldset opens a section, so it sits a section gap
    * below its sibling (the grid's row gap is already counted in the margin). */
-  section,
+  .more,
   fieldset,
   .ambience {
     display: grid;
@@ -1452,12 +921,12 @@
     gap: var(--gap-row);
     justify-items: start;
   }
-  section > fieldset {
+  .more > fieldset {
     justify-self: stretch;
     margin-top: calc(var(--gap-section) - var(--gap-row));
   }
   /* The grids above set the gaps, so list and paragraph margins would double them. */
-  section :where(p, ul, h3) {
+  .more :where(p, ul, h3) {
     margin: 0;
   }
   ul {
@@ -1476,31 +945,5 @@
   label :where(:global(.sc-select), input) {
     min-width: 0;
     max-width: 100%;
-  }
-  /* A provenance hint (and its reset button) belongs to the control above it: one group gap, not a row gap. */
-  label + .hint,
-  .hint + .reset-to-system {
-    margin-top: calc(var(--gap-group) - var(--gap-row));
-  }
-  /* A label-only row: the label, its provenance hint and the reset button share one wrapping line. */
-  .prov-row {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-group);
-    max-width: 100%;
-  }
-  .prov-row .hint,
-  .prov-row .hint + .reset-to-system {
-    margin-top: 0;
-  }
-  .band-row,
-  .mode-row {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: var(--gap-group);
-    align-items: end;
   }
 </style>
