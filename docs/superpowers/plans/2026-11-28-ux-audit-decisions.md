@@ -1644,3 +1644,15 @@ Answered after Revision 2; these override the "waits" markers on the matching ta
 - Question 17 (Levels editor moves to scene-tools): yes — Task 30 runs.
 - Question 1 (grid): the owner will do the design walkthrough when Task 37's material is ready. Tasks 38 and 39 still wait for that walkthrough.
 - Questions 2, 5-14, 18: not objected to; built as recommended.
+
+## Model/Effort directives
+
+Loop owner: sdd-dispatcher (parallel-subagent-development, owner request 2026-11-29). Builders and reviewers are the project's own agents (shadowcat-codebase:shadowcat-coder, the spec-reviewer + code-reviewer pair); never pass model or effort.
+
+## Buddy-check directives
+
+No buddy checks (owner, 2026-11-29). Standing rule: the security tasks — Task 53 (admin password rules), Task 46 (GM-only round commands), Task 33 (wall geometry not sent to players) — are each reviewed alone on landing by shadowcat-codebase:shadowcat-code-reviewer-opus and shadowcat-codebase:shadowcat-spec-reviewer-opus, instead of a group review. Any other task showing high-risk signals gets the same.
+
+## Shared resources (parallel run)
+
+One holder at a time for "heavy job": any cargo build or test, pnpm build, typecheck across many packages, vitest suite runs, e2e runs and browser probes (owner rule: one heavy job at a time; full builds have run out of memory). Builders do all edits first, then queue for the heavy job. Up to 4 builder lanes at once.
