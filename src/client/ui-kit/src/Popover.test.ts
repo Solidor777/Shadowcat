@@ -41,6 +41,13 @@ describe("Popover", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("ignores focus moving to the anchor", async () => {
+    const onClose = vi.fn();
+    const anchor = open(onClose);
+    await fireEvent.focusOut(screen.getByText("Inside"), { relatedTarget: anchor });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("calls onClose when focus tabs out", async () => {
     const onClose = vi.fn();
     open(onClose);

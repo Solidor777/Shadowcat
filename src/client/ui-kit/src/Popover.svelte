@@ -72,7 +72,8 @@
   });
 
   /**
-   * Closes when focus moves to an element outside the popover (Tab out).
+   * Closes when focus moves to an element outside the popover and its anchor (Tab out); focus
+   * landing on the anchor is left to the anchor's own toggle, as with an outside press.
    * @param e - The focusout event; `relatedTarget` is the element gaining focus.
    * @example
    * ```
@@ -83,7 +84,7 @@
    */
   function onFocusOut(e: FocusEvent): void {
     const next = e.relatedTarget as Node | null;
-    if (next && !el?.contains(next)) onClose();
+    if (next && !el?.contains(next) && !anchor?.contains(next)) onClose();
   }
 </script>
 
