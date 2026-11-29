@@ -27,7 +27,7 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
   `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
 
-## Flaky tests — two Playwright specs
+## Flaky tests — three Playwright specs
 
 - [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
   `asset-tile` count stayed 0 for 15 s after the upload) and passed 3 of 3 alone and in every other
@@ -116,18 +116,20 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
 
-## Stage — viewing another scene can keep the previous scene's background
-
-- [Major, FIX COMMITTED, LIVE CHECK PENDING] Measured in the design recheck: after the GM views a second
-  scene whose background was just set, the stage keeps painting the first scene's art for 6 s or more,
-  also after a reload; Activate shows the right art. Read: `PixiBackend.setBackground` kept the old
-  sprite when the new texture load resolved `null`. Committed: `SceneReconciler.reconcile` clears the
-  background when the viewed scene id changes, and `setBackground(null)` clears the sprite and
-  cancels an in-flight load. Unit tests pass; the live View walk has not been re-run, so it stays open.
-
 ## Floating panels — dockview writes `aria-level` onto panels to order them
 
 - [Minor, CAUSE READ, OWNER DECISION] The vendored dockview-core overlay (`AriaLevelTracker`) sets
   `aria-level` on floating panel containers and reads it back for z-order, so screen readers hear a
   heading level on a non-heading. A fix either moves z-order to Shadowcat's own state or patches the
   vendored crate; owner decision batch item.
+
+## Settings — a mod's languages are not listed, and a bad language code crashes the panel
+
+- [Medium, MEASURED] Settings reads the language list once when it mounts, which on a normal load is
+  before external modules register, so a language a mod adds (for example `fr`) never shows in the
+  language list until the user leaves and re-enters the world. When Settings does mount after such a
+  mod, a malformed code (`en_@@`) makes `Intl.DisplayNames` throw a `RangeError` in the language
+  list and the whole Settings panel crashes (its tab disappears; the panel host logs
+  `panel "settings:panel" crashed`). Measured in headless Chromium on the release build with a fixture
+  module loaded from outside the repo. The crash handling is an owner decision item; the missing list
+  update is a defect either way.

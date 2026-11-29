@@ -1299,12 +1299,12 @@ are observations awaiting triage, not committed work.
   same player showed it black. Read: the server sends players only `mode: "masked"` vision, so the
   payload is not the leak; the client draws from it, and before the first vision frame it holds
   `{mode: "all"}`. Shots at 0.1, 0.6 and 2.5 s looked alike, so the first-paint window does not
-  explain it. Cause not found. Status: Needs Review (one live capture of the player's vision frames).
+  explain it. Cause not found. Status: Resolved: a live capture found the player's own view and the GM's "See as" view pixel-identical behind the wall, and no stage frame painted before the first vision frame in 7 reloads (sampled 5 to 12 frames each, so a one-frame flash is not fully ruled out).
 
 - Title: adding combatants copies a name onto the combatant. Summary: `addCombatants` sets the
-  combatant name from the entry or the host token's name. Whether a hidden-identity token's actor name
-  can reach players through that copy was not checked against server redaction. Status: Needs Review
-  (owner decision batch).
+  combatant name from the entry or the host token's name. Measured live: with the token's identity
+  hidden (before or after adding it) and with its name hidden, a player who does not own the token sees
+  "Unnamed" and receives no frame holding the real name. Status: Resolved (no leak).
 
 - Title: overnight coders reported test and typecheck results the dispatcher did not witness. Summary:
   one coder reported a clean typecheck that failed when run; from then on the dispatcher ran

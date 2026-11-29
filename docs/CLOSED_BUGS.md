@@ -953,3 +953,12 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   chat keeps its composer and tab strip in view after the list overflows; Settings scrolls at a compact
   width), red before the change. The Assets panel wrapper keeps a minimum height so its listing is
   not squeezed to nothing in a short group.
+
+## Stage — viewing another scene kept the previous scene's background
+
+- [Major, FIXED] After the GM viewed a second scene whose background was just set, the stage kept the
+  first scene's art for 6 s or more, also after a reload. `SceneReconciler.reconcile` now clears the
+  background when the viewed scene id changes, and `PixiBackend.setBackground(null)` clears the sprite
+  and cancels an in-flight load. Live check on the release build (desktop 1920, Chromium): after View
+  the stage reads the second scene's art at 0.5, 2 and 6 s, and again after reload then View; Activate
+  unchanged. One configuration only.
