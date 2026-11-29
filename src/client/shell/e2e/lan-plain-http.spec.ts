@@ -156,7 +156,8 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   // Level authoring (`LevelsEditor` id).
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-scene-browser:panel").click();
-  await page.getByTestId("levels-toggle").first().click();
+  await page.getByRole("button", { name: "Scene actions" }).first().click();
+  await page.getByTestId("context-menu-item-levels").click();
   const editor = page.getByTestId("levels-editor");
   await editor.getByTestId("level-add").click();
   await expect(editor.getByTestId("level-row")).toHaveCount(1);

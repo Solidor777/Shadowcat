@@ -1,9 +1,27 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import {
+    getAppContext,
+    Icon,
+    ICONS,
+    ContextMenu,
+    RowMenuButton,
+    createContextMenuTrigger,
+    type ContextMenuItem,
+    type ContextMenuRequest,
+    type ContextMenuTrigger,
+  } from "@shadowcat/ui-kit";
   import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, type WireDocument, type WorldSettingsEngine, type SceneEngine, type SceneLevel } from "@shadowcat/core";
   import type { Asset } from "@shadowcat/types";
   import LevelsEditor from "./LevelsEditor.svelte";
+
+  /** The gesture handlers one scene row carries: the context-menu trigger plus the row's click (view) and double-click (activate). */
+  type RowHandlers = ContextMenuTrigger & {
+    /** Views the scene unless the click landed on a control marked `no-row-click`. */
+    onclick: (e: MouseEvent) => void;
+    /** Activates the scene unless the double-click landed on a control marked `no-row-click`. */
+    ondblclick: (e: MouseEvent) => void;
+  };
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -211,6 +229,142 @@
     ctx.dispatchIntent([buildUpdate(scene.id, [{ path: "/engine/background", old: bgOf(scene), value: assetId }])]);
     pickerOpenFor = null;
   }
+
+  /** The open row menu, or `null` when none is. */
+  let contextMenu = $state<ContextMenuRequest | null>(null);
+  /** Per-image-URL load outcome; a URL with no entry is still loading. */
+  let thumbStatus = $state<Record<string, "loaded" | "error">>({});
+  /** Per-scene retry counter appended to the thumbnail URL, so a retry requests the image again. */
+  let thumbBust = $state<Record<string, number>>({});
+  /** Handlers per scene id; a row keeps one trigger so its long-press timer survives re-renders. */
+  const rowHandlerCache = new Map<string, RowHandlers>();
+
+  /** Whether this client may activate a scene (GM with world settings present). */
+  const canActivate = $derived(ctx.role === "gm" && !!ws);
+
+  /**
+   * The URL a scene's thumbnail loads from: the background asset URL plus the retry counter.
+   * @param scene The scene document.
+   * @returns The image URL, or `null` when the scene has no background.
+   * @example
+   * ```
+   * declare const sceneDoc: WireDocument;
+   * // private helper; not part of the public API
+   * thumbSrc(sceneDoc);
+   * ```
+   */
+  function thumbSrc(scene: WireDocument): string | null {
+    const bg = bgOf(scene);
+    if (!bg) return null;
+    const base = ctx.assets.url(bg);
+    const n = thumbBust[scene.id] ?? 0;
+    return n === 0 ? base : base + (base.includes("?") ? "&" : "?") + "retry=" + n;
+  }
+
+  /**
+   * The load state of a thumbnail URL.
+   * @param src The thumbnail URL, or `null` for a scene with no background.
+   * @returns `none` with no URL, `loading` until the image reports an outcome, else that outcome.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * thumbState(null);
+   * ```
+   */
+  function thumbState(src: string | null): "none" | "loading" | "loaded" | "error" {
+    if (!src) return "none";
+    return thumbStatus[src] ?? "loading";
+  }
+
+  /**
+   * Reloads a scene's thumbnail by bumping its cache key.
+   * @param sceneId The scene whose thumbnail failed.
+   * @returns Nothing; changes the scene's thumbnail URL.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked from the error tile's Retry button
+   * retryThumb("scene-1");
+   * ```
+   */
+  function retryThumb(sceneId: string): void {
+    thumbBust[sceneId] = (thumbBust[sceneId] ?? 0) + 1;
+  }
+
+  /**
+   * The row menu's entries for one scene. Activate turns into a disabled "Already active" entry
+   * for the active scene.
+   * @param sceneId The scene the menu acts on.
+   * @returns The items in menu order.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * menuItems("scene-1");
+   * ```
+   */
+  function menuItems(sceneId: string): ContextMenuItem[] {
+    const isActive = sceneId === activeSceneId;
+    return [
+      {
+        id: "activate",
+        labelKey: isActive ? "sceneBrowser.alreadyActive" : "sceneBrowser.activate",
+        disabled: isActive || !canActivate,
+        action: () => activate(sceneId),
+      },
+      { id: "view", labelKey: "sceneBrowser.view", action: () => view(sceneId) },
+      { id: "configure", labelKey: "sceneBrowser.configure", action: () => configure(sceneId) },
+      { id: "background", labelKey: "sceneBrowser.backgroundMenu", action: () => (pickerOpenFor = pickerOpenFor === sceneId ? null : sceneId) },
+      { id: "levels", labelKey: "sceneBrowser.levelsMenu", action: () => (levelsEditorFor = levelsEditorFor === sceneId ? null : sceneId) },
+    ];
+  }
+
+  /**
+   * Whether an event came from a control inside a row that handles its own click.
+   * @param e The click or double-click event.
+   * @returns `true` when the row's own handler must ignore the event.
+   * @example
+   * ```
+   * declare const e: MouseEvent;
+   * // private helper; not part of the public API
+   * fromOwnControl(e);
+   * ```
+   */
+  function fromOwnControl(e: MouseEvent): boolean {
+    return e.target instanceof Element && e.target.closest(".no-row-click") !== null;
+  }
+
+  /**
+   * The cached gesture handlers for one scene row: right-click and long press open the menu, a
+   * click views the scene unless it is already the viewed one, a double-click activates it (GM only).
+   * @param sceneId The row's scene id.
+   * @returns The handlers to spread onto the row element.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * rowHandlers("scene-1");
+   * ```
+   */
+  function rowHandlers(sceneId: string): RowHandlers {
+    let handlers = rowHandlerCache.get(sceneId);
+    if (!handlers) {
+      const trigger = createContextMenuTrigger({
+        getItems: () => menuItems(sceneId),
+        onOpen: (request) => (contextMenu = request),
+      });
+      handlers = {
+        ...trigger,
+        onclick: (e) => {
+          if (fromOwnControl(e) || sceneId === viewedSceneId) return;
+          view(sceneId);
+        },
+        ondblclick: (e) => {
+          if (fromOwnControl(e) || ctx.role !== "gm") return;
+          activate(sceneId);
+        },
+      };
+      rowHandlerCache.set(sceneId, handlers);
+    }
+    return handlers;
+  }
 </script>
 
 <section class="scene-browser" aria-label={t("sceneBrowser.title")} data-tour="scene-browser.panel">
@@ -227,39 +381,41 @@
   {/if}
   <ul class="list" data-tour="scene-browser.list">
     {#each scenes as scene, i (scene.id)}
+      {@const src = thumbSrc(scene)}
+      {@const status = thumbState(src)}
       <li class:active={scene.id === activeSceneId} class:viewed={scene.id === viewedSceneId}>
-        <button
-          type="button"
-          class="thumb"
-          aria-label={t("sceneBrowser.backgroundPicker")}
-          onclick={() => (pickerOpenFor = pickerOpenFor === scene.id ? null : scene.id)}
-        >
-          {#if bgOf(scene)}
-            <img src={ctx.assets.url(bgOf(scene)!)} alt="" />
-          {:else}
-            <span class="placeholder" aria-hidden="true"><Icon svg={ICONS.sceneBrowser} /></span>
-          {/if}
-        </button>
+        <div class="row" {...rowHandlers(scene.id)}>
+          <div class="thumb" aria-busy={status === "loading" ? "true" : undefined}>
+            {#if src}
+              <img
+                {src}
+                alt=""
+                class:hidden={status !== "loaded"}
+                onload={() => (thumbStatus[src] = "loaded")}
+                onerror={() => (thumbStatus[src] = "error")}
+              />
+            {/if}
+            {#if status === "error"}
+              <button type="button" class="retry no-row-click btn-ghost" aria-label={t("sceneBrowser.retry")} title={t("sceneBrowser.retry")} onclick={() => retryThumb(scene.id)}>
+                <Icon svg={ICONS.warning} />
+              </button>
+            {:else if status !== "loaded"}
+              <span class="placeholder" aria-hidden="true"><Icon svg={status === "loading" ? ICONS.image : ICONS.sceneBrowser} /></span>
+              {#if status === "loading"}<span class="spinner" aria-hidden="true"></span>{/if}
+            {/if}
+          </div>
+          <button type="button" class="name btn-ghost">
+            <span class="label">{t("sceneBrowser.sceneLabel", { n: i + 1 })}</span>
+            {#if scene.id === activeSceneId}<span class="badge">{t("sceneBrowser.activeBadge")}</span>{/if}
+            {#if scene.id === viewedSceneId && scene.id !== activeSceneId}<span class="badge viewing">{t("sceneBrowser.viewingBadge")}</span>{/if}
+          </button>
+          <span class="menu-slot no-row-click" data-tour={i === 0 ? "scene-browser.actions" : undefined}>
+            <RowMenuButton getItems={() => menuItems(scene.id)} label={t("sceneBrowser.actions")} onOpen={(request) => (contextMenu = request)} />
+          </span>
+        </div>
         {#if pickerOpenFor === scene.id}
           {@render assetPicker(bgOf(scene), (id) => setBackground(scene, id))}
         {/if}
-        <span class="label">
-          {t("sceneBrowser.sceneLabel", { n: i + 1 })}
-          {#if scene.id === activeSceneId}<span class="badge">{t("sceneBrowser.activeBadge")}</span>{/if}
-          {#if scene.id === viewedSceneId && scene.id !== activeSceneId}<span class="badge viewing">{t("sceneBrowser.viewingBadge")}</span>{/if}
-        </span>
-        <div class="actions" data-tour={i === 0 ? "scene-browser.actions" : undefined}>
-          <button type="button" onclick={() => activate(scene.id)} disabled={!ws || scene.id === activeSceneId}>{t("sceneBrowser.activate")}</button>
-          <button type="button" onclick={() => view(scene.id)}>{t("sceneBrowser.view")}</button>
-          <button type="button" onclick={() => configure(scene.id)}>{t("sceneBrowser.configure")}</button>
-          <button
-            type="button"
-            data-testid="levels-toggle"
-            onclick={() => (levelsEditorFor = levelsEditorFor === scene.id ? null : scene.id)}
-          >
-            {t("levels.editorTitle")}
-          </button>
-        </div>
         {#if levelsEditorFor === scene.id}
           <LevelsEditor levels={levelsOf(scene)} onCommit={(next) => setLevels(scene, next)} />
         {/if}
@@ -267,6 +423,9 @@
     {/each}
   </ul>
   <button type="button" class="create btn-primary" data-tour="scene-browser.create" onclick={create}>{t("sceneBrowser.create")}</button>
+  {#if contextMenu}
+    <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
+  {/if}
 </section>
 
 {#snippet assetPicker(selected: string | null, onPick: (id: string | null) => void)}
@@ -304,7 +463,7 @@
   }
   .list li {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--gap-group);
     padding: var(--space-1);
     border: 1px solid var(--border);
@@ -314,27 +473,77 @@
   .list li.viewed {
     border-color: var(--accent);
   }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    cursor: pointer;
+    // A held touch opens the row menu, so the browser's own callout must not claim the gesture.
+    -webkit-touch-callout: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover {
+      background: var(--surface-base);
+    }
+  }
   .thumb {
+    position: relative;
     width: 48px;
     height: 48px;
     flex: none;
-    border: none;
     border-radius: var(--radius-1);
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
-  }
-  .thumb:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    color: var(--text-muted);
   }
   .thumb img {
     width: 48px;
     height: 48px;
     object-fit: cover;
     display: block;
+  }
+  .thumb img.hidden {
+    display: none;
+  }
+  .retry {
+    width: 100%;
+    height: 100%;
+    min-width: var(--input-height-coarse);
+    min-height: var(--input-height-coarse);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: var(--danger);
+    cursor: pointer;
+  }
+  .retry:focus-visible,
+  .name:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .spinner {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+  }
+  @keyframes sc-scene-thumb-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-reduced-motion])) .spinner {
+      animation: sc-scene-thumb-spin 0.8s linear infinite;
+    }
   }
   .picker {
     display: flex;
@@ -355,11 +564,20 @@
     object-fit: cover;
     display: block;
   }
-  .label {
+  .name {
     flex: 1 1 auto;
     min-width: 8ch;
-    overflow-wrap: normal;
+    min-height: var(--input-height-coarse);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    text-align: left;
     color: var(--text-primary);
+  }
+  .menu-slot {
+    flex: none;
+    display: flex;
   }
   /* Reserves the roaming hint's height (its 44px button is the tallest child) so the list does not
    * shift when roaming starts or ends. */
@@ -369,7 +587,6 @@
     align-items: center;
   }
   .badge {
-    margin-left: var(--space-1);
     padding: 0 var(--space-1);
     border-radius: var(--radius-1);
     background: var(--accent);
@@ -382,22 +599,12 @@
     border: 1px solid var(--accent);
     color: var(--accent);
   }
-  .actions {
-    display: flex;
-    gap: var(--gap-group);
-    flex-wrap: wrap;
-  }
-  .actions button,
   .create,
   .hint button {
     min-height: 44px;
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-1);
   }
-  .actions button {
-    white-space: nowrap;
-  }
-  .actions button:focus-visible,
   .create:focus-visible,
   .hint button:focus-visible {
     outline: 2px solid var(--accent);

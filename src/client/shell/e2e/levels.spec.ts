@@ -104,7 +104,8 @@ async function uploadAsset(page: Page, filename: string, expectedCount: number):
 async function authorTwoLevels(gm: Page): Promise<{ groundId: string; upperId: string }> {
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-scene-browser:panel").click();
-  await gm.getByTestId("levels-toggle").first().click();
+  await gm.getByRole("button", { name: "Scene actions" }).first().click();
+  await gm.getByTestId("context-menu-item-levels").click();
   const editor = gm.getByTestId("levels-editor");
   await expect(editor).toBeVisible();
 

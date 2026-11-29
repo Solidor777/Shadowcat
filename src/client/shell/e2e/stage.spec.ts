@@ -391,7 +391,8 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-scene-browser:panel").click();
   const scenesPanel = page.getByRole("region", { name: "Scenes" });
-  await scenesPanel.getByRole("button", { name: "Set background image" }).first().click();
+  await scenesPanel.getByRole("button", { name: "Scene actions" }).first().click();
+  await page.getByTestId("context-menu-item-background").click();
   const pick = scenesPanel.getByRole("button", { name: "bg.png" });
   await expect(pick).toBeVisible({ timeout: 10_000 });
   await pick.click();
