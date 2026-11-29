@@ -214,7 +214,7 @@
 </script>
 
 <section class="scene-browser" aria-label={t("sceneBrowser.title")} data-tour="scene-browser.panel">
-  <h3 class="panel-title">{t("sceneBrowser.title")}</h3>
+  <h2 class="panel-title">{t("sceneBrowser.title")}</h2>
   {#if scenes.length > 1}
     <div class="roam-slot">
       {#if roaming}

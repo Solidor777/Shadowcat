@@ -1,6 +1,7 @@
 import { test, expect, afterEach, vi } from "vitest";
 import { defaultLayout, applyOp, type LayoutOp, type PanelLayoutV1 } from "../layout/tree";
 import { DockviewEngine } from "./dockview";
+import { tabSizers } from "./tabStrip";
 import { STAGE_ID } from "./policy";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
 import { i18n, theme, performanceController } from "@shadowcat/ui-kit";
@@ -2891,4 +2892,54 @@ test("header close button: a floating panel's group shows the same close button"
   expect(closeBtn).toBeTruthy();
   closeBtn.click();
   expect(ops).toEqual([{ op: "close", id: "chat" }]);
+});
+
+test("a group whose tab labels do not fit shows icons only, and full labels again once the strip is wide enough", () => {
+  const resizeCallbacks: Array<() => void> = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        // Only observers of the tab strip are driven; dockview's own overflow observer watches it too, so
+        // the entry carries the fields that observer reads.
+        if (target.classList.contains("dv-tabs-container")) {
+          const entry = { target, contentRect: { width: 0, height: 0 } } as unknown as ResizeObserverEntry;
+          resizeCallbacks.push(() => this.cb([entry], this as unknown as ResizeObserver));
+        }
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  try {
+    attachedHost = document.createElement("div");
+    document.body.appendChild(attachedHost);
+    engine = new DockviewEngine(silentLogger);
+    engine.init(attachedHost, makeSlots(["chat", "notes", "assets"]), document.createElement("div"));
+    let layout = defaultLayout([{ id: "chat" }, { id: "notes" }, { id: "assets" }]);
+    layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+    layout = applyOp(layout, { op: "dock", id: "notes", zone: "right", group: 0 });
+    layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: 0 });
+    engine.apply(layout.expanded, new Map());
+
+    const tabs = [...attachedHost.querySelectorAll<HTMLElement>(".sc-tab")];
+    expect(tabs).toHaveLength(3);
+    const strip = tabs[0]!.closest<HTMLElement>(".dv-tabs-container")!;
+    const groupEl = strip.closest<HTMLElement>(".dv-groupview")!;
+    let stripWidth = 120;
+    Object.defineProperty(strip, "clientWidth", { get: () => stripWidth });
+    // Labels need 300px in total, icons alone 120px.
+    for (const tab of tabs) tabSizers.set(tab, { fullWidth: () => 100, iconWidth: () => 40 });
+
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.getAttribute("data-sc-tabs-icons")).toBe("true");
+    expect(tabs.every((tab) => tab.querySelector(".sc-tab-label")?.textContent)).toBe(true);
+
+    stripWidth = 400;
+    for (const refit of resizeCallbacks) refit();
+    expect(groupEl.hasAttribute("data-sc-tabs-icons")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

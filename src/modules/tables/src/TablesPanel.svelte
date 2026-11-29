@@ -284,7 +284,7 @@
 </script>
 
 <section class="tables" data-testid="tables-panel">
-  <h3 class="panel-title">{t("tables.tab")}</h3>
+  <h2 class="panel-title">{t("tables.tab")}</h2>
   <input
     class="search"
     type="search"

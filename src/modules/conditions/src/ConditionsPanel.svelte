@@ -106,7 +106,7 @@
 </script>
 
 <section class="conditions">
-  <h3 class="panel-title">{t("conditions.title")}</h3>
+  <h2 class="panel-title">{t("conditions.title")}</h2>
 
   <ConditionTogglePalette />
 
