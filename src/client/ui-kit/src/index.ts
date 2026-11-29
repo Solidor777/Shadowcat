@@ -22,6 +22,10 @@ export { createMenuKeyboard } from "./MenuKeyboard";
 export type { MenuKeyboard } from "./MenuKeyboard";
 export { default as ContextMenu } from "./ContextMenu.svelte";
 export { default as RowMenuButton } from "./RowMenuButton.svelte";
+export { default as Popover } from "./Popover.svelte";
+export { default as OverflowBar } from "./OverflowBar.svelte";
+export { overflowLayout } from "./overflowLayout";
+export type { OverflowLayout } from "./overflowLayout";
 export {
   createContextMenuTrigger,
   DEFAULT_CONTEXT_MENU_LONG_PRESS_MS,

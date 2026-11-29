@@ -351,6 +351,10 @@ under a different theme.
 
 A row that offers actions builds one list of `ContextMenuItem` entries (each may carry an `icon` name from the ui-kit `ICONS` set and a `danger` flag). The same list opens from three gestures: right-click and long press through `createContextMenuTrigger` spread on the row, and a click on `RowMenuButton`, the "…" button placed in the row. Both report a `ContextMenuRequest` to one `onOpen` callback that stores it, and the row renders `ContextMenu` from that state.
 
+## Popovers and overflow bars
+
+`Popover` is a small dialog attached to an anchor element: pass `anchor`, `open`, `onClose`, a translated `label` and the content snippet, with `placement` of `"below"` (default) or `"above"`. It closes on Escape, on a press outside it and when focus tabs out, and it keeps itself inside the viewport. `OverflowBar` lays out a row of actions (`id`, `icon`, `label`, `onclick`, and optional `pressed`, `disabled`, `reason`): it shows labels while they fit, then icons alone, then as many icons as fit beside a "More" button that opens the rest in a `Popover`. `overflowLayout` is the pure width calculation behind it.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:

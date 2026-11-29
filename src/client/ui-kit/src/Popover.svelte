@@ -1,0 +1,119 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
+
+  let {
+    anchor,
+    open,
+    onClose,
+    placement = "below",
+    label,
+    children,
+  }: {
+    /** The element the popover attaches to; a press on it never counts as an outside press, so its own toggle stays in charge. */
+    anchor: HTMLElement | null;
+    /** Whether the popover is shown. */
+    open: boolean;
+    /** Called when Escape, an outside press or Tab out asks to close. */
+    onClose: () => void;
+    /** Which side of the anchor the popover opens on. */
+    placement?: "below" | "above";
+    /** Translated accessible name of the dialog. */
+    label: string;
+    /** The popover content. */
+    children: Snippet;
+  } = $props();
+
+  /** Gap kept between the popover and the viewport edge, and between it and the anchor. */
+  const EDGE_PX = 4;
+
+  let el = $state<HTMLDivElement | null>(null);
+  let left = $state(0);
+  let top = $state(0);
+
+  // Lifetime while open: Escape through the shared coordinator (focus returns to the anchor) and a
+  // capture-phase outside-press listener, so a stopPropagation inside the page cannot hide a press.
+  $effect(() => {
+    if (!open) return;
+    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.TOOLTIP, () => {
+      onClose();
+      anchor?.focus();
+    });
+    /**
+     * Closes on a press that lands outside both the popover and its anchor.
+     * @param e - The pointerdown event.
+     * @example
+     * ```
+     * // private function; installed as a capture listener while open
+     * declare const e: PointerEvent;
+     * onPress(e);
+     * ```
+     */
+    function onPress(e: PointerEvent): void {
+      const target = e.target as Node | null;
+      if (target && (el?.contains(target) || anchor?.contains(target))) return;
+      onClose();
+    }
+    document.addEventListener("pointerdown", onPress, true);
+    return () => {
+      disposeEscape();
+      document.removeEventListener("pointerdown", onPress, true);
+    };
+  });
+
+  // Place beside the anchor, then shift so the whole box stays inside the viewport.
+  $effect(() => {
+    if (!open || !el || !anchor) return;
+    const a = anchor.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    const wantedTop = placement === "above" ? a.top - rect.height - EDGE_PX : a.bottom + EDGE_PX;
+    left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX));
+    top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX));
+  });
+
+  /**
+   * Closes when focus moves to an element outside the popover (Tab out).
+   * @param e - The focusout event; `relatedTarget` is the element gaining focus.
+   * @example
+   * ```
+   * // private function; wired to the dialog's onfocusout
+   * declare const e: FocusEvent;
+   * onFocusOut(e);
+   * ```
+   */
+  function onFocusOut(e: FocusEvent): void {
+    const next = e.relatedTarget as Node | null;
+    if (next && !el?.contains(next)) onClose();
+  }
+</script>
+
+{#if open}
+  <div
+    class="sc-popover sc-enter-drop"
+    role="dialog"
+    aria-label={label}
+    bind:this={el}
+    style:left="{left}px"
+    style:top="{top}px"
+    onfocusout={onFocusOut}
+  >
+    {@render children()}
+  </div>
+{/if}
+
+<style lang="scss">
+  .sc-popover {
+    position: fixed;
+    z-index: var(--z-popover);
+    max-width: calc(100vw - 8px);
+    max-height: calc(100vh - 8px);
+    overflow: auto;
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2);
+    background: var(--surface-overlay);
+    // Ghost buttons inside paint their hover fill against the popover's own fill.
+    --ghost-hover-fill: var(--surface-base);
+    box-shadow: var(--shadow-elevated);
+  }
+</style>

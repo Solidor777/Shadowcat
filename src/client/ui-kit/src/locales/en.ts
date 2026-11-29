@@ -1123,6 +1123,7 @@ export const en: Messages = {
   "intent.rejected.invalid": "That action wasn't valid and was not applied.",
   "intent.rejected.paused": "The game is paused.",
   "contextMenu.label": "Actions",
+  "ui.more": "More",
   "notes.tab": "Notes",
   "notes.open": "Open",
   "notes.search": "Search notes",
