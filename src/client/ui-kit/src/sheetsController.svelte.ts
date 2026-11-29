@@ -120,13 +120,20 @@ export class SheetsController {
    * @example this.#register(panelId, component, docId, "/system");
    */
   #register(panelId: string, component: unknown, docId: string, systemPrefix: string): void {
+    // The window title is the document's envelope name as the optimistic view holds it for this
+    // viewer, so a redacted name shows as redacted; null falls back to the generic sheet label.
+    const documents = this.#deps.documents;
+    const title = {
+      get: (): string | null => documents.get(docId)?.name ?? null,
+      subscribe: (cb: () => void): (() => void) => documents.subscribe(cb),
+    };
     const dispose = this.#deps.contributions.contribute(
       {
         id: panelId,
         contract: PANEL_CONTRACT,
         component: SheetHost,
         props: { docId, systemPrefix, close: () => this.closeDocument(panelId), inner: component },
-        panel: { icon: "fileText", labelKey: "sheets.title", defaultPlacement: { kind: "floating" } },
+        panel: { icon: "fileText", labelKey: "sheets.title", defaultPlacement: { kind: "floating" }, title },
       },
       { module: "sheets" },
     );

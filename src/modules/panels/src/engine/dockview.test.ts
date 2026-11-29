@@ -1310,6 +1310,65 @@ test("custom tab: disposes its badge subscription so a stale tab never re-render
   expect(() => badge.set(5)).not.toThrow();
 });
 
+/** A live panel title source whose text is set from the test. */
+class FakeTitle {
+  #text: string | null;
+  #listeners = new Set<() => void>();
+  constructor(text: string | null) {
+    this.#text = text;
+  }
+  get(): string | null {
+    return this.#text;
+  }
+  set(text: string | null): void {
+    this.#text = text;
+    for (const cb of this.#listeners) cb();
+  }
+  subscribe(cb: () => void): () => void {
+    this.#listeners.add(cb);
+    return () => this.#listeners.delete(cb);
+  }
+}
+
+test("custom tab: a supplied title replaces the label, follows its source, and null falls back to the label key", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+
+  const labelEl = host.querySelector<HTMLElement>(".sc-tab-label")!;
+  expect(labelEl.textContent).toBe("Mock Goblin");
+  title.set("Mock Orc");
+  expect(labelEl.textContent).toBe("Mock Orc");
+  title.set(null);
+  expect(labelEl.textContent).toBe(i18n.t("chat.tab"));
+});
+
+test("custom tab: disposes its title subscription when the tab is removed", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+  layout = applyOp(layout, { op: "close", id: "chat" });
+  engine.apply(layout.expanded, new Map());
+
+  expect(() => title.set("Mock Orc")).not.toThrow();
+});
+
 test("roving tabindex: ArrowRight/ArrowLeft move focus between tabs without activating; Enter activates the focused tab", () => {
   attachedHost = document.createElement("div");
   document.body.appendChild(attachedHost);
