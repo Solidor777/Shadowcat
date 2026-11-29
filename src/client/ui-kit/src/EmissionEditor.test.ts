@@ -13,6 +13,24 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+/**
+ * Opens a `Select` listbox, reads its option labels, and closes it again.
+ * @param select - The `Select` trigger button.
+ * @returns The visible labels of the options, in order.
+ * @example
+ * ```
+ * declare const select: HTMLElement;
+ * await optionLabels(select);
+ * ```
+ */
+async function optionLabels(select: HTMLElement): Promise<string[]> {
+  await fireEvent.click(select);
+  const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim() ?? "");
+  await fireEvent.keyDown(window, { key: "Escape" });
+  await vi.waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  return labels;
+}
+
 describe("EmissionEditor", () => {
   it("toggles aura on with a default payload and off to null", async () => {
     const onAura = vi.fn();
@@ -109,11 +127,12 @@ describe("EmissionEditor", () => {
       context: setAppContextForTest({ assets: new AssetResolver() }),
       props: { aura: null, sound: null, vfx, onAura: vi.fn(), onSound: vi.fn(), onVfx: vi.fn() },
     });
-    const select = (await screen.findByLabelText("actors.vfxAsset")) as HTMLSelectElement;
-    await vi.waitFor(() => expect(select.querySelectorAll("option").length).toBe(3)); // — placeholder + both assets
+    const select = await screen.findByLabelText("actors.vfxAsset");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    await vi.waitFor(async () => expect(await optionLabels(select)).toHaveLength(3)); // — placeholder + both assets
     await fireEvent.click(screen.getByLabelText("actors.vfxOnlyFilter"));
-    await vi.waitFor(() => expect(select.querySelectorAll("option").length).toBe(2)); // placeholder + tagged only
-    const names = [...select.querySelectorAll("option")].map((o) => o.textContent);
+    await vi.waitFor(async () => expect(await optionLabels(select)).toHaveLength(2)); // placeholder + tagged only
+    const names = await optionLabels(select);
     expect(names).toContain("tagged.webp");
     expect(names).not.toContain("untagged.webp");
   });

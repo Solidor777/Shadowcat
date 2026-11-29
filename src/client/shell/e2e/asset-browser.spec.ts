@@ -1,4 +1,5 @@
 import { test, expect, login, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG, uploaded as an in-memory buffer.
 const PNG_1X1 = Buffer.from(
@@ -102,7 +103,7 @@ test("a folder moves under another via the accessible move control", async ({
   // The docked panel is narrow, so Auto draws the folder drop-down; the Move controls live on the
   // tree, which the Horizontal layout (chosen in the Filters popover) draws.
   await page.getByTestId("filter-toggle").click();
-  await page.getByTestId("filter-layout").selectOption("horizontal");
+  await pickDropdown(page.getByTestId("filter-layout"), "horizontal");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("asset-browser-tree")).toBeVisible();
 

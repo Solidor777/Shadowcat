@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildActorDoc, buildTokenDoc, type TokenEngine, type TokenVisual, type WireDocument, type WireOperation } from "@shadowcat/core";
 import TokenVisualControl from "./TokenVisualControl.svelte";
 
@@ -77,7 +77,7 @@ describe("TokenVisualControl", () => {
       props: { tokenId: "tok1" },
     });
     expect(screen.getByText("actors.tokenVisualHint")).toBeTruthy();
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("image");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
     // No stored override yet → no clear affordance.
     expect(screen.queryByText("actors.clearVisualOverride")).toBeNull();
   });
@@ -105,7 +105,7 @@ describe("TokenVisualControl", () => {
       props: { tokenId: "tok1" },
     });
     // The effective visual IS the stored override (resolveTokenActor folds it over the actor base).
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("image");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
     const apply = screen.getByText("actors.applyVisual") as HTMLButtonElement;
     await vi.waitFor(() => expect(apply.disabled).toBe(false));
     await fireEvent.click(apply);

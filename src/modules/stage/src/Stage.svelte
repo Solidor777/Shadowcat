@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, activeTheme, Surface } from "@shadowcat/ui-kit";
+  import { getAppContext, activeTheme, Surface, Select } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -129,7 +129,7 @@
    * `if (gmView !== "all") applyGmView()`) so a non-default view survives teardown/re-init.
    * @example
    * ```
-   * // private function; not part of the public API — invoked from the GM-view <select>'s
+   * // private function; not part of the public API — invoked from the GM-view Select's
    * // onchange handler and from the mount $effect
    * applyGmView();
    * ```
@@ -724,20 +724,22 @@
         <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
         {t("levels.ghostOtherLevels")}
       </label>
-      <select
-        class="gm-view"
-        data-testid="gm-view-select"
-        data-tour="stage.gm-view"
-        aria-label={t("stage.gmView.label")}
-        bind:value={gmView}
-        onchange={applyGmView}
-      >
-        <option value="all">{t("stage.gmView.all")}</option>
-        <option value="fog">{t("stage.gmView.fog")}</option>
-        {#each playerOptions as owner (owner)}
-          <option value={`as:${owner}`}>{t("stage.gmView.seeAs", { name: members.get(owner) ?? owner.slice(0, 8) })}</option>
-        {/each}
-      </select>
+      <span class="gm-view" data-tour="stage.gm-view">
+        <Select
+          testid="gm-view-select"
+          label={t("stage.gmView.label")}
+          options={[
+            { value: "all", label: t("stage.gmView.all") },
+            { value: "fog", label: t("stage.gmView.fog") },
+            ...playerOptions.map((owner) => ({ value: `as:${owner}`, label: t("stage.gmView.seeAs", { name: members.get(owner) ?? owner.slice(0, 8) }) })),
+          ]}
+          value={gmView}
+          onchange={(next) => {
+            gmView = next;
+            applyGmView();
+          }}
+        />
+      </span>
     </div>
   {/if}
 </div>
@@ -808,7 +810,7 @@
   .stage-empty button {
     pointer-events: auto;
   }
-  .gm-view {
+  .gm-view :global(.sc-select) {
     @media (pointer: fine) {
       min-height: 2.25rem;
     }

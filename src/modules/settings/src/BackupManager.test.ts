@@ -392,3 +392,19 @@ describe("BackupManager buttons", () => {
     for (const button of deletes) expect(button.classList.contains("btn-danger")).toBe(true);
   });
 });
+
+describe("BackupManager empty state", () => {
+  it("shows the icon, the line and one button that takes a backup", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.listBackups).mockResolvedValue(listing({ entries: [] }) as never);
+    vi.mocked(core.adminBackup).mockResolvedValue({ db_bytes: 2048 } as never);
+    const { container } = render(BackupManager, {
+      context: setAppContextForTest({ serverRole: "admin" }),
+    });
+    const empty = await screen.findByText("settings.backups.empty");
+    expect(empty.closest(".sc-empty-state")?.querySelector("svg")).not.toBeNull();
+    expect(container.querySelectorAll(".sc-empty-state button")).toHaveLength(1);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.backups.emptyAction" }));
+    await vi.waitFor(() => expect(vi.mocked(core.adminBackup)).toHaveBeenCalledTimes(1));
+  });
+});

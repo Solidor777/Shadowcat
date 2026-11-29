@@ -11,6 +11,57 @@ import {
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import AudioPanel from "./AudioPanel.svelte";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
+ * @param trigger - The dropdown's trigger button.
+ * @param value - The option's value.
+ * @example
+ * ```
+ * await pickOption(screen.getByTestId("filter-kind"), "image");
+ * ```
+ */
+async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
+  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
+  if (!option) throw new Error(`no option with value "${value}"`);
+  await fireEvent.click(option);
+}
+
+/**
+ * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
+ * @example
+ * ```
+ * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function readOptions(
+  trigger: HTMLElement,
+): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
+  const options = await openOptions(trigger);
+  const result = {
+    values: options.map((o) => o.dataset.value ?? ""),
+    labels: options.map((o) => o.textContent?.trim() ?? ""),
+    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
+  };
+  await fireEvent.click(trigger);
+  return result;
+}
+
 /** The asset id the playing-track naming test plays. */
 const ASSET_ID = "asset-9";
 
@@ -435,11 +486,11 @@ describe("AudioPanel", () => {
     });
     const select = screen.getByTestId("audio-listen-as");
     // Only the viewed scene's tokens are candidates (tok-9 of scene-2 is absent).
-    const values = Array.from(select.querySelectorAll("option")).map((o) => (o as HTMLOptionElement).value);
-    expect(values).toEqual(["", "tok-1", "tok-2"]);
-    await fireEvent.change(select, { target: { value: "tok-1" } });
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    expect((await readOptions(select)).values).toEqual(["", "tok-1", "tok-2"]);
+    await pickOption(select, "tok-1");
     expect(listenAs).toHaveBeenCalledWith("tok-1");
-    await fireEvent.change(select, { target: { value: "" } });
+    await pickOption(select, "");
     expect(listenAs).toHaveBeenCalledWith(null);
     unmount();
 
@@ -509,7 +560,7 @@ describe("AudioPanel playlist list and token labels", () => {
     expect(screen.getByTestId("playing-empty").textContent).toBe("audio.nothingPlaying");
   });
 
-  it("labels a token without a name by its actor's name, never its id", () => {
+  it("labels a token without a name by its actor's name, never its id", async () => {
     const documents = storeWith(
       baseDoc("actor-1", "actor", "Goblin", {}),
       baseDoc("tok-1", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0, actor_id: "actor-1" }, "scene-1"),
@@ -524,7 +575,7 @@ describe("AudioPanel playlist list and token labels", () => {
         t: (key: string, params?: Record<string, unknown>) => (params?.n === undefined ? key : `${key}|${params.n}`),
       }),
     });
-    const labels = Array.from(screen.getByTestId("audio-listen-as").querySelectorAll("option")).map((o) => o.textContent);
+    const { labels } = await readOptions(screen.getByTestId("audio-listen-as"));
     expect(labels[1]).toBe("Goblin");
     // The unnamed, unlinked token is the second candidate, so its fallback label carries n = 2.
     expect(labels[2]).toBe("audio.listenAsToken|2");

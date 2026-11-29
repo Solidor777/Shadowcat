@@ -7,6 +7,7 @@
     colorThemeTokenNames,
     contrastWarnings,
     getAppContext,
+    Select,
     theme,
     type ThemeTokenName,
   } from "@shadowcat/ui-kit";
@@ -203,14 +204,15 @@
     {t("settings.theme.editor.name")}
     <input type="text" bind:value={name} />
   </label>
-  <label class="field">
+  <div class="field">
     {t("settings.theme.editor.base")}
-    <select bind:value={base}>
-      {#each BUILTIN_THEMES as builtin (builtin.id)}
-        <option value={builtin.id}>{t(builtin.labelKey)}</option>
-      {/each}
-    </select>
-  </label>
+    <Select
+      label={t("settings.theme.editor.base")}
+      options={BUILTIN_THEMES.map((builtin) => ({ value: builtin.id, label: t(builtin.labelKey) }))}
+      value={base}
+      onchange={(next) => (base = next)}
+    />
+  </div>
   <div class="rows">
     {#each colorTokens as token (token)}
       <div class="row">
@@ -297,7 +299,6 @@
   }
   @media (pointer: fine) {
     input[type="text"],
-    select,
     button {
       min-height: 32px;
     }

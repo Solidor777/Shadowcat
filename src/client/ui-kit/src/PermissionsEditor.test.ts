@@ -4,6 +4,7 @@ import { DocumentStore, type WireDocument, type WireOperation } from "@shadowcat
 import PermissionsEditor from "./PermissionsEditor.svelte";
 import UserMultiSelect from "./UserMultiSelect.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { pickOption } from "./__fixtures__/selectFixture";
 
 function doc(over: Partial<WireDocument["permissions"]> = {}): WireDocument {
   return {
@@ -28,7 +29,8 @@ describe("PermissionsEditor", () => {
     const documents = storeWith(doc());
     const context = setAppContextForTest({ documents, members, dispatchIntent: (ops) => calls.push(ops) });
     const { getByTestId } = render(PermissionsEditor, { props: { docId: "d1" }, context });
-    await fireEvent.change(getByTestId("permissions-default"), { target: { value: "observer" } });
+    expect(getByTestId("permissions-default").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByTestId("permissions-default"), "permissions.role.observer");
     expect(calls).toEqual([[{ op: "update", doc_id: "d1", changes: [{ path: "/permissions/default", old: "none", new: "observer" }] }]]);
   });
 
@@ -46,7 +48,7 @@ describe("PermissionsEditor", () => {
     const documents = storeWith(doc({ users: { "u-b": "observer" } }));
     const context = setAppContextForTest({ documents, members, dispatchIntent: (ops) => calls.push(ops) });
     const { getByTestId, getAllByTestId } = render(PermissionsEditor, { props: { docId: "d1" }, context });
-    await fireEvent.change(getByTestId("permissions-user-role"), { target: { value: "owner" } });
+    await pickOption(getByTestId("permissions-user-role"), "permissions.role.owner");
     await fireEvent.click(getAllByTestId("user-multi-select-option")[1]);
     expect(calls).toEqual([
       [{ op: "update", doc_id: "d1", changes: [{ path: "/permissions/users/u-b", old: "observer", new: "owner" }] }],
@@ -62,7 +64,7 @@ describe("PermissionsEditor", () => {
     expect(off.queryByTestId("permissions-gm-role")).toBeNull();
     off.unmount();
     const on = render(PermissionsEditor, { props: { docId: "d1", gmRole: true }, context });
-    await fireEvent.change(on.getByTestId("permissions-gm-role"), { target: { value: "" } });
+    await pickOption(on.getByTestId("permissions-gm-role"), "permissions.gmRoleUncapped");
     expect(calls).toEqual([[{ op: "update", doc_id: "d1", changes: [{ path: "/permissions/gm_role", old: "observer", new: null }] }]]);
   });
 

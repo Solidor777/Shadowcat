@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, setField, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, consoleLogger } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel } from "@shadowcat/core";
@@ -147,32 +147,26 @@
 
   <label>
     {t("sheetPlaylist.mode")}
-    <select
-      data-testid="playlist-mode"
-      aria-label={t("sheetPlaylist.mode")}
-      disabled={readOnly}
+    <Select
+      label={t("sheetPlaylist.mode")}
+      options={MODES.map((m) => ({ value: m.value, label: t(m.label) }))}
       value={engine.mode}
-      onchange={(e) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, (e.currentTarget as HTMLSelectElement).value)}
-    >
-      {#each MODES as m (m.value)}
-        <option value={m.value} selected={engine.mode === m.value}>{t(m.label)}</option>
-      {/each}
-    </select>
+      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, picked)}
+      testid="playlist-mode"
+      disabled={readOnly}
+    />
   </label>
 
   <label>
     {t("sheetPlaylist.channel")}
-    <select
-      data-testid="playlist-channel"
-      aria-label={t("sheetPlaylist.channel")}
-      disabled={readOnly}
+    <Select
+      label={t("sheetPlaylist.channel")}
+      options={CHANNELS.map((c) => ({ value: c.value, label: t(c.label) }))}
       value={engine.channel}
-      onchange={(e) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, (e.currentTarget as HTMLSelectElement).value)}
-    >
-      {#each CHANNELS as c (c.value)}
-        <option value={c.value} selected={engine.channel === c.value}>{t(c.label)}</option>
-      {/each}
-    </select>
+      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, picked)}
+      testid="playlist-channel"
+      disabled={readOnly}
+    />
   </label>
 
   <label>

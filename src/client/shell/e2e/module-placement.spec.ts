@@ -1,5 +1,5 @@
 import { randomUuid } from "@shadowcat/core";
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -148,7 +148,7 @@ test("module placement: the GM places a declared area, a player is refused it un
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ test("module placement: the GM places a declared area, a player is refused it un
     await openPanel(gm, "actors:panel");
     await activateTool(gm, "select");
     await clickScene(gm, TOKEN_AT);
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // Control: before the module is enabled for the world, the declaration does not exist.

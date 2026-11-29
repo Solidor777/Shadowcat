@@ -5,7 +5,7 @@
   // token's embedded copy ignores them and a raw token has no actor to inherit from (mirrors
   // `resolveTokenActor`'s precedence), so both render nothing here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { buildUpdate, type FactionStance, type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -75,24 +75,20 @@
 
 {#if token && linked && editable}
   <div class="token-disposition">
-    <label>
+    <div>
       {t("actors.tokenDisposition")}
-      <select
-        data-testid="token-disposition"
+      <Select
+        testid="token-disposition"
+        label={t("actors.tokenDisposition")}
+        options={[
+          { value: "inherit", label: t("actors.dispositionInherit") },
+          { value: "friendly", label: t("actors.dispositionFriendly") },
+          { value: "neutral", label: t("actors.dispositionNeutral") },
+          { value: "hostile", label: t("actors.dispositionHostile") },
+        ]}
         value={rawOverride ?? "inherit"}
-        onchange={(e) => choose(e.currentTarget.value)}
-      >
-        <option value="inherit">{t("actors.dispositionInherit")}</option>
-        <option value="friendly">{t("actors.dispositionFriendly")}</option>
-        <option value="neutral">{t("actors.dispositionNeutral")}</option>
-        <option value="hostile">{t("actors.dispositionHostile")}</option>
-      </select>
-    </label>
+        onchange={choose}
+      />
+    </div>
   </div>
 {/if}
-
-<style lang="scss">
-  .token-disposition select {
-    min-height: 44px;
-  }
-</style>

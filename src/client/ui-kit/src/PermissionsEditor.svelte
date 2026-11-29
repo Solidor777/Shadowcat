@@ -9,6 +9,7 @@
   import { getAppContext } from "./appContext";
   import { setField, unsetField } from "./sheetEdit";
   import UserMultiSelect from "./UserMultiSelect.svelte";
+  import Select from "./Select.svelte";
 
   /** A role a `PermissionSet` field can hold. */
   type Role = WirePermissionSet["default"];
@@ -24,6 +25,7 @@
   const ctx = getAppContext();
   const t = ctx.t;
   const ROLES: readonly Role[] = ["none", "observer", "owner"];
+  const roleOptions = $derived(ROLES.map((role) => ({ value: role, label: t(`permissions.role.${role}`) })));
 
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
   const doc = $derived.by((): WireDocument | undefined => {
@@ -107,41 +109,45 @@
 
 {#if doc && editable}
   <div class="permissions-editor" data-testid="permissions-editor">
-    <label>{t("permissions.default")}
-      <select data-testid="permissions-default" value={doc.permissions.default}
-        onchange={(e) => setDefault(toRole(e.currentTarget.value))}>
-        {#each ROLES as role (role)}
-          <option value={role}>{t(`permissions.role.${role}`)}</option>
-        {/each}
-      </select></label>
+    <div class="field">{t("permissions.default")}
+      <Select
+        testid="permissions-default"
+        label={t("permissions.default")}
+        options={roleOptions}
+        value={doc.permissions.default}
+        onchange={(next) => setDefault(toRole(next))}
+      />
+    </div>
 
     <UserMultiSelect members={ctx.members} selected={overrideIds} label={t("permissions.users")} onchange={setOverrides} />
 
     {#each overrideIds as userId (userId)}
-      <label>{ctx.members.get(userId) ?? userId}
-        <select data-testid="permissions-user-role" data-user-id={userId} value={doc.permissions.users[userId]}
-          onchange={(e) => setUserRole(userId, toRole(e.currentTarget.value))}>
-          {#each ROLES as role (role)}
-            <option value={role}>{t(`permissions.role.${role}`)}</option>
-          {/each}
-        </select></label>
+      <div class="field">{ctx.members.get(userId) ?? userId}
+        <Select
+          testid="permissions-user-role"
+          label={ctx.members.get(userId) ?? userId}
+          options={roleOptions}
+          value={doc.permissions.users[userId]}
+          onchange={(next) => setUserRole(userId, toRole(next))}
+        />
+      </div>
     {/each}
 
     {#if gmRole}
-      <label>{t("permissions.gmRole")}
-        <select data-testid="permissions-gm-role" value={doc.permissions.gm_role ?? ""}
-          onchange={(e) => setGmRole(e.currentTarget.value)}>
-          <option value="">{t("permissions.gmRoleUncapped")}</option>
-          {#each ROLES as role (role)}
-            <option value={role}>{t(`permissions.role.${role}`)}</option>
-          {/each}
-        </select></label>
+      <div class="field">{t("permissions.gmRole")}
+        <Select
+          testid="permissions-gm-role"
+          label={t("permissions.gmRole")}
+          options={[{ value: "", label: t("permissions.gmRoleUncapped") }, ...roleOptions]}
+          value={doc.permissions.gm_role ?? ""}
+          onchange={setGmRole}
+        />
+      </div>
     {/if}
   </div>
 {/if}
 
 <style lang="scss">
   .permissions-editor { display: flex; flex-direction: column; gap: var(--gap-row); }
-  label { display: flex; flex-direction: column; gap: var(--gap-group); }
-  select { min-height: 44px; }
+  .field { display: flex; flex-direction: column; gap: var(--gap-group); }
 </style>

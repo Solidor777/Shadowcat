@@ -7,7 +7,7 @@
   // there is no suppress mode: an EMPTY custom list already reads as "this token has no
   // senses" (wholesale replacement with no entries).
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, VisionAssignmentsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, VisionAssignmentsEditor, Select } from "@shadowcat/ui-kit";
   import { resolveTokenActor, resolveVisionModes, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -94,17 +94,19 @@
 
 {#if token && linked && editable}
   <div class="token-vision">
-    <label>
+    <div>
       {t("actors.tokenVision")}
-      <select
-        data-testid="token-vision-mode"
+      <Select
+        testid="token-vision-mode"
+        label={t("actors.tokenVision")}
+        options={[
+          { value: "inherit", label: t("actors.visionInherit") },
+          { value: "custom", label: t("actors.visionCustom") },
+        ]}
         value={mode}
-        onchange={(e) => chooseMode(e.currentTarget.value)}
-      >
-        <option value="inherit">{t("actors.visionInherit")}</option>
-        <option value="custom">{t("actors.visionCustom")}</option>
-      </select>
-    </label>
+        onchange={chooseMode}
+      />
+    </div>
     {#if mode === "custom" && rawOverride}
       <VisionAssignmentsEditor value={rawOverride} {modes} onCommit={(next) => setOverride(next)} />
     {/if}
@@ -116,8 +118,5 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .token-vision select {
-    min-height: 44px;
   }
 </style>

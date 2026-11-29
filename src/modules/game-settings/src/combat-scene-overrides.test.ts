@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildResourceRegistryDoc, type CombatDefaults, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -33,8 +34,8 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("selecting an interpretation override dispatches a whole-object write with the raw pre-image", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ enforcement: "warn" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "spaces" } });
+    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
+    await pickOption(sel, "spaces");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { enforcement: "warn" }, new: { enforcement: "warn", interpretation: "spaces" } }] },
     ]);
@@ -43,8 +44,8 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("selecting Inherit removes the key, collapsing to null when it was the last authored leaf", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ interpretation: "spaces" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "__inherit" } });
+    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
+    await pickOption(sel, "__inherit");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { interpretation: "spaces" }, new: null }] },
     ]);
@@ -53,12 +54,12 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("movementResource: selecting None writes null; selecting Inherit removes the key", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ movementResource: "gold" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "__none" } });
+    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    await pickOption(sel, "__none");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: { movementResource: null } }] },
     ]);
-    await fireEvent.change(sel, { target: { value: "__inherit" } });
+    await pickOption(sel, "__inherit");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: null }] },
     ]);
@@ -68,9 +69,9 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "visible" }), scene({ expiryNotice: "gm_only" })), dispatchIntent }) });
     expect(screen.getByTestId("provenance:combat.scene.expiryNotice").textContent).toBe("gameSettings.source.scene");
-    const sel = screen.getByLabelText("gameSettings.combat.scene.expiryNotice") as HTMLSelectElement;
-    expect(sel.value).toBe("gm_only");
-    await fireEvent.change(sel, { target: { value: "__inherit" } });
+    const sel = screen.getByLabelText("gameSettings.combat.scene.expiryNotice");
+    expect((await readOptions(sel)).selected).toBe("gm_only");
+    await pickOption(sel, "__inherit");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { expiryNotice: "gm_only" }, new: null }] },
     ]);
@@ -79,8 +80,9 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("the movement-resource select lists the resource registry's keys", async () => {
     const store = storeWith(ws(), scene(), buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource") as HTMLSelectElement;
-    expect([...sel.options].map((o) => o.value)).toContain("gold");
+    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    expect(sel.getAttribute("aria-haspopup")).toBe("listbox");
+    expect((await readOptions(sel)).values).toContain("gold");
   });
 
   it("a lifecycle field of \"1\" writes the number 1", async () => {

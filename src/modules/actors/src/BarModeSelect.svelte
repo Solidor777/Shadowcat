@@ -2,7 +2,7 @@
   // One select over the four bar display modes, shared by the bar list, the actor nameplate mode
   // and the per-token nameplate override. When `inheritLabel` is given an extra first option maps
   // to `null` (no value of its own).
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { BAR_DISPLAY_MODES, type BarDisplayMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -34,15 +34,13 @@
   }
 </script>
 
-<select aria-label={label} data-testid={testId} value={value ?? "inherit"} onchange={(e) => choose(e.currentTarget.value)}>
-  {#if inheritLabel !== undefined}<option value="inherit">{inheritLabel}</option>{/if}
-  {#each BAR_DISPLAY_MODES as mode (mode)}
-    <option value={mode}>{t(`actors.barMode.${mode}`)}</option>
-  {/each}
-</select>
-
-<style lang="scss">
-  select {
-    min-height: 44px;
-  }
-</style>
+<Select
+  {label}
+  testid={testId}
+  options={[
+    ...(inheritLabel !== undefined ? [{ value: "inherit", label: inheritLabel }] : []),
+    ...BAR_DISPLAY_MODES.map((mode) => ({ value: mode, label: t(`actors.barMode.${mode}`) })),
+  ]}
+  value={value ?? "inherit"}
+  onchange={choose}
+/>

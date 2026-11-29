@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildChatSettingsDoc, type ChatSettingsEngine, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -52,7 +53,7 @@ describe("chat settings editor", () => {
     ]);
   });
 
-  it("hyperlinks checkbox reflects the stored value", () => {
+  it("hyperlinks checkbox reflects the stored value", async () => {
     const dispatchIntent = vi.fn();
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
@@ -126,8 +127,8 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "true" } });
+    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    await pickOption(sel, "true");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: null, new: true }] },
@@ -139,8 +140,8 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "false" } });
+    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    await pickOption(sel, "false");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: null, new: false }] },
@@ -152,30 +153,30 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true, link_previews: false }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "" } });
+    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    await pickOption(sel, "");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: false, new: null }] },
     ]);
   });
 
-  it("link previews select reflects an absent stored value as the default option", () => {
+  it("link previews select reflects an absent stored value as the default option", async () => {
     const dispatchIntent = vi.fn();
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews") as HTMLSelectElement;
-    expect(sel.value).toBe("");
+    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    expect((await readOptions(sel)).selected).toBe("");
   });
 
-  it("link previews select reflects an explicit true stored value", () => {
+  it("link previews select reflects an explicit true stored value", async () => {
     const dispatchIntent = vi.fn();
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true, link_previews: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews") as HTMLSelectElement;
-    expect(sel.value).toBe("true");
+    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    expect((await readOptions(sel)).selected).toBe("true");
   });
 
   it("is not rendered for a non-GM", () => {

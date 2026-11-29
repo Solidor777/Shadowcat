@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
@@ -143,7 +143,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -184,7 +184,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await actors.getByRole("button", { name: "Create actor" }).click();
     const bearer = actors.getByRole("listitem").filter({ hasText: "Bearer" });
     await expect(bearer).toHaveCount(1);
-    await bearer.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(bearer.getByLabel("Owner"), playerName);
     await bearer.getByLabel("Carried light").check();
     await expect(bearer.getByLabel("Carried light")).toBeChecked();
     await bearer.getByRole("button", { name: "Bearer", exact: true }).click();
@@ -217,7 +217,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();
-    await gm.getByTestId("region-follow-token").selectOption({ label: "Bearer" });
+    await chooseOption(gm.getByTestId("region-follow-token"), "Bearer");
     await expect(gm.getByTestId("region-follow-rotation")).toBeVisible();
     await expect
       .poll(async () => (await litMaxCol()) ?? -1, {

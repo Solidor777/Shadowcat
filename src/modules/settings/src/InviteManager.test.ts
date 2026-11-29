@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import InviteManager from "./InviteManager.svelte";
+import { copyText } from "@shadowcat/ui-kit";
+
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, copyText: vi.fn().mockResolvedValue(true) };
+});
 
 const CODE = "0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210";
 
@@ -46,9 +52,7 @@ describe("InviteManager", () => {
     const { createWorldInvite } = await import("@shadowcat/core");
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
-    await fireEvent.change(screen.getByLabelText("settings.invites.role"), {
-      target: { value: "spectator" },
-    });
+    await pickOption(screen.getByLabelText("settings.invites.role"), "spectator");
     await fireEvent.click(screen.getByText("settings.invites.mint"));
 
     await vi.waitFor(() =>
@@ -57,6 +61,34 @@ describe("InviteManager", () => {
     const field = (await screen.findByLabelText("settings.invites.code")) as HTMLTextAreaElement;
     expect(field.tagName).toBe("TEXTAREA");
     expect(field.value).toBe(CODE);
+  });
+
+  it("copies the code with the shared helper and announces it", async () => {
+    const notify = vi.fn();
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByLabelText("settings.invites.code");
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.copy" }));
+    await vi.waitFor(() => expect(vi.mocked(copyText)).toHaveBeenCalledWith(CODE));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("settings.invites.copied"));
+    expect(screen.queryByText("settings.invites.copyFailed")).toBeNull();
+  });
+
+  it("shows the fallback line and a selected read-only field when the copy fails", async () => {
+    vi.mocked(copyText).mockResolvedValueOnce(false);
+    const notify = vi.fn();
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
+    await fireEvent.click(screen.getByText("settings.invites.mint"));
+    await screen.findByLabelText("settings.invites.code");
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.copy" }));
+    const line = await screen.findByText("settings.invites.copyFailed");
+    expect(line.getAttribute("role")).toBe("status");
+    expect(notify).not.toHaveBeenCalled();
+    const field = screen.getByLabelText("settings.invites.code") as HTMLTextAreaElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe(CODE);
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionEnd - field.selectionStart).toBe(CODE.length);
   });
 
   it("announces the minted result as a status and scrolls it into view once", async () => {
@@ -68,10 +100,13 @@ describe("InviteManager", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
-  it("offers only world-tier roles — no server tier is selectable", () => {
+  it("offers only world-tier roles — no server tier is selectable", async () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
-    const select = screen.getByLabelText("settings.invites.role") as HTMLSelectElement;
-    const values = [...select.options].map((o) => o.value);
+    const select = screen.getByLabelText("settings.invites.role");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(selectedLabel(select)).toBe("player");
+    await fireEvent.click(select);
+    const values = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
     expect(values).toEqual(["player", "spectator", "gm"]);
     expect(values).not.toContain("admin");
     expect(values).not.toContain("user");
@@ -186,6 +221,20 @@ describe("InviteManager", () => {
 
     await fireEvent.click(screen.getByText("settings.invites.mint"));
     expect(await screen.findByText("settings.invites.error")).toBeTruthy();
+  });
+
+  it("shows the empty state's icon, line and one button that creates an invite", async () => {
+    const { createWorldInvite, listWorldInvites } = await import("@shadowcat/core");
+    vi.mocked(listWorldInvites).mockResolvedValue([]);
+    const { container } = render(InviteManager, {
+      context: setAppContextForTest({ role: "gm", world: "w1" }),
+    });
+    await vi.waitFor(() => expect(vi.mocked(listWorldInvites)).toHaveBeenCalledWith("w1"));
+    const empty = await screen.findByText("settings.invites.empty");
+    expect(empty.closest(".sc-empty-state")?.querySelector("svg")).not.toBeNull();
+    expect(container.querySelectorAll(".sc-empty-state button")).toHaveLength(1);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.emptyAction" }));
+    await vi.waitFor(() => expect(vi.mocked(createWorldInvite)).toHaveBeenCalledWith("w1", "player"));
   });
 });
 

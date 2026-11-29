@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import VisionAssignmentsEditor from "./VisionAssignmentsEditor.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { pickOption, selectedLabel } from "./__fixtures__/selectFixture";
 import { SEED_VISION_MODES, type VisionAssignment, type VisionMode } from "@shadowcat/core";
 
 const modes: VisionMode[] = Object.values(SEED_VISION_MODES);
@@ -15,7 +16,8 @@ describe("VisionAssignmentsEditor", () => {
       props: { value: rows, modes, onCommit },
       context: setAppContextForTest({}),
     });
-    await fireEvent.change(getByTestId("vision-mode-0"), { target: { value: "tremorsense" } });
+    expect(getByTestId("vision-mode-0").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByTestId("vision-mode-0"), modes.find((m) => m.id === "tremorsense")!.name);
     expect(onCommit).toHaveBeenCalledWith([{ mode: "tremorsense", range: 12 }, rows[1]]);
   });
 
@@ -49,9 +51,7 @@ describe("VisionAssignmentsEditor", () => {
       props: { value: [{ mode: "blindsense", range: 6 }], modes, onCommit: vi.fn() },
       context: setAppContextForTest({}),
     });
-    const select = getByTestId("vision-mode-0") as HTMLSelectElement;
-    expect(select.value).toBe("blindsense");
-    expect([...select.options].map((o) => o.value)).toContain("blindsense");
+    expect(selectedLabel(getByTestId("vision-mode-0"))).toBe("blindsense");
   });
 
   it("disabled mode renders read-only controls and a disabled add button", () => {
@@ -59,7 +59,7 @@ describe("VisionAssignmentsEditor", () => {
       props: { value: [darkvision], modes, disabled: true, onCommit: vi.fn() },
       context: setAppContextForTest({}),
     });
-    expect((getByTestId("vision-mode-0") as HTMLSelectElement).disabled).toBe(true);
+    expect((getByTestId("vision-mode-0") as HTMLButtonElement).disabled).toBe(true);
     expect((getByTestId("vision-range-0") as HTMLInputElement).disabled).toBe(true);
     expect((getByTestId("vision-remove-0") as HTMLButtonElement).disabled).toBe(true);
     expect((getByTestId("vision-add") as HTMLButtonElement).disabled).toBe(true);

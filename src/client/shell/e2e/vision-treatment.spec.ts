@@ -1,6 +1,7 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
+import { pickDropdown } from "./dropdown-support";
 
 // Vision-treatment e2e: a GM authors a custom vision mode through the game-settings editor and
 // gives it a render hint (a color wash, then an outline, then none); a player whose token carries
@@ -59,7 +60,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -108,7 +109,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await row.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(row.getByLabel("Owner"), playerName);
     await row.getByRole("button", { name: "Lurker" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, LURKER);
@@ -128,14 +129,14 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await togglePanel(gm, "game-settings:panel");
     await gm.getByLabel("Add vision mode").click();
     const hintSelect = gm.getByLabel("Render hint for vision mode custom-1");
-    await hintSelect.selectOption("colorWash");
+    await pickDropdown(hintSelect, "colorWash");
     await expect(gm.getByLabel("Render hint opacity for vision mode custom-1")).toBeVisible();
     await togglePanel(gm, "game-settings:panel");
 
     // Assign the mode to the actor.
     await togglePanel(gm, "actors:panel");
     await row.getByTestId("vision-add").click();
-    await row.getByTestId("vision-mode-0").selectOption("custom-1");
+    await chooseOption(row.getByTestId("vision-mode-0"), "custom-1");
     await row.getByTestId("vision-range-0").fill("12");
     await row.getByTestId("vision-range-0").press("Tab");
 
@@ -150,7 +151,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     // Switch the hint to an outline: the wash count falls to zero, the outline count rises.
     await togglePanel(gm, "actors:panel");
     await togglePanel(gm, "game-settings:panel");
-    await gm.getByLabel("Render hint for vision mode custom-1").selectOption("outline");
+    await pickDropdown(gm.getByLabel("Render hint for vision mode custom-1"), "outline");
     await expect
       .poll(async () => (await treatment(player))?.[1] ?? 0, {
         message: "the outline hint must reach the cells the mode perceives",
@@ -160,7 +161,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     expect((await treatment(player))?.[0]).toBe(0);
 
     // Clearing the hint removes every treatment.
-    await gm.getByLabel("Render hint for vision mode custom-1").selectOption("");
+    await pickDropdown(gm.getByLabel("Render hint for vision mode custom-1"), "");
     await expect
       .poll(async () => treatment(player), {
         message: "no hint, no treatment",

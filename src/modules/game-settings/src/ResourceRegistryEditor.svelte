@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { coerceFormula } from "@shadowcat/formula";
   import { buildUpdate, type WireDocument, type ResourceRegistryEngine, type Resource, type ResourceBinding } from "@shadowcat/core";
 
@@ -147,11 +147,12 @@
         </label>
         <label>
           {ctx.t("gameSettings.resources.kind")}
-          <select aria-label={ctx.t("gameSettings.resources.kindFor", { key })} value={entry.binding.kind}
-            onchange={(e) => switchKind(key, entry.binding, (e.currentTarget as HTMLSelectElement).value as ResourceBinding["kind"])}>
-            <option value="mirror">{ctx.t("gameSettings.resources.mirror")}</option>
-            <option value="tracked">{ctx.t("gameSettings.resources.tracked")}</option>
-          </select>
+          <Select
+            label={ctx.t("gameSettings.resources.kindFor", { key })}
+            options={[{ value: "mirror", label: ctx.t("gameSettings.resources.mirror") }, { value: "tracked", label: ctx.t("gameSettings.resources.tracked") }]}
+            value={entry.binding.kind}
+            onchange={(picked) => switchKind(key, entry.binding, picked as ResourceBinding["kind"])}
+          />
         </label>
 
         {#if entry.binding.kind === "mirror"}

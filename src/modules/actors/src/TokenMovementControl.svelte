@@ -7,7 +7,7 @@
   // already reads as "this token has no movement tags" (wholesale replacement with no
   // entries). The tags are advisory client-side; authoritative pricing runs server-side.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, MovementTagsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, MovementTagsEditor, Select } from "@shadowcat/ui-kit";
   import { resolveTokenActor, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -90,17 +90,19 @@
 
 {#if token && linked && editable}
   <div class="token-movement">
-    <label>
+    <div>
       {t("actors.tokenMovement")}
-      <select
-        data-testid="token-movement-mode"
+      <Select
+        testid="token-movement-mode"
+        label={t("actors.tokenMovement")}
+        options={[
+          { value: "inherit", label: t("actors.movementInherit") },
+          { value: "custom", label: t("actors.movementCustom") },
+        ]}
         value={mode}
-        onchange={(e) => chooseMode(e.currentTarget.value)}
-      >
-        <option value="inherit">{t("actors.movementInherit")}</option>
-        <option value="custom">{t("actors.movementCustom")}</option>
-      </select>
-    </label>
+        onchange={chooseMode}
+      />
+    </div>
     {#if mode === "custom" && rawOverride}
       <MovementTagsEditor value={rawOverride} onCommit={(next) => setOverride(next)} />
     {:else if effective.length > 0}
@@ -116,9 +118,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-  .token-movement select {
-    min-height: 44px;
   }
   .inherited {
     display: flex;

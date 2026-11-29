@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -52,15 +52,15 @@ describe("TokenBarsControl", () => {
 
   it("inherits by default and shows no bar list", () => {
     render(TokenBarsControl, { context: setAppContextForTest({ documents: linkedSetup(), canEdit: () => true }), props: { tokenId: "tok1" } });
-    expect((screen.getByTestId("token-bars-source") as HTMLSelectElement).value).toBe("inherit");
-    expect((screen.getByTestId("token-nameplate-mode") as HTMLSelectElement).value).toBe("inherit");
+    expect(selectedLabel(screen.getByTestId("token-bars-source"))).toBe("actors.barsInherit");
+    expect(selectedLabel(screen.getByTestId("token-nameplate-mode"))).toBe("actors.nameplateInherit");
     expect(screen.queryByTestId("bars-editor")).toBeNull();
   });
 
   it("choosing a nameplate mode writes the whole overrides object with the raw stored old", async () => {
     const dispatchIntent = vi.fn();
     render(TokenBarsControl, { context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
-    await fireEvent.change(screen.getByTestId("token-nameplate-mode"), { target: { value: "always" } });
+    await pickOption(screen.getByTestId("token-nameplate-mode"), "actors.barMode.always");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: null, new: { ...NO_OVERRIDES, nameplate_mode: "always" } }] },
     ]);
@@ -69,7 +69,7 @@ describe("TokenBarsControl", () => {
   it("switching to custom seeds the token's list from the actor's", async () => {
     const dispatchIntent = vi.fn();
     render(TokenBarsControl, { context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
-    await fireEvent.change(screen.getByTestId("token-bars-source"), { target: { value: "custom" } });
+    await pickOption(screen.getByTestId("token-bars-source"), "actors.barsCustom");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: null, new: { ...NO_OVERRIDES, bars: [hp] } }] },
     ]);
@@ -79,12 +79,12 @@ describe("TokenBarsControl", () => {
     const dispatchIntent = vi.fn();
     const stored = { ...NO_OVERRIDES, movement: ["flying"], bars: [{ ...hp, label: "Own" }] };
     render(TokenBarsControl, { context: setAppContextForTest({ documents: linkedSetup(stored), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
-    expect((screen.getByTestId("token-bars-source") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-bars-source"))).toBe("actors.barsCustom");
     await fireEvent.change(screen.getByTestId("bar-color"), { target: { value: "#00ff00" } });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: stored, new: { ...stored, bars: [{ ...hp, label: "Own", color: "#00ff00" }] } }] },
     ]);
-    await fireEvent.change(screen.getByTestId("token-bars-source"), { target: { value: "inherit" } });
+    await pickOption(screen.getByTestId("token-bars-source"), "actors.barsInherit");
     const { bars: _dropped, ...withoutBars } = stored;
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "tok1", changes: [{ path: "/engine/overrides", old: stored, new: withoutBars }] },

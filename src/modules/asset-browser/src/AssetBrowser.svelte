@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, promptDialog, Icon, ICONS, type PickAssetOptions } from "@shadowcat/ui-kit";
+  import { getAppContext, promptDialog, Icon, ICONS, type PickAssetOptions, Select } from "@shadowcat/ui-kit";
   import { queryAssets, patchAsset, bulkPatchAssets, type AssetQuery } from "@shadowcat/core";
   import FilterBar from "./FilterBar.svelte";
   import { queryFavoriteAssets } from "./favoritesListing";
-  import type { FilterState } from "./filterState";
+  import { countActiveFilters, type FilterState } from "./filterState";
   import AssetGrid from "./AssetGrid.svelte";
   import AssetList from "./AssetList.svelte";
   import { getFavorites, toggleFavorite, getViewMode, setViewMode, type ViewMode } from "./favorites";
@@ -245,6 +245,24 @@
     }, 250);
   }
 
+  /** Empties the search text and resets every filter group to its default, then refetches.
+   * @example
+   * ```
+   * // private function; wired to the listing's empty-state button below
+   * clearSearch();
+   * ```
+   */
+  function clearSearch(): void {
+    onFilterChange({
+      query: "",
+      queryIsRegex: false,
+      tags: [],
+      kind: undefined,
+      sort: "created",
+      favoritesOnly: false,
+    });
+  }
+
   /** Flips one asset's favorite state and adopts the stored list.
    * @param id - The asset id whose star was pressed.
    * @returns Resolves once the stored list is adopted (or `error` is set).
@@ -372,15 +390,13 @@
   {#if mutable && uploads.entries.some((e) => e.file.type.startsWith("audio/"))}
     <label class="audio-containers">
       {t("assetBrowser.audioContainers")}
-      <select
-        aria-label={t("assetBrowser.audioContainers")}
-        data-testid="audio-containers"
-        bind:value={audioContainers}
-      >
-        <option value="both">{t("assetBrowser.containersBoth")}</option>
-        <option value="ogg">{t("assetBrowser.containersOgg")}</option>
-        <option value="webm">{t("assetBrowser.containersWebm")}</option>
-      </select>
+      <Select
+        label={t("assetBrowser.audioContainers")}
+        options={[{ value: "both", label: t("assetBrowser.containersBoth") }, { value: "ogg", label: t("assetBrowser.containersOgg") }, { value: "webm", label: t("assetBrowser.containersWebm") }]}
+        value={audioContainers}
+        onchange={(picked) => (audioContainers = picked as typeof audioContainers)}
+        testid="audio-containers"
+      />
     </label>
   {/if}
 {/snippet}
@@ -453,6 +469,7 @@
           getDropTargets={() => tree?.dropTargets() ?? []}
           onDropAssets={(ids: string[], targetId: string) => void fileAssets(ids, targetId)}
           onDragHover={(result: DropResult | null) => (assetDropHover = result)}
+          onClearSearch={filter.query !== "" || countActiveFilters(filter) > 0 ? clearSearch : undefined}
         />
       {/if}
       <UploadQueue queue={uploads} />

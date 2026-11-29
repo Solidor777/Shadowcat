@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { ContributionRegistry, SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog } from "@shadowcat/ui-kit";
 import Settings from "./Settings.svelte";
 import SectionProbe from "./__fixtures__/SectionProbe.svelte";
@@ -20,43 +20,43 @@ describe("Settings theme picker", () => {
     for (const id of Object.keys(theme.customThemes)) theme.deleteCustom(id);
   });
 
-  it("renders a theme select listing every built-in theme by its label key", () => {
+  it("renders a theme listbox listing every built-in theme by its label key", async () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
 
-    const select = screen.getByLabelText("settings.theme.label") as HTMLSelectElement;
-    const options = Array.from(select.options).map((o) => ({ value: o.value, text: o.textContent }));
-    for (const builtin of BUILTIN_THEMES) {
-      expect(options).toContainEqual({ value: builtin.id, text: builtin.labelKey });
-    }
-    expect(select.value).toBe(DEFAULT_THEME_ID);
+    const select = screen.getByLabelText("settings.theme.label");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    const builtinLabel = BUILTIN_THEMES.find((b) => b.id === DEFAULT_THEME_ID)!.labelKey;
+    expect(selectedLabel(select)).toBe(builtinLabel);
+    await fireEvent.click(select);
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    for (const builtin of BUILTIN_THEMES) expect(labels).toContain(builtin.labelKey);
   });
 
-  it("lists saved custom themes with their verbatim labels", () => {
+  it("lists saved custom themes with their verbatim labels", async () => {
     theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
 
-    const select = screen.getByLabelText("settings.theme.label") as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain("custom:mine");
-    const option = Array.from(select.options).find((o) => o.value === "custom:mine")!;
-    expect(option.textContent).toBe("My Theme");
+    await fireEvent.click(screen.getByLabelText("settings.theme.label"));
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(labels).toContain("My Theme");
   });
 
   it("changing the selection calls through to the theme controller", async () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
 
-    const select = screen.getByLabelText("settings.theme.label") as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "slate-light" } });
+    await pickOption(screen.getByLabelText("settings.theme.label"), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
     expect(theme.active).toBe("slate-light");
   });
 });
 
 describe("Settings language picker", () => {
-  it("labels each locale option with its own-language name", () => {
+  it("labels each locale option with its own-language name", async () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
-    const select = screen.getByLabelText("settings.language") as HTMLSelectElement;
-    const en = Array.from(select.options).find((o) => o.value === "en");
-    expect(en?.textContent).toBe("English");
+    const select = screen.getByLabelText("settings.language");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    await fireEvent.click(select);
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(labels).toContain("English");
   });
 });
 

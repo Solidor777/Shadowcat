@@ -9,6 +9,42 @@ import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 import { assetLayoutPreference } from "./layoutPreference.svelte";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
+ * @example
+ * ```
+ * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function readOptions(
+  trigger: HTMLElement,
+): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
+  const options = await openOptions(trigger);
+  const result = {
+    values: options.map((o) => o.dataset.value ?? ""),
+    labels: options.map((o) => o.textContent?.trim() ?? ""),
+    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
+  };
+  await fireEvent.click(trigger);
+  return result;
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   assetLayoutPreference.set("auto");
@@ -29,9 +65,11 @@ test("the audio container selector appears only once a queued file is audio", as
   const input = screen.getByTestId("asset-upload-input");
   const audioFile = new File([new Uint8Array([1, 2, 3])], "loop.wav", { type: "audio/wav" });
   await fireEvent.change(input, { target: { files: [audioFile] } });
-  const select = (await screen.findByTestId("audio-containers")) as HTMLSelectElement;
-  expect(select.value).toBe("both");
-  expect(Array.from(select.options).map((o) => o.value)).toEqual(["both", "ogg", "webm"]);
+  const select = await screen.findByTestId("audio-containers");
+  expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+  const { selected, values } = await readOptions(select);
+  expect(selected).toBe("both");
+  expect(values).toEqual(["both", "ogg", "webm"]);
 
   // The default selection reaches the upload options.
   const { waitFor } = await import("@testing-library/svelte");
@@ -309,7 +347,8 @@ test("changing kind inside the Filters popover filters the grid", async () => {
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   await screen.findByTestId("asset-browser-empty");
   await fireEvent.click(screen.getByTestId("filter-toggle"));
-  await fireEvent.change(screen.getByTestId("filter-kind"), { target: { value: "audio" } });
+  const kindOptions = await openOptions(screen.getByTestId("filter-kind"));
+  await fireEvent.click(kindOptions.find((o) => o.dataset.value === "audio") as HTMLElement);
   await waitFor(() => expect(q).toHaveBeenLastCalledWith("w1", expect.objectContaining({ kind: "audio" })));
   expect(screen.getByTestId("filter-count").textContent).toBe("1");
 });
@@ -403,4 +442,32 @@ test("the stacked layouts size the listing row from the column's content, whose 
 
 test("a focused grid tile draws an outline ring distinct from the selection box shadow", () => {
   expect(gridSource).toMatch(/&:focus-visible\s*\{\s*outline:\s*2px solid var\(--text-primary\)/);
+});
+
+test("a search with no match shows the empty state with a Clear search button that restores the listing", async () => {
+  const library = [row("a1"), row("a2"), row("a3")];
+  vi.spyOn(api, "queryAssets").mockImplementation(
+    async (_world, q) => ({ items: q.q ? [] : library, next_cursor: null }) as never,
+  );
+  vi.spyOn(api, "getUiState").mockResolvedValue({
+    global: { locale: "en", lastWorld: null },
+    worlds: {},
+    modules: {},
+  });
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  expect(screen.queryByRole("button", { name: "assetBrowser.clearSearch" })).toBeNull();
+  await fireEvent.input(screen.getByTestId("filter-query"), { target: { value: "zzz" } });
+  const empty = await screen.findByTestId("asset-browser-empty");
+  expect(empty.querySelector("svg")).not.toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
+  expect((screen.getByTestId("filter-query") as HTMLInputElement).value).toBe("");
+  await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+});
+
+test("an empty library with no search or filter draws no Clear search button", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(screen.queryByRole("button", { name: "assetBrowser.clearSearch" })).toBeNull();
 });

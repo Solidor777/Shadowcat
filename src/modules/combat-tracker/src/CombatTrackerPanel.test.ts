@@ -7,6 +7,57 @@ import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
+ * @param trigger - The dropdown's trigger button.
+ * @param value - The option's value.
+ * @example
+ * ```
+ * await pickOption(screen.getByTestId("filter-kind"), "image");
+ * ```
+ */
+async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
+  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
+  if (!option) throw new Error(`no option with value "${value}"`);
+  await fireEvent.click(option);
+}
+
+/**
+ * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
+ * @example
+ * ```
+ * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function readOptions(
+  trigger: HTMLElement,
+): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
+  const options = await openOptions(trigger);
+  const result = {
+    values: options.map((o) => o.dataset.value ?? ""),
+    labels: options.map((o) => o.textContent?.trim() ?? ""),
+    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
+  };
+  await fireEvent.click(trigger);
+  return result;
+}
+
 afterEach(() => cleanup());
 
 function combatOn(sceneId: string, opts: { id?: string; active?: boolean } = {}) {
@@ -54,9 +105,11 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
     });
-    const select = getByLabelText("combatTracker.pick") as HTMLSelectElement;
+    const select = getByLabelText("combatTracker.pick");
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
-    await fireEvent.change(select, { target: { value: "c2" } });
+    expect((await readOptions(select)).selected).toBe("c1");
+    await pickOption(select, "c2");
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c2");
   });
 

@@ -214,3 +214,13 @@ test("items arriving in a bounded box mount only the window, not the whole list"
     restore();
   }
 });
+
+test("an empty listing with onClearSearch shows one button that calls it", async () => {
+  const onClearSearch = vi.fn();
+  render(AssetGrid, {
+    props: { items: [], selected: [], onSelectionChange: vi.fn(), onClearSearch },
+    context: setAppContextForTest(),
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
+  expect(onClearSearch).toHaveBeenCalledOnce();
+});

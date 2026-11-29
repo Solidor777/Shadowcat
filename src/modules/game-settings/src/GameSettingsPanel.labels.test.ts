@@ -3,6 +3,7 @@ import { render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { readOptions } from "./select-helpers";
 import enSource from "../../../client/ui-kit/src/locales/en.ts?raw";
 
 // The dice-sound picker lists assets in an effect, which would hit the network in jsdom.
@@ -33,14 +34,18 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
 }
 
 describe("GameSettingsPanel choice labels", () => {
-  it("every movement, grid, light, diagonal and easing choice shows a plain label, never its stored value", () => {
+  it("every movement, grid, light, diagonal and easing choice shows a plain label, never its stored value", async () => {
     const documents = storeWith(buildWorldSettingsDoc("w1", undefined, "ws1"), buildSceneDoc("w1", {}, "scene1"));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents }) });
-    const options = [...document.querySelectorAll("option")];
+    const options: { value: string; label: string }[] = [];
+    for (const trigger of document.querySelectorAll<HTMLElement>('[aria-haspopup="listbox"]')) {
+      const read = await readOptions(trigger);
+      read.values.forEach((value, i) => options.push({ value, label: read.labels[i] }));
+    }
     const shown = options.filter((o) => RAW.includes(o.value));
     expect(shown.length).toBeGreaterThanOrEqual(RAW.length);
     for (const o of shown) {
-      const label = o.textContent?.trim() ?? "";
+      const label = o.label;
       expect(RAW).not.toContain(label);
       // The test translator echoes keys, so the shown text is the key: it must be a catalog entry.
       expect(enSource).toContain(`"${label}":`);

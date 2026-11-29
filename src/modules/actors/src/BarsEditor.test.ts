@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { MAX_BARS, type BarAttribute } from "@shadowcat/core";
 import BarsEditor from "./BarsEditor.svelte";
 
@@ -18,7 +18,7 @@ describe("BarsEditor", () => {
     expect((screen.getByTestId("bar-current") as HTMLInputElement).value).toBe("hp.value");
     expect((screen.getByTestId("bar-max") as HTMLInputElement).value).toBe("10");
     expect((screen.getByTestId("bar-color") as HTMLInputElement).value).toBe("#cc2222");
-    expect((screen.getByTestId("bar-mode") as HTMLSelectElement).value).toBe("always");
+    expect(selectedLabel(screen.getByTestId("bar-mode"))).toBe("actors.barMode.always");
   });
 
   it("a numeric current commits as a number, a formula as trimmed text, whole list per edit", async () => {
@@ -47,7 +47,7 @@ describe("BarsEditor", () => {
     const onCommit = mount([hp()]);
     await fireEvent.change(screen.getByTestId("bar-color"), { target: { value: "#00ff00" } });
     expect(onCommit).toHaveBeenLastCalledWith([{ ...hp(), color: "#00ff00" }]);
-    await fireEvent.change(screen.getByTestId("bar-mode"), { target: { value: "owner" } });
+    await pickOption(screen.getByTestId("bar-mode"), "actors.barMode.owner");
     expect(onCommit).toHaveBeenLastCalledWith([{ ...hp(), mode: "owner" }]);
   });
 

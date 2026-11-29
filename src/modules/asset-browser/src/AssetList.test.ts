@@ -85,3 +85,10 @@ test("an empty listing shows the empty state", () => {
   list({ items: [] });
   expect(screen.getByTestId("asset-browser-empty")).toBeTruthy();
 });
+
+test("an empty listing with onClearSearch shows one button that calls it", async () => {
+  const onClearSearch = vi.fn();
+  list({ items: [], onClearSearch });
+  await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
+  expect(onClearSearch).toHaveBeenCalledOnce();
+});

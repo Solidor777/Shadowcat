@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { expect, login, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 
 /** Directory of the committed long-audio fixtures (`manifest.json` and the three Ogg tracks). */
 const FIXTURE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../e2e-fixtures/audio");
@@ -835,7 +836,7 @@ export async function startPlaylist(
   const sheet = page.getByRole("dialog", { name: "Sheet" });
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByTestId("playlist-name")).toHaveValue("Long Playlist");
-  await sheet.getByTestId("playlist-mode").selectOption(mode);
+  await pickDropdown(sheet.getByTestId("playlist-mode"), mode);
   await sheet.getByTestId("playlist-add-track").click();
   const pick = page.getByTestId("asset-pick-dialog");
   await expect(pick).toBeVisible({ timeout: 15_000 });

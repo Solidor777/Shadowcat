@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -115,7 +115,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
+  await chooseOption(gm.getByLabel("World role"), "player");
   await gm.getByRole("button", { name: "Create invite" }).click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -154,7 +154,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     await expect(row).toHaveCount(1);
 
     // Hand the actor to the player; ownership of a LINKED token resolves through it.
-    await row.getByLabel("Owner").selectOption({ label: playerName });
+    await chooseOption(row.getByLabel("Owner"), playerName);
 
     // Place the player's token, then the raw target token 3 cells away.
     await row.getByRole("button", { name: "Lurker" }).click();
@@ -199,7 +199,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     await row.getByTestId("vision-add").click();
     const modeSelect = row.getByTestId("vision-mode-0");
     await expect(modeSelect).toBeVisible();
-    await modeSelect.selectOption("tremorsense");
+    await chooseOption(modeSelect, "Tremorsense");
     await row.getByTestId("vision-range-0").fill("12");
     await row.getByTestId("vision-range-0").press("Tab"); // blur commits the change handler
 
