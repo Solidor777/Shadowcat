@@ -10,29 +10,48 @@
   }
 
   /** The skip links in Tab order. The map and chat regions belong to other modules, so a link
-   * shows only while its target id exists in the document; `sc-panels` is this layout's own cell. */
+   * shows only while its target element is rendered (no ancestor is `display: none` or `visibility: hidden`), because
+   * a closed, minimized or compact-hidden panel keeps its element in the document; `sc-panels` is this layout's own cell. */
   const SKIP_TARGETS: readonly SkipTarget[] = [
     { id: "sc-stage", labelKey: "layout.skipToMap" },
     { id: "sc-panels", labelKey: "layout.skipToPanels" },
     { id: "sc-chat", labelKey: "layout.skipToChat" },
   ];
 
-  /** The ids from `SKIP_TARGETS` whose element currently exists in the document. */
+  /** The ids from `SKIP_TARGETS` whose element currently exists and is rendered. */
   let presentIds = $state<string[]>([]);
   const skipLinks = $derived(SKIP_TARGETS.filter((target) => presentIds.includes(target.id)));
 
   /**
-   * Re-reads which skip targets exist; assigns only on a change so unrelated DOM mutations
+   * Whether an element is rendered: no ancestor (or itself) is `display: none` or `visibility: hidden`.
+   * Walks computed styles rather than layout boxes so the result is the same in any renderer.
+   * @param element - The element to test, or null.
+   * @returns True when the element exists and is rendered.
+   * @example
+   * isRendered(document.getElementById("sc-chat"));
+   */
+  function isRendered(element: HTMLElement | null): boolean {
+    if (element === null) return false;
+    if (getComputedStyle(element).visibility === "hidden") return false;
+    for (let node: HTMLElement | null = element; node !== null; node = node.parentElement) {
+      if (getComputedStyle(node).display === "none") return false;
+    }
+    return true;
+  }
+
+  /**
+   * Re-reads which skip targets are rendered; assigns only on a change so unrelated DOM mutations
    * cause no re-render.
    * @example
    * rescan();
    */
   function rescan(): void {
-    const next = SKIP_TARGETS.filter((target) => document.getElementById(target.id) !== null).map((target) => target.id);
+    const next = SKIP_TARGETS.filter((target) => isRendered(document.getElementById(target.id))).map((target) => target.id);
     if (next.length !== presentIds.length || next.some((id, i) => id !== presentIds[i])) presentIds = next;
   }
 
-  // Targets are mounted by other modules at unpredictable times, so a body-wide observer
+  // Targets are mounted and shown or hidden by other modules at unpredictable times (panel
+  // slots toggle `display` through the style attribute or a class), so a body-wide observer
   // re-scans them, coalesced to one scan per animation frame.
   $effect(() => {
     rescan();
@@ -44,7 +63,7 @@
         rescan();
       });
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
     return () => {
       observer.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);

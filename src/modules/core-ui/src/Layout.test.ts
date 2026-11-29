@@ -41,6 +41,26 @@ test("a skip link to chat follows the panels link while its target exists in the
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
 });
 
+test("a skip link shows only while its target is rendered, and follows later visibility changes", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const slot = document.createElement("div");
+  slot.style.display = "none";
+  const chat = document.createElement("div");
+  chat.id = "sc-chat";
+  slot.appendChild(chat);
+  document.body.appendChild(slot);
+  await nextFrame();
+  expect(screen.queryByText("Skip to chat")).toBeNull();
+  slot.style.display = "";
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
+  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat"]);
+  slot.style.display = "none";
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
+  slot.remove();
+});
+
 test("activating a skip link focuses its target and leaves the hash router's location alone", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
   const before = location.hash;
