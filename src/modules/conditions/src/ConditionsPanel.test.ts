@@ -222,6 +222,6 @@ describe("ConditionsPanel — buttons and title", () => {
 
   it("conditions panel title carries the panel-title class", () => {
     const { container } = render(ConditionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
-    expect(container.querySelector("h3")?.classList.contains("panel-title")).toBe(true);
+    expect(container.querySelector("h2")?.classList.contains("panel-title")).toBe(true);
   });
 });

@@ -518,7 +518,7 @@
 </script>
 
 <section class="actors" data-tour="actors.panel">
-  <h3 class="panel-title">{t("actors.title")}</h3>
+  <h2 class="panel-title">{t("actors.title")}</h2>
   <TokenOwnerControl tokenId={selectedTokenId} />
   <TokenRotationControl tokenId={selectedTokenId} />
   <TokenQuickEdit tokenId={quickEditTokenId} />

@@ -32,6 +32,7 @@ import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
 import { classifyDrop, opForMenuCommand, MENU_FLOAT_RECT, STAGE_ID, type DropSite, type MenuCommand } from "./policy";
 import { GroupHeaderActions, mountPanelMenu, type ViewportPoint } from "./headerActions";
+import { TabStripFit, tabSizers, type TabSizer } from "./tabStrip";
 // Minimal wiring: imports dockview's base stylesheet + our token overrides —
 // only paid for when a real docking engine is actually instantiated, never
 // by `FakeEngine`-only hosts.
@@ -325,6 +326,10 @@ function groupIdFor(zone: ZoneId, index: number, tabs: readonly string[]): strin
   return `sc-group:${tabs[0] ?? `${zone}:${index}:empty`}`;
 }
 
+/** The group object `DockviewApi.onDidAddGroup` delivers: dockview's own group class, which is not
+ * exported by name, so its `element` is reached through the event signature. */
+type AddedGroup = Parameters<Parameters<DockviewApi["onDidAddGroup"]>[0]>[0];
+
 /** The single placeholder item `createContextMenuTrigger` needs to open a tab menu: the trigger only
  * checks that the list is non-empty, and `PanelMenu` draws the real entries. */
 const TAB_MENU_PLACEHOLDER: ContextMenuItem[] = [{ id: "panel", labelKey: "panels.menu", action: () => {} }];
@@ -337,7 +342,7 @@ const TAB_MENU_PLACEHOLDER: ContextMenuItem[] = [{ id: "panel", labelKey: "panel
  * map is always current; an `i18n.subscribe` re-renders the label on locale
  * change. The tab holds no button: right-click, long press, Shift+F10 and the ContextMenu key on the
  * tab wrapper open the panel menu for this tab's panel. */
-class PanelTabRenderer implements ITabRenderer {
+class PanelTabRenderer implements ITabRenderer, TabSizer {
   /** This tab's chrome wrapper, rendered as the content of dockview's own tab element. */
   readonly element: HTMLElement;
   /** The tab's icon element. */
@@ -406,6 +411,7 @@ class PanelTabRenderer implements ITabRenderer {
     this.#badgeEl = document.createElement("span");
     this.#badgeEl.className = "sc-tab-badge";
     this.element.append(this.#iconEl, this.#labelEl, this.#badgeEl);
+    tabSizers.set(this.element, this);
     this.#renderLabels();
     this.#renderBadge();
     this.#unsubLocale = i18n.subscribe(() => this.#renderLabels());
@@ -486,6 +492,47 @@ class PanelTabRenderer implements ITabRenderer {
       this.#iconMount = { view: mount(PanelIcon, { target: this.#iconEl, props: { icon } }), icon };
     }
     this.#labelEl.textContent = meta ? i18n.t(meta.labelKey) : this.id;
+  }
+
+  /** The tab wrapper's width without the label, whichever mode the group is in: when the label shows
+   * the wrapper includes the label's rendered width and the flex gap before it.
+   * @returns Width in CSS pixels.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const renderer: PanelTabRenderer;
+   * renderer.iconWidth();
+   * ```
+   */
+  iconWidth(): number {
+    const wrapper = this.element.parentElement ?? this.element;
+    const labelShown = this.element.closest("[data-sc-tabs-icons]") === null;
+    return wrapper.offsetWidth - (labelShown ? this.#labelEl.offsetWidth + this.#gap() : 0);
+  }
+
+  /** The tab wrapper's width with the label at its natural, untruncated width.
+   * @returns Width in CSS pixels.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const renderer: PanelTabRenderer;
+   * renderer.fullWidth();
+   * ```
+   */
+  fullWidth(): number {
+    return this.iconWidth() + this.#labelEl.scrollWidth + this.#gap();
+  }
+
+  /** The flex gap between the tab's icon, label and badge.
+   * @returns Gap in CSS pixels.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#gap();
+   * ```
+   */
+  #gap(): number {
+    return Number.parseFloat(getComputedStyle(this.element).columnGap) || 0;
   }
 
   /** Re-renders the badge count from `PanelMeta.badge`, hiding the badge
@@ -744,6 +791,8 @@ export class DockviewEngine implements EngineAdapter {
    * disposed the moment that panel leaves the model (mirrors `#groupResizeSubs`'s per-group
    * add/dispose lifecycle). */
   #floatingEscapeSubs = new Map<string, () => void>();
+  /** Per dockview group id, the fitter that switches the group's tabs between labels and icons. */
+  #tabFits = new Map<string, TabStripFit>();
   /** Ids currently mid-transition from docked into floating WITHIN THE SAME `apply()` call
    * (the floating loop's remove+re-add-under-same-id branch, mirroring the zone loop's
    * cross-group-move pattern). `api.removePanel` fires `onDidRemovePanel` synchronously — by
@@ -935,6 +984,11 @@ export class DockviewEngine implements EngineAdapter {
 
     this.#disposables.push(
       api.onWillDrop((event) => this.#handleWillDrop(event)),
+      api.onDidAddGroup((group) => this.#fitGroupTabs(group)),
+      api.onDidRemoveGroup((group) => {
+        this.#tabFits.get(group.id)?.dispose();
+        this.#tabFits.delete(group.id);
+      }),
       api.onDidRemovePanel((panel) => this.#handleDidRemovePanel(panel)),
       api.onDidActivePanelChange((event) => this.#handleActivePanelChange(event)),
       api.onDidRemovePopoutGroup((event) => this.#handleRemovePopoutGroup(event)),
@@ -1321,6 +1375,25 @@ export class DockviewEngine implements EngineAdapter {
     } finally {
       this.#restoringStage = false;
     }
+  }
+
+  /** `DockviewApi.onDidAddGroup` handler: starts a `TabStripFit` for the group's tab strip so its tabs
+   * collapse to icons when their labels no longer fit. A group with no tab strip (none is built
+   * for it) is left alone.
+   * @param group The group dockview just created.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only by
+   * // dockview-core's own onDidAddGroup event
+   * declare const group: AddedGroup;
+   * this.#fitGroupTabs(group);
+   * ```
+   */
+  #fitGroupTabs(group: AddedGroup): void {
+    const strip = group.element.querySelector<HTMLElement>(".dv-tabs-container");
+    const groupEl = strip?.closest<HTMLElement>(".dv-groupview");
+    if (!strip || !groupEl) return;
+    this.#tabFits.set(group.id, new TabStripFit(groupEl, strip));
   }
 
   /** `DockviewApi.onDidRemovePanel` handler: runs floating-a11y teardown and
@@ -2735,6 +2808,8 @@ export class DockviewEngine implements EngineAdapter {
    * ```
    */
   destroy(): void {
+    for (const fit of this.#tabFits.values()) fit.dispose();
+    this.#tabFits.clear();
     for (const d of this.#disposables) d.dispose();
     this.#disposables = [];
     for (const d of this.#groupResizeSubs.values()) d.dispose();

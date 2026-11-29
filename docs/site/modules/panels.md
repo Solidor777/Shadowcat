@@ -37,6 +37,16 @@ menus and notifications draw. Only a drag in progress draws higher, at 99999. A
 dialog or overlay a module adds belongs on `var(--z-popover)`; a fixed number
 near 1000 would hide behind floating windows once a few are open.
 
+## Tabs and panel headings
+
+A group's tab labels collapse to their `PanelMeta.icon` when they no longer fit the tab strip; when the
+icons still do not fit, the docking library's own tab overflow list shows the rest. While the tabs show
+icons only, the group element carries `data-sc-tabs-icons="true"`, a hook a module's CSS can select on.
+A tab's label stays in the page as its accessible name.
+
+A panel's heading (an `h2` with class `panel-title`) repeats the tab's name, so inside a panel it is
+hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a panel's heading.
+
 ## Contracts & seams
 
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;
