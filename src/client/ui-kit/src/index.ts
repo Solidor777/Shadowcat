@@ -20,6 +20,8 @@ export { Dice3DBridge } from "./dice3dInteraction";
 export type { Dice3DHost, Dice3DInteraction } from "./dice3dInteraction";
 export { createMenuKeyboard } from "./MenuKeyboard";
 export type { MenuKeyboard } from "./MenuKeyboard";
+export { createArrowGroup } from "./arrowGroup";
+export type { ArrowGroup, ArrowGroupOptions } from "./arrowGroup";
 export { default as ContextMenu } from "./ContextMenu.svelte";
 export { default as RowMenuButton } from "./RowMenuButton.svelte";
 export { default as EmptyState } from "./EmptyState.svelte";

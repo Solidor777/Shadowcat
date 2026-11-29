@@ -357,6 +357,17 @@ A row that offers actions builds one list of `ContextMenuItem` entries (each may
 
 `Select` is the dropdown for a choice from a list: pass `options` (`{ value, label }` entries), the chosen `value`, `onchange`, a translated `label`, and optionally `disabled`, `id` and `testid`. A list of `SELECT_MENU_MAX_OPTIONS` (12) entries or fewer opens an app-styled listbox in a `Popover` (arrow keys, Home, End, type-ahead, Enter or Space to pick, Escape to close); a longer list renders the native `<select>`.
 
+## Arrow-key groups
+
+A toolbar, tab list or list of controls is one Tab stop, and the arrow keys move inside it.
+Call `createArrowGroup({ getItems, orientation })` from `@shadowcat/ui-kit` and pass its
+`attach(container)` the element that holds the items. Exactly one item has `tabindex="0"`, the
+rest `-1`; arrow keys along `orientation` (`"horizontal"`, `"vertical"` or `"both"`) move focus
+and the tab stop, Home and End jump to the ends, and items with `aria-disabled="true"` or
+`disabled` are skipped. `wrap` defaults to `true`, `onMove` receives the new index, and
+`setActive(index)` moves the tab stop without moving focus. `getItems` is read on every key,
+so the list may change. Menus keep `createMenuKeyboard`.
+
 ## Empty blocks and live regions
 
 `EmptyState` fills a panel that has nothing to show: pass an `icon` (an `ICONS` key), a translated `message`, and optionally an `actionLabel` with `onaction` for one button. It holds no text of its own. `LiveRegion` announces a change to screen readers: pass `message` and optionally `politeness` (`"polite"` or `"assertive"`). The region is in the page from mount with no text, and the text is written when `message` changes.

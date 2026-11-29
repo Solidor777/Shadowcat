@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { test, expect, afterEach } from "vitest";
+import { createArrowGroup } from "./arrowGroup";
+
+let host: HTMLElement | undefined;
+
+/**
+ * Mounts three buttons and attaches a horizontal group to them.
+ * @param disabledMiddle - Whether the middle button carries `aria-disabled="true"`.
+ * @returns The buttons.
+ * @example
+ * const [a, b, c] = mount(false);
+ */
+function mount(disabledMiddle: boolean): HTMLButtonElement[] {
+  host = document.createElement("div");
+  host.innerHTML = "<button>a</button><button>b</button><button>c</button>";
+  document.body.appendChild(host);
+  const buttons = [...host.querySelectorAll("button")];
+  if (disabledMiddle) buttons[1]!.setAttribute("aria-disabled", "true");
+  createArrowGroup({ getItems: () => buttons, orientation: "horizontal" }).attach(host);
+  return buttons;
+}
+
+/**
+ * Dispatches a keydown on an element.
+ * @param el - The target.
+ * @param key - The key name.
+ * @example
+ * press(button, "End");
+ */
+function press(el: HTMLElement, key: string): void {
+  el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
+
+afterEach(() => {
+  host?.remove();
+  host = undefined;
+});
+
+test("attach leaves only the first item as a tab stop", () => {
+  const b = mount(false);
+  expect(b.map((x) => x.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+});
+
+test("ArrowRight moves focus and the tab stop to the next item", () => {
+  const b = mount(false);
+  b[0]!.focus();
+  press(b[0]!, "ArrowRight");
+  expect(document.activeElement).toBe(b[1]);
+  expect(b.map((x) => x.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+});
+
+test("End goes to the last item and ArrowRight there wraps to the first", () => {
+  const b = mount(false);
+  b[0]!.focus();
+  press(b[0]!, "End");
+  expect(document.activeElement).toBe(b[2]);
+  press(b[2]!, "ArrowRight");
+  expect(document.activeElement).toBe(b[0]);
+});
+
+test("a disabled middle item is skipped", () => {
+  const b = mount(true);
+  b[0]!.focus();
+  press(b[0]!, "ArrowRight");
+  expect(document.activeElement).toBe(b[2]);
+});

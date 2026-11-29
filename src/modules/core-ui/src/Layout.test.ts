@@ -1,11 +1,55 @@
-import { test, expect, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/svelte";
+import { test, expect, afterEach, vi } from "vitest";
+import { render, cleanup, screen } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import Layout from "./Layout.svelte";
 import layoutSource from "./Layout.svelte?raw";
 import OverlayProbe from "./__fixtures__/OverlayProbe.svelte";
 
 afterEach(() => cleanup());
+
+/** Resolves after one animation frame, once pending mutation records have been delivered.
+ * @returns A promise that settles on the next frame.
+ * @example
+ * await nextFrame();
+ */
+async function nextFrame(): Promise<void> {
+  await Promise.resolve();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+test("the first focusable element is the skip link to the panels, and only its own target exists", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const first = container.querySelector("a[href], button, input, [tabindex]") as HTMLAnchorElement;
+  expect(first.textContent?.trim()).toBe("Skip to panels");
+  expect(first.getAttribute("href")).toBe("#sc-panels");
+  expect(container.querySelector(".main")?.id).toBe("sc-panels");
+  expect(screen.queryByText("Skip to map")).toBeNull();
+  expect(screen.queryByText("Skip to chat")).toBeNull();
+});
+
+test("a skip link to chat follows the panels link while its target exists in the document", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const chat = document.createElement("div");
+  chat.id = "sc-chat";
+  document.body.appendChild(chat);
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
+  const links = [...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim());
+  expect(links).toEqual(["Skip to panels", "Skip to chat"]);
+  chat.remove();
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
+});
+
+test("activating a skip link focuses its target and leaves the hash router's location alone", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const before = location.hash;
+  const link = container.querySelector("a.skip-link") as HTMLAnchorElement;
+  const notPrevented = link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  expect(notPrevented).toBe(false);
+  expect(location.hash).toBe(before);
+  expect(document.activeElement).toBe(container.querySelector("#sc-panels"));
+});
 
 test("renders the four region cells inside the layout grid", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });

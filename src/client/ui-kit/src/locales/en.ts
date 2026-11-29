@@ -1402,4 +1402,7 @@ export const en: Messages = {
   "entry.welcome.body": "Next, sign in with the admin account you just made. Then create a world and invite your players.",
   "entry.welcome.guide": "Read the hosting guide",
   "entry.welcome.continue": "Continue",
+  "layout.skipToMap": "Skip to map",
+  "layout.skipToPanels": "Skip to panels",
+  "layout.skipToChat": "Skip to chat",
 };

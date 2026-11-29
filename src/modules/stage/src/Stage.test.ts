@@ -1619,3 +1619,12 @@ test("the no-active-scene block follows a real store: it hides when the first sc
   store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops: [{ op: "delete", doc: scene }] } as never);
   await vi.waitFor(() => expect(view.queryByRole("status")).not.toBeNull());
 });
+
+test("the stage host is the skip-link target for the map", async () => {
+  const { container } = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  await vi.waitFor(() => expect(container.querySelector(".stage-host")).toBeTruthy());
+  expect(container.querySelector(".stage-host")?.id).toBe("sc-stage");
+});

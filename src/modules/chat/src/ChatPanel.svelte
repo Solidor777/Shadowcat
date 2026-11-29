@@ -416,7 +416,7 @@
   });
 </script>
 
-<section class="chat" data-tour="chat.panel">
+<section class="chat" id="sc-chat" data-tour="chat.panel">
   <div class="strip" data-tour="chat.channels">
     <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
       <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>

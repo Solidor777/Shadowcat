@@ -532,3 +532,10 @@ describe("ChatPanel — channel tabs and buttons", () => {
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });
 });
+
+describe("ChatPanel — skip-link target", () => {
+  it("gives its root section the id the skip link points at", () => {
+    const { container } = render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), store: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    expect(container.querySelector("section.chat")?.id).toBe("sc-chat");
+  });
+});

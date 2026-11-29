@@ -684,6 +684,7 @@
 
 <div
   class="stage-host"
+  id="sc-stage"
   data-tour="stage.canvas"
   bind:this={host}
   data-fps-cap={String(fpsCapToTickerValue(perfBudget.fpsCap))}

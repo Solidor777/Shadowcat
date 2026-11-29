@@ -1,4 +1,4 @@
-import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** The computed styles the shared button layer decides, read off the `#probe` element. */
@@ -671,4 +671,23 @@ test.describe("on a coarse pointer", () => {
       expect(button!.y + button!.height).toBeLessThanOrEqual(row!.y + row!.height + 0.5);
     });
   });
+});
+
+test("skip links reach the map, the panels and chat", async ({ page, account }) => {
+  await enterFreshWorld(page, `Skip Links ${Date.now().toString(36)}`, account);
+  await openPanel(page, "chat:panel");
+  await expect(page.locator("#sc-chat")).toBeVisible();
+  // A reload resets the sequential-focus starting point to the top of the document; the panel
+  // layout persists per world, so chat is still open.
+  await page.reload();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect(page.locator("#sc-chat")).toBeVisible();
+  const labels = ["Skip to map", "Skip to panels", "Skip to chat"];
+  for (const label of labels) {
+    await page.keyboard.press("Tab");
+    const link = page.getByRole("link", { name: label });
+    await expect(link).toBeFocused();
+    const target = (await link.getAttribute("href"))!.slice(1);
+    expect(await page.evaluate((id) => document.getElementById(id) !== null, target)).toBe(true);
+  }
 });

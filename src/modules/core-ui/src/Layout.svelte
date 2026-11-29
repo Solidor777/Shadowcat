@@ -1,5 +1,71 @@
 <script lang="ts">
-  import { Surface, sizeClass } from "@shadowcat/ui-kit";
+  import { Surface, sizeClass, t } from "@shadowcat/ui-kit";
+
+  /** One skip link: the element id it targets and the i18n key of its label. */
+  interface SkipTarget {
+    /** The id of the region element the link jumps to. */
+    id: string;
+    /** The locale key of the link text. */
+    labelKey: string;
+  }
+
+  /** The skip links in Tab order. The map and chat regions belong to other modules, so a link
+   * shows only while its target id exists in the document; `sc-panels` is this layout's own cell. */
+  const SKIP_TARGETS: readonly SkipTarget[] = [
+    { id: "sc-stage", labelKey: "layout.skipToMap" },
+    { id: "sc-panels", labelKey: "layout.skipToPanels" },
+    { id: "sc-chat", labelKey: "layout.skipToChat" },
+  ];
+
+  /** The ids from `SKIP_TARGETS` whose element currently exists in the document. */
+  let presentIds = $state<string[]>([]);
+  const skipLinks = $derived(SKIP_TARGETS.filter((target) => presentIds.includes(target.id)));
+
+  /**
+   * Re-reads which skip targets exist; assigns only on a change so unrelated DOM mutations
+   * cause no re-render.
+   * @example
+   * rescan();
+   */
+  function rescan(): void {
+    const next = SKIP_TARGETS.filter((target) => document.getElementById(target.id) !== null).map((target) => target.id);
+    if (next.length !== presentIds.length || next.some((id, i) => id !== presentIds[i])) presentIds = next;
+  }
+
+  // Targets are mounted by other modules at unpredictable times, so a body-wide observer
+  // re-scans them, coalesced to one scan per animation frame.
+  $effect(() => {
+    rescan();
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        rescan();
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  });
+
+  /**
+   * Moves focus to a skip link's target without touching `location.hash`, which the hash
+   * router owns: a default fragment navigation would leave the world.
+   * @param event - The click (or Enter activation) on the link.
+   * @param id - The target element id.
+   * @example
+   * jump(new MouseEvent("click"), "sc-chat");
+   */
+  function jump(event: Event, id: string): void {
+    event.preventDefault();
+    const target = document.getElementById(id);
+    if (target === null) return;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus();
+  }
 
   // Single breakpoint axis (ui-kit `sizeClass`, 48rem) is the only source of
   // truth for compact/expanded, shared by the toolrail layout and the panel
@@ -7,13 +73,16 @@
   const compact = $derived(sizeClass() === "compact");
 </script>
 
+{#each skipLinks as link (link.id)}
+  <a class="skip-link" href={"#" + link.id} onclick={(event) => jump(event, link.id)}>{t(link.labelKey)}</a>
+{/each}
 <div class="layout" class:compact>
   <div class="topbar"><Surface contract="shadowcat.surface:topbar" /></div>
   <!-- DOM order follows compact's visual order (main before toolrail) so
        keyboard/screen-reader traversal reaches main content before tool
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
-  <div class="main"><Surface contract="shadowcat.surface:panel-host" /></div>
+  <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
   <div class="toolrail"><Surface contract="shadowcat.surface:toolrail" /></div>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
@@ -35,6 +104,29 @@
       "statusbar statusbar";
     background: var(--surface-base);
     color: var(--text-primary);
+  }
+  /* Off-screen until keyboard focus: :focus-visible never matches a mouse or touch press. */
+  .skip-link {
+    position: fixed;
+    top: var(--space-1);
+    left: var(--space-1);
+    z-index: var(--z-popover);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-1);
+    transform: translateY(-300%);
+  }
+  .skip-link:focus-visible {
+    transform: none;
+  }
+  @media (pointer: coarse) {
+    .skip-link {
+      min-height: var(--input-height-coarse);
+      display: inline-flex;
+      align-items: center;
+    }
   }
   .topbar {
     grid-area: topbar;
