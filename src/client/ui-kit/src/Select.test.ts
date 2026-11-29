@@ -1,0 +1,111 @@
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, fireEvent, cleanup, screen, waitFor } from "@testing-library/svelte";
+import Select, { SELECT_MENU_MAX_OPTIONS } from "./Select.svelte";
+
+afterEach(cleanup);
+
+/**
+ * Builds `n` options labelled "Option 1" ... "Option n" with values "v1" ... "vn".
+ * @param n - How many options to build.
+ * @returns The option list.
+ * @example
+ * ```
+ * const options = makeOptions(3);
+ * ```
+ */
+function makeOptions(n: number): { value: string; label: string }[] {
+  return Array.from({ length: n }, (_, i) => ({ value: `v${i + 1}`, label: `Option ${i + 1}` }));
+}
+
+/**
+ * Renders a short-list select and opens it with Enter; resolves once an option holds focus.
+ * @param onchange - The change callback.
+ * @param options - The options to offer.
+ * @returns The trigger button.
+ * @example
+ * ```
+ * const button = await openSelect(vi.fn(), makeOptions(3));
+ * ```
+ */
+async function openSelect(
+  onchange: (v: string) => void,
+  options = makeOptions(3),
+): Promise<HTMLElement> {
+  render(Select, { props: { options, value: options[0].value, onchange, label: "Pick" } });
+  const button = screen.getByRole("button", { name: "Pick" });
+  button.focus();
+  await fireEvent.keyDown(button, { key: "Enter" });
+  await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("option"));
+  return button;
+}
+
+describe("Select", () => {
+  it("renders a listbox button for a short list", () => {
+    const { container } = render(Select, {
+      props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" },
+    });
+    const button = screen.getByRole("button", { name: "Pick" });
+    expect(button.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.textContent).toContain("Option 2");
+    expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("renders a native select for a long list", () => {
+    const { container } = render(Select, {
+      props: {
+        options: makeOptions(SELECT_MENU_MAX_OPTIONS + 1),
+        value: "v1",
+        onchange: vi.fn(),
+        label: "Pick",
+      },
+    });
+    expect(container.querySelector("select")).not.toBeNull();
+    expect(container.querySelector("button")).toBeNull();
+  });
+
+  it("picks with the keyboard", async () => {
+    const onchange = vi.fn();
+    await openSelect(onchange);
+    await fireEvent.keyDown(document.activeElement as Element, { key: "ArrowDown" });
+    await fireEvent.keyDown(document.activeElement as Element, { key: "ArrowDown" });
+    await fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    expect(onchange).toHaveBeenCalledWith("v3");
+  });
+
+  it("type-ahead jumps by first letter", async () => {
+    const onchange = vi.fn();
+    await openSelect(onchange, [
+      { value: "a", label: "Apple" },
+      { value: "b", label: "Banana" },
+      { value: "c", label: "Cherry" },
+    ]);
+    await fireEvent.keyDown(document.activeElement as Element, { key: "c" });
+    expect(document.activeElement?.textContent).toContain("Cherry");
+    await fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    expect(onchange).toHaveBeenCalledWith("c");
+  });
+
+  it("jumps with Home and End", async () => {
+    await openSelect(vi.fn());
+    await fireEvent.keyDown(document.activeElement as Element, { key: "End" });
+    expect(document.activeElement?.textContent).toContain("Option 3");
+    await fireEvent.keyDown(document.activeElement as Element, { key: "Home" });
+    expect(document.activeElement?.textContent).toContain("Option 1");
+  });
+
+  it("marks the chosen option selected", async () => {
+    render(Select, { props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    expect(screen.getByRole("option", { name: "Option 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("option", { name: "Option 1" }).getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("Escape closes and focuses the button", async () => {
+    const button = await openSelect(vi.fn());
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});

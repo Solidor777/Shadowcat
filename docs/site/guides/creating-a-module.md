@@ -355,6 +355,8 @@ A row that offers actions builds one list of `ContextMenuItem` entries (each may
 
 `Popover` is a small dialog attached to an anchor element: pass `anchor`, `open`, `onClose`, a translated `label` and the content snippet, with `placement` of `"below"` (default) or `"above"`. It closes on Escape, on a press outside it and when focus tabs out, and it keeps itself inside the viewport. `OverflowBar` lays out a row of actions (`id`, `icon`, `label`, `onclick`, and optional `pressed`, `disabled`, `reason`): it shows labels while they fit, then icons alone, then as many icons as fit beside a "More" button that opens the rest in a `Popover`. `overflowLayout` is the pure width calculation behind it.
 
+`Select` is the dropdown for a choice from a list: pass `options` (`{ value, label }` entries), the chosen `value`, `onchange`, a translated `label`, and optionally `disabled`, `id` and `testid`. A list of `SELECT_MENU_MAX_OPTIONS` (12) entries or fewer opens an app-styled listbox in a `Popover` (arrow keys, Home, End, type-ahead, Enter or Space to pick, Escape to close); a longer list renders the native `<select>`.
+
 ## Reading documents
 
 Inside a contributed component, `getAppContext()` hands you the world session:

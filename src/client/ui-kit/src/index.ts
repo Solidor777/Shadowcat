@@ -23,6 +23,8 @@ export type { MenuKeyboard } from "./MenuKeyboard";
 export { default as ContextMenu } from "./ContextMenu.svelte";
 export { default as RowMenuButton } from "./RowMenuButton.svelte";
 export { default as Popover } from "./Popover.svelte";
+export { default as Select, SELECT_MENU_MAX_OPTIONS } from "./Select.svelte";
+export type { SelectOption } from "./Select.svelte";
 export { default as OverflowBar } from "./OverflowBar.svelte";
 export { overflowLayout } from "./overflowLayout";
 export type { OverflowLayout } from "./overflowLayout";
