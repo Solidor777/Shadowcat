@@ -594,6 +594,38 @@ test.describe("on a coarse pointer", () => {
     expect(height).toBeGreaterThanOrEqual(44);
   });
 
+  test("a 24px icon button has a 44px hit area while drawn at 24px", async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(() => {
+      const b = document.createElement("button");
+      b.textContent = "x";
+      b.style.cssText = "position:fixed;left:100px;top:100px;width:24px;height:24px;padding:0;min-height:0";
+      document.body.appendChild(b);
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2 + 20, r.top + r.height / 2)?.closest("button") === b;
+      b.remove();
+      return { width: r.width, height: r.height, hit };
+    });
+    expect(result.width).toBe(24);
+    expect(result.height).toBe(24);
+    expect(result.hit).toBe(true);
+  });
+
+  test("a range input has a 44px hit area around its thin track", async ({ page }) => {
+    await page.goto("/");
+    const hit = await page.evaluate(() => {
+      const input = document.createElement("input");
+      input.type = "range";
+      input.style.cssText = "position:fixed;left:100px;top:100px;width:200px";
+      document.body.appendChild(input);
+      const r = input.getBoundingClientRect();
+      const found = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 - 18) === input;
+      input.remove();
+      return found;
+    });
+    expect(hit).toBe(true);
+  });
+
   test("a label wrapping a checkbox is at least 44px tall", async ({ page }) => {
     await page.goto("/");
     const height = await page.evaluate(() => {
@@ -621,12 +653,12 @@ test.describe("on a coarse pointer", () => {
     expect(parseFloat(fb.height)).toBeGreaterThanOrEqual(44);
   });
 
-  test("the actors, conditions and factions panels keep their buttons and fields at least 44px tall", async ({ page, account }) => {
+  test("the actors, conditions and factions panels keep their fields at least 44px tall", async ({ page, account }) => {
     await enterFreshWorld(page, `Touch Panels ${Date.now().toString(36)}`, account);
     const targets: [string, string[]][] = [
-      ["actors:panel", [".actors button[type=submit]", ".actors .actor-search", ".actors form input", ".actors [data-testid=visual-pick]", ".actors form label:has(select):has-text(\"Visual\")"]],
-      ["conditions:panel", [".conditions > button", ".conditions input"]],
-      ["factions:panel", [".factions > button", ".factions input"]],
+      ["actors:panel", [".actors .actor-search", ".actors form input", ".actors form label:has(select):has-text(\"Visual\")"]],
+      ["conditions:panel", [".conditions input"]],
+      ["factions:panel", [".factions input"]],
     ];
     for (const [panelId, selectors] of targets) {
       await page.getByTestId("launcher-trigger").click();

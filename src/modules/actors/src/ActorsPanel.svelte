@@ -809,8 +809,7 @@
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
     input,
-    label,
-    button[type="submit"] {
+    label {
       min-height: var(--input-height-coarse);
     }
   }
