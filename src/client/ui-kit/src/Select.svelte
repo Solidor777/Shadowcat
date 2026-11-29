@@ -259,7 +259,7 @@
     text-align: start;
     background-color: var(--surface-overlay);
     color: var(--text-primary);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-field);
     border-radius: var(--radius-1);
     cursor: pointer;
     background-image:

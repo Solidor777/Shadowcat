@@ -293,7 +293,8 @@ under a different theme.
 - **Consume the semantic tokens.** Reference the host's semantic tokens with plain
   `var(--*)` in your component styles: `--surface-base` / `--surface-raised` /
   `--surface-overlay` (backgrounds), `--text-primary` / `--text-muted`,
-  `--accent` / `--accent-hover` / `--accent-active` / `--on-accent`, `--border`,
+  `--accent` / `--accent-hover` / `--accent-active` / `--on-accent`, `--border` (dividers and cards), `--border-field` (the edge of a
+  text field, select or textarea; a custom theme without it takes its base theme's value),
   `--danger` / `--on-danger`, `--success`, `--warning`, plus the spacing
   (`--space-*`), radius (`--radius-*`), and font-size (`--font-size-*`) scales.
   Your components then follow every built-in and user theme for free — including

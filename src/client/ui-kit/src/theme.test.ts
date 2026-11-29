@@ -188,6 +188,10 @@ describe("colorThemeTokenNames", () => {
     expect(names).not.toContain("font-sans");
   });
 
+  it("border-field is a colour the theme editor can edit", () => {
+    expect(colorThemeTokenNames()).toContain("border-field");
+  });
+
   it("pins every curated token to a #rrggbb value in every built-in", () => {
     // The theme editor feeds these values to `<input type="color">`, which
     // accepts only #rrggbb; a curated token drifting to another color syntax

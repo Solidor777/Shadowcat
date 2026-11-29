@@ -5,11 +5,12 @@
   --surface-raised: var(--slate-850);
   --surface-overlay: var(--slate-800);
   --border: var(--slate-700);
+  --border-field: #737896; // form-field edge — 3.06:1 on --surface-overlay (the field fill); --border stays for dividers and cards
   --grid-line: var(--slate-700); // canvas grid overlay (decoupled from UI --border)
   --text-primary: var(--slate-50);
   --text-muted: var(--slate-400);
   --accent: var(--blue-500);
-  --accent-hover: var(--blue-400);
+  --accent-hover: var(--blue-300);
   --accent-active: var(--blue-600);
   --on-accent: #ffffff; // text/icon on an accent fill — 4.66:1 on --accent (WCAG AA)
   --danger: var(--red-500);

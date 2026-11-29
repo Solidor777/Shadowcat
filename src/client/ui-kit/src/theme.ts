@@ -80,6 +80,7 @@ export const THEME_TOKEN_NAMES = [
   "z-popover",
   "scrim",
   "drop-overlay",
+  "border-field",
 ] as const;
 
 /** Union of every theme token name (a member of `THEME_TOKEN_NAMES`). */
@@ -188,11 +189,12 @@ const SLATE_DARK: ThemeDefinition = {
     "surface-raised": "#262635",
     "surface-overlay": "#2c2f40",
     border: "#363645",
+    "border-field": "#737896",
     "grid-line": "#363645",
     "text-primary": "#e7e8f2",
     "text-muted": "#9698ae",
     accent: "#2d6ee8",
-    "accent-hover": "#538aeb",
+    "accent-hover": "#7fa8f1",
     "accent-active": "#245ac0",
     "on-accent": "#ffffff",
     danger: "#f37287",
@@ -233,6 +235,7 @@ const SLATE_LIGHT: ThemeDefinition = {
     "surface-raised": "#f2f3f9",
     "surface-overlay": "#ffffff",
     border: "#b9bbcb",
+    "border-field": "#8a8ca3",
     "grid-line": "#c6c8d8",
     "text-primary": "#17171f",
     "text-muted": "#50526a",
@@ -278,6 +281,7 @@ const CONTRAST_DARK: ThemeDefinition = {
     "surface-raised": "#16161e",
     "surface-overlay": "#20202c",
     border: "#9a9cb0",
+    "border-field": "#9a9cb0",
     "grid-line": "#4e5064",
     "text-primary": "#ffffff",
     "text-muted": "#b6b8cc",
@@ -521,7 +525,7 @@ const SURFACE_TOKEN_NAMES: readonly ThemeTokenName[] = [
 /** The documented contrast pairings: primary and muted text on surfaces,
  * on-fill tokens on their fills, inline alert text on surfaces, the
  * disabled-button and icon pair (muted text on the base and sunken surfaces), the link
- * color on the base surface, and the accent's non-text minimum against the base surface. */
+ * color on the base, raised and overlay surfaces, the field edge on the field fill, and the accent's non-text minimum against the base surface. */
 export const CONTRAST_PAIRINGS: readonly ContrastPairing[] = [
   ...SURFACE_TOKEN_NAMES.map(
     (bg): ContrastPairing => ({ fg: "text-primary", bg, min: 4.5 }),
@@ -531,6 +535,9 @@ export const CONTRAST_PAIRINGS: readonly ContrastPairing[] = [
   { fg: "text-muted", bg: "surface-base", min: 4.5 },
   { fg: "text-muted", bg: "surface-sunken", min: 4.5 },
   { fg: "accent-hover", bg: "surface-base", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-raised", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-overlay", min: 4.5 },
+  { fg: "border-field", bg: "surface-overlay", min: 3 },
   { fg: "on-accent", bg: "accent", min: 4.5 },
   { fg: "on-danger", bg: "danger", min: 4.5 },
   ...SURFACE_TOKEN_NAMES.map((bg): ContrastPairing => ({ fg: "danger", bg, min: 4.5 })),
