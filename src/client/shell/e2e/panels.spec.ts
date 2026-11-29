@@ -120,18 +120,45 @@ test("the layout grid keys compact/expanded off the single 48rem axis", async ({
 });
 
 // A panel's heading repeats its tab name, so it shows only while the group's tabs are collapsed to
-// icons. The tab strip is narrowed with a stylesheet; dragging the dock's sash is not under test.
-test("panel titles show only when the tabs are icons", async ({ page, account }) => {
+// icons. The right dock is narrowed and widened by dragging its sash, so the tab strip is measured as
+// the browser lays it out: a strip is as wide as its tabs, and the tabs must still return to full
+// labels once the dock has room again.
+test("panel titles show only when the tabs are icons, and the labels return when the dock is widened", async ({
+  page,
+  account,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await enterFreshWorld(page, "Tab Icons World", account);
 
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-notes:panel").click();
   const title = page.locator('[data-panel="notes:panel"] .panel-title');
+  const iconGroups = page.locator('[data-sc-tabs-icons="true"]');
   await expect(title).toBeHidden();
-  await expect(page.locator('[data-sc-tabs-icons="true"]')).toHaveCount(0);
+  await expect(iconGroups).toHaveCount(0);
 
-  await page.addStyleTag({ content: ".dv-tabs-container { flex: none !important; max-width: 56px !important; }" });
-  await expect(page.locator('[data-sc-tabs-icons="true"]').first()).toBeVisible();
+  // The sash between the stage and the right dock is the last horizontal one.
+  const sash = page.locator(".dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash").last();
+  /** Drags the dock sash sideways by `dx` pixels with the mouse.
+   * @param dx Signed distance; positive narrows the right dock.
+   */
+  const dragSash = async (dx: number): Promise<void> => {
+    const box = (await sash.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 12 });
+    await page.mouse.up();
+  };
+
+  await dragSash(600);
+  await expect(iconGroups.first()).toBeVisible();
   await expect(title).toBeVisible();
+
+  await dragSash(-600);
+  await expect(iconGroups).toHaveCount(0);
+  await expect(title).toBeHidden();
+  const label = page.locator(".dv-tab .sc-tab-label").first();
+  expect((await label.boundingBox())!.width).toBeGreaterThan(10);
 });
