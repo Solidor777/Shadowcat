@@ -54,6 +54,9 @@ import users from "@phosphor-icons/core/assets/regular/users.svg?raw";
 import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
 import fileText from "@phosphor-icons/core/assets/regular/file-text.svg?raw";
 import grid from "@phosphor-icons/core/assets/regular/squares-four.svg?raw";
+import upload from "@phosphor-icons/core/assets/regular/upload-simple.svg?raw";
+import folderPlus from "@phosphor-icons/core/assets/regular/folder-plus.svg?raw";
+import filter from "@phosphor-icons/core/assets/regular/funnel-simple.svg?raw";
 import move from "@phosphor-icons/core/assets/regular/arrows-left-right.svg?raw";
 import grip from "@phosphor-icons/core/assets/regular/dots-six-vertical.svg?raw";
 import arrowUp from "@phosphor-icons/core/assets/regular/arrow-up.svg?raw";
@@ -169,6 +172,12 @@ export const ICONS = {
   fileText,
   /** A grid layout. */
   grid,
+  /** Upload files from this device. */
+  upload,
+  /** Create a new folder. */
+  folderPlus,
+  /** Open a set of listing filters. */
+  filter,
   /** Move an item to another place, such as a folder's move-to picker. */
   move,
   /** A drag handle: six dots in two columns. */

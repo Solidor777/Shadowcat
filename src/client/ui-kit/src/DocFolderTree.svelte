@@ -39,6 +39,7 @@
     onSelectFolder,
     onDropFiles,
     mutable = true,
+    creatable = true,
     dropHover = null,
   }: {
     /** The folder `doc_type` this tree browses and creates. */
@@ -64,6 +65,9 @@
     onDropFiles?: (files: File[], folderId: string) => void;
     /** Whether mutation affordances (create/move/delete) render; pick mode passes `false`. */
     mutable?: boolean;
+    /** Whether the inline new-folder input renders (only when `mutable`); a caller that creates
+     * folders through its own control passes `false`. Defaults to `true`. */
+    creatable?: boolean;
     /** The drop resolution of an in-progress item drag (owned by the item list), used to
      * highlight the folder row or all-items row it would land on. */
     dropHover?: DropResult | null;
@@ -539,7 +543,7 @@
   {/snippet}
   {@render nodes(null, 0)}
 
-  {#if mutable}
+  {#if mutable && creatable}
     <input
       data-testid="folder-create-name"
       type="text"

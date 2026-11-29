@@ -197,19 +197,6 @@ test("dropTargets lists every folder row and the all-assets row", async () => {
   expect(ids.sort()).toEqual(["all-assets", "c0", "r0", "r1", "r2"]);
 });
 
-test("creating a folder dispatches a Create with the asset_folder envelope", async () => {
-  const dispatchIntent = vi.fn();
-  render(FolderTree, { props: { ...PROPS }, context: treeCtx({ dispatchIntent }) });
-  const input = screen.getByTestId("folder-create-name");
-  await fireEvent.input(input, { target: { value: "maps" } });
-  await fireEvent.keyDown(input, { key: "Enter" });
-  expect(dispatchIntent).toHaveBeenCalledTimes(1);
-  const ops = dispatchIntent.mock.calls[0][0];
-  expect(ops[0].op).toBe("create");
-  expect(ops[0].doc.doc_type).toBe("asset_folder");
-  expect(ops[0].doc.name).toBe("maps");
-});
-
 test("right-clicking a folder row opens a menu with Rename, Move and Delete", async () => {
   render(FolderTree, { props: { ...PROPS }, context: treeCtx() });
   await fireEvent.contextMenu(await screen.findByTestId("folder-node-fb"));
@@ -273,4 +260,30 @@ test("inline rename dispatches an Update on /name with the stored pre-image", as
       changes: [{ path: "/name", old: "beta", new: "bravo" }],
     },
   ]);
+});
+
+test("the drop-down form lists all assets and every folder, and choosing one navigates", async () => {
+  const onSelectFolder = vi.fn();
+  render(FolderTree, { props: { ...PROPS, onSelectFolder, variant: "dropdown" }, context: treeCtx() });
+  expect(screen.queryByTestId("folder-node-fa")).toBeNull();
+  const select = (await screen.findByTestId("folder-dropdown")) as HTMLSelectElement | HTMLButtonElement;
+  await fireEvent.click(select);
+  const options = screen.getAllByRole("option").map((o) => o.textContent?.trim());
+  expect(options).toEqual(["assetBrowser.allAssets", "alpha", "alpha / beta"]);
+  await fireEvent.click(screen.getAllByRole("option")[2]);
+  expect(onSelectFolder).toHaveBeenCalledWith("fb");
+  await fireEvent.click(select);
+  await fireEvent.click(screen.getAllByRole("option")[0]);
+  expect(onSelectFolder).toHaveBeenLastCalledWith(null);
+});
+
+test("the drop-down form shows the selected folder's name", async () => {
+  render(FolderTree, { props: { ...PROPS, selectedFolder: "fa", variant: "dropdown" }, context: treeCtx() });
+  expect((await screen.findByTestId("folder-dropdown")).textContent?.trim()).toBe("alpha");
+});
+
+test("the tree form never draws the inline new-folder input", async () => {
+  render(FolderTree, { props: { ...PROPS }, context: treeCtx() });
+  await screen.findByTestId("folder-node-fa");
+  expect(screen.queryByTestId("folder-create-name")).toBeNull();
 });
