@@ -2,6 +2,7 @@ import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOpti
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // Multi-level authoring, viewing and teleport e2e: a GM authors two floors on the world's
 // single (default, unnamed) scene via LevelsEditor, places a player-owned token on the lower
@@ -196,8 +197,8 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // needs no vision/lighting authoring, so unrestricted movement is the correct setup here too.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

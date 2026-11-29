@@ -64,24 +64,25 @@ describe("Popover", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("compensates for an ancestor that becomes the fixed-position containing block", async () => {
-    // The popover's own box reports the ancestor's origin (50, 30) on top of its left/top.
-    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      if (this.getAttribute("role") === "dialog") {
-        const el = this as HTMLElement;
-        const left = (parseFloat(el.style.left) || 0) + 50;
-        const top = (parseFloat(el.style.top) || 0) + 30;
-        return { left, top, right: left + 100, bottom: top + 40, width: 100, height: 40, x: left, y: top, toJSON: () => ({}) };
+  it("places the box against the viewport inside a containing block that is offset from it", async () => {
+    // Simulates a transformed ancestor at (100, 50): a fixed box's applied left/top land that far from the viewport origin.
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const box = (left: number, top: number, width: number, height: number): DOMRect =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this.classList.contains("sc-popover")) {
+        return box((parseFloat(this.style.left) || 0) + 100, (parseFloat(this.style.top) || 0) + 50, 50, 20);
       }
-      return { left: 200, top: 100, right: 260, bottom: 120, width: 60, height: 20, x: 200, y: 100, toJSON: () => ({}) };
+      return box(300, 320, 80, 20);
     });
-    open(vi.fn());
-    await Promise.resolve();
-    const dialog = screen.getByRole("dialog", { name: "Panel" });
-    // Wanted viewport position (200, 124) minus the ancestor origin (50, 30).
-    expect(dialog.style.left).toBe("150px");
-    expect(dialog.style.top).toBe("94px");
-    spy.mockRestore();
+    try {
+      open(vi.fn());
+      await Promise.resolve();
+      const dialog = screen.getByRole("dialog", { name: "Panel" });
+      expect(dialog.style.left).toBe("200px");
+      expect(dialog.style.top).toBe("294px");
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("calls onClose when focus tabs out", async () => {

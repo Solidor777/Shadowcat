@@ -1,6 +1,7 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -144,7 +145,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
     // Unrestricted removes the visibility mask, so the margin's reach is the only thing under test.
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
+    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
     const margin = gm.getByLabel("Margin around the scene (cells)", { exact: true });
     await margin.fill(String(MARGIN_CELLS));
     await margin.press("Tab"); // the input commits on change, which a number field fires on blur

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, setFields } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, setFields, Select } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
@@ -152,14 +152,17 @@
         value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)}></textarea></label>
 
     <label>{t("sheetTable.drawRule")}
-      <select data-testid="table-draw-rule" aria-label={t("sheetTable.drawRule")} value={engine.draw.kind} disabled={readOnly}
-        onchange={(e) => {
-          const kind = (e.currentTarget as HTMLSelectElement).value;
-          setDraw(kind === "formula" ? { kind: "formula", notation: "1d20" } : { kind: "weighted" });
-        }}>
-        <option value="weighted">{t("sheetTable.weighted")}</option>
-        <option value="formula">{t("sheetTable.formula")}</option>
-      </select></label>
+      <Select
+        label={t("sheetTable.drawRule")}
+        options={[{ value: "weighted", label: t("sheetTable.weighted") }, { value: "formula", label: t("sheetTable.formula") }]}
+        value={engine.draw.kind}
+        onchange={(picked) => {
+        const kind = picked;
+        setDraw(kind === "formula" ? { kind: "formula", notation: "1d20" } : { kind: "weighted" });
+        }}
+        testid="table-draw-rule"
+        disabled={readOnly}
+      /></label>
 
     {#if engine.draw.kind === "formula"}
       <label>{t("sheetTable.notation")}

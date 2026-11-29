@@ -114,3 +114,24 @@ describe("SheetsController.restoreFromPersisted", () => {
     expect(panels.opened).toEqual([]);
   });
 });
+
+describe("SheetsController panel title", () => {
+  it("shows the document name and follows a rename", () => {
+    const { contributions, documents, ctrl } = seed();
+    documents.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: envelope("w1", "actor", null, {}, "a2", undefined, "Mock Actor") }] });
+    ctrl.openDocument({ docId: "a2" });
+    const title = contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:a2")?.panel?.title;
+    expect(title?.get()).toBe("Mock Actor");
+    let calls = 0;
+    title?.subscribe(() => calls++);
+    documents.applyCommand({ seq: 3, world_id: "w1", author: "u", ts: 0, ops: [{ op: "update", doc_id: "a2", changes: [{ path: "/name", old: "Mock Actor", new: "Mock Renamed" }] }] });
+    expect(calls).toBeGreaterThan(0);
+    expect(title?.get()).toBe("Mock Renamed");
+  });
+
+  it("returns null for an unnamed document so the host falls back to the label", () => {
+    const { contributions, ctrl } = seed();
+    ctrl.openDocument({ docId: "a1" });
+    expect(contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:a1")?.panel?.title?.get()).toBeNull();
+  });
+});

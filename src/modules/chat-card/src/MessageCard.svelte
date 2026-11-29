@@ -12,6 +12,7 @@
     createContextMenuTrigger,
     type ContextMenuItem,
     type ContextMenuRequest,
+    Select,
   } from "@shadowcat/ui-kit";
   import {
     CHAT_CARD_EXTENSION_CONTRACT,
@@ -605,12 +606,12 @@
 
       {#if isGm && revising}
         <div class="revise-box">
-          <select aria-label={t("chat.revise.audience")} bind:value={reviseKind}>
-            <option value="public">{t("chat.revise.public")}</option>
-            <option value="gm_only">{t("chat.revise.gmOnly")}</option>
-            <option value="blind">{t("chat.revise.blind")}</option>
-            <option value="whisper">{t("chat.revise.whisper")}</option>
-          </select>
+          <Select
+            label={t("chat.revise.audience")}
+            options={[{ value: "public", label: t("chat.revise.public") }, { value: "gm_only", label: t("chat.revise.gmOnly") }, { value: "blind", label: t("chat.revise.blind") }, { value: "whisper", label: t("chat.revise.whisper") }]}
+            value={reviseKind}
+            onchange={(picked) => (reviseKind = picked as typeof reviseKind)}
+          />
           {#if reviseKind === "whisper"}
             <ul class="revise-recipients">
               {#each whisperCandidates as [id, name] (id)}

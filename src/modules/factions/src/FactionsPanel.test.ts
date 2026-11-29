@@ -5,6 +5,35 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildFactionRegistryDoc, type WireDocument } from "@shadowcat/core";
 import FactionsPanel from "./FactionsPanel.svelte";
 
+/**
+ * Opens the app dropdown behind `trigger` and returns its option elements.
+ * @param trigger - The dropdown's trigger button.
+ * @returns The option elements in display order.
+ * @example
+ * ```
+ * const options = await openOptions(screen.getByTestId("filter-kind"));
+ * ```
+ */
+async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
+  await fireEvent.click(trigger);
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+}
+
+/**
+ * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
+ * @param trigger - The dropdown's trigger button.
+ * @param value - The option's value.
+ * @example
+ * ```
+ * await pickOption(screen.getByTestId("filter-kind"), "image");
+ * ```
+ */
+async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
+  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
+  if (!option) throw new Error(`no option with value "${value}"`);
+  await fireEvent.click(option);
+}
+
 function gmStoreWith(...docs: WireDocument[]) {
   const s = new DocumentStore();
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
@@ -38,6 +67,20 @@ describe("FactionsPanel field edits", () => {
     await fireEvent.change(nameInput, { target: { value: "Allies2" } });
     expect(dispatchIntent).toHaveBeenNthCalledWith(2, [
       { op: "update", doc_id: "reg1", changes: [{ path: "/engine/factions/f1/name", old: "Allies", new: "Allies2" }] },
+    ]);
+  });
+});
+
+describe("FactionsPanel stance control", () => {
+  it("renders the stance as a listbox button and writes a picked stance with the stored pre-image", async () => {
+    const dispatchIntent = vi.fn();
+    const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
+    render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent }) });
+    const stance = screen.getByLabelText("factions.stance");
+    expect(stance.getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(stance, "hostile");
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "reg1", changes: [{ path: "/engine/factions/f1/stance", old: "friendly", new: "hostile" }] },
     ]);
   });
 });

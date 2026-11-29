@@ -1,6 +1,7 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
+import { pickDropdown } from "./dropdown-support";
 
 // Vision-treatment e2e: a GM authors a custom vision mode through the game-settings editor and
 // gives it a render hint (a color wash, then an outline, then none); a player whose token carries
@@ -128,7 +129,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await togglePanel(gm, "game-settings:panel");
     await gm.getByLabel("Add vision mode").click();
     const hintSelect = gm.getByLabel("Render hint for vision mode custom-1");
-    await hintSelect.selectOption("colorWash");
+    await pickDropdown(hintSelect, "colorWash");
     await expect(gm.getByLabel("Render hint opacity for vision mode custom-1")).toBeVisible();
     await togglePanel(gm, "game-settings:panel");
 
@@ -150,7 +151,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     // Switch the hint to an outline: the wash count falls to zero, the outline count rises.
     await togglePanel(gm, "actors:panel");
     await togglePanel(gm, "game-settings:panel");
-    await gm.getByLabel("Render hint for vision mode custom-1").selectOption("outline");
+    await pickDropdown(gm.getByLabel("Render hint for vision mode custom-1"), "outline");
     await expect
       .poll(async () => (await treatment(player))?.[1] ?? 0, {
         message: "the outline hint must reach the cells the mode perceives",
@@ -160,7 +161,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     expect((await treatment(player))?.[0]).toBe(0);
 
     // Clearing the hint removes every treatment.
-    await gm.getByLabel("Render hint for vision mode custom-1").selectOption("");
+    await pickDropdown(gm.getByLabel("Render hint for vision mode custom-1"), "");
     await expect
       .poll(async () => treatment(player), {
         message: "no hint, no treatment",

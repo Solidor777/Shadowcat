@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -26,8 +27,8 @@ describe("world defaults editor", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.movementRestriction") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "revealed" } });
+    const sel = screen.getByLabelText("gameSettings.movementRestriction");
+    await pickOption(sel, "revealed");
 
     // The seeded doc is the empty overlay: the leaf's stored pre-image is
     // genuinely absent, so OCC's `old` is null even though the DISPLAYED
@@ -41,8 +42,8 @@ describe("world defaults editor", () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.diagonalRule") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "alternating" } });
+    const sel = screen.getByLabelText("gameSettings.diagonalRule");
+    await pickOption(sel, "alternating");
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/pathfinding/diagonalRule", old: null, new: "alternating" }] },
     ]);
@@ -51,12 +52,13 @@ describe("world defaults editor", () => {
   // Insurance: pins the panel's rendered option VALUES to the exact `DiagonalRule` wire strings
   // (the ts-rs-generated union). A drift here (a variant added to the server enum but not the
   // panel, or vice versa) must fail loudly rather than silently omit an option.
-  it("diagonal rule select exposes exactly the DiagonalRule wire strings", () => {
+  it("diagonal rule select exposes exactly the DiagonalRule wire strings", async () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.diagonalRule") as HTMLSelectElement;
-    expect(Array.from(sel.options).map((o) => o.value)).toEqual([
+    const sel = screen.getByLabelText("gameSettings.diagonalRule");
+    expect(sel.getAttribute("aria-haspopup")).toBe("listbox");
+    expect((await readOptions(sel)).values).toEqual([
       "chebyshev", "alternating", "euclidean", "manhattan", "approximate", "orthogonal",
     ]);
   });
@@ -66,8 +68,8 @@ describe("world defaults editor", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.movementModel") as HTMLSelectElement;
-    await fireEvent.change(sel, { target: { value: "continuous" } });
+    const sel = screen.getByLabelText("gameSettings.movementModel");
+    await pickOption(sel, "continuous");
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/movementModel", old: null, new: "continuous" }] },
@@ -86,9 +88,9 @@ describe("world defaults editor", () => {
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/facingVision", old: null, new: true }] },
     ]);
 
-    const rule = screen.getByLabelText("gameSettings.facingTurnRule") as HTMLSelectElement;
-    expect(rule.value).toBe("free");
-    await fireEvent.change(rule, { target: { value: "own_turn" } });
+    const rule = screen.getByLabelText("gameSettings.facingTurnRule");
+    expect((await readOptions(rule)).selected).toBe("free");
+    await pickOption(rule, "own_turn");
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/facingTurnRule", old: null, new: "own_turn" }] },
     ]);

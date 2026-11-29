@@ -1,6 +1,7 @@
 import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import { buildSilentWav } from "../e2e-support/wav";
 import { latchAttributeMax } from "./attribute-latch";
+import { pickDropdown } from "./dropdown-support";
 
 /** The short silent WAV the upload tests use: PCM16, mono, 8kHz, about 0.2s — small enough to keep
  * the upload fast, long enough for `symphonia`'s WAV decoder to report a non-zero `duration_ms` and
@@ -146,7 +147,7 @@ test("audio: a simultaneous playlist starts every track at once and a soundboard
   }
 
   const panel = page.getByTestId("audio-panel");
-  await sheet.getByTestId("playlist-mode").selectOption("simultaneous");
+  await pickDropdown(sheet.getByTestId("playlist-mode"), "simultaneous");
   await page.getByTestId("playlists-search").fill("Layers");
   await expect(page.getByTestId("playlist-row")).toHaveCount(1);
   const layers = await latchAttributeMax(panel, "data-audio-playing");
@@ -154,7 +155,7 @@ test("audio: a simultaneous playlist starts every track at once and a soundboard
   await expect.poll(() => layers.max(), { timeout: 15_000 }).toBe(2);
   await expect(panel).toHaveAttribute("data-audio-playing", "0", { timeout: 15_000 });
 
-  await sheet.getByTestId("playlist-mode").selectOption("soundboard");
+  await pickDropdown(sheet.getByTestId("playlist-mode"), "soundboard");
   await expect(sheet.getByTestId("track-trigger")).toHaveCount(2);
   const shot = await latchAttributeMax(panel, "data-audio-playing");
   await sheet.getByTestId("track-trigger").first().click();

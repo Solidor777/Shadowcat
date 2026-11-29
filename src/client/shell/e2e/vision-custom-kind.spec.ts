@@ -1,6 +1,7 @@
 import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
+import { pickDropdown, countDropdownOption } from "./dropdown-support";
 
 // Custom vision-kind e2e: the installed fixture module `vision-kind-fixture` (see
 // `e2e-support/fixture-modules`) registers the treatment `fixture-glow` under
@@ -128,7 +129,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     await gm.getByLabel("Add vision mode").click();
     const hintSelect = gm.getByLabel("Render hint for vision mode custom-1");
     await expect(hintSelect).toBeVisible();
-    await expect(hintSelect.locator("option[value='custom']")).toHaveCount(0);
+    expect(await countDropdownOption(hintSelect, "custom")).toBe(0);
     await togglePanel(gm, "game-settings:panel");
 
     // Enable the installed fixture module for this world through the module manager; the save
@@ -143,8 +144,8 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
     // The registered treatment makes the custom option appear, preselected to its name.
     await togglePanel(gm, "game-settings:panel");
-    await expect(hintSelect.locator("option[value='custom']")).toHaveCount(1);
-    await hintSelect.selectOption("custom");
+    expect(await countDropdownOption(hintSelect, "custom")).toBe(1);
+    await pickDropdown(hintSelect, "custom");
     await expect(gm.getByLabel("Render hint treatment for vision mode custom-1")).toHaveValue(
       FIXTURE_TREATMENT,
     );

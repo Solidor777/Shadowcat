@@ -374,6 +374,8 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
   /** Unsubscribes this tab's `PanelMeta.badge` count listener; `null` when the panel's meta
    * carries no badge. */
   #unsubBadge: (() => void) | null = null;
+  /** Unsubscribes this tab's `PanelMeta.title` listener; `null` when the panel's meta supplies no title. */
+  #unsubTitle: (() => void) | null = null;
   /** Closes the currently-open command-menu popover; `null` when no popover is open. */
   #closeMenu: (() => void) | null = null;
 
@@ -416,6 +418,7 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
     this.#renderBadge();
     this.#unsubLocale = i18n.subscribe(() => this.#renderLabels());
     this.#unsubBadge = this.getMeta()?.badge?.subscribe(() => this.#renderBadge()) ?? null;
+    this.#unsubTitle = this.getMeta()?.title?.subscribe(() => this.#renderLabels()) ?? null;
     // Dockview appends `element` to its tab wrapper right after this constructor returns, so the
     // wrapper is read one microtask later.
     queueMicrotask(() => this.#attachGestures());
@@ -491,7 +494,7 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
       this.#iconEl.textContent = "";
       this.#iconMount = { view: mount(PanelIcon, { target: this.#iconEl, props: { icon } }), icon };
     }
-    this.#labelEl.textContent = meta ? i18n.t(meta.labelKey) : this.id;
+    this.#labelEl.textContent = meta ? (meta.title?.get() ?? i18n.t(meta.labelKey)) : this.id;
   }
 
   /** The tab wrapper's width without the label, whichever mode the group is in: when the label shows
@@ -585,7 +588,7 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
   }
 
   /** Tears down every live subscription this tab holds: an open menu popover
-   * (if any), the locale subscription, and the badge subscription.
+   * (if any), the locale, badge and title subscriptions.
    * @example
    * ```
    * // private method; not part of the public API — invoked only by
@@ -600,6 +603,7 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
     this.#closeMenu?.();
     this.#unsubLocale();
     this.#unsubBadge?.();
+    this.#unsubTitle?.();
     if (this.#iconMount) void unmount(this.#iconMount.view);
     this.#iconMount = null;
   }
