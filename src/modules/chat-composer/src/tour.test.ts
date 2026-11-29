@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/svelte";
 import { ContributionRegistry, TOUR_CONTRACT } from "@shadowcat/core";
 import { findTourAnchor, t } from "@shadowcat/ui-kit";
@@ -27,6 +27,12 @@ describe("dice tour", () => {
   });
 
   it("targets only anchors the composer mounts", () => {
+    vi.stubGlobal("ResizeObserver", class {
+      /** Observes nothing; the tour test needs only the mounted anchors. */
+      observe(): void {}
+      /** Stops observing. */
+      disconnect(): void {}
+    });
     render(Composer, {
       props: { channel: "general", audience: { kind: "public" }, placeholderName: "general" },
       context: setAppContextForTest({ role: "player" }),

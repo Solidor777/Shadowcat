@@ -464,6 +464,9 @@ importers:
       '@shadowcat/core':
         specifier: workspace:*
         version: link:../../client/core
+      '@shadowcat/module-settings':
+        specifier: workspace:*
+        version: link:../settings
       '@shadowcat/types':
         specifier: workspace:^
         version: link:../../types
