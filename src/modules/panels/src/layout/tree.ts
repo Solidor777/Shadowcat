@@ -71,6 +71,12 @@ export interface GroupNode {
   active: string;
   /** This group's fraction (0..1) of the zone; see this interface's own doc. */
   size: number;
+  /** The `DefaultPlacement` docked `group` id this group was created for; absent on a group no
+   * grouped placement created. A placement naming a group joins the group carrying that key. */
+  key?: string;
+  /** Lowest `DefaultPlacement` `order` among the panels placed into this group; absent reads as 0.
+   * Groups of a zone stack top to bottom in ascending `order` at creation. */
+  order?: number;
 }
 
 /** A dock zone. `size` is the zone's own px basis (independent of its groups' fractions). */
@@ -548,18 +554,36 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
   }
 }
 
+/** The group key a docked placement that names no `group` belongs to. */
+const MAIN_GROUP = "main";
+
+/** Inserts `node` into a zone's groups before the first group with a strictly greater `order`
+ * (an absent `order` reads as 0), else last: groups with equal `order` keep creation order.
+ * @param groups The zone's groups, without `node`.
+ * @param node The group to insert.
+ * @returns A new array with `node` inserted.
+ * @example
+ * ```
+ * // private function; not part of the public API — called only by placeByPlacement
+ * insertGroupByOrder([], { tabs: ["chat"], active: "chat", size: 1 });
+ * ```
+ */
+function insertGroupByOrder(groups: GroupNode[], node: GroupNode): GroupNode[] {
+  const at = groups.findIndex((g) => (g.order ?? 0) > (node.order ?? 0));
+  return at === -1 ? [...groups, node] : [...groups.slice(0, at), node, ...groups.slice(at)];
+}
+
 /** Places a detached panel per an explicit or defaulted placement. Falls back to the
  * "right" zone when no zone is given — used by op-driven `open`/`restore`,
  * where the caller is actively surfacing the panel (unlike `defaultLayout`, where an
  * absent `PanelMeta.defaultPlacement` means launcher-only/closed).
- * `DefaultPlacement.order` is not consumed here: callers pass registrations pre-sorted
- * by contribution order; a docked default joins the zone's first group as a focused tab, or
- * opens the zone's first group when the zone is empty.
+ * A docked placement joins the zone's group for its `group` key as a focused tab, or starts
+ * that group, ordered among the zone's groups by `order`.
  * @param l The layout to place `id` into. Caller guarantees `id` is already detached (not
  * present in any zone/floating/minimized/popped-out location).
  * @param id The panel id to place.
  * @param placement The explicit or defaulted placement; `undefined` docks the panel in zone
- * "right" (a focused tab of that zone's first group, or a new group when the zone is empty).
+ * "right" (a focused tab of that zone's main group, or a new group when the zone has none).
  * @param container The area floating windows live in; a floating placement's size is clamped to it. Absent leaves the size as given.
  * @returns The resulting layout, with `id` placed per `placement`.
  * @example
@@ -580,15 +604,39 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
   if (placement?.kind === "minimized") {
     return { ...l, expanded: { ...l.expanded, minimized: [...l.expanded.minimized, id] } };
   }
-  const zone: ZoneId = placement?.kind === "docked" ? placement.zone : "right";
+  const docked = placement?.kind === "docked" ? placement : undefined;
+  const zone: ZoneId = docked?.zone ?? "right";
   const zoneNode = l.expanded.zones[zone];
-  // A zone that already has a group takes the panel as a focused tab of its first group: a
-  // new group per opened panel would split the zone into slivers. Only an empty zone starts
-  // a group (an explicit `dock` op with `group: "new"` is the way to ask for a separate one).
-  const groups =
-    zoneNode.groups.length > 0
-      ? zoneNode.groups.map((g, i) => (i === 0 ? { ...g, tabs: [...g.tabs, id], active: id } : g))
-      : renormalize([{ tabs: [id], active: id, size: 0 }]);
+  const key = docked?.group ?? MAIN_GROUP;
+  const order = docked?.order ?? 0;
+  // A panel joins the zone's group for its `group` key as a focused tab: a new group per opened
+  // panel would split the zone into slivers. The "main" key (the default for a panel that names
+  // none) also matches the first group no grouped placement created, so a layout built before
+  // groups existed keeps its single shared group. A key with no group yet starts one, inserted
+  // by ascending `order` (an explicit `dock` op with `group: "new"` is the way to ask for an
+  // unkeyed separate one).
+  const gi = zoneNode.groups.findIndex((g) => (key === MAIN_GROUP ? g.key === undefined || g.key === MAIN_GROUP : g.key === key));
+  let groups: GroupNode[];
+  if (gi === -1) {
+    const created: GroupNode = {
+      tabs: [id],
+      active: id,
+      size: 0,
+      ...(key === MAIN_GROUP ? {} : { key }),
+      ...(order === 0 ? {} : { order }),
+    };
+    groups = renormalize(insertGroupByOrder(zoneNode.groups, created));
+  } else {
+    const joined = zoneNode.groups[gi];
+    const lowered = order < (joined.order ?? 0);
+    const node: GroupNode = { ...joined, tabs: [...joined.tabs, id], active: id, ...(lowered ? { order } : {}) };
+    groups = lowered
+      ? insertGroupByOrder(
+          zoneNode.groups.filter((_, i) => i !== gi),
+          node,
+        )
+      : zoneNode.groups.map((g, i) => (i === gi ? node : g));
+  }
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [zone]: { ...zoneNode, groups } } } };
 }
 
@@ -1057,7 +1105,11 @@ function placeFromPersistedLocation(l: PanelLayoutV1, id: string, source: PanelL
       );
       let groups: GroupNode[];
       if (gi === -1) {
-        groups = renormalize([...zoneNode.groups, { tabs: [id], active: id, size: 0 }]);
+        const { key, order } = persistedGroup;
+        groups = renormalize([
+          ...zoneNode.groups,
+          { tabs: [id], active: id, size: 0, ...(key === undefined ? {} : { key }), ...(order === undefined ? {} : { order }) },
+        ]);
       } else {
         // Reorder to the persisted tab order, restricted to ids actually live (`id` plus
         // whatever of the persisted group's other members already joined this group).
@@ -1161,9 +1213,8 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * in `persistedSource.compact.order` but located nowhere (closed-but-known) is added to
  * `compact.order` and left otherwise unplaced — never re-opened via `reg.placement`. An id
  * genuinely absent from `persistedSource` (never seen by the user's saved session) falls
- * back to `reg.placement` exactly as before. `DefaultPlacement.order` is not consumed here:
- * callers pass registrations pre-sorted by contribution order; a docked default joins the
- * zone's first group as a focused tab, or opens the zone's first group when the zone is empty.
+ * back to `reg.placement` exactly as before. A docked default joins the zone's group for its
+ * `group` key (see `placeByPlacement`); one with `startClosed` is recorded as known and left closed.
  * A null compact view stays null when `l` already has panels, or when `persistedSource` records a
  * null `activeView` over a non-empty order (the user closed every panel). Otherwise a placed
  * registration seeds it from `persistedSource`'s view when that view survives, else the first
@@ -1223,7 +1274,7 @@ export function placeNewRegistrations(
     if (knownToPersistedSource) {
       if (persistedLoc && persistedLoc.where !== "closed") out = placeFromPersistedLocation(out, reg.id, persistedSource!, persistedLoc);
       // else: closed-but-known in the persisted blob — stays closed, never re-defaulted.
-    } else if (reg.placement) {
+    } else if (reg.placement && !(reg.placement.kind === "docked" && reg.placement.startClosed)) {
       out = placeByPlacement(out, reg.id, reg.placement);
     }
   }
@@ -1312,7 +1363,7 @@ export function layoutShape(viewport: ViewportSize): LayoutShape {
  */
 export function placementForShape(placement: DefaultPlacement | undefined, shape: LayoutShape): DefaultPlacement | undefined {
   if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
-    return { kind: "docked", zone: "bottom" };
+    return { ...placement, zone: "bottom" };
   }
   return placement;
 }

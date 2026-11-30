@@ -35,7 +35,7 @@ test("the backup manager mounts for a server admin and shows the server's reason
 }) => {
   await openSettings(page, `Backups Section ${Date.now().toString(36)}`, account);
 
-  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await expect(page.locator("summary", { hasText: "Backups" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
   await expect(page.getByText(/Could not load backups: .*file-backed database/)).toBeVisible();
   // The one home for Back up now: the user manager no longer carries a second button.

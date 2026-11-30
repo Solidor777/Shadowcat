@@ -11,7 +11,7 @@ export { default as PanelIcon } from "./PanelIcon.svelte";
 export { resolvePanelIcon } from "./panelIcon";
 export type { PanelIconView } from "./panelIcon";
 export { findTourAnchor } from "./tourAnchors";
-export { t, locale, i18n, plural, compare } from "./i18n.svelte";
+export { t, locale, locales, i18n, plural, compare } from "./i18n.svelte";
 export { notifications, activeNotifications } from "./notifications.svelte";
 export { default as NotificationHost } from "./NotificationHost.svelte";
 export { SceneInteractionBridge } from "./sceneInteraction";
@@ -27,6 +27,14 @@ export { default as RowMenuButton } from "./RowMenuButton.svelte";
 export { default as EmptyState } from "./EmptyState.svelte";
 export { default as LiveRegion } from "./LiveRegion.svelte";
 export { default as SettingsRow } from "./SettingsRow.svelte";
+export { default as SettingsLayout } from "./SettingsLayout.svelte";
+export { groupSections, SETTINGS_FILTER_KEY } from "./settingsCategories";
+export type {
+  SettingsCategory,
+  SettingsCategorySection,
+  SettingsFilter,
+  SettingsSectionEntry,
+} from "./settingsCategories";
 export { disabledReason } from "./disabledReason";
 export type { DisabledReasonParams } from "./disabledReason";
 export { longPressLabel } from "./longPressLabel";
@@ -53,6 +61,7 @@ export { promptDialog } from "./promptDialog";
 export type { PromptOptions } from "./promptDialog";
 export { ActorSelection } from "./actorSelection.svelte";
 export { TokenSelection } from "./tokenSelection.svelte";
+export { SettingsNav } from "./settingsNav.svelte";
 export { SceneSelection } from "./sceneSelection.svelte";
 export { SpeakAs } from "./speakAs.svelte";
 export { SpeakAsToken } from "./speakAsToken.svelte";

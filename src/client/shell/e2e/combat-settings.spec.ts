@@ -239,27 +239,27 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // --- Chain editor (world tier): movementResource = movement, interpretation = per_cell,
     // enforcement = hard.
     await pickDropdown(gm.getByLabel("Movement resource", { exact: true }), "movement");
-    await expect(gm.getByTestId("provenance:combat.movementResource")).toHaveText("World setting");
+    await expect(gm.getByRole("button", { name: "Reset Movement resource", exact: true })).toBeVisible();
     // `spaces`: the resource IS the cell count (`per_cell` would divide `speed` by the scene's
     // distance-per-cell), so `speed` = 2 is the 2-cell budget the geometry above assumes.
     await pickDropdown(gm.getByLabel("Budget interpretation", { exact: true }), "spaces");
     await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "hard");
-    await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("World setting");
+    await expect(gm.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // --- Scene tier: enforcement = warn overrides the world's hard on the selected scene.
     await pickDropdown(gm.getByLabel("Enforcement (override)", { exact: true }), "warn");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
-    await expect(gm.getByTestId("provenance:combat.scene.enforcement")).toHaveText("Scene override");
+    await expect(gm.getByRole("button", { name: "Reset Enforcement (override)", exact: true })).toBeVisible();
 
     // Reset the scene override — falls back to the world's hard.
-    await pickDropdown(gm.getByLabel("Enforcement (override)", { exact: true }), "__inherit");
+    await gm.getByRole("button", { name: "Reset Enforcement (override)", exact: true }).click();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // World reset — falls all the way back to the engine default (none) — then re-arm hard for
     // the gate proof below.
-    await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "__inherit");
-    await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("Engine default");
+    await gm.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
+    await expect(gm.getByRole("button", { name: "Reset Enforcement", exact: true })).toHaveCount(0);
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"none"');
     await pickDropdown(gm.getByLabel("Enforcement", { exact: true }), "hard");
     await closeGameSettings(gm);

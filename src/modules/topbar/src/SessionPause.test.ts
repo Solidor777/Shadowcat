@@ -65,10 +65,9 @@ test("the banner shows the plain pause text without a message and is absent when
   expect(screen.queryByTestId("session-pause-tint")).toBeNull();
 });
 
-test("a player sees neither the pause toggle nor the audio switch", () => {
+test("a player sees no pause toggle", () => {
   render(TopBar, { context: setAppContextForTest({ role: "player", documents: storeWith({ paused: true, pauseAudio: false }) }) });
   expect(screen.queryByTestId("topbar-pause-toggle")).toBeNull();
-  expect(screen.queryByTestId("topbar-pause-audio")).toBeNull();
 });
 
 test("the GM's resume button writes the session block with the stored block as the pre-image", async () => {
@@ -105,13 +104,12 @@ test("the GM's pause button asks for a message, then writes it; dismissing the p
   expect(opts.validate!("a\nb")).toBe("topbar.pause.messageInvalid");
 });
 
-test("the audio switch writes pauseAudio and keeps the pause state", async () => {
-  const sent: WireOperation[][] = [];
-  render(TopBar, {
-    context: setAppContextForTest({ role: "gm", documents: storeWith({ paused: true, message: "Break", pauseAudio: false }), dispatchIntent: (ops: WireOperation[]) => void sent.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("topbar-pause-audio"));
-  expect(sent[0]).toMatchObject([{ changes: [{ new: { paused: true, pauseAudio: true, message: "Break" } }] }]);
+test("a paused session shows the one toggle as Unpause and pressed, and the top bar has no audio switch", () => {
+  render(TopBar, { context: setAppContextForTest({ role: "gm", documents: storeWith({ paused: true, message: "Break", pauseAudio: true }) }) });
+  const toggle = screen.getByTestId("topbar-pause-toggle");
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(toggle.textContent).toContain("topbar.pause.resume");
+  expect(screen.queryByTestId("topbar-pause-audio")).toBeNull();
 });
 
 test("the GM registers the pause keybinding on mount and disposes it on unmount; a player registers none", () => {

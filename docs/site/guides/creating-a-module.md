@@ -127,7 +127,9 @@ the tab. `icon` is either a name from the ui-kit icon set (such as `"audio"`) or
 text, such as an emoji; a name is resolved first, and any other string is drawn as
 plain text, never as markup. `gmOnly: true` hides the panel from non-GM users (a UI filter — the
 server still enforces real permissions on everything the panel does), and an
-absent `defaultPlacement` means the panel starts launcher-only (closed).
+absent `defaultPlacement` means the panel starts launcher-only (closed). The optional
+`group` (`"play"`, `"content"` or `"settings"`) lists the panel under that heading in the
+launcher; a panel with no group, or an unknown one, is listed after the groups.
 
 `labelKey` is resolved against the host's i18n catalog. Register your module's own
 messages via `ctx.i18n.addMessages(locale, messages)` before contributing the panel
@@ -137,6 +139,11 @@ earlier one, including a built-in key, so prefix your keys with your module's id
 by convention to avoid colliding with another module's or the host's own keys (this
 is a convention, not an enforced uniqueness constraint). A key with no registered
 message renders as its literal string.
+
+`ctx.i18n.addMessages` refuses a `locale` that `Intl.getCanonicalLocales` cannot parse (for
+example `en_@@`; use a BCP 47 tag such as `fr` or `pt-BR`): it adds nothing, returns normally
+and logs one warning naming the code and your module id. A new, valid locale appears in the
+Settings language list as soon as it is registered.
 
 ## Contributing a scene tool
 
@@ -359,7 +366,7 @@ A row that offers actions builds one list of `ContextMenuItem` entries (each may
 
 ## Popovers and overflow bars
 
-`Popover` is a small dialog attached to an anchor element: pass `anchor`, `open`, `onClose`, a translated `label` and the content snippet, with `placement` of `"below"` (default) or `"above"`. It closes on Escape, on a press outside it and when focus tabs out, and it keeps itself inside the viewport. `OverflowBar` lays out a row of actions (`id`, `icon`, `label`, `onclick`, and optional `pressed`, `disabled`, `reason`): it shows labels while they fit, then icons alone, then as many icons as fit beside a "More" button that opens the rest in a `Popover`. `overflowLayout` is the pure width calculation behind it.
+`Popover` is a small dialog attached to an anchor element: pass `anchor`, `open`, `onClose`, a translated `label` and the content snippet, with `placement` of `"below"` (default) or `"above"`. It closes on Escape, on a press outside it and when focus tabs out, and it keeps itself inside the viewport. `OverflowBar` lays out a row of actions (`id`, `icon`, `label`, `onclick`, and optional `pressed`, `disabled`, `reason`, `attrs`: extra attributes such as `data-testid` set on the item's button): it shows labels while they fit, then icons alone, then as many icons as fit beside a "More" button that opens the rest in a `Popover`. `overflowLayout` is the pure width calculation behind it.
 
 `Select` is the dropdown for a choice from a list: pass `options` (`{ value, label }` entries), the chosen `value`, `onchange`, a translated `label`, and optionally `disabled`, `id` and `testid`. A list of `SELECT_MENU_MAX_OPTIONS` (12) entries or fewer opens an app-styled listbox in a `Popover` (arrow keys, Home, End, type-ahead, Enter or Space to pick, Escape to close); a longer list renders the native `<select>`.
 
@@ -379,6 +386,8 @@ so the list may change. Menus keep `createMenuKeyboard`.
 `EmptyState` fills a panel that has nothing to show: pass an `icon` (an `ICONS` key), a translated `message`, and optionally an `actionLabel` with `onaction` for one button. It holds no text of its own. `LiveRegion` announces a change to screen readers: pass `message` and optionally `politeness` (`"polite"` or `"assertive"`). The region is in the page from mount with no text, and the text is written when `message` changes.
 
 `SettingsRow` lays out one setting: pass `label`, an optional `description`, the control as the child snippet, and `controlId` (the control's id) so the label targets it. When `changed` is true and `onreset` is given, a reset arrow sits beside the control. `disabledReason` is an action for a control that is unavailable: `use:disabledReason={{ disabled, reason }}` sets `aria-disabled` instead of `disabled`, so a tap still arrives and shows `reason` in a short bubble for three seconds. `longPressLabel` is an action that shows an icon's name above it when a finger rests on it: `use:longPressLabel={{ label }}`. Mouse and pen never trigger it.
+
+`SettingsLayout` draws a whole settings window: pass `title`, `groups` (`{ id, label }` headings) and `categories` (`{ id, label, description, group, sections }`, each section `{ id, label, description?, render }`). It lists the categories on the left on a desktop and as tabs on a touch device, adds an "All settings" page first, and offers a category search and a settings search. A `SettingsRow` inside it hides while the settings search matches neither its label nor its description. `groupSections(entries, builtins, moduleName, translate?)` sorts contributed settings sections into the built-in categories, or into one category per module.
 
 ## Reading documents
 
@@ -439,6 +448,12 @@ passes its id; every call is scoped to the module that received the context.
   by this module's own `setUser` calls.
 
 Values are opaque JSON; the engine never interprets them.
+
+### Contributing a settings section
+
+A module adds a section to the settings windows by contributing to `SETTINGS_SECTION_CONTRACT` (list it in `requires`). The section's `settingsSection.scope` picks the window: omit it, or use `"user"`, for the user settings; use `"world"` for World Settings. In World Settings a world section appears under "Modules" as one category per module, or under "Game system" when the module provides the system. `registerSetting` builds a section from one field; with `scope: "world"` it reads and writes through `ctx.settings` world storage, under the field's `key` (the setting's id when `key` is omitted).
+
+To open a settings panel on one category from another module, call `ctx.settingsNav.open(panelId, categoryId)` and then `ctx.panels.open(panelId)`. `SettingsNav` records the request; the panel shows that category and clears the request. World Settings is the panel `game-settings:panel`; its built-in categories are `movement`, `tokens`, `vision`, `lighting`, `combat`, `dice`, `chat`, `audio` and `scene`. An unknown id leaves the panel on "All settings".
 
 ## Placing effects on a player's behalf
 

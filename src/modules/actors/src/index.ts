@@ -18,7 +18,7 @@ export const actors: Module = {
       contract: PANEL_CONTRACT,
       order: 2,
       component: ActorsPanel,
-      panel: { icon: "actors", labelKey: "actors.tab" },
+      panel: { icon: "actors", labelKey: "actors.tab", group: "content" },
     });
     ctx.contributions.contribute({ id: "actors:tour", contract: TOUR_CONTRACT, component: null, tour: actorsTour });
   },

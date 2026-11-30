@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { getContext, type Snippet } from "svelte";
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
   import { t } from "./i18n.svelte";
+  import { SETTINGS_FILTER_KEY, type SettingsFilter } from "./settingsCategories";
 
   let {
     label,
@@ -25,9 +26,17 @@
     /** The id of the control inside `children`; the label then targets it. */
     controlId?: string;
   } = $props();
+
+  // Present only inside a `SettingsLayout`; elsewhere the row never hides.
+  const filter = getContext<SettingsFilter | undefined>(SETTINGS_FILTER_KEY);
+  const hidden = $derived.by(() => {
+    const query = filter?.query.trim().toLowerCase() ?? "";
+    if (query === "") return false;
+    return !label.toLowerCase().includes(query) && !(description ?? "").toLowerCase().includes(query);
+  });
 </script>
 
-<div class="sc-settings-row">
+<div class="sc-settings-row" {hidden}>
   <div class="sc-settings-row-text">
     {#if controlId}
       <label class="sc-settings-row-label" for={controlId}>{label}</label>
@@ -53,10 +62,15 @@
 <style lang="scss">
   .sc-settings-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    // The label never shrinks below its longest word; a wide control gives way to it.
+    grid-template-columns: minmax(min-content, 1fr) auto;
     align-items: center;
     gap: var(--space-2) var(--space-3);
     padding: var(--space-1) 0;
+    // An author `display` would otherwise override the `hidden` attribute's own display rule.
+    &[hidden] {
+      display: none;
+    }
   }
   .sc-settings-row-text {
     display: flex;
@@ -71,6 +85,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
+    min-width: 0;
+    :global(.sc-select) {
+      min-width: 0;
+      max-width: 100%;
+    }
   }
   .sc-settings-row-reset {
     display: inline-flex;

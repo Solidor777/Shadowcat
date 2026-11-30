@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
@@ -174,6 +174,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
       .toBeLessThanOrEqual(FOGGED_MAX_COL);
 
     // Clear both senses in the region editor: the region stays but no longer occludes.
+    await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();

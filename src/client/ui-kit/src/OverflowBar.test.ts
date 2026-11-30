@@ -66,6 +66,18 @@ describe("OverflowBar", () => {
     expect(actions[1]).not.toHaveBeenCalled();
   });
 
+  it("sets an item's attrs on its bar button and on its More menu button", async () => {
+    stubObserver(100);
+    stubWidths();
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn(), attrs: { "data-testid": "item-" + i } }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    expect(screen.getByTestId("item-0").getAttribute("aria-label")).toBe("Item 0");
+    expect(screen.queryByTestId("item-2")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByTestId("item-2").getAttribute("role")).toBe("menuitem");
+  });
+
   it("returns focus to the More button after Escape and after choosing an item", async () => {
     stubObserver(100);
     stubWidths();

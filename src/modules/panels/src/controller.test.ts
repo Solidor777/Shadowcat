@@ -1370,3 +1370,39 @@ test("saving past the limit leaves the list unchanged", () => {
   expect(ctrl.layouts.list()).toHaveLength(MAX_NAMED_LAYOUTS);
   expect(ctrl.layouts.list()).not.toContain("One more");
 });
+
+test("a startClosed panel is listed but not in the default layout, and open docks it into its own group", () => {
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "a:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "a", labelKey: "a.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  contributions.contribute({
+    id: "inspector:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: {
+      icon: "i",
+      labelKey: "i.tab",
+      defaultPlacement: { kind: "docked", zone: "right", group: "inspector", order: 100, startClosed: true },
+    },
+  });
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  expect(ctrl.visibleRegs.map((c) => c.id)).toContain("inspector:panel");
+  expect(locate(ctrl.layout, "inspector:panel").where).toBe("closed");
+
+  ctrl.open("inspector:panel");
+  expect(locate(ctrl.layout, "inspector:panel").where).toBe("docked");
+  expect(ctrl.layout.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["a:panel"], ["inspector:panel"]]);
+});

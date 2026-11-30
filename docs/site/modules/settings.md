@@ -2,23 +2,38 @@
 
 ## Purpose
 
-The Settings panel: session controls (locale, leave world, logout) plus the
-administration managers — users, world invites, and installed-module
-enablement.
+The User Settings panel: a category layout (`SettingsLayout` from
+`@shadowcat/ui-kit`) with a list of categories on the left on a desktop and a
+row of tabs on a tablet or phone. "All settings" is the default category. One
+search filters the category list; a second filters the settings of the open
+category (across everything in "All settings"). Each category page has a title,
+a one-line description and collapsible sections of label and control rows.
+Installed-module enablement lives in the separate GM-only Modules panel.
+
+The built-in categories, listed under the "Core" heading: General (language,
+role, leave world, log out), Appearance (theme and custom themes), Performance,
+Account (profile, password), Shortcuts (keybindings), Invites (GM only) and
+Server (accounts, trash, backups, port forwarding; server admin only). A
+category with no section for the viewer is not listed. Sections contributed
+without a built-in `category` join one category per module under the "Modules"
+heading.
 
 ## Contributions
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, icon `settings`, labelKey `settings.tab`, launcher-closed |
-| `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title` |
-| `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly` |
-| `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly` |
+| `settings:panel` | `shadowcat.panel` | `Settings` | order 6, group `settings`, icon `settings`, labelKey `settings.userTab` ("User Settings"), launcher-closed |
+| `settings:modules` | `shadowcat.panel` | `ModulesPanel` | order 8, group `settings`, icon `modules`, labelKey `settings.modulesTab`, **gmOnly**, launcher-closed |
+| `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title`, category `keys` |
+| `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly`, category `server` |
+| `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly`, category `server` |
 | `settings:tour` | `shadowcat.tour` | none | tour `settings.intro`, manual (replay only; anchors `settings.panel`, `settings.language`) |
 
 ## Components
 
-- `Settings.svelte` — the panel shell.
+- `Settings.svelte` — the panel shell: builds the built-in categories and hands them, with the contributed sections, to `SettingsLayout`.
+- `SettingRow.svelte` — the row `registerSetting` renders (a toggle, select or text input) through the ui-kit `SettingsRow`.
+- `ModulesPanel.svelte` — hosts `ModuleManager.svelte` in the GM-only Modules panel.
 - `UserManager.svelte` — admin account management.
 - `BackupManager.svelte` — server-admin backup management, mounted as a
   settings section (a section with `serverAdminOnly` is rendered, heading
@@ -38,8 +53,8 @@ enablement.
 ## Performance
 
 `PerformanceEditor.svelte` is a built-in section of the Settings panel (not a
-contribution — the theme editor is the precedent), inserted between the theme
-block and the module manager. It drives `AppContext.performance` (a
+contribution — the theme editor is the precedent), the one section of the
+Performance category. It drives `AppContext.performance` (a
 `PerformanceController`, per-device only, persisted in `localStorage` — never
 the server `ui_state`). Its controls: a preset radio (`auto` / `mobile` /
 `balanced` / `quality`, with a `custom` badge once any field diverges), a
@@ -88,6 +103,17 @@ server's port to the whole internet. See [Automatic port forwarding](/guides/hos
 - **Provides** `shadowcat.settings-section`; `SettingsSectionMeta.serverAdminOnly`
   hides a section and its heading from everyone but a server admin (advisory:
   the section's own routes are admin-gated server-side).
+- `SettingsSectionMeta.category` (optional) names the page a section joins: a
+  built-in id (`general`, `appearance`, `performance`, `account`, `keys`,
+  `invites`, `server`); any other value or none puts it in a category named after
+  its module. `SettingsSectionMeta.scope` (optional, `"user"` by default) picks
+  the settings window: User Settings shows only `"user"` sections.
+  `SettingsSectionMeta.description` (optional) is an i18n key of a one-line
+  description shown under the section heading. `registerSetting` takes the same
+  three optional fields. A row drawn with `SettingsRow` inside the layout hides
+  while the settings search matches neither its label nor its description; a
+  section whose rows are all hidden is hidden too, and a section with no
+  `SettingsRow` is hidden while a search is active.
 - Talks to the account/invite/module/backup HTTP routes; module enablement
   drives the server's per-world enabled-module set.
 

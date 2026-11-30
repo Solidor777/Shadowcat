@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { ContributionRegistry, SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
-import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog } from "@shadowcat/ui-kit";
+import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog, i18n } from "@shadowcat/ui-kit";
 import Settings from "./Settings.svelte";
 import SectionProbe from "./__fixtures__/SectionProbe.svelte";
 import { registerSetting } from "./registerSetting";
@@ -147,10 +147,10 @@ describe("Settings contributed sections", () => {
     render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
     const heading = screen.getByText("example.sectionTitle");
     const logoutButton = screen.getByRole("button", { name: "settings.logout" });
-    // DOM order: the contributed section renders after Modules and BEFORE the built-in
-    // leave/logout buttons.
+    // DOM order: a section outside every built-in category sits in its module's category, after
+    // the built-in categories (and so after the logout button).
     expect(
-      logoutButton.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_PRECEDING,
+      logoutButton.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByTestId("section-probe")).toBeTruthy();
   });
@@ -184,9 +184,63 @@ describe("Settings contributed sections", () => {
       { id: "example:flag", labelKey: "example.flag", field: { kind: "toggle", get: () => on, set: (v) => (on = v) } },
     );
     render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
-    expect(screen.getByRole("heading", { name: "example.flag" })).toBeTruthy();
+    expect(screen.getByText("example.flag", { selector: "summary" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("checkbox", { name: "example.flag" }));
     expect(on).toBe(true);
+  });
+});
+
+describe("Settings layout", () => {
+  /** The category names in the category list, `All settings` excluded. */
+  function categoryIds(container: HTMLElement): string[] {
+    return [...container.querySelectorAll<HTMLElement>("[data-category]")].map((el) => el.dataset.category!).filter((id) => id !== "all");
+  }
+
+  it("renders the seven core categories for a GM server admin", () => {
+    const contributions = new ContributionRegistry();
+    contributions.contribute({
+      id: "example:keys",
+      contract: SETTINGS_SECTION_CONTRACT,
+      component: SectionProbe,
+      settingsSection: { labelKey: "example.keys", category: "keys" },
+    });
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "gm", serverRole: "admin", contributions }) });
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account", "keys", "invites", "server"]);
+    expect(screen.getByText("settings.group.core")).toBeTruthy();
+  });
+
+  it("leaves out the invites and server categories for a player who is not a server admin", () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", serverRole: "user" }) });
+    expect(categoryIds(container)).toEqual(["general", "appearance", "performance", "account"]);
+  });
+
+  it("opens a category and shows only its sections", async () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(screen.getByLabelText("settings.theme.label")).toBeTruthy();
+    expect(screen.queryByLabelText("settings.language")).toBeNull();
+  });
+
+  it("does not show a world-scoped setting in User Settings", () => {
+    const contributions = new ContributionRegistry();
+    registerSetting(
+      { contributions },
+      { id: "example:world", labelKey: "example.world", scope: "world", field: { kind: "toggle", get: () => false, set: () => {} } },
+    );
+    render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    expect(screen.queryByText("example.world", { selector: "summary" })).toBeNull();
+  });
+
+  it("puts a section into the built-in category its metadata names", async () => {
+    const contributions = new ContributionRegistry();
+    registerSetting(
+      { contributions },
+      { id: "example:look", labelKey: "example.look", category: "appearance", field: { kind: "toggle", get: () => false, set: () => {} } },
+    );
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    expect(categoryIds(container)).not.toContain("module:");
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(screen.getByText("example.look", { selector: "summary" })).toBeTruthy();
   });
 });
 
@@ -212,5 +266,44 @@ describe("Settings buttons and titles", () => {
   it("the Settings heading carries panel-title", () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
     expect(screen.getByRole("heading", { level: 2, name: "settings.title" }).classList.contains("panel-title")).toBe(true);
+  });
+});
+
+describe("Settings role and module manager", () => {
+  it("does not render the module manager", () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "gm" }) });
+    expect(container.querySelector(".module-manager")).toBeNull();
+  });
+
+  it("shows the translated role name, not the raw role value", () => {
+    const t = (key: string) => (key === "role.gm" ? "GM" : key === "settings.role" ? "Role: {role}" : key);
+    const { container } = render(Settings, {
+      context: setAppContextForTest({
+        role: "gm",
+        t: (key: string, params?: Record<string, string | number>) =>
+          key === "settings.role" ? `Role: ${params?.role}` : t(key),
+      }),
+    });
+    expect(container.textContent).toContain("Role: GM");
+  });
+});
+
+describe("Settings language list follows the registered locales", () => {
+  afterEach(() => i18n.removeModule("mock-mod"));
+
+  it("lists a locale a mod adds after Settings mounted, without a remount", async () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    i18n.addMessages("fr", { "mock.key": "Bonjour" }, { module: "mock-mod" });
+    await fireEvent.click(screen.getByLabelText("settings.language"));
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(labels).toContain("français");
+  });
+
+  it("keeps the panel rendered when a mod adds an unparseable language code", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    i18n.addMessages("en_@@", { "mock.key": "Hi" }, { module: "mock-mod" });
+    await fireEvent.click(screen.getByLabelText("settings.language"));
+    expect(await screen.findAllByRole("option")).toBeTruthy();
   });
 });

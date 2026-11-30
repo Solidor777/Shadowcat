@@ -2,7 +2,7 @@
 // Exercises plain state and pure functions: no component render and no DOM API use, so the
 // package-default jsdom environment would be constructed per file and never touched.
 import { describe, it, expect, vi } from "vitest";
-import { I18n } from "./i18n";
+import { I18n, isParseableLocale } from "./i18n";
 
 const make = () =>
   new I18n("en", {
@@ -44,6 +44,34 @@ describe("I18n", () => {
     off();
     i.setLocale("fr");
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  describe("addMessages locale codes", () => {
+    it("refuses an unparseable code, leaves locales unchanged and warns once", () => {
+      const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const i = new I18n("en", { en: {} }, "en", logger);
+      const listener = vi.fn();
+      i.subscribe(listener);
+      i.addMessages("en_@@", { "mod.hello": "Hi" }, { module: "mock-mod" });
+      expect(i.locales).toEqual(["en"]);
+      expect(listener).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith('Refused messages for unparseable language code "en_@@" from module "mock-mod"');
+    });
+
+    it("adds a new locale and notifies subscribers even when it is not the active one", () => {
+      const i = new I18n("en", { en: {} });
+      const listener = vi.fn();
+      i.subscribe(listener);
+      i.addMessages("fr", { "mod.hello": "Bonjour" }, { module: "mock-mod" });
+      expect(i.locales).toEqual(["en", "fr"]);
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("isParseableLocale accepts language tags and rejects malformed codes", () => {
+      expect(isParseableLocale("pt-BR")).toBe(true);
+      expect(isParseableLocale("en_@@")).toBe(false);
+    });
   });
 
   describe("addMessages / removeModule", () => {

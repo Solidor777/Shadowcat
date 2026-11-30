@@ -49,7 +49,7 @@ export const onboarding: Module = {
       contract: SETTINGS_SECTION_CONTRACT,
       component: ReplaySection,
       props: { controller },
-      settingsSection: { labelKey: "onboarding.replay.title" },
+      settingsSection: { labelKey: "onboarding.replay.title", category: "general" },
     });
   },
 };

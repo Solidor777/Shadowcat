@@ -2,27 +2,30 @@
 
 ## Purpose
 
-The GM's game configuration panel: scene vision/lighting defaults and
-per-scene overrides, light gradation, vision modes, pathfinding + movement +
-animation settings, the combat rules chain (world tier + per-scene
-overrides, with provenance hints and an effective-rules summary), and the
-resource registry editor.
+The GM's game configuration panel, drawn as a settings window with categories: Core
+(movement, tokens, vision, lighting, combat, dice, chat, audio, scene), "Game system"
+(the system module's world settings sections) and "Modules" (one category per other
+module that contributes a world settings section). Each setting is a row with a reset
+arrow that shows only while the world or scene overrides the default.
 
 ## Contributions
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 5, icon `gameSettings`, labelKey `gameSettings.tab`, **gmOnly**, launcher-closed |
+| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 7, group `settings`, icon `gameSettings`, labelKey `gameSettings.tab` ("World Settings"), **gmOnly**, launcher-closed |
 
 ## Components
 
 - `GameSettingsPanel.svelte` — the whole configuration surface; edits the
   world/vision/lighting config documents through the standard optimistic write
-  path.
+  path, and lists contributed world sections. It opens the category that
+  `ctx.settingsNav` has requested for the panel.
+- `DiceSettings.svelte`, `ChatSettings.svelte`, `AudioSettings.svelte`,
+  `SceneSettings.svelte` — the dice, chat, audio and scene categories.
 - `CombatSettings.svelte` — the world-tier combat rules chain editor
   (movement resource, budget interpretation, enforcement, turn control,
   effect cleanup/rewind/forward restore, effect-lifecycle formulas), each
-  leaf with a provenance hint and reset, plus an effective-rules summary for
+  leaf a settings row with a reset arrow, plus an effective-rules summary for
   the selected scene.
 - `CombatSceneOverrides.svelte` — the same eight controls scoped to the
   selected scene's `/engine/combat`, where Inherit falls through to the
@@ -33,7 +36,7 @@ resource registry editor.
 
 ## Contracts & seams
 
-- **Requires** `shadowcat.panel`; depends on `core-ui ^0.1.0`.
+- **Requires** `shadowcat.panel` and `shadowcat.settings-section`; depends on `core-ui ^0.1.0`.
 - Reads/writes engine config-docs (world-settings, vision, lighting); the
   scene-browser's "Configure" deep-links into this panel's per-scene section
   via `ctx.sceneSelection`.

@@ -3,17 +3,30 @@ import { ContributionRegistry, PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT } from 
 import { settings } from "./index";
 
 describe("settings module", () => {
-  it("contributes a panel with panel metadata after game-settings' order (5)", () => {
+  it("contributes a panel with panel metadata ahead of game-settings' order (7)", () => {
     expect(settings.manifest.id).toBe("settings");
     expect(settings.manifest.requires).toContain(PANEL_CONTRACT);
     const contributions = new ContributionRegistry();
     settings.register({ contributions } as never);
     const list = contributions.contributionsFor(PANEL_CONTRACT);
-    expect(list.length).toBe(1);
+    expect(list.length).toBe(2);
     expect(list[0].order).toBe(6);
     expect(list[0].panel).toEqual({
       icon: "settings",
-      labelKey: "settings.tab",
+      labelKey: "settings.userTab",
+      group: "settings",
+    });
+  });
+
+  it("contributes a GM-only Modules panel in the settings group", () => {
+    const contributions = new ContributionRegistry();
+    settings.register({ contributions } as never);
+    const modules = contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "settings:modules");
+    expect(modules?.panel).toEqual({
+      icon: "modules",
+      labelKey: "settings.modulesTab",
+      gmOnly: true,
+      group: "settings",
     });
   });
 
@@ -26,6 +39,7 @@ describe("settings module", () => {
     expect(backups?.settingsSection).toEqual({
       labelKey: "settings.backups.title",
       serverAdminOnly: true,
+      category: "server",
     });
   });
 
@@ -38,6 +52,7 @@ describe("settings module", () => {
     expect(section?.settingsSection).toEqual({
       labelKey: "settings.portForward.title",
       serverAdminOnly: true,
+      category: "server",
     });
   });
 

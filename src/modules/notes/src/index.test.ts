@@ -17,6 +17,7 @@ describe("notes module", () => {
     expect(list[0].panel).toEqual({
       icon: "notes",
       labelKey: "notes.tab",
+      group: "content",
     });
     expect(list[0].panel?.defaultPlacement).toBeUndefined();
   });

@@ -16,6 +16,7 @@ describe("actors module", () => {
     expect(list[0].panel).toEqual({
       icon: "actors",
       labelKey: "actors.tab",
+      group: "content",
     });
   });
 });

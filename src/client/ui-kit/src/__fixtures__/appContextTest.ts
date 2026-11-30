@@ -5,6 +5,7 @@ import { SceneInteractionBridge } from "../sceneInteraction";
 import { Dice3DBridge } from "../dice3dInteraction";
 import { ActorSelection } from "../actorSelection.svelte";
 import { TokenSelection } from "../tokenSelection.svelte";
+import { SettingsNav } from "../settingsNav.svelte";
 import { PanelsBridge } from "../panelsBridge.svelte";
 import { SceneSelection } from "../sceneSelection.svelte";
 import { SpeakAs } from "../speakAs.svelte";
@@ -94,6 +95,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     scene: over.scene ?? new SceneInteractionBridge(),
     actorSelection: over.actorSelection ?? new ActorSelection(),
     tokenSelection: over.tokenSelection ?? new TokenSelection(),
+    settingsNav: over.settingsNav ?? new SettingsNav(),
     sendPing: over.sendPing ?? (() => {}),
     sendEmote: over.sendEmote ?? (() => {}),
     sendRulerUpdate: over.sendRulerUpdate ?? (() => {}),

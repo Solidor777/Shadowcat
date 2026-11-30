@@ -38,6 +38,7 @@ export const chatBubbles: Module = {
     registerSetting(ctx, {
       id: "chat-bubbles:setting",
       labelKey: "chatBubbles.setting",
+      category: "appearance",
       field: { kind: "toggle", get: () => preference.enabled, set: (value) => preference.set(value) },
     });
   },

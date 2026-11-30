@@ -30,8 +30,16 @@ export type DefaultPlacement =
       kind: "docked";
       /** The dock zone to start docked into. */
       zone: ZoneId;
-      /** Ascending sort key among panels docked in the same zone; default 0. */
+      /** Ascending sort key among panels docked in the same zone; default 0. A group's own
+       * position among the zone's groups is the lowest `order` of its panels. */
       order?: number;
+      /** Id of the dock group, within the zone, the panel's tab joins. Panels sharing a `group`
+       * share one tab strip; different groups in a zone stack top to bottom. Absent joins the
+       * zone's `"main"` group. */
+      group?: string;
+      /** True registers the panel and lists it in the launcher but leaves it out of the default
+       * layout; opening it then places it at this placement. */
+      startClosed?: boolean;
     }
   | {
       /** Starts minimized (chip in the panel-dock strip, not rendered). */
@@ -97,6 +105,9 @@ export interface PanelMeta {
   labelKey: string;
   /** Advisory UI filter only; the host is responsible for hiding gmOnly panels. */
   gmOnly?: boolean;
+  /** Launcher group the panel is listed under: `"play"`, `"content"` or `"settings"`. An absent or
+   * unknown value lists the panel after the groups. */
+  group?: string;
   /** Where the panel starts when first contributed; absent means launcher-only (closed). */
   defaultPlacement?: DefaultPlacement;
   /** Optional live unread/notification count rendered in the tab chrome. */
@@ -218,20 +229,28 @@ export interface SheetMeta {
 }
 
 /** Metadata for the `shadowcat.settings-section` contract family: a labeled section
- * `Settings.svelte` renders after its own built-in content (the settings-panel extension
- * seam). */
+ * the settings window places in a category page (the settings-panel extension seam). */
 export interface SettingsSectionMeta {
-  /** i18n key for the section's heading, resolved by the host (`Settings.svelte`) at render
+  /** i18n key for the section's heading, resolved by the host (the settings window) at render
    * (locale-reactive). */
   labelKey: string;
   /** When `true`, the host renders the section (heading included) only for a server admin; any
    * other viewer sees neither. Advisory like every client gate: the section's own routes are
    * re-checked server-side. */
   serverAdminOnly?: boolean;
+  /** The settings category page the section joins: a built-in category id (`general`,
+   * `appearance`, `performance`, `account`, `keys`, `invites`, `server`). Any other value, or none,
+   * places the section in a category named after its module. */
+  category?: string;
+  /** Which settings window shows the section: `"user"` (default) for User Settings, `"world"` for
+   * World Settings. */
+  scope?: "user" | "world";
+  /** i18n key of a one-line description shown under the section heading. */
+  description?: string;
 }
 
 /** Contract id modules contribute a settings section under (`shadowcat.settings-section`,
- * multi). Rendered by `Settings.svelte` after its built-in content, each under its
+ * multi). Rendered by the settings window inside its category, under the
  * `settingsSection.labelKey` heading. */
 export const SETTINGS_SECTION_CONTRACT = "shadowcat.settings-section";
 
@@ -257,6 +276,23 @@ export interface ChatCardExtensionMeta {
  * receives the message's opaque `system` payload as `system` and its parsed `engine` body as
  * `message`. */
 export const CHAT_CARD_EXTENSION_CONTRACT = "shadowcat.chat-card-extension";
+
+/** Metadata for the `shadowcat.inspector-section` contract family: a section the inspector panel
+ * shows for the one selected object whose type matches `appliesTo`. The contribution's component
+ * receives `{ id: string }`, the selected object's document id. */
+export interface InspectorSectionMeta {
+  /** i18n key for the section's heading, resolved by the host at render (locale-reactive). */
+  labelKey: string;
+  /** Ascending sort key among the sections shown for one object; default 0. */
+  order?: number;
+  /** The selected-object type the section applies to. */
+  appliesTo: "token" | "wall" | "light" | "region" | "drawing" | "template";
+}
+
+/** Contract id modules contribute an inspector section under (`shadowcat.inspector-section`,
+ * multi). Rendered by the inspector panel for the selected object whose type equals
+ * `inspectorSection.appliesTo`. */
+export const INSPECTOR_SECTION_CONTRACT = "shadowcat.inspector-section";
 
 /** One piece of UI a module contributes into a named surface contract. */
 export interface Contribution {
@@ -286,6 +322,8 @@ export interface Contribution {
   sheet?: SheetMeta;
   /** Settings-section metadata, present iff `contract` is `SETTINGS_SECTION_CONTRACT`. */
   settingsSection?: SettingsSectionMeta;
+  /** Inspector-section metadata, present iff `contract` is `INSPECTOR_SECTION_CONTRACT`. */
+  inspectorSection?: InspectorSectionMeta;
   /** Scene-tool metadata, present iff `contract` is `SCENE_TOOL_CONTRACT`. */
   sceneTool?: SceneToolMeta;
   /** Vision-treatment metadata, present iff `contract` is `VISION_TREATMENT_CONTRACT`. */

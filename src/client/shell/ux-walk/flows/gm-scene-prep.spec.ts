@@ -133,6 +133,9 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     { dependsOn: ["choose-region-tool", "view-scene"] },
   );
 
+  const inspectorPanel = page.locator('[data-panel="scene-tools:inspector"]');
+  const inspectorDeps = (await inspectorPanel.isVisible()) ? [] : ["open-inspector"];
+  await openPanelSteps(session, "scene-tools:inspector", "open-inspector", inspectorPanel);
   const lightTool = page.getByTestId("tool-light");
   await session.step("choose-light-tool", (io) => io.tap(lightTool), isPressed(lightTool));
   // The lit-area attributes of the stage host stay unchanged for a GM-view light, so the rail's
@@ -143,7 +146,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
       await io.tapAt(await cellPoint(session, gridPx, { col: 5, row: 5 }), "cell (5,5)");
     },
     page.getByTestId("light-editor"),
-    { dependsOn: ["choose-light-tool", "view-scene"] },
+    { dependsOn: ["choose-light-tool", "view-scene", ...inspectorDeps] },
   );
   const bright = page.getByTestId("light-editor").getByTestId("emission-bright");
   // The radius change shows only in the light's drawn rings, so the canvas repaint is the signal.

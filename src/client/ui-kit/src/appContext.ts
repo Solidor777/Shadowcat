@@ -5,6 +5,7 @@ import type { SceneInteraction } from "./sceneInteraction";
 import type { Dice3DInteraction } from "./dice3dInteraction";
 import type { ActorSelection } from "./actorSelection.svelte";
 import type { TokenSelection } from "./tokenSelection.svelte";
+import type { SettingsNav } from "./settingsNav.svelte";
 import type { PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
 import type { SceneSelection } from "./sceneSelection.svelte";
 import type { SpeakAs } from "./speakAs.svelte";
@@ -292,6 +293,10 @@ export interface AppContext {
   actorSelection: ActorSelection;
   /** Selected token ids for group-select; set by the factions panel, read by the select tool. */
   tokenSelection: TokenSelection;
+  /** Category requests for settings panels: a module calls `settingsNav.open(panelId, categoryId)`
+   * and then `panels.open(panelId)` to show a settings panel on one category. Modules cannot import
+   * each other, so this is the seam between them. */
+  settingsNav: SettingsNav;
   /** The server's resolved token footprints, from the `"footprints"` derived channel. The client
    * computes no footprint geometry of its own: the extent drawn, picked and ringed is the one the
    * movement gate collides with, stated by the server. Getter — reactive when read through a

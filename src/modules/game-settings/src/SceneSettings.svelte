@@ -1,0 +1,341 @@
+<script lang="ts">
+  import { getAppContext, confirmDialog, Select, SettingsRow, type SelectOption } from "@shadowcat/ui-kit";
+  import {
+    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate,
+    type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
+  } from "@shadowcat/core";
+  import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
+  import {
+    FACING_TURN_RULE, FOG_POOLING, GRID_KIND, GRID_KIND_LABEL, LIGHTMODE, LIGHTMODE_LABEL, MOVEMENT, MOVEMENT_LABEL,
+    MOVEMENT_MODEL, MOVEMENT_MODEL_LABEL,
+  } from "./worldDefaults";
+
+  /** SceneSettings props. */
+  interface Props {
+    /** Every scene of the world, in creation order. */
+    scenes: WireDocument[];
+    /** The scene the overrides below edit. */
+    scene: WireDocument;
+    /** `scene.engine`, cast. */
+    ssys: SceneEngine;
+    /** Called with the scene id the picker chose. */
+    onpick: (sceneId: string) => void;
+  }
+  const { scenes, scene, ssys, onpick }: Props = $props();
+  const ctx = getAppContext();
+
+  const INHERIT: SelectOption = { value: "", label: ctx.t("gameSettings.inherit") };
+
+  /**
+   * Single-field JSON-pointer update against the selected scene document. `old` must be the field's
+   * real current value: the server enforces field-level OCC.
+   * @param path The field's JSON-pointer path within the scene document.
+   * @param old The field's real current value (OCC pre-image), or `null` when absent.
+   * @param value The new value to write.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * setScene("/engine/grid/kind", "square", "hex");
+   * ```
+   */
+  function setScene(path: string, old: unknown, value: unknown): void {
+    ctx.dispatchIntent([buildUpdate(scene.id, [{ path, old, value }])]);
+  }
+
+  /**
+   * Whole-object write to the scene bounds: `set_pointer` cannot create a missing `/engine/bounds`
+   * parent from a sub-path, so the full `{ width, height }` is written. The unedited axis keeps its
+   * current value, else `DEFAULT_SCENE_BOUNDS`.
+   * @param axis Which axis this edit changes.
+   * @param value The new value for `axis`.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * setBounds("width", 4000);
+   * ```
+   */
+  function setBounds(axis: "width" | "height", value: number): void {
+    const cur = ssys.bounds ?? DEFAULT_SCENE_BOUNDS;
+    setScene("/engine/bounds", ssys.bounds ?? null, { ...cur, [axis]: value });
+  }
+
+  /**
+   * Whole-object write to the scene's ambience override; `null` clears it.
+   * @param next The new ambience override, or `null`.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * setAmbience({ playlist: "pl1", gain: 0.6 });
+   * ```
+   */
+  function setAmbience(next: SceneAmbience | null): void {
+    setScene("/engine/ambience", ssys.ambience ?? null, next);
+  }
+
+  /**
+   * Asks the GM to confirm, then wipes the scene's explored fog for every player; the wipe cannot be
+   * undone, so a stray click must not trigger it.
+   * @returns Resolves once the dialog is answered and, when confirmed, the reset is sent.
+   * @example
+   * ```
+   * // private function; wired to the reset-explored-fog button
+   * void confirmResetExploredFog();
+   * ```
+   */
+  async function confirmResetExploredFog(): Promise<void> {
+    const confirmed = await confirmDialog(ctx, {
+      titleKey: "gameSettings.scene.resetExploredFogTitle",
+      messageKey: "gameSettings.scene.resetExploredFogConfirm",
+      confirmLabelKey: "gameSettings.scene.resetExploredFog",
+      cancelLabelKey: "gameSettings.scene.resetExploredFogCancel",
+      danger: true,
+    });
+    if (confirmed) ctx.resetExploredFog(scene.id);
+  }
+
+  // Ambience playlist search: a live search scoped to the playlist doc type.
+  let ambienceQuery = $state("");
+  let ambienceHits = $state<WireDocument[]>([]);
+  $effect(() => {
+    const q = ambienceQuery.trim();
+    if (!q) {
+      ambienceHits = [];
+      return;
+    }
+    let handle: SubscriptionHandle | null = null;
+    let cancelled = false;
+    void ctx
+      .searchDocuments(q, { limit: 10, docTypes: [PLAYLIST_DOC_TYPE] }, (hits: WireSearchHit[]) => {
+        if (cancelled) return;
+        ambienceHits = hits.map((h) => h.document);
+      })
+      .then((h) => {
+        if (cancelled) h.unsubscribe();
+        else handle = h;
+      })
+      .catch(() => {
+        /* no transport: leave last hits, re-subscribe on next keystroke */
+      });
+    return () => {
+      cancelled = true;
+      handle?.unsubscribe();
+    };
+  });
+
+  const ON_OFF: SelectOption[] = [INHERIT, { value: "true", label: ctx.t("gameSettings.enabled") }, { value: "false", label: ctx.t("gameSettings.disabled") }];
+  const env = $derived(ssys.lighting?.environment ?? null);
+</script>
+
+<!-- One inherit row: an empty value means "not overridden"; its reset arrow writes null so the field
+     falls back to the world default (resolveSceneSettings reads each field with ??). -->
+{#snippet inheritRow(labelKey: string, path: string, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown)}
+  <SettingsRow label={ctx.t(labelKey)} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
+    <Select label={ctx.t(labelKey)} {options} value={shown} onchange={(picked) => setScene(path, current ?? null, picked === "" ? null : parse(picked))} />
+  </SettingsRow>
+{/snippet}
+{#snippet boolRow(labelKey: string, path: string, current: boolean | null | undefined)}
+  {@render inheritRow(labelKey, path, current, ON_OFF, current == null ? "" : current ? "true" : "false", (picked) => picked === "true")}
+{/snippet}
+{#snippet enumRow(labelKey: string, path: string, current: string | null | undefined, options: SelectOption[])}
+  {@render inheritRow(labelKey, path, current, [INHERIT, ...options], current ?? "", (picked) => picked)}
+{/snippet}
+
+{#if scenes.length > 1}
+  <SettingsRow label={ctx.t("gameSettings.scene.pick")}>
+    <Select
+      label={ctx.t("gameSettings.scene.pick")}
+      options={scenes.map((s) => ({ value: s.id, label: s.name ?? s.id }))}
+      value={scene.id}
+      onchange={(picked) => onpick(picked)}
+    />
+  </SettingsRow>
+{/if}
+
+{@render enumRow("gameSettings.scene.movementRestriction", "/engine/vision/movementRestriction", ssys.vision?.movementRestriction, MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) })))}
+{@render enumRow("gameSettings.scene.movementModel", "/engine/vision/movementModel", ssys.vision?.movementModel, MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) })))}
+{@render enumRow("gameSettings.scene.fogPooling", "/engine/vision/fogPooling", ssys.vision?.fogPooling, FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") })))}
+{@render boolRow("gameSettings.scene.autoRotateTokens", "/engine/vision/autoRotateTokens", ssys.vision?.autoRotateTokens)}
+{@render boolRow("gameSettings.scene.facingVision", "/engine/vision/facingVision", ssys.vision?.facingVision)}
+{@render enumRow("gameSettings.scene.facingTurnRule", "/engine/vision/facingTurnRule", ssys.vision?.facingTurnRule, FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") })))}
+{@render boolRow("gameSettings.scene.losRestriction", "/engine/vision/losRestriction", ssys.vision?.losRestriction)}
+{@render boolRow("gameSettings.scene.fog", "/engine/vision/fog", ssys.vision?.fog)}
+
+<SettingsRow label={ctx.t("gameSettings.scene.exploredFog")}>
+  <button type="button" data-testid="reset-explored-fog" onclick={() => void confirmResetExploredFog()}>
+    {ctx.t("gameSettings.scene.resetExploredFog")}
+  </button>
+</SettingsRow>
+
+{@render boolRow("gameSettings.scene.observerVision", "/engine/vision/observerVision", ssys.vision?.observerVision)}
+{@render boolRow("gameSettings.scene.lightingEnabled", "/engine/lighting/enabled", ssys.lighting?.enabled)}
+{@render enumRow("gameSettings.scene.lightMode", "/engine/lighting/mode", ssys.lighting?.mode, LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) })))}
+
+<!-- Environment light: a select gates the colour and intensity rows. Choosing override seeds the
+     built-in default (cloned: DEFAULT_WORLD_SETTINGS is deep-frozen); inherit writes null. -->
+<SettingsRow
+  label={ctx.t("gameSettings.scene.environment")}
+  changed={env != null}
+  onreset={() => setScene("/engine/lighting/environment", env === null ? null : { ...env }, null)}
+>
+  <Select
+    label={ctx.t("gameSettings.scene.environment")}
+    options={[INHERIT, { value: "override", label: ctx.t("gameSettings.enabled") }]}
+    value={env != null ? "override" : ""}
+    onchange={(picked) => {
+      const cur = env === null ? null : { ...env };
+      setScene("/engine/lighting/environment", cur, picked === "" ? null : (cur ?? { ...DEFAULT_WORLD_SETTINGS.scene.environment }));
+    }}
+  />
+</SettingsRow>
+{#if env != null}
+  <SettingsRow label={ctx.t("gameSettings.scene.envColor")}>
+    <input
+      type="color"
+      aria-label={ctx.t("gameSettings.scene.envColor")}
+      value={env.color}
+      onchange={(e) => setScene("/engine/lighting/environment", { ...env }, { color: (e.currentTarget as HTMLInputElement).value, intensity: env.intensity })}
+    />
+  </SettingsRow>
+  <SettingsRow label={ctx.t("gameSettings.scene.envIntensity")}>
+    <input
+      type="number" min="0" max="1" step="0.05"
+      aria-label={ctx.t("gameSettings.scene.envIntensity")}
+      value={env.intensity}
+      onchange={(e) => setScene("/engine/lighting/environment", { ...env }, { color: env.color, intensity: Number((e.currentTarget as HTMLInputElement).value) })}
+    />
+  </SettingsRow>
+{/if}
+
+<!-- Grid kind and size are per-scene intrinsic values (there is no world-level grid kind), so they
+     are plain values with no inherit state. -->
+<SettingsRow label={ctx.t("gameSettings.scene.gridKind")}>
+  <Select
+    label={ctx.t("gameSettings.scene.gridKind")}
+    options={GRID_KIND.map((k) => ({ value: k, label: ctx.t(GRID_KIND_LABEL[k]) }))}
+    value={ssys.grid?.kind ?? "square"}
+    onchange={(picked) => setScene("/engine/grid/kind", ssys.grid?.kind ?? "square", picked)}
+  />
+</SettingsRow>
+<SettingsRow label={ctx.t("gameSettings.scene.gridSize")}>
+  <input
+    type="number" min="1" step="1"
+    aria-label={ctx.t("gameSettings.scene.gridSize")}
+    value={ssys.grid?.size ?? 100}
+    onchange={(e) => setScene("/engine/grid/size", ssys.grid?.size ?? 100, Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<SettingsRow
+  label={ctx.t("gameSettings.scene.distancePerCell")}
+  changed={ssys.grid?.distance != null}
+  onreset={() => setScene("/engine/grid/distance", ssys.grid?.distance ?? null, null)}
+>
+  <input
+    type="number" min="0" step="0.5"
+    aria-label={ctx.t("gameSettings.scene.distancePerCell")}
+    value={ssys.grid?.distance?.perCell ?? ""}
+    onchange={(e) => setScene("/engine/grid/distance", ssys.grid?.distance ?? null, {
+      perCell: Number((e.currentTarget as HTMLInputElement).value),
+      unit: ssys.grid?.distance?.unit ?? "ft",
+    })}
+  />
+</SettingsRow>
+<SettingsRow label={ctx.t("gameSettings.scene.distanceUnit")}>
+  <input
+    type="text"
+    aria-label={ctx.t("gameSettings.scene.distanceUnit")}
+    value={ssys.grid?.distance?.unit ?? ""}
+    onchange={(e) => setScene("/engine/grid/distance", ssys.grid?.distance ?? null, {
+      perCell: ssys.grid?.distance?.perCell ?? 5,
+      unit: (e.currentTarget as HTMLInputElement).value,
+    })}
+  />
+</SettingsRow>
+
+<CombatSceneOverrides {scene} {ssys} {setScene} />
+
+<SettingsRow label={ctx.t("gameSettings.scene.boundsWidth")}>
+  <input
+    type="number" min="1" step="1"
+    aria-label={ctx.t("gameSettings.scene.boundsWidth")}
+    value={ssys.bounds?.width ?? DEFAULT_SCENE_BOUNDS.width}
+    onchange={(e) => setBounds("width", Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<SettingsRow label={ctx.t("gameSettings.scene.boundsHeight")}>
+  <input
+    type="number" min="1" step="1"
+    aria-label={ctx.t("gameSettings.scene.boundsHeight")}
+    value={ssys.bounds?.height ?? DEFAULT_SCENE_BOUNDS.height}
+    onchange={(e) => setBounds("height", Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<!-- Scene margin: grid cells added on every side of the authored rectangle; 0 = none. -->
+<SettingsRow label={ctx.t("gameSettings.scene.padding")}>
+  <input
+    type="number" min="0" max={MAX_SCENE_PADDING_CELLS} step="1"
+    aria-label={ctx.t("gameSettings.scene.padding")}
+    value={ssys.padding ?? 0}
+    onchange={(e) => setScene("/engine/padding", ssys.padding ?? null, Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+
+<div class="ambience">
+  <h4 class="group-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h4>
+  {#if ssys.ambience}
+    {@const ambience = ssys.ambience}
+    <SettingsRow label={ctx.t("gameSettings.scene.ambiencePlaylist")} changed={true} onreset={() => setAmbience(null)}>
+      <span>{ambience.playlist}</span>
+    </SettingsRow>
+    <SettingsRow label={ctx.t("gameSettings.scene.ambienceGain")}>
+      <input
+        type="range" min="0" max="1" step="0.05"
+        aria-label={ctx.t("gameSettings.scene.ambienceGain")}
+        value={ambience.gain}
+        onchange={(e) => setAmbience({ playlist: ambience.playlist, gain: Number((e.currentTarget as HTMLInputElement).value) })}
+      />
+    </SettingsRow>
+    <button type="button" onclick={() => setAmbience(null)}>{ctx.t("gameSettings.scene.ambienceClear")}</button>
+  {:else}
+    <input
+      type="search"
+      aria-label={ctx.t("gameSettings.scene.ambienceSearch")}
+      placeholder={ctx.t("gameSettings.scene.ambienceSearch")}
+      bind:value={ambienceQuery}
+    />
+    <ul>
+      {#each ambienceHits as hit (hit.id)}
+        <li>
+          <button type="button" onclick={() => { setAmbience({ playlist: hit.id, gain: 1 }); ambienceQuery = ""; }}>
+            {hit.name ?? hit.id}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>
+
+<style lang="scss">
+  input,
+  button {
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
+    }
+  }
+  .ambience {
+    display: grid;
+    gap: var(--gap-row);
+    justify-items: start;
+  }
+  .ambience :where(h4, ul) {
+    margin: 0;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  .group-title {
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
+  }
+</style>

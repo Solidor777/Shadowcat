@@ -193,7 +193,7 @@ test("module placement: the GM places a declared area, a player is refused it un
     expect(await requestPlacement(gm, worldName, "gm-zone", false)).toBe("no such enabled placement");
 
     // Enable the installed fixture module for the world through the module manager.
-    await openPanel(gm, "settings:panel");
+    await openPanel(gm, "settings:modules");
     const manager = gm.locator(".module-manager");
     await expect(manager).toBeVisible();
     await manager.getByRole("checkbox", { name: FIXTURE_MODULE }).check();

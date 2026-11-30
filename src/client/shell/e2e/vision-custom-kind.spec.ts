@@ -134,13 +134,13 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
     // Enable the installed fixture module for this world through the module manager; the save
     // reconciles the running session, so its treatment registers without a reload.
-    // The settings panel may be closed or a background tab behind Chat; it is brought to the front.
-    await openPanel(gm, "settings:panel");
+    // The modules panel may be closed or a background tab behind Chat; it is brought to the front.
+    await openPanel(gm, "settings:modules");
     const manager = gm.locator(".module-manager");
     await expect(manager).toBeVisible();
     await manager.getByRole("checkbox", { name: FIXTURE_MODULE }).check();
     await manager.getByRole("button", { name: "Save" }).click();
-    await togglePanel(gm, "settings:panel");
+    await togglePanel(gm, "settings:modules");
 
     // The registered treatment makes the custom option appear, preselected to its name.
     await togglePanel(gm, "game-settings:panel");

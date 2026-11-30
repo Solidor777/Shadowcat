@@ -22,6 +22,8 @@ import panToOwned from "@phosphor-icons/core/assets/regular/target.svg?raw";
 import usePortal from "@phosphor-icons/core/assets/regular/door-open.svg?raw";
 import speakAs from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import send from "@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw";
+import toolOptions from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
+import inspector from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import tool from "@phosphor-icons/core/assets/regular/wrench.svg?raw";
 import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
 import audio from "@phosphor-icons/core/assets/regular/speaker-high.svg?raw";
@@ -53,6 +55,7 @@ import gear from "@phosphor-icons/core/assets/regular/gear.svg?raw";
 import announce from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
 import users from "@phosphor-icons/core/assets/regular/users.svg?raw";
+import userPlus from "@phosphor-icons/core/assets/regular/user-plus.svg?raw";
 import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
 import fileText from "@phosphor-icons/core/assets/regular/file-text.svg?raw";
 import grid from "@phosphor-icons/core/assets/regular/squares-four.svg?raw";
@@ -67,6 +70,7 @@ import reset from "@phosphor-icons/core/assets/regular/arrow-counter-clockwise.s
 import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
 import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
 import more from "@phosphor-icons/core/assets/regular/dots-three.svg?raw";
+import modules from "@phosphor-icons/core/assets/regular/puzzle-piece.svg?raw";
 import infinity from "@phosphor-icons/core/assets/regular/infinity.svg?raw";
 import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
 import ticket from "@phosphor-icons/core/assets/regular/ticket.svg?raw";
@@ -114,7 +118,11 @@ export const ICONS = {
   speakAs,
   /** Send a message. */
   send,
-  /** A tool with no icon of its own, and the top bar settings entry. */
+  /** The tool options panel. */
+  toolOptions,
+  /** The selection inspector panel. */
+  inspector,
+  /** A tool with no icon of its own. */
   tool,
   /** A paused session. */
   pause,
@@ -174,8 +182,10 @@ export const ICONS = {
   announce,
   /** An error or caution marker. */
   warning,
-  /** People, such as the invite control. */
+  /** People, such as a player roster. */
   users,
+  /** A person with a plus, such as the invite control. */
+  userPlus,
   /** Start playback. */
   play,
   /** A generic document or file, and the sheets panel. */
@@ -214,6 +224,8 @@ export const ICONS = {
   archive,
   /** A search with no match. */
   magnifyingGlass,
+  /** The module manager panel. */
+  modules,
 } as const;
 
 /** A name in `ICONS`. */

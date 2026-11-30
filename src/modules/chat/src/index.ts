@@ -24,7 +24,7 @@ export const chat: Module = {
       contract: PANEL_CONTRACT,
       order: 0,
       component: ChatPanel,
-      panel: { icon: "chat", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" }, badge: chatUnreadBadge },
+      panel: { icon: "chat", labelKey: "chat.tab", group: "play", defaultPlacement: { kind: "docked", zone: "right" }, badge: chatUnreadBadge },
     });
     ctx.contributions.contribute({ id: "chat:tour", contract: TOUR_CONTRACT, component: null, tour: chatTour });
   },

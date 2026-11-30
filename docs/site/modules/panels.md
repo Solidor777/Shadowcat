@@ -52,7 +52,7 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
 - **Requires** `shadowcat.surface:panel-host` + `shadowcat.surface:panel-dock`;
   depends on `core-ui ^0.1.0`.
 - **Provides** `shadowcat.panel` (multi) — the contract panels contribute into,
-  with `PanelMeta` (icon, labelKey, gmOnly, defaultPlacement, badge, title). `icon` is a name
+  with `PanelMeta` (icon, labelKey, gmOnly, group, defaultPlacement, badge, title). `icon` is a name
   from the ui-kit icon set or any text (such as an emoji); a name is resolved first, and
   any other string is drawn as plain text, never as markup.
 - `PanelMeta.title` is an optional live `PanelTitle` (`get(): string | null` plus
@@ -62,6 +62,14 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
 - `DefaultPlacement` `{ kind: "floating"; size?: PanelSize }`: a floating panel opens at `size`
   (`PanelSize` is `{ w, h }` in CSS pixels), clamped to the panel area minus a 16px margin on
   every side; without `size` it opens at a built-in default. The cascade offset still applies.
+- `DefaultPlacement` `{ kind: "docked"; zone; group?; order?; startClosed? }`: a docked panel opens in
+  `zone` (`"right"`, `"bottom"` or `"left"`). Panels that name the same `group` in a zone share one tab
+  strip; a panel with no `group` joins the zone's `"main"` group. Different groups in a zone stack from
+  top to bottom, ordered by the lowest `order` among each group's panels (default 0, ties keep
+  registration order). `startClosed: true` registers the panel and lists it in the launcher but leaves it
+  out of the default layout; opening it (`PanelsApi.open`) places it at this placement. In a portrait
+  viewport every docked panel is redirected to the bottom zone and keeps its `group`, `order` and
+  `startClosed`.
 - `PanelsApi.onResized(listener)` calls `listener(panelId, size)` after a floating window is
   resized, and returns a function that removes the listener. Sheets use it to remember each
   sheet kind's last size.
