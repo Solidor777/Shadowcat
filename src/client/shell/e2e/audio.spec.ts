@@ -1,4 +1,4 @@
-import { test, expect, closeSheet, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import { buildSilentWav } from "../e2e-support/wav";
 import { latchAttributeMax } from "./attribute-latch";
 import { pickDropdown } from "./dropdown-support";
@@ -73,8 +73,8 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
     await gm.getByTestId("playlists-name").fill("Tavern Loop");
     await gm.getByTestId("playlists-create").click();
     // The just-created playlist's sheet floats to the front (its chrome's accessible name is
-    // `Sheet — floating window. …`, so a substring name match — exact "Sheet" matches nothing).
-    const sheet = gm.getByRole("dialog", { name: "Sheet" });
+    // `<playlist name> — floating window. …`, so a substring name match on the playlist name).
+    const sheet = gm.getByRole("dialog", { name: "Tavern Loop" });
     await expect(sheet).toBeVisible({ timeout: 15_000 });
     await expect(sheet.getByTestId("playlist-name")).toHaveValue("Tavern Loop");
     await sheet.getByTestId("playlist-add-track").click();
@@ -84,7 +84,8 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
     await gm.getByTestId("pick-confirm").click();
     await expect(sheet.getByTestId("track-row")).toHaveCount(1);
     // The sheet floats over the panel's list, so it is closed to reach the Play button below.
-    await closeSheet(sheet);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
 
     // Play it from the panel's playlists list — the list is search-first (the ActorsPanel
     // live-search shape), so the row appears only once the search names it.
@@ -137,7 +138,7 @@ test("audio: a simultaneous playlist starts every track at once and a soundboard
   await page.getByTestId("audio-unlock").click();
   await page.getByTestId("playlists-name").fill("Layers");
   await page.getByTestId("playlists-create").click();
-  const sheet = page.getByRole("dialog", { name: "Sheet" });
+  const sheet = page.getByRole("dialog", { name: "Layers" });
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   for (const n of [1, 2]) {
     await sheet.getByTestId("playlist-add-track").click();

@@ -4,7 +4,7 @@ import { SEED_ACCOUNTS, SEED_NAMES, SEED_TOKEN_CELLS, seedWorld } from "../../e2
 import { GRID_PX } from "../../e2e-support/ux-walk/synthetic-art";
 import { UnreachableControlError } from "../../e2e-support/ux-walk/input";
 import { isPressed, reachableStagePoint, settledCanvasBox } from "../../e2e-support/ux-walk/stage-cells";
-import { enterWorldSteps, openPanelSteps, stageHost } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, stageHost, tapRowAction } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // A player looks for their own character: opens the actors panel, searches by name, opens the
@@ -108,7 +108,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });
   await session.step(
     "open-own-sheet",
-    (io) => io.tap(row.getByRole("button", { name: "Open sheet" })),
+    (io) => io.tap(row.getByTestId("actor-open")),
     async () => {
       await expect(sheet.filter({ has: page.locator("h2.panel-title", { hasText: SEED_NAMES.heroA }) })).toBeVisible();
     },
@@ -163,7 +163,7 @@ test("player-character", async ({ openWalk, walkServer }) => {
     async (io) => {
       alreadyOnToken = await onToken();
       if (alreadyOnToken) session.note("find-own-token: the camera already stood on the token; the tap cannot be shown to move it");
-      await io.tap(row.getByRole("button", { name: "Locate on scene" }));
+      await tapRowAction(io, row, "Actions", "Locate on scene");
     },
     async () => {
       if (alreadyOnToken) return;
@@ -174,6 +174,8 @@ test("player-character", async ({ openWalk, walkServer }) => {
   // The select tool is the active tool when the stage opens, and a tap on a token selects it only under that tool; tapping the tool again would turn it off, so the step only checks it.
   const selectTool = page.getByTestId("tool-select");
   await session.step("choose-select-tool", async () => {}, isPressed(selectTool));
+  // The token's quick-edit section lives in the inspector panel, which starts closed.
+  await openPanelSteps(session, "scene-tools:inspector", "open-inspector", page.getByTestId("inspector-panel"));
   // The locate action centres the camera on the token, so the token stands at the canvas centre.
   await session.step(
     "select-own-token",

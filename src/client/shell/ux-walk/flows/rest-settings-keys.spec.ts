@@ -63,7 +63,7 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
   );
 
   // Game settings panel: combat rules.
-  const gamePanel = page.getByRole("region", { name: "Game settings", exact: true });
+  const gamePanel = page.getByRole("region", { name: "game-settings:panel", exact: true });
   const gameDeps = (await gamePanel.isVisible()) ? [] : ["open-game-settings"];
   await openPanelSteps(session, "game-settings:panel", "open-game-settings", gamePanel);
   session.note("open-combat-settings: no such control; the combat rules are a fieldset inside the game settings panel");
@@ -72,7 +72,14 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
     "toggle-a-setting",
     (io) => io.choose(cleanup, "On"),
     async () => {
-      await expect(gamePanel.getByTestId("provenance:combat.effectCleanup")).toHaveText("World setting");
+      await expect(
+        gamePanel
+          .getByTestId("combat-tracker-effective-rules")
+          .getByRole("row")
+          .filter({ hasText: "combat.effectCleanup" })
+          .getByRole("cell")
+          .last(),
+      ).toHaveText("World setting");
     },
     { dependsOn: gameDeps },
   );

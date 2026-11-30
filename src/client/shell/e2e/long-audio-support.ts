@@ -833,7 +833,7 @@ export async function startPlaylist(
   await expect(page.getByTestId("audio-mute-toggle")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("playlists-name").fill("Long Playlist");
   await page.getByTestId("playlists-create").click();
-  const sheet = page.getByRole("dialog", { name: "Sheet" });
+  const sheet = page.getByRole("dialog", { name: "Long Playlist" });
   await expect(sheet).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByTestId("playlist-name")).toHaveValue("Long Playlist");
   await pickDropdown(sheet.getByTestId("playlist-mode"), mode);
