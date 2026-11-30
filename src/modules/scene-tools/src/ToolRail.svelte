@@ -289,8 +289,8 @@
     { id: "select", label: t("tools.select"), short: t("tools.selectShort"), icon: "select", gmOnly: false },
     { id: "place", label: t("tools.place"), short: t("tools.placeShort"), icon: "place", gmOnly: true },
     { id: "draw", label: t("tools.draw"), short: t("tools.draw"), icon: "draw", gmOnly: true },
-    { id: "template", label: t("tools.template"), short: t("tools.template"), icon: "template", gmOnly: true },
-    { id: "measure", label: t("tools.measure"), short: t("tools.measure"), icon: "measure", gmOnly: false },
+    { id: "template", label: t("tools.template"), short: t("tools.templateShort"), icon: "template", gmOnly: true },
+    { id: "measure", label: t("tools.measure"), short: t("tools.measureShort"), icon: "measure", gmOnly: false },
     { id: "ping", label: t("tools.ping"), short: t("tools.ping"), icon: "ping", gmOnly: false },
     { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall", gmOnly: true },
     { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region", gmOnly: true },
@@ -623,6 +623,7 @@
   .tool.with-name {
     flex-direction: column;
     gap: 0;
+    padding-inline: 0; /* the rail column is one touch target wide; the name needs all of it */
   }
   .tool-name {
     max-width: 100%;

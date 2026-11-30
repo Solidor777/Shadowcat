@@ -593,6 +593,8 @@ export const en: Messages = {
   "tools.title": "Tools",
   "tools.selectShort": "Select",
   "tools.placeShort": "Place",
+  "tools.templateShort": "Area",
+  "tools.measureShort": "Ruler",
   "tools.labels": "Tool names",
   "tools.labelsNames": "Names",
   "tools.labelsHold": "Hold",

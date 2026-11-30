@@ -721,6 +721,8 @@ test("on a coarse pointer the default setting prints each tool's short name unde
   expect(select.querySelector(".tool-name")?.textContent).toBe("tools.selectShort");
   expect(screen.getByTestId("tool-place").querySelector(".tool-name")?.textContent).toBe("tools.placeShort");
   expect(screen.getByTestId("tool-wall").querySelector(".tool-name")?.textContent).toBe("tools.wall");
+  expect(screen.getByTestId("tool-template").querySelector(".tool-name")?.textContent).toBe("tools.templateShort");
+  expect(screen.getByTestId("tool-measure").querySelector(".tool-name")?.textContent).toBe("tools.measureShort");
 });
 
 test("on a fine pointer no tool shows a name", () => {
