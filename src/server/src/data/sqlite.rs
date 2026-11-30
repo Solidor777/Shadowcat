@@ -19,13 +19,14 @@ use crate::data::document::{
     World, WorldCapDefaults, WorldRole,
 };
 use crate::data::engine::{
-    CombatEngine, AUDIO_STATE_DOC_TYPE, COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE,
-    COMBAT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, SYSTEM_DEFAULTS_DOC_TYPE,
+    CombatEngine, OwnerTokenControls, AUDIO_STATE_DOC_TYPE, COMBATANT_DOC_TYPE,
+    COMBATANT_GROUP_DOC_TYPE, COMBAT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE, SYSTEM_DEFAULTS_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{
     cap, declared_caps_for_document, declared_caps_for_path, gm_only_field_in_body,
-    gm_only_field_touched, required_cap_for_path, resolve_access_world, Access,
+    gm_only_field_touched, owner_control_in_body_refused, owner_control_refused,
+    required_cap_for_path, resolve_access_world, world_owner_token_controls, Access,
 };
 use crate::data::repository::{Repository, WorldMemberRow};
 use crate::data::snapshot::{CommandSnapshot, StoredCommand};
@@ -621,6 +622,7 @@ async fn authorize_create_intent<'e, E>(
     origin: WriteOrigin,
     world_defaults: &crate::data::document::WorldCapDefaults,
     world_reqs: &[crate::data::document::CapabilityRequirement],
+    owner_controls: &OwnerTokenControls,
 ) -> Result<Access, DataError>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
@@ -701,6 +703,18 @@ where
         tracing::debug!(
             user = %ctx.user_id, doc_type = %doc.doc_type,
             "create denied: GM-only field authoring"
+        );
+        return Err(DataError::Forbidden);
+    }
+    // A control the world switched off for owners (`permission::owner_control_in_body_refused`)
+    // is withheld from every non-GM author, as on Update.
+    if !origin.skips_capability_gates()
+        && ctx.world_role != WorldRole::Gm
+        && owner_control_in_body_refused(&doc.doc_type, &doc_json, owner_controls)
+    {
+        tracing::debug!(
+            user = %ctx.user_id, doc_type = %doc.doc_type,
+            "create denied: owner token control switched off"
         );
         return Err(DataError::Forbidden);
     }
@@ -796,6 +810,8 @@ struct UpdateAuthzContext<'a> {
     world_reqs: &'a [crate::data::document::CapabilityRequirement],
     /// The resolved per-op `Access` (from `authorize_update_access`).
     access: &'a Access,
+    /// The world's owner token control switches (`permission::world_owner_token_controls`).
+    owner_controls: &'a OwnerTokenControls,
     /// Whether this op is a `ServerMessageRevision` write to a message doc.
     is_server_message_revision: bool,
 }
@@ -829,7 +845,8 @@ const SMR_READERSHIP_PATHS: [&str; 3] = [
 /// The validation pass's per-change authorization for an Update — the structural capability
 /// mapping (`required_cap_for_path`), the additive declared-requirement check
 /// (`declared_caps_for_path`), and the GM-only engine field gate (`gm_only_field_touched`:
-/// carried light, secret identity, rotation lock, facing vision) for one `FieldChange`. Pure: every input was resolved
+/// carried light, secret identity, rotation lock, facing vision), and the owner token control
+/// gate (`owner_control_refused`) for one `FieldChange`. Pure: every input was resolved
 /// by `authorize_update_access` (or the validation pass's own load), so the in-transaction
 /// arm and the pre-transaction validator screen apply the identical decision.
 fn authorize_update_change(
@@ -843,6 +860,7 @@ fn authorize_update_change(
         origin,
         world_reqs,
         access,
+        owner_controls,
         is_server_message_revision,
     } = *op;
     // Each field path requires its capability (`permission::required_cap_for_path`):
@@ -924,6 +942,25 @@ fn authorize_update_change(
         tracing::debug!(
             user = %ctx.user_id, path = %ch.path,
             "intent denied: GM-only field authoring"
+        );
+        return Err(DataError::Forbidden);
+    }
+    // A control the world switched off for owners is withheld from every non-GM author; the
+    // same value-aware reading as the GM-only gate above.
+    if !origin.skips_capability_gates()
+        && ctx.world_role != WorldRole::Gm
+        && owner_control_refused(
+            &cur.doc_type,
+            &ch.path,
+            ch.remove,
+            whole,
+            &ch.new,
+            owner_controls,
+        )
+    {
+        tracing::debug!(
+            user = %ctx.user_id, path = %ch.path,
+            "intent denied: owner token control switched off"
         );
         return Err(DataError::Forbidden);
     }
@@ -1346,6 +1383,9 @@ impl Repository for SqliteRepository {
         // server authority over write policy stays with the GM/operator, never
         // community module code.
         let world_reqs = self.world_cap_requirements(world_id).await?;
+        // The GM's per-world owner token control switches, read before the transaction for the
+        // same single-writer-pool reason as the inputs above.
+        let owner_controls = world_owner_token_controls(self, world_id).await?;
         // Loaded before the transaction (like `world_cap_requirements` above):
         // the single-writer pool would deadlock on a mid-tx settings query.
         // This is the GM-controlled structural schema registry; the
@@ -1428,6 +1468,7 @@ impl Repository for SqliteRepository {
                                 origin,
                                 &world_defaults,
                                 &world_reqs,
+                                &owner_controls,
                             )
                             .await?;
                             // A Create carries no prior band, so there is nothing the
@@ -1458,6 +1499,7 @@ impl Repository for SqliteRepository {
                                 origin,
                                 world_reqs: &world_reqs,
                                 access: &access,
+                                owner_controls: &owner_controls,
                                 is_server_message_revision: is_smr,
                             };
                             for ch in changes {
@@ -1937,6 +1979,7 @@ impl Repository for SqliteRepository {
                         origin,
                         &world_defaults,
                         &world_reqs,
+                        &owner_controls,
                     )
                     .await?;
                     // Create is non-clobbering: an existing id is a conflict,
@@ -2056,6 +2099,7 @@ impl Repository for SqliteRepository {
                         origin,
                         world_reqs: &world_reqs,
                         access: &access,
+                        owner_controls: &owner_controls,
                         is_server_message_revision,
                     };
                     for ch in &*changes {

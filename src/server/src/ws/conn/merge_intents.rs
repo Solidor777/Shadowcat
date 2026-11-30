@@ -26,10 +26,12 @@ use crate::data::command::{Operation, WriteOrigin};
 use crate::data::document::{
     world_of, CapabilityRequirement, Document, OwnerStanding, WorldCapDefaults, WorldRole,
 };
+use crate::data::engine::OwnerTokenControls;
 use crate::data::membership::PermissionContext;
 use crate::data::permission::{
-    cap, declared_caps_for_path, filter_properties, gm_only_field_touched, owner_standing,
-    required_cap_for_path, resolve_access_world, Access,
+    cap, declared_caps_for_path, filter_properties, gm_only_field_touched, owner_control_refused,
+    owner_standing, required_cap_for_path, resolve_access_world, world_owner_token_controls,
+    Access,
 };
 use crate::data::repository::Repository;
 use crate::data::DataError;
@@ -54,14 +56,17 @@ struct AuthInputs {
     /// The world's declarative capability requirements (additive over the
     /// structural base capability of each change path).
     reqs: Vec<CapabilityRequirement>,
+    /// The world's owner token control switches (`permission::world_owner_token_controls`).
+    owner_controls: OwnerTokenControls,
 }
 
 impl AuthInputs {
-    /// Load both authority inputs for `world_id`.
+    /// Load every authority input for `world_id`.
     async fn load(repo: &dyn Repository, world_id: Uuid) -> Result<AuthInputs, DataError> {
         Ok(AuthInputs {
             defaults: repo.world_cap_defaults(world_id).await?,
             reqs: repo.world_cap_requirements(world_id).await?,
+            owner_controls: world_owner_token_controls(repo, world_id).await?,
         })
     }
 
@@ -128,7 +133,9 @@ impl AuthInputs {
 /// `/base/...` sub-paths and any other unmappable path refuse, fail-closed, for
 /// every origin there and so for the merge here. A non-GM `ctx` is also refused any change that
 /// touches a GM-only engine field of `instance` (`gm_only_field_touched`): the same value-aware
-/// gate `apply_intent` applies, so a template cannot carry a player past the lock a GM set.
+/// gate `apply_intent` applies, so a template cannot carry a player past the lock a GM set. It is
+/// likewise refused a change to an override the world switched off for owners
+/// (`owner_control_refused`).
 fn update_authorized(
     update: &Operation,
     access: &Access,
@@ -149,6 +156,18 @@ fn update_authorized(
         }
         if ctx.world_role != WorldRole::Gm
             && gm_only_field_touched(&instance.doc_type, &ch.path, ch.remove, &whole, &ch.new)
+        {
+            return false;
+        }
+        if ctx.world_role != WorldRole::Gm
+            && owner_control_refused(
+                &instance.doc_type,
+                &ch.path,
+                ch.remove,
+                &whole,
+                &ch.new,
+                &inputs.owner_controls,
+            )
         {
             return false;
         }

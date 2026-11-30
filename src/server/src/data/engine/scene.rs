@@ -796,6 +796,94 @@ impl SessionState {
     }
 }
 
+/// Which token controls a player who owns a token keeps, per world. Each switch gates writes to
+/// one group of token override fields (`permission::owner_control_refused`): `vision` the
+/// `vision` override, `movement` the `movement` override, `disposition` the `disposition`
+/// override, `effects` the `aura`, `sound` and `vfx` overrides. Absent and `true` both mean the
+/// owner may write the group; only `false` withholds it. The GM is never limited.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::OwnerTokenControls;
+///
+/// let controls = OwnerTokenControls::default();
+/// assert!(controls.vision_allowed());
+/// let off = OwnerTokenControls { vision: Some(false), ..controls };
+/// assert!(!off.vision_allowed());
+/// ```
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(deny_unknown_fields, rename_all = "camelCase", default)]
+pub struct OwnerTokenControls {
+    /// Whether an owner may write the token's `vision` override; `None` is on.
+    #[ts(optional = nullable)]
+    pub vision: Option<bool>,
+    /// Whether an owner may write the token's `movement` override; `None` is on.
+    #[ts(optional = nullable)]
+    pub movement: Option<bool>,
+    /// Whether an owner may write the token's `disposition` override; `None` is on.
+    #[ts(optional = nullable)]
+    pub disposition: Option<bool>,
+    /// Whether an owner may write the token's `aura`, `sound` and `vfx` overrides; `None` is on.
+    #[ts(optional = nullable)]
+    pub effects: Option<bool>,
+}
+
+impl OwnerTokenControls {
+    /// Whether an owner may write the `vision` override.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::OwnerTokenControls;
+    ///
+    /// assert!(OwnerTokenControls::default().vision_allowed());
+    /// ```
+    pub fn vision_allowed(&self) -> bool {
+        self.vision != Some(false)
+    }
+
+    /// Whether an owner may write the `movement` override.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::OwnerTokenControls;
+    ///
+    /// assert!(OwnerTokenControls::default().movement_allowed());
+    /// ```
+    pub fn movement_allowed(&self) -> bool {
+        self.movement != Some(false)
+    }
+
+    /// Whether an owner may write the `disposition` override.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::OwnerTokenControls;
+    ///
+    /// assert!(OwnerTokenControls::default().disposition_allowed());
+    /// ```
+    pub fn disposition_allowed(&self) -> bool {
+        self.disposition != Some(false)
+    }
+
+    /// Whether an owner may write the `aura`, `sound` and `vfx` overrides.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::OwnerTokenControls;
+    ///
+    /// assert!(OwnerTokenControls::default().effects_allowed());
+    /// ```
+    pub fn effects_allowed(&self) -> bool {
+        self.effects != Some(false)
+    }
+}
+
 /// The engine body of a "world-settings" config document: the world layer of
 /// the settings chain, an `Option`-lifted overlay (mirrors the client's
 /// `WorldSettingsEngine`). Every leaf is optional; absent and `null` both
@@ -842,6 +930,9 @@ pub struct WorldSettingsEngine {
     /// The whole-session pause switch; absent = not paused.
     #[ts(optional = nullable)]
     pub session: Option<SessionState>,
+    /// Which token controls a token's owner keeps (`OwnerTokenControls`); absent = all on.
+    #[ts(optional = nullable)]
+    pub owner_token_controls: Option<OwnerTokenControls>,
 }
 
 impl WorldSettingsEngine {

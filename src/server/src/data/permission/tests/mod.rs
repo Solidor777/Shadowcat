@@ -126,6 +126,8 @@ mod gm_only_pointers;
 #[cfg(test)]
 mod identity_hidden;
 #[cfg(test)]
+mod owner_controls;
+#[cfg(test)]
 mod ownership;
 #[cfg(test)]
 mod read_transition;

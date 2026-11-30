@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { TokenSelection, DialogHost, SpeakAsToken } from "@shadowcat/ui-kit";
-import { DocumentStore, buildActorDoc, buildConditionRegistryDoc, buildTokenFromActor, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildConditionRegistryDoc, buildTokenFromActor, buildWorldSettingsDoc, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
 import TokenInspectorSection from "./TokenInspectorSection.svelte";
 
 // EmissionEditor-backed controls fetch the asset list; keep jsdom off the network.
@@ -117,5 +117,40 @@ describe("TokenInspectorSection", () => {
   it("shows no face palette for a plain image token", () => {
     render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", ...setup(), canEdit: () => true }), props: { id: "tok1" } });
     expect(screen.queryByText("actors.faceSwapHint")).toBeNull();
+  });
+
+  describe("owner token controls the world switched off", () => {
+    /** The setup store plus a world-settings document switching the given controls off. */
+    function withControls(controls: NonNullable<WorldSettingsEngine["ownerTokenControls"]>) {
+      const s = setup();
+      s.documents.applyCommand({
+        seq: 2, world_id: "w1", author: "a", ts: 0,
+        ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", { ownerTokenControls: controls } as WorldSettingsEngine, "ws1") }],
+      });
+      return s;
+    }
+
+    it("hides a switched-off control from a player who owns the token", () => {
+      render(TokenInspectorSection, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", ...withControls({ vision: false }), canEdit: () => true }), props: { id: "tok1" } });
+      expect(screen.queryByText("actors.tokenVision")).toBeNull();
+      expect(screen.getByText("actors.tokenMovement")).toBeTruthy();
+      expect(screen.getByText("actors.tokenDisposition")).toBeTruthy();
+    });
+
+    it("hides each of the other three switched-off controls", () => {
+      render(TokenInspectorSection, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", ...withControls({ movement: false, disposition: false, effects: false }), canEdit: () => true }), props: { id: "tok1" } });
+      expect(screen.queryByText("actors.tokenMovement")).toBeNull();
+      expect(screen.queryByText("actors.tokenDisposition")).toBeNull();
+      expect(screen.queryByText("actors.tokenEmissionsHint")).toBeNull();
+      expect(screen.getByText("actors.tokenVision")).toBeTruthy();
+    });
+
+    it("keeps every control for the GM", () => {
+      render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", ...withControls({ vision: false, movement: false, disposition: false, effects: false }), canEdit: () => true }), props: { id: "tok1" } });
+      expect(screen.getByText("actors.tokenVision")).toBeTruthy();
+      expect(screen.getByText("actors.tokenMovement")).toBeTruthy();
+      expect(screen.getByText("actors.tokenDisposition")).toBeTruthy();
+      expect(screen.getByText("actors.tokenEmissionsHint")).toBeTruthy();
+    });
   });
 });

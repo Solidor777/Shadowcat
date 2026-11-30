@@ -15,6 +15,7 @@ use crate::data::document::{
     CapabilityGrants, CapabilityRequirement, DocRole, Document, OwnerStanding, PermissionSet,
     RoleCapabilities, RoleCaps, Visibility, WorldCapDefaults, WorldRole,
 };
+use crate::data::engine::OwnerTokenControls;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use crate::data::snapshot::{CommandSnapshot, OpSnapshot};
@@ -956,6 +957,118 @@ pub fn gm_only_field_in_body(doc_type: &str, doc_json: &serde_json::Value) -> bo
         || identity_hidden_in_body(doc_type, doc_json)
         || rotation_lock_in_body(doc_type, doc_json)
         || facing_vision_in_body(doc_type, doc_json)
+}
+
+/// The token override pointers whose control `controls` switches off for owners: vision →
+/// `vision`, movement → `movement`, disposition → `disposition`, effects → `aura`, `sound` and
+/// `vfx`. Empty for every other `doc_type` and for controls that are all on.
+fn owner_control_pointers(doc_type: &str, controls: &OwnerTokenControls) -> Vec<&'static str> {
+    if doc_type != TOKEN_DOC_TYPE {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if !controls.vision_allowed() {
+        out.push("/engine/overrides/vision");
+    }
+    if !controls.movement_allowed() {
+        out.push("/engine/overrides/movement");
+    }
+    if !controls.disposition_allowed() {
+        out.push("/engine/overrides/disposition");
+    }
+    if !controls.effects_allowed() {
+        out.extend([
+            "/engine/overrides/aura",
+            "/engine/overrides/sound",
+            "/engine/overrides/vfx",
+        ]);
+    }
+    out
+}
+
+/// Whether a field change (`path`, `remove`, `new`) applied to a token whose current JSON is
+/// `whole` changes an override field the world has switched off for owners
+/// (`owner_control_pointers`). Value-aware like `gm_only_field_touched`: restating the current
+/// value, directly or through an ancestor write (`/engine`, `/engine/overrides`), is not a touch.
+/// Callers apply it to a non-GM author only; the GM is never limited.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::OwnerTokenControls;
+/// use shadowcat::data::permission::owner_control_refused;
+///
+/// let tok = serde_json::json!({ "engine": { "overrides": { "disposition": "friendly" } } });
+/// let off = OwnerTokenControls { disposition: Some(false), ..Default::default() };
+/// let hostile = serde_json::json!("hostile");
+/// assert!(owner_control_refused("token", "/engine/overrides/disposition", false, &tok, &hostile, &off));
+/// assert!(!owner_control_refused("token", "/engine/overrides/disposition", false, &tok, &hostile, &OwnerTokenControls::default()));
+/// ```
+pub fn owner_control_refused(
+    doc_type: &str,
+    path: &str,
+    remove: bool,
+    whole: &serde_json::Value,
+    new: &serde_json::Value,
+    controls: &OwnerTokenControls,
+) -> bool {
+    owner_control_pointers(doc_type, controls)
+        .iter()
+        .any(|p| pointer_value_changed(p, path, remove, whole, new, present_value))
+}
+
+/// Whether a document BODY being created carries an override field the world has switched off
+/// for owners (`owner_control_pointers`). The Create-arm counterpart of `owner_control_refused`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::OwnerTokenControls;
+/// use shadowcat::data::permission::owner_control_in_body_refused;
+///
+/// let body = serde_json::json!({ "engine": { "overrides": { "disposition": "hostile" } } });
+/// let off = OwnerTokenControls { disposition: Some(false), ..Default::default() };
+/// assert!(owner_control_in_body_refused("token", &body, &off));
+/// assert!(!owner_control_in_body_refused("token", &body, &OwnerTokenControls::default()));
+/// ```
+pub fn owner_control_in_body_refused(
+    doc_type: &str,
+    doc_json: &serde_json::Value,
+    controls: &OwnerTokenControls,
+) -> bool {
+    owner_control_pointers(doc_type, controls)
+        .iter()
+        .any(|p| present_value(doc_json.pointer(p)).is_some())
+}
+
+/// The world's owner token controls, read from its `world-settings` document; every control on
+/// when the world has none. The one loader the `apply_intent` authorization and the
+/// template-merge authorization both read, so the two cannot disagree on the switches. A stored
+/// body that does not parse is an error, never a fallback to "all on": this feeds a write gate.
+///
+/// # Examples
+///
+/// ```no_run
+/// use shadowcat::data::permission::world_owner_token_controls;
+/// use shadowcat::data::repository::Repository;
+///
+/// async fn demo(repo: &dyn Repository, world: uuid::Uuid) {
+///     let controls = world_owner_token_controls(repo, world).await.unwrap();
+///     assert!(controls.vision_allowed());
+/// }
+/// ```
+pub async fn world_owner_token_controls(
+    repo: &dyn Repository,
+    world_id: Uuid,
+) -> Result<OwnerTokenControls, crate::data::DataError> {
+    let docs = repo
+        .query_documents(world_id, crate::data::engine::WORLD_SETTINGS_DOC_TYPE)
+        .await?;
+    let Some(engine) = docs.into_iter().find_map(|d| d.engine) else {
+        return Ok(OwnerTokenControls::default());
+    };
+    let settings: crate::data::engine::WorldSettingsEngine = serde_json::from_value(engine)?;
+    Ok(settings.owner_token_controls.unwrap_or_default())
 }
 
 /// The pointers a secret-identity token withholds from every recipient below `OwnerOrGm`: the

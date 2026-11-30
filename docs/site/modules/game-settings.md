@@ -22,6 +22,10 @@ arrow that shows only while the world or scene overrides the default.
   `ctx.settingsNav` has requested for the panel.
 - `DiceSettings.svelte`, `ChatSettings.svelte`, `AudioSettings.svelte`,
   `SceneSettings.svelte` — the dice, chat, audio and scene categories.
+- `TokenSettings.svelte` — the token category: auto-rotate, facing-limited vision, and
+  four owner token control switches (vision, movement, disposition, effects). Each switch
+  is stored at `world-settings.ownerTokenControls`; absent means on. The server refuses a
+  non-GM write to a switched-off override, and the token inspector hides the control.
 - `CombatSettings.svelte` — the world-tier combat rules chain editor
   (movement resource, budget interpretation, enforcement, turn control,
   effect cleanup/rewind/forward restore, effect-lifecycle formulas), each

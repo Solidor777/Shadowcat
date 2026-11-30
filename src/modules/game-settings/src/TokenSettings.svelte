@@ -19,6 +19,14 @@
   function changed(path: SettingPath): boolean {
     return isChanged(prov(path));
   }
+
+  /** The owner token control switches, each written at its own `/engine/ownerTokenControls` leaf. */
+  const OWNER_CONTROLS = [
+    { leaf: "vision", label: "gameSettings.ownerVision" },
+    { leaf: "movement", label: "gameSettings.ownerMovement" },
+    { leaf: "disposition", label: "gameSettings.ownerDisposition" },
+    { leaf: "effects", label: "gameSettings.ownerEffects" },
+  ] as const;
 </script>
 
 <SettingsRow
@@ -59,6 +67,17 @@
     onchange={(picked) => set(ws.id, "/engine/scene/facingTurnRule", wsys.scene?.facingTurnRule, picked)}
   />
 </SettingsRow>
+
+{#each OWNER_CONTROLS as control (control.leaf)}
+  <SettingsRow label={ctx.t(control.label)} description={ctx.t("gameSettings.ownerControlHint")}>
+    <input
+      type="checkbox"
+      aria-label={ctx.t(control.label)}
+      checked={wsys.ownerTokenControls?.[control.leaf] !== false}
+      onchange={(e) => set(ws.id, `/engine/ownerTokenControls/${control.leaf}`, wsys.ownerTokenControls?.[control.leaf], (e.currentTarget as HTMLInputElement).checked)}
+    />
+  </SettingsRow>
+{/each}
 
 <style lang="scss">
   input {

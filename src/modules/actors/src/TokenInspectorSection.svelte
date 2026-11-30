@@ -4,7 +4,7 @@
   // editors and the delete button. The Inspector panel mounts it for a single selected token.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, confirmDialog, Icon, ICONS } from "@shadowcat/ui-kit";
-  import { actorDisplayName, ownerFloorApplies, resolveTokenActor, type WireDocument } from "@shadowcat/core";
+  import { actorDisplayName, ownerFloorApplies, resolveTokenActor, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
   import TokenOwnerControl from "./TokenOwnerControl.svelte";
   import TokenRotationControl from "./TokenRotationControl.svelte";
   import TokenQuickEdit from "./TokenQuickEdit.svelte";
@@ -36,6 +36,24 @@
     subscribe();
     return ctx.documents.get(id) ?? null;
   });
+
+  /** The world's owner token control switches; the server refuses a write to a switched-off group
+   * from a non-GM, so a hidden control only mirrors that refusal. */
+  const ownerControls = $derived.by((): NonNullable<WorldSettingsEngine["ownerTokenControls"]> => {
+    subscribe();
+    const engine = ctx.documents.query("world-settings")[0]?.engine as WorldSettingsEngine | undefined;
+    return engine?.ownerTokenControls ?? {};
+  });
+
+  /** Whether the viewer sees a control group: a GM always, anyone else unless the world switched
+   * the group off. */
+  const showVision = $derived(ctx.role === "gm" || ownerControls.vision !== false);
+  /** Whether the viewer sees the movement control; see `showVision`. */
+  const showMovement = $derived(ctx.role === "gm" || ownerControls.movement !== false);
+  /** Whether the viewer sees the disposition control; see `showVision`. */
+  const showDisposition = $derived(ctx.role === "gm" || ownerControls.disposition !== false);
+  /** Whether the viewer sees the aura, sound and VFX controls; see `showVision`. */
+  const showEffects = $derived(ctx.role === "gm" || ownerControls.effects !== false);
 
   /** Whether the viewer may plausibly speak as this token: a GM, or its effective owner. Advisory
    * only; the server re-checks the actor ownership when the message is sent. */
@@ -98,12 +116,12 @@
     <TokenRotationLockControl tokenId={id} />
     <FaceSwapPalette tokenId={id} />
     <TokenLightControl tokenId={id} />
-    <TokenVisionControl tokenId={id} />
+    {#if showVision}<TokenVisionControl tokenId={id} />{/if}
     <TokenFacingVisionControl tokenId={id} />
-    <TokenMovementControl tokenId={id} />
-    <TokenDispositionControl tokenId={id} />
+    {#if showMovement}<TokenMovementControl tokenId={id} />{/if}
+    {#if showDisposition}<TokenDispositionControl tokenId={id} />{/if}
     <TokenIdentityHiddenControl tokenId={id} />
-    <TokenEmissionControl tokenId={id} />
+    {#if showEffects}<TokenEmissionControl tokenId={id} />{/if}
     <TokenBarsControl tokenId={id} />
     <TokenVisualControl tokenId={id} />
     <button type="button" class="speak-as" data-testid="speak-as-token" disabled={!canSpeakAs} onclick={speakAs}>

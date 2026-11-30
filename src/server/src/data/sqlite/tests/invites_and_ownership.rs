@@ -1737,3 +1737,83 @@ async fn a_player_cannot_store_an_embedded_pointer_override_that_only_a_gm_can()
     .await
     .expect("the GM may store an embedded-pointer override");
 }
+
+/// The GM switches an owner token control off per world (`world-settings`
+/// `ownerTokenControls`): the owner's override write is then refused and the stored token is
+/// unchanged, the GM's identical write lands, and a write that leaves the switched-off field
+/// equal stays legal.
+#[tokio::test]
+async fn a_switched_off_owner_token_control_refuses_the_owner_but_not_the_gm() {
+    use crate::data::command::FieldChange;
+    use crate::data::document::DocRole;
+    use crate::data::membership::PermissionContext;
+    let (r, gm, w, p1, _p2) = ownership_fixture().await;
+    r.add_member(w, p1, WorldRole::Player).await.unwrap();
+    let mut actor = actor_doc_owned_by(w, Some(p1));
+    actor.permissions.users.insert(p1, DocRole::Owner);
+    let token = owned_token_doc(w, Some(actor.id));
+    let mut settings = singleton_test_doc(77, w, "world-settings");
+    settings.engine = Some(serde_json::json!({ "ownerTokenControls": { "disposition": false } }));
+    gm_create(&r, gm, w, vec![actor.clone(), token.clone(), settings], 1).await;
+    let player = PermissionContext {
+        user_id: p1,
+        world_role: WorldRole::Player,
+    };
+    let gm_ctx = PermissionContext {
+        user_id: gm,
+        world_role: WorldRole::Gm,
+    };
+    let overrides_of = |id: Uuid| {
+        let r = &r;
+        async move {
+            let engine = r.get_document(id).await.unwrap().unwrap().engine.unwrap();
+            engine["overrides"].clone()
+        }
+    };
+    let set_overrides =
+        |ctx: PermissionContext, old: serde_json::Value, new: serde_json::Value, ts: i64| {
+            let r = &r;
+            let id = token.id;
+            async move {
+                r.apply_intent(
+                    &ctx,
+                    w,
+                    vec![Operation::Update {
+                        doc_id: id,
+                        changes: vec![FieldChange {
+                            remove: false,
+                            path: "/engine/overrides".into(),
+                            old,
+                            new,
+                        }],
+                    }],
+                    ts,
+                    WriteOrigin::Client,
+                )
+                .await
+            }
+        };
+    let before = overrides_of(token.id).await;
+    let hostile = serde_json::json!({ "disposition": "hostile" });
+    let denied = set_overrides(player, before.clone(), hostile.clone(), 2).await;
+    assert!(
+        matches!(denied, Err(DataError::Forbidden)),
+        "an owner's disposition write must be refused, got {denied:?}"
+    );
+    assert_eq!(
+        overrides_of(token.id).await,
+        before,
+        "the stored token must be unchanged"
+    );
+    set_overrides(gm_ctx, before.clone(), hostile.clone(), 3)
+        .await
+        .expect("the GM is never refused");
+    let stored = overrides_of(token.id).await;
+    assert_eq!(stored["disposition"], serde_json::json!("hostile"));
+    // Disposition stays equal, so a write that changes only another control is legal.
+    let mut with_vision = stored.clone();
+    with_vision["vision"] = serde_json::json!([]);
+    set_overrides(player, stored, with_vision, 4)
+        .await
+        .expect("an owner may change a control that is still switched on");
+}

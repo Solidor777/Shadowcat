@@ -2,6 +2,7 @@
 import type { AnimationOverlay } from "./AnimationOverlay";
 import type { AudioOverlay } from "./AudioOverlay";
 import type { CombatDefaults } from "./CombatDefaults";
+import type { OwnerTokenControls } from "./OwnerTokenControls";
 import type { PathfindingOverlay } from "./PathfindingOverlay";
 import type { SceneDefaultsOverlay } from "./SceneDefaultsOverlay";
 import type { SessionState } from "./SessionState";
@@ -57,4 +58,8 @@ audio?: AudioOverlay | null,
 /**
  * The whole-session pause switch; absent = not paused.
  */
-session?: SessionState | null, };
+session?: SessionState | null, 
+/**
+ * Which token controls a token's owner keeps (`OwnerTokenControls`); absent = all on.
+ */
+ownerTokenControls?: OwnerTokenControls | null, };
