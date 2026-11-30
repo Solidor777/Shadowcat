@@ -13,14 +13,32 @@
     onCategoryShown?: () => void;
   } = $props();
 
+  /** Bumped by the rebuild button; every bump rebuilds the category and section objects. */
+  let version = $state(0);
+
   const groups = [{ id: "core", label: "Core" }];
-  const categories: SettingsCategory[] = [
+  const categories: SettingsCategory[] = $derived.by(() => {
+    void version;
+    return build();
+  });
+
+  /**
+   * Builds fresh category and section objects, as a locale or contribution change does.
+   * @returns The categories.
+   * @example
+   * const list = build();
+   */
+  function build(): SettingsCategory[] {
+    return [
     {
       id: "general",
       label: "General",
       description: "Basics",
       group: "core",
-      sections: [{ id: "session", label: "Session", render: sessionBody }],
+      sections: [
+        { id: "session", label: "Session", render: sessionBody },
+        { id: "password", label: "Change password", render: passwordBody },
+      ],
     },
     {
       id: "appearance",
@@ -36,11 +54,17 @@
       group: "core",
       sections: [{ id: "language", label: "Language section", render: languageBody }],
     },
-  ];
+    ];
+  }
 </script>
+
+<button type="button" onclick={() => version++}>Rebuild</button>
 
 {#snippet sessionBody()}
   <SettingsRow label="Role"><input aria-label="Role" /></SettingsRow>
+{/snippet}
+{#snippet passwordBody()}
+  <button type="button">Submit password</button>
 {/snippet}
 {#snippet themeBody()}
   <SettingsRow label="Theme"><input aria-label="Theme" /></SettingsRow>

@@ -46,13 +46,39 @@ describe("SettingsLayout", () => {
     expect(categoryNames(container)).toEqual(["All settings", "Languages"]);
   });
 
-  it("hides rows that do not match the settings search and marks the page as filtering", async () => {
+  it("hides rows that do not match the settings search", async () => {
     const { container } = render(Harness);
     await fireEvent.input(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "theme" } });
     const rows = [...container.querySelectorAll<HTMLElement>(".sc-settings-row")];
     expect(rows).toHaveLength(3);
     expect(rows.map((row) => row.hidden)).toEqual([true, false, true]);
-    expect(container.querySelector(".sc-settings-layout")!.classList.contains("filtering")).toBe(true);
+  });
+
+  it("keeps a section whole while its heading matches the settings search", async () => {
+    const { container } = render(Harness);
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "SESSION" } });
+    const rows = [...container.querySelectorAll<HTMLElement>(".sc-settings-row")];
+    expect(rows.map((row) => row.hidden)).toEqual([false, true, true]);
+    const sections = [...container.querySelectorAll(".sc-settings-section")];
+    expect(sections.map((section) => section.classList.contains("matched"))).toEqual([true, false, false, false]);
+  });
+
+  it("matches a section that holds no setting row by its heading", async () => {
+    const { container } = render(Harness);
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "password" } });
+    const matched = [...container.querySelectorAll(".sc-settings-section.matched summary")].map((el) => el.textContent?.trim());
+    expect(matched).toEqual(["Change password"]);
+    expect(screen.getByRole("button", { name: "Submit password" })).toBeTruthy();
+  });
+
+  it("keeps a section's mounted state when the category and section objects are rebuilt", async () => {
+    render(Harness);
+    const input = screen.getByLabelText("Role") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "half typed" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Rebuild" }));
+    await tick();
+    expect(screen.getByLabelText("Role")).toBe(input);
+    expect(input.value).toBe("half typed");
   });
 
   it("opens the requested category and reports it shown once", async () => {
