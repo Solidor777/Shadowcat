@@ -107,6 +107,25 @@ describe("ActorSheet edits", () => {
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/engine/shape", old: "square", new: "circle" }] }]]);
   });
 
+  it("lets a GM assign the actor's owner with the raw stored owner as old, and hides the control from a player", async () => {
+    const calls: unknown[] = [];
+    const fields = { name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } };
+    const members = new Map([["u1", "Ann"], ["u2", "Bo"]]);
+    const gm = render(ActorSheet, {
+      props: { docId: "a1", systemPrefix: "/system" },
+      context: setAppContextForTest({ role: "gm", documents: storeWith(fields), dispatchIntent: (ops) => calls.push(ops), canEdit: () => true, members }),
+    });
+    await pickOption(gm.getByLabelText("sheetActor.owner"), "u2");
+    expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/owner", old: null, new: "u2" }] }]]);
+    gm.unmount();
+
+    const player = render(ActorSheet, {
+      props: { docId: "a1", systemPrefix: "/system" },
+      context: setAppContextForTest({ role: "player", documents: storeWith(fields), canEdit: () => true, members }),
+    });
+    expect(player.queryByLabelText("sheetActor.owner")).toBeNull();
+  });
+
   it("edits the name with the real pre-image", async () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
