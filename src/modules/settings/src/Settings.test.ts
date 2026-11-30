@@ -286,6 +286,14 @@ describe("Settings role and module manager", () => {
     });
     expect(container.textContent).toContain("Role: GM");
   });
+
+  it("shows a readable name for a spectator, not the raw key", () => {
+    const { container } = render(Settings, {
+      context: setAppContextForTest({ role: "spectator", t: (key: string, params?: Record<string, string | number>) => i18n.t(key, params) }),
+    });
+    expect(container.textContent).toContain("Role: Spectator");
+    expect(container.textContent).not.toContain("role.spectator");
+  });
 });
 
 describe("Settings language list follows the registered locales", () => {
