@@ -671,6 +671,7 @@
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--gap-group);
   }
@@ -679,8 +680,9 @@
     max-width: 9em;
   }
   textarea {
-    // min-width 0 lets the field shrink below its intrinsic width when the panel is narrow.
-    flex: 1 1 0;
+    // The 12em basis keeps the field readable: when the row cannot hold it beside the emoji and Send
+    // buttons, those two wrap to a second line. min-width 0 lets it shrink below its intrinsic width.
+    flex: 1 1 12em;
     min-width: 0;
     resize: none;
     max-height: 12em;
