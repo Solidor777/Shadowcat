@@ -16,6 +16,7 @@ internals (the contract-only element boundary).
 | `scene-tools:inspector` | `shadowcat.panel` | `InspectorPanel` | label "Inspector", icon `inspector`, docked right in group `inspector` (order 100), starts closed |
 | `scene-tools:inspector-wall`, `-light`, `-region`, `-drawing`, `-template` | `shadowcat.inspector-section` | `SelectionInspector` | `appliesTo` the matching entity type |
 | `scene-tools:tour` | `shadowcat.tour` | none | tour `scene-tools.intro`, first use (anchors `scene-tools.rail` and one per tool) |
+| `scene-tools.toolLabels` | `shadowcat.settings-section` | `SettingRow` | user setting "Tool names" in Appearance: `names` (default) prints each tool's short name under its icon on a touch screen; `hold` shows the name while a finger rests on the icon. A fine pointer keeps the tooltip and shows neither |
 
 ## Components
 
@@ -34,7 +35,7 @@ internals (the contract-only element boundary).
 
 ## Contracts & seams
 
-- **Requires** `shadowcat.surface:toolrail` (multi, from core-ui) and `shadowcat.panel`; depends on
+- **Requires** `shadowcat.surface:toolrail` (multi, from core-ui), `shadowcat.panel` and the settings-section contract (for the tool-names setting); depends on
   `core-ui ^0.1.0`.
 - **Provides** `INSPECTOR_SECTION_CONTRACT` (`shadowcat.inspector-section`, multi). A contribution carries
   `inspectorSection: InspectorSectionMeta` — `{ labelKey, order?, appliesTo }` where `appliesTo` is one of

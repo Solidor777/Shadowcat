@@ -1,9 +1,11 @@
-import { INSPECTOR_SECTION_CONTRACT, PANEL_CONTRACT, TOUR_CONTRACT, type InspectorSectionMeta, type Module } from "@shadowcat/core";
+import { INSPECTOR_SECTION_CONTRACT, PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, TOUR_CONTRACT, type InspectorSectionMeta, type Module } from "@shadowcat/core";
+import { registerSetting } from "@shadowcat/module-settings";
 import InspectorPanel from "./InspectorPanel.svelte";
 import SelectionInspector from "./SelectionInspector.svelte";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
 import ToolRail from "./ToolRail.svelte";
 import { sceneToolsTour } from "./tour";
+import { TOOL_LABELS, toolLabelsPreference, type ToolLabels } from "./toolLabels.svelte";
 
 /** One scene entity type `SelectionInspector` edits. */
 interface EntitySection {
@@ -34,7 +36,7 @@ export const sceneTools: Module = {
     id: "scene-tools",
     version: "0.1.0",
     dependencies: { "core-ui": "^0.1.0" },
-    requires: ["shadowcat.surface:toolrail", PANEL_CONTRACT],
+    requires: ["shadowcat.surface:toolrail", PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT],
     provides: [{ contract: INSPECTOR_SECTION_CONTRACT, cardinality: "multi" }],
   },
   register(ctx) {
@@ -74,5 +76,17 @@ export const sceneTools: Module = {
       });
     }
     ctx.contributions.contribute({ id: "scene-tools:tour", contract: TOUR_CONTRACT, component: null, tour: sceneToolsTour });
+    registerSetting(ctx, {
+      id: "scene-tools.toolLabels",
+      labelKey: "tools.labels",
+      category: "appearance",
+      scope: "user",
+      field: {
+        kind: "select",
+        get: () => toolLabelsPreference.labels,
+        set: (value) => toolLabelsPreference.set(value as ToolLabels),
+        options: TOOL_LABELS.map((value) => ({ value, labelKey: `tools.labels${value[0].toUpperCase()}${value.slice(1)}` })),
+      },
+    });
   },
 };

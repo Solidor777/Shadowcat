@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
-import { test, expect } from "vitest";
+import { test, expect, vi, afterEach } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
 import { SceneInteractionBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
@@ -7,6 +7,7 @@ import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, bui
 import ToolRail from "./ToolRail.svelte";
 import toolRailSource from "./ToolRail.svelte?raw";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
+import { toolLabelsPreference } from "./toolLabels.svelte";
 
 test("a GM sees tool buttons; selecting toggles the active tool on the scene", async () => {
   const { scene, tools } = captureScene();
@@ -674,4 +675,81 @@ test("the snap-mode button names the current mode and changes icon with it", asy
   await fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeVertex");
   expect(toggle.querySelector(".icon")!.innerHTML).not.toBe(centerIcon);
+});
+
+/** Stubs `matchMedia` so the coarse-pointer query matches (a touch screen).
+ * @example
+ * ```ts
+ * stubCoarsePointer();
+ * ```
+ */
+function stubCoarsePointer(): void {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("pointer: coarse"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+/** Dispatches a touch pointer event on `node`.
+ * @param node The element to fire on.
+ * @param type The pointer event name.
+ * @example
+ * ```ts
+ * touch(document.body, "pointerdown");
+ * ```
+ */
+function touch(node: HTMLElement, type: string): void {
+  const e = new Event(type, { bubbles: true }) as Event & { pointerType: string; clientX: number; clientY: number };
+  e.pointerType = "touch";
+  e.clientX = 0;
+  e.clientY = 0;
+  node.dispatchEvent(e);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  toolLabelsPreference.set("names");
+});
+
+test("on a coarse pointer the default setting prints each tool's short name under its icon", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  const select = screen.getByTestId("tool-select");
+  expect(select.querySelector(".tool-name")?.textContent).toBe("tools.selectShort");
+  expect(screen.getByTestId("tool-place").querySelector(".tool-name")?.textContent).toBe("tools.placeShort");
+  expect(screen.getByTestId("tool-wall").querySelector(".tool-name")?.textContent).toBe("tools.wall");
+});
+
+test("on a fine pointer no tool shows a name", () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(document.querySelector(".tool-name")).toBeNull();
+});
+
+test("the hold setting hides the names and a 500 ms touch hold shows one", () => {
+  stubCoarsePointer();
+  toolLabelsPreference.set("hold");
+  vi.useFakeTimers();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(document.querySelector(".tool-name")).toBeNull();
+  const select = screen.getByTestId("tool-select");
+  touch(select, "pointerdown");
+  vi.advanceTimersByTime(499);
+  expect(document.body.querySelector("[data-long-press-label]")).toBeNull();
+  vi.advanceTimersByTime(1);
+  expect(document.body.querySelector("[data-long-press-label]")?.textContent).toBe("tools.select");
+});
+
+test("the names setting does not arm the hold label", () => {
+  stubCoarsePointer();
+  vi.useFakeTimers();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  touch(screen.getByTestId("tool-select"), "pointerdown");
+  vi.advanceTimersByTime(1000);
+  expect(document.body.querySelector("[data-long-press-label]")).toBeNull();
 });
