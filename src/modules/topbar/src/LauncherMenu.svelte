@@ -14,6 +14,7 @@
     PanelIcon,
     Icon,
     ICONS,
+    createPanelNames,
     type ContextMenuRequest,
   } from "@shadowcat/ui-kit";
 
@@ -28,6 +29,9 @@
   // PanelsController (the host is the one place role filtering happens). `$state`-
   // backed on the bridge, so this unfreezes once the panel host binds and tracks
   // module install/uninstall.
+  // Display names: a sheet shows its document's name (`PanelMeta.title`), every other panel its translated label.
+  // The same resolver the panel host uses, so a launcher row and its window tab read alike.
+  const nameOf = createPanelNames(() => ctx.panels.metaMap, t);
   const panels = $derived([...ctx.panels.metaMap.entries()].map(([id, meta]) => ({ id, meta })));
 
   /** The built-in launcher groups in display order; a panel's `PanelMeta.group` names one by `id`. */
@@ -335,7 +339,7 @@
               onkeydown={(e) => onItemKeydown(e, i)}
             >
               <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
-              <span>{t(p.meta.labelKey)}</span>
+              <span>{nameOf(p.id)}</span>
             </button>
           {/each}
         </div>

@@ -17,7 +17,7 @@ import type { RunningServer } from "../e2e-support/server-process";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-const ADMIN = { username: "ops", password: "pw-boot" };
+const ADMIN = { username: "ops", password: "pw-boot-admin-1" };
 
 test("backup and restore: a world made after a backup is gone once the restore is applied on the next start", async ({
   browser,

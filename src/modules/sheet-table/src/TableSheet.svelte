@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, setFields, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, setFields, Select, disabledReason } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
@@ -143,7 +143,7 @@
             const v = Number((e.currentTarget as HTMLInputElement).value);
             if (!Number.isNaN(v) && v > 0) drawCount = v;
           }} /></label>
-      <button type="button" data-testid="table-draw" disabled={channel === null} onclick={draw}>{t("sheetTable.draw")}</button>
+      <button type="button" data-testid="table-draw" use:disabledReason={{ disabled: channel === null, reason: t("sheetTable.noChannel") }} onclick={draw}>{t("sheetTable.draw")}</button>
       {#if channel === null}<span class="no-channel">{t("sheetTable.noChannel")}</span>{/if}
     </div>
 

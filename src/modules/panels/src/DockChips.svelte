@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, PanelIcon } from "@shadowcat/ui-kit";
-  import { createPanelNames } from "./panelNames.svelte";
-
+  import { getAppContext, PanelIcon, createPanelNames } from "@shadowcat/ui-kit";
+  
   /** Renders minimized panel ids as labeled restore chips. Trusts `minimized`/
    * `meta` to already be gmOnly-filtered by the caller (PanelHost is the one
    * place that filters registrations by role) — this component applies no

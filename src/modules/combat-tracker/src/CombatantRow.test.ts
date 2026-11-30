@@ -286,8 +286,16 @@ describe("CombatantRow", () => {
   it("remove is disabled on the row currently taking its turn", () => {
     const { getByText } = renderRow(actorRow("a"), { isTurn: true });
     const button = getByText("combatTracker.remove") as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(false);
     expect(button.title).toBe("combatTracker.removeTurnHint");
+  });
+
+  it("a tap on the disabled remove button shows the reason and removes nothing", async () => {
+    const { getByText, combat } = renderRow(actorRow("a"), { isTurn: true });
+    await fireEvent.click(getByText("combatTracker.remove"));
+    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("combatTracker.removeTurnHint");
+    expect(combat.calls.removeCombatant ?? []).toEqual([]);
   });
 
   it("hides GM-only controls (drag handle, hidden toggle, remove) for a non-editing player", () => {

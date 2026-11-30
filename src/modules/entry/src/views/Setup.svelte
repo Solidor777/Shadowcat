@@ -1,6 +1,9 @@
 <script lang="ts">
   import { setup } from "../entryApi";
-  import { t, PasswordField } from "@shadowcat/ui-kit";
+  import { t, PasswordField, disabledReason } from "@shadowcat/ui-kit";
+
+  /** Shortest admin password the server accepts; the server stays the authority and this only drives the form's own messages. */
+  const MIN_ADMIN_PASSWORD_LENGTH = 12;
 
   let {
     onDone,
@@ -10,8 +13,35 @@
   } = $props();
   let username = $state("");
   let password = $state("");
+  let confirm = $state("");
   let token = $state("");
   let error = $state("");
+  /** The server's username message from the last refused submit, and the username it was refused for. */
+  let usernameError = $state({ message: "", forValue: "" });
+  /** Whether the password is long enough for an admin account. */
+  const longEnough = $derived(password.length >= MIN_ADMIN_PASSWORD_LENGTH);
+  /** The message under Password: "Too short" once something is typed and it is under the floor. */
+  const passwordMessage = $derived(password.length > 0 && !longEnough ? t("common.passwordTooShort") : "");
+  /** The message under Confirm password: shown once something is typed and it differs. */
+  const confirmMessage = $derived(confirm.length > 0 && confirm !== password ? t("common.passwordMismatch") : "");
+  /** The message under Username: the server's, while the refused name is still the one typed. */
+  const usernameMessage = $derived(usernameError.forValue === username ? usernameError.message : "");
+  /** The reason Create admin is unavailable, or an empty string when it is available. */
+  const submitReason = $derived(
+    !longEnough
+      ? t("setup.reasonShort", { min: MIN_ADMIN_PASSWORD_LENGTH })
+      : confirm !== password
+        ? t("setup.reasonMismatch")
+        : "",
+  );
+  /** Element id of the rule line under Password. */
+  const ruleId = "setup-password-rule";
+  /** Element id of the message under Username. */
+  const usernameMessageId = "setup-username-message";
+  /** Element id of the message under Password. */
+  const passwordMessageId = "setup-password-message";
+  /** Element id of the message under Confirm password. */
+  const confirmMessageId = "setup-confirm-message";
   let busy = $state(false);
   /** The submit button, scrolled into view when a field gains focus. */
   let submitButton: HTMLButtonElement | undefined = $state();
@@ -44,11 +74,14 @@
    */
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (submitReason) return;
     busy = true;
     error = "";
-    const { ok, status } = await setup(username, password, token || undefined);
+    const { ok, status, field, message } = await setup(username, password, token || undefined);
     busy = false;
     if (ok) onDone();
+    else if (field === "username" && message) usernameError = { message, forValue: username };
+    else if (field === "password" && message) error = message;
     else error = status === 403 ? t("setup.errorToken") : t("setup.errorGeneric", { status });
   }
 </script>
@@ -56,11 +89,39 @@
 <main class="entry">
   <h1>{t("setup.title")}</h1>
   <form onsubmit={submit} onfocusin={revealSubmit}>
-    <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
-    <PasswordField bind:value={password} label={t("common.password")} autocomplete="new-password" />
+    <label
+      >{t("common.username")}
+      <input
+        bind:value={username}
+        autocomplete="username"
+        aria-describedby={usernameMessage ? usernameMessageId : undefined}
+      /></label
+    >
+    {#if usernameMessage}<p class="field-message" id={usernameMessageId}>{usernameMessage}</p>{/if}
+    <PasswordField
+      bind:value={password}
+      label={t("common.password")}
+      autocomplete="new-password"
+      describedBy={passwordMessage ? `${ruleId} ${passwordMessageId}` : ruleId}
+    />
+    <p class="rule" id={ruleId}>{t("common.passwordRule", { min: MIN_ADMIN_PASSWORD_LENGTH })}</p>
+    {#if passwordMessage}<p class="field-message" id={passwordMessageId}>{passwordMessage}</p>{/if}
+    <PasswordField
+      bind:value={confirm}
+      label={t("setup.confirm")}
+      autocomplete="new-password"
+      describedBy={confirmMessage ? confirmMessageId : undefined}
+    />
+    {#if confirmMessage}<p class="field-message" id={confirmMessageId}>{confirmMessage}</p>{/if}
     <label>{t("setup.token")} <input bind:value={token} /></label>
     {#if error}<p role="alert">{error}</p>{/if}
-    <button type="submit" class="btn-primary" disabled={busy} bind:this={submitButton}>{t("setup.submit")}</button>
+    <button
+      type="submit"
+      class="btn-primary"
+      disabled={busy}
+      bind:this={submitButton}
+      use:disabledReason={{ disabled: submitReason !== "", reason: submitReason }}
+    >{t("setup.submit")}</button>
   </form>
 </main>
 
@@ -80,6 +141,17 @@
   form {
     display: grid;
     gap: var(--gap-row);
+  }
+  .rule,
+  .field-message {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+  .rule {
+    color: var(--text-muted);
+  }
+  .field-message {
+    color: var(--danger);
   }
   label {
     display: grid;

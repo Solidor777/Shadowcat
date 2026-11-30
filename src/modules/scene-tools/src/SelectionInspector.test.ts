@@ -682,9 +682,11 @@ test("a zero-width line template shows a disabled make-region button with its re
   tools.at(-1)!.onPointerDown({ x: 2050, y: 2000 }, { shiftKey: false } as PointerEvent);
   await screen.findByTestId("template-editor");
   const button = screen.getByTestId("template-make-region") as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.hasAttribute("disabled")).toBe(false);
   expect(screen.getByTestId("template-make-region-reason").textContent).toBe("tools.templateMakeRegionZeroWidth");
   await fireEvent.click(button);
+  expect(document.body.querySelector('[role="status"]')?.textContent).toBe("tools.templateMakeRegionZeroWidth");
   expect(dispatched).toHaveLength(0);
 });
 

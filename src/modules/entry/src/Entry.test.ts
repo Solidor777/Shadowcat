@@ -26,7 +26,8 @@ async function submitLogin() {
 async function submitSetup() {
   vi.spyOn(entryApi, "setup").mockResolvedValue({ ok: true, status: 200 });
   await fireEvent.input(await screen.findByLabelText("Username"), { target: { value: "a" } });
-  await fireEvent.input(screen.getByLabelText("Password"), { target: { value: "b" } });
+  await fireEvent.input(screen.getByLabelText("Password"), { target: { value: "twelve-chars" } });
+  await fireEvent.input(screen.getByLabelText("Confirm password"), { target: { value: "twelve-chars" } });
   await fireEvent.click(screen.getByRole("button", { name: "Create admin" }));
 }
 

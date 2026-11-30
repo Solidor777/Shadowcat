@@ -7,7 +7,10 @@
   // typo before the request and is never a second validation authority. A successful change
   // revokes every session for the account, this one included, so the form ends the local
   // session through the context's `logout` (which returns to the login view).
-  const { t, logout } = getAppContext();
+  const { t, logout, serverRole } = getAppContext();
+
+  // The floor the form shows beside the new-password field; the server enforces the real one.
+  const minLength = serverRole === "admin" ? 12 : 8;
 
   let current = $state("");
   let next = $state("");
@@ -74,7 +77,9 @@
       label={t("settings.account.new")}
       autocomplete="new-password"
       required
+      describedBy="change-password-rule"
     />
+    <p class="rule" id="change-password-rule">{t("common.passwordRule", { min: minLength })}</p>
     <PasswordField
       bind:value={confirm}
       label={t("settings.account.confirm")}
@@ -103,6 +108,10 @@
   }
   .error {
     color: var(--danger);
+  }
+  .rule {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
   @media (pointer: fine) {
     button {

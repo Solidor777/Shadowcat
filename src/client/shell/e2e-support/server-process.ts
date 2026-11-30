@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
  * record, so the seeded admin and the relaxed throttles are the same everywhere. */
 export const E2E_SERVER_ENV: Record<string, string> = {
   SHADOWCAT_ADMIN_USER: "ops",
-  SHADOWCAT_ADMIN_PASSWORD: "pw-boot",
+  SHADOWCAT_ADMIN_PASSWORD: "pw-boot-admin-1",
   SHADOWCAT_SETUP_TOKEN: "off",
   SHADOWCAT_DB: "sqlite::memory:",
   SHADOWCAT_LOG: "warn",

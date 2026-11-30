@@ -16,6 +16,9 @@
 
   const ctx = getAppContext();
 
+  // Tells the rest of the app whether the tour engine holds the screen, so the invite card waits.
+  $effect(() => ctx.tours.report(controller.busy()));
+
   // The offer is decided once the surfaces are mounted (so step targets exist) and again whenever
   // a module contributes or removes a tour; the controller makes at most one offer per session.
   onMount(() => {

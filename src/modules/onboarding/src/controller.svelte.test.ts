@@ -238,3 +238,44 @@ describe("TourController across sessions", () => {
     expect(second.controller.offer?.version).toBe(2);
   });
 });
+
+describe("TourController.busy", () => {
+  it("is false until an environment is attached", () => {
+    const controller = new TourController({
+      progress: new TourProgress(memorySettings(), () => {}),
+      serverEnabled: async () => true,
+    });
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is true from attach until the first decision, then follows the offer and the running tour", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
+    expect(controller.busy()).toBe(true);
+    await controller.evaluate();
+    expect(controller.offer).not.toBeNull();
+    expect(controller.busy()).toBe(true);
+    controller.startOffer();
+    expect(controller.busy()).toBe(true);
+    controller.end();
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is false once Not now answers the offer", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await controller.evaluate();
+    controller.dismissOffer();
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is false once the decision finds nothing to offer", async () => {
+    const { controller } = makeController({ tours: [], mounted: [] });
+    await controller.evaluate();
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is false when the server disallows tours", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"], serverEnabled: false });
+    await controller.evaluate();
+    expect(controller.busy()).toBe(false);
+  });
+});

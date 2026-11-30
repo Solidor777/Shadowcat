@@ -447,3 +447,29 @@ test("a group with no panel draws no heading", async () => {
   const headings = [...screen.getByTestId("launcher-menu").querySelectorAll(".sc-launcher-heading")].map((h) => h.textContent);
   expect(headings).toEqual(["topbar.group.play", "panels.layouts"]);
 });
+
+test("an open sheet is listed under its live title and follows a rename", async () => {
+  let name = "Mock Sword";
+  const listeners = new Set<() => void>();
+  const title = {
+    get: () => name,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+  const { bridge } = bridgeWith([
+    ["chat:panel", { icon: "chat", labelKey: "chat.tab", group: "play" }],
+    ["sheet:doc-1", { icon: "sheet", labelKey: "sheets.title", title }],
+    ["sheet:doc-2", { icon: "sheet", labelKey: "sheets.title" }],
+  ]);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  expect(screen.getByTestId("launcher-item-sheet:doc-1").textContent).toContain("Mock Sword");
+  expect(screen.getByTestId("launcher-item-sheet:doc-2").textContent).toContain("sheets.title");
+  expect(screen.getByTestId("launcher-item-chat:panel").textContent).toContain("chat.tab");
+  name = "Mock Blade";
+  for (const fn of listeners) fn();
+  await tick();
+  expect(screen.getByTestId("launcher-item-sheet:doc-1").textContent).toContain("Mock Blade");
+});

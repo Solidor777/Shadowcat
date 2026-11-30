@@ -660,7 +660,7 @@ pub struct SetupRequest {
 ///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
 ///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
-/// let body = SetupRequest { username: "admin".into(), password: "pw-admin".into(), token: None };
+/// let body = SetupRequest { username: "admin".into(), password: "pw-admin-12345".into(), token: None };
 /// let result = setup(State(state), Json(body)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
@@ -705,6 +705,10 @@ const MAX_USERNAME_LEN: usize = 32;
 /// Floor on an admin-issued password. The server never stores plaintext, so
 /// this only guards against trivially guessable seeded accounts.
 const MIN_PASSWORD_LEN: usize = 8;
+/// Floor on the password of a server-admin account (first-run setup, the configured
+/// admin, and any create, change or reset that targets an admin). An admin can read
+/// every world, so the account gets a longer floor than `MIN_PASSWORD_LEN`.
+const MIN_ADMIN_PASSWORD_LEN: usize = 12;
 /// Ceiling on the plaintext handed to Argon2. Hash cost grows with input past
 /// the block size, so an unbounded password is a CPU amplification vector.
 const MAX_PASSWORD_BYTES: usize = 256;
@@ -718,35 +722,47 @@ const MAX_PASSWORD_BYTES: usize = 256;
 pub(crate) fn validate_username(raw: &str) -> Result<String, AppError> {
     let name = raw.trim();
     if name.len() < MIN_USERNAME_LEN || name.len() > MAX_USERNAME_LEN {
-        return Err(AppError::Unprocessable(format!(
-            "username must be {MIN_USERNAME_LEN}-{MAX_USERNAME_LEN} characters"
-        )));
+        return Err(AppError::UnprocessableField {
+            field: "username",
+            message: format!("username must be {MIN_USERNAME_LEN}-{MAX_USERNAME_LEN} characters"),
+        });
     }
     if !name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err(AppError::Unprocessable(
-            "username may contain only letters, digits, '.', '_' and '-'".into(),
-        ));
+        return Err(AppError::UnprocessableField {
+            field: "username",
+            message: "username may contain only letters, digits, '.', '_' and '-'".into(),
+        });
     }
     Ok(name.to_owned())
 }
 
 /// Validate a plaintext password against the account policy (length floor/ceiling). Applied
-/// at EVERY password-setting path — `create_user` and `reset_user_password` — so the two
-/// routes can never drift on what password is admissible (never fork a decision two call
-/// sites must agree on).
-fn validate_password_policy(password: &str) -> Result<(), AppError> {
-    if password.len() < MIN_PASSWORD_LEN {
-        return Err(AppError::Unprocessable(format!(
-            "password must be at least {MIN_PASSWORD_LEN} characters"
-        )));
+/// at EVERY password-setting path — `create_user`, `reset_user_password`,
+/// `change_own_password` and `create_admin` — so the routes can never drift on what password
+/// is admissible (never fork a decision two call sites must agree on). `admin` is whether
+/// the account is, or is being made, a server admin: it selects the 12-character floor
+/// (`MIN_ADMIN_PASSWORD_LEN`) over the 8-character one (`MIN_PASSWORD_LEN`). A failure names
+/// the `password` field.
+pub(crate) fn validate_password_policy(password: &str, admin: bool) -> Result<(), AppError> {
+    let floor = if admin {
+        MIN_ADMIN_PASSWORD_LEN
+    } else {
+        MIN_PASSWORD_LEN
+    };
+    if password.len() < floor {
+        return Err(AppError::UnprocessableField {
+            field: "password",
+            message: format!("password must be at least {floor} characters"),
+        });
     }
     if password.len() > MAX_PASSWORD_BYTES {
-        return Err(AppError::Unprocessable(format!(
-            "password must be at most {MAX_PASSWORD_BYTES} bytes"
-        )));
+        return Err(AppError::UnprocessableField {
+            field: "password",
+            message: format!("password must be at most {MAX_PASSWORD_BYTES} bytes"),
+        });
     }
     Ok(())
 }
@@ -844,8 +860,8 @@ pub async fn create_user(
     Json(body): Json<CreateUserRequest>,
 ) -> Result<Json<UserEntry>, AppError> {
     let username = validate_username(&body.username)?;
-    validate_password_policy(&body.password)?;
     let server_role = body.server_role.unwrap_or(ServerRole::User);
+    validate_password_policy(&body.password, server_role == ServerRole::Admin)?;
     let hash = crate::auth::password::hash_password_async(body.password)
         .await
         .map_err(|_| AppError::Internal)?;
@@ -1058,7 +1074,16 @@ pub async fn reset_user_password(
     Path(target): Path<Uuid>,
     Json(body): Json<ResetPasswordRequest>,
 ) -> Result<StatusCode, AppError> {
-    validate_password_policy(&body.password)?;
+    // The target's tier picks the floor; an unknown id is the same `NotFound` that
+    // `set_user_password` reports.
+    let target_is_admin = state
+        .repo
+        .user_by_id(target)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .server_role
+        == ServerRole::Admin;
+    validate_password_policy(&body.password, target_is_admin)?;
     let hash = crate::auth::password::hash_password_async(body.password)
         .await
         .map_err(|_| AppError::Internal)?;
@@ -1175,7 +1200,7 @@ pub async fn change_own_password(
     if !verified || record.is_none_or(|u| u.password_hash.is_none()) {
         return Err(AppError::Unauthorized);
     }
-    validate_password_policy(&body.new_password)?;
+    validate_password_policy(&body.new_password, user.role == ServerRole::Admin)?;
     let hash = crate::auth::password::hash_password_async(body.new_password)
         .await
         .map_err(|_| AppError::Internal)?;

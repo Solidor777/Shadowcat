@@ -87,4 +87,14 @@ describe("ChangePasswordForm buttons", () => {
     expect(primary).toHaveLength(1);
     expect(primary[0]?.textContent).toContain("settings.account.submit");
   });
+
+  it("reads a 12-character rule for an admin and an 8-character rule for a player", () => {
+    const t = (key: string, params?: Record<string, unknown>): string =>
+      params?.min === undefined ? key : `${key}:${String(params.min)}`;
+    const admin = render(ChangePasswordForm, { context: setAppContextForTest({ serverRole: "admin", t }) });
+    expect(screen.getByText("common.passwordRule:12")).toBeTruthy();
+    admin.unmount();
+    render(ChangePasswordForm, { context: setAppContextForTest({ serverRole: "user", t }) });
+    expect(screen.getByText("common.passwordRule:8")).toBeTruthy();
+  });
 });

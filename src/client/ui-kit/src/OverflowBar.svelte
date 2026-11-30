@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createMenuKeyboard } from "./MenuKeyboard";
+  import { disabledReason } from "./disabledReason";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Popover from "./Popover.svelte";
@@ -73,7 +74,7 @@
    * ```
    */
   function enabledMenuEls(): HTMLButtonElement[] {
-    return menuEls.filter((el) => el && !el.disabled);
+    return menuEls.filter((el) => el && !el.disabled && el.getAttribute("aria-disabled") !== "true");
   }
 
   const menuKeyboard = createMenuKeyboard(enabledMenuEls, () => (moreOpen = false));
@@ -118,6 +119,7 @@
    * ```
    */
   function choose(item: OverflowBarItem): void {
+    if (item.disabled) return;
     moreOpen = false;
     moreButton?.focus();
     item.onclick();
@@ -133,8 +135,11 @@
         aria-label={iconOnly ? item.label : undefined}
         title={item.disabled && item.reason ? item.reason : iconOnly ? item.label : undefined}
         aria-pressed={item.pressed}
-        disabled={item.disabled}
-        onclick={item.onclick}
+        disabled={item.disabled && !item.reason}
+        use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
+        onclick={() => {
+          if (!item.disabled) item.onclick();
+        }}
         {...item.attrs}
       ><Icon svg={item.icon} />{#if !iconOnly}<span>{item.label}</span>{/if}</button>
     {/each}
@@ -160,7 +165,8 @@
           class="sc-overflow-menu-item btn-ghost"
           aria-checked={item.pressed}
           title={item.disabled && item.reason ? item.reason : undefined}
-          disabled={item.disabled}
+          disabled={item.disabled && !item.reason}
+          use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
           bind:this={menuEls[i]}
           onclick={() => choose(item)}
           {...item.attrs}

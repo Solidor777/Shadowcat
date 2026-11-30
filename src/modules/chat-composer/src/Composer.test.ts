@@ -1110,8 +1110,11 @@ describe("Composer — selector titles and Send reason", () => {
   it("explains a disabled Send with a title that clears once there is text", async () => {
     renderComposer();
     const send = screen.getByText("chat.composer.send") as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+    expect(send.hasAttribute("disabled")).toBe(false);
     expect(send.getAttribute("title")).toBe("chat.composer.sendDisabled");
+    await fireEvent.click(send);
+    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("chat.composer.sendDisabled");
     await fireEvent.input(screen.getByRole("textbox"), { target: { value: "hello" } });
     expect(send.hasAttribute("title")).toBe(false);
   });

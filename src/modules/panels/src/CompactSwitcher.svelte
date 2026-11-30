@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, sizeClass, PanelIcon } from "@shadowcat/ui-kit";
-  import { createPanelNames } from "./panelNames.svelte";
-
+  import { getAppContext, sizeClass, PanelIcon, createPanelNames } from "@shadowcat/ui-kit";
+  
   /** Bottom switcher for the compact (narrow-viewport) presentation: a full-
    * screen active view plus a tab strip listing every registered panel in
    * registry order. Adopts ONLY `activeView`'s slot into its content area;

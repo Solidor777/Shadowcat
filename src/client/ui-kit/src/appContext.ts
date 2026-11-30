@@ -7,6 +7,7 @@ import type { ActorSelection } from "./actorSelection.svelte";
 import type { TokenSelection } from "./tokenSelection.svelte";
 import type { SettingsNav } from "./settingsNav.svelte";
 import type { PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
+import type { ToursFeed } from "./toursBridge.svelte";
 import type { SceneSelection } from "./sceneSelection.svelte";
 import type { SpeakAs } from "./speakAs.svelte";
 import type { SpeakAsToken } from "./speakAsToken.svelte";
@@ -544,6 +545,10 @@ export interface AppContext {
    * render a panel-dock strip elsewhere. No-ops/empty (with a one-time console
    * warning on a write call) until the panel host binds; see `PanelsBridge`. */
   panels: PanelsApi & PanelsChipsView;
+  /** Whether a guided tour is pending, offered or running, so a module can hold back a prompt
+   * that would compete with it. Idle when no onboarding module is loaded. `report` is the
+   * onboarding module's feed; other modules only read `busy` and `subscribe`. */
+  tours: ToursFeed;
   /** Roll → 3D dice seam, owned by the `dice-3d` module. A no-op (each call
    * reads its own on/off setting) when the overlay is unmounted or the device has 3D dice
    * turned off. */

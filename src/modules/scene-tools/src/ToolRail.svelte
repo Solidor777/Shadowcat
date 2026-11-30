@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, Icon, ICONS, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, Icon, ICONS, longPressLabel, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
   import type { SnapMode } from "@shadowcat/render";
   import { toolControllerHost } from "./toolControllerHost.svelte";
+  import { toolLabelsPreference } from "./toolLabels.svelte";
 
   const ctx = getAppContext();
 
@@ -81,6 +82,65 @@
   // Compact: the rail renders as a horizontal bottom strip (core-ui repositions
   // it into the compact grid's bottom row); expanded: a vertical side rail.
   const compact = $derived(sizeClass() === "compact");
+
+  // Whether the primary pointer is coarse (touch). Read at mount from `matchMedia` and kept live by
+  // its change event; a runtime without `matchMedia` reads as a fine pointer.
+  const coarseQuery = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
+  let coarse = $state(coarseQuery?.matches ?? false);
+  /** Re-reads whether the primary pointer is coarse when the media query flips.
+   * @example
+   * ```ts
+   * onCoarseChange();
+   * ```
+   */
+  const onCoarseChange = (): void => {
+    coarse = coarseQuery?.matches ?? false;
+  };
+  coarseQuery?.addEventListener("change", onCoarseChange);
+  onDestroy(() => coarseQuery?.removeEventListener("change", onCoarseChange));
+  // On a coarse pointer the `"names"` choice prints a short name under each tool icon and the
+  // `"hold"` choice shows the name while a finger rests on the icon; a fine pointer has the
+  // `title` tooltip and gets neither.
+  const showNames = $derived(coarse && toolLabelsPreference.labels === "names");
+  const holdNames = $derived(coarse && toolLabelsPreference.labels === "hold");
+
+  /** The parameters of the `holdName` action. */
+  interface HoldNameParams {
+    /** The translated name shown on hold. */
+    label: string;
+    /** Whether the hold behaviour is active. */
+    enabled: boolean;
+  }
+
+  /**
+   * Applies `longPressLabel` to a tool button only while `enabled`, so the hold choice can switch
+   * on and off without remounting the button.
+   * @param node The tool button.
+   * @param params The action parameters.
+   * @param params.label The translated name to show on hold.
+   * @param params.enabled Whether the hold behaviour is on.
+   * @returns The action's `update` and `destroy` hooks.
+   * @example
+   * ```ts
+   * const action = holdName(document.createElement("button"), { label: "Pan", enabled: true });
+   * action.destroy();
+   * ```
+   */
+  function holdName(node: HTMLElement, params: HoldNameParams) {
+    let inner = params.enabled ? longPressLabel(node, { label: params.label }) : null;
+    return {
+      update(next: HoldNameParams): void {
+        if (next.enabled && inner === null) inner = longPressLabel(node, { label: next.label });
+        else if (!next.enabled && inner !== null) {
+          inner.destroy();
+          inner = null;
+        } else inner?.update({ label: next.label });
+      },
+      destroy(): void {
+        inner?.destroy();
+      },
+    };
+  }
 
   // Reactive subscription mirrors GameSettingsPanel's registry-seed pattern: calling
   // subscribe() inside each $derived.by registers a reactive dependency on the document
@@ -218,21 +278,23 @@
     id: ToolId;
     /** The button's accessible name and tooltip (already localized via `t`). */
     label: string;
+    /** The short name printed under the icon on a touch screen (already localized via `t`). */
+    short: string;
     /** The curated icon the button shows in place of text. */
     icon: IconName;
     /** Whether the tool authors content and must therefore hide from non-GMs (see the doc
      * comment above this array for the per-tool rationale). */
     gmOnly: boolean;
   }[] = [
-    { id: "select", label: t("tools.select"), icon: "select", gmOnly: false },
-    { id: "place", label: t("tools.place"), icon: "place", gmOnly: true },
-    { id: "draw", label: t("tools.draw"), icon: "draw", gmOnly: true },
-    { id: "template", label: t("tools.template"), icon: "template", gmOnly: true },
-    { id: "measure", label: t("tools.measure"), icon: "measure", gmOnly: false },
-    { id: "ping", label: t("tools.ping"), icon: "ping", gmOnly: false },
-    { id: "wall", label: t("tools.wall"), icon: "wall", gmOnly: true },
-    { id: "region", label: t("tools.region"), icon: "region", gmOnly: true },
-    { id: "light", label: t("tools.light"), icon: "light", gmOnly: true },
+    { id: "select", label: t("tools.select"), short: t("tools.selectShort"), icon: "select", gmOnly: false },
+    { id: "place", label: t("tools.place"), short: t("tools.placeShort"), icon: "place", gmOnly: true },
+    { id: "draw", label: t("tools.draw"), short: t("tools.draw"), icon: "draw", gmOnly: true },
+    { id: "template", label: t("tools.template"), short: t("tools.templateShort"), icon: "template", gmOnly: true },
+    { id: "measure", label: t("tools.measure"), short: t("tools.measureShort"), icon: "measure", gmOnly: false },
+    { id: "ping", label: t("tools.ping"), short: t("tools.ping"), icon: "ping", gmOnly: false },
+    { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall", gmOnly: true },
+    { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region", gmOnly: true },
+    { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light", gmOnly: true },
   ];
   const visibleTools = tools.filter((tool) => isGm || !tool.gmOnly);
   // Speak-as + emote affordance gate: exactly one token selected and the current user may
@@ -371,6 +433,7 @@
     <button
       type="button"
       class="tool icon-only"
+      class:with-name={showNames}
       aria-pressed={controller.active === tool.id}
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
@@ -378,8 +441,10 @@
       aria-label={tool.label}
       title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? `${tool.label}: ${t("tools.paused")}` : tool.label}
       onclick={() => controller.toggle(tool.id)}
+      use:holdName={{ label: tool.label, enabled: holdNames }}
     >
       <Icon svg={ICONS[tool.icon]} />
+      {#if showNames}<span class="tool-name">{tool.short}</span>{/if}
     </button>
   {/each}
 
@@ -400,13 +465,16 @@
     <button
       type="button"
       class="tool icon-only"
+      class:with-name={showNames}
       aria-pressed={controller.activeContributedId === tool.id}
       data-testid="scene-tool-{tool.id}"
       aria-label={t(tool.labelKey)}
       title={t(tool.labelKey)}
       onclick={() => controller.toggleContributed(tool)}
+      use:holdName={{ label: t(tool.labelKey), enabled: holdNames }}
     >
       <Icon svg={contributedIcon(tool.icon)} />
+      {#if showNames}<span class="tool-name">{t(tool.labelKey)}</span>{/if}
     </button>
   {/each}
 
@@ -550,6 +618,20 @@
     align-items: center;
     justify-content: center;
     font-size: var(--font-size-icon);
+  }
+  /* A tool button that also carries its short name: icon above, name below. */
+  .tool.with-name {
+    flex-direction: column;
+    gap: 0;
+    padding-inline: 0; /* the rail column is one touch target wide; the name needs all of it */
+  }
+  .tool-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-caption);
+    line-height: 1.1;
   }
   /* The paused note as an icon chip in the vertical rail. */
   .paused-chip {

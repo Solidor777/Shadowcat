@@ -57,8 +57,10 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
   any other string is drawn as plain text, never as markup.
 - `PanelMeta.title` is an optional live `PanelTitle` (`get(): string | null` plus
   `subscribe(cb)`, the same shape as `badge`). While `get()` returns a string the tab, window
-  heading, window label, minimized chip and phone switcher show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
-  it to show the document's name.
+  heading, window label, minimized chip, phone switcher and launcher row show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
+  it to show the document's name. `@shadowcat/ui-kit` exports the resolver every surface shares:
+  `panelName(meta, t)` and `createPanelNames(getMeta, t)`, the reactive reader a module without a
+  dependency on the panel manager (the launcher) uses.
 - `DefaultPlacement` `{ kind: "floating"; size?: PanelSize }`: a floating panel opens at `size`
   (`PanelSize` is `{ w, h }` in CSS pixels), clamped to the panel area minus a 16px margin on
   every side; without `size` it opens at a built-in default. The cascade offset still applies.
