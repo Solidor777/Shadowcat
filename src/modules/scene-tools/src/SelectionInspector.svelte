@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
+  import { getAppContext, LightEmissionEditor, Select, escapeCoordinator, ESCAPE_PRIORITY, disabledReason } from "@shadowcat/ui-kit";
   import { actorDisplayName, resolveTokenActor, templateToRegionShape, buildUpdate, type WireDocument, type LightEngine, type WallEngine, type WallProximity, type WallSense, type RegionEngine, type RegionAnchor, type DrawingEngine, type TemplateEngine, type ElevationBand } from "@shadowcat/core";
   import { wallBlocksSound } from "./wall-flags";
   import { MAX_PROXIMITY_CELLS, isValidProximityWithin } from "./server-bounds";
@@ -648,8 +648,10 @@
         type="button"
         class="tool"
         data-testid="template-make-region"
-        disabled={!conversion.ok}
-        onclick={() => controller.convertTemplateToRegion(editingDoc)}
+        use:disabledReason={{ disabled: !conversion.ok, reason: conversion.ok ? "" : t(conversion.reason === "zero_width_line" ? "tools.templateMakeRegionZeroWidth" : "tools.templateMakeRegionUnknownShape") }}
+        onclick={() => {
+          if (conversion.ok) controller.convertTemplateToRegion(editingDoc);
+        }}
       >{t("tools.templateMakeRegion")}</button>
       {#if !conversion.ok}
         <span data-testid="template-make-region-reason">{t(conversion.reason === "zero_width_line" ? "tools.templateMakeRegionZeroWidth" : "tools.templateMakeRegionUnknownShape")}</span>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, EffectsList, Icon, ICONS, disabledReason } from "@shadowcat/ui-kit";
   import { resolveConditions, firstChannel, type CombatAffordances, type CombatantEngine, type Resource } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
 
@@ -141,6 +141,7 @@
    * ```
    */
   function remove(): void {
+    if (isTurn || frozen) return;
     void run(async () => {
       ctx.combat.removeCombatant(combatId, row.doc.id);
     });
@@ -238,7 +239,7 @@
 
   {#if can.edit}
     <button type="button" data-testid={"combat-tracker:hide-" + row.doc.id} disabled={frozen} onclick={toggleHidden}>{row.doc.permissions.default === "none" ? ctx.t("combatTracker.visible") : ctx.t("combatTracker.hidden")}</button>
-    <button type="button" disabled={isTurn || frozen} title={isTurn ? ctx.t("combatTracker.removeTurnHint") : undefined} onclick={remove}>{ctx.t("combatTracker.remove")}</button>
+    <button type="button" disabled={frozen && !isTurn} use:disabledReason={{ disabled: isTurn, reason: ctx.t("combatTracker.removeTurnHint") }} title={isTurn ? ctx.t("combatTracker.removeTurnHint") : undefined} onclick={remove}>{ctx.t("combatTracker.remove")}</button>
   {/if}
 </div>
 

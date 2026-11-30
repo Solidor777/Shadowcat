@@ -66,6 +66,21 @@ describe("OverflowBar", () => {
     expect(actions[1]).not.toHaveBeenCalled();
   });
 
+  it("keeps a disabled item with a reason tappable: aria-disabled, no click, a bubble with the reason", async () => {
+    stubObserver(1000);
+    stubWidths();
+    const onclick = vi.fn();
+    const items = [{ id: "a", icon: ICONS.more, label: "Item A", onclick, disabled: true, reason: "Needs a GM" }];
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    const button = screen.getByRole("button", { name: "Item A" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    await fireEvent.click(button);
+    expect(onclick).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("Needs a GM");
+  });
+
   it("sets an item's attrs on its bar button and on its More menu button", async () => {
     stubObserver(100);
     stubWidths();

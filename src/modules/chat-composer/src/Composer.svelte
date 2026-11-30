@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS, Popover, Select, type SelectOption } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, Popover, Select, disabledReason, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
 
@@ -564,7 +564,7 @@
       oninput={onInput}
       rows="1"
     ></textarea>
-    <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} disabled={!canSend || sending}>{t("chat.composer.send")}</button>
+    <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} use:disabledReason={{ disabled: !canSend, reason: t("chat.composer.sendDisabled") }} disabled={sending}>{t("chat.composer.send")}</button>
   </div>
 </div>
 {#if docPickerOpen}

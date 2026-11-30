@@ -6,7 +6,7 @@
   // names. The rows come from the server's `"bars"` channel, the same redacted delivery the canvas
   // draws, so a bar this viewer is not sent never appears here.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, ConditionTogglePalette } from "@shadowcat/ui-kit";
+  import { getAppContext, ConditionTogglePalette, disabledReason } from "@shadowcat/ui-kit";
   import { buildUpdate, type WireDocument } from "@shadowcat/core";
   import TokenElevationControl from "./TokenElevationControl.svelte";
   import { resolveQuickBars, type QuickBar } from "./barQuickEdit";
@@ -111,12 +111,12 @@
         {@const reason = whyDisabled(row)}
         <div class="bar-row" data-testid="quick-bar-row">
           <span class="label">{row.label}</span>
-          <button type="button" data-testid="quick-bar-dec" title={reason} aria-label={t("actors.quickBarDecrease", { label: row.label })} disabled={reason !== undefined} onclick={() => setValue(row, row.current - step)}>−</button>
+          <button type="button" data-testid="quick-bar-dec" title={reason} aria-label={t("actors.quickBarDecrease", { label: row.label })} use:disabledReason={{ disabled: reason !== undefined, reason: reason ?? "" }} onclick={() => setValue(row, row.current - step)}>−</button>
           <input
             type="number" step="any" data-testid="quick-bar-value" title={reason} aria-label={t("actors.quickBarValue", { label: row.label })}
             value={row.current} disabled={reason !== undefined} onchange={(e) => commitValue(row, e.currentTarget.value)}
           />
-          <button type="button" data-testid="quick-bar-inc" title={reason} aria-label={t("actors.quickBarIncrease", { label: row.label })} disabled={reason !== undefined} onclick={() => setValue(row, row.current + step)}>+</button>
+          <button type="button" data-testid="quick-bar-inc" title={reason} aria-label={t("actors.quickBarIncrease", { label: row.label })} use:disabledReason={{ disabled: reason !== undefined, reason: reason ?? "" }} onclick={() => setValue(row, row.current + step)}>+</button>
           <span class="max">/ {row.max}</span>
         </div>
       {/each}

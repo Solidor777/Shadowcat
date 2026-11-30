@@ -94,17 +94,20 @@ describe("TokenQuickEdit", () => {
     const dispatchIntent = vi.fn();
     render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([tempDelivered]), dispatchIntent, canEdit: () => true }), props: { tokenId: "tok1" } });
     const dec = screen.getByTestId("quick-bar-dec") as HTMLButtonElement;
-    expect(dec.disabled).toBe(true);
+    expect(dec.getAttribute("aria-disabled")).toBe("true");
+    expect(dec.hasAttribute("disabled")).toBe(false);
     expect(dec.title).toBe("actors.quickBarComputed");
     expect((screen.getByTestId("quick-bar-value") as HTMLInputElement).value).toBe("9");
     await fireEvent.click(dec);
+    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("actors.quickBarComputed");
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 
   it("a bar the viewer may not edit is disabled with the read-only tooltip", () => {
     render(TokenQuickEdit, { context: setAppContextForTest({ ...setup([hpDelivered]), canEdit: (_doc, path) => path === "/engine/elevation" }), props: { tokenId: "tok1" } });
     const inc = screen.getByTestId("quick-bar-inc") as HTMLButtonElement;
-    expect(inc.disabled).toBe(true);
+    expect(inc.getAttribute("aria-disabled")).toBe("true");
+    expect(inc.hasAttribute("disabled")).toBe(false);
     expect(inc.title).toBe("actors.quickBarReadOnly");
   });
 

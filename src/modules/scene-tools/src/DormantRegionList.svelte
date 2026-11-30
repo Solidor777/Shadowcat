@@ -6,7 +6,7 @@
   // region editor (`ToolController.editingEntity`), a re-anchor to the single selected token
   // (`ToolController.setRegionAnchor`, which keeps the stored offsets) and a delete.
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, disabledReason } from "@shadowcat/ui-kit";
   import { carrierPoseFor, type RegionEngine, type WireDocument } from "@shadowcat/core";
   import type { ToolController } from "./controller.svelte";
 
@@ -126,7 +126,7 @@
           type="button"
           class="act"
           data-testid="region-dormant-reanchor"
-          disabled={selectedCarrier(region) === null}
+          use:disabledReason={{ disabled: selectedCarrier(region) === null, reason: t("tools.regionDormantHint") }}
           onclick={() => reanchor(region)}
         >{t("tools.regionDormantReanchor")}</button>
         <button type="button" class="act btn-danger" data-testid="region-dormant-delete" onclick={() => removeRegion(region)}>{t("tools.delete")}</button>

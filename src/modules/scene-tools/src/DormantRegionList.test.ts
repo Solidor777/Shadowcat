@@ -135,16 +135,19 @@ test("Follow selected token is disabled until exactly one token on the region's 
   const selection = new TokenSelection();
   await openRegionTool(store(), selection);
   const buttons = () => screen.getAllByTestId("region-dormant-reanchor") as HTMLButtonElement[];
-  expect(buttons().every((b) => b.disabled)).toBe(true); // nothing selected
+  const unavailable = (b: HTMLButtonElement): boolean => b.getAttribute("aria-disabled") === "true" && !b.hasAttribute("disabled");
+  expect(buttons().every(unavailable)).toBe(true); // nothing selected
+  await fireEvent.click(buttons()[0]);
+  expect(document.body.querySelector('[role="status"]')?.textContent).toBe("tools.regionDormantHint");
   selection.set(["carrier-1", "spare-1"]);
   await Promise.resolve();
-  expect(buttons().every((b) => b.disabled)).toBe(true); // two selected
+  expect(buttons().every(unavailable)).toBe(true); // two selected
   selection.set(["other-scene-token"]);
   await Promise.resolve();
-  expect(buttons().every((b) => b.disabled)).toBe(true); // a token on another scene
+  expect(buttons().every(unavailable)).toBe(true); // a token on another scene
   selection.set(["spare-1"]);
   await Promise.resolve();
-  expect(buttons().every((b) => !b.disabled)).toBe(true);
+  expect(buttons().every((b) => !unavailable(b) && !b.hasAttribute("aria-disabled"))).toBe(true);
 });
 
 test("Follow selected token re-anchors the region to it, keeping its flags and stored offsets in one update", async () => {
