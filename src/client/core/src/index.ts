@@ -83,7 +83,7 @@ export { TOUR_CONTRACT, TOUR_ANCHOR_ATTR, TourMetaSchema, TourStepSchema, isTour
 export type { TourMeta, TourStep, TourAudience, TourScope, TourTrigger, TourPlacement } from "./tour";
 export type { Contribution, Cardinality, PanelMeta, PanelBadge, PanelTitle, DefaultPlacement, PanelSize, DeviceClass, ZoneId, SheetMeta, SettingsSectionMeta, SceneToolMeta, VisionTreatmentMeta, VisionTreatmentPaint, VisionTreatmentCell, ChatCardExtensionMeta } from "./contributions";
 export { reconcileTopology } from "./topology";
-export { I18n } from "./i18n";
+export { I18n, isParseableLocale } from "./i18n";
 export type { Messages, I18nParams, AddMessagesOptions } from "./i18n";
 export { NotificationCenter } from "./notifications";
 export type { NotificationLevel, Notification, NotificationListener, NotificationProgress } from "./notifications";

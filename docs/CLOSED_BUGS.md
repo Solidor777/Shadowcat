@@ -3,6 +3,14 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Settings — a mod's languages are not listed, and a bad language code crashes the panel
+
+- [Medium, FIXED] Settings read the language list once at mount, so a language a mod added later
+  never showed, and a malformed code (`en_@@`) made `Intl.DisplayNames` throw and crash the panel.
+  Fixed: `I18n.addMessages` refuses a code `isParseableLocale` rejects (adds nothing, logs one
+  warning), notifies subscribers when a new locale appears, and the Settings language list reads the
+  reactive `locales()` adapter, so a mod-added locale appears without a remount.
+
 ## Floating panels — dockview writes `aria-level` onto panels to order them
 
 - [Minor, FIXED] The dockview-core overlay (`AriaLevelTracker`) set `aria-level` on each floating

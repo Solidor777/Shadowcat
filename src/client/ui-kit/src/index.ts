@@ -11,7 +11,7 @@ export { default as PanelIcon } from "./PanelIcon.svelte";
 export { resolvePanelIcon } from "./panelIcon";
 export type { PanelIconView } from "./panelIcon";
 export { findTourAnchor } from "./tourAnchors";
-export { t, locale, i18n, plural, compare } from "./i18n.svelte";
+export { t, locale, locales, i18n, plural, compare } from "./i18n.svelte";
 export { notifications, activeNotifications } from "./notifications.svelte";
 export { default as NotificationHost } from "./NotificationHost.svelte";
 export { SceneInteractionBridge } from "./sceneInteraction";

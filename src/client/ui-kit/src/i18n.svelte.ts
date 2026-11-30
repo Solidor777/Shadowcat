@@ -1,9 +1,9 @@
 import { createSubscriber } from "svelte/reactivity";
-import { I18n, type I18nParams } from "@shadowcat/core";
+import { I18n, consoleLogger, type I18nParams } from "@shadowcat/core";
 import { en } from "./locales/en";
 
 /** The app's single i18n instance (one `en` catalog for now). */
-export const i18n = new I18n("en", { en });
+export const i18n = new I18n("en", { en }, "en", consoleLogger());
 
 const subscribe = createSubscriber((update) => i18n.subscribe(update));
 
@@ -59,6 +59,16 @@ export function compare(a: string, b: string): number {
 export function locale(): string {
   subscribe();
   return i18n.locale;
+}
+
+/** Every locale key with a loaded catalog, read reactively — re-reads on every `i18n.subscribe`
+ * notification, so a locale a module adds later appears without a remount.
+ * @returns Every locale key with a loaded catalog.
+ * @example locales(); // ["en"]
+ */
+export function locales(): string[] {
+  subscribe();
+  return i18n.locales;
 }
 
 /** The reactive translate function's shape, matching `AppContext.t`. */

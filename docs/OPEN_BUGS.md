@@ -106,13 +106,3 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
 
-## Settings — a mod's languages are not listed, and a bad language code crashes the panel
-
-- [Medium, MEASURED] Settings reads the language list once when it mounts, which on a normal load is
-  before external modules register, so a language a mod adds (for example `fr`) never shows in the
-  language list until the user leaves and re-enters the world. When Settings does mount after such a
-  mod, a malformed code (`en_@@`) makes `Intl.DisplayNames` throw a `RangeError` in the language
-  list and the whole Settings panel crashes (its tab disappears; the panel host logs
-  `panel "settings:panel" crashed`). Measured in headless Chromium on the release build with a fixture
-  module loaded from outside the repo. The crash handling is an owner decision item; the missing list
-  update is a defect either way.

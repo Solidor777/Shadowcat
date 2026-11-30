@@ -2,7 +2,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
-  import { i18n, locale } from "@shadowcat/ui-kit";
+  import { i18n, locale, locales } from "@shadowcat/ui-kit";
   import {
     BUILTIN_THEMES,
     theme,
@@ -123,7 +123,7 @@
 
   // Each locale is named in its own language so a reader can find theirs in any active locale.
   const languageOptions: SelectOption[] = $derived(
-    i18n.locales.map((loc) => ({ value: loc, label: new Intl.DisplayNames([loc], { type: "language" }).of(loc) ?? loc })),
+    locales().map((loc) => ({ value: loc, label: new Intl.DisplayNames([loc], { type: "language" }).of(loc) ?? loc })),
   );
   // Built-in themes first, then the user's saved custom themes under their verbatim labels.
   const themeOptions: SelectOption[] = $derived([

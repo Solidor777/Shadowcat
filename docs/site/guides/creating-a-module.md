@@ -140,6 +140,11 @@ by convention to avoid colliding with another module's or the host's own keys (t
 is a convention, not an enforced uniqueness constraint). A key with no registered
 message renders as its literal string.
 
+`ctx.i18n.addMessages` refuses a `locale` that `Intl.getCanonicalLocales` cannot parse (for
+example `en_@@`; use a BCP 47 tag such as `fr` or `pt-BR`): it adds nothing, returns normally
+and logs one warning naming the code and your module id. A new, valid locale appears in the
+Settings language list as soon as it is registered.
+
 ## Contributing a scene tool
 
 The panel is not the only surface a module can extend. `SCENE_TOOL_CONTRACT`
