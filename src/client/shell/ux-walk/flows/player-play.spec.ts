@@ -106,7 +106,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
     .locator('[data-tour="actors.list"] li')
     .filter({ has: page.getByRole("button", { name: SEED_NAMES.heroA, exact: true }) });
   const actorSheet = sheetWith(page, page.locator("h2.panel-title", { hasText: SEED_NAMES.heroA }));
-  await player.step("open-own-sheet", (io) => io.tap(row.getByRole("button", { name: "Open sheet" })), actorSheet, {
+  await player.step("open-own-sheet", (io) => io.tap(row.getByTestId("actor-open")), actorSheet, {
     dependsOn: actorsDeps,
   });
   const chatPanel = page.locator('[data-tour="chat.panel"]');
