@@ -10,7 +10,7 @@ import {
   canWritePath,
   type WireDocument,
 } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import NoteSheet from "./NoteSheet.svelte";
 
 const SELF = "u-self";
@@ -241,7 +241,7 @@ describe("NoteSheet visibility", () => {
       canEdit: (d, path) => canWritePath(path, resolveCaps(d.permissions, SELF, "player", { by_role: {}, by_user: {} }), false, []),
     });
     const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
-    await fireEvent.change(getByTestId("permissions-default"), { target: { value: "observer" } });
+    await pickOption(getByTestId("permissions-default"), "permissions.role.observer");
     expect(calls).toEqual([
       [{ op: "update", doc_id: "n1", changes: [{ path: "/permissions/default", old: "none", new: "observer" }] }],
     ]);
