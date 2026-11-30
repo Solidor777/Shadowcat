@@ -480,10 +480,16 @@ test("the rail carries no speak-as button: it lives in the token inspector secti
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   expect(screen.queryByTestId("speak-as-token")).toBeNull();
-  const divider = screen.getByTestId("emote-divider");
-  expect(divider.getAttribute("role")).toBe("separator");
-  const palette = screen.getByRole("group", { name: "tools.emote" });
-  expect(divider.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the rail carries no emote palette: emotes are sent from the chat box", () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(screen.queryByTestId("emote-divider")).toBeNull();
+  expect(screen.queryByRole("group", { name: "tools.emote" })).toBeNull();
+  expect(screen.queryByTestId("emote-send")).toBeNull();
+  expect(screen.queryByTestId("emote-input")).toBeNull();
+  expect(screen.queryByTestId("emote-0")).toBeNull();
 });
 
 test("select/input controls get a touch-target-floor coarse-pointer min-height", () => {
@@ -538,7 +544,7 @@ test("the icon size sits on the icon-only modifier, not on every .tool text butt
   // Rail tool buttons carry the modifier; a text button (the active tool's delete) does not.
   render(ToolRail, { context: setAppContextForTest({ role: "gm" }) });
   expect(screen.getByTestId("tool-select").classList.contains("icon-only")).toBe(true);
-  expect(screen.getByTestId("emote-send").classList.contains("icon-only")).toBe(true);
+  expect(screen.getByTestId("fit-view").classList.contains("icon-only")).toBe(true);
 });
 
 /** A store holding a portal region over (0,0)-(100,100) and a token at its centre. */

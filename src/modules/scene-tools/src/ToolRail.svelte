@@ -279,25 +279,6 @@
     { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
   const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
-  // Speak-as + emote affordance gate: exactly one token selected and the current user may
-  // plausibly act as it (GM, or the effective owner) — advisory only, mirroring the
-  // client-side offer/server-reauthorizes split (the server enforces both `SendMessage`'s
-  // `actor_owner` and the emote relay's effective-ownership gate). Reuses the subscriber
-  // bridge already established above for `activeScene`/`snapToGrid`.
-  const selectedSingleToken = $derived.by((): WireDocument | null => {
-    subscribe();
-    const ids = ctx.tokenSelection.ids;
-    if (ids.size !== 1) return null;
-    const [id] = ids;
-    return ctx.documents.get(id) ?? null;
-  });
-  const canActAsSelected = $derived.by((): boolean => {
-    subscribe();
-    const tok = selectedSingleToken;
-    if (!tok) return false;
-    return ctx.role === "gm" || ownerFloorApplies(tok, ctx.selfId, ctx.documents);
-  });
-
   // "Use portal" affordance: the selected tokens that stand in a portal region and that this user
   // may plausibly act for (GM, or the effective owner). Advisory only, like `canActAsSelected`:
   // the server re-checks the token's stored membership and ownership before it re-offers.
@@ -354,59 +335,7 @@
     }
     ctx.scene.panToPoint(x / owned.length, y / owned.length);
   }
-
-  /** The palette's stock emote glyphs — every entry well under the server's per-emote byte
-   * cap (16 bytes covers 1–4 emoji graphemes), so a palette click can never silent-drop. */
-  const emoteChoices = ["😀", "😂", "😮", "😢", "😡", "👍", "❤️", "🎉", "🔥", "⚔️"];
-  /** The free-input emote draft, cleared after a successful send. */
-  let emoteDraft = $state("");
-  /** Byte length of `s` (UTF-8) — the unit the server's emote bound is stated in.
-   * @param s The emote draft to measure.
-   * @returns The UTF-8 byte length of `s`.
-   * @example
-   * ```
-   * emoteByteLength("😀"); // 4
-   * ```
-   */
-  function emoteByteLength(s: string): number {
-    return new TextEncoder().encode(s).length;
-  }
-  /** The draft is sendable when it is non-blank and within the server's byte bound —
-   * client-advisory, so an over-long draft can't vanish into the server's silent drop. */
-  const emoteDraftSendable = $derived(emoteDraft.trim() !== "" && emoteByteLength(emoteDraft.trim()) <= 16);
-
-  /** Send an emote over the currently selected token (a no-op without an effectively-owned
-   * selection — `canActAsSelected` guards the call sites). The server relays it back to all
-   * members (incl. us), so the local overlay arrives via the emote listener like any other.
-   * @param emote The emote glyph(s) to send.
-   * @example
-   * ```
-   * // internal; wired to the emote palette buttons
-   * sendEmoteAsSelected("😀");
-   * ```
-   */
-  function sendEmoteAsSelected(emote: string): void {
-    const tok = selectedSingleToken;
-    if (!tok || !canActAsSelected) return;
-    ctx.sendEmote(tok.id, emote);
-  }
-
-  /** Send the free-input draft and clear it (guarded by `emoteDraftSendable`).
-   * @example
-   * ```
-   * // internal; wired to the emote send button
-   * sendEmoteDraft();
-   * ```
-   */
-  function sendEmoteDraft(): void {
-    const draft = emoteDraft.trim();
-    if (!emoteDraftSendable) return;
-    sendEmoteAsSelected(draft);
-    emoteDraft = "";
-  }
-
 </script>
-
 
 <div class="tool-rail" class:compact role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
   {#each visibleTools as tool (tool.id)}
@@ -545,44 +474,6 @@
   >
     <Icon svg={ICONS.fit} />
   </button>
-
-  <div class="divider" role="separator" data-testid="emote-divider"></div>
-
-  <!-- The emote palette is always rendered but disabled without a selection the user
-       effectively owns (client-advisory; the server re-authorizes the relay). -->
-  <div class="controls emote-palette" role="group" aria-label={t("tools.emote")}>
-    {#each emoteChoices as emoji, i (emoji)}
-      <button
-        type="button"
-        class="tool icon-only"
-        disabled={!canActAsSelected}
-        data-testid="emote-{i}"
-        title={emoji}
-        onclick={() => sendEmoteAsSelected(emoji)}
-      >
-        {emoji}
-      </button>
-    {/each}
-    <input
-      type="text"
-      data-testid="emote-input"
-      aria-label={t("tools.emoteCustom")}
-      placeholder={t("tools.emoteCustom")}
-      disabled={!canActAsSelected}
-      bind:value={emoteDraft}
-    />
-    <button
-      type="button"
-      class="tool icon-only"
-      data-testid="emote-send"
-      disabled={!canActAsSelected || !emoteDraftSendable}
-      aria-label={t("tools.emoteSend")}
-      title={t("tools.emoteSend")}
-      onclick={sendEmoteDraft}
-    >
-      <Icon svg={ICONS.send} />
-    </button>
-  </div>
 </div>
 
 <style lang="scss">
@@ -634,11 +525,6 @@
     font-size: var(--font-size-icon);
     color: var(--text-muted);
   }
-  /* Separates the emote group from the tool buttons: a line across the vertical rail. */
-  .divider {
-    align-self: stretch;
-    border-top: 1px solid var(--border);
-  }
   .tool:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -684,19 +570,6 @@
     max-width: 14rem;
   }
 
-  /* Emote palette: a wrapping row of glyph buttons plus the free input. */
-  .emote-palette {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .emote-palette input {
-    min-width: 0;
-    width: 8rem;
-    max-width: 100%; /* the vertical rail is narrower than 8rem; fit it rather than overflow */
-    box-sizing: border-box;
-  }
-
   /* Compact bottom strip: lay tools out horizontally with overflow scroll
    * instead of a vertical column; the active-tool controls follow suit. */
   .tool-rail.compact {
@@ -710,11 +583,6 @@
   .tool-rail.compact > .tool {
     flex: 0 0 auto;
     white-space: nowrap;
-  }
-  .tool-rail.compact > .divider {
-    align-self: stretch;
-    border-top: 0;
-    border-left: 1px solid var(--border);
   }
   .tool-rail.compact .controls {
     flex-direction: row;

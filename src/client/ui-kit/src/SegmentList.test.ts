@@ -9,6 +9,7 @@ import {
   type TableDrawSegment,
 } from "@shadowcat/core";
 import SegmentList from "./SegmentList.svelte";
+import segmentSource from "./SegmentList.svelte?raw";
 
 afterEach(() => cleanup());
 
@@ -582,5 +583,36 @@ describe("SegmentList — blind rolls the server withheld", () => {
     });
     expect(container.querySelector("[data-testid=blind-roll-card]")).toBeNull();
     expect(container.textContent).toContain("7");
+  });
+});
+
+describe("SegmentList — emoji-only body", () => {
+  it("marks a body of one to three emoji as emoji-only", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-text.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves a body with text, and emoji inside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "hi 😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+    expect(container.querySelector(".seg-text")?.textContent).toBe("hi 😀");
+  });
+
+  it("does not mark an emoji beside another segment", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }, { kind: "html", sanitized_html: "<b>x</b>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
+  it("sizes the emoji-only body with the figure font size token", () => {
+    expect(segmentSource).toMatch(/\.emoji-only\s*\{[^}]*font-size:\s*var\(--font-size-figure\)/);
   });
 });
