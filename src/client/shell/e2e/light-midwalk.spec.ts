@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dblclickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -177,7 +177,7 @@ async function setupTorchScene(
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await gm.getByRole("button", { name: "Create invite" }).first().click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 
@@ -208,6 +208,9 @@ async function setupTorchScene(
   await gm.getByTestId("launcher-item-settings:panel").click();
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-chat:panel").click();
+  // The tool options dock in the same zone and reserve it just as chat does.
+  await gm.getByTestId("launcher-trigger").click();
+  await gm.getByTestId("launcher-item-scene-tools:options").click();
 
   await disableSnap(gm);
   await uploadTokenArt(gm);
@@ -509,14 +512,18 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     await expect(stageHost(player)).toHaveAttribute("data-lit-cells", "0", { timeout: 20_000 });
 
     // Pick the wall with the select tool (a GM's empty-space click picks a wall segment into the
-    // rail editor) and switch its light occlusion off: the torch's glow now crosses the wall
+    // inspector) and switch its light occlusion off: the torch's glow now crosses the wall
     // while the observer's line of sight still ends at it.
+    await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickScene(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await expect(gm.getByTestId("wall-blocks-light")).toBeChecked();
     await gm.getByTestId("wall-blocks-light").uncheck();
     await expect(gm.getByTestId("wall-blocks-light")).not.toBeChecked();
+    // The inspector covers the stage's right half on this viewport; minimize it before the walk.
+    await gm.getByTestId("launcher-trigger").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // The resting torch's committed reach now lights the observer's side of the wall (column 5,
     // the same westmost column as the open corridor) even though the bearer itself is out of

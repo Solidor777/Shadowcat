@@ -12,11 +12,21 @@ internals (the contract-only element boundary).
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `scene-tools:toolrail` | `shadowcat.surface:toolrail` | `ToolRail` | — |
+| `scene-tools:options` | `shadowcat.panel` | `ToolOptionsPanel` | label "Options", icon `toolOptions`, docked right in group `tool-options` (order -10) |
+| `scene-tools:inspector` | `shadowcat.panel` | `InspectorPanel` | label "Inspector", icon `inspector`, docked right in group `inspector` (order 100), starts closed |
+| `scene-tools:inspector-wall`, `-light`, `-region`, `-drawing`, `-template` | `shadowcat.inspector-section` | `SelectionInspector` | `appliesTo` the matching entity type |
 | `scene-tools:tour` | `shadowcat.tour` | none | tour `scene-tools.intro`, first use (anchors `scene-tools.rail` and one per tool) |
 
 ## Components
 
-- `ToolRail.svelte` — tool selection + per-tool options.
+- `ToolRail.svelte` — tool buttons, pan-to-owned, the moves-paused chip, emote and speak-as. It
+  owns the `ToolController` and publishes it through `toolControllerHost`.
+- `ToolOptionsPanel.svelte` / `ToolOptions.svelte` — the `scene-tools:options` panel: the active
+  tool's options, or "No options".
+- `InspectorPanel.svelte` — the `scene-tools:inspector` panel: the contributions of the inspector-section
+  contract that apply to the one selected object, or "Nothing selected".
+- `SelectionInspector.svelte` — the module's own inspector section (wall, light, region, drawing and
+  template editors).
 - `AssetPicker.svelte` — background/art picker used by placement flows.
 - `RegionTriggerTeleportEditor.svelte` — a region trigger row's `Teleport`
   effect editor: destination scene (live search; untouched = the region's own
@@ -24,8 +34,23 @@ internals (the contract-only element boundary).
 
 ## Contracts & seams
 
-- **Requires** `shadowcat.surface:toolrail` (multi, from core-ui); depends on
+- **Requires** `shadowcat.surface:toolrail` (multi, from core-ui) and `shadowcat.panel`; depends on
   `core-ui ^0.1.0`.
+- **Provides** `INSPECTOR_SECTION_CONTRACT` (`shadowcat.inspector-section`, multi). A contribution carries
+  `inspectorSection: InspectorSectionMeta` — `{ labelKey, order?, appliesTo }` where `appliesTo` is one of
+  `"token"`, `"wall"`, `"light"`, `"region"`, `"drawing"`, `"template"` — and a component that
+  receives `{ id: string }`, the selected object's document id. The inspector shows every section
+  whose `appliesTo` matches the selected object's type, sorted by `order` (default 0), each under a
+  heading from `labelKey`. A minimal section:
+
+  ```ts
+  ctx.contributions.contribute({
+    id: "my-module:token-notes",
+    contract: INSPECTOR_SECTION_CONTRACT,
+    component: TokenNotes, // a Svelte component with a `{ id: string }` prop
+    inspectorSection: { labelKey: "myModule.notes", appliesTo: "token", order: 10 },
+  });
+  ```
 - Drives `ctx.scene` (active tool, snap, drag), `ctx.actorSelection` (what the
   place tool stamps), `ctx.tokenSelection`, `ctx.sendPing`, and the
   `pathfind`/`moveRequest` seams for gated movement.

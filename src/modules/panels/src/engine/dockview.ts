@@ -2191,9 +2191,18 @@ export class DockviewEngine implements EngineAdapter {
             const zonePx = hostSize
               ? clampZoneSize(zone, zoneNode.size, { width: hostSize.w, height: hostSize.h })
               : zoneNode.size;
+            // A group created ahead of groups that already live in the zone (a late registration
+            // ordered first) goes directly above the first such group, so the zone stays one
+            // vertical stack; splitting off the stage instead would set it beside them.
+            const laterLiveGroupId = zoneNode.groups
+              .slice(index + 1)
+              .map((later) => groupIdFor(zone, index, later.tabs))
+              .find((id) => api.getGroup(id) !== undefined && this.#groupZone.get(id) === zone);
             group = previousGroupIdInZone
               ? api.addGroup({ id: groupId, referenceGroup: previousGroupIdInZone, direction: "below" })
-              : api.addGroup({
+              : laterLiveGroupId
+                ? api.addGroup({ id: groupId, referenceGroup: laterLiveGroupId, direction: "above" })
+                : api.addGroup({
                   id: groupId,
                   referenceGroup: STAGE_GROUP_ID,
                   direction: ZONE_EDGE_DIRECTION[zone],
