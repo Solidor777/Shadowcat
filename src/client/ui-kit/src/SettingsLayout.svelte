@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { setContext, untrack, type Component } from "svelte";
+  import { setContext, untrack } from "svelte";
   import { createArrowGroup } from "./arrowGroup";
   import { deviceClass } from "./deviceClass.svelte";
+  import SettingsSection from "./SettingsSection.svelte";
   import { t } from "./i18n.svelte";
   import { SETTINGS_FILTER_KEY, type SettingsCategory, type SettingsFilter } from "./settingsCategories";
 
@@ -49,7 +50,8 @@
     label: t("ui.settingsAll"),
     description: t("ui.settingsAllDescription"),
     group: "",
-    sections: categories.flatMap((category) => category.sections),
+    // Section ids are unique per category only, so the combined page prefixes the category id.
+    sections: categories.flatMap((category) => category.sections.map((section) => ({ ...section, id: category.id + ":" + section.id }))),
   });
   const visible = $derived(
     categories.filter((category) => category.label.toLowerCase().includes(categoryQuery.trim().toLowerCase())),
@@ -59,7 +61,6 @@
   // The one Tab stop: the open page, or "All settings" while the open page is filtered out of the list.
   const stopId = $derived(pages.some((page) => page.id === active.id) ? active.id : ALL_ID);
   const tabs = $derived(deviceClass() !== "pc");
-  const filtering = $derived(filter.query.trim() !== "");
 
   // Only `requestedCategory` triggers the effect: a category list that changes while the request
   // is still waiting must not re-run it.
@@ -88,7 +89,7 @@
 </script>
 
 <div class="sc-settings-root">
-<div class="sc-settings-layout" class:filtering class:tabs>
+<div class="sc-settings-layout" class:tabs>
   <h2 class="panel-title">{title}</h2>
   <nav class="sc-settings-nav" aria-label={title}>
     <input
@@ -151,19 +152,10 @@
     />
     <h3 class="sc-settings-page-title">{active.label}</h3>
     {#if active.description}<p class="sc-settings-page-description">{active.description}</p>{/if}
-    {#each active.sections as section (section)}
-      <details class="sc-settings-section" open>
-        <summary>{section.label}</summary>
-        {#if section.description}<p class="sc-settings-section-description">{section.description}</p>{/if}
-        <div class="sc-settings-section-body">
-          {#if section.render}
-            {@render section.render()}
-          {:else if section.contribution}
-            {@const SectionComponent = section.contribution.component as Component<Record<string, unknown>>}
-            <SectionComponent {...(section.contribution.props ?? {})} />
-          {/if}
-        </div>
-      </details>
+    <!-- Keyed by id, not object: the category and section objects are rebuilt on a locale, role or
+         contribution change, and a rebuilt section must keep its mounted state. -->
+    {#each active.sections as section (active.id + ":" + section.id)}
+      <SettingsSection {section} />
     {/each}
   </div>
 </div>
@@ -250,34 +242,9 @@
     font-family: var(--font-display);
     font-size: var(--font-size-title);
   }
-  .sc-settings-page-description,
-  .sc-settings-section-description {
+  .sc-settings-page-description {
     margin: 0;
     color: var(--text-muted);
-  }
-  .sc-settings-section {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    summary {
-      padding: var(--space-2) var(--space-3);
-      font-weight: var(--font-weight-heading);
-      cursor: pointer;
-    }
-    > :not(summary) {
-      margin-inline: var(--space-3);
-    }
-    > :last-child {
-      margin-block-end: var(--space-3);
-    }
-  }
-  .sc-settings-section-body {
-    display: grid;
-    gap: var(--gap-row);
-  }
-  // While a settings search is active, a section whose rows are all hidden disappears too.
-  .filtering .sc-settings-section:not(:has(:global(.sc-settings-row):not([hidden]))) {
-    display: none;
   }
   @container (max-width: 36rem) {
     .sc-settings-layout:not(.tabs) {
@@ -303,7 +270,6 @@
   }
   @media (pointer: coarse) {
     .sc-settings-category,
-    .sc-settings-section summary,
     .sc-settings-search {
       min-height: var(--input-height-coarse);
     }

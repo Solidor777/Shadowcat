@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -69,7 +69,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

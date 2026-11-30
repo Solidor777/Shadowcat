@@ -18,7 +18,7 @@ export const actors: Module = {
     ctx.contributions.contribute({
       id: "actors:panel",
       contract: PANEL_CONTRACT,
-      order: 2,
+      order: 1,
       component: ActorsPanel,
       panel: { icon: "actors", labelKey: "actors.tab", group: "content" },
     });

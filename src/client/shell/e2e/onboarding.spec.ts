@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Browser, Page } from "@playwright/test";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
@@ -129,8 +129,8 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
 
-  // On a narrow screen the offer is centred in the viewport, clear of the chat composer and the
-  // bottom rail.
+  // On a narrow screen the offer sits at the bottom above the status bar row, clear of the chat
+  // composer, which the compact layout draws mid-screen.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator(".layout.compact")).toBeVisible();
   const composer = page.locator("#chat-composer-input");
@@ -141,8 +141,8 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
     (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) <= (composerBox?.y ?? 0) ||
     (composerBox?.y ?? 0) + (composerBox?.height ?? 0) <= (narrowOffer?.y ?? 0);
   expect(disjoint).toBe(true);
-  const centreY = (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) / 2;
-  expect(centreY).toBeCloseTo(450, -1);
+  const narrowStatusBar = await page.locator("div.statusbar").boundingBox();
+  expect((narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0)).toBeLessThanOrEqual(narrowStatusBar?.y ?? 0);
   await page.setViewportSize(VIEWPORT);
 
   await page.getByTestId("tour-offer-later").click();
@@ -282,7 +282,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
   await createAndEnterWorld(gm, worldName);
   await openPanel(gm, "settings:panel");
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

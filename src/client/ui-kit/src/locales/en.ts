@@ -62,6 +62,7 @@ export const en: Messages = {
   "settings.modulesTab": "Modules",
   "role.gm": "GM",
   "role.player": "Player",
+  "role.spectator": "Spectator",
   "topbar.group.play": "Play",
   "topbar.group.content": "Content",
   "topbar.group.settings": "Settings",

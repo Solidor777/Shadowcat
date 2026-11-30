@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, closeSheet, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import { buildSilentWav } from "../e2e-support/wav";
 import { latchAttributeMax } from "./attribute-latch";
 import { pickDropdown } from "./dropdown-support";
@@ -32,7 +32,7 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 
@@ -83,6 +83,8 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
     await pickDialog.getByTestId("asset-tile").click();
     await gm.getByTestId("pick-confirm").click();
     await expect(sheet.getByTestId("track-row")).toHaveCount(1);
+    // The sheet floats over the panel's list, so it is closed to reach the Play button below.
+    await closeSheet(sheet);
 
     // Play it from the panel's playlists list — the list is search-first (the ActorsPanel
     // live-search shape), so the row appears only once the search names it.

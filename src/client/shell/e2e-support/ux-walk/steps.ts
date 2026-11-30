@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+import type { WalkInput } from "./input";
 import type { WalkSession } from "./session";
 
 /** An account a walk logs in with. */
@@ -168,4 +169,24 @@ async function chooseFromLauncher(
   const item = page.getByTestId(`launcher-item-${contributionId}`);
   await session.step(launcherStep, (io) => io.tap(page.getByTestId("launcher-trigger")), item);
   await session.step(itemStep, (io) => io.tap(item), panel, { dependsOn: [launcherStep] });
+}
+
+/**
+ * Taps a list row's actions button, then the named item of the menu it opens, as a user picks a
+ * row action.
+ * @param io The step's input.
+ * @param row The list row that holds the actions button.
+ * @param actionsLabel The accessible name of the row's actions button.
+ * @param item The name of the menu item.
+ * @returns Resolves when the item is tapped.
+ * @example
+ * ```ts
+ * declare const io: import("./input").WalkInput;
+ * declare const row: import("@playwright/test").Locator;
+ * await tapRowAction(io, row, "Scene actions", "View");
+ * ```
+ */
+export async function tapRowAction(io: WalkInput, row: Locator, actionsLabel: string, item: string): Promise<void> {
+  await io.tap(row.getByRole("button", { name: actionsLabel, exact: true }));
+  await io.tap(row.page().getByRole("menuitem", { name: item, exact: true }));
 }

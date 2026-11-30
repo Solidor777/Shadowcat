@@ -317,67 +317,61 @@
     <fieldset>
       <legend>{ctx.t("gameSettings.visionModes")}</legend>
       {#each Object.values(vmsys.modes) as mode (mode.id)}
-        <div class="mode-row">
-          <label>
-            {ctx.t("gameSettings.visionModeName")}
+        <div class="mode" role="group" aria-label={mode.name}>
+          <SettingsRow label={ctx.t("gameSettings.visionModeName")}>
             <input
               type="text"
               aria-label={ctx.t("gameSettings.visionModeNameFor", { id: mode.id })}
               value={mode.name}
               onchange={(e) => commitModeName(mode.id, (e.currentTarget as HTMLInputElement).value)}
             />
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModePerceives")}
-            <!-- `?? "terrain"`: a mode entry stored before the descriptor gained `perceives`
-                 reads `undefined` at runtime (the generated TS type declares the field
-                 non-optional, so the legacy shape is invisible to the compiler) while the
-                 server resolves it as the `terrain` serde default — display THAT. The write's
-                 `old` still passes the raw stored value (`set` coalesces absent to null). -->
+          </SettingsRow>
+          <!-- `?? "terrain"`: a mode entry stored before the descriptor gained `perceives`
+               reads `undefined` at runtime (the generated TS type declares the field
+               non-optional, so the legacy shape is invisible to the compiler) while the
+               server resolves it as the `terrain` serde default — display THAT. The write's
+               `old` still passes the raw stored value (`set` coalesces absent to null). -->
+          <SettingsRow label={ctx.t("gameSettings.visionModePerceives")}>
             <Select
               label={ctx.t("gameSettings.visionModePerceivesFor", { id: mode.id })}
               options={[...PERCEPTIONS.map((p) => ({ value: p, label: p === "terrain" ? ctx.t("gameSettings.perceivesTerrain") : ctx.t("gameSettings.perceivesCreatures") }))]}
               value={mode.perceives ?? "terrain"}
               onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/perceives`, mode.perceives, picked)}
             />
-          </label>
-          <label>
-            <!-- `?? true`: same legacy-entry read as `perceives` above — the server resolves an
-                 absent `requiresLos` as `true`, so the checkbox must display checked, not
-                 blank, for a mode entry that predates the field. -->
+          </SettingsRow>
+          <!-- `?? true`: same legacy-entry read as `perceives` above — the server resolves an
+               absent `requiresLos` as `true`, so the checkbox must display checked, not
+               blank, for a mode entry that predates the field. -->
+          <SettingsRow label={ctx.t("gameSettings.visionModeRequiresLos")}>
             <input
               type="checkbox"
               aria-label={ctx.t("gameSettings.visionModeRequiresLosFor", { id: mode.id })}
               checked={mode.requiresLos ?? true}
               onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/requiresLos`, mode.requiresLos, (e.currentTarget as HTMLInputElement).checked)}
             />
-            {ctx.t("gameSettings.visionModeRequiresLos")}
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModeRenderHint")}
+          </SettingsRow>
+          <SettingsRow label={ctx.t("gameSettings.visionModeRenderHint")}>
             <Select
               label={ctx.t("gameSettings.visionModeRenderHintFor", { id: mode.id })}
               options={[{ value: "", label: ctx.t("gameSettings.renderHintNone") }, { value: "desaturate", label: ctx.t("gameSettings.renderHintDesaturate") }, { value: "colorWash", label: ctx.t("gameSettings.renderHintColorWash") }, { value: "outline", label: ctx.t("gameSettings.renderHintOutline") }, ...(treatmentKinds.length > 0 || mode.renderHint?.kind === "custom" ? [{ value: "custom", label: ctx.t("gameSettings.renderHintCustom") }] : [])]}
               value={hintKind(mode.renderHint)}
               onchange={(picked) => commitModeRenderHintKind(mode.id, picked)}
             />
-          </label>
+          </SettingsRow>
           {#if mode.renderHint?.kind === "colorWash" || mode.renderHint?.kind === "outline"}
             {@const hint = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintColor")}
+            <SettingsRow label={ctx.t("gameSettings.renderHintColor")}>
               <input
                 type="color"
                 aria-label={ctx.t("gameSettings.renderHintColorFor", { id: mode.id })}
                 value={hint.color}
                 onchange={(e) => patchModeRenderHint(mode.id, { color: (e.currentTarget as HTMLInputElement).value })}
               />
-            </label>
+            </SettingsRow>
           {/if}
           {#if mode.renderHint?.kind === "colorWash"}
             {@const wash = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintOpacity")}
+            <SettingsRow label={ctx.t("gameSettings.renderHintOpacity")}>
               <input
                 type="number" min="0" max="1" step="0.05"
                 aria-label={ctx.t("gameSettings.renderHintOpacityFor", { id: mode.id })}
@@ -387,12 +381,11 @@
                   if (Number.isFinite(opacity)) patchModeRenderHint(mode.id, { opacity });
                 }}
               />
-            </label>
+            </SettingsRow>
           {/if}
           {#if mode.renderHint?.kind === "custom"}
             {@const hint = mode.renderHint}
-            <label>
-              {ctx.t("gameSettings.renderHintTreatment")}
+            <SettingsRow label={ctx.t("gameSettings.renderHintTreatment")}>
               <input
                 type="text" list={"treatments-" + mode.id}
                 aria-label={ctx.t("gameSettings.renderHintTreatmentFor", { id: mode.id })}
@@ -402,38 +395,35 @@
               <datalist id={"treatments-" + mode.id}>
                 {#each treatmentKinds as k}<option value={k}></option>{/each}
               </datalist>
-            </label>
-            <label>
-              {ctx.t("gameSettings.renderHintParams")}
+            </SettingsRow>
+            <SettingsRow label={ctx.t("gameSettings.renderHintParams")}>
               <textarea
                 aria-label={ctx.t("gameSettings.renderHintParamsFor", { id: mode.id })}
                 aria-invalid={paramsInvalid[mode.id] ? "true" : undefined}
                 value={JSON.stringify(hint.params ?? null)}
                 onchange={(e) => commitHintParams(mode.id, (e.currentTarget as HTMLTextAreaElement).value)}
               ></textarea>
-            </label>
+            </SettingsRow>
             {#if paramsInvalid[mode.id]}
               <p class="hint" role="alert">{ctx.t("gameSettings.renderHintParamsInvalid")}</p>
             {/if}
           {/if}
-          <label>
-            {ctx.t("gameSettings.illuminationFloor")}
+          <SettingsRow label={ctx.t("gameSettings.illuminationFloor")}>
             <Select
               label={ctx.t("gameSettings.visionModeFloorFor", { id: mode.id })}
               options={[...floorOptions.map((f) => ({ value: f, label: f })), ...(!floorOptions.includes(mode.illuminationFloor) ? [{ value: mode.illuminationFloor, label: mode.illuminationFloor }] : [])]}
               value={mode.illuminationFloor}
               onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/illuminationFloor`, mode.illuminationFloor, picked)}
             />
-          </label>
-          <label>
-            {ctx.t("gameSettings.visionModeRange")}
+          </SettingsRow>
+          <SettingsRow label={ctx.t("gameSettings.visionModeRange")}>
             <input
               type="number" min="0" step="1"
               aria-label={ctx.t("gameSettings.visionModeRangeFor", { id: mode.id })}
               value={mode.defaultRange}
               onchange={(e) => set(vmDoc.id, `/engine/modes/${mode.id}/defaultRange`, mode.defaultRange, Number((e.currentTarget as HTMLInputElement).value))}
             />
-          </label>
+          </SettingsRow>
           <button type="button" class="btn-danger" aria-label={ctx.t("gameSettings.visionModeRemoveFor", { id: mode.id })}
             onclick={() => removeVisionMode(mode.id)}>{ctx.t("gameSettings.visionModeRemove")}</button>
         </div>
@@ -459,27 +449,23 @@
   fieldset > :global(.sc-settings-row) {
     justify-self: stretch;
   }
-  /* A label's text and its control sit one group gap apart, wrapping when the panel is narrow;
-   * a control never grows past the label, so a long option text cannot run off the panel. */
-  label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-group);
-    max-width: 100%;
-  }
-  label :where(:global(.sc-select), input) {
-    min-width: 0;
-    max-width: 100%;
-  }
   .hint {
     margin: 0;
   }
-  .mode-row {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: var(--gap-group);
-    align-items: end;
+  /* One mode: its rows stack full width and the remove button sits below them. */
+  .mode {
+    display: grid;
+    justify-items: start;
+    gap: var(--gap-row);
+    width: 100%;
+    padding-block-end: var(--gap-row);
+    border-block-end: 1px solid var(--border);
+    > :global(.sc-settings-row) {
+      justify-self: stretch;
+    }
+  }
+  .mode :where(input[type="text"], input[type="number"], textarea) {
+    min-width: 0;
+    max-width: 100%;
   }
 </style>

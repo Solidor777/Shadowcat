@@ -190,6 +190,46 @@ describe("Settings contributed sections", () => {
   });
 });
 
+describe("Settings module categories", () => {
+  /** Contributes one user-scope section from `module`. */
+  function contributeFrom(contributions: ContributionRegistry, module: string): void {
+    contributions.contribute(
+      { id: module + ":settings", contract: SETTINGS_SECTION_CONTRACT, component: SectionProbe, settingsSection: { labelKey: "example.sectionTitle" } },
+      { module },
+    );
+  }
+
+  it("names a module's category by its manifest name", () => {
+    const contributions = new ContributionRegistry();
+    contributeFrom(contributions, "mock-mod");
+    const { container } = render(Settings, {
+      context: setAppContextForTest({
+        role: "player",
+        contributions,
+        activeModuleManifests: () => [{ id: "mock-mod", version: "0.1.0", name: "Mock module", dependencies: {}, requires: [], provides: [] }],
+      }),
+    });
+    expect(container.querySelector("[data-category='module:mock-mod']")?.textContent?.trim()).toBe("Mock module");
+  });
+
+  it("names a module's category by its id when the manifest declares no name", () => {
+    const contributions = new ContributionRegistry();
+    contributeFrom(contributions, "mock-mod");
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    expect(container.querySelector("[data-category='module:mock-mod']")?.textContent?.trim()).toBe("mock-mod");
+  });
+});
+
+describe("Settings search over manager sections", () => {
+  it("keeps a manager section whole while its heading matches the query", async () => {
+    const { container } = render(Settings, { context: setAppContextForTest({ role: "player", serverRole: "admin" }) });
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "trash" } });
+    const matched = [...container.querySelectorAll(".sc-settings-section.matched summary")].map((el) => el.textContent?.trim());
+    expect(matched).toEqual(["settings.trash.title"]);
+    expect(container.querySelector(".trash-manager")).not.toBeNull();
+  });
+});
+
 describe("Settings layout", () => {
   /** The category names in the category list, `All settings` excluded. */
   function categoryIds(container: HTMLElement): string[] {
@@ -285,6 +325,14 @@ describe("Settings role and module manager", () => {
       }),
     });
     expect(container.textContent).toContain("Role: GM");
+  });
+
+  it("shows a readable name for a spectator, not the raw key", () => {
+    const { container } = render(Settings, {
+      context: setAppContextForTest({ role: "spectator", t: (key: string, params?: Record<string, string | number>) => i18n.t(key, params) }),
+    });
+    expect(container.textContent).toContain("Role: Spectator");
+    expect(container.textContent).not.toContain("role.spectator");
   });
 });
 

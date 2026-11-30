@@ -233,18 +233,18 @@
     scenes.find((s) => s.id === (selectedSceneId ?? scenes[0]?.id)));
   const ssys = $derived.by((): SceneEngine | undefined => scene?.engine as SceneEngine | undefined);
 
+  // The contribution registry is not a Svelte store; this bridge re-runs `worldSections` when a module
+  // registers or unregisters a section, and not on a document change (a rebuilt list remounts a
+  // section and drops the focus and uncommitted text of a module's field).
+  const subscribeContributions = createSubscriber((update) => ctx.contributions.subscribe(update));
+
   /** The `scope: "world"` sections modules contribute, with their registering module ids. */
   const worldSections = $derived.by(() => {
-    subscribe();
+    subscribeContributions();
     return ctx.contributions
       .entriesFor(SETTINGS_SECTION_CONTRACT)
       .filter(({ contribution }) => contribution.settingsSection?.scope === "world");
   });
-
-  /** The id of the active game system's module, or `undefined` when no active module provides one. */
-  const systemModuleId = $derived(
-    ctx.activeModuleManifests().find((manifest) => (manifest.provides ?? []).some((p) => p.contract === SYSTEM_CONTRACT))?.id,
-  );
 
   /** The group headings of the category list. */
   const groups = $derived([
@@ -313,8 +313,11 @@
    * page per other module. Only a GM sees any of them. */
   const categories: SettingsCategory[] = $derived.by(() => {
     if (ctx.role !== "gm") return [];
-    const moduleName = (moduleId: string): string =>
-      ctx.activeModuleManifests().find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
+    // Read at each rebuild: the manifest list is not reactive, and a rebuild already follows every module
+    // contribution change, which is when a module is enabled or disabled.
+    const manifests = ctx.activeModuleManifests();
+    const systemModuleId = manifests.find((manifest) => (manifest.provides ?? []).some((p) => p.contract === SYSTEM_CONTRACT))?.id;
+    const moduleName = (moduleId: string): string => manifests.find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
     return groupSections(worldSections, builtins, moduleName, (key) => ctx.t(key))
       .map((category) => (category.id === "module:" + systemModuleId ? { ...category, group: "system" } : category))
       .filter((category) => category.sections.length > 0);

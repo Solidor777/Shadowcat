@@ -12,6 +12,16 @@ export interface SettingsFilter {
   query: string;
 }
 
+/** The context key under which `SettingsSection` publishes whether the settings search matches its own
+ * heading or description; `SettingsRow` reads it so a matching section keeps every row visible. */
+export const SETTINGS_SECTION_KEY = "shadowcat.settings-section";
+
+/** The state `SettingsSection` shares through `SETTINGS_SECTION_KEY`. */
+export interface SettingsSectionState {
+  /** Whether the settings search is active and matches the section's label or description. */
+  readonly matched: boolean;
+}
+
 /** One collapsible section on a category page. A built-in section supplies `render`; a section
  * built from a contribution supplies `contribution`, whose component the layout mounts. */
 export interface SettingsCategorySection {

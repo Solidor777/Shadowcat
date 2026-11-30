@@ -23,6 +23,7 @@ export const chatComposer: Module = {
     registerSetting(ctx, {
       id: "chat-composer.layout",
       labelKey: "chatComposer.layout",
+      category: "appearance",
       field: {
         kind: "select",
         get: () => composerLayoutPreference.layout,

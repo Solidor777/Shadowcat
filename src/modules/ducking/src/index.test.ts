@@ -17,6 +17,10 @@ describe("ducking module", () => {
     expect(ducking.manifest.provides).toEqual([]);
   });
 
+  it("names itself for its settings category", () => {
+    expect(ducking.manifest.name).toBe("Ducking");
+  });
+
   it("contributes its settings section with the expected metadata", () => {
     const contributions = new ContributionRegistry();
     ducking.register({ contributions, keybindings: makeBindings(new EventTarget()).bindings } as never);

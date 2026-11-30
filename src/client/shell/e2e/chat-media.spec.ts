@@ -59,8 +59,8 @@ test("the composer's image button is gated by the chat images setting, and a sen
   expect(src).toMatch(/\/api\/assets\//);
 });
 
-// Tablet viewports: the composer wraps its pickers under a full-width field, so Send stays
-// fully inside the window and the field keeps at least 14em of width.
+// Tablet viewports: the pickers sit above the message line, which shares one row with Send, so Send
+// stays fully inside the window and the field keeps at least 12em of width.
 for (const viewport of [
   { width: 1024, height: 768 },
   { width: 820, height: 1180 },
@@ -83,7 +83,7 @@ for (const viewport of [
 
     const field = await page.locator("#chat-composer-input").boundingBox();
     expect(field).not.toBeNull();
-    // 14em at the 16px root size.
-    expect(field!.width).toBeGreaterThanOrEqual(14 * 16 - 1);
+    // 12em at the 16px root size.
+    expect(field!.width).toBeGreaterThanOrEqual(12 * 16 - 1);
   });
 }

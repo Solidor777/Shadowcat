@@ -21,7 +21,7 @@
   import ThemeEditor from "./ThemeEditor.svelte";
   import PerformanceEditor from "./PerformanceEditor.svelte";
 
-  const { role, serverRole, t, leaveWorld, logout, contributions } = getAppContext();
+  const { role, serverRole, t, leaveWorld, logout, contributions, activeModuleManifests } = getAppContext();
 
   // Bridges the framework-neutral registry's subscribe/snapshot to Svelte's reactivity —
   // the same pattern `Surface` uses, inlined here (rather than reusing `<Surface>`)
@@ -105,8 +105,21 @@
     },
   ]);
   const categories = $derived(
-    groupSections(sections, builtins, (moduleId) => moduleId, (key) => t(key)).filter((category) => category.sections.length > 0),
+    groupSections(sections, builtins, moduleName, (key) => t(key)).filter((category) => category.sections.length > 0),
   );
+  /**
+   * Names a module's category: the manifest's display name, or the module id when it declares none.
+   * @param moduleId The registering module's id.
+   * @returns The category name.
+   * @example
+   * ```
+   * // private function; not part of the public API — passed to groupSections
+   * moduleName("ducking");
+   * ```
+   */
+  function moduleName(moduleId: string): string {
+    return activeModuleManifests().find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
+  }
   const groups = $derived([
     { id: "core", label: t("settings.group.core") },
     { id: "modules", label: t("settings.group.modules") },

@@ -106,14 +106,15 @@ server's port to the whole internet. See [Automatic port forwarding](/guides/hos
 - `SettingsSectionMeta.category` (optional) names the page a section joins: a
   built-in id (`general`, `appearance`, `performance`, `account`, `keys`,
   `invites`, `server`); any other value or none puts it in a category named after
-  its module. `SettingsSectionMeta.scope` (optional, `"user"` by default) picks
+  its module (the manifest `name`, or the module id when the manifest has none). `SettingsSectionMeta.scope` (optional, `"user"` by default) picks
   the settings window: User Settings shows only `"user"` sections.
   `SettingsSectionMeta.description` (optional) is an i18n key of a one-line
   description shown under the section heading. `registerSetting` takes the same
   three optional fields. A row drawn with `SettingsRow` inside the layout hides
-  while the settings search matches neither its label nor its description; a
-  section whose rows are all hidden is hidden too, and a section with no
-  `SettingsRow` is hidden while a search is active.
+  while the settings search matches neither its label nor its description. A
+  section whose heading or description matches the search stays visible with all
+  of its content, so a section made of one component (no `SettingsRow`) is found
+  by its heading; any other section is hidden once all its rows are hidden.
 - Talks to the account/invite/module/backup HTTP routes; module enablement
   drives the server's per-world enabled-module set.
 

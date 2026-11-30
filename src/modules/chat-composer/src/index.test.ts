@@ -17,6 +17,12 @@ describe("chat-composer module", () => {
     expect(list[0].id).toBe("chat-composer:main");
   });
 
+  it("files the layout setting under the Appearance category", () => {
+    const contributions = new ContributionRegistry();
+    chatComposer.register({ contributions } as never);
+    expect(contributions.contributionsFor(SETTINGS_SECTION_CONTRACT)[0]!.settingsSection?.category).toBe("appearance");
+  });
+
   it("registers the chat-composer.layout setting as a select of auto, vertical and horizontal", () => {
     const contributions = new ContributionRegistry();
     chatComposer.register({ contributions } as never);

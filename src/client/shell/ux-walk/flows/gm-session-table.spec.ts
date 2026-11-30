@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
 import { cellPoint, dragCells, isPressed, watchHost } from "../../e2e-support/ux-walk/stage-cells";
-import { enterWorldSteps, openPanelSteps, stageHost } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, stageHost, tapRowAction } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM runs a session at the table: activate the keep, select and drag a hero's token, view the
@@ -40,16 +40,16 @@ test("gm-session-table", async ({ openWalk, walkServer }) => {
   const keepRow = page.locator('[data-tour="scene-browser.list"] > li').first();
   await session.step(
     "activate-keep",
-    (io) => io.tap(keepRow.getByRole("button", { name: "Activate", exact: true })),
+    (io) => tapRowAction(io, keepRow, "Scene actions", "Activate"),
     async () => {
       await expect(keepRow.getByText("Active", { exact: true })).toBeVisible();
       await expect(host).toHaveAttribute("data-background", /.+/);
     },
   );
 
-  // No tool is active until one is chosen, so the select tool is chosen first.
+  // The select tool is the active tool from the start; tapping it again would turn it off, so the step only checks it.
   const selectTool = page.getByTestId("tool-select");
-  await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool), { dependsOn: ["activate-keep"] });
+  await session.step("choose-select-tool", async () => {}, isPressed(selectTool), { dependsOn: ["activate-keep"] });
   const speakAs = page.getByTestId("speak-as-token");
   const heroPoint = () => cellPoint(session, GRID_PX, HERO_CELL);
   await session.step(

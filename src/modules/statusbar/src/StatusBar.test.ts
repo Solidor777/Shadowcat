@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { i18n } from "@shadowcat/ui-kit";
 import StatusBar from "./StatusBar.svelte";
 
 function ctxWithAudio(audio: {
@@ -24,6 +25,17 @@ describe("StatusBar role and unlock styling", () => {
     });
     expect(container.querySelector(".statusbar span")?.textContent).toBe("statusbar.role|role=role.gm");
     expect(t).toHaveBeenCalledWith("role.gm");
+  });
+
+  it("labels a spectator with a readable name, not the raw key", () => {
+    const { container } = render(StatusBar, {
+      context: setAppContextForTest({
+        role: "spectator",
+        t: (key: string, params?: Record<string, string | number>) => i18n.t(key, params),
+        audio: { unlock: async () => {}, setChannel: () => {}, channels: { master: { gain: 1, muted: false } } } as never,
+      }),
+    });
+    expect(container.querySelector(".statusbar span")?.textContent).toBe("Role: Spectator");
   });
 
   it("gives the unlock button the audio-unlock class, plus needs-gesture only when the browser refused playback", () => {

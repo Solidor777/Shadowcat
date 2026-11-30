@@ -1,5 +1,6 @@
 import { DEFAULT_LONG_PRESS_MS } from "@shadowcat/core";
 import type { Locator, Page } from "@playwright/test";
+import { pickDropdown } from "./dropdown-support";
 import { test, expect, login, openPanel } from "./fixtures";
 
 // Pointer and touch drags in the three lists that reorder or file by dragging: the note tree, the
@@ -228,12 +229,16 @@ async function openFolderTree(
   await enterWorld(page, account, world);
   await openPanel(page, "asset-browser:panel");
   await expect(page.getByTestId("asset-browser")).toBeVisible();
+  // The docked panel is narrow, so Auto draws the folder drop-down; the tree is the Horizontal layout's.
+  await page.getByTestId("filter-toggle").click();
+  await pickDropdown(page.getByTestId("filter-layout"), "horizontal");
+  await page.keyboard.press("Escape");
   const tree = page.getByTestId("asset-browser-tree");
-  // The tables panel is open by default with its own folder-create input of the same test id.
-  const createName = tree.getByTestId("folder-create-name");
+  // Each folder is named in the New folder prompt.
   for (const name of folders) {
-    await createName.fill(name);
-    await createName.press("Enter");
+    await page.getByTestId("asset-new-folder").click();
+    await page.getByTestId("prompt-dialog-input").fill(name);
+    await page.getByTestId("prompt-dialog-input").press("Enter");
     await expect(tree.locator(".row", { hasText: name })).toHaveCount(1);
   }
   return tree;

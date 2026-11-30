@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, login, newE2EContext } from "./fixtures";
+import { test, expect, mainButton, login, newE2EContext } from "./fixtures";
 import { startServer } from "../e2e-support/server-process";
 import type { RunningServer } from "../e2e-support/server-process";
 
@@ -43,7 +43,7 @@ test("backup and restore: a world made after a backup is gone once the restore i
     await page.getByTestId("topbar-settings").click();
     await expect(page.locator("summary", { hasText: "Backups" })).toBeVisible();
     const before = await page.getByRole("button", { name: /^Restore the backup from / }).count();
-    await page.getByRole("button", { name: "Back up now" }).click();
+    await mainButton(page, "Back up now").click();
     await expect(page.getByRole("button", { name: /^Restore the backup from / })).toHaveCount(before + 1, {
       timeout: 60_000,
     });

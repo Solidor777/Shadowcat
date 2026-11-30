@@ -160,6 +160,28 @@ describe("SheetsController panel title", () => {
     expect(title?.get()).toBe("Mock Renamed");
   });
 
+  it("titles an embedded item with its own name, not the parent actor's", () => {
+    const { contributions, documents, ctrl } = seed();
+    const parent = envelope("w1", "actor", null, {}, "a4", undefined, "Mock Parent");
+    parent.embedded = { item: [envelope("w1", "item", null, {}, "i1", undefined, "Mock Sword")] };
+    documents.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: parent }] });
+    contributions.contribute({ id: "item-sheet", contract: sheetContract("item"), component: "ITEM", sheet: { priority: 0 } }, { module: "sheet-item" });
+    ctrl.openDocument({ docId: "a4", embeddedPath: "/embedded/item/0" });
+    const title = contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:a4/embedded/item/0")?.panel?.title;
+    expect(title?.get()).toBe("Mock Sword");
+  });
+
+  it("titles an instanced token's sheet with its embedded actor's name, not the token's", () => {
+    const { contributions, documents, ctrl } = seed();
+    const embedded = envelope("w1", "actor", null, {}, "e2", undefined, "Mock Copy");
+    const token = envelope("w1", "token", "sc1", { x: 0, y: 0 }, "t3", undefined, "Mock Token");
+    token.embedded = { actor: [embedded] };
+    documents.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: token }] });
+    ctrl.openDocument({ tokenId: "t3" });
+    const title = contributions.contributionsFor(PANEL_CONTRACT).find((c) => c.id === "sheet:t3/embedded/actor/0")?.panel?.title;
+    expect(title?.get()).toBe("Mock Copy");
+  });
+
   it("returns null for an unnamed document so the host falls back to the label", () => {
     const { contributions, ctrl } = seed();
     ctrl.openDocument({ docId: "a1" });

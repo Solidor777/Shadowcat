@@ -178,8 +178,9 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
   await page.reload();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await openPanel(page, "asset-browser:panel");
-  // One seeding serves both views: the upload route is rate limited per minute.
-  for (const mode of ["grid", "list"] as const) {
+  // One seeding serves both views: the upload route is rate limited per minute. The view is stored
+  // on the account the whole worker shares, so the loop ends on the default grid.
+  for (const mode of ["list", "grid"] as const) {
     const itemId = mode === "grid" ? "asset-tile" : "asset-row";
     // The shortest listing the layout keeps: two tile rows (2 x 96px tiles + gaps) or two 44px list rows.
     const floorPx = mode === "grid" ? 192 : 88;

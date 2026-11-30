@@ -12,8 +12,8 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A dismissible toast pinned just above the status bar on a fine pointer wider than 48rem, and
-     centred in the viewport on touch or narrow screens. It never takes focus or blocks input:
+<!-- A dismissible toast pinned just above the status bar, spanning the width on a narrow screen and
+     centred in the viewport on a touch screen. It never takes focus or blocks input:
      the only ways it goes away are its three buttons. -->
 <section class="offer" data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
@@ -64,11 +64,11 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* Touch or narrow screens: the toast is centred in the viewport both ways, which keeps it off the
-     chat composer and the lower tool rail and usually clear of the toast host under the top bar. Equal left and right
-     insets with auto side margins centre it horizontally at its max-width; the translate centres it
-     vertically about `top: 50%`. */
-  @media (pointer: coarse), (max-width: 48rem) {
+  /* Touch screens: the toast is centred in the viewport both ways, which keeps it off the chat
+     composer and the lower tool rail and usually clear of the toast host under the top bar. Equal left
+     and right insets with auto side margins centre it horizontally at its max-width; the translate
+     centres it vertically about `top: 50%`. */
+  @media (pointer: coarse) {
     .offer {
       top: 50%;
       bottom: auto;
@@ -79,11 +79,24 @@
       width: fit-content;
     }
   }
-  /* Narrow screens: the toast spans the width so its three buttons wrap inside the viewport. */
+  /* Narrow screens: the compact layout puts the chat composer and the tool rail in the middle of the
+     screen, so the toast sits at the bottom above the status bar row, where the stage is empty. It
+     spans the width so its three buttons wrap inside the viewport. */
   @media (max-width: 48rem) {
     .offer {
+      top: auto;
+      bottom: calc(var(--statusbar-height) + var(--space-2));
+      transform: none;
+      margin-inline: 0;
+      right: var(--space-3);
+      left: var(--space-3);
       width: auto;
       max-width: none;
+    }
+  }
+  @media (max-width: 48rem) and (pointer: coarse) {
+    .offer {
+      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
     }
   }
 </style>

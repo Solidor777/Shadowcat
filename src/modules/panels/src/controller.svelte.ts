@@ -500,7 +500,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     this.#layout = next;
     this.#persist(next);
     this.#deps.onOp?.(routed, prev);
-    if (routed.op === "resizeFloating") {
+    if (routed.op === "resizeFloating" && routed.moveOnly !== true) {
       const size = { w: routed.rect.w, h: routed.rect.h };
       for (const listener of [...this.#resizedListeners]) listener(routed.id, size);
     }
@@ -620,7 +620,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   }
 
   /** Registers a listener for floating-window resizes: it is called with the panel id and the
-   * new size after every `resizeFloating` op the layout accepts.
+   * new size after every `resizeFloating` op the layout accepts, except one marked `moveOnly`.
    * @param listener Called with the resized panel's id and its new size in CSS px.
    * @returns A function that removes the listener.
    * @example

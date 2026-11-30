@@ -1,4 +1,4 @@
-import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
+import { test, expect, mainButton, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** The computed styles the shared button layer decides, read off the `#probe` element. */
@@ -482,7 +482,7 @@ test("bare headings take the heading weight and tight leading, and h1 the figure
   });
   for (const tag of ["h1", "h2", "h3", "h4"]) {
     const h = await probeElement(page, "<" + tag + ">T</" + tag + ">");
-    expect(h.fontWeight).toBe("600");
+    expect(h.fontWeight).toBe("700");
     expect(parseFloat(h.lineHeight) / parseFloat(h.fontSize)).toBeCloseTo(tight / 16, 2);
   }
   expect((await probeElement(page, "<h1>T</h1>")).fontSize).toBe("24px");
@@ -512,7 +512,7 @@ test("panel and section titles take the title sizes with no margin", async ({ pa
   const pt = await probeElement(page, '<h2 class="panel-title">T</h2>');
   expect(pt.fontSize).toBe("18px");
   expect(pt.marginTop).toBe("0px");
-  expect(pt.fontWeight).toBe("600");
+  expect(pt.fontWeight).toBe("700");
   const st = await probeElement(page, '<h4 class="section-title">S</h4>');
   expect(st.fontSize).toBe("15px");
 });
@@ -560,7 +560,7 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
   });
   try {
     await page.getByTestId("topbar-settings").click();
-    await page.getByRole("button", { name: "Back up now" }).click();
+    await mainButton(page, "Back up now").click();
     const bar = page.locator(".sc-notify-progress-indeterminate");
     await expect(bar).toBeVisible();
     // The toast host starts below the top bar, so a toast never covers the bar's right-hand controls.
@@ -656,7 +656,7 @@ test.describe("on a coarse pointer", () => {
   test("the actors, conditions and factions panels keep their fields at least 44px tall", async ({ page, account }) => {
     await enterFreshWorld(page, `Touch Panels ${Date.now().toString(36)}`, account);
     const targets: [string, string[]][] = [
-      ["actors:panel", [".actors .actor-search", ".actors form input", ".actors form label:has(select):has-text(\"Visual\")"]],
+      ["actors:panel", [".actors .actor-search", ".actors form input", ".actors form .field:has-text(\"Visual\") .sc-select"]],
       ["conditions:panel", [".conditions input"]],
       ["factions:panel", [".factions input"]],
     ];

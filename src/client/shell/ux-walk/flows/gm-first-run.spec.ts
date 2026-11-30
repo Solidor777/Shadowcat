@@ -189,7 +189,7 @@ test("gm-first-run", async ({ openWalk }) => {
     hasValue(accountPassword, PLAYER_PASSWORD),
     { dependsOn: settingsDeps },
   );
-  await session.step("create-account", (io) => io.tap(createAccount), page.getByText(`Created account ${PLAYER_A}.`), {
+  await session.step("create-account", (io) => io.tap(createAccount), page.getByText(`Created account ${PLAYER_A}.`).and(page.locator(":not([aria-live])")), {
     dependsOn: ["type-account-name", "type-account-password"],
   });
   await session.step(
@@ -199,11 +199,11 @@ test("gm-first-run", async ({ openWalk }) => {
       await io.typeInto(accountPassword, PLAYER_PASSWORD);
       await io.tap(createAccount);
     },
-    page.getByText(`Created account ${PLAYER_B}.`),
+    page.getByText(`Created account ${PLAYER_B}.`).and(page.locator(":not([aria-live])")),
     { dependsOn: ["create-account"] },
   );
 
-  const createInvite = page.getByRole("button", { name: "Create invite" });
+  const createInvite = page.getByRole("button", { name: "Create invite" }).and(page.locator(":not(.sc-empty-state-action)"));
   const invitesTitle = page.getByRole("heading", { name: "World invites" });
   await session.step("open-members", (io) => io.tap(invitesTitle), invitesTitle, { dependsOn: settingsDeps });
   await session.step("create-invite", (io) => io.tap(createInvite), page.getByLabel("Invite code"), {
