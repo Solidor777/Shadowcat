@@ -37,6 +37,7 @@ export const assetBrowser: Module = {
     registerSetting(ctx, {
       id: "asset-browser:layout",
       labelKey: "assetBrowser.layoutSetting",
+      category: "appearance",
       field: {
         kind: "select",
         get: () => assetLayoutPreference.value,
