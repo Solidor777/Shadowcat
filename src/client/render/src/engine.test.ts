@@ -2318,7 +2318,7 @@ describe("fit to the visible map", () => {
     });
     engine.setViewport(1280, 800);
     engine.start();
-    return { backend, engine, frame: (payload: unknown) => onUpdate({ payload, computedAtSeq: 1 }) };
+    return { backend, engine, frame: (payload: unknown, computedAtSeq = 1) => onUpdate({ payload, computedAtSeq }) };
   }
   const view = { w: 1280, h: 800 };
 
@@ -2335,6 +2335,13 @@ describe("fit to the visible map", () => {
   it("a player's first frame fits the revealed cells' box", () => {
     const { backend, frame } = makeFitEngine();
     frame({ mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 500, 100, 500, 300, 100, 300] }] });
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
+  });
+
+  it("fits from a vision frame the document watermark still defers", () => {
+    const { backend, frame } = makeFitEngine();
+    frame({ mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 500, 100, 500, 300, 100, 300] }] }, 9);
     backend.runTicker(16);
     expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
   });

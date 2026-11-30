@@ -342,8 +342,8 @@ export class RenderEngine implements SceneToolHost {
   /** Highest computed_at_seq applied to the mask; guards against regressing to an
    * older derived frame (latest-wins). */
   private lastAppliedSeq = -1;
-  /** Whether a `vision` frame has been applied; a fogged viewer's fit waits for the first one so it
-   * never fits to the pre-frame `mode:"all"` default. */
+  /** Whether a `vision` frame has been received (applied or still watermark-deferred); a fogged
+   * viewer's fit waits for the first one so it never fits to the pre-frame `mode:"all"` default. */
   private visionSeen = false;
   /** The scene id the camera was last auto-fitted to, so each viewed scene fits once. */
   private fittedScene: string | null = null;
@@ -786,6 +786,7 @@ export class RenderEngine implements SceneToolHost {
     if (frame.computedAtSeq <= this.lastAppliedSeq) return;
     if (this.pendingDerived && frame.computedAtSeq <= this.pendingDerived.seq) return;
     this.lastRawPayload = frame.payload;
+    this.visionSeen = true;
     // Lighting is cosmetic — applied eagerly here (monotonic order already honored by the
     // guards above), NOT held behind the appliedSeq watermark that fog uses for document
     // consistency. Exactly one retarget per non-dropped frame (a light sweep's end cells are
@@ -1812,7 +1813,7 @@ export class RenderEngine implements SceneToolHost {
   }
 
   /** Fits the camera once per viewed scene, on the first ticker frame that has a viewport, the
-   * scene document and (when a vision channel is wired) an applied vision frame.
+   * scene document and (when a vision channel is wired) a received vision frame.
    * @example
    * ```
    * // private method; not part of the public API
@@ -1841,8 +1842,11 @@ export class RenderEngine implements SceneToolHost {
     const sceneId = this.viewedScene();
     const scene = sceneId === null ? undefined : this.opts.store.get(sceneId);
     if (!scene) return null;
-    if (this.lastInput.mode === "masked") {
-      return boundingBox(this.lastInput.visible.flatMap((p) => pointPairs(p.points))) ?? this.ownTokensRect() ?? this.sceneRect(scene);
+    // A frame the document watermark still defers (pendingDerived) already carries what the fit
+    // needs; waiting for the watermark would leave a viewer who joins a quiet world unfitted.
+    const input = this.pendingDerived ? this.toVisibility(this.pendingDerived.payload) : this.lastInput;
+    if (input.mode === "masked") {
+      return boundingBox(input.visible.flatMap((p) => pointPairs(p.points))) ?? this.ownTokensRect() ?? this.sceneRect(scene);
     }
     return this.sceneRect(scene);
   }
