@@ -68,7 +68,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("the expiry-note override writes the chosen audience onto the scene and reports the scene tier", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "visible" }), scene({ expiryNotice: "gm_only" })), dispatchIntent }) });
-    expect(screen.getByTestId("provenance:combat.scene.expiryNotice").textContent).toBe("gameSettings.source.scene");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.expiryNotice" })).toBeTruthy();
     const sel = screen.getByLabelText("gameSettings.combat.scene.expiryNotice");
     expect((await readOptions(sel)).selected).toBe("gm_only");
     await pickOption(sel, "__inherit");
@@ -104,19 +104,20 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     expect(screen.getByText("gameSettings.resources.invalid")).toBeTruthy();
   });
 
-  it("the provenance hint reflects a scene override, and the effective-rules summary in CombatSettings updates through the shared store", async () => {
+  it("a scene override shows its reset arrow, and the effective-rules summary in CombatSettings follows it", async () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ enforcement: "hard" })), dispatchIntent: vi.fn() }) });
-    expect(screen.getByTestId("provenance:combat.scene.enforcement").textContent).toBe("gameSettings.source.scene");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset gameSettings.combat.scene.interpretation" })).toBeNull();
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
     expect(cell.textContent).toBe('"hard"');
   });
 
-  it("the provenance hint and the effective-rules summary react to a scene override written after mount", async () => {
+  it("the reset arrow and the effective-rules summary react to a scene override written after mount", async () => {
     // Mounted with NO scene override — both readouts must move once the override lands through
     // the shared store, not only reflect whatever was present at first render.
     const store = storeWith(ws(), scene());
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
-    expect(screen.getByTestId("provenance:combat.scene.enforcement").textContent).not.toBe("gameSettings.source.scene");
+    expect(screen.queryByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeNull();
     const cell = screen.getByTestId("gameSettings:combat-effective-combat.enforcement");
     expect(cell.textContent).not.toBe('"hard"');
 
@@ -126,26 +127,27 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     });
     await tick();
 
-    expect(screen.getByTestId("provenance:combat.scene.enforcement").textContent).toBe("gameSettings.source.scene");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.enforcement" })).toBeTruthy();
     expect(cell.textContent).toBe('"hard"');
   });
 
-  it("CombatSceneOverrides' own provenance hint reacts to a WORLD-tier write with no scene override at all", async () => {
+  it("CombatSceneOverrides' resolved movement resource reacts to a WORLD-tier write with no scene override at all", async () => {
     // Isolates `prov`'s OWN `ctx.documents` subscription from the scene document's identity
     // change: the scene document here is never touched, so a reactivity path that only follows
     // the `scene` prop (as a scene-tier edit incidentally does, via `GameSettingsPanel`'s own
     // reactive `scene` derived re-deriving a fresh reference) would NOT catch a missing
     // subscription here — only `prov`'s own `subscribe()` call does.
-    const store = storeWith(ws(), scene());
+    const store = storeWith(ws(), scene(), buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
-    expect(screen.getByTestId("provenance:combat.scene.enforcement").textContent).toBe("gameSettings.source.engine");
+    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    expect((await readOptions(sel)).selected).toBe("__inherit");
 
     store.applyCommand({
       seq: 2, world_id: "w1", author: "a", ts: 1,
-      ops: [{ op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: null, new: { enforcement: "warn" } }] }],
+      ops: [{ op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: null, new: { movementResource: "gold" } }] }],
     });
     await tick();
 
-    expect(screen.getByTestId("provenance:combat.scene.enforcement").textContent).toBe("gameSettings.source.world");
+    expect((await readOptions(sel)).selected).toBe("gold");
   });
 });

@@ -1,4 +1,4 @@
-import { PANEL_CONTRACT, type Module } from "@shadowcat/core";
+import { PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, type Module } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 
 /** GM game configuration: scene vision/lighting defaults + per-scene overrides,
@@ -10,7 +10,7 @@ export const gameSettings: Module = {
     id: "game-settings",
     version: "0.1.0",
     dependencies: { "core-ui": "^0.1.0" },
-    requires: [PANEL_CONTRACT],
+    requires: [PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT],
     provides: [],
   },
   register(ctx) {

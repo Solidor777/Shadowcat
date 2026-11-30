@@ -67,9 +67,8 @@ describe("gradation band editor", () => {
       buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1"),
       buildChatSettingsDoc("w1", chatEngine, "chat1"),
     ]);
-    // World defaults, gradation, vision modes, dice, chat, audio and scene all render: six fieldsets
-    // plus the unframed world-defaults rows above them.
-    expect(container.querySelectorAll("fieldset").length).toBeGreaterThanOrEqual(6);
+    // World defaults, gradation, vision modes, dice, chat, audio and scene all render as sections.
+    expect(container.querySelectorAll(".sc-settings-section").length).toBeGreaterThanOrEqual(6);
     expect(container.querySelector('[aria-haspopup="listbox"][aria-label="Movement restriction"]')).not.toBeNull();
     expect(container.querySelectorAll("button").length).toBeGreaterThan(3);
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);

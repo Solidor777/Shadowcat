@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
 import Harness from "./__fixtures__/SettingsLayoutHarness.svelte";
 
 const device = vi.hoisted(() => ({ value: "pc" as "pc" | "tablet" | "phone" }));
@@ -52,6 +53,23 @@ describe("SettingsLayout", () => {
     expect(rows).toHaveLength(3);
     expect(rows.map((row) => row.hidden)).toEqual([true, false, true]);
     expect(container.querySelector(".sc-settings-layout")!.classList.contains("filtering")).toBe(true);
+  });
+
+  it("opens the requested category and reports it shown once", async () => {
+    const onCategoryShown = vi.fn();
+    const { container } = render(Harness, { props: { requestedCategory: "appearance", onCategoryShown } });
+    await tick();
+    expect(container.querySelector("[data-category='appearance']")!.getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByLabelText("Role")).toBeNull();
+    expect(onCategoryShown).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps All settings for an unknown requested category and still reports it shown", async () => {
+    const onCategoryShown = vi.fn();
+    const { container } = render(Harness, { props: { requestedCategory: "nope", onCategoryShown } });
+    await tick();
+    expect(container.querySelector("[data-category='all']")!.getAttribute("aria-current")).toBe("page");
+    expect(onCategoryShown).toHaveBeenCalledTimes(1);
   });
 
   it("renders the categories as tabs with arrow-key movement on a touch device", async () => {
