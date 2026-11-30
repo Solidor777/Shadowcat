@@ -69,7 +69,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
   session.note("save-scene-config: no such control; each scene setting is written when its field changes");
 
   // The grid field lives in the game settings panel, which the scene browser now covers.
-  const gameSettings = page.getByRole("region", { name: "Game settings", exact: true });
+  const gameSettings = page.getByRole("region", { name: "game-settings:panel", exact: true });
   const gameDeps = await showPanelSteps(session, "game-settings:panel", "show-game-settings", gameSettings);
   // The stage host reports no grid attribute, so the grid redraw is the only signal.
   const gridWatch = watchPixels(page);
