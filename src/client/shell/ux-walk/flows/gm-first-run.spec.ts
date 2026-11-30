@@ -86,11 +86,13 @@ test("gm-first-run", async ({ openWalk }) => {
   const session = await openWalk("gm");
   const page = session.page;
   const username = page.getByLabel("Username");
-  const password = page.getByLabel("Password");
+  const password = page.getByLabel("Password", { exact: true });
+  const confirm = page.getByLabel("Confirm password");
 
   await session.step("open-app", async () => { await page.goto("/"); }, page.getByRole("button", { name: "Create admin" }));
   await session.step("type-admin-name", (io) => io.typeInto(username, ADMIN.username), hasValue(username, ADMIN.username));
   await session.step("type-admin-password", (io) => io.typeInto(password, ADMIN.password), hasValue(password, ADMIN.password));
+  await session.step("type-admin-confirm", (io) => io.typeInto(confirm, ADMIN.password), hasValue(confirm, ADMIN.password));
   await session.step(
     "create-admin",
     (io) => io.tap(page.getByRole("button", { name: "Create admin" })),

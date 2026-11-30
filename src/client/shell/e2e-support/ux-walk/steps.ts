@@ -35,7 +35,7 @@ export function stageHost(page: Page): Locator {
  * @example
  * ```ts
  * declare const session: import("./session").WalkSession;
- * await loginSteps(session, { username: "ops", password: "pw-boot" });
+ * await loginSteps(session, { username: "ops", password: "pw-boot-admin-1" });
  * ```
  */
 export async function loginSteps(session: WalkSession, credentials: Credentials): Promise<void> {
@@ -65,7 +65,7 @@ export async function loginSteps(session: WalkSession, credentials: Credentials)
  * @example
  * ```ts
  * declare const session: import("./session").WalkSession;
- * await enterWorldSteps(session, { username: "ops", password: "pw-boot" }, "Mock World");
+ * await enterWorldSteps(session, { username: "ops", password: "pw-boot-admin-1" }, "Mock World");
  * ```
  */
 export async function enterWorldSteps(session: WalkSession, credentials: Credentials, worldName: string): Promise<void> {

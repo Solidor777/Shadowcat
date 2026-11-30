@@ -68,7 +68,15 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
 }) => {
   await page.goto("/");
   await page.getByLabel("Username").fill(ADMIN_NAME);
-  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  // A short password and a mismatched confirmation each name their problem and hold Create admin.
+  await page.getByLabel("Password", { exact: true }).fill("elevenchars");
+  await expect(page.getByText("Too short")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
+  await page.getByLabel("Confirm password").fill(`${ADMIN_PASSWORD}-x`);
+  await expect(page.getByText("Does not match")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create admin" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
+  await page.getByLabel("Confirm password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Create admin" }).click();
 
   // The Welcome screen shows between setup and login, with the hosting guide link.

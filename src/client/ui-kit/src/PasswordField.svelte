@@ -10,6 +10,7 @@
     autocomplete,
     id,
     required = false,
+    describedBy,
   }: {
     /** The typed password; bindable. */
     value?: string;
@@ -21,6 +22,8 @@
     id?: string;
     /** Whether the browser requires a value before submit. */
     required?: boolean;
+    /** Ids of the elements that describe the input (a rule line, a field message), space-separated. */
+    describedBy?: string;
   } = $props();
 
   /** Generated fallback id, unique per component instance. */
@@ -42,6 +45,7 @@
       bind:value
       {autocomplete}
       {required}
+      aria-describedby={describedBy}
     />
     <button
       type="button"

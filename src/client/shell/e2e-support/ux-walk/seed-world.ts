@@ -226,7 +226,7 @@ async function call(
  * @example
  * ```ts
  * declare const api: import("@playwright/test").APIRequestContext;
- * await logIn(api, { username: "ops", password: "pw-boot" });
+ * await logIn(api, { username: "ops", password: "pw-boot-admin-1" });
  * ```
  */
 async function logIn(api: APIRequestContext, credentials: Credentials): Promise<void> {

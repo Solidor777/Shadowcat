@@ -61,7 +61,7 @@ export async function newE2EContext(
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * await login(page, "ops", "pw-boot");
+ * await login(page, "ops", "pw-boot-admin-1");
  * ```
  */
 export async function login(
@@ -335,7 +335,7 @@ export const test = base.extend<
       const password = "pw-e2e-worker";
       const context = await newE2EContext(browser);
       const page = await context.newPage();
-      await login(page, "ops", "pw-boot");
+      await login(page, "ops", "pw-boot-admin-1");
       await page.getByLabel("New world name").fill(`Worker Setup ${suffix}`);
       await page.getByRole("button", { name: "Create world" }).click();
       await page.getByTestId("launcher-trigger").click();
