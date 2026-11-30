@@ -1597,7 +1597,7 @@ test("an empty world shows the no-active-scene block, with an Open Scenes button
     props: { createBackend: async () => fakeBackend() },
     context: setAppContextForTest({ role: "gm", viewedSceneId: null, panels, subscribeScene: () => ({ unsubscribe() {} }) }),
   });
-  const block = gm.getByRole("status");
+  const block = gm.getByText("stage.noActiveScene");
   expect(block.textContent).toContain("stage.noActiveScene");
   await fireEvent.click(gm.getByText("stage.openScenes"));
   expect(open).toHaveBeenCalledWith("scene-browser:panel");
@@ -1607,7 +1607,7 @@ test("an empty world shows the no-active-scene block, with an Open Scenes button
     props: { createBackend: async () => fakeBackend() },
     context: setAppContextForTest({ role: "player", viewedSceneId: null, panels, subscribeScene: () => ({ unsubscribe() {} }) }),
   });
-  expect(player.getByRole("status").textContent).toContain("stage.noActiveScene");
+  expect(player.getByText("stage.noActiveScene")).not.toBeNull();
   expect(player.queryByText("stage.openScenes")).toBeNull();
 });
 
@@ -1616,7 +1616,7 @@ test("a world with a viewed scene shows no no-active-scene block", async () => {
     props: { createBackend: async () => fakeBackend() },
     context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 } }), subscribeScene: () => ({ unsubscribe() {} }) }),
   });
-  expect(view.queryByRole("status")).toBeNull();
+  expect(view.queryByText("stage.noActiveScene")).toBeNull();
   expect(view.queryByText("stage.openScenes")).toBeNull();
 });
 
@@ -1636,12 +1636,12 @@ test("the no-active-scene block follows a real store: it hides when the first sc
   // A live getter, as `WorldSession.viewedSceneId` reads the optimistic store on every access.
   Object.defineProperty(map.get(__APP_CONTEXT_KEY__), "viewedSceneId", { get: () => resolveViewedScene(store) });
   const view = render(Stage, { props: { createBackend: async () => fakeBackend() }, context: map });
-  expect(view.queryByRole("status")).not.toBeNull();
+  expect(view.queryByText("stage.noActiveScene")).not.toBeNull();
   const scene = buildSceneDoc("w1", { grid: { kind: "square", size: 100, distance: null } }, "sA");
   store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: scene }] } as never);
-  await vi.waitFor(() => expect(view.queryByRole("status")).toBeNull());
+  await vi.waitFor(() => expect(view.queryByText("stage.noActiveScene")).toBeNull());
   store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops: [{ op: "delete", doc: scene }] } as never);
-  await vi.waitFor(() => expect(view.queryByRole("status")).not.toBeNull());
+  await vi.waitFor(() => expect(view.queryByText("stage.noActiveScene")).not.toBeNull());
 });
 
 test("the stage host is the skip-link target for the map", async () => {
@@ -1651,4 +1651,49 @@ test("the stage host is the skip-link target for the map", async () => {
   });
   await vi.waitFor(() => expect(container.querySelector(".stage-host")).toBeTruthy());
   expect(container.querySelector(".stage-host")?.id).toBe("sc-stage");
+});
+
+/**
+ * Renders a Stage over scene `s1` whose backend holds its first-frame loads until `settle` runs.
+ * @returns The rendered container, the recorded notices and the settle callback.
+ * @example
+ * ```
+ * // test helper
+ * const { container, settle } = await renderHeldStage();
+ * ```
+ */
+async function renderHeldStage(): Promise<{ container: HTMLElement; notices: { message: string; level: string | undefined }[]; settle: (loaded: boolean) => void }> {
+  let settle!: (loaded: boolean) => void;
+  const held = new Promise<boolean>((resolve) => { settle = resolve; });
+  const backend = { ...fakeBackend(), settleLoads: () => held };
+  const notices: { message: string; level: string | undefined }[] = [];
+  const { container } = render(Stage, {
+    props: { createBackend: async () => backend },
+    context: setAppContextForTest({
+      documents: sceneDocs({ grid: { kind: "square", size: 100 } }),
+      viewedSceneId: "s1",
+      subscribeScene: () => ({ unsubscribe() {} }),
+      notify: (message, level) => { notices.push({ message, level }); },
+    }),
+  });
+  const host = container.querySelector(".stage-host") as HTMLElement;
+  await vi.waitFor(() => expect(host.dataset.renderReady).toBe("true"));
+  return { container, notices, settle };
+}
+
+test("shows the loading spinner until the engine reveals the map", async () => {
+  const { container, notices, settle } = await renderHeldStage();
+  const spinner = container.querySelector(".stage-spinner") as HTMLElement;
+  expect(spinner.getAttribute("role")).toBe("status");
+  expect(spinner.dataset.state).toBe("loading");
+  settle(true);
+  await vi.waitFor(() => expect(spinner.dataset.state).toBe("done"));
+  expect(notices).toEqual([]);
+});
+
+test("warns when some map images failed to load", async () => {
+  const { container, notices, settle } = await renderHeldStage();
+  settle(false);
+  await vi.waitFor(() => expect((container.querySelector(".stage-spinner") as HTMLElement).dataset.state).toBe("done"));
+  expect(notices).toEqual([{ message: "stage.imagesFailed", level: "warning" }]);
 });

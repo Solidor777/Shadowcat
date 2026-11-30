@@ -60,6 +60,16 @@ test("the map fits the screen on load", async ({ page, account }) => {
   expect(Math.abs(cy - 5000) * scale).toBeLessThanOrEqual(32);
 });
 
+// The map stays hidden behind the loading spinner until its pictures load; a world with no
+// pictures to wait for ends with the spinner settled.
+test("the loading spinner settles once the map is revealed", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Reveal World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect(page.locator(".stage-spinner")).toHaveAttribute("data-state", "done");
+});
+
 test("the GM starts with the select tool active", async ({ page, account }) => {
   await login(page, account.username, account.password);
   await page.getByLabel("New world name").fill("Select Start World");

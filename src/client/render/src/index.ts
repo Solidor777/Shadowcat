@@ -25,7 +25,7 @@ export { wrapDirtyTracking } from "./dirty-backend";
 export { SceneReconciler } from "./reconciler";
 export { Compositor } from "./compositor";
 export { pointInPolygon, isTokenRevealed } from "./reveal";
-export { RenderEngine, type RenderEngineOpts, type SubscribeScene, type SceneSubscription, type ThemeColors } from "./engine";
+export { RenderEngine, STAGE_REVEAL_TIMEOUT_MS, type RevealOutcome, type RenderEngineOpts, type SubscribeScene, type SceneSubscription, type ThemeColors } from "./engine";
 export { PixiBackend, createPixiBackend, composeTokenFxMatrix } from "./pixi-backend";
 export { dashPath } from "./dash";
 export { nameplateClearance } from "./nameplate";

@@ -95,6 +95,9 @@
   /** Live engine handle for the GM vision control and the theme-swap recolor
    * (set after async init; `$state` so the recolor effect below observes it). */
   let engineRef = $state<RenderEngine | null>(null);
+  /** Whether the engine is holding the scene content hidden while its pictures load; drives the
+   * spinner. Starts `true` so the spinner shows from mount, before the backend exists. */
+  let loading = $state(true);
   /** GM vision mode: "all" (no fog), "fog" (client-only full-fog preview), or "as:<userId>"
    * (see-as-player: re-subscribe vision as that user — server-gated to GMs). */
   let gmView = $state("all");
@@ -307,6 +310,12 @@
       // store subscription). start's applyCamera redraws the grid once more with
       // identical inputs — idempotent initial-frame work, intentional.
       e.setViewport(host.clientWidth, host.clientHeight);
+      // Registered before `start`, which can hold or reveal synchronously.
+      e.onHold(() => { loading = true; });
+      e.onReveal((outcome) => {
+        loading = false;
+        if (outcome !== "loaded") ctx.notify(t("stage.imagesFailed"), "warning");
+      });
       e.start();
       // Tools reach this engine via the AppContext scene bridge.
       detachScene = scene.attach(e);
@@ -723,6 +732,13 @@
     active={ctx.viewedLevel}
     onSelect={(id) => ctx.setViewedLevel(id)}
   />
+  <div
+    class="stage-spinner"
+    role="status"
+    aria-label={t("stage.loading")}
+    aria-hidden={loading ? undefined : "true"}
+    data-state={loading ? "loading" : "done"}
+  ></div>
   {#if noActiveScene}
     <div class="stage-empty" role="status">
       <p>{t("stage.noActiveScene")}</p>
@@ -768,6 +784,35 @@
     overflow: hidden;
     background: var(--surface-base);
     touch-action: none; /* let pointer gestures drive pan/zoom on touch (#10) */
+  }
+  /* A subtle 24px ring centred over the canvas; it fades out when the scene is revealed. */
+  .stage-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    box-sizing: border-box;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0.8;
+  }
+  .stage-spinner[data-state="done"] {
+    opacity: 0;
+  }
+  @keyframes sc-stage-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-reduced-motion])) .stage-spinner {
+      animation: sc-stage-spin 0.8s linear infinite;
+      transition: opacity var(--motion-out) ease-out;
+    }
   }
   .stage-overlays {
     position: absolute;

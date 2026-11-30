@@ -51,6 +51,15 @@ itself lives in `src/client/render`, not in this module.
   and faded (`TokenFx` `desaturate` + the new `alpha` entry, composed into the
   same `ColorMatrixFilter` as every other token art effect — no separate
   opacity mechanism).
+- **Map reveal**: on each scene load `RenderEngine` hides the scene content until the
+  background and the token pictures of the first frame have loaded, then shows it at once.
+  `RenderEngine.onHold(cb)` fires when a hold begins and `RenderEngine.onReveal(cb)` fires
+  with `"loaded"`, `"failed"` (some picture did not load; the fallback art draws) or
+  `"timeout"` (`STAGE_REVEAL_TIMEOUT_MS`, 8000 ms, passed first; the rest appears as it
+  arrives). A scene with nothing to load reveals at once. `Stage.svelte` shows a spinner
+  (`role="status"`, `data-state`) while held and posts a warning notice on `"failed"` or
+  `"timeout"`. A custom `DisplayBackend` opts in with the optional `setSceneVisible` and
+  `settleLoads` members; without them the content shows immediately.
 - **Observability**: `data-level` (the viewed level id, or `""`) and
   `data-token-count` (the viewed scene's token count, scoped to the viewed
   level) are written wherever the stage's other read-only debug attributes

@@ -244,6 +244,14 @@ export interface ThemeColors {
   mutedColor?: number;
 }
 
+/** How long a scene's content stays hidden waiting for its background and token pictures before
+ * it is shown regardless, in milliseconds; whatever has not loaded yet appears as it arrives. */
+export const STAGE_REVEAL_TIMEOUT_MS = 8000;
+
+/** How a scene's reveal ended: every first-frame picture loaded, at least one failed to load, or
+ * the wait ran out first. */
+export type RevealOutcome = "loaded" | "failed" | "timeout";
+
 /** Orchestrates the render model over a DisplayBackend: layers, camera, grid, and
  * the store-driven reconciler. Framework- and Pixi-free (the backend is injected). */
 export class RenderEngine implements SceneToolHost {
@@ -486,6 +494,16 @@ export class RenderEngine implements SceneToolHost {
   /** Set by the dirty-tracking backend wrapper on every draw call; consumed and cleared by the
    * idle-skip ticker branch. Starts `true` so the very first tick always renders. */
   private dirty = true;
+  /** The viewed scene id the current reveal wait belongs to; `undefined` before the first arm. */
+  private revealScene: string | null | undefined = undefined;
+  /** Bumped on every arm and on destroy; a settle or timeout carrying an older value is stale. */
+  private revealGen = 0;
+  /** The pending `STAGE_REVEAL_TIMEOUT_MS` timer of the current reveal wait, if any. */
+  private revealTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Listeners registered through `onReveal`. */
+  private readonly revealListeners = new Set<(outcome: RevealOutcome) => void>();
+  /** Listeners registered through `onHold`. */
+  private readonly holdListeners = new Set<() => void>();
   /** EMA-smoothed ticker rate, `null` until the first sample (its own doc names the smoothing
    * window: ~30 ticks). */
   private statsFpsEma: number | null = null;
@@ -596,6 +614,7 @@ export class RenderEngine implements SceneToolHost {
     this.walls.reconcile();
     this.regions.reconcile();
     this.lights.reconcile();
+    this.armReveal();
     this.unsubscribe = this.opts.store.subscribe(() => {
       this.reconciler.reconcile();
       this.tokens.reconcile();
@@ -605,6 +624,7 @@ export class RenderEngine implements SceneToolHost {
       this.walls.reconcile();
       this.regions.reconcile();
       this.lights.reconcile();
+      this.armReveal();
       this.flushPendingDerived();
     });
     this.backend.startTicker((dt) => {
@@ -1004,6 +1024,7 @@ export class RenderEngine implements SceneToolHost {
     this.walls.reconcile();
     this.regions.reconcile();
     this.lights.reconcile();
+    this.armReveal();
     if (this.lastRawPayload !== undefined) {
       this.renderVisibility();
     }
@@ -2447,6 +2468,115 @@ export class RenderEngine implements SceneToolHost {
     this.backend.drawGrid(this.grid.lines(rect), this.gridColor);
   }
 
+  /** Registers a listener for the moment a scene's content is shown after a load. On each scene
+   * load (`start`, a viewed-scene switch, a scene arriving in the store) the engine hides the
+   * content while the background and the token pictures of the first frame load, then shows it
+   * and reports how the wait ended. A scene with nothing to load reports `"loaded"` at once.
+   * @param cb Called with `"loaded"` when every picture loaded, `"failed"` when any failed
+   * (failed parts draw their fallback), or `"timeout"` after `STAGE_REVEAL_TIMEOUT_MS`.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * const off = engine.onReveal((outcome) => { void outcome; });
+   * off();
+   * ```
+   */
+  onReveal(cb: (outcome: RevealOutcome) => void): () => void {
+    this.revealListeners.add(cb);
+    return () => { this.revealListeners.delete(cb); };
+  }
+
+  /** Registers a listener for the moment the engine starts holding a scene's content hidden
+   * while it loads (the counterpart of {@link onReveal}).
+   * @param cb Called with no arguments each time a hold begins.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * const off = engine.onHold(() => {});
+   * off();
+   * ```
+   */
+  onHold(cb: () => void): () => void {
+    this.holdListeners.add(cb);
+    return () => { this.holdListeners.delete(cb); };
+  }
+
+  /** Starts a reveal wait when the viewed scene differs from the one the last wait belonged to:
+   * snapshots the image loads the latest reconcile started, hides the scene content until they
+   * settle or `STAGE_REVEAL_TIMEOUT_MS` passes, then shows it. A viewed scene of `null`, or a
+   * backend with nothing in flight (or no `settleLoads`), reveals at once.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.armReveal();
+   * ```
+   */
+  private armReveal(): void {
+    const scene = this.viewedScene();
+    if (scene === this.revealScene) return;
+    this.revealScene = scene;
+    this.cancelReveal();
+    const gen = this.revealGen;
+    const pending = scene === null ? null : (this.backend.settleLoads?.() ?? null);
+    if (pending === null) {
+      this.backend.setSceneVisible?.(true);
+      this.emitReveal("loaded");
+      return;
+    }
+    this.backend.setSceneVisible?.(false);
+    for (const cb of [...this.holdListeners]) cb();
+    this.revealTimer = setTimeout(() => this.finishReveal(gen, "timeout"), STAGE_REVEAL_TIMEOUT_MS);
+    void pending.then((loaded) => this.finishReveal(gen, loaded ? "loaded" : "failed"));
+  }
+
+  /** Ends the reveal wait `gen` belongs to: shows the content and reports `outcome`. A stale
+   * `gen` (a newer wait began, or the engine was destroyed) does nothing.
+   * @param gen The wait generation the caller was armed with.
+   * @param outcome How the wait ended.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.finishReveal(this.revealGen, "loaded");
+   * ```
+   */
+  private finishReveal(gen: number, outcome: RevealOutcome): void {
+    if (gen !== this.revealGen) return;
+    this.cancelReveal();
+    this.backend.setSceneVisible?.(true);
+    this.emitReveal(outcome);
+  }
+
+  /** Reports `outcome` to every `onReveal` listener.
+   * @param outcome How the wait ended.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.emitReveal("loaded");
+   * ```
+   */
+  private emitReveal(outcome: RevealOutcome): void {
+    for (const cb of [...this.revealListeners]) cb(outcome);
+  }
+
+  /** Drops the pending reveal timer and invalidates any settle still in flight.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.cancelReveal();
+   * ```
+   */
+  private cancelReveal(): void {
+    this.revealGen++;
+    if (this.revealTimer !== null) clearTimeout(this.revealTimer);
+    this.revealTimer = null;
+  }
+
   /** Tears down this engine instance: unsubscribes from the document store and the `vision`
    * channel, then calls `DisplayBackend.destroy()` — which releases all GPU resources and
    * detaches the canvas. Does not individually tear down each doc-type
@@ -2462,6 +2592,7 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   destroy(): void {
+    this.cancelReveal();
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.sceneSub?.unsubscribe();

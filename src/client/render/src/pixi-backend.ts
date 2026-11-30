@@ -585,15 +585,48 @@ export class PixiBackend implements DisplayBackend {
    */
   private async loadAssetTexture(url: string): Promise<Texture | null> {
     this.textureCache.beginLoad(url);
+    let loaded = false;
     try {
       // A load that produced nothing resolves `null` (the caller's "no art" path) rather than
       // rejecting — the same contract the extension gate produced for every load.
       const texture = await Assets.load<Texture>({ src: url, parser: "loadTextures" }).catch(() => null);
       if (texture !== null) this.textureCache.register(url, estimateTextureBytes(texture), Date.now());
+      loaded = texture !== null;
       return texture;
     } finally {
-      this.textureCache.endLoad(url);
+      this.textureCache.endLoad(url, loaded);
     }
+  }
+
+  /** `DisplayBackend.settleLoads`: waits on `TextureCacheManager.settleInFlight`, the set of loads
+   * every `loadAssetTexture` call brackets with `beginLoad`/`endLoad`.
+   * @returns `null` when nothing is loading, else a promise of "every load produced a texture".
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * const pending = backend.settleLoads();
+   * void pending;
+   * ```
+   */
+  settleLoads(): Promise<boolean> | null {
+    return this.textureCache.settleInFlight();
+  }
+
+  /** `DisplayBackend.setSceneVisible`: toggles the `world` container, which parents every layer
+   * and token; the stage-level fog cross-fade sprites and the clear colour are unaffected.
+   * @param visible `false` hides the scene content; `true` shows it.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.setSceneVisible(false);
+   * ```
+   */
+  setSceneVisible(visible: boolean): void {
+    this.world.visible = visible;
   }
 
   /** `DisplayBackend.ensureLayers`: create any layer Containers named in `orderedIds` that don't

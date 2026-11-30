@@ -69,6 +69,12 @@ export function wrapDirtyTracking(backend: DisplayBackend, onDirty: () => void):
     // Budget setting, not a draw — same exclusion class as setFrameCap/setRenderScale; the
     // periodic sweep it configures runs off tickTokenAnimations, itself already excluded.
     setTextureBudget: (bytes) => backend.setTextureBudget(bytes),
+    // Visibility is a draw: hiding or showing the scene changes the next frame.
+    setSceneVisible: backend.setSceneVisible
+      ? (visible) => { onDirty(); backend.setSceneVisible!(visible); }
+      : undefined,
+    // A read of the loads in flight, not a draw.
+    settleLoads: backend.settleLoads ? () => backend.settleLoads!() : undefined,
     render: () => backend.render(),
     destroy: () => backend.destroy(),
   };

@@ -1,6 +1,7 @@
-import { test, expect, describe, it, vi } from "vitest";
+import { test, expect, describe, it, vi, afterEach } from "vitest";
 import { DocumentStore, OptimisticClient, AssetResolver, DEFAULT_SCENE_BOUNDS, buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, PRESETS, parseBars, EMPTY_BARS } from "@shadowcat/core";
-import { RenderEngine, MockBackend, RULER_STALE_MS, fitTransform } from "./index";
+import { RenderEngine, MockBackend, RULER_STALE_MS, STAGE_REVEAL_TIMEOUT_MS, fitTransform } from "./index";
+import type { RevealOutcome } from "./index";
 import type { SceneTool } from "./index";
 import type { FootprintLookup } from "@shadowcat/core";
 
@@ -2411,5 +2412,73 @@ describe("fit to the visible map", () => {
     expect(backend.camera!.x).toBe(fitted.x + 40);
     engine.fitToVisible();
     expect(backend.camera).toEqual(fitted);
+  });
+});
+
+describe("scene reveal", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** An engine over scene `s1` whose backend holds its first-frame loads on the returned `settle`. */
+  function makeRevealEngine(withLoads: boolean) {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    let settle!: (loaded: boolean) => void;
+    if (withLoads) backend.pendingLoads = new Promise<boolean>((resolve) => { settle = resolve; });
+    const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 } });
+    const outcomes: RevealOutcome[] = [];
+    engine.onReveal((o) => outcomes.push(o));
+    return { backend, engine, outcomes, settle: (loaded: boolean) => settle(loaded) };
+  }
+
+  it("hides the scene content while the first-frame pictures load", () => {
+    const { backend, engine, outcomes } = makeRevealEngine(true);
+    engine.start();
+    expect(backend.sceneVisible).toBe(false);
+    expect(outcomes).toEqual([]);
+  });
+
+  it("shows the content and reports loaded once every picture loaded", async () => {
+    const { backend, engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    settle(true);
+    await vi.waitFor(() => expect(outcomes).toEqual(["loaded"]));
+    expect(backend.sceneVisible).toBe(true);
+  });
+
+  it("shows the content and reports failed when a picture failed", async () => {
+    const { backend, engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    settle(false);
+    await vi.waitFor(() => expect(outcomes).toEqual(["failed"]));
+    expect(backend.sceneVisible).toBe(true);
+  });
+
+  it("shows the content and reports timeout when a picture never settles", () => {
+    vi.useFakeTimers();
+    const { backend, engine, outcomes } = makeRevealEngine(true);
+    engine.start();
+    vi.advanceTimersByTime(STAGE_REVEAL_TIMEOUT_MS - 1);
+    expect(backend.sceneVisible).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(backend.sceneVisible).toBe(true);
+    expect(outcomes).toEqual(["timeout"]);
+  });
+
+  it("a settle after the timeout reports nothing more", async () => {
+    vi.useFakeTimers();
+    const { engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    vi.advanceTimersByTime(STAGE_REVEAL_TIMEOUT_MS);
+    settle(true);
+    await Promise.resolve();
+    expect(outcomes).toEqual(["timeout"]);
+  });
+
+  it("reveals at once when nothing is loading", () => {
+    const { backend, engine, outcomes } = makeRevealEngine(false);
+    engine.start();
+    expect(backend.sceneVisible).toBe(true);
+    expect(outcomes).toEqual(["loaded"]);
   });
 });

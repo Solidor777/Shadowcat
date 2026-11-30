@@ -100,6 +100,11 @@ export class MockBackend implements DisplayBackend {
   renderCount = 0;
   /** The callback recorded by `setContentChangedListener`; `null` until one is set. */
   contentChangedListener: (() => void) | null = null;
+  /** The last `setSceneVisible` value; `true` until the first call. */
+  sceneVisible = true;
+  /** What `settleLoads` returns: a test installs a promise to hold the engine's reveal, or leaves
+   * `null` for "nothing in flight". */
+  pendingLoads: Promise<boolean> | null = null;
 
   /** `DisplayBackend.ensureLayers`: records the requested z-order verbatim into `this.layers`,
    * replacing any previous value. Unlike `PixiBackend`, which idempotently creates/re-parents real
@@ -659,6 +664,32 @@ export class MockBackend implements DisplayBackend {
    */
   setContentChangedListener(listener: () => void): void {
     this.contentChangedListener = listener;
+  }
+  /** `DisplayBackend.setSceneVisible`: records `visible` into `this.sceneVisible`.
+   * @param visible The requested visibility.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.setSceneVisible(false);
+   * backend.sceneVisible; // false
+   * ```
+   */
+  setSceneVisible(visible: boolean): void {
+    this.sceneVisible = visible;
+  }
+  /** `DisplayBackend.settleLoads`: returns `this.pendingLoads`.
+   * @returns The test-installed promise, or `null` when none is installed.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * new MockBackend().settleLoads(); // null
+   * ```
+   */
+  settleLoads(): Promise<boolean> | null {
+    return this.pendingLoads;
   }
   /** Test helper: stands in for a texture load resolving after the draw call that requested it —
    * invokes the recorded content-changed listener, if any.

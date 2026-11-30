@@ -189,3 +189,42 @@ describe("TextureCacheManager", () => {
     expect(unload).toHaveBeenCalledExactlyOnceWith("a");
   });
 });
+
+describe("TextureCacheManager.settleInFlight", () => {
+  it("returns null when no load is in flight", () => {
+    expect(new TextureCacheManager().settleInFlight()).toBeNull();
+  });
+
+  it("resolves true once every load in flight at the call has ended loaded", async () => {
+    const cache = new TextureCacheManager();
+    cache.beginLoad("a");
+    cache.beginLoad("b");
+    const settled = cache.settleInFlight();
+    let done = false;
+    void settled?.then(() => { done = true; });
+    cache.endLoad("a");
+    await Promise.resolve();
+    expect(done).toBe(false);
+    cache.endLoad("b");
+    await expect(settled).resolves.toBe(true);
+  });
+
+  it("resolves false when any snapshotted load ended failed", async () => {
+    const cache = new TextureCacheManager();
+    cache.beginLoad("a");
+    cache.beginLoad("b");
+    const settled = cache.settleInFlight();
+    cache.endLoad("a", false);
+    cache.endLoad("b");
+    await expect(settled).resolves.toBe(false);
+  });
+
+  it("does not wait for a load that begins after the call", async () => {
+    const cache = new TextureCacheManager();
+    cache.beginLoad("a");
+    const settled = cache.settleInFlight();
+    cache.beginLoad("late");
+    cache.endLoad("a");
+    await expect(settled).resolves.toBe(true);
+  });
+});

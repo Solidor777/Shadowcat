@@ -1501,6 +1501,8 @@ export const en: Messages = {
   "scene-tools.tour.measure.body": "Drag across the scene to measure a distance or plan a route.",
   "scene-tools.tour.ping.title": "Ping",
   "scene-tools.tour.ping.body": "Click the scene to show everyone a spot.",
+  "stage.loading": "Loading map",
+  "stage.imagesFailed": "Some map images did not load.",
   "stage.noActiveScene": "No active scene",
   "stage.openScenes": "Open Scenes",
   "stage.viewGroup": "View",

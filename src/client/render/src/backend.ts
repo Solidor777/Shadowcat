@@ -147,6 +147,16 @@ export interface DisplayBackend {
    * no asynchronous attach never needs it.
    * @param listener Called with no arguments, after the attached content is in the scene graph. */
   setContentChangedListener?(listener: () => void): void;
+  /** Show or hide everything the scene draws (every layer, token and overlay under the camera
+   * transform) without touching the canvas clear colour. Optional: a backend without it always
+   * shows its content.
+   * @param visible `false` hides the scene content; `true` shows it. */
+  setSceneVisible?(visible: boolean): void;
+  /** Wait for the image loads in flight at this moment (the background and the token art the
+   * latest reconcile requested) to settle. Optional: a backend that loads nothing never needs it.
+   * @returns `null` when nothing is in flight; otherwise a promise that resolves `true` when all
+   * of those loads produced a texture and `false` when any produced none. It never rejects. */
+  settleLoads?(): Promise<boolean> | null;
   /** Release all GPU resources and detach the canvas. */
   destroy(): void;
 }

@@ -37,6 +37,17 @@ export class TextureCacheManager {
    * texture a still-outstanding load is about to display. */
   #inFlight = new Map<string, number>();
 
+  /** Callers of `settleInFlight` still waiting: each holds the loads that were in flight when it
+   * was created (url to outstanding count) and whether any of them has failed so far. */
+  #waiters = new Set<{
+    /** Snapshotted loads not yet ended, url to outstanding count. */
+    remaining: Map<string, number>;
+    /** Whether any snapshotted load ended failed. */
+    failed: boolean;
+    /** Settles the waiter's promise with "every load succeeded". */
+    resolve: (loaded: boolean) => void;
+  }>();
+
   /** Registers one live consumer of `url`, creating the entry on first acquisition (or
    * refreshing its `lastUsed`/`bytes` on a later one — `bytes` from a later acquisition of an
    * already-tracked url is authoritative, since a source's true size cannot change but a
@@ -133,6 +144,7 @@ export class TextureCacheManager {
    * the tracking entry entirely once it reaches zero (so `sweep`'s check is a simple `.has`). A
    * `url` with no in-flight count is a no-op (never underflows into a negative count).
    * @param url The texture source's serve URL whose load just settled (resolved or rejected).
+   * @param loaded `false` when the load produced no texture; a `settleInFlight` waiter reports it.
    * @example
    * ```ts
    * import { TextureCacheManager } from "@shadowcat/render";
@@ -141,11 +153,44 @@ export class TextureCacheManager {
    * cache.endLoad("/api/assets/1");
    * ```
    */
-  endLoad(url: string): void {
+  endLoad(url: string, loaded = true): void {
     const n = this.#inFlight.get(url);
     if (n === undefined) return;
     if (n <= 1) this.#inFlight.delete(url);
     else this.#inFlight.set(url, n - 1);
+    for (const waiter of this.#waiters) {
+      const left = waiter.remaining.get(url);
+      if (left === undefined) continue;
+      if (!loaded) waiter.failed = true;
+      if (left <= 1) waiter.remaining.delete(url);
+      else waiter.remaining.set(url, left - 1);
+      if (waiter.remaining.size === 0) {
+        this.#waiters.delete(waiter);
+        waiter.resolve(!waiter.failed);
+      }
+    }
+  }
+
+  /** Waits for every load in flight right now to settle (resolve or fail). Loads that begin after
+   * this call are not waited for, so a caller that snapshots once after the loads it cares about
+   * have started gets a bounded wait.
+   * @returns `null` when nothing is in flight; otherwise a promise that resolves `true` when
+   * every snapshotted load ended loaded, or `false` when any of them ended failed. It never rejects.
+   * @example
+   * ```ts
+   * import { TextureCacheManager } from "@shadowcat/render";
+   * const cache = new TextureCacheManager();
+   * cache.beginLoad("/api/assets/1");
+   * const settled = cache.settleInFlight();
+   * cache.endLoad("/api/assets/1", false);
+   * void settled; // resolves false
+   * ```
+   */
+  settleInFlight(): Promise<boolean> | null {
+    if (this.#inFlight.size === 0) return null;
+    return new Promise<boolean>((resolve) => {
+      this.#waiters.add({ remaining: new Map(this.#inFlight), failed: false, resolve });
+    });
   }
 
   /** Refreshes `url`'s last-used time without changing its ref count — for a cache HIT that
