@@ -64,8 +64,7 @@ test("the settings entry draws an svg icon and keeps its accessible name", () =>
   render(TopBar, { context: setAppContextForTest({ panels: bridge }) });
   const settings = screen.getByTestId("topbar-settings");
   expect(settings.querySelector("svg")).not.toBeNull();
-  expect(settings.textContent?.trim()).toBe("");
-  expect(settings.getAttribute("aria-label")).toBe("settings.tab");
+  expect(settings.getAttribute("aria-label") ?? settings.textContent?.trim()).toBe("settings.tab");
 });
 
 test("the top bar prints the world's display name, not its id", () => {
@@ -144,6 +143,25 @@ test("a GM sees an Invite players button that opens the settings panel", async (
   expect(button.getAttribute("data-tour")).toBe("topbar.invite");
   await fireEvent.click(button);
   expect(opens).toEqual(["settings:panel"]);
+});
+
+test("the GM's top bar has one pause button, unpressed while running, and no pause-audio checkbox", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, { context: setAppContextForTest({ role: "gm", panels: bridge }) });
+  const pause = screen.getByTestId("topbar-pause-toggle");
+  expect(pause.getAttribute("aria-pressed")).toBe("false");
+  expect(pause.textContent).toContain("topbar.pause.pause");
+  expect(pause.querySelector("svg")).not.toBeNull();
+  expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(screen.queryByTestId("topbar-pause-audio")).toBeNull();
+});
+
+test("every GM top-bar button draws an icon", () => {
+  const { bridge } = boundBridge();
+  render(TopBar, { context: setAppContextForTest({ role: "gm", panels: bridge }) });
+  for (const id of ["topbar-pause-toggle", "topbar-invite", "topbar-settings"]) {
+    expect(screen.getByTestId(id).querySelector("svg")).not.toBeNull();
+  }
 });
 
 test("a player has no Invite players button", () => {

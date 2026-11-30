@@ -14,7 +14,7 @@ function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
   const doc = buildWorldSettingsDoc("w1", engine, "ws1");
   render(AudioSettings, {
     context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore() }),
-    props: { wsys: doc.engine as WorldSettingsEngine, setAudio },
+    props: { wsys: doc.engine as WorldSettingsEngine, setAudio, setPauseAudio: vi.fn() },
   });
   return setAudio;
 }
@@ -22,7 +22,7 @@ function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
 describe("AudioSettings", () => {
   it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(3);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(4);
     expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });

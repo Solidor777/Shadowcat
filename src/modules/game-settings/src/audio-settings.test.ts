@@ -109,11 +109,44 @@ describe("world audio overlay editor", () => {
     ]);
   });
 
+  it("the pause-audio row writes the whole session block, keeping paused and message", async () => {
+    const dispatchIntent = vi.fn();
+    const session = { paused: true, message: "Break", pauseAudio: false };
+    const ws = buildWorldSettingsDoc("w1", { session }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
+
+    await fireEvent.click(screen.getByLabelText("gameSettings.audio.pause"));
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      {
+        op: "update",
+        doc_id: "ws1",
+        changes: [{ path: "/engine/session", old: session, new: { paused: true, message: "Break", pauseAudio: true } }],
+      },
+    ]);
+  });
+
+  it("with no session block, turning pause audio on writes { paused: false, pauseAudio: true }", async () => {
+    const dispatchIntent = vi.fn();
+    const ws = buildWorldSettingsDoc("w1", {}, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
+
+    await fireEvent.click(screen.getByLabelText("gameSettings.audio.pause"));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      {
+        op: "update",
+        doc_id: "ws1",
+        changes: [{ path: "/engine/session", old: null, new: { paused: false, pauseAudio: true } }],
+      },
+    ]);
+  });
+
   it("the audio fieldset is hidden for a non-GM", () => {
     const ws = buildWorldSettingsDoc("w1", {}, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: gmStoreWith(ws), dispatchIntent: vi.fn() }) });
     expect(screen.queryByLabelText("gameSettings.audio.spatial")).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.occlusion")).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.throughWallGain")).toBeNull();
+    expect(screen.queryByLabelText("gameSettings.audio.pause")).toBeNull();
   });
 });

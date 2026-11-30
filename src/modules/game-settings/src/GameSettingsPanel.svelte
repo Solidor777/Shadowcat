@@ -195,6 +195,24 @@
     set(ws.id, "/engine/audio", wsys?.audio ?? null, { ...cur, ...patch });
   }
 
+  /**
+   * Writes the whole world `session` block with `pauseAudio` set to `on`, keeping `paused` and
+   * `message`. A world with no session block yet gets `{ paused: false, pauseAudio: on }`: a path
+   * write below `/engine/session` fails while the optional block is absent.
+   * @param on Whether a pause also pauses the world's audio.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Pause audio row
+   * setPauseAudio(true);
+   * ```
+   */
+  function setPauseAudio(on: boolean): void {
+    if (!ws) return;
+    const cur = wsys?.session;
+    const next = { paused: cur?.paused ?? false, pauseAudio: on, ...(cur?.message != null ? { message: cur.message } : {}) };
+    set(ws.id, "/engine/session", cur ?? null, next);
+  }
+
   // Per-scene overrides: scene list + selection + resolved system body.
   // subscribe() is called inside each $derived.by so they re-resolve when the doc store
   // updates after the resync stream lands (same reactive pattern as ws/lgDoc/vmDoc above).
@@ -331,7 +349,7 @@
   {#if chatDoc && chatsys}<ChatSettings {chatDoc} {chatsys} {set} />{/if}
 {/snippet}
 {#snippet audioBody()}
-  {#if wsys}<AudioSettings {wsys} {setAudio} />{/if}
+  {#if wsys}<AudioSettings {wsys} {setAudio} {setPauseAudio} />{/if}
 {/snippet}
 {#snippet sceneBody()}
   {#if scene && ssys}<SceneSettings {scenes} {scene} {ssys} onpick={(id) => (selectedSceneId = id)} />{/if}

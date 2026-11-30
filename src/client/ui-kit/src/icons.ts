@@ -56,6 +56,7 @@ import gear from "@phosphor-icons/core/assets/regular/gear.svg?raw";
 import announce from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
 import users from "@phosphor-icons/core/assets/regular/users.svg?raw";
+import userPlus from "@phosphor-icons/core/assets/regular/user-plus.svg?raw";
 import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
 import fileText from "@phosphor-icons/core/assets/regular/file-text.svg?raw";
 import grid from "@phosphor-icons/core/assets/regular/squares-four.svg?raw";
@@ -124,7 +125,7 @@ export const ICONS = {
   toolOptions,
   /** The selection inspector panel. */
   inspector,
-  /** A tool with no icon of its own, and the top bar settings entry. */
+  /** A tool with no icon of its own. */
   tool,
   /** A paused session. */
   pause,
@@ -184,8 +185,10 @@ export const ICONS = {
   announce,
   /** An error or caution marker. */
   warning,
-  /** People, such as the invite control. */
+  /** People, such as a player roster. */
   users,
+  /** A person with a plus, such as the invite control. */
+  userPlus,
   /** Start playback. */
   play,
   /** A generic document or file, and the sheets panel. */
