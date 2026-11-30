@@ -786,7 +786,7 @@ export const en: Messages = {
   "gameSettings.fogPoolingIndividual": "Individual",
   "gameSettings.fogPoolingShared": "Shared",
   "gameSettings.autoRotateTokens": "Auto-rotate tokens to face movement",
-  "gameSettings.ownerControlHint": "Players who own a token can change this on it",
+  "gameSettings.ownerControlHint": "Players who own a token can change these on it",
   "gameSettings.ownerVision": "Vision",
   "gameSettings.ownerMovement": "Movement",
   "gameSettings.ownerDisposition": "Disposition",
