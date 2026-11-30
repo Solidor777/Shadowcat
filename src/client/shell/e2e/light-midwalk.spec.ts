@@ -521,6 +521,9 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     await expect(gm.getByTestId("wall-blocks-light")).toBeChecked();
     await gm.getByTestId("wall-blocks-light").uncheck();
     await expect(gm.getByTestId("wall-blocks-light")).not.toBeChecked();
+    // The inspector covers the stage's right half on this viewport; minimize it before the walk.
+    await gm.getByTestId("launcher-trigger").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // The resting torch's committed reach now lights the observer's side of the wall (column 5,
     // the same westmost column as the open corridor) even though the bearer itself is out of

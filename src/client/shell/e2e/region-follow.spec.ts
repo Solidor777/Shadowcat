@@ -210,16 +210,22 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await gm.getByTestId("tool-region").click();
     await gm.getByTestId("region-occludes-sight").check();
     await gm.getByTestId("region-occludes-light").check();
+    // The tool options cover the stage's right half on this viewport; minimize them before the drag.
+    await gm.getByTestId("launcher-trigger").click();
+    await gm.getByTestId("launcher-item-scene-tools:options").click();
     await dragScene(gm, FOG_FROM, FOG_TO, 4);
 
     // Attach it to the bearer. The picker re-expresses the region's offsets, so it does not
     // move: the lit area is unchanged until the token does.
-    await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
+    await openPanel(gm, "scene-tools:inspector");
     await expect(gm.getByTestId("region-editor")).toBeVisible();
     await chooseOption(gm.getByTestId("region-follow-token"), "Bearer");
     await expect(gm.getByTestId("region-follow-rotation")).toBeVisible();
+    // The inspector covers the stage's right half on this viewport; minimize it before the drag.
+    await gm.getByTestId("launcher-trigger").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await expect
       .poll(async () => (await litMaxCol()) ?? -1, {
         message: "attaching must not move the region, so the open lit area stays",
