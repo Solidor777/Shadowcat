@@ -28,6 +28,42 @@ test("a detached bridge no-ops and snaps to identity", () => {
   expect(bridge.snap({ x: 5, y: 7 })).toEqual({ x: 5, y: 7 }); // identity
 });
 
+test("requestTool returns false with no handler", () => {
+  expect(new SceneInteractionBridge().requestTool("x")).toBe(false);
+});
+
+test("requestTool returns the handler's result and passes the id", () => {
+  const bridge = new SceneInteractionBridge();
+  const seen: string[] = [];
+  bridge.onToolRequest((id) => {
+    seen.push(id);
+    return true;
+  });
+  expect(bridge.requestTool("x")).toBe(true);
+  expect(seen).toEqual(["x"]);
+});
+
+test("a stale remove from a replaced handler leaves the new handler in place", () => {
+  const bridge = new SceneInteractionBridge();
+  const removeOld = bridge.onToolRequest(() => false);
+  bridge.onToolRequest(() => true);
+  removeOld();
+  expect(bridge.requestTool("x")).toBe(true);
+});
+
+test("the current handler's remove clears it", () => {
+  const bridge = new SceneInteractionBridge();
+  const remove = bridge.onToolRequest(() => true);
+  remove();
+  expect(bridge.requestTool("x")).toBe(false);
+});
+
+test("requestTool works with no host attached", () => {
+  const bridge = new SceneInteractionBridge();
+  bridge.onToolRequest(() => true);
+  expect(bridge.requestTool("wall")).toBe(true);
+});
+
 test("an attached bridge forwards to the host", () => {
   const bridge = new SceneInteractionBridge();
   const host = fakeHost();

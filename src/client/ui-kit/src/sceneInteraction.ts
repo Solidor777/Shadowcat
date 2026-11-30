@@ -13,6 +13,19 @@ export interface SceneInteraction extends SceneToolHost {
    * @param host - The live engine implementing `SceneToolHost`.
    * @returns A detach function; safe to call multiple times or after superseded. */
   attach(host: SceneToolHost): () => void;
+  /** Ask the module that owns the scene tools to turn on the tool with this id. Works before
+   * the Stage mounts: it never touches the attached host.
+   * @param id - The tool id, as the scene-tools module names it (for example `"wall"`).
+   * @returns `true` when the handler turned the tool on; `false` when no handler is set or it refused.
+   * @example const ok = ctx.scene.requestTool("wall");
+   */
+  requestTool(id: string): boolean;
+  /** Set the one handler that answers `requestTool`. A later call replaces it.
+   * @param handler - Receives the requested tool id; returns whether the tool is now on.
+   * @returns A remove function that clears the handler only while it is still the current one.
+   * @example const remove = ctx.scene.onToolRequest((id) => id === "wall");
+   */
+  onToolRequest(handler: (id: string) => boolean): () => void;
 }
 
 /**
@@ -28,6 +41,8 @@ export class SceneInteractionBridge implements SceneInteraction {
   /** The last tool handed to `setActiveTool`, replayed to a host attached afterwards: a tool
    * controller can choose its starting tool before the lazily created engine attaches. */
   #tool: SceneTool | null = null;
+  /** The handler that answers `requestTool`, or `null` when none is registered. */
+  #toolRequest: ((id: string) => boolean) | null = null;
 
   /** Attach `host` as the live engine. A later `attach` replaces the current host outright
    * (no stacking). The returned detach only clears `#host` if `host` is STILL the current
@@ -42,6 +57,29 @@ export class SceneInteractionBridge implements SceneInteraction {
     if (this.#tool) host.setActiveTool(this.#tool);
     return () => {
       if (this.#host === host) this.#host = null;
+    };
+  }
+
+  /** Answer a tool request through the registered handler; the host is not involved.
+   * @param id - The tool id to turn on.
+   * @returns The handler's result, or `false` when no handler is set.
+   * @example sceneInteraction.requestTool("wall");
+   */
+  requestTool(id: string): boolean {
+    return this.#toolRequest ? this.#toolRequest(id) : false;
+  }
+
+  /** Store `handler` as the one tool-request handler, replacing any earlier one. The returned
+   * remove clears the handler only if `handler` is still the current one, so a stale remove
+   * never clears a newer handler.
+   * @param handler - Receives the requested tool id; returns whether the tool is now on.
+   * @returns A remove function; safe to call multiple times or after superseded.
+   * @example const remove = sceneInteraction.onToolRequest((id) => id === "wall");
+   */
+  onToolRequest(handler: (id: string) => boolean): () => void {
+    this.#toolRequest = handler;
+    return () => {
+      if (this.#toolRequest === handler) this.#toolRequest = null;
     };
   }
 
