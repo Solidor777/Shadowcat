@@ -59,6 +59,42 @@ function renderPanel(contributions: ContributionRegistry, manifests: ModuleManif
   return { view, settingsNav };
 }
 
+describe("GameSettingsPanel world sections follow contributions, not documents", () => {
+  /** Applies one unrelated document change to `documents`. */
+  function changeDocuments(documents: DocumentStore): void {
+    documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", undefined, "ws2") }] });
+  }
+
+  it("keeps a module field mounted, with its typed text, when a document changes", async () => {
+    const contributions = new ContributionRegistry();
+    contribute(contributions, "mock-mod", "mock:flag", "Mock flag");
+    const documents = storeWith(buildWorldSettingsDoc("w1", undefined, "ws1"));
+    render(GameSettingsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, contributions, activeModuleManifests: () => [manifest("mock-mod", "Mock module")] }),
+    });
+    const input = screen.getByLabelText("Mock flag") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "half typed" } });
+    const entries = vi.spyOn(contributions, "entriesFor");
+    changeDocuments(documents);
+    await tick();
+    expect(screen.getByLabelText("Mock flag")).toBe(input);
+    expect(input.value).toBe("half typed");
+    expect(entries).not.toHaveBeenCalled();
+  });
+
+  it("shows a module's section enabled while the panel is open and drops it when the module is disabled", async () => {
+    const contributions = new ContributionRegistry();
+    const { view } = renderPanel(contributions, [manifest("mock-mod", "Mock module")]);
+    expect(view.container.querySelector("[data-category='module:mock-mod']")).toBeNull();
+    contribute(contributions, "mock-mod", "mock:flag", "Mock flag");
+    await tick();
+    expect(view.container.querySelector("[data-category='module:mock-mod']")?.textContent?.trim()).toBe("Mock module");
+    contributions.removeModule("mock-mod");
+    await tick();
+    expect(view.container.querySelector("[data-category='module:mock-mod']")).toBeNull();
+  });
+});
+
 describe("GameSettingsPanel world sections", () => {
   it("lists a module's world section as its own category under Modules", () => {
     const contributions = new ContributionRegistry();
