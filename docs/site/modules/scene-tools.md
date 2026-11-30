@@ -95,6 +95,20 @@ internals (the contract-only element boundary).
   shared fixture both sides test against (`server-bounds.test.ts` here and the server's
   `client_bounds_parity` test), so a bound changed on one side fails the other.
 
+- **Turning on a tool by id**: any module can turn on a scene tool through the `ctx.scene` bridge.
+  `requestTool(id: string): boolean` returns `true` when the tool is now active. It returns `false` when
+  scene-tools is not running, `id` names no tool, or the user's role may not use that tool (the
+  GM-only tools are the rows of `GM_ONLY_TOOLS`, the one definition `ToolRail` also hides its buttons
+  by). A request for the tool that is already active leaves it active. Scene-tools answers through
+  `onToolRequest(handler)`, which stores one handler (a later call replaces it) and returns a remove
+  function that clears the handler only while it is still the current one. Both members work before the
+  Stage mounts. After a successful request the `scene-tools:options` panel opens so the tool's options
+  show.
+
+  ```ts
+  ctx.scene.requestTool("wall"); // true for a GM; false for a player
+  ```
+
 ## Pointers
 
 - Source: `src/modules/scene-tools/`

@@ -7,7 +7,7 @@ import { DocumentStore, AssetResolver, type SceneToolMeta } from "@shadowcat/cor
 import type { SceneTool } from "@shadowcat/render";
 import { SceneInteractionBridge } from "@shadowcat/ui-kit";
 import { fakeSceneHost } from "@shadowcat/ui-kit/test";
-import { ToolController, type ToolContext } from "./controller.svelte";
+import { ToolController, GM_ONLY_TOOLS, toolAllowed, type ToolContext, type ToolId } from "./controller.svelte";
 
 const ev = {} as PointerEvent;
 
@@ -80,4 +80,49 @@ test("toggling select while it is the start tool deactivates to the camera", () 
   controller.toggle("select");
   expect(controller.active).toBeNull();
   expect(tools.at(-1)).toBeNull();
+});
+
+const ALL_TOOL_IDS: ToolId[] = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light"];
+
+test("toolAllowed lets a GM use every tool and bars a player from exactly the GM-only set", () => {
+  for (const id of ALL_TOOL_IDS) {
+    expect(toolAllowed(id, "gm")).toBe(true);
+    expect(toolAllowed(id, "player")).toBe(!GM_ONLY_TOOLS.has(id));
+  }
+  expect([...GM_ONLY_TOOLS].sort()).toEqual(["draw", "light", "place", "region", "template", "wall"]);
+});
+
+test("a GM's requestTool activates the tool and a repeat request leaves it active", () => {
+  const { controller, tools } = makeController("gm");
+  expect(controller.requestTool("wall")).toBe(true);
+  expect(controller.active).toBe("wall");
+  expect(tools.at(-1)).not.toBeNull();
+  expect(controller.requestTool("wall")).toBe(true);
+  expect(controller.active).toBe("wall");
+});
+
+test("requestTool clears a contributed tool and the editing selection like toggle", () => {
+  const { controller } = makeController("gm");
+  controller.toggleContributed(fakeMeta("fx", []));
+  controller.editingEntity = { kind: "light", id: "l1" };
+  expect(controller.requestTool("ping")).toBe(true);
+  expect(controller.activeContributedId).toBeNull();
+  expect(controller.editingEntity).toBeNull();
+});
+
+test("a player's requestTool refuses every GM-only tool and leaves the active tool unchanged", () => {
+  const { controller } = makeController("player");
+  for (const id of GM_ONLY_TOOLS) {
+    expect(controller.requestTool(id)).toBe(false);
+    expect(controller.active).toBe("select");
+  }
+  expect(controller.requestTool("measure")).toBe(true);
+  expect(controller.active).toBe("measure");
+});
+
+test("requestTool refuses an id that names no tool", () => {
+  const { controller } = makeController("gm");
+  expect(controller.requestTool("nope")).toBe(false);
+  expect(controller.requestTool("toString")).toBe(false);
+  expect(controller.active).toBe("select");
 });
