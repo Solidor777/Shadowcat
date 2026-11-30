@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -60,7 +60,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

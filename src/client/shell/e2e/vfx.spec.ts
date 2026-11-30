@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { latchAttributeMax } from "./attribute-latch";
 import { clickScene } from "./stage-gestures";
@@ -48,7 +48,7 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

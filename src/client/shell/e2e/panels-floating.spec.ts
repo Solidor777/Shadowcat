@@ -28,7 +28,7 @@ async function enterFreshWorld(
 async function chatTabMenu(page: Page, commandTestId: string): Promise<void> {
   const chatTab = page.locator(".dv-tab", { hasText: "Chat" }).first();
   // The header menu acts on the group's active panel, so activate Chat first.
-  await chatTab.locator(".sc-tab-label").click();
+  await chatTab.click();
   await page.locator(".dv-groupview", { has: chatTab }).locator(".sc-group-menu-btn").click();
   await page.getByTestId(commandTestId).click();
 }
