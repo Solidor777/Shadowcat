@@ -1,6 +1,6 @@
 import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dblclickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dblclickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
 /**
@@ -211,6 +211,7 @@ async function setupTorchScene(
   await gm.getByRole("button", { name: /leave world/i }).click();
   await gm.getByRole("button", { name: new RegExp(worldName) }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(gm);
 
   // The settings panel docks beside the stage and halves the canvas width; the corridor's
   // east end lies outside that half, so close it before any canvas gesture. Chat is docked
@@ -259,7 +260,7 @@ async function setupTorchScene(
 
   await watcher.getByRole("button", { name: "Select Watcher", exact: true }).click();
   await gm.getByTestId("tool-place").click();
-  await clickScene(gm, { x: observerAt.x, y: observerAt.y });
+  await clickAt(gm, { x: observerAt.x, y: observerAt.y });
   await bearer.getByRole("button", { name: "Select Bearer", exact: true }).click();
   // The bearer's cell sits far enough east that the docked actors panel narrows the canvas past
   // it, so the panel closes before this gesture (and stays closed for the walk below). Both the
@@ -268,7 +269,7 @@ async function setupTorchScene(
   // placement.
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-actors:panel").click();
-  await clickScene(gm, bearerAt);
+  await clickAt(gm, bearerAt);
   await expect(stageHost(gm)).toHaveAttribute("data-token-count", "2", { timeout: 15_000 });
   await expect(stageHost(player)).toHaveAttribute("data-token-count", "2", { timeout: 15_000 });
 
@@ -284,9 +285,9 @@ async function setupTorchScene(
 async function walkBearer(gm: Page, from: Point, to: Point): Promise<void> {
   const select = gm.getByTestId("tool-select");
   if ((await select.getAttribute("aria-pressed")) !== "true") await select.click();
-  await clickScene(gm, { x: from.x, y: from.y });
+  await clickAt(gm, { x: from.x, y: from.y });
   await gm.getByTestId("tool-measure").click();
-  await dblclickScene(gm, to);
+  await dblclickAt(gm, to);
 }
 
 test("a carried torch lights the corridor for an observing player mid-walk", async ({
@@ -380,7 +381,7 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
     // then open the inspector (the rotation control) and the bearer's actor sheet (the carried
     // light's cone controls): the selection outlives the panels.
     await activateTool(gm, "select");
-    await clickScene(gm, START);
+    await clickAt(gm, START);
     await openPanel(gm, "scene-tools:inspector");
     const inspector = gm.getByTestId("token-inspector-section");
     await openPanel(gm, "actors:panel");
@@ -479,10 +480,10 @@ test("an observer walled off from the walk never sees a light sweep", async ({
     // block flags): its line of sight ends at the box, the walk runs far outside it, and the
     // torch's 600-unit glow never reaches the box from its snapped stop (1150 - 600 > 360).
     await gm.getByTestId("tool-wall").click();
-    await dragScene(gm, { x: BOX.x0, y: BOX.y0 }, { x: BOX.x0, y: BOX.y1 }); // west
-    await dragScene(gm, { x: BOX.x0, y: BOX.y0 }, { x: BOX.x1, y: BOX.y0 }); // north
-    await dragScene(gm, { x: BOX.x1, y: BOX.y0 }, { x: BOX.x1, y: BOX.y1 }); // east
-    await dragScene(gm, { x: BOX.x0, y: BOX.y1 }, { x: BOX.x1, y: BOX.y1 }); // south
+    await dragAt(gm, { x: BOX.x0, y: BOX.y0 }, { x: BOX.x0, y: BOX.y1 }); // west
+    await dragAt(gm, { x: BOX.x0, y: BOX.y0 }, { x: BOX.x1, y: BOX.y0 }); // north
+    await dragAt(gm, { x: BOX.x1, y: BOX.y0 }, { x: BOX.x1, y: BOX.y1 }); // east
+    await dragAt(gm, { x: BOX.x0, y: BOX.y1 }, { x: BOX.x1, y: BOX.y1 }); // south
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "4", { timeout: 15_000 });
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "4", { timeout: 15_000 });
     // The boxed observer's committed lighting is empty (its view is a dark box), and no sweep.
@@ -528,7 +529,7 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     // A wall between the observer and the corridor. As authored it blocks sight, move AND
     // light, so the observer's view is a dark strip west of x=600 with nothing lit in it.
     await gm.getByTestId("tool-wall").click();
-    await dragScene(gm, { x: SIGHT_WALL.x, y: SIGHT_WALL.y0 }, { x: SIGHT_WALL.x, y: SIGHT_WALL.y1 });
+    await dragAt(gm, { x: SIGHT_WALL.x, y: SIGHT_WALL.y0 }, { x: SIGHT_WALL.x, y: SIGHT_WALL.y1 });
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
     await expect(stageHost(player)).toHaveAttribute("data-lit-cells", "0", { timeout: 20_000 });
@@ -538,7 +539,7 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     // while the observer's line of sight still ends at it.
     await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
-    await clickScene(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
+    await clickAt(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await expect(gm.getByTestId("wall-blocks-light")).toBeChecked();
     await gm.getByTestId("wall-blocks-light").uncheck();

@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 import { pickDropdown } from "./dropdown-support";
 
@@ -102,6 +102,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
 
     await login(bystander, bystanderName, playerPassword);
     await bystander.getByLabel("Invite code").fill(bystanderCode);
@@ -111,6 +112,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     // Snap off so every authored point is exactly the clicked scene coordinate.
     const snap = gm.getByTestId("snap-toggle");
@@ -136,13 +138,13 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     const pick = gm.getByTestId("picker-asset").first();
     await expect(pick).toBeVisible({ timeout: 10_000 });
     await pick.click();
-    await clickScene(gm, PLAYER_START);
+    await clickAt(gm, PLAYER_START);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
-    await clickScene(gm, PLAYER_START);
+    await clickAt(gm, PLAYER_START);
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
@@ -154,11 +156,11 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     await fillOption(gm, 0, "The Library", DEST_LIBRARY);
     await gm.getByTestId("region-trigger-portal-add").click();
     await fillOption(gm, 1, "The Cellar", DEST_CELLAR);
-    await dragScene(gm, REGION_A, REGION_B);
+    await dragAt(gm, REGION_A, REGION_B);
 
     // The player walks in: the chooser lists both labels.
     await activateTool(player, "select");
-    await dragScene(player, PLAYER_START, WALK_IN);
+    await dragAt(player, PLAYER_START, WALK_IN);
     const chooser = player.getByTestId("portal-chooser");
     await expect(chooser).toBeVisible({ timeout: 20_000 });
     await expect(chooser.getByTestId("portal-option")).toHaveText([/The Library/, /The Cellar/]);
@@ -188,7 +190,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
 
     // Walk back out and in again: Escape declines and the token stays where it stands.
     // The portal hop ended the walk-in glide, so the first drag away is accepted at once.
-    await dragScene(player, DEST_LIBRARY, WALK_OUT);
+    await dragAt(player, DEST_LIBRARY, WALK_OUT);
     await expect
       .poll(async () => {
         const at = await onlyTokenPosition(player);
@@ -198,7 +200,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     // The walk-out's own glide holds the moving-lock, so the walk-in repeats until the
     // offer appears.
     await expect(async () => {
-      await dragScene(player, WALK_OUT, WALK_IN);
+      await dragAt(player, WALK_OUT, WALK_IN);
       await expect(chooser).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 30_000 });
     const before = await onlyTokenPosition(player);

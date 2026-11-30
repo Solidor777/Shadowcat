@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { clickScene, dblclickScene, dragScene, sceneOrigin } from "./stage-gestures";
+import { canvasPoint, clickAt, dblclickAt, dragAt, sceneOrigin, frameStage } from "./stage-gestures";
 import type { ScenePoint } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
@@ -13,8 +13,8 @@ const PNG_1X1 = Buffer.from(
 const VIEWPORT = { width: 1600, height: 1000 };
 test.use({ viewport: VIEWPORT });
 
-// Scene-space geometry: the camera starts at its default offset (0,0) scale 1, so a scene
-// coordinate is exactly a canvas-local pixel. This scene is left at the default square grid
+// Scene-space geometry: every gesture converts a scene point through the frame `frameStage`
+// recorded, so authored coordinates are scene units. This scene is left at the default square grid
 // (size 100) — the movement-budget gate is grid-shape-agnostic (it counts cells, not geometry),
 // so a square grid keeps the arithmetic below simple and independent of any hex axial math.
 // The token rides a cell-CENTER row: a start on a cell boundary leaves the router's start cell
@@ -69,13 +69,23 @@ async function activateTool(page: Page, id: "select" | "measure"): Promise<void>
 
 /** The single token's committed center, parsed from `data-token-positions` (`id:x,y`).
  * @param page The page whose stage to read.
- * @returns The token's center in scene units (canvas-local pixels at the default camera).
+ * @returns The token's center in scene units.
  */
 async function tokenCenter(page: Page): Promise<ScenePoint> {
   const positions = (await stageHost(page).getAttribute("data-token-positions")) ?? "";
   const m = /:(-?[\d.]+),(-?[\d.]+)/.exec(positions);
   expect(m, `one token position in ${JSON.stringify(positions)}`).not.toBeNull();
   return { x: Number(m![1]), y: Number(m![2]) };
+}
+
+/** Waits until the single token's committed center x is within half a scene unit of `x`. A raw GM
+ * drag commits the scene point the framed pointer maps to, which carries sub-unit float error, so
+ * an exact match on the printed value would fail.
+ * @param page The page whose stage to read.
+ * @param x The expected center x, in scene units.
+ */
+async function expectTokenNearX(page: Page, x: number): Promise<void> {
+  await expect.poll(async () => (await tokenCenter(page)).x, { timeout: 20_000 }).toBeCloseTo(x, 0);
 }
 
 /** Route mode — the ONE interaction that produces a budget-labelled route preview: with the
@@ -96,8 +106,8 @@ async function tokenCenter(page: Page): Promise<ScenePoint> {
  * than aborts). `data-last-move-outcome` is cleared before the commit so the caller's
  * assertion reads THIS commit's outcome, never the previous move's identical value.
  * @param page The routing player's page.
- * @param from The token's center (the press point), in stage-canvas-local pixels.
- * @param to The route's goal, in stage-canvas-local pixels.
+ * @param from The token's center (the press point), in scene units.
+ * @param to The route's goal, in scene units.
  * @param labelSubstring The substring the route-preview label must contain before the commit.
  */
 async function routeExpectingLabel(
@@ -107,24 +117,25 @@ async function routeExpectingLabel(
   labelSubstring: string,
 ): Promise<void> {
   await activateTool(page, "select");
-  await clickScene(page, from);
+  await clickAt(page, from);
   await activateTool(page, "measure");
   // The press-and-hold below runs on raw pointer primitives (they take page coordinates and
   // carry no actionability wait), so the origin comes from `sceneOrigin`, whose hover both
   // settles the layout and leaves the pointer on the press point.
-  const o = await sceneOrigin(page, from);
+  const o = await sceneOrigin(page, await canvasPoint(page, from));
+  const goal = await canvasPoint(page, to);
   await page.mouse.down();
   let nudge = 0;
   await expect
     .poll(async () => {
       nudge = (nudge + 1) % 2;
-      await page.mouse.move(o.x + to.x + nudge, o.y + to.y);
+      await page.mouse.move(o.x + goal.x + nudge, o.y + goal.y);
       return (await stageHost(page).getAttribute("data-measure-label")) ?? "";
     }, { timeout: 15_000 })
     .toContain(labelSubstring);
   await page.mouse.up();
   await stageHost(page).evaluate((el) => el.removeAttribute("data-last-move-outcome"));
-  await dblclickScene(page, to);
+  await dblclickAt(page, to);
   await activateTool(page, "select");
 }
 
@@ -163,12 +174,14 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
 
     // "Leave world" lives inside the settings panel's content, so that panel stays open until
     // this click; the persisted layout re-docks it on re-entry, and it closes only then.
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-settings:panel").click();
     await disableSnap(gm);
@@ -214,7 +227,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
 
     await actorsPanel.getByRole("button", { name: "Select PlayerChar" }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
@@ -269,7 +282,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     // That click also left the token selected for the tracker's "add selected" below.
@@ -289,11 +302,9 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // Happens-before barrier: the GM's own handoff nudge, observed by the player, precedes every
     // player drag below (`hex-movement.spec.ts`'s pattern — frames arrive in sequence order on
     // one socket).
-    await dragScene(gm, { x: PLACE_X, y: TOKEN_Y }, { x: HANDOFF_X, y: TOKEN_Y });
+    await dragAt(gm, { x: PLACE_X, y: TOKEN_Y }, { x: HANDOFF_X, y: TOKEN_Y });
     await activateTool(player, "select");
-    await expect
-      .poll(async () => (await stageHost(player).getAttribute("data-token-positions")) ?? "", { timeout: 20_000 })
-      .toContain(":" + HANDOFF_X + ",");
+    await expectTokenNearX(player, HANDOFF_X);
 
     // --- Gate proof, hard enforcement: a route spanning 3 cells against a 2-cell budget is cut
     // at the 2-cell mark. Under Hard the cut happens at the server's route preview (the same

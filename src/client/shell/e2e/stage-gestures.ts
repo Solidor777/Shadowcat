@@ -1,8 +1,8 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-/** A point in stage-canvas-local pixels (the canvas's own top-left is the origin). At the
- * default camera these are also scene units, which is why a spec authors geometry in them. */
+/** A point: stage-canvas-local pixels (the canvas's own top-left is the origin) for the pixel
+ * gestures, scene units for the `...At` gestures and `canvasPoint`. */
 export interface ScenePoint {
   /** Distance right of the canvas's left edge. */
   x: number;
@@ -147,6 +147,160 @@ export async function sceneToCanvas(page: Page, at: ScenePoint): Promise<ScenePo
   const [cx, cy] = ((await host.getAttribute("data-camera-center")) ?? "0,0").split(",").map(Number);
   const scale = Number(await host.getAttribute("data-camera-scale"));
   return { x: half.x + (at.x - cx) * scale, y: half.y + (at.y - cy) * scale };
+}
+
+/** Where a framed page maps scene points: canvas-local pixel = `origin` + scene point * `scale`. */
+interface StageFrame {
+  /** The canvas-local pixel the scene origin sits at. */
+  origin: ScenePoint;
+  /** Canvas pixels per scene unit. */
+  scale: number;
+}
+
+/** The frame each page was last framed to. */
+const frames = new WeakMap<Page, StageFrame>();
+
+/** The zoom ceiling `frameStage` aims under: it zooms to the largest wheel-reachable scale that
+ * does not exceed this, so a spec's authored geometry never lands outside a canvas it fit in at
+ * one canvas pixel per scene unit. */
+const FRAME_TARGET_SCALE = 1;
+/** Scale change of one wheel notch on the stage (`Stage`'s wheel handler). */
+const WHEEL_STEP = 1.1;
+
+/** Puts the scene origin at a known canvas pixel and the scale near one canvas pixel per scene
+ * unit, using the stage's own wheel zoom and drag pan, so a spec can address scene coordinates
+ * after the camera has fitted the map on load. It waits for that fit first (the scale leaves its
+ * initial 1), zooms by whole wheel notches to the largest scale not above 1, then drags the map
+ * until the origin sits at `origin`. The frame is remembered for `canvasPoint` and the `...At`
+ * gestures; call it again after anything that rebuilds the stage or moves the camera. No tool may
+ * be claiming canvas drags when it runs.
+ * @param page - The page whose stage to frame.
+ * @param origin - The canvas-local pixel the scene origin should land on; the canvas corner by default.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await frameStage(page);
+ * await clickAt(page, { x: 210, y: 310 });
+ * ```
+ */
+export async function frameStage(page: Page, origin: ScenePoint = { x: 0, y: 0 }): Promise<void> {
+  const host = page.locator(".stage-host");
+  const scaleOf = async (): Promise<number> => Number(await host.getAttribute("data-camera-scale"));
+  await expect.poll(scaleOf, { message: "the camera fits the map on load" }).not.toBe(1);
+  const half = await sceneCenter(page);
+  const fitted = await scaleOf();
+  const notches = Math.floor(Math.log(FRAME_TARGET_SCALE / fitted) / Math.log(WHEEL_STEP) + 1e-9);
+  for (let i = 0; i < Math.abs(notches); i++) await page.mouse.wheel(0, notches > 0 ? -100 : 100);
+  const zoomed = fitted * WHEEL_STEP ** notches;
+  await expect.poll(scaleOf, { message: "the wheel zoom settles" }).toBeCloseTo(zoomed, 3);
+  const scale = await scaleOf();
+  const offsetOf = async (): Promise<ScenePoint> => {
+    const [cx, cy] = ((await host.getAttribute("data-camera-center")) ?? "0,0").split(",").map(Number);
+    return { x: half.x - cx * scale, y: half.y - cy * scale };
+  };
+  for (let guard = 0; guard < 12; guard++) {
+    const at = await offsetOf();
+    const dx = origin.x - at.x;
+    const dy = origin.y - at.y;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) break;
+    // One drag covers at most 1.6 half-canvases, so both pointer ends stay inside the element.
+    const stepX = Math.sign(dx) * Math.min(Math.abs(dx), half.x * 1.6);
+    const stepY = Math.sign(dy) * Math.min(Math.abs(dy), half.y * 1.6);
+    const from = { x: half.x - stepX / 2, y: half.y - stepY / 2 };
+    await dragScene(page, from, { x: from.x + stepX, y: from.y + stepY });
+    await expect
+      .poll(async () => Math.abs((await offsetOf()).x - at.x) + Math.abs((await offsetOf()).y - at.y), {
+        message: "the pan drag moves the camera",
+      })
+      .toBeGreaterThan(0);
+  }
+  frames.set(page, { origin: await offsetOf(), scale });
+}
+
+/** Converts a scene point to canvas-local pixels through the frame `frameStage` recorded. The
+ * frame stays valid across panel docks and canvas resizes, which keep the camera offset; it throws
+ * when the camera scale no longer matches, which means the stage was rebuilt or zoomed since.
+ * @param page - The page to convert for; it must have been framed.
+ * @param at - The scene point, in scene units.
+ * @returns The same point in canvas-local pixels.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await frameStage(page);
+ * await clickScene(page, await canvasPoint(page, { x: 210, y: 310 }));
+ * ```
+ */
+export async function canvasPoint(page: Page, at: ScenePoint): Promise<ScenePoint> {
+  const frame = frames.get(page);
+  if (!frame) throw new Error("frameStage must run on this page before a scene-unit gesture");
+  const scale = Number(await page.locator(".stage-host").getAttribute("data-camera-scale"));
+  if (Math.abs(scale - frame.scale) > 1e-6) {
+    throw new Error(`the camera scale changed from ${frame.scale} to ${scale} since frameStage`);
+  }
+  return { x: frame.origin.x + at.x * frame.scale, y: frame.origin.y + at.y * frame.scale };
+}
+
+/** `clickScene` at a scene point (scene units) of a framed page.
+ * @param page - The framed page.
+ * @param at - The scene point.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await clickAt(page, { x: 210, y: 310 });
+ * ```
+ */
+export async function clickAt(page: Page, at: ScenePoint): Promise<void> {
+  await clickScene(page, await canvasPoint(page, at));
+}
+
+/** `dblclickScene` at a scene point (scene units) of a framed page.
+ * @param page - The framed page.
+ * @param at - The scene point.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await dblclickAt(page, { x: 610, y: 310 });
+ * ```
+ */
+export async function dblclickAt(page: Page, at: ScenePoint): Promise<void> {
+  await dblclickScene(page, await canvasPoint(page, at));
+}
+
+/** `dragScenePath` between scene points (scene units) of a framed page.
+ * @param page - The framed page.
+ * @param from - The press point.
+ * @param waypoints - The move targets in order; must be non-empty.
+ * @param steps - Intermediate pointermove events per waypoint; one by default.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await dragPathAt(page, { x: 10, y: 10 }, [{ x: 50, y: 10 }, { x: 90, y: 40 }], 3);
+ * ```
+ */
+export async function dragPathAt(
+  page: Page,
+  from: ScenePoint,
+  waypoints: readonly ScenePoint[],
+  steps = 1,
+): Promise<void> {
+  const to: ScenePoint[] = [];
+  for (const w of waypoints) to.push(await canvasPoint(page, w));
+  await dragScenePath(page, await canvasPoint(page, from), to, steps);
+}
+
+/** `dragScene` between scene points (scene units) of a framed page.
+ * @param page - The framed page.
+ * @param from - The press point.
+ * @param to - The release point.
+ * @param steps - Intermediate pointermove events; one by default.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await dragAt(page, { x: 210, y: 310 }, { x: 410, y: 310 });
+ * ```
+ */
+export async function dragAt(page: Page, from: ScenePoint, to: ScenePoint, steps = 1): Promise<void> {
+  await dragPathAt(page, from, [to], steps);
 }
 
 /** Presses at `from`, moves through `waypoints` in order, and releases at the last one.
