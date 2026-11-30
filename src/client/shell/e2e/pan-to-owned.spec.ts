@@ -1,4 +1,4 @@
-import { test, expect, login, chooseOption } from "./fixtures";
+import { test, expect, login, chooseOption, openPanel } from "./fixtures";
 import { activateTool, clickScene, dragScene, sceneCenter } from "./stage-gestures";
 
 // A 1x1 PNG used as token art.
@@ -49,13 +49,12 @@ test("pan-to-owned returns the camera centre to the owned token after a camera d
   await clickScene(page, center);
   await expect(host).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
   // A placed token has no owner, so the button stays disabled until the GM assigns the token to
-  // themself: select it, then set the override in the Actors panel's token-owner control.
+  // themself: select it, then set the override in the Inspector's token-owner control.
   await expect(page.getByTestId("pan-to-owned")).toBeDisabled();
   await activateTool(page, "select");
   await clickScene(page, center);
-  await page.getByTestId("launcher-trigger").click();
-  await page.getByTestId("launcher-item-actors:panel").click();
-  await chooseOption(page.locator(".actors").getByLabel("Token owner"), account.username);
+  await openPanel(page, "scene-tools:inspector");
+  await chooseOption(page.getByTestId("token-inspector-section").getByLabel("Token owner"), account.username);
   await expect(page.getByTestId("pan-to-owned")).toBeEnabled();
 
   const positions = (await host.getAttribute("data-token-positions")) ?? "";

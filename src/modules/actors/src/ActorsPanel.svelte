@@ -1,65 +1,15 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select } from "@shadowcat/ui-kit";
-  import { ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
+  import { getAppContext, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
-  import FaceSwapPalette from "./FaceSwapPalette.svelte";
-  import TokenOwnerControl from "./TokenOwnerControl.svelte";
-  import TokenRotationControl from "./TokenRotationControl.svelte";
-  import TokenLightControl from "./TokenLightControl.svelte";
-  import TokenVisionControl from "./TokenVisionControl.svelte";
-  import TokenFacingVisionControl from "./TokenFacingVisionControl.svelte";
+  import ActorRow from "./ActorRow.svelte";
   import FacingVisionControl from "./FacingVisionControl.svelte";
-  import TokenMovementControl from "./TokenMovementControl.svelte";
-  import TokenDispositionControl from "./TokenDispositionControl.svelte";
-  import TokenIdentityHiddenControl from "./TokenIdentityHiddenControl.svelte";
-  import TokenQuickEdit from "./TokenQuickEdit.svelte";
-  import TokenRotationLockControl from "./TokenRotationLockControl.svelte";
-  import TokenEmissionControl from "./TokenEmissionControl.svelte";
-  import TokenBarsControl from "./TokenBarsControl.svelte";
   import BarsEditor from "./BarsEditor.svelte";
   import BarModeSelect from "./BarModeSelect.svelte";
-  import TokenVisualControl from "./TokenVisualControl.svelte";
 
   const ctx = getAppContext();
   const t = ctx.t;
-
-  /** Shape of an actor's `engine.displayName` field, read via a structural cast since the row
-   * loop only narrows `a.engine` to `unknown`. */
-  type DisplayNameEngineShape = {
-    /** The actor's authored display name, distinct from the envelope `name` used for search/
-     * ownership; falls back to `name` when unset (`actorDisplayName`). */
-    displayName?: string;
-  };
-  /** Shape of an actor's `engine.faction` field. */
-  type FactionEngineShape = {
-    /** The assigned faction-registry id, or `null`/absent for none. */
-    faction?: string | null;
-  };
-  /** Shape of an actor's `engine.shape` field. */
-  type ShapeEngineShape = {
-    /** The token's render shape; falls back to `"square"` when unset. It reaches the resolved
-     * footprint on square grids only — `footprint::resolve_footprint_cells` ignores it on hex,
-     * where an authored size counts HEXES and a hex tessellation draws no square/circle
-     * distinction. */
-    shape?: string;
-  };
-  /** Shape of an actor's `engine.size` field. */
-  type SizeEngineShape = {
-    /** The actor's grid-cell footprint size; falls back to `{ w: 1, h: 1 }` when unset. */
-    size?: {
-      /** Width in grid cells. */
-      w: number;
-      /** Height in grid cells. */
-      h: number;
-    };
-  };
-  /** Shape of an actor's `engine.visual` field. */
-  type VisualEngineShape = {
-    /** The actor's authored visual, inherited by linked tokens; the row's visual editor
-     * initializes from it and the apply dispatch reads it as the OCC pre-image. */
-    visual?: TokenVisual;
-  };
 
   // Reactive read of the document store (same bridge as Surface): reading
   // `subscribe()` inside the derived registers a dependency so the list re-renders on create.
@@ -138,13 +88,6 @@
     reset: () => void;
   }>();
 
-  // Post-create visual editing: the id of the one actor row whose `VisualKindEditor` is
-  // currently open (null = none), and that editor's last built visual — `null` while its active
-  // kind's data is incomplete, which gates the row's apply button exactly like `pendingVisual`
-  // gates the create button.
-  let editingVisualId = $state<string | null>(null);
-  let editedVisual = $state<TokenVisual | null>(null);
-
   // The emission editor is a controlled child component: this panel OWNS the three pending
   // emission values, fed by its `onAura`/`onSound`/`onVfx` callbacks, and consumes them at
   // create time (snapshotted like `pendingVisual` — see that field's read-site comment).
@@ -157,27 +100,6 @@
     const reg = ctx.documents.query("condition-registry")[0]?.engine as ConditionRegistryEngine | undefined;
     return Object.entries(reg?.conditions ?? {});
   });
-
-  /** The single selected token's id, if any — drives every per-token control below: the
-   * face-swap palette (`FaceSwapPalette`), the ownership override control
-   * (`TokenOwnerControl`), the rotation control (`TokenRotationControl`), the carried-light
-   * override control (`TokenLightControl`), the vision override control (`TokenVisionControl`),
-   * the movement-tag override control (`TokenMovementControl`), the disposition override control
-   * (`TokenDispositionControl`), the GM-only secret-identity toggle
-   * (`TokenIdentityHiddenControl`), the rotation-lock control (`TokenRotationLockControl`), the
-   * facing-vision control (`TokenFacingVisionControl`), and the per-token emission/visual override controls
-   * (`TokenEmissionControl`, `TokenVisualControl`). */
-  const selectedTokenId = $derived.by((): string | null => {
-    subscribe();
-    const ids = ctx.tokenSelection.ids;
-    if (ids.size === 0) return null;
-    return ctx.documents.query("token").find((t) => ids.has(t.id))?.id ?? null;
-  });
-
-  /** The selected token's id when exactly one token is selected, else `null`: the quick-edit
-   * section (`TokenQuickEdit`: elevation, condition toggles, bar nudges) acts on one token, and
-   * its condition palette follows the whole selection, so it renders only for a single one. */
-  const quickEditTokenId = $derived(ctx.tokenSelection.ids.size === 1 ? selectedTokenId : null);
 
   /** The id of the first token on the viewed scene linked to each actor (`engine.actor_id`), keyed
    * by actor id; an actor with no token there has no entry. One token query per recompute, read by
@@ -200,204 +122,12 @@
     return Object.entries(reg?.factions ?? {});
   });
 
-  /** The actor row's raw stored carried-light emission (`engine.light`), or `null`. This RAW
-   * read is the OCC pre-image for `commitLight`'s update — never a resolved/defaulted value.
-   * @param a The actor document to read.
-   * @returns The raw stored emission, or `null` when absent.
-   * @example
-   * ```
-   * // private helper; read by the per-row light toggle + editor
-   * declare const a: WireDocument;
-   * lightOf(a); // a.engine.light ?? null
-   * ```
-   */
-  const lightOf = (a: WireDocument): LightEmission | null =>
-    (a.engine as ActorEngine | undefined)?.light ?? null;
-
-  /** Dispatch a whole-payload `/engine/light` update on actor `a` (the emission is one nested
-   * object, so one write carries every field's change). `old` is the raw stored emission.
-   * @param a The actor document.
-   * @param next The new emission, or `null` to remove the carried light entirely.
-   * @example
-   * ```
-   * // private helper; wired to the per-row light editor's onCommit
-   * declare const a: WireDocument;
-   * commitLight(a, null);
-   * ```
-   */
-  function commitLight(a: WireDocument, next: LightEmission | null): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/light", old: lightOf(a), value: next }])]);
-  }
-
-  /** The per-row carried-light toggle: on stamps the shared authoring default, off removes the
-   * emission.
-   * @param a The actor document.
-   * @param on Whether the actor should carry a light.
-   * @example
-   * ```
-   * // private helper; wired to the per-row checkbox's onchange
-   * declare const a: WireDocument;
-   * toggleLight(a, true);
-   * ```
-   */
-  function toggleLight(a: WireDocument, on: boolean): void {
-    commitLight(a, on ? { ...DEFAULT_LIGHT_EMISSION } : null);
-  }
-
   /** The resolved vision-mode registry entries the assignment editors' mode selects offer,
    * reactively re-read so a registry edit (game-settings panel) reaches the rows. */
   const visionModes = $derived.by((): VisionMode[] => {
     subscribe();
     return Object.values(resolveVisionModes(ctx.documents));
   });
-
-  /** The actor row's raw stored vision assignments (`engine.vision`), or `null`. This RAW read
-   * is the OCC pre-image for `commitVision`'s update — never a resolved/defaulted value.
-   * @param a The actor document to read.
-   * @returns The raw stored assignment list, or `null` when absent.
-   * @example
-   * ```
-   * // private helper; read by the per-row vision editor
-   * declare const a: WireDocument;
-   * visionOf(a); // a.engine.vision ?? null
-   * ```
-   */
-  const visionOf = (a: WireDocument): VisionAssignment[] | null =>
-    (a.engine as ActorEngine | undefined)?.vision ?? null;
-
-  /** Dispatch a whole-payload `/engine/vision` update on actor `a` (the assignment list is one
-   * nested value, so one write carries every row's change). `old` is the raw stored list; an
-   * empty list normalizes to `null` (canonical absent — matches the create form).
-   * @param a The actor document.
-   * @param next The new assignment list.
-   * @example
-   * ```
-   * // private helper; wired to the per-row vision editor's onCommit
-   * declare const a: WireDocument;
-   * commitVision(a, []);
-   * ```
-   */
-  function commitVision(a: WireDocument, next: VisionAssignment[]): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/vision", old: visionOf(a), value: next.length > 0 ? next : null }])]);
-  }
-
-  /** The actor row's raw stored facing-limited field of view (`engine.facing_vision`), or `null`
-   * when the key is absent. This RAW read is the OCC pre-image for `commitFacing`'s update.
-   * @param a The actor document to read.
-   * @returns The raw stored value, or `null` when absent.
-   * @example
-   * ```
-   * // private helper; read by the per-row facing-vision editor
-   * declare const a: WireDocument;
-   * facingOf(a); // a.engine.facing_vision ?? null
-   * ```
-   */
-  const facingOf = (a: WireDocument): FacingVision | null =>
-    (a.engine as ActorEngine | undefined)?.facing_vision ?? null;
-
-  /** Dispatch a whole-payload `/engine/facing_vision` update on actor `a` (the value is one
-   * nested object). `old` is the raw stored value.
-   * @param a The actor document.
-   * @param next The new value, or `null` to clear it (the actor sees all round again).
-   * @example
-   * ```
-   * // private helper; wired to the per-row facing-vision editor's onCommit
-   * declare const a: WireDocument;
-   * commitFacing(a, { arc: 90, near: 0 });
-   * ```
-   */
-  function commitFacing(a: WireDocument, next: FacingVision | null): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/facing_vision", old: facingOf(a), value: next }])]);
-  }
-
-  /** The actor row's raw stored movement-type tags (`engine.movement`), or `null` when the key
-   * is genuinely absent. This RAW read is the OCC pre-image for `commitMovement`'s update —
-   * never a resolved/defaulted value.
-   * @param a The actor document to read.
-   * @returns The raw stored tag list, or `null` when absent.
-   * @example
-   * ```
-   * // private helper; read by the per-row movement editor
-   * declare const a: WireDocument;
-   * movementOf(a); // a.engine.movement ?? null
-   * ```
-   */
-  const movementOf = (a: WireDocument): string[] | null =>
-    (a.engine as ActorEngine | undefined)?.movement ?? null;
-
-  /** Dispatch a whole-payload `/engine/movement` update on actor `a` (the tag list is one
-   * nested value, so one write carries every tag's change). `old` is the raw stored list;
-   * unlike `vision` there is no null normalization — `ActorEngine.movement` is a required
-   * non-null array, so an empty list commits as `[]`.
-   * @param a The actor document.
-   * @param next The new tag list.
-   * @example
-   * ```
-   * // private helper; wired to the per-row movement editor's onCommit
-   * declare const a: WireDocument;
-   * commitMovement(a, ["flying"]);
-   * ```
-   */
-  function commitMovement(a: WireDocument, next: string[]): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/movement", old: movementOf(a), value: next }])]);
-  }
-
-  /** The actor row's raw stored attribute bars (`engine.bars`), or `null` when the key is absent.
-   * This RAW read is the OCC pre-image for `commitBars`'s update.
-   * @param a The actor document to read.
-   * @returns The raw stored bar list, or `null` when absent.
-   * @example
-   * ```
-   * // private helper; read by the per-row bars editor
-   * declare const a: WireDocument;
-   * barsOf(a); // a.engine.bars ?? null
-   * ```
-   */
-  const barsOf = (a: WireDocument): BarAttribute[] | null =>
-    (a.engine as ActorEngine | undefined)?.bars ?? null;
-
-  /** Dispatch a whole-payload `/engine/bars` update on actor `a` (the list is one nested value,
-   * so one write carries every bar's change). `old` is the raw stored list; an empty list
-   * normalizes to `null` (canonical absent — matches the create form).
-   * @param a The actor document.
-   * @param next The new bar list.
-   * @example
-   * ```
-   * // private helper; wired to the per-row bars editor's onCommit
-   * declare const a: WireDocument;
-   * commitBars(a, []);
-   * ```
-   */
-  function commitBars(a: WireDocument, next: BarAttribute[]): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/bars", old: barsOf(a), value: next.length > 0 ? $state.snapshot(next) : null }])]);
-  }
-
-  /** The actor row's raw stored nameplate mode (`engine.nameplate_mode`), or `null` when absent.
-   * @param a The actor document to read.
-   * @returns The raw stored mode, or `null` when absent (the server treats absent as hover).
-   * @example
-   * ```
-   * // private helper; read by the per-row nameplate-mode select
-   * declare const a: WireDocument;
-   * nameplateModeOf(a); // a.engine.nameplate_mode ?? null
-   * ```
-   */
-  const nameplateModeOf = (a: WireDocument): BarDisplayMode | null =>
-    (a.engine as ActorEngine | undefined)?.nameplate_mode ?? null;
-
-  /** Dispatch a `/engine/nameplate_mode` update on actor `a`; `old` is the raw stored mode.
-   * @param a The actor document.
-   * @param next The chosen mode.
-   * @example
-   * ```
-   * // private helper; wired to the per-row nameplate-mode select
-   * declare const a: WireDocument;
-   * commitNameplateMode(a, "always");
-   * ```
-   */
-  function commitNameplateMode(a: WireDocument, next: BarDisplayMode): void {
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/nameplate_mode", old: nameplateModeOf(a), value: next }])]);
-  }
 
   // Rows come from two sources — a store-resolved document and a search hit
   // (`WireSearchHit.document`, a full `WireDocument` clone) — and `permissions` is non-optional on
@@ -429,33 +159,6 @@
     if (next["/name"] === "owner_or_gm") delete next["/name"];
     else next["/name"] = "owner_or_gm";
     ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/permissions/property_overrides", old: cur, value: next }])]);
-  }
-
-  /**
-   * Dispatches the open row editor's built visual as an `/engine/visual` Update on its actor,
-   * `old` carrying the RAW stored visual — the same raw-`old` OCC convention as the panel's
-   * other per-row edits (`/engine/faction`, `/engine/vision` above and below): the server's
-   * field-level optimistic-concurrency check rejects an Update whose `old` differs from the
-   * stored value. No-op while the editor's build is incomplete (the apply button is disabled on
-   * `null`, so this is the belt to that suspenders). Closes the row editor on dispatch.
-   * @param a The actor document whose row editor is open.
-   * @returns Nothing; dispatches an intent and clears the editing state as side effects.
-   * @example
-   * ```
-   * // private helper; not part of the public API — invoked from the row editor's apply button
-   * declare const actorDoc: WireDocument;
-   * applyVisual(actorDoc);
-   * ```
-   */
-  function applyVisual(a: WireDocument): void {
-    // `$state.snapshot` for the same Proxy/structuredClone reason as `create()`'s `pendingVisual`
-    // read above — `editedVisual` is a `$state` holding the editor's built literal.
-    const visual = $state.snapshot(editedVisual);
-    if (!visual) return;
-    const old = (a.engine as VisualEngineShape | undefined)?.visual ?? null;
-    ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/visual", old, value: visual }])]);
-    editingVisualId = null;
-    editedVisual = null;
   }
 
   /**
@@ -520,24 +223,57 @@
     pendingVfx = null;
     visualEditor?.reset();
   }
-</script>
 
+  /** The open row menu, or `null` when none is open. One menu serves every row. */
+  let contextMenu = $state<ContextMenuRequest | null>(null);
+
+  /** Whether the viewer owns `a`: the actor's own `owner` is the viewer.
+   * @param a The actor to test.
+   * @returns `true` when the actor's `owner` is the viewer.
+   * @example
+   * ```
+   * // private helper; gates the player-only Default menu item
+   * declare const a: WireDocument;
+   * ownsActor(a);
+   * ```
+   */
+  function ownsActor(a: WireDocument): boolean {
+    return a.owner === ctx.selfId;
+  }
+
+  /** The row menu's items for `a`: locate on scene, then (GM) hide name, then (a player who owns
+   * the actor) the default-actor toggle. Read when the gesture fires, so each reflects live state.
+   * @param a The actor the menu is for.
+   * @returns The items in display order.
+   * @example
+   * ```
+   * // private helper; passed to each row as its menu source
+   * declare const a: WireDocument;
+   * menuItems(a);
+   * ```
+   */
+  function menuItems(a: WireDocument): ContextMenuItem[] {
+    const locatedId = locatedTokenIds.get(a.id) ?? null;
+    const items: ContextMenuItem[] = [
+      {
+        id: "locate",
+        labelKey: "actors.locateOnScene",
+        icon: "locate",
+        disabled: locatedId === null,
+        action: () => locatedId !== null && ctx.scene.panToToken(locatedId),
+      },
+    ];
+    if (ctx.role === "gm") {
+      items.push({ id: "hide-name", labelKey: "actors.hideName", checked: isHidden(a), action: () => toggleHidden(a) });
+    } else if (ownsActor(a)) {
+      const isDefault = ctx.defaultActor.get() === a.id;
+      items.push({ id: "default", labelKey: "actors.defaultActor", checked: isDefault, action: () => ctx.defaultActor.set(isDefault ? null : a.id) });
+    }
+    return items;
+  }
+</script>
 <section class="actors" data-tour="actors.panel">
   <h2 class="panel-title">{t("actors.title")}</h2>
-  <TokenOwnerControl tokenId={selectedTokenId} />
-  <TokenRotationControl tokenId={selectedTokenId} />
-  <TokenQuickEdit tokenId={quickEditTokenId} />
-  <TokenRotationLockControl tokenId={selectedTokenId} />
-  <FaceSwapPalette tokenId={selectedTokenId} />
-  <TokenLightControl tokenId={selectedTokenId} />
-  <TokenVisionControl tokenId={selectedTokenId} />
-  <TokenFacingVisionControl tokenId={selectedTokenId} />
-  <TokenMovementControl tokenId={selectedTokenId} />
-  <TokenDispositionControl tokenId={selectedTokenId} />
-  <TokenIdentityHiddenControl tokenId={selectedTokenId} />
-  <TokenEmissionControl tokenId={selectedTokenId} />
-  <TokenBarsControl tokenId={selectedTokenId} />
-  <TokenVisualControl tokenId={selectedTokenId} />
   <input
     class="actor-search"
     data-tour="actors.search"
@@ -548,129 +284,13 @@
   />
   <ul class="list" data-tour="actors.list">
     {#each visibleActors as a (a.id)}
-      {@const locatedId = locatedTokenIds.get(a.id) ?? null}
       <li>
-        <button
-          type="button"
-          aria-pressed={ctx.actorSelection.selectedId === a.id}
-          onclick={() => ctx.actorSelection.select(a.id)}
-        >{actorDisplayName({ name: a.name, displayName: (a.engine as DisplayNameEngineShape | undefined)?.displayName })}</button>
-        <button type="button" class="open-sheet" onclick={() => ctx.openDocument({ docId: a.id })}>
-          {t("actors.openSheet")}
-        </button>
-        <!-- Pans the camera to (and follows) this actor's token on the viewed scene; disabled
-             while the actor has none there. -->
-        <button
-          type="button"
-          class="locate-on-scene"
-          disabled={locatedId === null}
-          onclick={() => locatedId !== null && ctx.scene.panToToken(locatedId)}
-        >
-          {t("actors.locateOnScene")}
-        </button>
-        {#if ctx.role === "gm"}
-          <button type="button" class="hide-toggle" onclick={() => toggleHidden(a)}>
-            {isHidden(a) ? t("actors.nameShown") : t("actors.hideName")}
-          </button>
-          <!-- Ownership is assigned ONCE here, on the character: every LINKED token
-               resolves through it server-side (`effective_owner`), so re-assigning
-               re-owns all of them with no per-token write. `old` is the raw stored
-               `owner` — the server's field-level OCC check compares against it. -->
-          <Select
-            label={t("actors.actorOwner")}
-            options={[
-              { value: "", label: t("actors.ownerNobody") },
-              ...[...ctx.members.entries()].map(([uid, uname]) => ({ value: uid, label: uname })),
-            ]}
-            value={a.owner ?? ""}
-            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/owner", old: a.owner ?? null, value: next || null }])])}
-          />
-          <Select
-            label={t("actors.faction")}
-            options={[{ value: "", label: "—" }, ...factionOptions.map(([id, f]) => ({ value: id, label: f.name }))]}
-            value={(a.engine as FactionEngineShape | undefined)?.faction ?? ""}
-            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/faction", old: (a.engine as FactionEngineShape | undefined)?.faction ?? null, value: next || null }])])}
-          />
-          <Select
-            label={t("actors.shape")}
-            options={shapeOptions}
-            value={(a.engine as ShapeEngineShape | undefined)?.shape ?? "square"}
-            onchange={(next) => ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/shape", old: (a.engine as ShapeEngineShape | undefined)?.shape ?? "square", value: next }])])}
-          />
-          <!-- Per-row size inputs dispatch an update op (not bind:value), so e.currentTarget.value
-               is a string; Number(...) coerces it because `ActorEngine.size` is numeric — the
-               server reads those fields as `f64` in `footprint::resolve_footprint_cells`. -->
-          <input
-            type="number" min="0.5" step="0.5" class="size-edit" aria-label={t("actors.width")}
-            value={(a.engine as SizeEngineShape | undefined)?.size?.w ?? 1}
-            onchange={(e) => { const sz = (a.engine as SizeEngineShape | undefined)?.size ?? { w: 1, h: 1 }; ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/size", old: sz, value: { w: Number(e.currentTarget.value), h: sz.h } }])]); }}
-          />
-          <input
-            type="number" min="0.5" step="0.5" class="size-edit" aria-label={t("actors.height")}
-            value={(a.engine as SizeEngineShape | undefined)?.size?.h ?? 1}
-            onchange={(e) => { const sz = (a.engine as SizeEngineShape | undefined)?.size ?? { w: 1, h: 1 }; ctx.dispatchIntent([buildUpdate(a.id, [{ path: "/engine/size", old: sz, value: { w: sz.w, h: Number(e.currentTarget.value) } }])]); }}
-          />
-          <!-- Per-row vision-assignment list editor; commits whole-payload /engine/vision
-               updates with the raw stored list as the OCC pre-image. -->
-          <div class="vision-edit" aria-label={t("actors.visionModes")}>
-            <span>{t("actors.visionModes")}</span>
-            <VisionAssignmentsEditor value={visionOf(a) ?? []} modes={visionModes} onCommit={(next) => commitVision(a, next)} />
-          </div>
-          <!-- Per-row facing-vision editor; commits whole-payload /engine/facing_vision updates
-               with the raw stored value as the OCC pre-image. -->
-          <div class="facing-edit" aria-label={t("actors.facingVision")}>
-            <span>{t("actors.facingVision")}</span>
-            <FacingVisionControl value={facingOf(a)} onCommit={(next) => commitFacing(a, next)} />
-          </div>
-          <!-- Per-row movement-tag editor; commits whole-payload /engine/movement updates with
-               the raw stored list as the OCC pre-image. -->
-          <div class="movement-edit" aria-label={t("actors.movementTags")}>
-            <span>{t("actors.movementTags")}</span>
-            <MovementTagsEditor value={movementOf(a) ?? []} onCommit={(next) => commitMovement(a, next)} />
-          </div>
-          <!-- Per-row nameplate mode and attribute-bar editor; commit /engine/nameplate_mode and
-               whole-payload /engine/bars updates with the raw stored values as the OCC pre-image. -->
-          <div class="bars-edit" aria-label={t("actors.bars")}>
-            <span>{t("actors.bars")}</span>
-            <div class="field">{t("actors.nameplateMode")}
-              <BarModeSelect
-                value={nameplateModeOf(a) ?? "hover"} label={t("actors.nameplateMode")} testId="actor-nameplate-mode"
-                onChange={(mode) => mode !== null && commitNameplateMode(a, mode)}
-              />
-            </div>
-            <BarsEditor bars={barsOf(a) ?? []} onCommit={(next) => commitBars(a, next)} />
-          </div>
-          <!-- Per-row carried-light toggle + editor; commits whole-payload /engine/light updates. -->
-          <label>
-            <input
-              type="checkbox"
-              aria-label={t("actors.carriedLight")}
-              checked={lightOf(a) !== null}
-              onchange={(e) => toggleLight(a, e.currentTarget.checked)}
-            />
-            {t("actors.carriedLight")}
-          </label>
-          {#if lightOf(a)}
-            <LightEmissionEditor value={lightOf(a)!} carriedByToken onCommit={(next) => commitLight(a, next)} />
-          {/if}
-          <button type="button" class="edit-visual" onclick={() => { editingVisualId = editingVisualId === a.id ? null : a.id; editedVisual = null; }}>
-            {t("actors.editVisual")}
-          </button>
-        {/if}
-        {#if editingVisualId === a.id}
-          <!-- Post-create visual edit: the same VisualKindEditor the create form hosts, here
-               initialized FROM the actor's current visual via its `initial` prop; apply
-               dispatches through `applyVisual`'s raw-`old` OCC convention. -->
-          <div class="visual-edit">
-            <VisualKindEditor
-              conditionOptions={conditionOptions}
-              initial={(a.engine as VisualEngineShape | undefined)?.visual}
-              onBuild={(v) => (editedVisual = v)}
-            />
-            <button type="button" disabled={!editedVisual} onclick={() => applyVisual(a)}>{t("actors.applyVisual")}</button>
-            <button type="button" onclick={() => { editingVisualId = null; editedVisual = null; }}>{t("actors.cancelVisual")}</button>
-          </div>
-        {/if}
+        <ActorRow
+          actor={a}
+          onOpen={(id) => ctx.openDocument({ docId: id })}
+          getMenuItems={() => menuItems(a)}
+          onMenu={(request) => (contextMenu = request)}
+        />
       </li>
     {/each}
   </ul>
@@ -752,6 +372,9 @@
   </form>
   {/if}
 </section>
+{#if contextMenu}
+  <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
+{/if}
 
 <style lang="scss">
   .actors {
@@ -762,12 +385,6 @@
   .actor-search {
     min-height: 44px;
   }
-  .open-sheet,
-  .locate-on-scene {
-    min-height: 44px;
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-1);
-  }
   .list {
     list-style: none;
     margin: 0;
@@ -775,13 +392,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-row);
-  }
-  .list button {
-    min-height: 44px;
-    width: 100%;
-    text-align: left;
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-1);
   }
   form {
     display: flex;

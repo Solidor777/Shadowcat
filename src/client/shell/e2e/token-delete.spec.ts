@@ -2,10 +2,10 @@ import { test, expect, openPanel, login, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
-// Token delete e2e: with one token selected, the actors panel's quick-edit section carries a
-// "Delete token" button for a viewer `ctx.canDelete` allows (a GM always). The button sends a full
-// pre-image delete op, the stage's token count drops to zero and the quick-edit section goes away
-// with the selection. A second test deletes the token a region follows and finds the region in the
+// Token delete e2e: with one token selected, the inspector's token section ends with a
+// "Delete token" button for a GM `ctx.canDelete` allows. The button opens a confirm dialog; confirming
+// sends a full pre-image delete op, the stage's token count drops to zero and the token section goes
+// away with the selection. A second test deletes the token a region follows and finds the region in the
 // region tool's dormant list, where it can be removed. Observation goes through the stage host's
 // `data-token-count` and the dormant list's own test ids, never WebGL pixels.
 
@@ -97,29 +97,36 @@ async function placeToken(page: Page, account: { username: string; password: str
   await expect(dialog).not.toBeVisible();
   await actors.getByRole("button", { name: "Create actor" }).click();
 
-  await actors.getByRole("button", { name: "Fallen" }).click();
+  await actors.getByRole("button", { name: "Select Fallen" }).click();
   await page.getByTestId("tool-place").click();
   await clickScene(page, TOKEN_AT);
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
   return actors;
 }
 
-test("a GM deletes the selected token from the quick-edit section", async ({ page, account }) => {
-  const actors = await placeToken(page, account);
+test("a GM deletes the selected token from the inspector after confirming", async ({ page, account }) => {
+  await placeToken(page, account);
 
   await activateTool(page, "select");
   await clickScene(page, TOKEN_AT);
-  const quick = actors.getByTestId("token-quick-edit");
-  await expect(quick).toBeVisible();
+  await openPanel(page, "scene-tools:inspector");
+  const section = page.getByTestId("token-inspector-section");
+  await expect(section).toBeVisible();
 
-  await quick.getByTestId("token-delete").click();
+  // Cancelling keeps the token.
+  await section.getByTestId("token-delete").click();
+  await page.getByTestId("confirm-dialog-cancel").click();
+  await expect(stageHost(page)).toHaveAttribute("data-token-count", "1");
+
+  await section.getByTestId("token-delete").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
 
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "0", { timeout: 15_000 });
-  await expect(actors.getByTestId("token-quick-edit")).toHaveCount(0);
+  await expect(page.getByTestId("token-inspector-section")).toHaveCount(0);
 });
 
 test("deleting the token a region follows lists the region as dormant, and the list deletes it", async ({ page, account }) => {
-  const actors = await placeToken(page, account);
+  await placeToken(page, account);
 
   // A region drawn with the region tool, then attached to the token with the follow picker.
   await page.getByTestId("tool-region").click();
@@ -135,10 +142,11 @@ test("deleting the token a region follows lists the region as dormant, and the l
   await page.getByTestId("tool-region").click();
   await expect(page.getByTestId("region-dormant-list")).toHaveCount(0);
 
-  // Delete the carrier from the quick-edit section.
+  // Delete the carrier from the inspector's token section.
   await activateTool(page, "select");
   await clickScene(page, TOKEN_AT);
-  await actors.getByTestId("token-quick-edit").getByTestId("token-delete").click();
+  await page.getByTestId("token-inspector-section").getByTestId("token-delete").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "0", { timeout: 15_000 });
 
   // The region now has no carrier; the region tool lists it.

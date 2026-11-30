@@ -19,7 +19,7 @@ internals (the contract-only element boundary).
 
 ## Components
 
-- `ToolRail.svelte` — tool buttons, pan-to-owned, the moves-paused chip, emote and speak-as. It
+- `ToolRail.svelte` — tool buttons, pan-to-owned, the moves-paused chip and the emote palette. It
   owns the `ToolController` and publishes it through `toolControllerHost`.
 - `ToolOptionsPanel.svelte` / `ToolOptions.svelte` — the `scene-tools:options` panel: the active
   tool's options, or "No options".
