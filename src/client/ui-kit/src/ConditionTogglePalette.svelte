@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Selection-driven condition toggle palette: a glyph chip per registry condition toggles that
+  // Selection-driven condition toggle palette: a chip (glyph and name) per registry condition toggles that
   // condition on every selected token whose conditions the current user may edit. Mounted by
   // both the conditions panel and the token quick-edit section, so the displayed state and the
   // click's mutated set come from this one component.
@@ -89,7 +89,10 @@
   <p class="hint">{t("conditions.toggleHint")}</p>
   <div class="palette">
     {#each conditionEntries as [id, c] (id)}
-      <button type="button" aria-pressed={isActive(id)} title={c.name} onclick={() => toggle(id)}>{c.icon}</button>
+      <button type="button" aria-pressed={isActive(id)} title={c.name} onclick={() => toggle(id)}>
+        <span class="icon" aria-hidden="true">{c.icon}</span>
+        <span class="name">{c.name}</span>
+      </button>
     {/each}
   </div>
 {:else}
@@ -108,10 +111,19 @@
     gap: var(--gap-group);
   }
   .palette button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     min-width: 44px;
     min-height: 44px;
-    font-size: var(--font-size-icon);
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-1);
     cursor: pointer;
+  }
+  .icon {
+    font-size: var(--font-size-icon);
+  }
+  .name {
+    font-size: var(--font-size-label);
   }
 </style>

@@ -1,4 +1,4 @@
-import { test, expect, login, chooseOption } from "./fixtures";
+import { test, expect, login, chooseOption, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -111,22 +111,27 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
   await chooseOption(form.getByTestId("bar-mode"), "To everyone, always");
   await actors.getByRole("button", { name: "Create actor" }).click();
 
-  // The row editor reads the stored values back.
   const row = actors.getByRole("listitem");
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId("actor-nameplate-mode")).toHaveText("To everyone, always");
-  await expect(row.getByTestId("bar-current")).toHaveValue("7");
-  await expect(row.getByTestId("bar-max")).toHaveValue("10");
-  await expect(row.getByTestId("bar-mode")).toHaveText("To everyone, always");
 
   // Place a linked token and select it; the per-token control appears and inherits by default.
-  await row.getByRole("button", { name: "Brute" }).click();
+  await row.getByRole("button", { name: "Select Brute" }).click();
   await page.getByTestId("tool-place").click();
   await clickScene(page, PLACE_AT);
   await expect(stageHost(page)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
   await activateTool(page, "select");
   await clickScene(page, PLACE_AT);
-  const source = actors.getByTestId("token-bars-source");
+  await openPanel(page, "scene-tools:inspector");
+  const inspector = page.getByTestId("token-inspector-section");
+
+  // The inspector's actor editor reads the stored values back.
+  const actorEditor = inspector.getByTestId("token-actor-editor");
+  await expect(actorEditor.getByTestId("actor-nameplate-mode")).toHaveText("To everyone, always");
+  await expect(actorEditor.getByTestId("bar-current")).toHaveValue("7");
+  await expect(actorEditor.getByTestId("bar-max")).toHaveValue("10");
+  await expect(actorEditor.getByTestId("bar-mode")).toHaveText("To everyone, always");
+
+  const source = inspector.getByTestId("token-bars-source");
   await expect(source).toHaveText("Inherit");
 
   // The delivered entry the drawing code reads: the nameplate and the one bar are shown always,
@@ -137,12 +142,12 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
 
   // Switching to a custom list seeds it from the actor's; editing it leaves the actor untouched.
   await chooseOption(source, "Custom");
-  const tokenBars = actors.locator(".token-bars").getByTestId("bar-current");
+  const tokenBars = inspector.locator(".token-bars").getByTestId("bar-current");
   await expect(tokenBars).toHaveValue("7");
   await tokenBars.fill("3");
   await tokenBars.press("Tab");
   await expect(tokenBars).toHaveValue("3");
-  await expect(row.getByTestId("bar-current")).toHaveValue("7");
+  await expect(actorEditor.getByTestId("bar-current")).toHaveValue("7");
 
   // The token's own list is what the drawing code now reads: its bar delivers 3, not the actor's 7.
   await expect.poll(() => delivered()?.bars.map((b) => b.current), { timeout: 15_000 }).toEqual([3]);

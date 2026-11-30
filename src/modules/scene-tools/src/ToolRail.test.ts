@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { test, expect } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
-import { SceneInteractionBridge, type AppContext, TokenSelection, SpeakAsToken, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
@@ -408,29 +408,6 @@ test("the tool rail renders as a non-compact side rail under jsdom (expanded def
   expect(rail?.classList.contains("compact")).toBe(false);
 });
 
-test("a player who owns the single selected token sees and can use the speak-as-token button", async () => {
-  const { scene } = captureScene();
-  const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const token = {
-    ...buildTokenDoc(
-      "w1", sceneDoc.id,
-      { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false },
-      "tok1",
-    ),
-    owner: "u-self",
-  };
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "u-self", ts: 0, ops: [{ op: "create" as const, doc: token }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1"]);
-  const speakAsToken = new SpeakAsToken();
-  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection, speakAsToken }) });
-  const button = screen.getByTestId("speak-as-token");
-  await fireEvent.click(button);
-  expect(speakAsToken.tokenId).toBe("tok1");
-});
-
 /** Documents with scene `S1`, an `S2`, and tokens: two owned by `u-self` on S1 at (100,200) and
  * (300,400), one owned by someone else on S1, one owned by `u-self` on S2. */
 function ownedTokenStore(): DocumentStore {
@@ -489,55 +466,14 @@ test("pan-to-owned is disabled, and pans nowhere, when the viewer owns no token 
   expect(pans).toEqual([]);
 });
 
-test("a non-owner player sees the speak-as-token button disabled and it does nothing", async () => {
-  const { scene } = captureScene();
-  const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const token = {
-    ...buildTokenDoc(
-      "w1", sceneDoc.id,
-      { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false },
-      "tok1",
-    ),
-    owner: "someone-else",
-  };
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: token }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1"]);
-  const speakAsToken = new SpeakAsToken();
-  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection, speakAsToken }) });
-  const button = screen.getByTestId("speak-as-token");
-  expect(button.hasAttribute("disabled")).toBe(true);
-  await fireEvent.click(button);
-  expect(speakAsToken.tokenId).toBeNull();
-});
-
-test("the speak-as button holds a fixed slot, disabled with zero tokens selected, before a divider and the emote group", () => {
+test("the rail carries no speak-as button: it lives in the token inspector section", () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  const button = screen.getByTestId("speak-as-token");
-  expect(button.hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByTestId("speak-as-token")).toBeNull();
   const divider = screen.getByTestId("emote-divider");
   expect(divider.getAttribute("role")).toBe("separator");
-  expect(button.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const palette = screen.getByRole("group", { name: "tools.emote" });
   expect(divider.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
-
-test("the speak-as button stays disabled when more than one token is selected, even for a GM", () => {
-  const { scene } = captureScene();
-  const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const engine = { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image" as const, asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false };
-  const tok1 = buildTokenDoc("w1", sceneDoc.id, engine, "tok1");
-  const tok2 = buildTokenDoc("w1", sceneDoc.id, engine, "tok2");
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: tok1 }, { op: "create" as const, doc: tok2 }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1", "tok2"]);
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents, tokenSelection }) });
-  expect(screen.getByTestId("speak-as-token").hasAttribute("disabled")).toBe(true);
 });
 
 test("select/input controls get a touch-target-floor coarse-pointer min-height", () => {

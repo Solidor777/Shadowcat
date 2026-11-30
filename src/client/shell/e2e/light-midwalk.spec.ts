@@ -3,6 +3,19 @@ import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dblclickScene, dragScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
+
 // Moving-light e2e: a GM walks a torch-bearing token (a carried `LightEmission` authored
 // through the actors panel) past an observing player's token in a pitch-dark scene. The
 // observer's lighting overlay must change WHILE the walk plays — driven by the per-recipient
@@ -227,21 +240,27 @@ async function setupTorchScene(
   await actors.getByRole("button", { name: "Create actor" }).click();
   const watcher = actors.getByRole("listitem").filter({ hasText: "Watcher" });
   await expect(watcher).toHaveCount(1);
-  await chooseOption(watcher.getByLabel("Owner"), playerName);
+  await watcher.getByTestId("actor-open").click();
+  const watcherSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+  await chooseOption(watcherSheet.getByLabel("Owner", { exact: true }), playerName);
+  await closeActorSheet(watcherSheet);
 
   await actors.getByLabel("Name", { exact: true }).fill("Bearer");
   await pickActorArt(gm);
   await actors.getByRole("button", { name: "Create actor" }).click();
   const bearer = actors.getByRole("listitem").filter({ hasText: "Bearer" });
   await expect(bearer).toHaveCount(1);
-  // The carried light: the per-row toggle stamps `DEFAULT_LIGHT_EMISSION` onto the actor.
-  await bearer.getByLabel("Carried light").check();
-  await expect(bearer.getByLabel("Carried light")).toBeChecked();
+  // The carried light: the actor sheet's toggle stamps `DEFAULT_LIGHT_EMISSION` onto the actor.
+  await bearer.getByTestId("actor-open").click();
+  const bearerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+  await bearerSheet.getByLabel("Carried light").check();
+  await expect(bearerSheet.getByLabel("Carried light")).toBeChecked();
+  await closeActorSheet(bearerSheet);
 
-  await watcher.getByRole("button", { name: "Watcher", exact: true }).click();
+  await watcher.getByRole("button", { name: "Select Watcher", exact: true }).click();
   await gm.getByTestId("tool-place").click();
   await clickScene(gm, { x: observerAt.x, y: observerAt.y });
-  await bearer.getByRole("button", { name: "Bearer", exact: true }).click();
+  await bearer.getByRole("button", { name: "Select Bearer", exact: true }).click();
   // The bearer's cell sits far enough east that the docked actors panel narrows the canvas past
   // it, so the panel closes before this gesture (and stays closed for the walk below). Both the
   // place tool and the actor selection outlive the close: `ToolController.toggle` only clears a
@@ -357,14 +376,16 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
       })
       .toBe(START_MIN_COL);
 
-    // Select the bearer while the panel is closed (the docked panel narrows the canvas past it),
-    // then open the actors panel: the selection outlives the panel, and the rotation control
-    // needs it.
+    // Select the bearer while the panels are closed (a docked panel narrows the canvas past it),
+    // then open the inspector (the rotation control) and the bearer's actor sheet (the carried
+    // light's cone controls): the selection outlives the panels.
     await activateTool(gm, "select");
     await clickScene(gm, START);
-    await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
-    const actors = gm.locator(".actors");
+    await openPanel(gm, "scene-tools:inspector");
+    const inspector = gm.getByTestId("token-inspector-section");
+    await openPanel(gm, "actors:panel");
+    await gm.getByRole("listitem").filter({ hasText: "Bearer" }).getByTestId("actor-open").click();
+    const actors = gm.getByRole("dialog", { name: "Sheet", exact: true });
 
     // A 90 degree cone at rotation 0 points east, away from the observer: nothing west of the
     // torch's own column is lit any more.
@@ -392,14 +413,15 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
     await actors.getByTestId("emission-cone-rotation").fill("0");
     await actors.getByTestId("emission-cone-rotation").blur();
     await actors.getByTestId("emission-follow-token").check();
+    await closeActorSheet(actors);
     await expect
       .poll(async () => minCol((await stageHost(player).getAttribute("data-lit-bbox")) ?? ""), {
         message: "a following cone on an east-facing bearer points away from the observer",
         timeout: 20_000,
       })
       .toBe(START_COL);
-    await actors.getByLabel("Rotation (degrees)").fill("180");
-    await actors.getByLabel("Rotation (degrees)").blur();
+    await inspector.getByLabel("Rotation (degrees)").fill("180");
+    await inspector.getByLabel("Rotation (degrees)").blur();
     await expect
       .poll(async () => minCol((await stageHost(player).getAttribute("data-lit-bbox")) ?? ""), {
         message: "turning the bearer turns the following cone toward the observer",

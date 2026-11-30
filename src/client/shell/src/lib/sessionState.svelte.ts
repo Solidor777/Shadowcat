@@ -28,7 +28,7 @@ let persistQueued: Promise<void> | null = null;
  * `"keybindings"`, `"sheetSizes"` or `"panelLayouts"`). */
 type GlobalField = keyof UiState["global"];
 /** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"`, `"chatRead"`,
- * `"chatHistory"` or `"viewedLevel"`). */
+ * `"chatHistory"`, `"viewedLevel"` or `"defaultActor"`). */
 type WorldKey = keyof UiState["worlds"][string];
 
 /** Leaf-key dirty tracking: persist() sends ONLY the individual fields/keys
@@ -196,7 +196,7 @@ function buildGlobalPatch(): Partial<UiState["global"]> | undefined {
  * ```
  */
 function copyWorldKey(
-  slice: Partial<UiState["worlds"][string]>,
+  slice: NonNullable<UiStatePatch["worlds"]>[string] & object,
   w: UiState["worlds"][string],
   key: WorldKey,
 ): void {
@@ -212,6 +212,10 @@ function copyWorldKey(
       return;
     case "viewedLevel":
       slice.viewedLevel = w.viewedLevel;
+      return;
+    case "defaultActor":
+      // A cleared default is sent as `null`, the leaf-removal value the server merge honours.
+      slice.defaultActor = w.defaultActor ?? null;
       return;
     default:
       key satisfies never;
@@ -232,10 +236,10 @@ function copyWorldKey(
 function buildWorldPatch(
   id: string,
   keys: Set<WorldKey>,
-): Partial<UiState["worlds"][string]> | undefined {
+): (NonNullable<UiStatePatch["worlds"]>[string] & object) | undefined {
   const w = state.worlds[id];
   if (!w || keys.size === 0) return undefined;
-  const slice: Partial<UiState["worlds"][string]> = {};
+  const slice: NonNullable<UiStatePatch["worlds"]>[string] & object = {};
   for (const key of keys) copyWorldKey(slice, w, key);
   return slice;
 }
@@ -259,7 +263,7 @@ function buildPatch(): UiStatePatch {
   const global = buildGlobalPatch();
   if (global) patch.global = global;
   if (dirty.worlds.size > 0 || dirty.removedWorlds.size > 0) {
-    const worlds: Record<string, Partial<UiState["worlds"][string]> | null> = {};
+    const worlds: NonNullable<UiStatePatch["worlds"]> = {};
     for (const [id, keys] of dirty.worlds) {
       const slice = buildWorldPatch(id, keys);
       if (slice) worlds[id] = slice;
@@ -683,6 +687,35 @@ export function setPanelLayout(world: string, blob: unknown): void {
   const w = (state.worlds[world] ??= {});
   w.panelLayout = blob;
   markWorldDirty(world, "panelLayout");
+  schedulePersist();
+}
+
+/** Reads a world's persisted default actor id.
+ * @param world - World id.
+ * @returns The stored actor id, or `null` if the world has none.
+ * @example
+ * ```
+ * const actorId = getDefaultActor("w1");
+ * ```
+ */
+export function getDefaultActor(world: string): string | null {
+  return state.worlds[world]?.defaultActor ?? null;
+}
+
+/** Stores (or, with `null`, clears) a world's default actor id, marks it dirty, and schedules a
+ * persist. Creates the world's entry in `state.worlds` if it does not exist yet.
+ * @param world - World id.
+ * @param actorId - The actor id to default to, or `null` to clear the default.
+ * @example
+ * ```
+ * setDefaultActor("w1", "actor-1");
+ * ```
+ */
+export function setDefaultActor(world: string, actorId: string | null): void {
+  const w = (state.worlds[world] ??= {});
+  if (actorId === null) delete w.defaultActor;
+  else w.defaultActor = actorId;
+  markWorldDirty(world, "defaultActor");
   schedulePersist();
 }
 

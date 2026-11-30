@@ -120,7 +120,7 @@ test("a floating actor sheet scrolls its body inside the window", async ({ page,
   await pickDialog.getByTestId("pick-confirm").click();
   await expect(pickDialog).toHaveCount(0);
   await actorsPanel.getByRole("button", { name: "Create actor" }).click();
-  await actorsPanel.getByRole("button", { name: "Open sheet" }).click();
+  await actorsPanel.getByTestId("actor-open").click();
   const sheet = page.getByRole("dialog", { name: "Sheet", exact: true });
   await expect(sheet).toBeVisible();
   const body = page.locator(".sheet-body").filter({ has: sheet });

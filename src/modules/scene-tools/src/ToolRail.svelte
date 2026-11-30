@@ -313,19 +313,6 @@
     ctx.scene.panToPoint(x / owned.length, y / owned.length);
   }
 
-  /** Sets the pending speak-as-token selection from the currently selected token (a no-op if
-   * none is selected or the user may not act as it).
-   * @example
-   * ```
-   * // internal; wired to the "speak as this token" button
-   * speakAsSelectedToken();
-   * ```
-   */
-  function speakAsSelectedToken(): void {
-    const tok = selectedSingleToken;
-    if (tok && canActAsSelected) ctx.speakAsToken.select(tok.id);
-  }
-
   /** The palette's stock emote glyphs — every entry well under the server's per-emote byte
    * cap (16 bytes covers 1–4 emoji graphemes), so a palette click can never silent-drop. */
   const emoteChoices = ["😀", "😂", "😮", "😢", "😡", "👍", "❤️", "🎉", "🔥", "⚔️"];
@@ -497,20 +484,6 @@
     onclick={panToOwnedTokens}
   >
     <Icon svg={ICONS.panToOwned} />
-  </button>
-
-  <!-- Always rendered so the rail does not shift as the selection changes; disabled without a
-       selection the user may act as. -->
-  <button
-    type="button"
-    class="tool icon-only"
-    disabled={!canActAsSelected}
-    data-testid="speak-as-token"
-    aria-label={t("tools.speakAsToken")}
-    title={t("tools.speakAsToken")}
-    onclick={speakAsSelectedToken}
-  >
-    <Icon svg={ICONS.speakAs} />
   </button>
 
   <div class="divider" role="separator" data-testid="emote-divider"></div>

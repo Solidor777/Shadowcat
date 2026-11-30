@@ -119,7 +119,8 @@
   {#each items as item, i (item.id)}
     <button
       type="button"
-      role="menuitem"
+      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={item.checked}
       class="sc-context-item btn-ghost"
       class:danger={item.danger}
       data-testid={"context-menu-item-" + item.id}
@@ -127,7 +128,7 @@
       bind:this={itemEls[i]}
       onclick={() => choose(item)}
       onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledEls().indexOf(itemEls[i] as HTMLButtonElement))}
-    >{#if item.icon}<Icon svg={ICONS[item.icon as IconName]} />{/if}{t(item.labelKey)}</button>
+    >{#if item.checked !== undefined}<span class="sc-context-check" aria-hidden="true">{#if item.checked}<Icon svg={ICONS.check} />{/if}</span>{/if}{#if item.icon}<Icon svg={ICONS[item.icon as IconName]} />{/if}{t(item.labelKey)}</button>
   {/each}
 </div>
 
@@ -152,6 +153,11 @@
     box-shadow: var(--shadow-elevated);
   }
   /* Touch-target floor (mobile invariant). */
+  // Reserves the check mark's width so toggle labels line up whether checked or not.
+  .sc-context-check {
+    display: inline-flex;
+    width: 1.25em;
+  }
   .sc-context-item {
     display: flex;
     align-items: center;
