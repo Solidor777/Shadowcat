@@ -22,6 +22,8 @@ import panToOwned from "@phosphor-icons/core/assets/regular/target.svg?raw";
 import usePortal from "@phosphor-icons/core/assets/regular/door-open.svg?raw";
 import speakAs from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import send from "@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw";
+import toolOptions from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
+import inspector from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import tool from "@phosphor-icons/core/assets/regular/wrench.svg?raw";
 import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
 import audio from "@phosphor-icons/core/assets/regular/speaker-high.svg?raw";
@@ -116,6 +118,10 @@ export const ICONS = {
   speakAs,
   /** Send a message. */
   send,
+  /** The tool options panel. */
+  toolOptions,
+  /** The selection inspector panel. */
+  inspector,
   /** A tool with no icon of its own. */
   tool,
   /** A paused session. */

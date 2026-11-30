@@ -1,4 +1,4 @@
-import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, createAccount, chooseOption, newE2EContext, DUAL_SESSION_TIMEOUT_MS, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { walkProfile } from "../e2e-support/ux-walk/profiles";
 
@@ -49,9 +49,12 @@ async function dragSash(page: Page, distance: number): Promise<void> {
   const sash = page.locator(".dv-sash").first();
   const before = await sash.boundingBox();
   if (!before) throw new Error("the split has no sash");
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  // Grabbed a quarter of the way down: the middle of the full-height sash is where the horizontal
+  // sash between the stacked option and chat groups crosses it.
+  const grabY = before.y + before.height / 4;
+  await page.mouse.move(before.x + before.width / 2, grabY);
   await page.mouse.down();
-  await page.mouse.move(before.x - distance, before.y + before.height / 2, { steps: 10 });
+  await page.mouse.move(before.x - distance, grabY, { steps: 10 });
   await page.mouse.up();
 }
 
@@ -201,4 +204,71 @@ test.describe("on the Android tablet profile", () => {
     const box = await menu.boundingBox();
     expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   });
+});
+/** Asserts the first-load right dock: the Options tab sits in a group above chat's, and the Inspector
+ * panel, which starts closed, is not shown.
+ * @param page - The page to check, with its stage rendered.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await expectOptionsAboveChat(page);
+ * ```
+ */
+async function expectOptionsAboveChat(page: Page): Promise<void> {
+  const options = page.getByRole("tab", { name: "Options", exact: true });
+  const chat = page.getByRole("tab", { name: "Chat", exact: true });
+  await expect(options).toBeVisible();
+  await expect(chat).toBeVisible();
+  const optionsBox = await options.boundingBox();
+  const chatBox = await chat.boundingBox();
+  if (!optionsBox || !chatBox) throw new Error("the Options or chat tab has no box");
+  expect(optionsBox.y + optionsBox.height).toBeLessThanOrEqual(chatBox.y + 1);
+  await expect(page.getByRole("tab", { name: "Inspector", exact: true })).toHaveCount(0);
+}
+
+// Tool options dock above chat in their own group, and the inspector is listed but closed until the
+// launcher opens it into a group below chat.
+test("a GM's first layout has the Options tab above chat and no Inspector tab", async ({ page, account }) => {
+  await enterFreshWorld(page, "Options Layout World", account);
+  await expectOptionsAboveChat(page);
+
+  await openPanel(page, "scene-tools:inspector");
+  const inspector = page.getByRole("tab", { name: "Inspector", exact: true });
+  await expect(inspector).toBeVisible();
+  const chatBox = await page.getByRole("tab", { name: "Chat", exact: true }).boundingBox();
+  const inspectorBox = await inspector.boundingBox();
+  if (!chatBox || !inspectorBox) throw new Error("the chat or Inspector tab has no box");
+  expect(inspectorBox.y).toBeGreaterThan(chatBox.y);
+});
+
+test("a player's first layout has the Options tab above chat and no Inspector tab", async ({
+  page,
+  browser,
+  account,
+}) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const playerName = `player-${test.info().workerIndex}-${Date.now().toString(36)}`;
+  const playerPassword = "pw-player-e2e";
+  await enterFreshWorld(page, "Options Layout Player World", account);
+  await openPanel(page, "settings:panel");
+  await createAccount(page, playerName, playerPassword);
+  await chooseOption(page.getByLabel("World role"), "player");
+  await page.getByRole("button", { name: "Create invite" }).first().click();
+  const code = await page.getByLabel("Invite code").inputValue();
+  expect(code.length).toBeGreaterThan(0);
+
+  const playerCtx = await newE2EContext(browser, {
+    baseURL: test.info().project.use.baseURL,
+    viewport: LAPTOP_VIEWPORT,
+  });
+  try {
+    const player = await playerCtx.newPage();
+    await login(player, playerName, playerPassword);
+    await player.getByLabel("Invite code").fill(code);
+    await player.getByRole("button", { name: "Join with an invite code" }).click();
+    await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await expectOptionsAboveChat(player);
+  } finally {
+    await playerCtx.close();
+  }
 });

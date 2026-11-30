@@ -27,9 +27,32 @@ export interface PluralEntry {
 export type I18nParams = Record<string, string | number>;
 /** A `subscribe()` callback, invoked with no arguments on locale change. */
 export type Listener = () => void;
+import { silentLogger, type Logger } from "./logger";
+
 /** The built-in fallback locale consulted when the active locale's catalog lacks a key/entry,
  * before falling back further to the raw key string. */
 const DEFAULT_FALLBACK_LOCALE = "en";
+
+/** Whether `code` is a language tag `Intl.getCanonicalLocales` accepts. A tag it rejects makes
+ * `Intl.DisplayNames`, `Intl.Collator` and `Intl.PluralRules` throw a `RangeError` for that locale.
+ * @param code The language code to test (e.g. `"fr"`, `"pt-BR"`).
+ * @returns `true` when the code parses as a language tag.
+ * @example
+ * ```ts
+ * import { isParseableLocale } from "@shadowcat/core";
+ *
+ * isParseableLocale("fr"); // true
+ * isParseableLocale("en_@@"); // false
+ * ```
+ */
+export function isParseableLocale(code: string): boolean {
+  try {
+    Intl.getCanonicalLocales(code);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** One `(locale, key)` pair a module's `addMessages` call inserted; recorded so
  * `I18n.removeModule` can undo precisely those insertions on unload. Not exported. */
@@ -76,6 +99,8 @@ export class I18n {
    * `fr` active and only an `en` entry, `Intl.PluralRules('fr').select(0)` is `"one"` while
    * `Intl.PluralRules('en').select(0)` is `"other"`, rendering "0 item" instead of "0 items"). */
   #pluralRulesByLocale = new Map<string, Intl.PluralRules>();
+  /** Receives the warning `addMessages` emits when it refuses a locale code. */
+  #logger: Logger;
 
   /** Builds an `I18n` instance already loaded with every catalog.
    * @param locale The active locale key (e.g. `"en"`); must be a key of `catalogs`.
@@ -83,6 +108,8 @@ export class I18n {
    * @param fallbackLocale The locale consulted before a missing key/entry falls through to the
    * raw key string; defaults to `"en"`. Never itself falls further (a `fallbackLocale` catalog
    * miss goes straight to the raw key).
+   * @param logger Receives the warning `addMessages` emits for a refused locale code; defaults to
+   * `silentLogger`.
    * @example
    * ```ts
    * import { I18n } from "@shadowcat/core";
@@ -90,7 +117,13 @@ export class I18n {
    * const i18n = new I18n("en", { en: { "hello": "Hello, {name}!" } });
    * ```
    */
-  constructor(locale: string, catalogs: Record<string, Messages>, fallbackLocale = DEFAULT_FALLBACK_LOCALE) {
+  constructor(
+    locale: string,
+    catalogs: Record<string, Messages>,
+    fallbackLocale = DEFAULT_FALLBACK_LOCALE,
+    logger: Logger = silentLogger,
+  ) {
+    this.#logger = logger;
     this.#locale = locale;
     this.#catalogs = catalogs;
     this.#fallbackLocale = fallbackLocale;
@@ -269,9 +302,10 @@ export class I18n {
   }
 
   /** Merges `messages` into `locale`'s catalog — new keys are added, an existing key (including a
-   * BUILT-IN one) is overwritten (last write wins; no collision arbitration beyond that). Notifies
-   * subscribers only if `locale` is the currently active one (a change to a non-active locale's
-   * catalog has nothing observable to react to yet).
+   * BUILT-IN one) is overwritten (last write wins; no collision arbitration beyond that). A
+   * `locale` that `isParseableLocale` rejects is refused: nothing is added and one warning is
+   * logged, because `Intl` throws for such a code wherever the locale list is displayed. Notifies
+   * subscribers when `locale` is the currently active one or is new to `locales`.
    * @param locale The locale to merge into; created if it doesn't already have a catalog.
    * @param messages The key→message fragment to merge in.
    * @param opts Registration options.
@@ -287,6 +321,11 @@ export class I18n {
    * ```
    */
   addMessages(locale: string, messages: Messages, opts: AddMessagesOptions = {}): void {
+    if (!isParseableLocale(locale)) {
+      this.#logger.warn(`Refused messages for unparseable language code "${locale}" from module "${opts.module ?? ""}"`);
+      return;
+    }
+    const isNewLocale = !(locale in this.#catalogs);
     const catalog = this.#catalogs[locale] ?? (this.#catalogs[locale] = {});
     for (const [key, value] of Object.entries(messages)) {
       catalog[key] = value;
@@ -296,7 +335,7 @@ export class I18n {
         this.#moduleKeys.set(opts.module, set);
       }
     }
-    if (locale === this.#locale) {
+    if (locale === this.#locale || isNewLocale) {
       for (const fn of this.#listeners) fn();
     }
   }

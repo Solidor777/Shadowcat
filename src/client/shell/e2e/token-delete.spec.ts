@@ -1,4 +1,4 @@
-import { test, expect, login, chooseOption } from "./fixtures";
+import { test, expect, openPanel, login, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
@@ -124,6 +124,7 @@ test("deleting the token a region follows lists the region as dormant, and the l
   // A region drawn with the region tool, then attached to the token with the follow picker.
   await page.getByTestId("tool-region").click();
   await dragScene(page, REGION_FROM, REGION_TO, 4);
+  await openPanel(page, "scene-tools:inspector");
   await activateTool(page, "select");
   await clickScene(page, REGION_INSIDE);
   await expect(page.getByTestId("region-editor")).toBeVisible();

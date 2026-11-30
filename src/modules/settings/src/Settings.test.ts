@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { ContributionRegistry, SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
-import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog } from "@shadowcat/ui-kit";
+import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog, i18n } from "@shadowcat/ui-kit";
 import Settings from "./Settings.svelte";
 import SectionProbe from "./__fixtures__/SectionProbe.svelte";
 import { registerSetting } from "./registerSetting";
@@ -285,5 +285,25 @@ describe("Settings role and module manager", () => {
       }),
     });
     expect(container.textContent).toContain("Role: GM");
+  });
+});
+
+describe("Settings language list follows the registered locales", () => {
+  afterEach(() => i18n.removeModule("mock-mod"));
+
+  it("lists a locale a mod adds after Settings mounted, without a remount", async () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    i18n.addMessages("fr", { "mock.key": "Bonjour" }, { module: "mock-mod" });
+    await fireEvent.click(screen.getByLabelText("settings.language"));
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(labels).toContain("français");
+  });
+
+  it("keeps the panel rendered when a mod adds an unparseable language code", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    i18n.addMessages("en_@@", { "mock.key": "Hi" }, { module: "mock-mod" });
+    await fireEvent.click(screen.getByLabelText("settings.language"));
+    expect(await screen.findAllByRole("option")).toBeTruthy();
   });
 });

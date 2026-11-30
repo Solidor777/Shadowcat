@@ -2814,6 +2814,26 @@ test("apply() creates a side zone's first group at the zone's px width, later gr
   expect(calls[1]).not.toHaveProperty("initialHeight");
 });
 
+test("apply() stacks a group that sorts ahead of a live group of its zone above it, not beside it", () => {
+  const host = document.createElement("div");
+  const slotFor = makeSlots(["chat", "options"]);
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, document.createElement("div"));
+
+  const first = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+  engine.apply(first.expanded, new Map());
+  const addGroupSpy = vi.spyOn(engine.debugApi!, "addGroup");
+
+  const second = defaultLayout([
+    { id: "chat", placement: { kind: "docked", zone: "right" } },
+    { id: "options", placement: { kind: "docked", zone: "right", group: "tool-options", order: -10 } },
+  ]);
+  engine.apply(second.expanded, new Map());
+
+  expect(addGroupSpy).toHaveBeenCalledTimes(1);
+  expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "sc-group:options", referenceGroup: "sc-group:chat", direction: "above" }));
+});
+
 test("apply() creates the bottom zone's first group at the zone's px height", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
