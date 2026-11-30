@@ -80,3 +80,14 @@ test("sections show in ascending order", () => {
   const ids = screen.getAllByTestId(/^inspector-section-/).map((el) => el.getAttribute("data-testid"));
   expect(ids).toEqual(["inspector-section-stub:first", "inspector-section-stub:token-section"]);
 });
+test("a player with one owned token and nothing selected sees that token's sections", () => {
+  const documents = selectableStore();
+  documents.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "tok-1", changes: [{ path: "/owner", old: null, new: "u-self" }] }] });
+  render(InspectorPanel, { context: setAppContextForTest({ role: "player", selfId: "u-self", viewedSceneId: "s1", documents, contributions: stubRegistry() }) });
+  expect(screen.getByTestId("stub-section").textContent).toBe("tok-1");
+});
+
+test("a player who owns no token and has nothing selected sees the empty line", () => {
+  render(InspectorPanel, { context: setAppContextForTest({ role: "player", selfId: "u-self", viewedSceneId: "s1", documents: selectableStore(), contributions: stubRegistry() }) });
+  expect(screen.getByTestId("inspector-empty")).toBeTruthy();
+});

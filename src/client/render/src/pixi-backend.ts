@@ -1,11 +1,11 @@
 import { Application, BlurFilter, ColorMatrixFilter, Container, Graphics, RenderTexture, Sprite, AnimatedSprite, Spritesheet, Texture, Rectangle, Text, Assets, type Filter } from "pixi.js";
 import type { DisplayBackend, BackgroundSpec } from "./backend";
 import { MAX_DARK_ALPHA, type LightingFrame } from "./lighting";
-import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, TokenFx, ShapeNodeSpec, Point, ResolvedAnimatedSource, ResolvedArtVisual, VfxNodeSpec } from "./types";
+import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, DefaultTokenArt, TokenFx, ShapeNodeSpec, Point, ResolvedAnimatedSource, ResolvedArtVisual, VfxNodeSpec } from "./types";
 import { computeAnimatedFrame, computeVfxFrame } from "./token-animation";
 import { vfxAnchorZIndex } from "./vfx-view";
 import { fogBlendRtStale, visibilityInputKey } from "./fog-blend";
-import type { PingRing } from "./ping-view";
+import { PING_OUTLINE_ALPHA, PING_OUTLINE_COLOR, PING_OUTLINE_WIDTH, PING_RING_WIDTH, type PingRing } from "./ping-view";
 import type { EmoteGlyph } from "./emote-view";
 import type { RemoteRulerPath } from "./remote-ruler-view";
 import { TextureCacheManager } from "./texture-cache";
@@ -14,6 +14,18 @@ import { NAMEPLATE_GAP, nameplateMetrics } from "./nameplate";
 
 /** Translucent black behind the bar tracks and the nameplate pill; one value so both read alike. */
 const PLATE_BACKDROP = { color: 0x000000, alpha: 0.6 };
+
+/** Stroke width, in px, of the faction border. */
+const BORDER_WIDTH = 3;
+
+/** Stroke width, in px, of the "mine" ring drawn outside the faction border. */
+const OWNER_RING_WIDTH = 3;
+
+/** Fraction of the token's smaller extent the default token image spans. */
+const DEFAULT_ART_FRACTION = 0.6;
+
+/** Side length of the default token image's own coordinate box (its SVG `viewBox`). */
+const DEFAULT_ART_VIEWBOX = 256;
 
 /** Initial renderer options for `createPixiBackend`. */
 export interface PixiBackendOptions {
@@ -123,6 +135,14 @@ interface TokenNode {
     mask: Graphics;
     /** Decorative ring stroke around the crop shape, above the art. */
     ring: Graphics;
+    /** The default token image above the ring, with the identity it was built for (the art key
+     * and colour), or `null` when the composition carries none. */
+    glyph: {
+      /** The drawn icon. */
+      graphics: Graphics;
+      /** `<art key>:<color>`; a different value rebuilds `graphics`. */
+      key: string;
+    } | null;
   } | null;
 }
 
@@ -352,6 +372,9 @@ export class PixiBackend implements DisplayBackend {
   /** Container every layer/the camera transform is parented under (`setCameraTransform` moves
    * this, not the stage). */
   private readonly world = new Container();
+  /** The SVG text of the default token image, supplied by `setDefaultTokenArt`; `null` until then,
+   * and no default image is drawn while it is. */
+  private defaultTokenArtSvg: string | null = null;
   /** Core layer id → its Container, populated by `ensureLayers`. */
   private readonly layers = new Map<string, Container>();
   /** The `grid`-layer line strokes, redrawn wholesale by `drawGrid`. */
@@ -734,6 +757,22 @@ export class PixiBackend implements DisplayBackend {
    */
   setClearColor(color: number): void {
     this.app.renderer.background.color = color;
+  }
+
+  /** `DisplayBackend.setDefaultTokenArt`: stores the SVG text drawn for a token's `defaultArt`.
+   * It applies to frames built or recoloured afterwards; the engine supplies it before any token
+   * is pushed.
+   * @param svg The SVG text, with a `viewBox="0 0 256 256"` and a `currentColor` fill.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.setDefaultTokenArt('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"></svg>');
+   * ```
+   */
+  setDefaultTokenArt(svg: string): void {
+    this.defaultTokenArtSvg = svg;
   }
 
   /** `DisplayBackend.drawGrid`: replace the grid-layer line set. Clears the grid Graphics first
@@ -1159,7 +1198,7 @@ export class PixiBackend implements DisplayBackend {
     vc.addChildAt(background, 0);
     vc.addChildAt(mask, vc.getChildIndex(node.visual) + 1);
     vc.addChildAt(ring, vc.getChildIndex(mask) + 1);
-    node.generated = { background, mask, ring };
+    node.generated = { background, mask, ring, glyph: null };
     return node.generated;
   }
 
@@ -1192,6 +1231,7 @@ export class PixiBackend implements DisplayBackend {
         node.generated.background.destroy();
         node.generated.mask.destroy();
         node.generated.ring.destroy();
+        node.generated.glyph?.graphics.destroy();
         node.generated = null;
       }
       return;
@@ -1207,6 +1247,41 @@ export class PixiBackend implements DisplayBackend {
     node.visual.mask = frame.mask;
     frame.ring.clear();
     if (visual.border) shape(frame.ring).stroke({ width: visual.border.width * Math.min(tokenSpec.w, tokenSpec.h), color: visual.border.color });
+    this.updateDefaultArt(node, frame, visual.defaultArt, tokenSpec);
+  }
+
+  /** Draw (or remove) the default token image centred on the frame: the supplied default-art SVG filled
+   * with `art.color`, sized to `DEFAULT_ART_FRACTION` of the token's smaller extent. The icon is
+   * parsed once per (key, color); a later push only rescales and re-centres it. It sits above the
+   * decorative ring and below the faction border.
+   * @param node The token render node that owns `frame`.
+   * @param frame The node's generated-visual frame.
+   * @param art The default-art request of the current visual, or `undefined` for none.
+   * @param tokenSpec The resolved token spec; only `.w`/`.h` are read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * this.updateDefaultArt(node, node.generated!, { key: "sc-default-token", color: 0x808080 }, { w: 100, h: 100 } as TokenNodeSpec);
+   * ```
+   */
+  private updateDefaultArt(node: TokenNode, frame: NonNullable<TokenNode["generated"]>, art: DefaultTokenArt | undefined, tokenSpec: TokenNodeSpec): void {
+    if (!art || this.defaultTokenArtSvg === null) {
+      frame.glyph?.graphics.destroy();
+      frame.glyph = null;
+      return;
+    }
+    const key = `${art.key}:${art.color}`;
+    if (frame.glyph?.key !== key) {
+      frame.glyph?.graphics.destroy();
+      const hex = `#${art.color.toString(16).padStart(6, "0")}`;
+      const graphics = new Graphics().svg(this.defaultTokenArtSvg.replace("currentColor", hex));
+      node.visualContainer.addChildAt(graphics, node.visualContainer.getChildIndex(frame.ring) + 1);
+      frame.glyph = { graphics, key };
+    }
+    const scale = (DEFAULT_ART_FRACTION * Math.min(tokenSpec.w, tokenSpec.h)) / DEFAULT_ART_VIEWBOX;
+    frame.glyph.graphics.scale.set(scale);
+    frame.glyph.graphics.position.set((-DEFAULT_ART_VIEWBOX / 2) * scale);
   }
 
   /** Swap `node.visual` for `next`: re-anchors `next` to `(0.5,0.5)`, removes and destroys the old
@@ -1346,9 +1421,18 @@ export class PixiBackend implements DisplayBackend {
     const hw = tokenSpec.w / 2;
     const hh = tokenSpec.h / 2;
     node.border.clear();
-    if (tokenSpec.borderColor === null) return;
-    if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw, hh).stroke({ width: 3, color: tokenSpec.borderColor });
-    else node.border.rect(-hw, -hh, tokenSpec.w, tokenSpec.h).stroke({ width: 3, color: tokenSpec.borderColor });
+    if (tokenSpec.borderColor !== null) {
+      if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw, hh).stroke({ width: BORDER_WIDTH, color: tokenSpec.borderColor });
+      else node.border.rect(-hw, -hh, tokenSpec.w, tokenSpec.h).stroke({ width: BORDER_WIDTH, color: tokenSpec.borderColor });
+    }
+    // The "mine" ring is centred one stroke width outside the footprint edge, so it begins where
+    // the faction border (centred on the edge) ends and never overlaps it.
+    if (tokenSpec.ownerRing) {
+      const o = OWNER_RING_WIDTH;
+      const stroke = { width: o, color: tokenSpec.ownerRing.color };
+      if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw + o, hh + o).stroke(stroke);
+      else node.border.rect(-hw - o, -hh - o, tokenSpec.w + 2 * o, tokenSpec.h + 2 * o).stroke(stroke);
+    }
   }
 
   /** Redraw `node`'s marker badges: chips laid out left-to-right along the
@@ -2019,7 +2103,7 @@ export class PixiBackend implements DisplayBackend {
   }
 
   /** `DisplayBackend.drawPings`: redraw the ping-ring overlay — clears it, then strokes one circle
-   * per ring (3px, `0xffd400`, at the ring's own `alpha`).
+   * per ring: a dark outline (`PING_OUTLINE_WIDTH`) with the gold ring (`PING_RING_WIDTH`) on top, both fading with the ring's own `alpha`.
    * @param rings The current ping rings to draw (center, radius, alpha), in draw order.
    * @example
    * ```ts
@@ -2032,7 +2116,8 @@ export class PixiBackend implements DisplayBackend {
   drawPings(rings: PingRing[]): void {
     this.pingGraphics.clear();
     for (const r of rings) {
-      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: 3, color: 0xffd400, alpha: r.alpha });
+      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: PING_OUTLINE_WIDTH, color: PING_OUTLINE_COLOR, alpha: PING_OUTLINE_ALPHA * r.alpha });
+      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: PING_RING_WIDTH, color: 0xffd400, alpha: r.alpha });
     }
   }
 

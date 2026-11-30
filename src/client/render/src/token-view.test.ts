@@ -491,7 +491,7 @@ test("a token whose visual fails to resolve (empty faces) is skipped, not crashe
 });
 
 describe("a token whose identity the server withheld", () => {
-  const SILHOUETTE = { kind: "generated", crop: "circle", background: { color: 0x6b6b6b }, border: { color: 0x2b2b2b, width: 0.06 } };
+  const SILHOUETTE = { kind: "generated", crop: "circle", background: { color: 0x6b6b6b }, border: { color: 0x2b2b2b, width: 0.06 }, defaultArt: { key: "sc-default-token", color: 0x2b2b2b } };
   const registry = buildFactionRegistryDoc("w1", { f1: { name: "F1", color: "#ff0000", stance: "hostile", movement: [] } }, "reg1");
   const actor = buildActorDoc(
     "w1",
@@ -932,4 +932,59 @@ test("resolvedLevelOf prefers the server-resolved FootprintLookup.level over the
   // ("l1"), so the token renders ghosted despite its own stored elevation locally resolving to
   // "l1" — proof `resolvedLevelOf` consumed the server value rather than the local derivation.
   expect(backend.tokens.get("tok1")!.fx).toEqual([{ kind: "desaturate" }, { kind: "alpha", strength: 0.3 }]);
+});
+
+describe("the default token image and the mine ring", () => {
+  /** A token doc whose `engine` carries the given extra fields on top of a picture-less body. */
+  function pictureless(id: string, extra: Record<string, unknown> = {}): WireDocument {
+    const doc = tokenDoc(id, 0, 0, "img");
+    const engine = doc.engine as Record<string, unknown>;
+    delete engine.visual;
+    Object.assign(engine, extra);
+    return doc;
+  }
+  const owns = (ids: string[]) => ({ owns: (d: WireDocument) => ids.includes(d.id), color: () => 0x123456 });
+
+  it("a token with no picture and a hidden-identity token project identical visuals carrying the default art key", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const hidden = pictureless("hid", { identity_hidden: true });
+    store.applyCommand(cmd(1, [{ op: "create", doc: pictureless("bare") }, { op: "create", doc: hidden }]));
+    new TokenView(store, new AssetResolver(), backend).reconcile();
+    const bare = backend.tokens.get("bare")!.visual;
+    expect(bare).toEqual(backend.tokens.get("hid")!.visual);
+    expect(bare).toMatchObject({ kind: "generated", defaultArt: { key: "sc-default-token" } });
+  });
+
+  it("setDefaultArtColor re-projects the default image in the new colour", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    store.applyCommand(cmd(1, [{ op: "create", doc: pictureless("bare") }]));
+    const view = new TokenView(store, new AssetResolver(), backend);
+    view.reconcile();
+    view.setDefaultArtColor(0x998877);
+    expect(backend.tokens.get("bare")!.visual).toMatchObject({ defaultArt: { color: 0x998877 } });
+  });
+
+  it("an owned token draws the ring in the viewer colour when showOwnerRing is absent, and none when false", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    store.applyCommand(cmd(1, [
+      { op: "create", doc: tokenDoc("on", 0, 0, "a") },
+      { op: "create", doc: pictureless("off", { show_owner_ring: false, visual: { kind: "image", asset: "a" } }) },
+      { op: "create", doc: tokenDoc("theirs", 0, 0, "a") },
+    ]));
+    new TokenView(store, new AssetResolver(), backend, () => null, () => null, () => EMPTY_FOOTPRINTS, undefined, undefined, undefined, undefined, undefined, undefined, undefined, owns(["on", "off"])).reconcile();
+    expect(backend.tokens.get("on")!.ownerRing).toEqual({ color: 0x123456 });
+    expect(backend.tokens.get("off")!.ownerRing).toBeUndefined();
+    expect(backend.tokens.get("theirs")!.ownerRing).toBeUndefined();
+  });
+
+  it("a viewer with no ring host (the GM) draws no ring", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    store.applyCommand(cmd(1, [{ op: "create", doc: tokenDoc("t", 0, 0, "a") }]));
+    new TokenView(store, new AssetResolver(), backend).reconcile();
+    expect(backend.tokens.get("t")!.ownerRing).toBeUndefined();
+  });
 });

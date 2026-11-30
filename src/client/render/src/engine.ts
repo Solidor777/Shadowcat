@@ -15,7 +15,7 @@ import { Grid, type GridSpec } from "./grid";
 import { LayerRegistry } from "./layers";
 import { Lighting, type LightingFrame, type LitDrawCell } from "./lighting";
 import { SceneReconciler } from "./reconciler";
-import { TokenView } from "./token-view";
+import { TokenView, type TokenOwnerRingHost } from "./token-view";
 import { DrawingView } from "./drawing-view";
 import { TemplateView } from "./template-view";
 import { WallView } from "./wall-view";
@@ -197,6 +197,16 @@ export interface RenderEngineOpts {
   /** The ids of the viewed scene's tokens this viewer owns (Stage → `ownedTokenIds`). A fogged
    * viewer with nothing revealed yet fits to these tokens. Absent ⇒ none. */
   ownedTokenIds?: () => readonly string[];
+  /** The initial colour of the default token image, packed `0xRRGGBB` (Stage → the theme's muted
+   * text colour); `setThemeColors` replaces it on a theme swap. Absent ⇒ the silhouette's own ring colour. */
+  mutedColor?: number;
+  /** The SVG text of the default token image (Stage → the ui-kit's `ICONS.defaultToken`): a
+   * `viewBox="0 0 256 256"` document filled with `currentColor`. Absent ⇒ tokens with no picture
+   * and hidden-identity tokens draw the grey disc without an image. */
+  defaultTokenArtSvg?: string;
+  /** Where the viewer's "mine" ring comes from (Stage → ownership and the viewer's user colour).
+   * Absent ⇒ no token draws the ring. */
+  ownerRing?: TokenOwnerRingHost;
   /** The localized label drawn for a delivered nameplate that names nothing (Stage → the
    * `token.nameplateFallback` message). Absent ⇒ an empty label. */
   nameplateFallbackLabel?: () => string;
@@ -230,6 +240,8 @@ export interface ThemeColors {
   background?: number;
   /** The grid line color, packed `0xRRGGBB`. */
   gridColor?: number;
+  /** The colour of the default token image, packed `0xRRGGBB` (the theme's muted text colour). */
+  mutedColor?: number;
 }
 
 /** Orchestrates the render model over a DisplayBackend: layers, camera, grid, and
@@ -508,8 +520,10 @@ export class RenderEngine implements SceneToolHost {
       lookup: () => opts.bars?.() ?? EMPTY_BARS,
       enabled: () => this.perf().nameplatesAndBars,
       fallbackLabel: () => opts.nameplateFallbackLabel?.() ?? "",
-    });
+    }, opts.ownerRing);
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
+    if (opts.defaultTokenArtSvg !== undefined) this.backend.setDefaultTokenArt(opts.defaultTokenArtSvg);
+    if (opts.mutedColor !== undefined) this.tokens.setDefaultArtColor(opts.mutedColor);
     this.vfxView = new VfxView(
       opts.store,
       this.backend,
@@ -1593,6 +1607,7 @@ export class RenderEngine implements SceneToolHost {
    */
   setThemeColors(colors: ThemeColors): void {
     if (colors.background !== undefined) this.backend.setClearColor(colors.background);
+    if (colors.mutedColor !== undefined) this.tokens.setDefaultArtColor(colors.mutedColor);
     if (colors.gridColor !== undefined) {
       this.gridColor = colors.gridColor;
       this.redrawGrid();

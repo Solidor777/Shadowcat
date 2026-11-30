@@ -4,6 +4,7 @@
 // The reference below types the `?raw` import suffix for every package that compiles this file
 // through a source import (the examples do, and their tsconfig does not load the Vite types).
 /// <reference types="vite/client" />
+import defaultToken from "@phosphor-icons/core/assets/regular/user.svg?raw";
 import select from "@phosphor-icons/core/assets/regular/cursor.svg?raw";
 import place from "@phosphor-icons/core/assets/regular/user-circle-plus.svg?raw";
 import draw from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";
@@ -86,6 +87,8 @@ import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glas
  * `actors` through `vfx` are also the names a built-in panel's `PanelMeta.icon` carries, as is `fileText` for
  * the sheets panel. The entries after `vfx` draw in-panel controls. */
 export const ICONS = {
+  /** The default token image: a token with no picture, and a token whose identity is hidden. */
+  defaultToken,
   /** The select tool. */
   select,
   /** The place-token tool. */

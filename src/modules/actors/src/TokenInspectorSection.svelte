@@ -4,7 +4,7 @@
   // editors and the delete button. The Inspector panel mounts it for a single selected token.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, confirmDialog, Icon, ICONS } from "@shadowcat/ui-kit";
-  import { actorDisplayName, ownerFloorApplies, resolveTokenActor, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
+  import { actorDisplayName, buildUpdate, ownerFloorApplies, resolveTokenActor, type TokenEngine, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
   import TokenOwnerControl from "./TokenOwnerControl.svelte";
   import TokenRotationControl from "./TokenRotationControl.svelte";
   import TokenQuickEdit from "./TokenQuickEdit.svelte";
@@ -61,6 +61,30 @@
     subscribe();
     return token !== null && (ctx.role === "gm" || ownerFloorApplies(token, ctx.selfId, ctx.documents));
   });
+
+  /** The stored `engine.show_owner_ring`, the OCC pre-image for the write below; `null` when the
+   * token never set it (absent means on). */
+  const rawRing = $derived((token?.engine as Partial<TokenEngine> | undefined)?.show_owner_ring ?? null);
+
+  /** Whether the viewer may change the token's mine ring; advisory, the server re-checks. */
+  const canEditRing = $derived.by((): boolean => {
+    subscribe();
+    return token !== null && ctx.canEdit(token, "/engine/show_owner_ring");
+  });
+
+  /** Writes `/engine/show_owner_ring`; a no-op when the shown state already equals `next`.
+   * @param next Whether the ring shows.
+   * @example
+   * ```
+   * // private helper; wired to the mine ring checkbox
+   * setOwnerRing(false);
+   * ```
+   */
+  function setOwnerRing(next: boolean): void {
+    const tok = token;
+    if (!tok || !canEditRing || next === (rawRing ?? true)) return;
+    ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/show_owner_ring", old: rawRing, value: next }])]);
+  }
 
   /** Whether the Delete button shows: a GM the delete rule allows. The server applies its own
    * delete rule; this only mirrors it. */
@@ -124,6 +148,12 @@
     {#if showEffects}<TokenEmissionControl tokenId={id} />{/if}
     <TokenBarsControl tokenId={id} />
     <TokenVisualControl tokenId={id} />
+    {#if canEditRing}
+      <label class="mine-ring">
+        <input type="checkbox" data-testid="token-owner-ring" checked={rawRing !== false} onchange={(e) => setOwnerRing(e.currentTarget.checked)} />
+        {t("actors.mineRing")}
+      </label>
+    {/if}
     <button type="button" class="speak-as" data-testid="speak-as-token" disabled={!canSpeakAs} onclick={speakAs}>
       <Icon svg={ICONS.speakAs} />
       {t("actors.speakAs")}
@@ -148,6 +178,12 @@
     align-self: flex-start;
     min-height: var(--input-height-coarse);
     min-width: var(--input-height-coarse);
+  }
+  .mine-ring {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    min-height: var(--input-height-coarse);
   }
   .delete {
     min-height: var(--input-height-coarse);

@@ -154,3 +154,20 @@ describe("TokenInspectorSection", () => {
     });
   });
 });
+describe("TokenInspectorSection mine ring", () => {
+  it("is on when the token never set it, and writes false when switched off", async () => {
+    const dispatchIntent = vi.fn();
+    render(TokenInspectorSection, { context: setAppContextForTest({ role: "gm", world: "w1", ...setup(), dispatchIntent, canEdit: () => true }), props: { id: "tok1" } });
+    const box = screen.getByTestId("token-owner-ring") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await fireEvent.click(box);
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    const [[op]] = dispatchIntent.mock.calls[0] as [[{ changes: { path: string; old: unknown; new: unknown }[] }]];
+    expect(op.changes).toEqual([{ path: "/engine/show_owner_ring", old: null, new: false }]);
+  });
+
+  it("is hidden from a viewer who cannot edit the field", () => {
+    render(TokenInspectorSection, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", ...setup(), canEdit: () => false }), props: { id: "tok1" } });
+    expect(screen.queryByTestId("token-owner-ring")).toBeNull();
+  });
+});

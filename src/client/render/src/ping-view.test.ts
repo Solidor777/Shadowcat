@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { PingView } from "./index";
+import { PING_OUTLINE_WIDTH, PING_RING_WIDTH } from "./ping-view";
 
 test("a ping expands and fades over its lifetime, then drops", () => {
   const v = new PingView();
@@ -25,4 +26,8 @@ test("multiple pings animate independently", () => {
   v.add(5, 5); // a fresh ping while the first is mid-fade
   const rings = v.tick(100);
   expect(rings).toHaveLength(2);
+});
+test("the ring is 4 wide with a wider 6 outline under it", () => {
+  expect(PING_RING_WIDTH).toBe(4);
+  expect(PING_OUTLINE_WIDTH).toBe(6);
 });

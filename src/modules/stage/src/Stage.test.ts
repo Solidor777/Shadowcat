@@ -46,6 +46,7 @@ function fakeBackend(): DisplayBackend & { destroyed: boolean; clearColor: numbe
     ensureLayers() {},
     setBackground() {},
     setClearColor(color: number) { this.clearColor = color; },
+    setDefaultTokenArt() {},
     drawGrid(_lines: unknown, color: number) { this.gridColor = color; },
     setCameraTransform() {},
     setVisibility() {},

@@ -26,6 +26,11 @@ export interface DisplayBackend {
    * `RenderEngine.setThemeColors` grid recolor.
    * @param color The new clear color, `0xRRGGBB`. */
   setClearColor(color: number): void;
+  /** Supply the SVG document drawn as the default token image (a `TokenNodeSpec` visual whose
+   * `defaultArt` names `defaultTokenTextureKey`). Its `currentColor` fill takes the colour the token's `defaultArt` names.
+   * Until it is supplied no default image is drawn.
+   * @param svg The SVG text, with a `viewBox="0 0 256 256"`. */
+  setDefaultTokenArt(svg: string): void;
   /** Replace the grid-layer line set (scene coords) with the given color (0xRRGGBB).
    * @param lines The grid line segments to draw, in scene coordinates.
    * @param color Line color, `0xRRGGBB`. */

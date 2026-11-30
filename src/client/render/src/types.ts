@@ -231,6 +231,14 @@ export type TokenFx =
       strength: number;
     };
 
+/** A request to draw the built-in default token image on a token's generated frame. */
+export interface DefaultTokenArt {
+  /** Image identity (`defaultTokenTextureKey`); a different key redraws. */
+  key: string;
+  /** Fill color, packed `0xRRGGBB`. */
+  color: number;
+}
+
 /** A resolved token render node: transform + size + resolved visual + faction border +
  * footprint shape + the perceived (creature-sense) flag. */
 export interface TokenNodeSpec {
@@ -275,9 +283,17 @@ export interface TokenNodeSpec {
           /** Fill color, packed `0xRRGGBB` (already `parseColor`-resolved). */
           color: number;
         };
+        /** The built-in default token image, drawn centred over a frame-only composition, or
+         * absent for none. The backend draws `DEFAULT_TOKEN_ART_SVG` for the key. */
+        defaultArt?: DefaultTokenArt;
       };
   /** Faction border color (0xRRGGBB), or null for no border. */
   borderColor: number | null;
+  /** The viewer's "mine" ring, drawn outside the faction border, or absent for none. */
+  ownerRing?: {
+    /** Ring color, packed `0xRRGGBB`. */
+    color: number;
+  };
   /** Upright marker chips along the token's top edge: condition glyphs (emoji) from
    * `resolveConditions`, then an elevation chip (`↑n`/`↓n`) when the token is off the ground
    * plane (`TokenView.toSpec`). */

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { getAppContext, activeTheme, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
-  import { noticeOncePerGesture, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
+  import { getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
+  import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
     createPixiBackend,
     sceneScopedDocs,
+    parseColor,
     type DisplayBackend,
     type Point,
   } from "@shadowcat/render";
@@ -211,6 +212,8 @@
         backend,
         grid: { kind: "square", size: 100 },
         gridColor: readColor("--grid-line", 0x363645),
+        mutedColor: readColor("--text-muted", 0x9a9aa8),
+        defaultTokenArtSvg: ICONS.defaultToken,
         subscribeScene,
         viewedSceneId: () => ctx.viewedSceneId,
         viewedLevel: () => ctx.viewedLevel,
@@ -223,6 +226,14 @@
         // facing never reaches a player's canvas.
         ownedTokenIds: () => ownedTokenIds(documents, ctx.selfId, ctx.viewedSceneId),
         facingWedgeVisible: (doc) => facingWedgeVisibleTo(role, ctx.selfId, doc, documents),
+        // The "mine" ring marks a player's own tokens; a GM owns everything, so it would mark every token.
+        ownerRing: {
+          owns: (doc) => role !== "gm" && ownerFloorApplies(doc, ctx.selfId, documents),
+          color: () => {
+            const colour = ctx.memberProfiles.get(ctx.selfId)?.colour;
+            return colour ? parseColor(colour) : null;
+          },
+        },
         performance: () => ctx.performance.current,
         onStats: (s) => ctx.performance.recordStats(s),
         vfxAssets: (id) => {
@@ -645,6 +656,7 @@
     e.setThemeColors({
       background: readColor("--surface-base", 0x101014),
       gridColor: readColor("--grid-line", 0x363645),
+      mutedColor: readColor("--text-muted", 0x9a9aa8),
     });
   });
 

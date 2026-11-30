@@ -165,7 +165,9 @@ interface TokenNodeLike {
   /** Mirror of `TokenNode.visual` — read to assert mask assignment. */
   visual: { mask: unknown; anchor: { x: number; y: number }; width: number; height: number; tint: number; angle: number };
   /** Mirror of `TokenNode.generated` — read to assert frame lifetime. */
-  generated: { background: GraphicsInstructionLog; mask: GraphicsInstructionLog; ring: GraphicsInstructionLog } | null;
+  generated: { background: GraphicsInstructionLog; mask: GraphicsInstructionLog; ring: GraphicsInstructionLog; glyph: { graphics: Graphics & { position: { x: number }; scale: { x: number } }; key: string } | null } | null;
+  /** Mirror of `TokenNode.border` — read to assert the faction border and the "mine" ring. */
+  border: GraphicsInstructionLog;
   /** Mirror of `TokenNode.aura` — read to assert the disc's draw + lifetime. */
   aura: (GraphicsInstructionLog & { destroyed: boolean }) | null;
   /** Mirror of `TokenNode.auraKey` — read to assert the redraw memo. */
@@ -190,6 +192,8 @@ interface PixiBackendTokenInternals {
   updateTokenGeneratedFrame(node: TokenNodeLike, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenVisual`. */
   updateTokenVisual(id: string, node: TokenNodeLike, spec: TokenNodeSpec): void;
+  /** Mirror of the private `PixiBackend.updateTokenBorder`. */
+  updateTokenBorder(node: TokenNodeLike, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenAura`. */
   updateTokenAura(node: TokenNodeLike, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenFx`. */
@@ -1507,5 +1511,113 @@ describe("PixiBackend.setContentChangedListener", () => {
       expect(bgUrl).toBe("/bg/map");
     });
     loadSpy.mockRestore();
+  });
+});
+
+describe("PixiBackend default token image", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+  const ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><circle cx="128" cy="128" r="64"/></svg>';
+  /** A backend that has been handed the default token image, as `RenderEngine` does. */
+  const artBackend = (): PixiBackendTokenInternals => {
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    return backend as unknown as PixiBackendTokenInternals;
+  };
+  const withArt = (color: number): TokenNodeSpec => ({ ...base, visual: { kind: "generated", crop: "circle", defaultArt: { key: "sc-default-token", color } } });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("draws the supplied icon in the given colour, centred at 60% of the smaller extent", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    const glyph = node.generated!.glyph!;
+    expect(svg).toHaveBeenCalledTimes(1);
+    const markup = svg.mock.calls[0][0];
+    expect(markup).toContain(ART.slice(0, 40));
+    expect(markup).toContain("#112233");
+    expect(markup).not.toContain("currentColor");
+    // 0.6 * min(100, 50) = 30 box units over a 256-unit icon.
+    expect(glyph.graphics.scale.x).toBeCloseTo(30 / 256);
+    expect(glyph.graphics.position.x).toBeCloseTo(-15);
+    // Above the decorative ring, below the faction border.
+    expect(node.visualContainer.children.indexOf(glyph.graphics)).toBe(node.visualContainer.children.indexOf(node.generated!.ring as unknown as Container) + 1);
+  });
+
+  test("a size-only re-push rescales without reparsing; a colour change rebuilds", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    backend.updateTokenGeneratedFrame(node, { ...withArt(0x112233), w: 200, h: 200 });
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(node.generated!.glyph!.graphics.scale.x).toBeCloseTo(120 / 256);
+    backend.updateTokenGeneratedFrame(node, withArt(0x445566));
+    expect(svg).toHaveBeenCalledTimes(2);
+  });
+
+  test("draws no glyph until the host supplies the art", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    expect(svg).not.toHaveBeenCalled();
+    expect(node.generated!.glyph).toBeNull();
+  });
+
+  test("a frame without defaultArt carries no glyph", () => {
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    backend.updateTokenGeneratedFrame(node, { ...base, visual: { kind: "generated", crop: "circle" } });
+    expect(node.generated!.glyph).toBeNull();
+  });
+});
+
+describe("PixiBackend mine ring", () => {
+  const base: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 50, rotation: 0, visual: { kind: "image", url: "u" }, borderColor: 0x00ff00, badges: [], shape: "square", perceived: false };
+  /** Every stroke style recorded on the border Graphics, in draw order. */
+  const strokes = (g: GraphicsInstructionLog): { width?: number; color?: number }[] =>
+    g.context.instructions
+      .filter((i) => (i as unknown as { action?: string }).action === "stroke")
+      .map((i) => (i.data as unknown as { style: { width?: number; color?: number } }).style);
+
+  test("strokes 3px outside the faction border, in the ring colour", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenBorder(node, { ...base, ownerRing: { color: 0xaa00ff } });
+    const s = strokes(node.border);
+    expect(s.map((x) => x.color)).toEqual([0x00ff00, 0xaa00ff]);
+    expect(s[1].width).toBe(3);
+    const rects = node.border.context.instructions.flatMap((i) => i.data.path.instructions).filter((pi) => pi.action === "rect").map((pi) => (pi.data as number[]).slice(0, 4));
+    expect(rects).toEqual([[-50, -25, 100, 50], [-53, -28, 106, 56]]);
+  });
+
+  test("draws the ring alone when there is no faction border, and nothing when no ring", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenBorder(node, { ...base, borderColor: null, ownerRing: { color: 0xaa00ff } });
+    expect(strokes(node.border).map((x) => x.color)).toEqual([0xaa00ff]);
+    backend.updateTokenBorder(node, { ...base, borderColor: null });
+    expect(strokes(node.border)).toEqual([]);
+  });
+});
+
+describe("PixiBackend.drawPings", () => {
+  test("strokes a 6px dark outline under a 4px ring, both fading with the ring", () => {
+    const backend = headlessBackend();
+    backend.drawPings([{ x: 0, y: 0, radius: 20, alpha: 0.5 }]);
+    const g = (backend as unknown as { pingGraphics: GraphicsInstructionLog }).pingGraphics;
+    const s = g.context.instructions
+      .filter((i) => (i as unknown as { action?: string }).action === "stroke")
+      .map((i) => (i.data as unknown as { style: { width: number; color: number; alpha: number } }).style);
+    expect(s.map((x) => x.width)).toEqual([6, 4]);
+    expect(s[0].color).toBe(0x000000);
+    expect(s[0].alpha).toBeCloseTo(0.3);
+    expect(s[1].alpha).toBeCloseTo(0.5);
   });
 });

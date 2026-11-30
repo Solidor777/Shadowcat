@@ -420,6 +420,7 @@ export const en: Messages = {
   "actors.menuShowName": "Show name",
   "actors.defaultActor": "Default",
   "actors.speakAs": "Speak as",
+  "actors.mineRing": "Mine ring",
   "actors.actorSection": "Actor",
   "actors.tokenInspectorLabel": "Token",
   "token.nameplateFallback": "Unknown",

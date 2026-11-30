@@ -15,6 +15,8 @@ export class MockBackend implements DisplayBackend {
   background: BackgroundSpec | null = null;
   /** Last `setClearColor` value, recorded verbatim; `null` before the first call. */
   clearColor: number | null = null;
+  /** Last `setDefaultTokenArt` text, recorded verbatim; `null` before the first call. */
+  defaultTokenArtSvg: string | null = null;
   /** Count of lines passed to the last `drawGrid` call — the geometry itself is discarded. */
   gridLineCount = 0;
   /** Color passed to the last `drawGrid` call, `0xRRGGBB`. */
@@ -151,6 +153,20 @@ export class MockBackend implements DisplayBackend {
    */
   setClearColor(color: number): void {
     this.clearColor = color;
+  }
+  /** `DisplayBackend.setDefaultTokenArt`: records `svg` verbatim into `this.defaultTokenArtSvg`.
+   * @param svg The SVG text to record.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.setDefaultTokenArt("<svg></svg>");
+   * backend.defaultTokenArtSvg; // "<svg></svg>"
+   * ```
+   */
+  setDefaultTokenArt(svg: string): void {
+    this.defaultTokenArtSvg = svg;
   }
   /** `DisplayBackend.drawGrid`: records only `lines.length` (as `gridLineCount`) and `color` — NOT
    * the line geometry itself. Unlike `PixiBackend`, which strokes every segment's exact

@@ -6,6 +6,7 @@ import { parseColor } from "./geometry";
 import { TokenAnimator, type MoveSample } from "./token-animator";
 import type { EasingMode, TokenTweenConfig } from "./easing";
 import { sceneScopedDocs } from "./scene-scope";
+import { defaultTokenTextureKey } from "./default-token-art";
 
 /** The default creature-sense lookup for `TokenView` constructors that take none: no token is
  * ever perceived-only, so every spec's `perceived` flag resolves `false`. A shared frozen-at-
@@ -46,13 +47,32 @@ const GHOST_FX: TokenFx[] = [{ kind: "desaturate" }, { kind: "alpha", strength: 
  * server withholds from this recipient (secret-identity mode strips `visual` and the actor link)
  * arrives with no visual; drawing nothing would make its absence from the canvas, beside a
  * still-delivered position, an identity tell of its own. The art is a client constant, so it
- * discloses nothing server-side. */
-const GENERIC_HIDDEN_TOKEN_VISUAL: TokenNodeSpec["visual"] = {
+ * discloses nothing server-side. The default image (`defaultArt`) is added at projection time,
+ * because its colour follows the theme. A token with no picture of its own draws this same
+ * silhouette: a different look would tell players which tokens hide their identity. */
+const GENERIC_HIDDEN_TOKEN_VISUAL = {
   kind: "generated",
   crop: "circle",
   background: { color: 0x6b6b6b },
   border: { color: 0x2b2b2b, width: 0.06 },
-};
+} as const satisfies TokenNodeSpec["visual"];
+
+/** The ring colour of the "mine" ring when the viewer has no user colour set: the selection
+ * accent, so an owned token is still marked. */
+const FALLBACK_OWNER_RING_COLOR = SELECTION_HIGHLIGHT_COLOR;
+
+/** Where a `TokenView` reads the viewer's "mine" ring from. Everything here is host state; the
+ * view only draws it. */
+export interface TokenOwnerRingHost {
+  /** Whether this viewer owns `doc` and is not the GM (the GM owns everything, so the ring
+   * would mark every token). */
+  owns: (doc: WireDocument) => boolean;
+  /** The viewer's user colour packed `0xRRGGBB`, or `null` when none is set. */
+  color: () => number | null;
+}
+
+/** The host a `TokenView` constructed without one reads: no token is ever the viewer's own. */
+const NO_OWNER_RING_HOST: TokenOwnerRingHost = { owns: () => false, color: () => null };
 
 /** Parse a condition-fx css color to packed `0xRRGGBB`, failing closed to `null` on anything
  * that isn't exactly `#rrggbb` — ingress (`Condition::validate`) enforces that shape, and a
@@ -140,6 +160,10 @@ export class TokenView {
   /** The token id under the pointer, or `null` — reveals `"hover"`-mode nameplates and bars.
    * Set only through `setHovered`. */
   private hovered: string | null = null;
+  /** Colour the default token image is drawn in, packed `0xRRGGBB` — the theme's muted text
+   * colour once the host supplies it (`setDefaultArtColor`). Starts at the silhouette's own
+   * ring colour so the image reads on the grey disc before a theme arrives. */
+  private defaultArtColor: number = GENERIC_HIDDEN_TOKEN_VISUAL.border.color;
 
   // Animation config fields; kept in sync with the animator via pushAnimConfig().
   /** Active grid's per-step world distance (`Grid.worldUnitsPerCell`) — see `setWorldUnitsPerCell`. */
@@ -188,6 +212,8 @@ export class TokenView {
    * without one never draws a wedge and never reveals another creature's facing.
    * @param barsHost Where nameplates and bars are read from (see `TokenBarsHost`). Defaults to a
    * host that delivers nothing, under which no token draws a nameplate or bar.
+   * @param ownerRing Where the viewer's "mine" ring is read from (see `TokenOwnerRingHost`).
+   * Defaults to a host that owns nothing, under which no token draws the ring.
    * @example
    * ```ts
    * import { TokenView, MockBackend } from "@shadowcat/render";
@@ -211,6 +237,7 @@ export class TokenView {
     reducedMotion: () => boolean = () => false,
     private readonly facingWedgeVisible: (doc: WireDocument) => boolean = () => false,
     private readonly barsHost: TokenBarsHost = NO_BARS_HOST,
+    private readonly ownerRing: TokenOwnerRingHost = NO_OWNER_RING_HOST,
   ) {
     this.animator = new TokenAnimator(reducedMotion);
   }
@@ -231,6 +258,25 @@ export class TokenView {
    */
   setDragging(id: string | null): void {
     this.dragging = id;
+  }
+
+  /** Set the colour the default token image draws in and re-project every tracked token, so a
+   * theme swap recolours the image without a store commit.
+   * @param color The colour, packed `0xRRGGBB`.
+   * @example
+   * ```ts
+   * import { TokenView, MockBackend } from "@shadowcat/render";
+   * import { AssetResolver, type ReadableDocuments } from "@shadowcat/core";
+   *
+   * declare const store: ReadableDocuments;
+   * const view = new TokenView(store, new AssetResolver(), new MockBackend());
+   * view.setDefaultArtColor(0x9a9a9a);
+   * ```
+   */
+  setDefaultArtColor(color: number): void {
+    if (color === this.defaultArtColor) return;
+    this.defaultArtColor = color;
+    this.reproject([...this.specs.keys()]);
   }
 
   /** Set the token under the pointer and re-project the token the pointer left and the one it
@@ -739,7 +785,7 @@ export class TokenView {
     if (!visual && !noVisualAtAll) return null;
     let resolvedVisual: TokenNodeSpec["visual"];
     if (!visual) {
-      resolvedVisual = GENERIC_HIDDEN_TOKEN_VISUAL;
+      resolvedVisual = { ...GENERIC_HIDDEN_TOKEN_VISUAL, defaultArt: { key: defaultTokenTextureKey, color: this.defaultArtColor } };
     } else if (visual.kind === "generated") {
       // `resolveTokenVisual` already fails closed on a nested `generated`; the re-check here
       // narrows `art` for the type system (a garbled doc casting past the guard can still
@@ -819,6 +865,9 @@ export class TokenView {
     const overlayCondition = conditions.find((c) => c.overlay);
     if (overlayCondition) spec.overlayIcon = overlayCondition.icon;
     if (aura) spec.aura = aura;
+    if (s.show_owner_ring !== false && this.ownerRing.owns(doc)) {
+      spec.ownerRing = { color: this.ownerRing.color() ?? FALLBACK_OWNER_RING_COLOR };
+    }
     if (fx.length > 0) spec.fx = fx;
     const facing = this.facingWedge(doc);
     if (facing) spec.facing = facing;

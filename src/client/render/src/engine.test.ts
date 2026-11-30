@@ -41,6 +41,16 @@ test("start ensures layers, draws the grid, and applies the camera", () => {
   expect(backend.camera).toEqual({ x: 0, y: 0, scale: 1 });
 });
 
+test("defaultTokenArtSvg reaches the backend, and is absent when not given", () => {
+  const store = new DocumentStore();
+  const withArt = new MockBackend();
+  new RenderEngine({ store, assets: new AssetResolver(), backend: withArt, grid: { kind: "square", size: 100 }, defaultTokenArtSvg: "<svg></svg>" });
+  expect(withArt.defaultTokenArtSvg).toBe("<svg></svg>");
+  const without = new MockBackend();
+  new RenderEngine({ store, assets: new AssetResolver(), backend: without, grid: { kind: "square", size: 100 } });
+  expect(without.defaultTokenArtSvg).toBeNull();
+});
+
 test("a store change triggers a re-reconcile", () => {
   const { store, backend, engine } = makeEngine();
   engine.start();

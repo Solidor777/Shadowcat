@@ -120,7 +120,10 @@ internals (the contract-only element boundary).
   `FIT_MIN_SCALE` (0.25) and `FIT_MAX_SCALE` (2). The stage also fits once when a scene first loads. A mod that
   implements `SceneToolHost` in its own tests must add `fitToVisible`. `@shadowcat/render` exports
   `fitTransform(rect, viewport)` and the `FIT_*` constants; `@shadowcat/ui-kit` exports
-  `ownedTokenIds(documents, selfId, sceneId)`, the ids of the scene's tokens a user effectively owns.
+  `ownedTokenIds(documents, selfId, sceneId)`, the ids of the scene's tokens a user effectively owns, and
+  `effectiveTokenId(input)` / `effectiveTokenFor(ctx)`, the selected token or, for a player with nothing selected,
+  the token they implicitly mean (their default actor's token in the viewed scene, else their only owned token).
+  `TokenEngine.show_owner_ring?` (absent = on) turns the coloured "mine" ring off for one token.
 
   ```ts
   ctx.scene.fitToVisible();

@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { INSPECTOR_SECTION_CONTRACT, type InspectorSectionMeta } from "@shadowcat/core";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, effectiveTokenFor } from "@shadowcat/ui-kit";
   import { toolControllerHost } from "./toolControllerHost.svelte";
 
   const ctx = getAppContext();
@@ -27,15 +27,15 @@
     id: string;
   }
 
-  /** The selected object: the scene entity the rail's controller is editing, else the one
-   * selected token; `null` for no selection or a multi-selection. */
+  /** The selected object: the scene entity the rail's controller is editing, else the effective
+   * token (the one selected token, or the one a player implicitly means with nothing selected);
+   * `null` when no single token is meant. */
   const selected = $derived.by((): SelectedObject | null => {
     subscribeDocuments();
     const entity = toolControllerHost.current?.editingEntity;
     if (entity) return { id: entity.id, type: entity.kind };
-    const ids = ctx.tokenSelection.ids;
-    if (ids.size !== 1) return null;
-    const [tokenId] = ids;
+    const tokenId = effectiveTokenFor(ctx);
+    if (tokenId === null) return null;
     return ctx.documents.get(tokenId)?.doc_type === "token" ? { id: tokenId, type: "token" } : null;
   });
 

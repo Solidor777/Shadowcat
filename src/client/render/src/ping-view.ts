@@ -5,6 +5,15 @@
 const PING_MS = 2000;
 /** Outline radius, in scene (px) units, at full expansion (`age === PING_MS`). */
 const PING_RADIUS = 60;
+/** Width, in scene (px) units, of the ping ring stroke. */
+export const PING_RING_WIDTH = 4;
+/** Width, in scene (px) units, of the dark outline stroked under the ping ring so the ring stays
+ * legible on light maps; wider than the ring, so one unit shows on each side. */
+export const PING_OUTLINE_WIDTH = 6;
+/** Outline opacity at spawn, scaled by the ring's own fade. */
+export const PING_OUTLINE_ALPHA = 0.6;
+/** Outline color, packed `0xRRGGBB`: black, the one colour that contrasts with every map. */
+export const PING_OUTLINE_COLOR = 0x000000;
 
 /** One ping's current draw state: scene-coord center, current outline radius, and alpha. */
 export interface PingRing {
