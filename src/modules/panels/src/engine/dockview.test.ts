@@ -1351,6 +1351,46 @@ test("custom tab: a supplied title replaces the label, follows its source, and n
   expect(labelEl.textContent).toBe(i18n.t("chat.tab"));
 });
 
+test("custom tab: a title notification with unchanged text does not rewrite the label", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "dock", id: "chat", zone: "right", group: "new" });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+
+  const labelEl = host.querySelector<HTMLElement>(".sc-tab-label")!;
+  const textNode = labelEl.firstChild;
+  title.set("Mock Goblin");
+  expect(labelEl.firstChild).toBe(textNode);
+  title.set("Mock Orc");
+  expect(labelEl.textContent).toBe("Mock Orc");
+});
+
+test("floating dialog: the aria-label names the panel's title and follows it", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+  const title = new FakeTitle("Mock Goblin");
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 10, y: 10, w: 200, h: 150 } });
+  engine.apply(layout.expanded, new Map([["chat", { icon: "c", labelKey: "chat.tab", title } as PanelMeta]]));
+
+  const dialogEl = host.querySelector<HTMLElement>('[role="dialog"]')!;
+  expect(dialogEl.getAttribute("aria-label")).toBe(i18n.t("panels.floatingDialog", { panel: "Mock Goblin" }));
+  title.set("Mock Orc");
+  expect(dialogEl.getAttribute("aria-label")).toBe(i18n.t("panels.floatingDialog", { panel: "Mock Orc" }));
+});
+
 test("custom tab: disposes its title subscription when the tab is removed", () => {
   const host = document.createElement("div");
   const stageEl = document.createElement("div");
@@ -1504,13 +1544,13 @@ test("floating dialog keyboard: arrows move 8px (Shift 32px), Ctrl+arrows resize
   const { ops, press } = floatingKeyboardSetup();
 
   press({ key: "ArrowRight" });
-  expect(ops[0]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 18, y: 10, w: 200, h: 150 } });
+  expect(ops[0]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 18, y: 10, w: 200, h: 150 }, moveOnly: true });
   press({ key: "ArrowRight" }); // accumulates off the round-tripped tree rect
-  expect(ops[1]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 26, y: 10, w: 200, h: 150 } });
+  expect(ops[1]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 26, y: 10, w: 200, h: 150 }, moveOnly: true });
   press({ key: "ArrowDown", shiftKey: true });
-  expect(ops[2]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 26, y: 42, w: 200, h: 150 } });
+  expect(ops[2]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 26, y: 42, w: 200, h: 150 }, moveOnly: true });
   press({ key: "ArrowLeft" });
-  expect(ops[3]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 18, y: 42, w: 200, h: 150 } });
+  expect(ops[3]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 18, y: 42, w: 200, h: 150 }, moveOnly: true });
 
   press({ key: "ArrowRight", ctrlKey: true });
   expect(ops[4]).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 18, y: 42, w: 208, h: 150 } });
@@ -1529,6 +1569,14 @@ test("floating dialog keyboard: resize clamps at the minimum size instead of rea
   for (let i = 0; i < 15; i++) press({ key: "ArrowLeft", ctrlKey: true });
   const last = ops[ops.length - 1];
   expect(last).toEqual({ op: "resizeFloating", id: "chat", rect: { x: 10, y: 10, w: 100, h: 150 } });
+});
+
+test("floating dialog keyboard: plain arrows are marked moveOnly and Ctrl+arrows are not", () => {
+  const { ops, press } = floatingKeyboardSetup();
+  press({ key: "ArrowRight" });
+  press({ key: "ArrowRight", ctrlKey: true });
+  expect((ops[0] as { moveOnly?: boolean }).moveOnly).toBe(true);
+  expect((ops[1] as { moveOnly?: boolean }).moveOnly).toBeUndefined();
 });
 
 test("floating dialog keyboard: a keydown whose target is inside the dialog's content (an input) emits no op", () => {

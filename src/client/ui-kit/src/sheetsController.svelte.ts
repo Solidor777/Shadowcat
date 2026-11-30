@@ -4,7 +4,7 @@
 // panel. This controller is generic host glue (constructed by the shell alongside
 // `PanelsBridge`); it imports no module. Dedup + disposer tracking live here; placement,
 // cascade, focus, and prune live in the panel manager.
-import { PANEL_CONTRACT, pickSheetContribution, resolveDocRef, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type ReadableDocuments, type SheetRef } from "@shadowcat/core";
+import { PANEL_CONTRACT, getPointer, pickSheetContribution, resolveDocRef, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type ReadableDocuments, type SheetRef } from "@shadowcat/core";
 import { deviceClass } from "./deviceClass.svelte";
 import type { PanelCloseEvents, PanelsApi } from "./panelsBridge.svelte";
 import SheetHost from "./SheetHost.svelte";
@@ -141,11 +141,18 @@ export class SheetsController {
     const sizeKey = `${provider.id}|${device}`;
     const size = this.#deps.getSheetSizes()[sizeKey] ?? provider.sheet?.defaultSize?.[device];
     this.#sizeKeys.set(panelId, sizeKey);
-    // The window title is the document's envelope name as the optimistic view holds it for this
-    // viewer, so a redacted name shows as redacted; null falls back to the generic sheet label.
+    // The window title is the name of the document the sheet SHOWS, read at the sheet's own base
+    // (the write prefix without its trailing `/system`), as `ActorSheet`/`ItemSheet` do: an embedded
+    // item or an instanced token's actor is titled by its own name, never the parent's. The optimistic
+    // view supplies it for this viewer, so a redacted name shows as redacted; null falls back to the
+    // generic sheet label.
     const documents = this.#deps.documents;
+    const namePath = `${systemPrefix.replace(/\/system$/, "")}/name`;
     const title = {
-      get: (): string | null => documents.get(docId)?.name ?? null,
+      get: (): string | null => {
+        const doc = documents.get(docId);
+        return doc ? ((getPointer(doc, namePath) as string | null | undefined) ?? null) : null;
+      },
       subscribe: (cb: () => void): (() => void) => documents.subscribe(cb),
     };
     const dispose = this.#deps.contributions.contribute(

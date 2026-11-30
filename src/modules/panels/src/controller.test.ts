@@ -1240,6 +1240,25 @@ test("onResized hears a resizeFloating op's new size, and not after it unsubscri
   expect(heard).toEqual([["a:panel", { w: 500, h: 400 }]]);
 });
 
+test("onResized ignores a resizeFloating op marked moveOnly, which keeps the window's shown size", () => {
+  const ctrl = new PanelsController({
+    contributions: registry(),
+    role: "gm",
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  ctrl.dispatch({ op: "float", id: "a:panel", rect: { x: 10, y: 10, w: 300, h: 200 } });
+  const heard: string[] = [];
+  ctrl.onResized((id) => heard.push(id));
+  ctrl.dispatch({ op: "resizeFloating", id: "a:panel", rect: { x: 40, y: 50, w: 280, h: 180 }, moveOnly: true });
+  expect(heard).toEqual([]);
+  expect(ctrl.layout.expanded.floating[0]?.rect).toEqual({ x: 40, y: 50, w: 280, h: 180 });
+});
+
 test("open hands the floating area to the reducer so a floating size is clamped to it", () => {
   const contributions = new ContributionRegistry();
   contributions.contribute({

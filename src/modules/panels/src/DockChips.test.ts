@@ -40,3 +40,26 @@ test("DockChips draws a curated icon name as an svg and any other icon as text",
   expect(screen.getByTestId("chip-b").querySelector("svg")).toBeNull();
   expect(screen.getByTestId("chip-b").textContent).toContain("B");
 });
+
+test("DockChips names a panel by its live title, and follows a rename", async () => {
+  let name = "Mock Goblin";
+  const listeners = new Set<() => void>();
+  const title = {
+    get: () => name,
+    subscribe: (cb: () => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+  };
+  render(DockChips, {
+    props: { minimized: ["sheet:a"], meta: new Map([["sheet:a", { labelKey: "sheets.title", icon: "fileText", title }]]) as never, onRestore: () => {} },
+    context: setAppContextForTest({ t: (k, p) => i18n.t(k, p) }),
+  });
+  const chip = screen.getByTestId("chip-sheet:a");
+  expect(chip.textContent?.trim()).toBe("Mock Goblin");
+  expect(chip.getAttribute("aria-label")).toBe(`${i18n.t("panels.restore")} Mock Goblin`);
+  name = "Mock Orc";
+  for (const cb of listeners) cb();
+  await Promise.resolve();
+  expect(chip.textContent?.trim()).toBe("Mock Orc");
+});
