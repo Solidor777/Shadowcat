@@ -35,7 +35,7 @@ export interface ViewedLevelBand {
 }
 
 /** A tool id, keying `ToolController.#tools` and gating `ToolRail`'s per-role visibility. */
-export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light";
+export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light" | "levels";
 /** The tools that AUTHOR scene content (create or edit a document other
  * than a token's own position); a player neither sees nor may turn them on (`toolAllowed`).
  *
@@ -62,7 +62,7 @@ export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "pin
  * fail-closed by default, but a world that granted it would have a real wall-bypass placement
  * hole if this tool were ungated. Ungating an authoring tool therefore requires checking what
  * gates its op KIND, not just that some gate exists on the path. */
-export const GM_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["place", "draw", "template", "wall", "region", "light"]);
+export const GM_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["place", "draw", "template", "wall", "region", "light", "levels"]);
 
 /** Whether a role may see and turn on a tool: a GM may use every tool, any other role only the
  * tools outside `GM_ONLY_TOOLS`.
@@ -569,6 +569,7 @@ export class ToolController {
       wall: makeWallTool(ctx),
       region: makeRegionTool(ctx, this),
       light: makeLightTool(ctx, this),
+      levels: makeLevelsTool(),
     };
     // `active` starts at "select", so the engine is handed the same tool.
     ctx.scene.setActiveTool(this.#tools.select);
@@ -1503,6 +1504,24 @@ export function makePingTool(ctx: ToolContext): SceneTool {
     onPointerDown(p: Point): boolean {
       ctx.sendPing(p.x, p.y);
       return true;
+    },
+    onPointerMove(): void {},
+    onPointerUp(): void {},
+  };
+}
+
+/** The levels tool: it has no canvas gesture (its editor lives in the options panel), so every
+ * pointer event falls through to the camera.
+ * @returns A `SceneTool` whose pointer handlers claim nothing.
+ * @example
+ * ```
+ * const tool = makeLevelsTool();
+ * ```
+ */
+export function makeLevelsTool(): SceneTool {
+  return {
+    onPointerDown(): boolean {
+      return false;
     },
     onPointerMove(): void {},
     onPointerUp(): void {},

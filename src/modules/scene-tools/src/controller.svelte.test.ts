@@ -82,14 +82,14 @@ test("toggling select while it is the start tool deactivates to the camera", () 
   expect(tools.at(-1)).toBeNull();
 });
 
-const ALL_TOOL_IDS: ToolId[] = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light"];
+const ALL_TOOL_IDS: ToolId[] = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light", "levels"];
 
 test("toolAllowed lets a GM use every tool and bars a player from exactly the GM-only set", () => {
   for (const id of ALL_TOOL_IDS) {
     expect(toolAllowed(id, "gm")).toBe(true);
     expect(toolAllowed(id, "player")).toBe(!GM_ONLY_TOOLS.has(id));
   }
-  expect([...GM_ONLY_TOOLS].sort()).toEqual(["draw", "light", "place", "region", "template", "wall"]);
+  expect([...GM_ONLY_TOOLS].sort()).toEqual(["draw", "levels", "light", "place", "region", "template", "wall"]);
 });
 
 test("a GM's requestTool activates the tool and a repeat request leaves it active", () => {
@@ -99,6 +99,15 @@ test("a GM's requestTool activates the tool and a repeat request leaves it activ
   expect(tools.at(-1)).not.toBeNull();
   expect(controller.requestTool("wall")).toBe(true);
   expect(controller.active).toBe("wall");
+});
+
+test("a GM's requestTool turns the levels tool on, and a player's is refused with the active tool unchanged", () => {
+  const gm = makeController("gm");
+  expect(gm.controller.requestTool("levels")).toBe(true);
+  expect(gm.controller.active).toBe("levels");
+  const player = makeController("player");
+  expect(player.controller.requestTool("levels")).toBe(false);
+  expect(player.controller.active).toBe("select");
 });
 
 test("requestTool clears a contributed tool and the editing selection like toggle", () => {

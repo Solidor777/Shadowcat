@@ -29,6 +29,10 @@ internals (the contract-only element boundary).
 - `SelectionInspector.svelte` — the module's own inspector section (wall, light, region, drawing and
   template editors).
 - `AssetPicker.svelte` — background/art picker used by placement flows.
+- `LevelsEditor.svelte` — the floor editor the GM-only `levels` rail tool shows in the options
+  panel for the viewed scene: add/remove/edit a level's name, elevation band (`[bottom, top)`) and
+  background. It commits the WHOLE `SceneEngine.levels` array on any edit, in one `/engine/levels`
+  write. Another module turns the tool on with `ctx.scene.requestTool("levels")`.
 - `RegionTriggerTeleportEditor.svelte` — a region trigger row's `Teleport`
   effect editor: destination scene (live search; untouched = the region's own
   scene), x/y, pick-on-stage targeting, elevation, and a VFX asset picker.

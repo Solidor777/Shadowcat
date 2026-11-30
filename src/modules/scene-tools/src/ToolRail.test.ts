@@ -769,6 +769,22 @@ test("another module turns on a tool through ctx.scene.requestTool, and the opti
   expect(scene.requestTool("wall")).toBe(false);
 });
 
+test("the Levels tool: a GM's request activates it and opens the options panel; a player's rail has no Levels button", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  const gm = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, panels }) });
+  expect(scene.requestTool("levels")).toBe(true);
+  await Promise.resolve();
+  expect(screen.getByTestId("tool-levels").getAttribute("aria-pressed")).toBe("true");
+  expect(open).toHaveBeenCalledWith("scene-tools:options");
+  gm.unmount();
+
+  const player = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene: player.scene }) });
+  expect(screen.queryByTestId("tool-levels")).toBeNull();
+});
+
 test("a player's request for a GM-only tool is refused and opens no panel", async () => {
   const { scene } = captureScene();
   const panels = new PanelsBridge(silentLogger);

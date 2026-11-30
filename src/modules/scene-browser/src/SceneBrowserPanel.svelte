@@ -11,9 +11,8 @@
     type ContextMenuRequest,
     type ContextMenuTrigger,
   } from "@shadowcat/ui-kit";
-  import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, type WireDocument, type WorldSettingsEngine, type SceneEngine, type SceneLevel } from "@shadowcat/core";
+  import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, type WireDocument, type WorldSettingsEngine, type SceneEngine } from "@shadowcat/core";
   import type { Asset } from "@shadowcat/types";
-  import LevelsEditor from "./LevelsEditor.svelte";
 
   /** The gesture handlers one scene row carries: the context-menu trigger plus the row's click (view) and double-click (activate). */
   type RowHandlers = ContextMenuTrigger & {
@@ -52,8 +51,6 @@
 
   /** The scene id whose background picker is currently open, or `null` when none is. */
   let pickerOpenFor = $state<string | null>(null);
-  /** The scene id whose levels editor is currently open, or `null` when none is. */
-  let levelsEditorFor = $state<string | null>(null);
 
   // Reactive bridge (mandatory): register a dependency on the doc store so the list re-renders on
   // create/activate and the viewed/active badges track edits.
@@ -94,36 +91,20 @@
   }
 
   /**
-   * The scene's authored floors, if any — feeds `LevelsEditor`'s `levels` prop.
-   * @param scene The scene document to read `engine.levels` from.
-   * @returns The declared levels, or an empty array if the scene has none.
+   * Opens the levels tool on a scene: the levels editor edits the scene this client views, so a
+   * different scene is viewed first, then the tool is requested (which also opens the options panel).
+   * @param sceneId The scene whose levels to edit.
+   * @returns Nothing; views the scene and requests the tool as side effects.
    * @example
    * ```
-   * declare const sceneDoc: WireDocument;
-   * // private helper; not part of the public API
-   * levelsOf(sceneDoc);
+   * declare const sceneId: string;
+   * // private helper; not part of the public API — invoked from the "Levels…" menu entry
+   * openLevels(sceneId);
    * ```
    */
-  function levelsOf(scene: WireDocument): SceneLevel[] {
-    return (scene.engine as SceneEngine | undefined)?.levels ?? [];
-  }
-
-  /**
-   * Writes a scene's whole `engine.levels` array, OCC-dispatched with the RAW current stored
-   * value as `old` — mirrors `setBackground`'s convention.
-   * @param scene The scene document to update.
-   * @param next The whole updated levels array (see `LevelsEditor.onCommit`).
-   * @returns Nothing; dispatches an intent as a side effect.
-   * @example
-   * ```
-   * declare const scene: WireDocument;
-   * declare const next: SceneLevel[];
-   * // private helper; not part of the public API — invoked from LevelsEditor.onCommit
-   * setLevels(scene, next);
-   * ```
-   */
-  function setLevels(scene: WireDocument, next: SceneLevel[]): void {
-    ctx.dispatchIntent([buildUpdate(scene.id, [{ path: "/engine/levels", old: levelsOf(scene), value: next }])]);
+  function openLevels(sceneId: string): void {
+    if (sceneId !== viewedSceneId) view(sceneId);
+    ctx.scene.requestTool("levels");
   }
 
   /**
@@ -313,7 +294,7 @@
       { id: "view", labelKey: "sceneBrowser.view", action: () => view(sceneId) },
       { id: "configure", labelKey: "sceneBrowser.configure", action: () => configure(sceneId) },
       { id: "background", labelKey: "sceneBrowser.backgroundMenu", action: () => (pickerOpenFor = pickerOpenFor === sceneId ? null : sceneId) },
-      { id: "levels", labelKey: "sceneBrowser.levelsMenu", action: () => (levelsEditorFor = levelsEditorFor === sceneId ? null : sceneId) },
+      { id: "levels", labelKey: "sceneBrowser.levelsMenu", action: () => openLevels(sceneId) },
     ];
   }
 
@@ -415,9 +396,6 @@
         </div>
         {#if pickerOpenFor === scene.id}
           {@render assetPicker(bgOf(scene), (id) => setBackground(scene, id))}
-        {/if}
-        {#if levelsEditorFor === scene.id}
-          <LevelsEditor levels={levelsOf(scene)} onCommit={(next) => setLevels(scene, next)} />
         {/if}
       </li>
     {/each}

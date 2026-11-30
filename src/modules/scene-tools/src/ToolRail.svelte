@@ -276,6 +276,7 @@
     { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall" },
     { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region" },
     { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
+    { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
   const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
   // Speak-as + emote affordance gate: exactly one token selected and the current user may

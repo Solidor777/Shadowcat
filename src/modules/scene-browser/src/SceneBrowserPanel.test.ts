@@ -3,7 +3,7 @@ import { render, fireEvent, within } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
-import { SceneSelection } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, SceneSelection } from "@shadowcat/ui-kit";
 
 // Suppress listAssets fetch: the panel calls listAssets in an $effect which hits /api/... in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -307,31 +307,21 @@ describe("SceneBrowserPanel", () => {
     expect(queryAllByRole("button", { name: "bg.png" })).toHaveLength(0);
   });
 
-  it("opening the levels editor and adding a level dispatches an Update on /engine/levels with the new row alongside any pre-existing ones", async () => {
-    const store = new DocumentStore();
-    store.applyCommand({
-      seq: 1,
-      world_id: "w1",
-      author: "u",
-      ts: 0,
-      ops: [{ op: "create", doc: buildSceneDoc("w1", { levels: [{ id: "l1", name: "Ground", bottom: 0, top: 10, background: null }] }, "sA") }],
-    });
-    const sent: unknown[] = [];
-    const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
+  it("the Levels entry asks for the levels tool, viewing a scene that is not the viewed one first", async () => {
+    const store = seed();
+    const scene = new SceneInteractionBridge();
+    const requestTool = vi.spyOn(scene, "requestTool");
+    const roams: (string | null)[] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", scene, viewedSceneId: "sA", setGmViewedScene: (id) => roams.push(id) });
     const utils = render(SceneBrowserPanel, { context });
-    const { getAllByRole } = utils;
 
     await chooseFromMenu(utils, 0, "levels");
-    await fireEvent.click(getAllByRole("button", { name: "levels.addLevel" })[0]);
+    expect(requestTool).toHaveBeenCalledWith("levels");
+    expect(roams).toEqual([]);
 
-    const op = (sent[0] as { op: string; doc_id: string; changes: { path: string; old: unknown; new: unknown }[] }[])[0];
-    expect(op.op).toBe("update");
-    expect(op.changes[0].path).toBe("/engine/levels");
-    expect(op.changes[0].old).toEqual([{ id: "l1", name: "Ground", bottom: 0, top: 10, background: null }]);
-    const newLevels = op.changes[0].new as { id: string; name: string; bottom: number; top: number; background: null }[];
-    expect(newLevels).toHaveLength(2);
-    expect(newLevels[0]).toEqual({ id: "l1", name: "Ground", bottom: 0, top: 10, background: null });
-    expect(newLevels[1]).toMatchObject({ bottom: 10, top: 20, background: null });
+    await chooseFromMenu(utils, 1, "levels");
+    expect(roams).toEqual(["sB"]);
+    expect(requestTool).toHaveBeenCalledTimes(2);
   });
 });
 

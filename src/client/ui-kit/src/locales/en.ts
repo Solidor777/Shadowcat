@@ -661,6 +661,7 @@ export const en: Messages = {
   "tools.shape": "Shape",
   "tools.color": "Color",
   "tools.light": "Light",
+  "tools.levels": "Levels",
   "tools.enabled": "Enabled",
   "tools.intensity": "Intensity",
   "tools.brightRadius": "Bright radius (cells)",

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import LevelsEditor from "./LevelsEditor.svelte";
+import editorSource from "./LevelsEditor.svelte?raw";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { SceneLevel } from "@shadowcat/core";
 
@@ -62,6 +63,19 @@ describe("LevelsEditor", () => {
     const root = container.querySelector('[data-testid="levels-editor"]')!;
     expect(root.tagName).toBe("SECTION");
     expect(root.getAttribute("aria-label")).toBeTruthy();
+  });
+
+  it("fits a narrow container: no fixed width on the root, every field may shrink, and the row wraps", () => {
+    const context = setAppContextForTest();
+    const { container } = render(LevelsEditor, { props: { levels, onCommit: vi.fn() }, context });
+    const root = container.querySelector('[data-testid="levels-editor"]') as HTMLElement;
+    expect(root.style.width).toBe("");
+    const fields = container.querySelectorAll(".level-row input");
+    expect(fields.length).toBe(3);
+    for (const field of fields) expect(field.classList.contains("level-field")).toBe(true);
+    expect(editorSource).toMatch(/\.level-field\s*\{[^}]*min-width:\s*0/);
+    expect(editorSource).toMatch(/\.level-row\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(editorSource).not.toMatch(/(?<![-\w])width:\s*\d/);
   });
 
   it("an invalid band (bottom >= top) shows inline feedback and marks the inputs aria-invalid; a valid band shows neither", () => {

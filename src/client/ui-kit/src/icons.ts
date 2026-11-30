@@ -13,6 +13,7 @@ import ping from "@phosphor-icons/core/assets/regular/map-pin.svg?raw";
 import wall from "@phosphor-icons/core/assets/regular/wall.svg?raw";
 import region from "@phosphor-icons/core/assets/regular/selection.svg?raw";
 import light from "@phosphor-icons/core/assets/regular/lightbulb.svg?raw";
+import levels from "@phosphor-icons/core/assets/regular/stack.svg?raw";
 import snap from "@phosphor-icons/core/assets/regular/magnet.svg?raw";
 import snapCenter from "@phosphor-icons/core/assets/regular/crosshair.svg?raw";
 import snapVertex from "@phosphor-icons/core/assets/regular/dots-nine.svg?raw";
@@ -101,6 +102,8 @@ export const ICONS = {
   region,
   /** The light tool. */
   light,
+  /** The levels tool. */
+  levels,
   /** Grid snapping, on or off. */
   snap,
   /** Snap to cell centres. */

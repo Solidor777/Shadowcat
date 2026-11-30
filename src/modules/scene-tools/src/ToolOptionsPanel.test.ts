@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect } from "vitest";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
-import { buildSceneDoc, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, buildSceneDoc, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
 import toolOptionsSource from "./ToolOptions.svelte?raw";
@@ -119,6 +119,30 @@ test("adding, editing and removing per-tag cost rows through the rail persists t
   if (op.op === "create") {
     expect(op.doc.engine).toMatchObject({ cost_by_tag: { swimming: 3 } });
   }
+});
+
+test("with the levels tool active the levels editor shows the viewed scene's floors and writes them back", async () => {
+  const { scene } = captureScene();
+  const documents = new DocumentStore();
+  documents.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [{ op: "create", doc: buildSceneDoc("w1", { levels: [{ id: "l1", name: "Ground", bottom: 0, top: 10, background: null }] }, "s1") }],
+  });
+  const dispatched: WireOperation[][] = [];
+  renderWithRail(ToolOptionsPanel, {
+    context: setAppContextForTest({ role: "gm", scene, documents, viewedSceneId: "s1", dispatchIntent: (ops) => dispatched.push(ops) }),
+  });
+  expect(screen.queryByTestId("levels-editor")).toBeNull();
+  await fireEvent.click(screen.getByTestId("tool-levels"));
+  expect(screen.getByTestId("levels-editor")).toBeTruthy();
+  expect(screen.getAllByTestId("level-row")).toHaveLength(1);
+
+  await fireEvent.click(screen.getByTestId("level-add"));
+  const op = dispatched[0][0];
+  if (op.op !== "update") throw new Error("expected an update op");
+  expect(op.doc_id).toBe("s1");
+  expect(op.changes[0].path).toBe("/engine/levels");
+  expect(op.changes[0].new).toHaveLength(2);
 });
 
 // --- Region trigger `Teleport` editor ---

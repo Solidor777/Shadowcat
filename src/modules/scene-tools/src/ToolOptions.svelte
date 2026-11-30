@@ -1,8 +1,10 @@
 <script lang="ts">
   import { getAppContext, Select } from "@shadowcat/ui-kit";
-  import { type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
+  import { createSubscriber } from "svelte/reactivity";
+  import { buildUpdate, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
   import { type ToolController, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
+  import LevelsEditor from "./LevelsEditor.svelte";
   import RegionTriggerTeleportEditor from "./RegionTriggerTeleportEditor.svelte";
   import DormantRegionList from "./DormantRegionList.svelte";
   import { MAX_OVERLAY_DISPLAY_CHARS } from "@shadowcat/render";
@@ -19,6 +21,30 @@
   const t = ctx.t;
   // Authoring tools are GM-only; the branch cannot render for a non-GM even if one became active.
   const isGm = ctx.role === "gm";
+
+  // Reactive bridge: the levels editor re-reads the viewed scene when its document changes.
+  const subscribeDocuments = createSubscriber((update) => ctx.documents.subscribe(update));
+  /** The viewed scene document the levels tool edits, or `undefined` when no scene is viewed. */
+  const viewedScene = $derived.by(() => {
+    subscribeDocuments();
+    const id = ctx.viewedSceneId;
+    return id === null ? undefined : ctx.documents.query("scene").find((s) => s.id === id);
+  });
+  /** The viewed scene's authored levels. */
+  const viewedLevels = $derived((viewedScene?.engine as SceneEngine | undefined)?.levels ?? []);
+
+  /** Writes the viewed scene's whole `engine.levels` array, OCC-dispatched with the stored value as `old`.
+   * @param next The whole updated levels array.
+   * @example
+   * ```
+   * declare const next: SceneLevel[];
+   * setViewedLevels(next);
+   * ```
+   */
+  function setViewedLevels(next: SceneLevel[]): void {
+    if (!viewedScene) return;
+    ctx.dispatchIntent([buildUpdate(viewedScene.id, [{ path: "/engine/levels", old: viewedLevels, value: next }])]);
+  }
 
   const drawModes: DrawMode[] = ["freehand", "rect", "ellipse", "line"];
   const templateModes: TemplateMode[] = ["circle", "cone", "rect", "line"];
@@ -113,6 +139,8 @@
 
 {#if isGm && controller.active === "place"}
   <AssetPicker {controller} />
+{:else if isGm && controller.active === "levels" && viewedScene}
+  <LevelsEditor levels={viewedLevels} onCommit={setViewedLevels} />
 {:else if isGm && controller.active === "draw"}
   <div class="controls">
     <Select
