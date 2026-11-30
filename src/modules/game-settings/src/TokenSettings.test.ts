@@ -41,6 +41,12 @@ describe("TokenSettings", () => {
     }
   });
 
+  it("states the owner control hint once above the four switches, not under each row", () => {
+    renderCategory();
+    expect(screen.getAllByText("gameSettings.ownerControlHint")).toHaveLength(1);
+    expect(document.querySelector(".sc-settings-row-description")).toBeNull();
+  });
+
   it("writes each owner control to its own /engine/ownerTokenControls leaf", async () => {
     const set = renderCategory();
     const leaves = { ownerVision: "vision", ownerMovement: "movement", ownerDisposition: "disposition", ownerEffects: "effects" };

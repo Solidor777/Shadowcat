@@ -68,8 +68,9 @@
   />
 </SettingsRow>
 
+<p class="owner-hint">{ctx.t("gameSettings.ownerControlHint")}</p>
 {#each OWNER_CONTROLS as control (control.leaf)}
-  <SettingsRow label={ctx.t(control.label)} description={ctx.t("gameSettings.ownerControlHint")}>
+  <SettingsRow label={ctx.t(control.label)}>
     <input
       type="checkbox"
       aria-label={ctx.t(control.label)}
@@ -80,6 +81,11 @@
 {/each}
 
 <style lang="scss">
+  .owner-hint {
+    margin: var(--space-2) 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
   input {
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
