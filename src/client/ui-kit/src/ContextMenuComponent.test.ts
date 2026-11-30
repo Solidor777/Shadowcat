@@ -149,6 +149,20 @@ describe("ContextMenu", () => {
     expect(screen.getByTestId("context-menu").classList.contains("sc-enter-drop")).toBe(true);
   });
 
+  it("a checked-state item is a menuitemcheckbox that reports its state", () => {
+    const list: ContextMenuItem[] = [
+      { id: "on", labelKey: "notes.open", action: vi.fn(), checked: true },
+      { id: "off", labelKey: "notes.delete", action: vi.fn(), checked: false },
+      { id: "plain", labelKey: "notes.moveTo", action: vi.fn() },
+    ];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(2);
+    expect(screen.getByTestId("context-menu-item-on").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("context-menu-item-off").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByTestId("context-menu-item-plain").getAttribute("aria-checked")).toBeNull();
+  });
+
   it("positions at the gesture point", () => {
     render(ContextMenu, { props: { items: items().list, x: 40, y: 50, onClose: () => {} } });
 

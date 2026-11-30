@@ -19,6 +19,7 @@ import snapVertex from "@phosphor-icons/core/assets/regular/dots-nine.svg?raw";
 import snapEdge from "@phosphor-icons/core/assets/regular/line-segment.svg?raw";
 import shareRuler from "@phosphor-icons/core/assets/regular/share-network.svg?raw";
 import panToOwned from "@phosphor-icons/core/assets/regular/target.svg?raw";
+import locate from "@phosphor-icons/core/assets/regular/crosshair-simple.svg?raw";
 import usePortal from "@phosphor-icons/core/assets/regular/door-open.svg?raw";
 import speakAs from "@phosphor-icons/core/assets/regular/megaphone.svg?raw";
 import send from "@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw";
@@ -111,6 +112,8 @@ export const ICONS = {
   shareRuler,
   /** Center the view on my token. */
   panToOwned,
+  /** Find an actor's token on the scene. */
+  locate,
   /** Use a portal to another scene. */
   usePortal,
   /** Speak as the selected token. */

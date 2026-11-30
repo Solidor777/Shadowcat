@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import { logout } from "./api";
   import { navigate } from "./route.svelte";
-  import { getPanelLayout, setPanelLayout, getNamedLayouts, setNamedLayouts, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, resetSessionState } from "./sessionState.svelte";
+  import { getPanelLayout, setPanelLayout, getNamedLayouts, setNamedLayouts, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, getDefaultActor, setDefaultActor, resetSessionState } from "./sessionState.svelte";
   import type { WorldSession } from "./worldSession.svelte";
   import { createPresentedNoteHandler } from "./presentedNote";
 
@@ -230,6 +230,10 @@
       setChatRead: (blob) => setChatRead(session.world!, blob),
       getChatHistory: () => getChatHistory(session.world!),
       pushChatHistory: (text) => pushChatHistory(session.world!, text),
+    },
+    defaultActor: {
+      get: () => getDefaultActor(session.world!),
+      set: (actorId) => setDefaultActor(session.world!, actorId),
     },
     panels,
     dice3d: session.dice3d,
