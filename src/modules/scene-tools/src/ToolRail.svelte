@@ -529,34 +529,6 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .controls {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-group);
-  }
-  .controls :global(.sc-select),
-  .controls input {
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-
-    @media (pointer: coarse) {
-      min-height: var(--input-height-coarse);
-    }
-  }
-  @media (pointer: fine) {
-    .controls :global(.sc-select),
-    .controls input {
-      min-height: 32px;
-    }
-  }
-  /* Every button in the active tool's controls (add and remove rows included) meets the touch
-   * target floor; the remove buttons carry a single glyph and would otherwise be narrow. */
-  .controls button {
-    min-height: var(--input-height-coarse);
-    min-width: var(--input-height-coarse);
-    box-sizing: border-box;
-  }
   .hint {
     flex-basis: 100%;
     overflow-wrap: anywhere;
@@ -571,7 +543,7 @@
   }
 
   /* Compact bottom strip: lay tools out horizontally with overflow scroll
-   * instead of a vertical column; the active-tool controls follow suit. */
+   * instead of a vertical column. */
   .tool-rail.compact {
     flex-direction: row;
     flex-wrap: nowrap;
@@ -583,9 +555,5 @@
   .tool-rail.compact > .tool {
     flex: 0 0 auto;
     white-space: nowrap;
-  }
-  .tool-rail.compact .controls {
-    flex-direction: row;
-    align-items: center;
   }
 </style>
