@@ -61,7 +61,7 @@ export async function newE2EContext(
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * await login(page, "ops", "pw-boot");
+ * await login(page, "ops", "pw-boot-admin-1");
  * ```
  */
 export async function login(
@@ -211,10 +211,45 @@ export async function createAccount(
   await page.getByLabel("Password", { exact: true }).fill(password);
   if (opts.admin === true) await page.getByLabel("Server administrator").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  // The result shows in the form and again in the live region, so the first match is the visible one.
-  await expect(page.getByText(`Created account ${username}.`).first()).toBeVisible({
+  // The result shows in the form and again, visually hidden, in the live region; the form line is the one a user sees.
+  await expect(page.getByText(`Created account ${username}.`).and(page.locator(":not([aria-live])"))).toBeVisible({
     timeout: ACCOUNT_CREATED_TIMEOUT_MS,
   });
+}
+
+/**
+ * Finds the main button of that name inside `scope`, leaving out the empty-state shortcut that
+ * repeats its label, so the locator matches the one button a form or header carries.
+ * @param scope - The page or panel holding the button.
+ * @param name - The button's accessible name.
+ * @returns A locator for the button.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await mainButton(page, "Create invite").click();
+ * ```
+ */
+export function mainButton(scope: Page | Locator, name: string): Locator {
+  return scope.getByRole("button", { name }).and(scope.locator(":not(.sc-empty-state-action)"));
+}
+
+/**
+ * Closes a floating sheet through its group's Close button, as a user does to reach the panel the
+ * sheet opened over.
+ * @param sheet - The sheet's dialog.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await closeSheet(page.getByRole("dialog", { name: "Sheet" }));
+ * ```
+ */
+export async function closeSheet(sheet: Locator): Promise<void> {
+  await sheet
+    .locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]")
+    .locator(".sc-group-actions")
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(sheet).toHaveCount(0);
 }
 
 /** One Playwright worker's dedicated server-admin account. */
@@ -300,7 +335,7 @@ export const test = base.extend<
       const password = "pw-e2e-worker";
       const context = await newE2EContext(browser);
       const page = await context.newPage();
-      await login(page, "ops", "pw-boot");
+      await login(page, "ops", "pw-boot-admin-1");
       await page.getByLabel("New world name").fill(`Worker Setup ${suffix}`);
       await page.getByRole("button", { name: "Create world" }).click();
       await page.getByTestId("launcher-trigger").click();

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
 import { ContributionRegistry, TOUR_CONTRACT, type TourMeta } from "@shadowcat/core";
+import { ToursBridge } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import OnboardingHost from "./OnboardingHost.svelte";
 import { TourController } from "./controller.svelte";
@@ -31,20 +32,21 @@ afterEach(() => {
  * registry, anchors in the document.
  * @param tours The tours to contribute.
  * @param settings The account settings; share one across calls to model a second session.
+ * @param tourSeam The app context's tour-activity seam.
  * @returns The render result.
  * @example
  * ```ts
  * const view = session([tour()], memorySettings());
  * ```
  */
-function session(tours: TourMeta[], settings: MemorySettings) {
+function session(tours: TourMeta[], settings: MemorySettings, tourSeam: ToursBridge = new ToursBridge()) {
   const contributions = new ContributionRegistry();
   tours.forEach((t) => contributions.contribute({ id: `tour:${t.id}`, contract: TOUR_CONTRACT, component: null, tour: t }));
   const controller = new TourController({
     progress: new TourProgress(settings, () => {}),
     serverEnabled: async () => (await fetch("/api/config").then((r) => r.json())).onboarding_enabled !== false,
   });
-  const view = render(OnboardingHost, { props: { controller }, context: setAppContextForTest({ contributions, role: "gm" }) });
+  const view = render(OnboardingHost, { props: { controller }, context: setAppContextForTest({ contributions, role: "gm", tours: tourSeam }) });
   return { view, controller, contributions };
 }
 
@@ -141,5 +143,28 @@ describe("OnboardingHost", () => {
     const { view, controller } = session([tour()], memorySettings());
     await controller.evaluate();
     expect(view.queryByTestId("tour-offer")).toBeNull();
+  });
+});
+
+describe("OnboardingHost reports tour activity to the app context", () => {
+  it("is busy while the offer or the tour is up and idle after the tour ends", async () => {
+    mountAnchor("example.a");
+    const seam = new ToursBridge();
+    const first = session([tour()], memorySettings(), seam);
+    await waitFor(() => expect(first.view.getByTestId("tour-offer")).toBeTruthy());
+    expect(seam.busy()).toBe(true);
+    await fireEvent.click(first.view.getByTestId("tour-offer-start"));
+    expect(seam.busy()).toBe(true);
+    await fireEvent.click(first.view.getByTestId("tour-next"));
+    await waitFor(() => expect(seam.busy()).toBe(false));
+  });
+
+  it("is idle when the user answers Not now", async () => {
+    mountAnchor("example.a");
+    const seam = new ToursBridge();
+    const first = session([tour()], memorySettings(), seam);
+    await waitFor(() => expect(first.view.getByTestId("tour-offer")).toBeTruthy());
+    await fireEvent.click(first.view.getByTestId("tour-offer-later"));
+    await waitFor(() => expect(seam.busy()).toBe(false));
   });
 });

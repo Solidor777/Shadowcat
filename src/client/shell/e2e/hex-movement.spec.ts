@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene, stageCanvas } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
@@ -191,7 +191,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   // Mint a player-role invite. The GM never names the account — the invitee redeems
   // the code from their own session — so this is the only seating path there is.
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

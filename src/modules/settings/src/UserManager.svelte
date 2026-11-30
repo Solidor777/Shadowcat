@@ -13,6 +13,8 @@
   let username = $state("");
   let password = $state("");
   let makeAdmin = $state(false);
+  // The floor the form shows beside the password field; the server enforces the real one.
+  const minLength = $derived(makeAdmin ? 12 : 8);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let created = $state<string | null>(null);
@@ -170,7 +172,9 @@
         label={t("settings.users.password")}
         autocomplete="new-password"
         required
+        describedBy="user-manager-password-rule"
       />
+      <p class="rule" id="user-manager-password-rule">{t("common.passwordRule", { min: minLength })}</p>
       <label class="inline">
         <input type="checkbox" bind:checked={makeAdmin} />
         {t("settings.users.makeAdmin")}
@@ -224,6 +228,10 @@
   }
   .error {
     color: var(--danger);
+  }
+  .rule {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
   .tier {
     color: var(--text-muted);

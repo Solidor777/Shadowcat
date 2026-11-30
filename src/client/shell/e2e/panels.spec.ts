@@ -114,7 +114,7 @@ test("the layout grid keys compact/expanded off the single 48rem axis", async ({
   // world as GM, so the rail renders). The rail must carry the compact class and
   // its tool buttons must remain reachable in the horizontal strip.
   await expect(page.locator(".tool-rail")).toHaveClass(/\bcompact\b/);
-  const firstTool = page.locator('[data-testid^="tool-"]').first();
+  const firstTool = page.locator('.tool-rail [data-testid^="tool-"]').first();
   await firstTool.scrollIntoViewIfNeeded();
   await expect(firstTool).toBeVisible();
 });
@@ -145,7 +145,8 @@ test("panel titles show only when the tabs are icons, and the labels return when
   const dragSash = async (dx: number): Promise<void> => {
     const box = (await sash.boundingBox())!;
     const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
+    // The options panel's vertical sash crosses the dock sash at its midpoint, so the grab point sits a quarter of the way down.
+    const y = box.y + box.height / 4;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y, { steps: 12 });

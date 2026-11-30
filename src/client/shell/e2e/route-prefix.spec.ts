@@ -19,7 +19,7 @@ test("a server mounted under a route prefix serves the whole client through it",
 
   await page.goto("./");
   await page.getByLabel("Username").fill("ops");
-  await page.getByLabel("Password").fill("pw-boot");
+  await page.getByLabel("Password").fill("pw-boot-admin-1");
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // Unique name: the test server persists across local runs (reuseExistingServer).

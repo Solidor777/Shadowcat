@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, closeSheet, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 
 function stageHost(page: Page) {
@@ -74,11 +74,14 @@ test("tables: folders file tables, drag moves between folders, and deleting a fo
   const prep = await folderId(panel, "Prep");
 
   // A table created at the root, and one created while the folder is selected.
+  // Each new table opens its sheet over the panel; it is closed to reach the panel's list.
   await panel.getByTestId("tables-name").fill("Alpha");
   await panel.getByTestId("tables-create").click();
+  await closeSheet(page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: "Alpha" }));
   await panel.getByTestId(`folder-node-${prep}`).click();
   await panel.getByTestId("tables-name").fill("Beta");
   await panel.getByTestId("tables-create").click();
+  await closeSheet(page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: "Beta" }));
   await expect(panel.getByTestId("table-row")).toHaveCount(1);
   await expect(panel.getByTestId("table-row")).toContainText("Beta");
 
@@ -127,7 +130,7 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 
@@ -184,6 +187,7 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
 
     // The panel's own quick Draw posts a second card, also visible to both. `tables:panel`
     // sits behind Chat now, so it is brought forward first.
+    await closeSheet(sheet);
     await openPanel(gm, "tables:panel");
     await gm.getByTestId("table-quick-draw").click();
     await openPanel(gm, "chat:panel");

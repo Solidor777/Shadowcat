@@ -74,7 +74,7 @@ async fn setup_creates_admin_then_closes() {
     let setup = server
         .post("/api/setup")
         .json(&serde_json::json!({
-            "username": "admin", "password": "pw-admin"
+            "username": "admin", "password": "pw-admin-12345"
         }))
         .await;
     setup.assert_status(axum::http::StatusCode::NO_CONTENT);
@@ -92,7 +92,7 @@ async fn setup_creates_admin_then_closes() {
     server
         .post("/api/login")
         .json(&serde_json::json!({
-            "username": "admin", "password": "pw-admin"
+            "username": "admin", "password": "pw-admin-12345"
         }))
         .await
         .assert_status(axum::http::StatusCode::NO_CONTENT);
@@ -124,7 +124,7 @@ async fn setup_requires_token_when_policy_demands_it() {
     server
         .post("/api/setup")
         .json(&serde_json::json!({
-            "username": "admin", "password": "pw", "token": "the-token"
+            "username": "admin", "password": "pw-admin-12345", "token": "the-token"
         }))
         .await
         .assert_status(axum::http::StatusCode::NO_CONTENT);
@@ -579,7 +579,7 @@ async fn headless_bootstrap_closes_setup_and_allows_login() {
     let state = test_state().await;
     let cfg = crate::config::Config {
         admin_user: Some("ops".into()),
-        admin_password: Some("pw-boot".into()),
+        admin_password: Some("pw-boot-admin-1".into()),
         ..crate::config::Config::default()
     };
     assert!(crate::auth::setup::bootstrap_admin(&state.repo, &cfg)
@@ -602,7 +602,7 @@ async fn headless_bootstrap_closes_setup_and_allows_login() {
     // The bootstrapped admin can log in.
     server
         .post("/api/login")
-        .json(&serde_json::json!({ "username": "ops", "password": "pw-boot" }))
+        .json(&serde_json::json!({ "username": "ops", "password": "pw-boot-admin-1" }))
         .await
         .assert_status(axum::http::StatusCode::NO_CONTENT);
 }
@@ -2349,7 +2349,7 @@ async fn setup_and_bootstrap_enforce_the_ascii_username_policy() {
         let server = fresh_server().await;
         server
             .post("/api/setup")
-            .json(&serde_json::json!({ "username": bad, "password": "pw-admin" }))
+            .json(&serde_json::json!({ "username": bad, "password": "pw-admin-12345" }))
             .await
             .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -2358,12 +2358,12 @@ async fn setup_and_bootstrap_enforce_the_ascii_username_policy() {
     let server = fresh_server().await;
     server
         .post("/api/setup")
-        .json(&serde_json::json!({ "username": "  ops-admin  ", "password": "pw-admin" }))
+        .json(&serde_json::json!({ "username": "  ops-admin  ", "password": "pw-admin-12345" }))
         .await
         .assert_status(StatusCode::NO_CONTENT);
     server
         .post("/api/login")
-        .json(&serde_json::json!({ "username": "ops-admin", "password": "pw-admin" }))
+        .json(&serde_json::json!({ "username": "ops-admin", "password": "pw-admin-12345" }))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
@@ -2372,7 +2372,7 @@ async fn setup_and_bootstrap_enforce_the_ascii_username_policy() {
     let state = test_state().await;
     let cfg = crate::config::Config {
         admin_user: Some("\u{0430}dmin".into()),
-        admin_password: Some("pw-boot".into()),
+        admin_password: Some("pw-boot-admin-1".into()),
         ..crate::config::Config::default()
     };
     assert!(crate::auth::setup::bootstrap_admin(&state.repo, &cfg)
@@ -3876,4 +3876,93 @@ async fn empty_trash_removes_every_entry_and_reports_the_totals() {
     assert!(state.trash.list().unwrap().is_empty());
     let again: serde_json::Value = admin.post("/api/admin/trash/empty").await.json();
     assert_eq!(again["entries"], 0);
+}
+
+#[tokio::test]
+async fn setup_refuses_a_short_admin_password_naming_the_password_field() {
+    let server = fresh_server().await;
+    let res = server
+        .post("/api/setup")
+        .json(&serde_json::json!({ "username": "admin", "password": "elevenchars" }))
+        .await;
+    res.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    let body: serde_json::Value = res.json();
+    assert_eq!(body["field"], "password");
+    assert_eq!(body["error"], "password must be at least 12 characters");
+
+    // A bad username names its own field.
+    let res = server
+        .post("/api/setup")
+        .json(&serde_json::json!({ "username": "ab", "password": "twelve-chars" }))
+        .await;
+    res.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    let body: serde_json::Value = res.json();
+    assert_eq!(body["field"], "username");
+
+    server
+        .post("/api/setup")
+        .json(&serde_json::json!({ "username": "admin", "password": "twelve-chars" }))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn create_user_with_an_admin_role_needs_twelve_characters_and_a_player_needs_eight() {
+    let f = user_routes_fixture().await;
+    f.admin
+        .post("/api/users")
+        .json(&serde_json::json!({
+            "username": "short-admin", "password": "elevenchars", "server_role": "admin"
+        }))
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    f.admin
+        .post("/api/users")
+        .json(&serde_json::json!({
+            "username": "eleven-player", "password": "elevenchars", "server_role": "user"
+        }))
+        .await
+        .assert_status(StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_admin_changing_their_own_password_needs_twelve_characters() {
+    let state = initialized_state().await;
+    seed_admin(&state, "root").await;
+    let root = login_server(&state, "root").await;
+    let current = "pw";
+    root.post("/api/account/password")
+        .json(&serde_json::json!({ "current_password": current, "new_password": "elevenchars" }))
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    root.post("/api/account/password")
+        .json(&serde_json::json!({ "current_password": current, "new_password": "twelve-chars" }))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn resetting_an_admins_password_needs_twelve_characters_but_a_players_needs_eight() {
+    let state = initialized_state().await;
+    let admin_id = seed_admin(&state, "second").await;
+    let player_id = seed_user(&state, "target").await;
+    seed_admin(&state, "root").await;
+    let root = login_server(&state, "root").await;
+    root.post(&format!("/api/users/{admin_id}/password"))
+        .json(&serde_json::json!({ "password": "elevenchars" }))
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    root.post(&format!("/api/users/{player_id}/password"))
+        .json(&serde_json::json!({ "password": "elevenchars" }))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+}
+
+#[test]
+fn the_password_policy_floor_is_twelve_for_an_admin_and_eight_otherwise() {
+    use crate::http::routes::validate_password_policy;
+    assert!(validate_password_policy("elevenchars", true).is_err());
+    assert!(validate_password_policy("twelve-chars", true).is_ok());
+    assert!(validate_password_policy("eightchr", false).is_ok());
+    assert!(validate_password_policy("sevench", false).is_err());
 }

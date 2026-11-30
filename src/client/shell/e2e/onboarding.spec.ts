@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Browser, Page } from "@playwright/test";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
@@ -68,7 +68,15 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
 }) => {
   await page.goto("/");
   await page.getByLabel("Username").fill(ADMIN_NAME);
-  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  // A short password and a mismatched confirmation each name their problem and hold Create admin.
+  await page.getByLabel("Password", { exact: true }).fill("elevenchars");
+  await expect(page.getByText("Too short")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
+  await page.getByLabel("Confirm password").fill(`${ADMIN_PASSWORD}-x`);
+  await expect(page.getByText("Does not match")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create admin" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
+  await page.getByLabel("Confirm password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Create admin" }).click();
 
   // The Welcome screen shows between setup and login, with the hosting guide link.
@@ -129,8 +137,8 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
 
-  // On a narrow screen the offer is centred in the viewport, clear of the chat composer and the
-  // bottom rail.
+  // On a narrow screen the offer sits at the bottom above the status bar row, clear of the chat
+  // composer, which the compact layout draws mid-screen.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator(".layout.compact")).toBeVisible();
   const composer = page.locator("#chat-composer-input");
@@ -141,8 +149,8 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
     (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) <= (composerBox?.y ?? 0) ||
     (composerBox?.y ?? 0) + (composerBox?.height ?? 0) <= (narrowOffer?.y ?? 0);
   expect(disjoint).toBe(true);
-  const centreY = (narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0) / 2;
-  expect(centreY).toBeCloseTo(450, -1);
+  const narrowStatusBar = await page.locator("div.statusbar").boundingBox();
+  expect((narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0)).toBeLessThanOrEqual(narrowStatusBar?.y ?? 0);
   await page.setViewportSize(VIEWPORT);
 
   await page.getByTestId("tour-offer-later").click();
@@ -198,6 +206,26 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
     await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
   }
   expect(sceneToolsOffered, `the offered tours opened on: ${seen.join(", ")}`).toBe(true);
+});
+
+test("a fresh GM world offers the tour first and shows the invite card only after the tour is skipped", async ({ page, browser }) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const baseURL = test.info().project.use.baseURL;
+  const gmName = await mintAccount(browser, baseURL, "invite-order");
+  await login(page, gmName, MEMBER_PASSWORD);
+  await createAndEnterWorld(page, `Invite Order World ${Date.now().toString(36)}`);
+
+  // The offer is up and the invite card waits behind it.
+  await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+
+  // It keeps waiting while the tour runs, and appears once the tour is skipped.
+  await page.getByTestId("tour-offer-start").click();
+  await expect(page.getByTestId("tour-card")).toBeVisible();
+  await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+  await page.getByTestId("tour-skip").click();
+  await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
+  await expect(page.getByTestId("invite-prompt")).toBeVisible();
 });
 
 test("a GM replays the actors tour from the settings panel", async ({ page, browser }) => {
@@ -262,7 +290,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
   await createAndEnterWorld(gm, worldName);
   await openPanel(gm, "settings:panel");
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

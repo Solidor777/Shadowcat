@@ -38,18 +38,31 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     { dependsOn: deps },
   );
 
-  const folderName = browser.getByTestId("folder-create-name");
+  // The docked panel is narrow, so Auto draws the folder drop-down; the folder tree the drag needs is the
+  // Horizontal layout's.
+  await session.step(
+    "choose-horizontal-layout",
+    async (io) => {
+      await io.tap(browser.getByTestId("filter-toggle"));
+      await io.choose(browser.getByTestId("filter-layout"), "Horizontal");
+      await io.tap(browser.getByTestId("filter-toggle"));
+    },
+    browser.getByTestId("asset-browser-tree"),
+    { dependsOn: deps },
+  );
+  const folderName = page.getByTestId("prompt-dialog-input");
   const folderNode = browser
     .locator('[data-testid^="folder-node-"]:not([data-testid="folder-node-all"])')
     .filter({ hasText: FOLDER_NAME });
   await session.step(
     "create-folder",
     async (io) => {
+      await io.tap(browser.getByTestId("asset-new-folder"));
       await io.typeInto(folderName, FOLDER_NAME);
       await io.press("Enter");
     },
     folderNode,
-    { dependsOn: deps },
+    { dependsOn: [...deps, "choose-horizontal-layout"] },
   );
 
   await session.step(

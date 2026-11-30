@@ -41,6 +41,14 @@ async function postJson(url: string, body: unknown): Promise<Response> {
   });
 }
 
+/** The JSON body of a 422 from `/api/setup`, before validation. */
+interface SetupRefusal {
+  /** The request field the refusal is about; expected to be a string. */
+  field?: unknown;
+  /** The server's message; expected to be a string. */
+  error?: unknown;
+}
+
 /** The parts of `GET /api/config` the entry flow reads. */
 interface PublicConfig {
   /** Whether an administrator exists (Setup is unavailable once true). */
@@ -139,7 +147,8 @@ export async function login(username: string, password: string): Promise<boolean
  * @returns `{ ok, status }` — `status` is returned specifically so the caller
  * can distinguish a token mismatch (403, see `Setup`'s
  * `errorToken` branch) from any other failure, which is surfaced generically
- * using the status code.
+ * using the status code. A 422 body that names a request field also returns `field` and
+ * `message` so the form can show the text under that input.
  * @example
  * ```
  * // module-private; not part of the public API
@@ -156,10 +165,20 @@ export async function setup(
   /** The raw HTTP status code, kept so a 403 (bad/missing setup token) is distinguishable
    * from any other failure — see the `@returns` note above. */
   status: number;
+  /** The request field a 422 names (`username` or `password`), when the body carries one. */
+  field?: string;
+  /** The server's message for that field. */
+  message?: string;
 }> {
   const body: Record<string, string> = { username, password };
   if (token) body.token = token;
   const res = await postJson(apiPath("/api/setup"), body);
+  if (res.status === 422) {
+    const detail = (await res.json().catch(() => null)) as SetupRefusal | null;
+    if (typeof detail?.field === "string" && typeof detail.error === "string") {
+      return { ok: false, status: res.status, field: detail.field, message: detail.error };
+    }
+  }
   return { ok: res.ok, status: res.status };
 }
 

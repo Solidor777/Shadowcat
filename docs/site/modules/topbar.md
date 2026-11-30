@@ -49,6 +49,9 @@ The list is live:
 - **Requires** `shadowcat.surface:topbar` (from core-ui). Depends on
   `core-ui ^0.1.0`.
 - Reads `ctx.panels` (the panel bridge) for the launcher.
+- Reads `ctx.tours.busy()` so the "Invite your players" card waits while a tour offer
+  is showing or a tour is running, and shows once the tour is answered, skipped or
+  finished.
 - Reads `ctx.members`, `ctx.presence` and `ctx.memberProfiles` for the player
   list. The shell fills `presence` from each `Welcome`'s `online_users`
   snapshot plus `presence` frames, and `memberProfiles` from the roster read

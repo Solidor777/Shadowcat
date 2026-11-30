@@ -4,7 +4,7 @@ import { guardPrivateAddress } from "../e2e-support/lan-address";
 
 /** The seeded server-admin identity every test server boots with (`SERVER_ENV` in
  * `playwright.config.ts`). */
-export const OPS = { username: "ops", password: "pw-boot" } as const;
+export const OPS = { username: "ops", password: "pw-boot-admin-1" } as const;
 
 /**
  * Logs `page` in through the real login form at `origin`, waiting for the world list.

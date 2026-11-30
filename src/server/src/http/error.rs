@@ -35,6 +35,14 @@ pub enum AppError {
     BadRequest(String),
     /// 422: well-formed but semantically rejected payload.
     Unprocessable(String),
+    /// 422 naming the request field at fault; the body carries `field` beside `error` so a
+    /// form can show the message under that input.
+    UnprocessableField {
+        /// The request field the message is about (`username` or `password`).
+        field: &'static str,
+        /// Player-presentable message.
+        message: String,
+    },
     /// 413: body over the configured cap.
     PayloadTooLarge(String),
     /// 429: a throttle budget was exceeded.
@@ -101,11 +109,15 @@ impl From<crate::data::asset::AssetError> for AppError {
 struct ErrorBody {
     /// Player-presentable message.
     error: String,
+    /// The request field at fault, present only for `AppError::UnprocessableField`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<&'static str>,
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let mut retry_after = None;
+        let mut field = None;
         let (status, msg) = match self {
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized".to_string()),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden".to_string()),
@@ -113,6 +125,10 @@ impl IntoResponse for AppError {
             AppError::Conflict(m) => (StatusCode::CONFLICT, m),
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             AppError::Unprocessable(m) => (StatusCode::UNPROCESSABLE_ENTITY, m),
+            AppError::UnprocessableField { field: f, message } => {
+                field = Some(f);
+                (StatusCode::UNPROCESSABLE_ENTITY, message)
+            }
             AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
             AppError::TooManyRequests(m) => (StatusCode::TOO_MANY_REQUESTS, m),
             AppError::Unavailable { retry_after_secs } => {
@@ -127,7 +143,7 @@ impl IntoResponse for AppError {
                 "internal error".to_string(),
             ),
         };
-        let mut response = (status, Json(ErrorBody { error: msg })).into_response();
+        let mut response = (status, Json(ErrorBody { error: msg, field })).into_response();
         if let Some(seconds) = retry_after {
             response
                 .headers_mut()

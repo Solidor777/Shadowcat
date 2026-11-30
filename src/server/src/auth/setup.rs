@@ -62,6 +62,7 @@ pub async fn create_admin(
     now: i64,
 ) -> Result<Option<Uuid>, AppError> {
     let username = crate::http::routes::validate_username(username)?;
+    crate::http::routes::validate_password_policy(password, true)?;
     let hash = hash_password_async(password.to_owned())
         .await
         .map_err(|_| AppError::Internal)?;
@@ -100,8 +101,12 @@ pub async fn bootstrap_admin(repo: &SqliteRepository, config: &Config) -> anyhow
         let created = create_admin(repo, u, p, now_millis())
             .await
             .map_err(|e| match e {
-                AppError::Unprocessable(m) => {
-                    anyhow::anyhow!("bootstrap admin creation failed: {m}")
+                AppError::UnprocessableField {
+                    field: "password",
+                    message,
+                } => anyhow::anyhow!("the configured admin {message}"),
+                AppError::UnprocessableField { message, .. } => {
+                    anyhow::anyhow!("bootstrap admin creation failed: {message}")
                 }
                 other => anyhow::anyhow!("bootstrap admin creation failed ({other:?})"),
             })?;
