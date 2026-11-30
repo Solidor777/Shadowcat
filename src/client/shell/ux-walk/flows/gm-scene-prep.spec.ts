@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
+import type { WalkInput } from "../../e2e-support/ux-walk/input";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
 import { cellPoint, dragCells, isPressed, watchHost, watchPixels } from "../../e2e-support/ux-walk/stage-cells";
-import { enterWorldSteps, openPanelSteps, showPanelSteps } from "../../e2e-support/ux-walk/steps";
+import { enterWorldSteps, openPanelSteps, showPanelSteps, tapRowAction } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The GM prepares a scene: create it, set its background and grid, draw walls, a region and a
@@ -41,26 +42,28 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     },
   );
   session.note("name-scene: no such control; the scene browser and the scene settings have no name field, a scene shows as \"Scene N\"");
-  await session.step("view-scene", (io) => io.tap(newRow.getByRole("button", { name: "View" })), newRow.getByText("Viewing"), {
+  // Each row's actions sit in its "Scene actions" menu.
+  const rowAction = (io: WalkInput, name: string): Promise<void> => tapRowAction(io, newRow, "Scene actions", name);
+  await session.step("view-scene", (io) => rowAction(io, "View"), newRow.getByText("Viewing"), {
     dependsOn: ["create-scene"],
   });
 
   const gridSize = page.getByLabel("Grid cell size (pixels)");
-  await session.step("open-scene-config", (io) => io.tap(newRow.getByRole("button", { name: "Configure" })), gridSize, {
+  await session.step("open-scene-config", (io) => rowAction(io, "Configure"), gridSize, {
     dependsOn: ["create-scene"],
   });
 
   // Configure opens the game settings panel as a tab that covers the scene browser, so the scene
   // row's picker is reached by bringing the scene browser forward again.
   const sceneDeps = await showPanelSteps(session, "scene-browser:panel", "show-scene-browser", sceneBrowser);
-  const picker = newRow.getByRole("button", { name: "Set background image" });
-  await session.step("pick-background", (io) => io.tap(picker), sceneBrowser.getByRole("button", { name: SEED_NAMES.cryptMapFile }), {
+  const thumb = newRow.locator(".thumb img");
+  await session.step("pick-background", (io) => rowAction(io, "Background…"), sceneBrowser.getByRole("button", { name: SEED_NAMES.cryptMapFile }), {
     dependsOn: ["create-scene", ...sceneDeps],
   });
   await session.step(
     "choose-crypt-map",
     (io) => io.tap(sceneBrowser.getByRole("button", { name: SEED_NAMES.cryptMapFile })),
-    picker.locator("img"),
+    thumb,
     { dependsOn: ["pick-background"] },
   );
   session.note("save-scene-config: no such control; each scene setting is written when its field changes");
@@ -115,7 +118,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "configure-region",
     (io) => io.choose(behavior, REGION_BEHAVIOR),
     async () => {
-      await expect(behavior).toHaveValue(REGION_BEHAVIOR);
+      await expect(behavior).toHaveText(REGION_BEHAVIOR);
     },
     { dependsOn: ["choose-region-tool"] },
   );
@@ -204,7 +207,8 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
   );
 
   const selectTool = page.getByTestId("tool-select");
-  await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool), { dependsOn: ["place-actor"] });
+  // The select tool is the active tool from the start; tapping it again would turn it off, so the step only checks it.
+  await session.step("choose-select-tool", async () => {}, isPressed(selectTool), { dependsOn: ["place-actor"] });
   session.note("select-placed-token: the stage host reports no selection attribute, so the only feedback is a canvas repaint, a weak signal");
   const selection = watchPixels(page);
   await session.step(

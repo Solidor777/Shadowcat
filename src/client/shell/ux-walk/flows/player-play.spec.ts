@@ -58,9 +58,9 @@ test("player-play", async ({ openWalk, walkServer }) => {
   await enterWorldSteps(gm, SEED_ACCOUNTS.gm, SEED_NAMES.world);
   await enterWorldSteps(player, SEED_ACCOUNTS.playerA, SEED_NAMES.world);
 
-  // The player picks the select tool, then selects and drags their own token.
+  // The select tool is already active, and tapping it again would turn it off, so the step only checks it; the player then selects and drags their own token.
   const selectTool = page.getByTestId("tool-select");
-  await player.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool));
+  await player.step("choose-select-tool", async () => {}, isPressed(selectTool));
   // The selection ring is drawn on the canvas; the token quick-edit lives in a panel that is closed here.
   const selection = watchPixels(page);
   await player.step(
@@ -164,7 +164,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const addSelected = gmPage.getByTestId("combat-tracker:add-selected");
   await gm.step("create-combat", (io) => io.tap(gmPage.getByTestId("combat-tracker:create")), addSelected, { dependsOn: trackerDeps });
   const gmSelectTool = gmPage.getByTestId("tool-select");
-  await gm.step("choose-select-tool", (io) => io.tap(gmSelectTool), isPressed(gmSelectTool));
+  await gm.step("choose-select-tool", async () => {}, isPressed(gmSelectTool));
   const rows = gmPage.locator('[data-testid^="combat-tracker:row-"]');
   let rowsBefore = 0;
   // The player's roll puts 3D dice on the GM's stage, and a left press on the stage while dice show only dismisses them. The GM clears them first, as a user would, so the selection presses below reach the stage.

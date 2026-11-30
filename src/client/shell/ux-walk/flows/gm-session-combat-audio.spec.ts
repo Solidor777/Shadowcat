@@ -36,10 +36,11 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
   const create = page.getByTestId("combat-tracker:create");
   await session.step("create-combat", (io) => io.tap(create), addSelected, { dependsOn: trackerDeps });
 
-  // Adding a token needs it selected, and the select tool must be chosen first. A plain tap
+  // Adding a token needs it selected, and the select tool must be active. A plain tap
   // replaces the selection, so each token is selected and added in turn.
   const selectTool = page.getByTestId("tool-select");
-  await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool));
+  // The select tool is the active tool from the start; tapping it again would turn it off, so the step only checks it.
+  await session.step("choose-select-tool", async () => {}, isPressed(selectTool));
   const rows = page.locator('[data-testid^="combat-tracker:row-"]');
   let rowsBefore = 0;
   for (const token of TOKEN_STEPS) {

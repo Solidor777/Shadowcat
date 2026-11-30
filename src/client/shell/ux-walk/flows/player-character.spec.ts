@@ -171,9 +171,9 @@ test("player-character", async ({ openWalk, walkServer }) => {
     },
     { dependsOn: ["search-own-actor"] },
   );
-  // No tool is active when the stage opens; a tap on a token selects it only under the select tool.
+  // The select tool is the active tool when the stage opens, and a tap on a token selects it only under that tool; tapping the tool again would turn it off, so the step only checks it.
   const selectTool = page.getByTestId("tool-select");
-  await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool));
+  await session.step("choose-select-tool", async () => {}, isPressed(selectTool));
   // The locate action centres the camera on the token, so the token stands at the canvas centre.
   await session.step(
     "select-own-token",

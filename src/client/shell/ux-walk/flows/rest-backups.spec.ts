@@ -27,7 +27,7 @@ test("rest-backups", async ({ openWalk, walkServer }) => {
   const dialog = page.getByTestId("confirm-dialog");
   await session.step(
     "create-backup",
-    (io) => io.tap(settingsPanel.getByRole("button", { name: "Back up now", exact: true })),
+    (io) => io.tap(settingsPanel.getByRole("button", { name: "Back up now", exact: true }).and(page.locator(":not(.sc-empty-state-action)"))),
     restoreRow.first(),
     { dependsOn: settingsDeps },
   );
