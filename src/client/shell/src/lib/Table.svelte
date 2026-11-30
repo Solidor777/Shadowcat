@@ -177,6 +177,7 @@
     scene: session.sceneInteraction,
     actorSelection: session.actorSelection,
     tokenSelection: session.tokenSelection,
+    settingsNav: session.settingsNav,
     get viewedSceneId() {
       return session.viewedSceneId;
     },

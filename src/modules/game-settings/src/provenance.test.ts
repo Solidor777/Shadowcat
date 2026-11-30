@@ -26,14 +26,12 @@ function gmStoreWith(...docs: WireDocument[]) {
 // the panel exactly as a user does.
 const t = (k: string, p?: Parameters<typeof i18n.t>[1]) => i18n.t(k, p);
 
-describe("settings provenance", () => {
-  it("shows which layer supplies each world default", () => {
+describe("settings reset arrows", () => {
+  it("shows a reset arrow beside a world value that differs from the system default", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
-    // The world doc AUTHORS the fog leaf: structural provenance reports
-    // "world" for exactly the leaves the overlay carries.
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.getByTestId("provenance:scene.fog").textContent).toContain("World setting");
+    expect(screen.getByRole("button", { name: "Reset Fog of war" })).toBeTruthy();
   });
 
   it("reset clears the world leaf (writes null) so resolution falls through to the system layer", async () => {
@@ -41,7 +39,7 @@ describe("settings provenance", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent, t }) });
-    await fireEvent.click(screen.getByLabelText("Reset Fog of war to system default"));
+    await fireEvent.click(screen.getByRole("button", { name: "Reset Fog of war" }));
     // A CLEAR, never a client-resolved literal: null and absent are
     // wire-equivalent, so the leaf falls through to the system layer.
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -49,42 +47,25 @@ describe("settings provenance", () => {
     ]);
   });
 
-  it("reports the system layer and renders no reset button when the world doc authors no leaf", () => {
+  it("shows no reset arrow when the world doc authors no leaf", () => {
     // The seeded world doc is the empty overlay: it authors nothing, so the
     // system layer supplies the value and there is no stored leaf to clear.
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: true } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.getByTestId("provenance:scene.fog").textContent).toContain("System default");
-    expect(screen.queryByLabelText("Reset Fog of war to system default")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset Fog of war" })).toBeNull();
   });
 
-  it("shows the fog source under a visible Fog of war label in the same row as its reset button", () => {
-    const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
+  it("shows no reset arrow when the world fog equals the system default", () => {
+    const sd = buildSystemDefaultsDoc("w1", { scene: { fog: true } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    const row = screen.getByTestId("provenance:scene.fog").closest(".prov-row");
-    expect(row).not.toBeNull();
-    expect(row?.querySelector(".prov-label")?.textContent).toBe("Fog of war");
-    expect(row?.contains(screen.getByLabelText("Reset Fog of war to system default"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Reset Fog of war" })).toBeNull();
   });
 
-  it("every provenance line follows a label or sits in a row that carries its own label", () => {
-    const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
-    const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
-    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    const lines = [...document.querySelectorAll('[data-testid^="provenance:"]')];
-    expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) {
-      const row = line.closest(".prov-row");
-      // A line inside a .prov-row is named only by that row's own direct .prov-label: any
-      // <label> sibling there would be an unrelated control's label, not this line's. The
-      // sibling-label branch applies only to lines outside every .prov-row.
-      const labelled =
-        row !== null
-          ? Array.from(row.children).some((child) => child.classList.contains("prov-label"))
-          : line.previousElementSibling?.tagName === "LABEL";
-      expect(labelled, line.getAttribute("data-testid") ?? "").toBe(true);
-    }
+  it("names the fog row with its own visible label", () => {
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent: vi.fn(), t }) });
+    expect(screen.getAllByText("Fog of war").length).toBeGreaterThan(0);
   });
 });

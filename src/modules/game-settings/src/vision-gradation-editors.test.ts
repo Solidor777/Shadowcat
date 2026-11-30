@@ -49,8 +49,10 @@ const seedBands = () => [
 ];
 
 function renderPanel(dispatchIntent: (ops: WireOperation[]) => void, docs: WireDocument[]) {
+  // The server seeds the world-settings document at world creation, and the vision page needs it.
+  const seeded = docs.some((doc) => doc.doc_type === "world-settings") ? docs : [buildWorldSettingsDoc("w1", undefined, "ws-seed"), ...docs];
   return render(GameSettingsPanel, {
-    context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(...docs), dispatchIntent, t }),
+    context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(...seeded), dispatchIntent, t }),
   });
 }
 
@@ -65,9 +67,8 @@ describe("gradation band editor", () => {
       buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1"),
       buildChatSettingsDoc("w1", chatEngine, "chat1"),
     ]);
-    // World defaults, gradation, vision modes, dice, chat, audio and scene all render: six fieldsets
-    // plus the unframed world-defaults rows above them.
-    expect(container.querySelectorAll("fieldset").length).toBeGreaterThanOrEqual(6);
+    // World defaults, gradation, vision modes, dice, chat, audio and scene all render as sections.
+    expect(container.querySelectorAll(".sc-settings-section").length).toBeGreaterThanOrEqual(6);
     expect(container.querySelector('[aria-haspopup="listbox"][aria-label="Movement restriction"]')).not.toBeNull();
     expect(container.querySelectorAll("button").length).toBeGreaterThan(3);
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
@@ -206,7 +207,7 @@ describe("vision-mode editor", () => {
     render(GameSettingsPanel, {
       context: setAppContextForTest({
         role: "gm", world: "w1", dispatchIntent, t, contributions,
-        documents: storeWith(buildVisionModesDoc("w1", { modes } as VisionModesEngine, "vm1")),
+        documents: storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildVisionModesDoc("w1", { modes } as VisionModesEngine, "vm1")),
       }),
     });
 
@@ -242,7 +243,7 @@ describe("vision-mode editor", () => {
     render(GameSettingsPanel, {
       context: setAppContextForTest({
         role: "gm", world: "w1", dispatchIntent: vi.fn(), t, contributions,
-        documents: storeWith(buildVisionModesDoc("w1", undefined, "vm1")),
+        documents: storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildVisionModesDoc("w1", undefined, "vm1")),
       }),
     });
     const select = screen.getByLabelText("Render hint for vision mode normal");
@@ -263,7 +264,7 @@ describe("vision-mode editor", () => {
         store.applyCommand({ seq: store.appliedSeq + 1, world_id: "w1", author: "a", ts: 0, ops: [change] });
       }
     });
-    const store = storeWith(buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1"));
+    const store = storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1"));
     render(GameSettingsPanel, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent, t }),
     });

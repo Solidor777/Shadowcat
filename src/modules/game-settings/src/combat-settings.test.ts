@@ -123,17 +123,17 @@ describe("CombatSettings (world chain editor)", () => {
     ]);
   });
 
-  it("the expiry-note provenance and effective-rules row follow the world layer", () => {
+  it("the expiry-note reset arrow and effective-rules row follow the world layer", () => {
     const scene = buildSceneDoc("w1", {}, "s1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "gm_only" }), scene), dispatchIntent: vi.fn() }) });
-    expect(screen.getByTestId("provenance:combat.expiryNotice").textContent).toBe("gameSettings.source.world");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.expiryNotice" })).toBeTruthy();
     expect(screen.getByTestId("gameSettings:combat-effective-combat.expiryNotice").textContent).toBe('"gm_only"');
   });
 
-  it("the provenance hint reflects the world source and the reset button appears only for a world leaf", () => {
+  it("the reset arrow appears only for a world leaf", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ enforcement: "hard" })), dispatchIntent: vi.fn() }) });
-    expect(screen.getByTestId("provenance:combat.enforcement").textContent).toBe("gameSettings.source.world");
-    expect(screen.getByTestId("provenance:combat.interpretation").textContent).toBe("gameSettings.source.engine");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.enforcement" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset gameSettings.combat.interpretation" })).toBeNull();
   });
 
   it("the effective-rules summary includes the three effectLifecycle leaves", () => {
@@ -168,6 +168,6 @@ describe("CombatSettings (world chain editor)", () => {
     await tick();
 
     expect(cell.textContent).toBe('"hard"');
-    expect(screen.getByTestId("provenance:combat.enforcement").textContent).toBe("gameSettings.source.world");
+    expect(screen.getByRole("button", { name: "Reset gameSettings.combat.enforcement" })).toBeTruthy();
   });
 });

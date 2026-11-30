@@ -444,6 +444,12 @@ passes its id; every call is scoped to the module that received the context.
 
 Values are opaque JSON; the engine never interprets them.
 
+### Contributing a settings section
+
+A module adds a section to the settings windows by contributing to `SETTINGS_SECTION_CONTRACT` (list it in `requires`). The section's `settingsSection.scope` picks the window: omit it, or use `"user"`, for the user settings; use `"world"` for World Settings. In World Settings a world section appears under "Modules" as one category per module, or under "Game system" when the module provides the system. `registerSetting` builds a section from one field; with `scope: "world"` it reads and writes through `ctx.settings` world storage, under the field's `key` (the setting's id when `key` is omitted).
+
+To open a settings panel on one category from another module, call `ctx.settingsNav.open(panelId, categoryId)` and then `ctx.panels.open(panelId)`. `SettingsNav` records the request; the panel shows that category and clears the request. World Settings is the panel `game-settings:panel`; its built-in categories are `movement`, `tokens`, `vision`, `lighting`, `combat`, `dice`, `chat`, `audio` and `scene`. An unknown id leaves the panel on "All settings".
+
 ## Placing effects on a player's behalf
 
 A module can let a player place an area that carries effects, for example a spell whose

@@ -61,6 +61,7 @@ export { promptDialog } from "./promptDialog";
 export type { PromptOptions } from "./promptDialog";
 export { ActorSelection } from "./actorSelection.svelte";
 export { TokenSelection } from "./tokenSelection.svelte";
+export { SettingsNav } from "./settingsNav.svelte";
 export { SceneSelection } from "./sceneSelection.svelte";
 export { SpeakAs } from "./speakAs.svelte";
 export { SpeakAsToken } from "./speakAsToken.svelte";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setContext, type Component } from "svelte";
+  import { setContext, untrack, type Component } from "svelte";
   import { createArrowGroup } from "./arrowGroup";
   import { deviceClass } from "./deviceClass.svelte";
   import { t } from "./i18n.svelte";
@@ -9,6 +9,8 @@
     title,
     groups,
     categories,
+    requestedCategory = null,
+    onCategoryShown,
   }: {
     /** The translated window title, drawn as the top heading. */
     title: string;
@@ -21,6 +23,11 @@
     }[];
     /** The pages, in display order. The layout adds the "All settings" page before them. */
     categories: SettingsCategory[];
+    /** A category id to open. When it names one of `categories` that category becomes the open
+     * page; an unknown id changes nothing. Either way `onCategoryShown` is called once per request. */
+    requestedCategory?: string | null;
+    /** Called after a `requestedCategory` was handled, so the requester can clear it. */
+    onCategoryShown?: () => void;
   } = $props();
 
   /** The id of the built-in page that holds every section. */
@@ -53,6 +60,17 @@
   const stopId = $derived(pages.some((page) => page.id === active.id) ? active.id : ALL_ID);
   const tabs = $derived(deviceClass() !== "pc");
   const filtering = $derived(filter.query.trim() !== "");
+
+  // Only `requestedCategory` triggers the effect: a category list that changes while the request
+  // is still waiting must not re-run it.
+  $effect(() => {
+    const id = requestedCategory;
+    if (id === null) return;
+    untrack(() => {
+      if (categories.some((category) => category.id === id)) activeId = id;
+      onCategoryShown?.();
+    });
+  });
 
   $effect(() => {
     const list = listEl;

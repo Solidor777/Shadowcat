@@ -3,6 +3,16 @@
   import SettingsRow from "../SettingsRow.svelte";
   import type { SettingsCategory } from "../settingsCategories";
 
+  let {
+    requestedCategory = null,
+    onCategoryShown,
+  }: {
+    /** The category id to open, forwarded to the layout. */
+    requestedCategory?: string | null;
+    /** Called when the layout has handled the request. */
+    onCategoryShown?: () => void;
+  } = $props();
+
   const groups = [{ id: "core", label: "Core" }];
   const categories: SettingsCategory[] = [
     {
@@ -39,4 +49,4 @@
   <SettingsRow label="Language"><input aria-label="Language" /></SettingsRow>
 {/snippet}
 
-<SettingsLayout title="Settings" {groups} {categories} />
+<SettingsLayout title="Settings" {groups} {categories} {requestedCategory} {onCategoryShown} />
