@@ -6,14 +6,14 @@ import { ContributionRegistry, PANEL_CONTRACT } from "@shadowcat/core";
 import { tables } from "./index";
 
 describe("tables module", () => {
-  it("contributes a launcher-closed panel at order 3", () => {
+  it("contributes a launcher-closed panel at order 5", () => {
     expect(tables.manifest.id).toBe("tables");
     expect(tables.manifest.requires).toContain(PANEL_CONTRACT);
     const contributions = new ContributionRegistry();
     tables.register({ contributions } as never);
     const list = contributions.contributionsFor(PANEL_CONTRACT);
     expect(list.length).toBe(1);
-    expect(list[0].order).toBe(3);
+    expect(list[0].order).toBe(5);
     expect(list[0].panel).toEqual({
       icon: "tables",
       labelKey: "tables.tab",

@@ -71,6 +71,21 @@ describe("default module set — default docked panel", () => {
   });
 });
 
+describe("default module set — launcher Content group order", () => {
+  it("lists Actors, Factions, Conditions, Notes, Tables, Assets, Audio, FX in that order", () => {
+    const contributions = new ContributionRegistry();
+    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
+      m.register(ctx);
+    }
+    const content = contributions
+      .contributionsFor(PANEL_CONTRACT)
+      .filter((c) => c.panel?.group === "content")
+      .map((c) => c.id);
+    expect(content).toEqual(["actors:panel", "factions:panel", "conditions:panel", "notes:panel", "tables:panel", "asset-browser:panel", "audio:panel", "vfx:panel"]);
+  });
+});
+
 /** Every panel-contributing module of the default set, in the order `enterWorld` registers them. */
 const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx];
 

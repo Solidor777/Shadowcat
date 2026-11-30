@@ -17,7 +17,7 @@ export const notes: Module = {
     ctx.contributions.contribute({
       id: "notes:panel",
       contract: PANEL_CONTRACT,
-      order: 3,
+      order: 4,
       component: NotesPanel,
       panel: { icon: "notes", labelKey: "notes.tab", group: "content" },
     });
