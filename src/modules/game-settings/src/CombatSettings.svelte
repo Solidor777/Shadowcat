@@ -283,6 +283,8 @@
 
 <style lang="scss">
   input {
+    min-width: 0;
+    max-width: 100%;
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
     }
@@ -298,6 +300,9 @@
     color: var(--danger);
   }
   table {
+    width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
     border-collapse: collapse;
     caption {
       text-align: start;
