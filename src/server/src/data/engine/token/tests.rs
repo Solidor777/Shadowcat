@@ -16,7 +16,22 @@ fn base() -> TokenEngine {
         lock_rotation: false,
         identity_hidden: false,
         facing_vision: None,
+        show_owner_ring: None,
     }
+}
+
+#[test]
+fn show_owner_ring_round_trips_and_is_omitted_when_absent() {
+    let mut t = base();
+    assert!(serde_json::to_value(&t)
+        .unwrap()
+        .get("show_owner_ring")
+        .is_none());
+    t.show_owner_ring = Some(false);
+    let v = serde_json::to_value(&t).unwrap();
+    assert_eq!(v["show_owner_ring"], serde_json::json!(false));
+    let back: TokenEngine = serde_json::from_value(v).unwrap();
+    assert_eq!(back.show_owner_ring, Some(false));
 }
 
 #[test]

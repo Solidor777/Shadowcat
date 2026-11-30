@@ -27,6 +27,7 @@ import type { TokenVisual } from "./TokenVisual";
  *     lock_rotation: false,
  *     identity_hidden: false,
  *     facing_vision: None,
+ *     show_owner_ring: None,
  * };
  * assert_eq!(token.w, 50.0);
  * ```
@@ -106,4 +107,10 @@ identity_hidden: boolean,
  * (`SceneEcs::token_facing_vision`). Ignored unless the scene's `facing_vision` switch is on.
  * Writing it is GM-only (`permission::facing_vision_touched`).
  */
-facing_vision?: FacingVision, };
+facing_vision?: FacingVision, 
+/**
+ * Whether the token draws the coloured "mine" ring for the player who owns it. Absent
+ * means on; only an explicit `false` turns it off. A presentation preference with no
+ * authorization effect: the renderer alone reads it.
+ */
+show_owner_ring?: boolean, };

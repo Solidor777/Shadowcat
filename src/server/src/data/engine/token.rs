@@ -41,6 +41,7 @@ use crate::data::engine::scene::LightEmission;
 ///     lock_rotation: false,
 ///     identity_hidden: false,
 ///     facing_vision: None,
+///     show_owner_ring: None,
 /// };
 /// assert_eq!(token.w, 50.0);
 /// ```
@@ -106,6 +107,12 @@ pub struct TokenEngine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub facing_vision: Option<FacingVision>,
+    /// Whether the token draws the coloured "mine" ring for the player who owns it. Absent
+    /// means on; only an explicit `false` turns it off. A presentation preference with no
+    /// authorization effect: the renderer alone reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub show_owner_ring: Option<bool>,
 }
 
 impl TokenEngine {
