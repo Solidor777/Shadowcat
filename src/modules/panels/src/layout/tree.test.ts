@@ -1193,3 +1193,70 @@ describe("clampZoneSize", () => {
     expect(clampZoneSize("bottom", 100, { width: 768, height: 1024 })).toBe(240);
   });
 });
+
+describe("docked placement groups", () => {
+  it("stacks groups by ascending order whatever the registration order", () => {
+    const l = defaultLayout([
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "options", placement: { kind: "docked", zone: "right", group: "tool-options", order: -10 } },
+      { id: "inspector", placement: { kind: "docked", zone: "right", group: "inspector", order: 100 } },
+    ]);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["options"], ["chat"], ["inspector"]]);
+  });
+
+  it("puts panels naming the same group into one group, and ungrouped panels into the main group", () => {
+    const l = defaultLayout([
+      { id: "a", placement: { kind: "docked", zone: "right", group: "tools" } },
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "b", placement: { kind: "docked", zone: "right", group: "tools" } },
+      { id: "notes", placement: { kind: "docked", zone: "right", group: "main" } },
+    ]);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["a", "b"], ["chat", "notes"]]);
+  });
+
+  it("keeps a layout whose groups carry no key as one main group", () => {
+    const base = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    const next = placeNewRegistrations(base, [{ id: "chat" }, { id: "assets", placement: { kind: "docked", zone: "right" } }]);
+    expect(next.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat", "assets"]]);
+  });
+
+  it("inserts a late grouped registration above the existing main group", () => {
+    const base = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    const next = placeNewRegistrations(base, [
+      { id: "chat" },
+      { id: "options", placement: { kind: "docked", zone: "right", group: "tool-options", order: -10 } },
+    ]);
+    expect(next.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["options"], ["chat"]]);
+  });
+
+  it("keeps the group when the placement is mapped onto the portrait shape", () => {
+    expect(placementForShape({ kind: "docked", zone: "right", group: "tools", order: -1, startClosed: true }, "portrait")).toEqual({
+      kind: "docked",
+      zone: "bottom",
+      group: "tools",
+      order: -1,
+      startClosed: true,
+    });
+  });
+});
+
+describe("startClosed placement", () => {
+  const regs = [
+    { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+    { id: "inspector", placement: { kind: "docked" as const, zone: "right" as const, group: "inspector", order: 100, startClosed: true } },
+  ];
+
+  it("leaves a startClosed panel out of the default layout but records it as known", () => {
+    const l = defaultLayout(regs);
+    expect(locate(l, "inspector").where).toBe("closed");
+    expect(l.compact.order).toContain("inspector");
+    expect(placeNewRegistrations(l, regs)).toBe(l);
+  });
+
+  it("places the panel at its own placement once opened", () => {
+    const l = defaultLayout(regs);
+    const opened = applyOp(l, { op: "open", id: "inspector", placement: regs[1].placement });
+    expect(locate(opened, "inspector").where).toBe("docked");
+    expect(opened.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"], ["inspector"]]);
+  });
+});

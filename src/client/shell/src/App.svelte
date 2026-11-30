@@ -213,7 +213,7 @@
     const s = new WorldSession({
       selfId,
       connect: webSocketConnect(`${wsUrl()}?world=${worldId}`),
-      modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
+      modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
       onEvicted: () => navigate({ name: "worlds" }),
       // A refused join (the world is gone, or this user is not a member) is terminal: say why,
       // then leave the world route so the session effect tears the session down.

@@ -42,36 +42,37 @@ describe("default module set — default docked panel", () => {
   it("chat:panel (order 0) is the first shadowcat.panel contribution across the full default module set", () => {
     const contributions = new ContributionRegistry();
     const ctx = { contributions, hooks: { on: () => () => {} } } as never;
-    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx]) {
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
     const list = contributions.contributionsFor(PANEL_CONTRACT);
     expect(list[0]?.id).toBe("chat:panel");
   });
 
-  it("the built default layout docks exactly chat:panel; every other panel starts closed in the launcher", () => {
+  it("the built default layout docks the tool options above chat:panel; every other panel, the inspector included, starts closed in the launcher", () => {
     const contributions = new ContributionRegistry();
     const ctx = { contributions, hooks: { on: () => () => {} } } as never;
-    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx]) {
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
     const regs = contributions.contributionsFor(PANEL_CONTRACT).map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement }));
     const layout = defaultLayout(regs);
 
-    // Only chat:panel carries a defaultPlacement (docked right); every other panel has
-    // none, so placeNewRegistrations records them in compact.order without placing them
+    // Only chat:panel and the tool options dock by default (right zone, the options group
+    // above chat's); the inspector declares startClosed and every other panel has no
+    // placement, so placeNewRegistrations records them in compact.order without placing them
     // in expanded — they start closed (reachable via the launcher), not minimized chips.
     const docked = Object.values(layout.expanded.zones).flatMap((z) => z.groups.flatMap((g) => g.tabs));
-    expect(docked).toEqual(["chat:panel"]);
+    expect(docked).toEqual(["scene-tools:options", "chat:panel"]);
     expect(layout.expanded.minimized).toEqual([]);
     expect(layout.compact.order.sort()).toEqual(
-      ["chat:panel", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
+      ["chat:panel", "scene-tools:options", "scene-tools:inspector", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
     );
   });
 });
 
 /** Every panel-contributing module of the default set, in the order `enterWorld` registers them. */
-const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, chat, notes, tables, audio, vfx];
+const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx];
 
 /** Builds a panels controller over `contributions` with no saved layout.
  * @param contributions The registry the controller reads panels from.
@@ -120,11 +121,11 @@ describe("default module set — panel icons", () => {
   it("every built-in panel names a distinct curated icon", () => {
     const contributions = new ContributionRegistry();
     const ctx = { contributions, hooks: { on: () => () => {} } } as never;
-    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, sceneTools, sceneBrowser, chat, notes, tables, audio, vfx]) {
+    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, sceneBrowser, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
     const icons = contributions.contributionsFor(PANEL_CONTRACT).map((c) => c.panel?.icon ?? "");
-    expect(icons).toHaveLength(14);
+    expect(icons).toHaveLength(16);
     for (const icon of icons) expect(Object.keys(ICONS), icon).toContain(icon);
     expect(new Set(icons).size).toBe(icons.length);
   });

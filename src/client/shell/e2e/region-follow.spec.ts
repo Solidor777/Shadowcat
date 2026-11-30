@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
@@ -144,7 +144,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await gm.getByRole("button", { name: "Create invite" }).first().click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 
@@ -214,6 +214,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
 
     // Attach it to the bearer. The picker re-expresses the region's offsets, so it does not
     // move: the lit area is unchanged until the token does.
+    await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickScene(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();

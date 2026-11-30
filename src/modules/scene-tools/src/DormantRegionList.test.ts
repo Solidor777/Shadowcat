@@ -2,8 +2,11 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { test, expect, afterEach } from "vitest";
 import { SceneInteractionBridge, TokenSelection } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildTokenDoc, buildRegionDoc, type RegionEngine, type WireOperation } from "@shadowcat/core";
+import { ContributionRegistry, DocumentStore, buildSceneDoc, buildTokenDoc, buildRegionDoc, type RegionEngine, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
+import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
+import InspectorPanel from "./InspectorPanel.svelte";
+import { sceneTools } from "./index";
 
 afterEach(cleanup);
 
@@ -44,13 +47,40 @@ function store(): DocumentStore {
   return docs;
 }
 
+/** Mounts the rail, which owns the tool controller, with the options and inspector panels that render its state.
+ * @param context - The app context all three share; its registry carries the module's inspector sections.
+ * @example
+ * ```
+ * mountRailWithPanels(setAppContextForTest({ role: "gm" }));
+ * ```
+ */
+function mountRailWithPanels(context: ReturnType<typeof setAppContextForTest>): void {
+  render(ToolRail, { context });
+  render(ToolOptionsPanel, { context });
+  render(InspectorPanel, { context });
+}
+
+/** An app context whose registry carries the module's own contributions.
+ * @param over - Context overrides.
+ * @returns The context map.
+ * @example
+ * ```
+ * const context = contextWithSections({ role: "gm" });
+ * ```
+ */
+function contextWithSections(over: Parameters<typeof setAppContextForTest>[0]): ReturnType<typeof setAppContextForTest> {
+  const contributions = new ContributionRegistry();
+  sceneTools.register({ contributions, hooks: { on: () => () => {} } } as never);
+  return setAppContextForTest({ ...over, contributions });
+}
+
 /** Renders the rail as a GM viewing `s1` with the region tool open. */
 async function openRegionTool(docs: DocumentStore, selection = new TokenSelection(), dispatched: WireOperation[][] = []) {
   const scene = new SceneInteractionBridge();
   scene.attach(fakeSceneHost({}));
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: docs, viewedSceneId: "s1", tokenSelection: selection, dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
+  mountRailWithPanels(
+    contextWithSections({ role: "gm", scene, documents: docs, viewedSceneId: "s1", tokenSelection: selection, dispatchIntent: (ops) => dispatched.push(ops) }),
+  );
   await fireEvent.click(screen.getByTestId("tool-region"));
   return dispatched;
 }
@@ -135,7 +165,7 @@ test("Follow selected token re-anchors the region to it, keeping its flags and s
 test("a player never sees the list (the region tool is GM-only)", async () => {
   const scene = new SceneInteractionBridge();
   scene.attach(fakeSceneHost({}));
-  render(ToolRail, { context: setAppContextForTest({ role: "player", scene, documents: store(), viewedSceneId: "s1" }) });
+  mountRailWithPanels(contextWithSections({ role: "player", scene, documents: store(), viewedSceneId: "s1" }));
   expect(screen.queryByTestId("tool-region")).toBeNull();
   expect(screen.queryByTestId("region-dormant-list")).toBeNull();
 });

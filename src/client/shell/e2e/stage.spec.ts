@@ -76,7 +76,7 @@ test("place a token via the tool rail, then drag it", async ({
     .setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
 
-  // Activate the place tool and pick the asset in the rail's picker.
+  // Activate the place tool and pick the asset in the Options panel's picker.
   await page.getByTestId("tool-place").click();
   const pick = page.getByTestId("picker-asset").first();
   await expect(pick).toBeVisible({ timeout: 10_000 });
@@ -409,8 +409,8 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
 // rail whose content outgrows the row would — without the growth cap on the `.toolrail`
 // cell — push the row, the grid, the panel host and the canvas past the viewport; the
 // document then scrolls, and every raw page coordinate measured before that scroll lands off
-// the canvas. Asserted with the rail genuinely overflowing its cell (the GM rail plus the
-// place tool's picker), otherwise the no-overflow claim is vacuous.
+// the canvas. Asserted with the rail genuinely overflowing its cell (the GM rail's tool set
+// plus its emote palette), otherwise the no-overflow claim is vacuous.
 test("a tool rail taller than the viewport scrolls inside its cell; the grid and canvas never grow past 100vh", async ({
   page,
   account,
@@ -425,10 +425,8 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
   await expect(host).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
   });
-  // The place tool adds its asset picker to the rail, on top of the GM's full tool set.
-  await page.getByTestId("tool-place").click();
   const rail = page.locator(".toolrail");
-  await expect(rail.locator(".asset-picker")).toBeVisible();
+  await expect(rail.getByTestId("emote-send")).toBeAttached();
 
   // Positive control: the rail's content really is taller than its cell.
   await expect
