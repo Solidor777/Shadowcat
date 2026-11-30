@@ -1,6 +1,6 @@
 import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 
 /**
  * Close the floating actor sheet `sheet` through its group's Close action.
@@ -131,6 +131,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     // The docked settings and chat panels narrow the canvas past the fog region's far corner.
     await gm.getByTestId("launcher-trigger").click();
@@ -159,7 +160,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
     await closeActorSheet(bearerSheet);
     await bearer.getByRole("button", { name: "Select Bearer", exact: true }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, BEARER);
+    await clickAt(gm, BEARER);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
@@ -180,7 +181,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
     await gm.getByTestId("tool-region").click();
     await gm.getByTestId("region-occludes-sight").check();
     await gm.getByTestId("region-occludes-light").check();
-    await dragScene(gm, FOG_FROM, FOG_TO, 4);
+    await dragAt(gm, FOG_FROM, FOG_TO, 4);
 
     await expect
       .poll(async () => (await litMaxCol()) ?? -1, {
@@ -192,7 +193,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
     // Clear both senses in the region editor: the region stays but no longer occludes.
     await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
-    await clickScene(gm, FOG_INSIDE);
+    await clickAt(gm, FOG_INSIDE);
     await expect(gm.getByTestId("region-editor")).toBeVisible();
     await gm.getByTestId("region-editor-occludes-sight").uncheck();
     await gm.getByTestId("region-editor-occludes-light").uncheck();

@@ -1,6 +1,6 @@
 import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 
 /**
  * Close the floating actor sheet `sheet` through its group's Close action.
@@ -177,6 +177,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     // The docked settings and chat panels narrow the canvas past the fog region's far corner.
     await gm.getByTestId("launcher-trigger").click();
@@ -205,7 +206,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await closeActorSheet(bearerSheet);
     await bearer.getByRole("button", { name: "Select Bearer", exact: true }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, BEARER);
+    await clickAt(gm, BEARER);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
@@ -229,12 +230,12 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     // The tool options cover the stage's right half on this viewport; minimize them before the drag.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:options").click();
-    await dragScene(gm, FOG_FROM, FOG_TO, 4);
+    await dragAt(gm, FOG_FROM, FOG_TO, 4);
 
     // Attach it to the bearer. The picker re-expresses the region's offsets, so it does not
     // move: the lit area is unchanged until the token does.
     await activateTool(gm, "select");
-    await clickScene(gm, FOG_INSIDE);
+    await clickAt(gm, FOG_INSIDE);
     await openPanel(gm, "scene-tools:inspector");
     await expect(gm.getByTestId("region-editor")).toBeVisible();
     await chooseOption(gm.getByTestId("region-follow-token"), "Bearer");
@@ -251,10 +252,16 @@ test("a fog region attached to a token travels with it and stops cutting the lit
 
     // Move the bearer 400 units east with the select tool. Its torch now reaches x = 1074,
     // past where the region stood; the region went with the token.
-    await dragScene(gm, BEARER, BEARER_MOVED, 6);
-    await expect(stageHost(gm)).toHaveAttribute("data-token-positions", new RegExp(`:${BEARER_MOVED.x},${BEARER_MOVED.y}$`), {
-      timeout: 20_000,
-    });
+    await dragAt(gm, BEARER, BEARER_MOVED, 6);
+    // The drag commits the scene point the framed pointer maps to, which carries sub-unit float
+    // error, so the position is compared within half a scene unit.
+    const bearerAt = async (): Promise<number[]> =>
+      ((await stageHost(gm).getAttribute("data-token-positions")) ?? "")
+        .slice(((await stageHost(gm).getAttribute("data-token-positions")) ?? "").indexOf(":") + 1)
+        .split(",")
+        .map(Number);
+    await expect.poll(async () => (await bearerAt())[0], { timeout: 20_000 }).toBeCloseTo(BEARER_MOVED.x, 0);
+    expect((await bearerAt())[1]).toBeCloseTo(BEARER_MOVED.y, 0);
     await expect
       .poll(async () => (await litMaxCol()) ?? -1, {
         message: "the attached fog moved with the token, so the lit area reaches past the drawn edge",

@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene } from "./stage-gestures";
+import { activateTool, clickAt, frameStage } from "./stage-gestures";
 
 /**
  * Close the floating actor sheet `sheet` through its group's Close action.
@@ -28,7 +28,7 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-// Snap is off so the click lands exactly here. The point is in canvas-local pixels and must stay
+// Snap is off so the click lands exactly here. The point is in scene units and must stay
 // inside the canvas, which is narrower than the viewport because the chat panel docks beside the
 // stage; it sits mid-canvas so both sides have room to be lit.
 const WATCHER = { x: 380, y: 460 };
@@ -87,11 +87,13 @@ test("a player turning a facing-limited token moves the lit region to the side i
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
 
     // The member roster is a session-start snapshot: re-enter so the player appears as an owner.
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     const snap = gm.getByTestId("snap-toggle");
     await expect(snap).toHaveAttribute("aria-pressed", "true");
@@ -139,13 +141,13 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
     await row.getByRole("button", { name: "Select Watcher" }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, WATCHER);
+    await clickAt(gm, WATCHER);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
     // The facing arc, authored on the placed token's actor in the inspector: enable, then narrow
     // to 90 degrees with no near radius.
     await activateTool(gm, "select");
-    await clickScene(gm, WATCHER);
+    await clickAt(gm, WATCHER);
     await openPanel(gm, "scene-tools:inspector");
     const actorEditor = gm.getByTestId("token-actor-editor");
     await actorEditor.getByTestId("facing-enabled").check();
@@ -155,20 +157,22 @@ test("a player turning a facing-limited token moves the lit region to the side i
     await actorEditor.getByTestId("facing-near").press("Tab");
 
     // The token faces +x (rotation 0): the lit region lies east of the token, none west of it.
+    const tokenCol = Math.floor(WATCHER.x / 100);
+    // The lit box first paints the all-round sight, before the facing arc reaches the player, so
+    // the wait is for a region that no longer reaches west of the token.
     await expect
-      .poll(async () => (await litBox(player)) !== null, {
-        message: "the player's stage must have painted a lit region",
+      .poll(async () => (await litBox(player))?.[0] ?? -1, {
+        message: "the player's stage must paint a lit region that starts at the token",
         timeout: 20_000,
       })
-      .toBe(true);
+      .toBeGreaterThanOrEqual(tokenCol);
     const faced = (await litBox(player))!;
-    const tokenCol = Math.floor(WATCHER.x / 100);
     expect(faced[2]).toBeGreaterThan(tokenCol);
     expect(faced[0]).toBeGreaterThanOrEqual(tokenCol);
 
     // The player selects the token and turns it half a circle through the rotation control.
     await activateTool(player, "select");
-    await clickScene(player, WATCHER);
+    await clickAt(player, WATCHER);
     // The rotation control lives in the inspector's token section, which is closed until opened.
     await openPanel(player, "scene-tools:inspector");
     const rotation = player.getByLabel("Rotation (degrees)");

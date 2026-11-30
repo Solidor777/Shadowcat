@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene } from "./stage-gestures";
+import { activateTool, clickAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 
 /**
@@ -150,6 +150,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     await disableSnap(gm);
     await uploadTokenArt(gm);
@@ -175,11 +176,11 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     // Place the player's token, then the raw target token 3 cells away.
     await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, { x: LURKER.x, y: LURKER.y });
+    await clickAt(gm, { x: LURKER.x, y: LURKER.y });
     const pick = gm.getByTestId("picker-asset").first();
     await expect(pick).toBeVisible({ timeout: 10_000 });
     await pick.click();
-    await clickScene(gm, { x: TARGET.x, y: TARGET.y });
+    await clickAt(gm, { x: TARGET.x, y: TARGET.y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "2", { timeout: 15_000 });
 
     // Both tokens ride the player's document stream (creature senses pierce fog, never the
@@ -231,7 +232,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
 
     // --- The grounding rule: raising the target off the ground ends the perception. ---
     await activateTool(gm, "select");
-    await clickScene(gm, { x: TARGET.x, y: TARGET.y });
+    await clickAt(gm, { x: TARGET.x, y: TARGET.y });
     await openPanel(gm, "scene-tools:inspector");
     const elevation = gm.getByTestId("token-elevation");
     await expect(elevation).toBeVisible();
@@ -267,6 +268,7 @@ test("a token off the ground renders its elevation badge, and returning to groun
   await gm.getByLabel("New world name").fill(worldName);
   await gm.getByRole("button", { name: "Create world" }).click();
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(gm);
 
   await disableSnap(gm);
   await uploadTokenArt(gm);
@@ -276,7 +278,7 @@ test("a token off the ground renders its elevation badge, and returning to groun
   const pick = gm.getByTestId("picker-asset").first();
   await expect(pick).toBeVisible({ timeout: 10_000 });
   await pick.click();
-  await clickScene(gm, { x: TARGET.x, y: TARGET.y });
+  await clickAt(gm, { x: TARGET.x, y: TARGET.y });
   await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
   // Grounded: no badge chip.
@@ -285,7 +287,7 @@ test("a token off the ground renders its elevation badge, and returning to groun
 
   // Select the token and raise it through the token elevation control.
   await activateTool(gm, "select");
-  await clickScene(gm, { x: TARGET.x, y: TARGET.y });
+  await clickAt(gm, { x: TARGET.x, y: TARGET.y });
   await openPanel(gm, "scene-tools:inspector");
   const elevation = gm.getByTestId("token-elevation");
   await expect(elevation).toBeVisible();

@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
@@ -10,12 +10,11 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-/** How far each session pans the camera right and down so scene coordinates left of and above the
- * origin land inside the canvas: scene `(x, y)` is canvas-local `(x + PAN_X, y + PAN_Y)`. The pan
- * is one drag on empty canvas before any tool is chosen. */
+/** Where each session puts the scene origin on its canvas, so scene coordinates left of and above
+ * the origin land inside the canvas: scene `(x, y)` is canvas-local `(x + PAN_X, y + PAN_Y)` at the
+ * framed scale (see `frameStage`). */
 const PAN_X = 300;
 const PAN_Y = 100;
-const PAN_FROM = { x: 400, y: 400 };
 
 /** Square grid cell size (the scene's default; the test never overrides it). */
 const CELL = 100;
@@ -38,31 +37,6 @@ test.use({ viewport: VIEWPORT });
 
 function stageHost(page: Page): Locator {
   return page.locator(".stage-host");
-}
-
-/** Converts a scene point to the canvas-local point the camera pan maps it to.
- * @param p - The scene point.
- * @returns The canvas-local point.
- * @example
- * ```
- * canvasOf({ x: -150, y: 150 }); // { x: 150, y: 250 }
- * ```
- */
-function canvasOf(p: { x: number; y: number }): { x: number; y: number } {
-  return { x: p.x + PAN_X, y: p.y + PAN_Y };
-}
-
-/** Pans the camera by `(PAN_X, PAN_Y)` with one drag on empty canvas; no tool may be active yet, or
- * the tool could claim the gesture instead of the camera.
- * @param page - The page whose stage to pan.
- * @example
- * ```
- * declare const page: import("@playwright/test").Page;
- * await panCamera(page);
- * ```
- */
-async function panCamera(page: Page): Promise<void> {
-  await dragScene(page, PAN_FROM, { x: PAN_FROM.x + PAN_X, y: PAN_FROM.y + PAN_Y });
 }
 
 /** The single token's committed `x` from `data-token-positions` (`id:x,y` pairs, `;`-joined).
@@ -138,8 +112,8 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
-    await panCamera(gm);
-    await panCamera(player);
+    await frameStage(gm, { x: PAN_X, y: PAN_Y });
+    await frameStage(player, { x: PAN_X, y: PAN_Y });
 
     // --- GM authors the margin and an unrestricted scene through the real controls. ---
     await gm.getByTestId("launcher-trigger").click();
@@ -168,7 +142,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     const pick = gm.getByTestId("picker-asset").first();
     await expect(pick).toBeVisible({ timeout: 10_000 });
     await pick.click();
-    await clickScene(gm, canvasOf(PLACE));
+    await clickAt(gm, PLACE);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await expectTokenX(gm, PLACE.x, "the token must be placed at a negative scene x inside the margin");
     await gm.getByTestId("launcher-trigger").click();
@@ -178,7 +152,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
-    await clickScene(gm, canvasOf(PLACE));
+    await clickAt(gm, PLACE);
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
@@ -186,13 +160,13 @@ test("a player's routed move can leave a token placed at negative coordinates in
 
     // Happens-before barrier: once the player renders this nudge it has applied the ownership
     // write that preceded it, so the player's drag below cannot race ahead of its authorization.
-    await dragScene(gm, canvasOf(PLACE), canvasOf(HANDOFF));
+    await dragAt(gm, PLACE, HANDOFF);
     await expectTokenX(player, HANDOFF.x, "the player must observe the GM's ownership handoff");
     await expectTokenX(gm, HANDOFF.x, "the GM's own nudge must commit");
 
     // --- The player drags the token out of the margin, across the authored rectangle's left edge. ---
     await activateTool(player, "select");
-    await dragScene(player, canvasOf(HANDOFF), canvasOf(TARGET));
+    await dragAt(player, HANDOFF, TARGET);
     await expectTokenX(gm, TARGET_CENTER_X, "the server must route a move that starts inside the margin");
     await expectTokenX(player, TARGET_CENTER_X, "the routed move must stand on the player's client");
   } finally {

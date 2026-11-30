@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene, stageCanvas } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, stageCanvas, frameStage } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
@@ -10,9 +10,8 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-// Scene-space geometry for this test. The camera starts at `Camera`'s default offset (0,0)
-// scale 1 and nothing here pans or zooms, so a scene coordinate
-// is exactly a canvas-local pixel — identical in BOTH sessions regardless of how
+// Scene-space geometry for this test, in scene units. `frameStage` puts the scene origin at the
+// canvas corner in BOTH sessions, so the gestures land on the same scene points regardless of how
 // much of the viewport each one's panels consume.
 const WALL_X = 450;
 const WALL_Y0 = 60;
@@ -228,6 +227,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
         timeout: 30_000,
       },
     );
+    await frameStage(player);
 
     // AppContext's member roster is a session-start snapshot, so the GM must re-enter
     // the world for the freshly seated player to be assignable as a token owner.
@@ -236,6 +236,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", {
       timeout: 30_000,
     });
+    await frameStage(gm);
 
     // --- GM authors the scene through the real game-settings controls. ---
     await gm.getByTestId("launcher-trigger").click();
@@ -283,7 +284,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     const pick = gm.getByTestId("picker-asset").first();
     await expect(pick).toBeVisible({ timeout: 10_000 });
     await pick.click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", {
       timeout: 15_000,
     });
@@ -309,10 +310,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // `onPointerMove`, then the `onPointerUp` flush), but both carry the identical full
     // displacement, so nothing partial can commit.
     await assertCanvasFitsGestures(gm);
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y0 }, { x: BOX_X0, y: WALL_Y1 }); // left
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y0 }); // top
-    await dragScene(gm, { x: WALL_X, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y1 }); // right
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y1 }, { x: WALL_X, y: WALL_Y1 }); // bottom
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y0 }, { x: BOX_X0, y: WALL_Y1 }); // left
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y0 }); // top
+    await dragAt(gm, { x: WALL_X, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y1 }); // right
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y1 }, { x: WALL_X, y: WALL_Y1 }); // bottom
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "4", {
       timeout: 15_000,
     });
@@ -322,7 +323,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({
       timeout: 15_000,
@@ -334,7 +335,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // Frames arrive in sequence order on one socket, so once the player has rendered this
     // move it has necessarily already applied the ownership write that preceded it — the
     // player's drags below cannot race ahead of their own authorization.
-    await dragScene(
+    await dragAt(
       gm,
       { x: PLACE_X, y: TOKEN_Y },
       { x: HANDOFF_X, y: TOKEN_Y },
@@ -354,7 +355,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
 
     // --- Control leg: a LEGAL drag by the same player, same token, same session. ---
     await assertCanvasFitsGestures(player);
-    await dragScene(
+    await dragAt(
       player,
       { x: HANDOFF_X, y: TOKEN_Y },
       { x: LEGAL_X, y: TOKEN_Y },
@@ -373,7 +374,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
 
     // --- Rejected leg: the same drag, but across the wall (now a closed box — see above). ---
     const pathfindsBeforeIllegalDrag = pathfindCount();
-    await dragScene(
+    await dragAt(
       player,
       { x: LEGAL_X, y: TOKEN_Y },
       { x: ILLEGAL_X, y: TOKEN_Y },
@@ -406,7 +407,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
 
     // Second sync barrier: a legal move the GM observes. Once it lands, the rejected
     // move's round trip is provably complete, so the authoritative log below is final.
-    await dragScene(
+    await dragAt(
       player,
       { x: LEGAL_X, y: TOKEN_Y },
       { x: SETTLE_X, y: TOKEN_Y },

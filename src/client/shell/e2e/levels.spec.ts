@@ -1,6 +1,6 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { activateTool, clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
@@ -182,6 +182,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
 
     // Levels is a GM-only rail tool: the GM's rail has the button, the player's rail does not.
     await expect(gm.getByTestId("tool-levels")).toBeVisible();
@@ -192,6 +193,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     await disableSnap(gm);
     // The player's token is a raw asset placement (no linked/instanced actor), so it carries no
@@ -227,14 +229,14 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     const tokenPick = gm.getByTestId("picker-asset").first();
     await expect(tokenPick).toBeVisible({ timeout: 10_000 });
     await tokenPick.click();
-    await clickScene(gm, PLAYER_START);
+    await clickAt(gm, PLAYER_START);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
     // Hand the placed token to the player: select it, then set its owner through the inspector.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
-    await clickScene(gm, PLAYER_START);
+    await clickAt(gm, PLAYER_START);
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
@@ -245,7 +247,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     const npcPick = gm.getByTestId("picker-asset").first();
     await expect(npcPick).toBeVisible({ timeout: 10_000 });
     await npcPick.click();
-    await clickScene(gm, NPC_START);
+    await clickAt(gm, NPC_START);
     // The Upper floor now carries one token (the NPC); Ground still carries the player's.
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
@@ -288,12 +290,12 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // stays at its unfilled default (`null` — "leave the token's current elevation unchanged")
     // and the teleport lands the player on the right floor's x/y at the WRONG elevation.
     await teleportElevation.blur();
-    await dragScene(gm, REGION_A, REGION_B);
+    await dragAt(gm, REGION_A, REGION_B);
 
     // --- The player walks from their start point into the region: the "enter" trigger fires,
     // teleporting them to NPC_START at TELEPORT_ELEVATION (Upper's floor). ---
     await activateTool(player, "select");
-    await dragScene(player, PLAYER_START, WALK_TARGET);
+    await dragAt(player, PLAYER_START, WALK_TARGET);
 
     await expect(stageHost(player)).toHaveAttribute("data-level", upperId, { timeout: 20_000 });
     await expect
@@ -332,16 +334,17 @@ test("compound region authoring: stage an additive part and a hole part, then co
 
   const host = stageHost(page);
   await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(page);
 
   await page.getByTestId("tool-region").click();
   // Arm the compound gesture, then drag the first (additive) part; the drag stages the part
   // instead of persisting — no region document exists until the whole list commits.
   await page.getByTestId("region-part-add").click();
-  await dragScene(page, { x: 150, y: 150 }, { x: 350, y: 350 });
+  await dragAt(page, { x: 150, y: 150 }, { x: 350, y: 350 });
   await expect(page.getByTestId("region-part-hole")).toHaveCount(1);
   // Arm the next part and drag it; mark the second part the hole.
   await page.getByTestId("region-part-add").click();
-  await dragScene(page, { x: 200, y: 200 }, { x: 300, y: 300 });
+  await dragAt(page, { x: 200, y: 200 }, { x: 300, y: 300 });
   const holeBoxes = page.getByTestId("region-part-hole");
   await expect(holeBoxes).toHaveCount(2);
   await holeBoxes.nth(1).check();
@@ -372,6 +375,7 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
 
   const host = stageHost(page);
   await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(page);
 
   await disableSnap(page);
   await uploadAsset(page, "st-token.png", 1);
@@ -380,7 +384,7 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
   const pick = page.getByTestId("picker-asset").first();
   await expect(pick).toBeVisible({ timeout: 10_000 });
   await pick.click();
-  await clickScene(page, ST_START);
+  await clickAt(page, ST_START);
   await expect(host).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
   // Author a ScrollingText region trigger covering a cell the token will walk through.
@@ -388,14 +392,14 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
   await page.getByTestId("region-trigger-add").click();
   await chooseOption(page.getByTestId("region-trigger-effect"), "scrolling_text");
   await page.getByTestId("region-trigger-scrolling-text").fill(ST_TEXT);
-  await dragScene(page, ST_REGION_A, ST_REGION_B);
+  await dragAt(page, ST_REGION_A, ST_REGION_B);
 
   // Walk the token into the region: the "enter" trigger fires, broadcasting
   // `ServerMsg::ScrollingText`; `Stage`'s `onScrollingText` handler plays it through
   // `EmoteView.addEmote` — the same floating-overlay mechanism a player-fired emote uses — and
   // records the fired text on the stage host for e2e observability.
   await activateTool(page, "select");
-  await dragScene(page, ST_START, ST_WALK_TARGET);
+  await dragAt(page, ST_START, ST_WALK_TARGET);
 
   // Escapes every regex-special character in ST_TEXT (not just the first "."), so this
   // assertion stays correct if ST_TEXT ever gains additional special characters.
