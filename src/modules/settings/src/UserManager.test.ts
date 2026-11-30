@@ -234,4 +234,14 @@ describe("UserManager buttons", () => {
     const del = await screen.findByText("settings.users.delete");
     expect(del.classList.contains("btn-danger")).toBe(true);
   });
+
+  it("reads an 8-character rule, and 12 once the server administrator box is ticked", async () => {
+    const t = (key: string, params?: Record<string, unknown>): string =>
+      params?.min === undefined ? key : `${key}:${String(params.min)}`;
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", t }) });
+    await screen.findByText("root-admin");
+    expect(screen.getByText("common.passwordRule:8")).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText("settings.users.makeAdmin"));
+    expect(screen.getByText("common.passwordRule:12")).toBeTruthy();
+  });
 });

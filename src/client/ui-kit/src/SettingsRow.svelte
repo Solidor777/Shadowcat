@@ -3,7 +3,7 @@
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
   import { t } from "./i18n.svelte";
-  import { SETTINGS_FILTER_KEY, type SettingsFilter } from "./settingsCategories";
+  import { SETTINGS_FILTER_KEY, SETTINGS_SECTION_KEY, type SettingsFilter, type SettingsSectionState } from "./settingsCategories";
 
   let {
     label,
@@ -29,7 +29,9 @@
 
   // Present only inside a `SettingsLayout`; elsewhere the row never hides.
   const filter = getContext<SettingsFilter | undefined>(SETTINGS_FILTER_KEY);
+  const section = getContext<SettingsSectionState | undefined>(SETTINGS_SECTION_KEY);
   const hidden = $derived.by(() => {
+    if (section?.matched) return false;
     const query = filter?.query.trim().toLowerCase() ?? "";
     if (query === "") return false;
     return !label.toLowerCase().includes(query) && !(description ?? "").toLowerCase().includes(query);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, sizeClass, PanelIcon } from "@shadowcat/ui-kit";
-
+  import { getAppContext, sizeClass, PanelIcon, createPanelNames } from "@shadowcat/ui-kit";
+  
   /** Bottom switcher for the compact (narrow-viewport) presentation: a full-
    * screen active view plus a tab strip listing every registered panel in
    * registry order. Adopts ONLY `activeView`'s slot into its content area;
@@ -37,6 +37,7 @@
 
   const ctx = getAppContext();
   const t = ctx.t;
+  const nameOf = createPanelNames(() => meta, t);
 
   let contentEl: HTMLElement;
   let adoptedId: string | null = null;
@@ -80,7 +81,7 @@
 
   /** Resolves a switcher tab's accessible/tooltip label.
    * @param id The panel id to label.
-   * @returns The panel's translated `labelKey`, or `id` itself if it has no
+   * @returns The panel's display name (its live title, else its translated `labelKey`), or `id` itself if it has no
    * registered `PanelMeta`.
    * @example
    * ```
@@ -90,8 +91,7 @@
    * ```
    */
   function label(id: string): string {
-    const m = meta.get(id);
-    return m ? t(m.labelKey) : id;
+    return nameOf(id) ?? id;
   }
 </script>
 

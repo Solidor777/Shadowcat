@@ -1,4 +1,4 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption, openPanel } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -129,7 +129,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
   await chooseOption(gm.getByLabel("World role"), "player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
+  await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
 

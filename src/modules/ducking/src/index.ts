@@ -54,6 +54,7 @@ let currentController: DuckSourcesController | null = null;
 export const ducking: Module = {
   manifest: {
     id: "ducking",
+    name: "Ducking",
     version: "0.1.0",
     dependencies: {},
     requires: [SETTINGS_SECTION_CONTRACT, "shadowcat.surface:overlay"],

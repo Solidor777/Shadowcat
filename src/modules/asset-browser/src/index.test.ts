@@ -28,6 +28,6 @@ describe("asset-browser module", () => {
     assetBrowser.register({ contributions } as never);
     const sections = contributions.contributionsFor(SETTINGS_SECTION_CONTRACT);
     expect(sections.map((c) => c.id)).toEqual(["asset-browser:layout"]);
-    expect(sections[0].settingsSection).toEqual({ labelKey: "assetBrowser.layoutSetting" });
+    expect(sections[0].settingsSection).toEqual({ labelKey: "assetBrowser.layoutSetting", category: "appearance" });
   });
 });

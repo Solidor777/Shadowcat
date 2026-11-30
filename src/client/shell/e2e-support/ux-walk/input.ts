@@ -189,9 +189,10 @@ export interface WalkInput {
    */
   press(key: string): Promise<void>;
   /**
-   * Taps a select, then picks the option with the given label. When no such option becomes
-   * selectable within the choose timeout (it is missing, disabled or not stable), the step is
-   * recorded blocked with reason `no-option`.
+   * Taps a select, then picks the option with the given label: a native select takes the option
+   * through the emulated picker, a popover select has its listbox option tapped. When no such
+   * option becomes selectable within the choose timeout (it is missing, disabled or not stable),
+   * the step is recorded blocked with reason `no-option`.
    * @param select The select control.
    * @param optionLabel The option's label.
    * @returns Resolves when the option is chosen.
@@ -678,7 +679,27 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
     },
     async choose(select, optionLabel) {
       sink.input("choose");
+      // The tag is read before the tap: a popover select adds a listbox that shares the control's label.
+      const native = (await select.evaluate((el) => el.tagName)) === "SELECT";
       await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, select)).point);
+      if (!native) {
+        // A popover select opens a listbox on the tap; the option is tapped like any other control.
+        const option = page.getByRole("option", { name: optionLabel, exact: true });
+        try {
+          await option.waitFor({ timeout: CHOOSE_TIMEOUT_MS });
+        } catch (error) {
+          if (error instanceof Error && error.name === "TimeoutError") {
+            throw new UnreachableControlError(
+              "no-option",
+              null,
+              `the select offers no option "${optionLabel}" within ${CHOOSE_TIMEOUT_MS} ms`,
+            );
+          }
+          throw error;
+        }
+        await tapAt(page, touch, (await aimRecorded(page, sink, canWheel, option)).point);
+        return;
+      }
       sink.note("native picker emulated");
       try {
         await select.selectOption({ label: optionLabel }, { timeout: CHOOSE_TIMEOUT_MS });

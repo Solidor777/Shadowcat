@@ -112,3 +112,23 @@ test("with no panel shown there is no close control", () => {
   mount(null);
   expect(screen.queryByTestId("compact-close")).toBeNull();
 });
+
+test("a switcher tab is named by the panel's live title, not its generic label", () => {
+  render(CompactSwitcher, {
+    props: {
+      order: ["sheet:a", "sheet:b"],
+      activeView: "sheet:a",
+      meta: new Map([
+        ["sheet:a", { labelKey: "sheets.title", icon: "fileText", title: { get: () => "Mock Goblin", subscribe: () => () => {} } }],
+        ["sheet:b", { labelKey: "sheets.title", icon: "fileText", title: { get: () => "Mock Orc", subscribe: () => () => {} } }],
+      ]) as never,
+      slotFor: () => document.createElement("div"),
+      release: () => {},
+      onSwitch: () => {},
+      onClose: () => {},
+    },
+    context: setAppContextForTest(),
+  });
+  expect(screen.getByTestId("compact-switch-sheet:a").getAttribute("aria-label")).toBe("Mock Goblin");
+  expect(screen.getByTestId("compact-switch-sheet:b").getAttribute("title")).toBe("Mock Orc");
+});

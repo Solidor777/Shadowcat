@@ -56,6 +56,10 @@ export class TourController {
   active = $state<ActiveTour | null>(null);
   /** Whether the instructions for reaching tours later are on screen. */
   howTo = $state(false);
+  /** Whether the first decision about offering a tour is still open: from `attach` until `evaluate`
+   * either offers a tour or finds nothing to offer. Keeps `busy` true across the async server
+   * switch read, so a prompt that waits on `busy` never shows ahead of the offer. */
+  #deciding = $state(false);
   /** Whether this session already made its one offer. */
   #offered = false;
   /** Whether the instructions are owed once the tour the user started ends. */
@@ -95,9 +99,29 @@ export class TourController {
    */
   attach(env: TourEnvironment): () => void {
     this.#env = env;
+    this.#deciding = !this.#offered;
     return () => {
-      if (this.#env === env) this.#env = null;
+      if (this.#env === env) {
+        this.#env = null;
+        this.#deciding = false;
+      }
     };
+  }
+
+  /** Whether the tour engine owns the screen's attention: an offer is showing, a tour is running,
+   * or the decision about offering one is still open. Reactive.
+   * @returns `true` until the offer is answered and any started tour has ended.
+   * @example
+   * ```ts
+   * import { TourProgress } from "./progress";
+   *
+   * const progress = new TourProgress({ getUser: () => ({}), setUser: async () => {} }, () => {});
+   * const controller = new TourController({ progress, serverEnabled: async () => true });
+   * const busy = controller.busy();
+   * ```
+   */
+  busy(): boolean {
+    return this.offer !== null || this.active !== null || this.#deciding;
   }
 
   /** Offers the first eligible tour, unless this session already offered one, a tour is running,
@@ -113,10 +137,18 @@ export class TourController {
    * ```
    */
   async evaluate(): Promise<void> {
-    if (this.#env === null || this.#offered || this.active !== null || this.deps.progress.isDisabled()) return;
-    if (!(await this.deps.serverEnabled())) return;
+    if (this.#env === null) return;
+    if (this.#offered || this.active !== null || this.deps.progress.isDisabled()) {
+      this.#deciding = false;
+      return;
+    }
+    if (!(await this.deps.serverEnabled())) {
+      this.#deciding = false;
+      return;
+    }
     const env = this.#env;
     if (env === null || this.#offered || this.active !== null) return;
+    this.#deciding = false;
     const [first] = offerableTours(env.tours(), env.viewer(), this.deps.progress, env.resolve);
     if (first === undefined) return;
     this.#offered = true;

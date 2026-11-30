@@ -46,7 +46,12 @@ admin. Whether that form needs a token depends on the `setup_token` policy:
 
 **Headless bootstrap** (remote hosts, containers): set `admin_user` +
 `admin_password` in config and the admin account is seeded at boot — no setup
-form involved.
+form involved. An `admin_password` shorter than 12 characters stops the server at
+startup with "the configured admin password must be at least 12 characters".
+
+Every server-admin password is at least 12 characters: the first-run setup form,
+the config-file admin, and any password set or changed for an admin account.
+Other accounts keep the 8-character minimum.
 
 ## Configuration
 

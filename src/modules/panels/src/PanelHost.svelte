@@ -1,12 +1,12 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
-  import { findTourAnchor, getAppContext, notifications, sizeClass, Surface } from "@shadowcat/ui-kit";
+  import { findTourAnchor, getAppContext, notifications, panelName, sizeClass, Surface } from "@shadowcat/ui-kit";
   import { consoleLogger, type Logger } from "@shadowcat/core";
   import type { EngineAdapter } from "./engine/adapter";
   import { FakeEngine } from "./engine/fake";
   import { PanelsController, type PanelsBridgeLike } from "./controller.svelte";
   import { locate, type LayoutOp, type PanelLayoutV1 } from "./layout/tree";
-  import CompactSwitcher from "./CompactSwitcher.svelte";
+    import CompactSwitcher from "./CompactSwitcher.svelte";
 
   /** `engine` defaults to `FakeEngine` (the bespoke-fallback engine); a real
    * docking engine can be injected by a caller. `controller` defaults to a
@@ -74,7 +74,7 @@
   function describeOp(op: LayoutOp, prevLayout: PanelLayoutV1): string | null {
     const label = (id: string): string => {
       const meta = ctrl.metaMap.get(id);
-      return meta ? t(meta.labelKey) : t("panels.unknownPanel", { id });
+      return meta ? panelName(meta, t) : t("panels.unknownPanel", { id });
     };
     let where: string;
     switch (op.op) {

@@ -256,6 +256,10 @@ export type LayoutOp =
       id: string;
       /** The panel's new position/size. */
       rect: Rect;
+      /** `true` when the gesture only moved the window: its size is the size it was already shown at
+       * (possibly clamped smaller than its stored size), not a size the user chose, so a listener
+       * remembering user-chosen sizes ignores it. Absent for a resize. */
+      moveOnly?: boolean;
     }
   | {
       /** Select `id` as the compact view's shown panel; a no-op if `id` is not in

@@ -25,6 +25,7 @@ import {
   performanceController,
   PanelIcon,
   createContextMenuTrigger,
+  panelName,
   type ContextMenuItem,
 } from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
@@ -518,7 +519,10 @@ class PanelTabRenderer implements ITabRenderer, TabSizer {
       this.#iconEl.textContent = "";
       this.#iconMount = { view: mount(PanelIcon, { target: this.#iconEl, props: { icon } }), icon };
     }
-    this.#labelEl.textContent = meta ? (meta.title?.get() ?? i18n.t(meta.labelKey)) : this.id;
+    // Written only on a change: the title notifies on every document-store event, and a rewrite
+    // replaces the label's text node, which re-triggers the tab strip's fit measurement.
+    const text = meta ? panelName(meta, (key) => i18n.t(key)) : this.id;
+    if (this.#labelEl.textContent !== text) this.#labelEl.textContent = text;
   }
 
   /** The tab wrapper's width without the label, whichever mode the group is in: when the label shows
@@ -1508,7 +1512,11 @@ export class DockviewEngine implements EngineAdapter {
     const dialogEl = panel.group.element.closest<HTMLElement>('[role="dialog"]');
     if (!dialogEl) return;
     dialogEl.tabIndex = -1;
-    if (meta) dialogEl.setAttribute("aria-label", i18n.t("panels.floatingDialog", { panel: i18n.t(meta.labelKey) }));
+    const writeLabel = (): void => {
+      if (meta) dialogEl.setAttribute("aria-label", i18n.t("panels.floatingDialog", { panel: panelName(meta, (key) => i18n.t(key)) }));
+    };
+    writeLabel();
+    const unsubscribeTitle = meta?.title?.subscribe(writeLabel);
     const onKeydown = (event: KeyboardEvent): void => {
       this.#handleFloatingKeydown(id, dialogEl, event);
     };
@@ -1524,6 +1532,7 @@ export class DockviewEngine implements EngineAdapter {
     dialogEl.addEventListener("keydown", onKeydown);
     this.#floatingEscapeSubs.set(id, () => {
       dialogEl.removeEventListener("keydown", onKeydown);
+      unsubscribeTitle?.();
       disposeEscape();
     });
     dialogEl.focus();
@@ -1600,7 +1609,7 @@ export class DockviewEngine implements EngineAdapter {
     // arrow press from scrolling whatever lies beneath.
     event.preventDefault();
     event.stopPropagation();
-    for (const cb of this.#opListeners) cb({ op: "resizeFloating", id, rect });
+    for (const cb of this.#opListeners) cb(event.ctrlKey ? { op: "resizeFloating", id, rect } : { op: "resizeFloating", id, rect, moveOnly: true });
   }
 
   /** Reverses `#wireFloatingA11y` for `id` — disposes its Escape listener and
@@ -2789,7 +2798,9 @@ export class DockviewEngine implements EngineAdapter {
         continue;
       }
       this.#lastFloatingRect.set(f.id, rect);
-      for (const cb of this.#opListeners) cb({ op: "resizeFloating", id: f.id, rect });
+      // A gesture that kept the size the window was already shown at is a pure move.
+      const moveOnly = last !== undefined && Math.abs(last.w - rect.w) < 1 && Math.abs(last.h - rect.h) < 1;
+      for (const cb of this.#opListeners) cb(moveOnly ? { op: "resizeFloating", id: f.id, rect, moveOnly } : { op: "resizeFloating", id: f.id, rect });
     }
   }
 

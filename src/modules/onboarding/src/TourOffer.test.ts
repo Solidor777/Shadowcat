@@ -59,12 +59,20 @@ describe("TourOffer", () => {
 });
 
 describe("TourOffer placement", () => {
-  it("on a touch or narrow screen the offer is centred in the viewport, clear of the top toasts and the bottom rail", () => {
-    const compact = /@media \(pointer: coarse\), \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(compact).toMatch(/top:\s*50%/);
-    expect(compact).toMatch(/transform:\s*translateY\(-50%\)/);
-    expect(compact).toMatch(/bottom:\s*auto/);
-    expect(compact).toMatch(/margin-inline:\s*auto/);
+  it("on a touch screen the offer is centred in the viewport, clear of the top toasts and the bottom rail", () => {
+    const touch = /@media \(pointer: coarse\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
+    expect(touch).toMatch(/top:\s*50%/);
+    expect(touch).toMatch(/transform:\s*translateY\(-50%\)/);
+    expect(touch).toMatch(/bottom:\s*auto/);
+    expect(touch).toMatch(/margin-inline:\s*auto/);
+  });
+
+  it("on a narrow screen the offer spans the width above the status bar, clear of the mid-screen composer", () => {
+    const narrow = /@media \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
+    expect(narrow).toMatch(/top:\s*auto/);
+    expect(narrow).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)/);
+    expect(narrow).toMatch(/transform:\s*none/);
+    expect(narrow).toMatch(/width:\s*auto/);
   });
 });
 

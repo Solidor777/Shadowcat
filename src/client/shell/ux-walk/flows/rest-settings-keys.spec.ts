@@ -50,7 +50,7 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
   );
   session.note("save-profile: the panel shows no confirmation after the save; the check is the profile request's answer");
 
-  const themeSelect = settingsPanel.getByRole("combobox", { name: THEME_LABEL, exact: true });
+  const themeSelect = settingsPanel.getByRole("button", { name: THEME_LABEL, exact: true });
   await session.step(
     "change-theme",
     (io) => io.choose(themeSelect, THEME_LIGHT),
@@ -67,7 +67,7 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
   const gameDeps = (await gamePanel.isVisible()) ? [] : ["open-game-settings"];
   await openPanelSteps(session, "game-settings:panel", "open-game-settings", gamePanel);
   session.note("open-combat-settings: no such control; the combat rules are a fieldset inside the game settings panel");
-  const cleanup = gamePanel.getByRole("combobox", { name: "Effect cleanup", exact: true });
+  const cleanup = gamePanel.getByRole("button", { name: "Effect cleanup", exact: true });
   await session.step(
     "toggle-a-setting",
     (io) => io.choose(cleanup, "On"),
