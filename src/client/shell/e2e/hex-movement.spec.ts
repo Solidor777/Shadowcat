@@ -317,10 +317,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
       timeout: 15_000,
     });
 
-    // Hand the token to the player. The per-token override lives in the Actors panel
+    // Hand the token to the player. The per-token override lives in the inspector
     // and needs the token selected, which is the select tool's job.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
     await chooseOption(gm.getByLabel("Token owner"), playerName);
@@ -328,7 +328,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
       timeout: 15_000,
     });
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // Happens-before barrier: the GM nudges the token and waits for the PLAYER to see it.
     // Frames arrive in sequence order on one socket, so once the player has rendered this

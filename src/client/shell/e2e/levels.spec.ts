@@ -225,10 +225,9 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await clickScene(gm, PLAYER_START);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
-    // Hand the placed token to the player: select it, then set its owner through the actors
-    // panel.
+    // Hand the placed token to the player: select it, then set its owner through the inspector.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, PLAYER_START);
     await chooseOption(gm.getByLabel("Token owner"), playerName);

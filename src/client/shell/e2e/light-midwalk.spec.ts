@@ -376,13 +376,16 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
       })
       .toBe(START_MIN_COL);
 
-    // Select the bearer while the panel is closed (the docked panel narrows the canvas past it),
-    // then open the inspector: the selection outlives the panel, and the rotation control
-    // needs it.
+    // Select the bearer while the panels are closed (a docked panel narrows the canvas past it),
+    // then open the inspector (the rotation control) and the bearer's actor sheet (the carried
+    // light's cone controls): the selection outlives the panels.
     await activateTool(gm, "select");
     await clickScene(gm, START);
     await openPanel(gm, "scene-tools:inspector");
-    const actors = gm.getByTestId("token-inspector-section");
+    const inspector = gm.getByTestId("token-inspector-section");
+    await openPanel(gm, "actors:panel");
+    await gm.getByRole("listitem").filter({ hasText: "Bearer" }).getByTestId("actor-open").click();
+    const actors = gm.getByRole("dialog", { name: "Sheet", exact: true });
 
     // A 90 degree cone at rotation 0 points east, away from the observer: nothing west of the
     // torch's own column is lit any more.
@@ -410,14 +413,15 @@ test("a cone torch lights only its arc, follows the bearer's facing, and sweeps 
     await actors.getByTestId("emission-cone-rotation").fill("0");
     await actors.getByTestId("emission-cone-rotation").blur();
     await actors.getByTestId("emission-follow-token").check();
+    await closeActorSheet(actors);
     await expect
       .poll(async () => minCol((await stageHost(player).getAttribute("data-lit-bbox")) ?? ""), {
         message: "a following cone on an east-facing bearer points away from the observer",
         timeout: 20_000,
       })
       .toBe(START_COL);
-    await actors.getByLabel("Rotation (degrees)").fill("180");
-    await actors.getByLabel("Rotation (degrees)").blur();
+    await inspector.getByLabel("Rotation (degrees)").fill("180");
+    await inspector.getByLabel("Rotation (degrees)").blur();
     await expect
       .poll(async () => minCol((await stageHost(player).getAttribute("data-lit-bbox")) ?? ""), {
         message: "turning the bearer turns the following cone toward the observer",
