@@ -7,6 +7,7 @@ import { ActorSelection } from "../actorSelection.svelte";
 import { TokenSelection } from "../tokenSelection.svelte";
 import { SettingsNav } from "../settingsNav.svelte";
 import { PanelsBridge } from "../panelsBridge.svelte";
+import { ToursBridge } from "../toursBridge.svelte";
 import { SceneSelection } from "../sceneSelection.svelte";
 import { SpeakAs } from "../speakAs.svelte";
 import { SpeakAsToken } from "../speakAsToken.svelte";
@@ -129,6 +130,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     },
     defaultActor: over.defaultActor ?? { get: () => null, set: () => {} },
     panels: over.panels ?? new PanelsBridge(silentLogger),
+    tours: over.tours ?? new ToursBridge(),
     dice3d: over.dice3d ?? new Dice3DBridge(),
     viewedLevel: over.viewedLevel ?? null,
     setViewedLevel: over.setViewedLevel ?? (() => {}),

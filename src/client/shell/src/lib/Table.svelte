@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setAppContext, Surface, PanelsBridge, SheetsController, SceneSelection, SpeakAs, SpeakAsToken, SnapModePreference, StageView, TemplatesController, TemplateModalHost, NotificationHost, DialogHost, PortalChooser, notifications, AssetPickController, performanceController, type PickAssetOptions, type AppContext } from "@shadowcat/ui-kit";
+  import { setAppContext, Surface, PanelsBridge, ToursBridge, SheetsController, SceneSelection, SpeakAs, SpeakAsToken, SnapModePreference, StageView, TemplatesController, TemplateModalHost, NotificationHost, DialogHost, PortalChooser, notifications, AssetPickController, performanceController, type PickAssetOptions, type AppContext } from "@shadowcat/ui-kit";
   import { t, plural, compare } from "@shadowcat/ui-kit";
   import type { TlsStatus } from "@shadowcat/types";
   import { consoleLogger } from "@shadowcat/core";
@@ -15,6 +15,8 @@
   // mount (later than `Table`'s own init); calls made before that bind are
   // a no-op, warned once via the injected logger.
   const panels = new PanelsBridge(consoleLogger());
+  // Fed by the onboarding host; read by modules that hold back while a tour is up.
+  const tours = new ToursBridge();
 
   let {
     session: sessionProp,
@@ -236,6 +238,7 @@
       set: (actorId) => setDefaultActor(session.world!, actorId),
     },
     panels,
+    tours,
     dice3d: session.dice3d,
     audio: session.audio,
     performance: performanceController,

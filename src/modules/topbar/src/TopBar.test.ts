@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { PanelsBridge } from "@shadowcat/ui-kit";
+import { PanelsBridge, ToursBridge } from "@shadowcat/ui-kit";
 import { silentLogger } from "@shadowcat/core";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import TopBar from "./TopBar.svelte";
@@ -299,4 +299,19 @@ test("the invite prompt stays hidden when the server turned first-run guidance o
   });
   await guidanceSettled(seam);
   expect(screen.queryByTestId("invite-prompt")).toBeNull();
+});
+
+test("the invite prompt waits while a tour offer or tour is pending and shows once it clears", async () => {
+  const { bridge } = boundBridge();
+  const seam = promptSeam();
+  const tours = new ToursBridge();
+  tours.report(true);
+  render(TopBar, {
+    props: { invitePrompt: seam },
+    context: setAppContextForTest({ role: "gm", panels: bridge, tours, members: new Map([["u1", "Ada"]]) }),
+  });
+  await guidanceSettled(seam);
+  expect(screen.queryByTestId("invite-prompt")).toBeNull();
+  tours.report(false);
+  expect(await screen.findByTestId("invite-prompt")).toBeTruthy();
 });

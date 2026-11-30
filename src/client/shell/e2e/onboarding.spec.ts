@@ -200,6 +200,26 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect(sceneToolsOffered, `the offered tours opened on: ${seen.join(", ")}`).toBe(true);
 });
 
+test("a fresh GM world offers the tour first and shows the invite card only after the tour is skipped", async ({ page, browser }) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const baseURL = test.info().project.use.baseURL;
+  const gmName = await mintAccount(browser, baseURL, "invite-order");
+  await login(page, gmName, MEMBER_PASSWORD);
+  await createAndEnterWorld(page, `Invite Order World ${Date.now().toString(36)}`);
+
+  // The offer is up and the invite card waits behind it.
+  await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+
+  // It keeps waiting while the tour runs, and appears once the tour is skipped.
+  await page.getByTestId("tour-offer-start").click();
+  await expect(page.getByTestId("tour-card")).toBeVisible();
+  await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+  await page.getByTestId("tour-skip").click();
+  await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
+  await expect(page.getByTestId("invite-prompt")).toBeVisible();
+});
+
 test("a GM replays the actors tour from the settings panel", async ({ page, browser }) => {
   test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
   const gmName = await mintAccount(browser, test.info().project.use.baseURL, "actors");

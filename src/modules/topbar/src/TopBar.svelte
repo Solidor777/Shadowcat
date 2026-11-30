@@ -43,10 +43,10 @@
   });
   // `members` is the live roster map (all roles, the GM included), empty until the roster loads: a
   // size of exactly 1 is a GM alone in the world with nobody to invite yet. The card yields while
-  // the settings panel, where the invite controls live, is open.
+  // the settings panel, where the invite controls live, is open, and while a tour offer or tour is up.
   const showPrompt = $derived(
     isGm && invitePrompt !== undefined && guidanceEnabled && !promptDismissed && !invitePrompt.isDismissed(world) && members.size === 1 &&
-      !ctx.panels.isOpen(SETTINGS_PANEL_ID),
+      !ctx.panels.isOpen(SETTINGS_PANEL_ID) && !ctx.tours.busy(),
   );
   /** The product mark's URL, resolved under the route prefix. */
   const markSrc = `${basePath()}/icon-192.png`;

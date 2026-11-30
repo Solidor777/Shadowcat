@@ -17,6 +17,7 @@ export { default as NotificationHost } from "./NotificationHost.svelte";
 export { SceneInteractionBridge } from "./sceneInteraction";
 export type { SceneInteraction } from "./sceneInteraction";
 export { Dice3DBridge } from "./dice3dInteraction";
+export { ToursBridge, type ToursApi, type ToursFeed } from "./toursBridge.svelte";
 export type { Dice3DHost, Dice3DInteraction } from "./dice3dInteraction";
 export { createMenuKeyboard } from "./MenuKeyboard";
 export type { MenuKeyboard } from "./MenuKeyboard";

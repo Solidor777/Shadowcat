@@ -1486,7 +1486,7 @@ export const en: Messages = {
   "stage.gmView.seeAs": "See as {name}",
   "stage.tour.name": "The stage",
   "stage.tour.canvas.title": "The stage",
-  "stage.tour.canvas.body": "The scene is drawn here. Drag the empty background to pan and use the mouse wheel to zoom.",
+  "stage.tour.canvas.body": "Drag to pan. Pinch or use the mouse wheel to zoom.",
   "stage.tour.gmView.title": "Vision mode",
   "stage.tour.gmView.body": "See everything, preview the fog, or see the scene as one of your players does.",
   "stage.tour.invite.title": "Invite players",

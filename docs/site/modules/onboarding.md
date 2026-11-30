@@ -154,6 +154,12 @@ online repository, because no world (and so no served guide) exists at that poin
   with `findTourAnchor` from `@shadowcat/ui-kit`. It is never a CSS selector.
 - A `<Surface>` host wraps a contribution that sets `Contribution.tourAnchor` in
   a `display: contents` element carrying the attribute.
+- The host reports the engine's activity through `ctx.tours.report(busy)` (`ToursBridge`
+  in `@shadowcat/ui-kit`). `ctx.tours.busy()` is true while an offer is showing, a tour
+  is running, or the first offer decision is still open, and `ctx.tours.subscribe(cb)`
+  runs `cb` on each change. Other modules read it to hold back prompts that would
+  compete with a tour; the top bar's invite card does. Without this module it stays
+  false.
 - Removing the module removes every offer and replay entry; contributed tours
   stay registered and inert.
 
