@@ -25,6 +25,7 @@ import {
   performanceController,
   PanelIcon,
   createContextMenuTrigger,
+  panelName,
   type ContextMenuItem,
 } from "@shadowcat/ui-kit";
 import type { EngineAdapter } from "./adapter";
@@ -32,7 +33,6 @@ import { clampZoneSize } from "../layout/tree";
 import type { ExpandedLayout, LayoutOp, PopoutWindowLayout, Rect, ScreenRect } from "../layout/tree";
 import { classifyDrop, opForMenuCommand, MENU_FLOAT_RECT, STAGE_ID, type DropSite, type MenuCommand } from "./policy";
 import { GroupHeaderActions, mountPanelMenu, type ViewportPoint } from "./headerActions";
-import { panelName } from "../panelName";
 import { TabStripFit, tabSizers, type TabSizer } from "./tabStrip";
 // Minimal wiring: imports dockview's base stylesheet + our token overrides —
 // only paid for when a real docking engine is actually instantiated, never

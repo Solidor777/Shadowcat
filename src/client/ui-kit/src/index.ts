@@ -75,6 +75,8 @@ export { deviceClass } from "./deviceClass.svelte";
 export type { DeviceClass } from "./deviceClass.svelte";
 export { PanelsBridge, MAX_NAMED_LAYOUTS, MAX_LAYOUT_NAME_CHARS, isValidLayoutName } from "./panelsBridge.svelte";
 export type { PanelCloseEvents, PanelLayoutsApi, PanelsApi, PanelsChipsView } from "./panelsBridge.svelte";
+export { panelName } from "./panelName";
+export { createPanelNames } from "./panelNames.svelte";
 export { setField, setFields, unsetField } from "./sheetEdit";
 export type { FieldEdit } from "./sheetEdit";
 export { default as SystemTreeEditor } from "./SystemTreeEditor.svelte";
