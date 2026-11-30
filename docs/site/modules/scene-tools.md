@@ -15,12 +15,13 @@ internals (the contract-only element boundary).
 | `scene-tools:options` | `shadowcat.panel` | `ToolOptionsPanel` | label "Options", icon `toolOptions`, docked right in group `tool-options` (order -10) |
 | `scene-tools:inspector` | `shadowcat.panel` | `InspectorPanel` | label "Inspector", icon `inspector`, docked right in group `inspector` (order 100), starts closed |
 | `scene-tools:inspector-wall`, `-light`, `-region`, `-drawing`, `-template` | `shadowcat.inspector-section` | `SelectionInspector` | `appliesTo` the matching entity type |
+| `scene-tools:edge-arrows` | `shadowcat.stage-overlay` | `EdgeArrows` | an arrow at the screen edge for each off-screen token: a player's own tokens, a GM's selected tokens |
 | `scene-tools:tour` | `shadowcat.tour` | none | tour `scene-tools.intro`, first use (anchors `scene-tools.rail` and one per tool) |
 | `scene-tools.toolLabels` | `shadowcat.settings-section` | `SettingRow` | user setting "Tool names" in Appearance: `names` (default) prints each tool's short name under its icon on a touch screen; `hold` shows the name while a finger rests on the icon. A fine pointer keeps the tooltip and shows neither |
 
 ## Components
 
-- `ToolRail.svelte` — tool buttons, pan-to-owned, the moves-paused chip and the emote palette. It
+- `ToolRail.svelte` — tool buttons, pan-to-owned, the Fit button, the moves-paused chip and the emote palette. It
   owns the `ToolController` and publishes it through `toolControllerHost`.
 - `ToolOptionsPanel.svelte` / `ToolOptions.svelte` — the `scene-tools:options` panel: the active
   tool's options, or "No options".
@@ -41,6 +42,7 @@ internals (the contract-only element boundary).
 
 - **Requires** `shadowcat.surface:toolrail` (multi, from core-ui), `shadowcat.panel` and the settings-section contract (for the tool-names setting); depends on
   `core-ui ^0.1.0`.
+- **Provides** `STAGE_OVERLAY_CONTRACT` (`shadowcat.stage-overlay`, multi) for the edge arrows.
 - **Provides** `INSPECTOR_SECTION_CONTRACT` (`shadowcat.inspector-section`, multi). A contribution carries
   `inspectorSection: InspectorSectionMeta` — `{ labelKey, order?, appliesTo }` where `appliesTo` is one of
   `"token"`, `"wall"`, `"light"`, `"region"`, `"drawing"`, `"template"` — and a component that
@@ -111,6 +113,17 @@ internals (the contract-only element boundary).
 
   ```ts
   ctx.scene.requestTool("wall"); // true for a GM; false for a player
+  ```
+
+- **Fitting the view**: `ctx.scene.fitToVisible(): void` fits the camera to the part of the map the viewer can
+  see: the whole scene for a viewer with no fog, the revealed area for a fogged one. The scale stays between
+  `FIT_MIN_SCALE` (0.25) and `FIT_MAX_SCALE` (2). The stage also fits once when a scene first loads. A mod that
+  implements `SceneToolHost` in its own tests must add `fitToVisible`. `@shadowcat/render` exports
+  `fitTransform(rect, viewport)` and the `FIT_*` constants; `@shadowcat/ui-kit` exports
+  `ownedTokenIds(documents, selfId, sceneId)`, the ids of the scene's tokens a user effectively owns.
+
+  ```ts
+  ctx.scene.fitToVisible();
   ```
 
 ## Pointers

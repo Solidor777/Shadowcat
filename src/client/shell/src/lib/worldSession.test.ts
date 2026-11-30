@@ -1250,6 +1250,7 @@ function fakeMoveHost(): import("@shadowcat/render").SceneToolHost & {
     setSnapMode: () => {},
     panToPoint: () => {},
     panToToken: () => {},
+    fitToVisible: () => {},
     setDraggingToken: () => {},
     previewOverlay: () => {},
     clearOverlay: () => {},

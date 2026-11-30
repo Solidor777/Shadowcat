@@ -1,5 +1,5 @@
 import { test, expect, login, chooseOption } from "./fixtures";
-import { activateTool, clickScene, dragScenePath, sceneCenter } from "./stage-gestures";
+import { activateTool, clickScene, dragScenePath, sceneCenter, sceneToCanvas } from "./stage-gestures";
 
 // A 1×1 PNG used as token art.
 const PNG_1X1 = Buffer.from(
@@ -40,6 +40,24 @@ test("stage canvas mounts, renders, and tears down on leave", async ({
   await page.getByTestId("launcher-item-settings:panel").click();
   await page.getByRole("button", { name: /leave world/i }).click();
   await expect(page.getByTestId("stage-canvas")).toHaveCount(0);
+});
+
+// The camera fits the scene on load: the scale sits inside the fit clamp and the scene centre
+// (the default scene is 100 x 100 cells of 100 units) lands on the stage centre.
+test("the map fits the screen on load", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Fit World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  const host = page.locator(".stage-host");
+  await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect
+    .poll(async () => Number(await host.getAttribute("data-camera-scale")))
+    .toBeGreaterThanOrEqual(0.25);
+  const scale = Number(await host.getAttribute("data-camera-scale"));
+  expect(scale).toBeLessThanOrEqual(2);
+  const [cx, cy] = (await host.getAttribute("data-camera-center"))!.split(",").map(Number);
+  expect(Math.abs(cx - 5000) * scale).toBeLessThanOrEqual(32);
+  expect(Math.abs(cy - 5000) * scale).toBeLessThanOrEqual(32);
 });
 
 test("the GM starts with the select tool active", async ({ page, account }) => {
@@ -250,18 +268,23 @@ test("vertex snap mode lands a dragged wall's endpoints on grid vertices", async
     timeout: 30_000,
   });
 
-  // The seeded scene is square/100 and the default camera is 1:1, so canvas-local pixels
-  // are scene units: the press at (105,98) sits just off the (100,100) vertex, and the
-  // release at (298,104) just off (300,100).
+  // The seeded scene is square/100 and the camera fits the map on load, so scene points are
+  // converted to canvas pixels: the press at scene (5105,5098) sits just off the (5100,5100)
+  // vertex, and the release at (5298,5104) just off (5300,5100).
   await page.getByTestId("snap-mode-toggle").click();
   await page.getByTestId("tool-wall").click();
-  await dragScenePath(page, { x: 105, y: 98 }, [{ x: 298, y: 104 }], 3);
+  await dragScenePath(
+    page,
+    await sceneToCanvas(page, { x: 5105, y: 5098 }),
+    [await sceneToCanvas(page, { x: 5298, y: 5104 })],
+    3,
+  );
   await expect(host).toHaveAttribute("data-wall-count", "1", {
     timeout: 15_000,
   });
   // Both endpoints resolved to the nearest cell VERTEX — under the default center mode the
-  // same drag would have stored the two cell centers (150,50)>(250,150) instead.
-  await expect(host).toHaveAttribute("data-wall-segments", "100,100>300,100");
+  // same drag would have stored the two cell centers (5150,5050)>(5250,5150) instead.
+  await expect(host).toHaveAttribute("data-wall-segments", "5100,5100>5300,5100");
 });
 
 test("the vision SceneDerived channel reaches the mask slot (GM mode=all)", async ({

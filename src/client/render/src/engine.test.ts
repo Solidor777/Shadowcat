@@ -1,6 +1,6 @@
 import { test, expect, describe, it, vi } from "vitest";
-import { DocumentStore, OptimisticClient, AssetResolver, buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, PRESETS, parseBars, EMPTY_BARS } from "@shadowcat/core";
-import { RenderEngine, MockBackend, RULER_STALE_MS } from "./index";
+import { DocumentStore, OptimisticClient, AssetResolver, DEFAULT_SCENE_BOUNDS, buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, PRESETS, parseBars, EMPTY_BARS } from "@shadowcat/core";
+import { RenderEngine, MockBackend, RULER_STALE_MS, fitTransform } from "./index";
 import type { SceneTool } from "./index";
 import type { FootprintLookup } from "@shadowcat/core";
 
@@ -2303,4 +2303,52 @@ test("a RenderEngine given no viewedSceneId resolves the OLDEST scene, whatever 
   });
   engine.start();
   expect(backend.background?.url).toBe(new AssetResolver().url("older-bg"));
+});
+
+describe("fit to the visible map", () => {
+  /** An engine over scene `s1` with a 1280x800 viewport and a capturable vision channel. */
+  function makeFitEngine() {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    return { backend, engine, frame: (payload: unknown) => onUpdate({ payload, computedAtSeq: 1 }) };
+  }
+  const view = { w: 1280, h: 800 };
+
+  it("a GM's first frame fits the scene bounds", () => {
+    const { backend, frame } = makeFitEngine();
+    backend.runTicker(16);
+    expect(backend.camera).toEqual({ x: 0, y: 0, scale: 1 }); // no vision frame yet: waits
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
+  });
+
+  it("a player's first frame fits the revealed cells' box", () => {
+    const { backend, frame } = makeFitEngine();
+    frame({ mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 500, 100, 500, 300, 100, 300] }] });
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
+  });
+
+  it("does not refit on a later frame, and fitToVisible refits", () => {
+    const { backend, engine, frame } = makeFitEngine();
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const fitted = { ...backend.camera! };
+    engine.camera.panBy(40, 0);
+    engine.applyCamera();
+    backend.runTicker(16);
+    expect(backend.camera!.x).toBe(fitted.x + 40);
+    engine.fitToVisible();
+    expect(backend.camera).toEqual(fitted);
+  });
 });

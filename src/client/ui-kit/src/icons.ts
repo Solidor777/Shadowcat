@@ -19,6 +19,8 @@ import snapCenter from "@phosphor-icons/core/assets/regular/crosshair.svg?raw";
 import snapVertex from "@phosphor-icons/core/assets/regular/dots-nine.svg?raw";
 import snapEdge from "@phosphor-icons/core/assets/regular/line-segment.svg?raw";
 import shareRuler from "@phosphor-icons/core/assets/regular/share-network.svg?raw";
+import fit from "@phosphor-icons/core/assets/regular/corners-out.svg?raw";
+import edgeArrow from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
 import panToOwned from "@phosphor-icons/core/assets/regular/target.svg?raw";
 import locate from "@phosphor-icons/core/assets/regular/crosshair-simple.svg?raw";
 import usePortal from "@phosphor-icons/core/assets/regular/door-open.svg?raw";
@@ -114,6 +116,10 @@ export const ICONS = {
   snapEdge,
   /** Share the measure ruler with other players. */
   shareRuler,
+  /** Fit the visible map to the screen. */
+  fit,
+  /** An edge arrow pointing right (the stage rotates it toward an off-screen token). */
+  edgeArrow,
   /** Center the view on my token. */
   panToOwned,
   /** Find an actor's token on the scene. */

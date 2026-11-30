@@ -1,4 +1,4 @@
-import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene } from "@shadowcat/core";
+import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene, resolveSceneSettings, resolveTokenBox } from "@shadowcat/core";
 import type { ReadableDocuments, WireDocument, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
@@ -8,6 +8,7 @@ import { computeFogBlendFactor, chooseVisionSample } from "./fog-blend";
 import { blendLightCells, lightSampleCells, lightSampleCellKeys } from "./light-sweep";
 import { holdLightingCells, parseRenderHint, unionLightingInputs, type VisionTreatments } from "./lighting";
 import { Camera, type PanTarget } from "./camera";
+import type { FitRect } from "./fit";
 import { Compositor } from "./compositor";
 import { isTokenRevealed } from "./reveal";
 import { Grid, type GridSpec } from "./grid";
@@ -52,6 +53,42 @@ function cellsToRects(cells: number[], grid: Grid): Polygon[] {
     rects.push({ points: corners.flatMap((p) => [p.x, p.y]) });
   }
   return rects;
+}
+
+/** Splits a flat `[x0,y0,x1,y1,…]` list into points; a trailing unpaired value is dropped.
+ * @param flat The flat coordinate list.
+ * @returns One point per pair.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * pointPairs([0, 1, 2, 3]); // [{ x: 0, y: 1 }, { x: 2, y: 3 }]
+ * ```
+ */
+function pointPairs(flat: number[]): Point[] {
+  const out: Point[] = [];
+  for (let k = 0; k + 1 < flat.length; k += 2) out.push({ x: flat[k], y: flat[k + 1] });
+  return out;
+}
+
+/** The axis-aligned bounding box of a point set.
+ * @param points The points.
+ * @returns The box, or `null` for an empty set.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * boundingBox([{ x: 0, y: 0 }, { x: 4, y: 2 }]); // { x: 0, y: 0, w: 4, h: 2 }
+ * ```
+ */
+function boundingBox(points: Point[]): FitRect | null {
+  if (points.length === 0) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of points) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** Handle to a scene subscription (structurally matches @shadowcat/core's). */
@@ -157,6 +194,9 @@ export interface RenderEngineOpts {
    * ⇒ nothing delivered, so no nameplate or bar draws. A new frame carries no store commit, so
    * the host must call {@link RenderEngine.reapplyBars} to re-project. */
   bars?: () => BarsLookup;
+  /** The ids of the viewed scene's tokens this viewer owns (Stage → `ownedTokenIds`). A fogged
+   * viewer with nothing revealed yet fits to these tokens. Absent ⇒ none. */
+  ownedTokenIds?: () => readonly string[];
   /** The localized label drawn for a delivered nameplate that names nothing (Stage → the
    * `token.nameplateFallback` message). Absent ⇒ an empty label. */
   nameplateFallbackLabel?: () => string;
@@ -302,6 +342,11 @@ export class RenderEngine implements SceneToolHost {
   /** Highest computed_at_seq applied to the mask; guards against regressing to an
    * older derived frame (latest-wins). */
   private lastAppliedSeq = -1;
+  /** Whether a `vision` frame has been applied; a fogged viewer's fit waits for the first one so it
+   * never fits to the pre-frame `mode:"all"` default. */
+  private visionSeen = false;
+  /** The scene id the camera was last auto-fitted to, so each viewed scene fits once. */
+  private fittedScene: string | null = null;
   /** The last derived visibility, re-rendered when the GM fog preview toggles. */
   private lastInput: VisibilityInput = { mode: "all", visible: [], explored: [], perceived: [] };
   /** Ids of tokens the latest applied `vision` frame reports as perceived ONLY through a
@@ -536,6 +581,7 @@ export class RenderEngine implements SceneToolHost {
     this.backend.startTicker((dt) => {
       // Camera tween first, so a tracked token's pan reads the position the token animator
       // advanced on the PREVIOUS tick and then both land in this frame's render together.
+      this.fitOnFirstFrame();
       if (this.camera.tick(dt, this.viewport)) this.applyCamera();
       this.tokens.tick(dt);
       // After the token tween so an anchored region reads this frame's carrier transform.
@@ -812,6 +858,7 @@ export class RenderEngine implements SceneToolHost {
   private applyDerived(input: VisibilityInput, seq: number): void {
     this.lastAppliedSeq = seq;
     this.lastInput = input;
+    this.visionSeen = true;
     this.perceived = new Set(input.perceived);
     this.tokens.reconcile();
     this.renderVisibility();
@@ -1743,6 +1790,94 @@ export class RenderEngine implements SceneToolHost {
    */
   panToToken(tokenId: string, opts?: PanToOptions): void {
     this.startPan(() => this.tokens.transformOf(tokenId), opts);
+  }
+
+  /** `SceneToolHost.fitToVisible`: snap the camera so the visible map fills the viewport. The
+   * rect is the scene bounds (padding included) when the applied visibility is unfogged, else the
+   * bounding box of the revealed polygons, else the viewer's own tokens, else the scene bounds. The
+   * scale stays within `FIT_MIN_SCALE`..`FIT_MAX_SCALE`. A no-op with no viewed scene document.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.fitToVisible();
+   * ```
+   */
+  fitToVisible(): void {
+    const rect = this.fitRect();
+    if (!rect) return;
+    this.camera.fit(rect, this.viewport);
+    this.applyCamera();
+  }
+
+  /** Fits the camera once per viewed scene, on the first ticker frame that has a viewport, the
+   * scene document and (when a vision channel is wired) an applied vision frame.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.fitOnFirstFrame();
+   * ```
+   */
+  private fitOnFirstFrame(): void {
+    const scene = this.viewedScene();
+    if (scene === null || scene === this.fittedScene) return;
+    if (this.viewport.width <= 0 || this.viewport.height <= 0) return;
+    if (this.opts.subscribeScene && !this.visionSeen) return;
+    if (!this.opts.store.get(scene)) return;
+    this.fittedScene = scene;
+    this.fitToVisible();
+  }
+
+  /** The scene rectangle {@link fitToVisible} shows; see there for the precedence.
+   * @returns The rectangle, or `null` with no viewed scene document.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.fitRect();
+   * ```
+   */
+  private fitRect(): FitRect | null {
+    const sceneId = this.viewedScene();
+    const scene = sceneId === null ? undefined : this.opts.store.get(sceneId);
+    if (!scene) return null;
+    if (this.lastInput.mode === "masked") {
+      return boundingBox(this.lastInput.visible.flatMap((p) => pointPairs(p.points))) ?? this.ownTokensRect() ?? this.sceneRect(scene);
+    }
+    return this.sceneRect(scene);
+  }
+
+  /** The bounding box of the viewer's own tokens (`RenderEngineOpts.ownedTokenIds`).
+   * @returns The box, or `null` when the viewer has no resolvable token.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.ownTokensRect();
+   * ```
+   */
+  private ownTokensRect(): FitRect | null {
+    const corners: Point[] = [];
+    for (const id of this.opts.ownedTokenIds?.() ?? []) {
+      const doc = this.opts.store.get(id);
+      if (!doc) continue;
+      const box = resolveTokenBox(doc, this.opts.store, (this.opts.footprints ?? (() => EMPTY_FOOTPRINTS))());
+      corners.push({ x: box.x - box.w / 2, y: box.y - box.h / 2 }, { x: box.x + box.w / 2, y: box.y + box.h / 2 });
+    }
+    return boundingBox(corners);
+  }
+
+  /** The scene's playable rectangle plus its margin, in scene units (see `Grid.paddedExtent`).
+   * @param scene The viewed scene document.
+   * @returns The rectangle.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.sceneRect(sceneDoc);
+   * ```
+   */
+  private sceneRect(scene: WireDocument): FitRect {
+    const { bounds, padding } = resolveSceneSettings(scene, this.opts.store);
+    return this.grid.paddedExtent(bounds.width, bounds.height, padding);
   }
 
   /** Starts a camera pan with the engine's resolved easing and reduced-motion budget, then

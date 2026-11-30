@@ -467,6 +467,15 @@ test("pan-to-owned is disabled, and pans nowhere, when the viewer owns no token 
   expect(pans).toEqual([]);
 });
 
+test("the Fit button asks the scene host to fit the visible map", async () => {
+  let fits = 0;
+  const scene = new SceneInteractionBridge();
+  scene.attach(fakeSceneHost({ fitToVisible: () => { fits++; } }));
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene }) });
+  await fireEvent.click(screen.getByTestId("fit-view"));
+  expect(fits).toBe(1);
+});
+
 test("the rail carries no speak-as button: it lives in the token inspector section", () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });

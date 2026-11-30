@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, Icon, ICONS, longPressLabel, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
@@ -328,11 +328,9 @@
    * the linked actor's owner). The pan-to-owned button's subject and its enablement. */
   const ownedTokens = $derived.by((): WireDocument[] => {
     subscribe();
-    const sceneId = ctx.viewedSceneId;
-    if (sceneId === null) return [];
-    return ctx.documents
-      .query("token")
-      .filter((tok) => tok.parent_id === sceneId && ownerFloorApplies(tok, ctx.selfId, ctx.documents));
+    return ownedTokenIds(ctx.documents, ctx.selfId, ctx.viewedSceneId)
+      .map((id) => ctx.documents.get(id))
+      .filter((tok): tok is WireDocument => tok !== undefined);
   });
 
   /** Pans the camera to the average position of the user's owned tokens on the viewed scene
@@ -534,6 +532,18 @@
     onclick={panToOwnedTokens}
   >
     <Icon svg={ICONS.panToOwned} />
+  </button>
+
+  <!-- Fits the camera to the part of the map the viewer can see. -->
+  <button
+    type="button"
+    class="tool icon-only"
+    aria-label={t("tools.fit")}
+    data-testid="fit-view"
+    title={t("tools.fit")}
+    onclick={() => ctx.scene.fitToVisible()}
+  >
+    <Icon svg={ICONS.fit} />
   </button>
 
   <div class="divider" role="separator" data-testid="emote-divider"></div>

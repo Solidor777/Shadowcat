@@ -465,6 +465,35 @@ export class Grid {
   }
 
   /**
+   * The bounding rectangle of the authored play area widened by the scene margin on all four
+   * sides. Mirrors the server's `GridShape::world_extent`: the margin is `padding * size` on a
+   * square grid, and `padding * size * sqrt(3)` horizontally by `padding * size * 1.5` vertically on
+   * a hex grid (axial-neighbour spacings).
+   * @param widthCells The authored width in cells.
+   * @param heightCells The authored height in cells.
+   * @param paddingCells The margin in cells (finite, `>= 0`).
+   * @returns The rectangle in scene coordinates.
+   * @example
+   * ```ts
+   * import { Grid } from "@shadowcat/render";
+   *
+   * const grid = new Grid({ kind: "square", size: 50 });
+   * grid.paddedExtent(10, 10, 2); // { x: -100, y: -100, w: 700, h: 700 }
+   * ```
+   */
+  paddedExtent(widthCells: number, heightCells: number, paddingCells: number): SceneRect {
+    const outline = this.authoredOutline(widthCells, heightCells);
+    const xs = outline.flatMap((s) => [s.x1, s.x2]);
+    const ys = outline.flatMap((s) => [s.y1, s.y2]);
+    const x0 = Math.min(...xs);
+    const y0 = Math.min(...ys);
+    const hex = this.spec.kind === "hex";
+    const padX = paddingCells * this.spec.size * (hex ? Math.sqrt(3) : 1);
+    const padY = paddingCells * this.spec.size * (hex ? 1.5 : 1);
+    return { x: x0 - padX, y: y0 - padY, w: Math.max(...xs) - x0 + 2 * padX, h: Math.max(...ys) - y0 + 2 * padY };
+  }
+
+  /**
    * Square-grid line segments: one vertical line per column boundary, one horizontal
    * line per row boundary, spanning `rect`.
    * @param rect The visible scene rectangle to cover.

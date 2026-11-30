@@ -1,5 +1,6 @@
-import { INSPECTOR_SECTION_CONTRACT, PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, TOUR_CONTRACT, type InspectorSectionMeta, type Module } from "@shadowcat/core";
+import { INSPECTOR_SECTION_CONTRACT, PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, STAGE_OVERLAY_CONTRACT, TOUR_CONTRACT, type InspectorSectionMeta, type Module } from "@shadowcat/core";
 import { registerSetting } from "@shadowcat/module-settings";
+import EdgeArrows from "./EdgeArrows.svelte";
 import InspectorPanel from "./InspectorPanel.svelte";
 import SelectionInspector from "./SelectionInspector.svelte";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
@@ -37,7 +38,10 @@ export const sceneTools: Module = {
     version: "0.1.0",
     dependencies: { "core-ui": "^0.1.0" },
     requires: ["shadowcat.surface:toolrail", PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT],
-    provides: [{ contract: INSPECTOR_SECTION_CONTRACT, cardinality: "multi" }],
+    provides: [
+      { contract: INSPECTOR_SECTION_CONTRACT, cardinality: "multi" },
+      { contract: STAGE_OVERLAY_CONTRACT, cardinality: "multi" },
+    ],
   },
   register(ctx) {
     ctx.contributions.contribute({
@@ -75,6 +79,11 @@ export const sceneTools: Module = {
         inspectorSection: { labelKey, appliesTo: type },
       });
     }
+    ctx.contributions.contribute({
+      id: "scene-tools:edge-arrows",
+      contract: STAGE_OVERLAY_CONTRACT,
+      component: EdgeArrows,
+    });
     ctx.contributions.contribute({ id: "scene-tools:tour", contract: TOUR_CONTRACT, component: null, tour: sceneToolsTour });
     registerSetting(ctx, {
       id: "scene-tools.toolLabels",

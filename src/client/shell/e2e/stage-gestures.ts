@@ -128,6 +128,27 @@ export async function sceneCenter(page: Page): Promise<ScenePoint> {
   return { x: box!.width / 2, y: box!.height / 2 };
 }
 
+/** Converts a scene point to canvas-local pixels through the camera the stage host reports
+ * (`data-camera-center`, the scene point at the canvas centre, and `data-camera-scale`). The
+ * camera fits the map on load, so scene units and canvas pixels no longer coincide; a spec that
+ * aims at a scene coordinate converts it here.
+ * @param page - The page whose stage to read.
+ * @param at - The scene point, in scene units.
+ * @returns The same point in canvas-local pixels.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await clickScene(page, await sceneToCanvas(page, { x: 5100, y: 5100 }));
+ * ```
+ */
+export async function sceneToCanvas(page: Page, at: ScenePoint): Promise<ScenePoint> {
+  const half = await sceneCenter(page);
+  const host = page.locator(".stage-host");
+  const [cx, cy] = ((await host.getAttribute("data-camera-center")) ?? "0,0").split(",").map(Number);
+  const scale = Number(await host.getAttribute("data-camera-scale"));
+  return { x: half.x + (at.x - cx) * scale, y: half.y + (at.y - cy) * scale };
+}
+
 /** Presses at `from`, moves through `waypoints` in order, and releases at the last one.
  *
  * A single waypoint is one pointermove for the whole displacement, which is what a segment-per-drag

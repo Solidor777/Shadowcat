@@ -1,4 +1,5 @@
 import { applyEasing, type EasingMode } from "./easing";
+import { fitTransform, type FitRect } from "./fit";
 import type { Point, CameraTransform } from "./types";
 
 /** Default {@link Camera.panTo} duration, in milliseconds. */
@@ -189,6 +190,27 @@ export class Camera {
     );
     if (raw >= 1) this.pan = null;
     return true;
+  }
+
+  /**
+   * Sets pan and zoom together so scene rectangle `rect` fills `viewport` (see {@link fitTransform}).
+   * Cancels any {@link panTo} in flight. The caller applies the resulting {@link transform}.
+   * @param rect The scene rectangle to show.
+   * @param viewport The screen viewport to fit within.
+   * @example
+   * ```ts
+   * import { Camera } from "@shadowcat/render";
+   *
+   * const camera = new Camera();
+   * camera.fit({ x: 0, y: 0, w: 1000, h: 500 }, { width: 1048, height: 548 });
+   * ```
+   */
+  fit(rect: FitRect, viewport: PanViewport): void {
+    this.pan = null;
+    const t = fitTransform(rect, { w: viewport.width, h: viewport.height });
+    this.scale = t.scale;
+    this.offset.x = t.x;
+    this.offset.y = t.y;
   }
 
   /**

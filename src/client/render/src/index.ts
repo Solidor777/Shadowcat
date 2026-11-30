@@ -16,6 +16,7 @@ export { EmoteView, truncateForDisplay, MAX_GLYPH_DISPLAY_CHARS, MAX_OVERLAY_DIS
 export { VfxView, vfxAnchorZIndex } from "./vfx-view";
 export { LayerRegistry, CORE_LAYERS, type CoreLayerId } from "./layers";
 export { Camera, type PanTarget } from "./camera";
+export { fitTransform, type FitRect, type FitViewport, type FitResult, FIT_MIN_SCALE, FIT_MAX_SCALE, FIT_MARGIN_PX } from "./fit";
 export { Grid, type GridKind, type GridSpec, type DiagonalRule } from "./grid";
 export type { DisplayBackend, BackgroundSpec } from "./backend";
 export { MockBackend } from "./backend.mock";

@@ -200,3 +200,12 @@ test("a tool set while detached is handed to the host that attaches later", () =
   bridge.attach(host);
   expect(host.tools).toEqual([tool]);
 });
+
+test("fitToVisible forwards to the host once and is a no-op when detached", () => {
+  const bridge = new SceneInteractionBridge();
+  expect(() => bridge.fitToVisible()).not.toThrow(); // detached: no-op
+  let calls = 0;
+  bridge.attach(fakeSceneHost({ fitToVisible: () => { calls++; } }));
+  bridge.fitToVisible();
+  expect(calls).toBe(1);
+});

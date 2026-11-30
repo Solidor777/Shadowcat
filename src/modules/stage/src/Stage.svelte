@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, activeTheme, Surface, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, activeTheme, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -221,6 +221,7 @@
         ghostOtherLevels: () => ghostOtherLevels,
         // A token's facing is shown only to the GM and the token's owner, so another creature's
         // facing never reaches a player's canvas.
+        ownedTokenIds: () => ownedTokenIds(documents, ctx.selfId, ctx.viewedSceneId),
         facingWedgeVisible: (doc) => facingWedgeVisibleTo(role, ctx.selfId, doc, documents),
         performance: () => ctx.performance.current,
         onStats: (s) => ctx.performance.recordStats(s),
@@ -251,7 +252,10 @@
         onMeasureDrawn: (label) => { host.dataset.measureLabel = label; },
         // Read-only observability signal: the scene point at the viewport center, as "x,y".
         // Mirrors the applied transform into `ctx.stageView` so stage overlays stay anchored.
-        onTransformApplied: (t) => ctx.stageView.set(t),
+        onTransformApplied: (t) => {
+          ctx.stageView.set(t);
+          host.dataset.cameraScale = String(t.scale);
+        },
         // Re-runs every overlay reader of `ctx.stageView.isTokenRevealed` on each applied fog mask.
         onVisibilityApplied: () => ctx.stageView.noteMaskApplied(),
         onCameraApplied: (c) => { host.dataset.cameraCenter = `${c.x},${c.y}`; },

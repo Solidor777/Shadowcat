@@ -137,6 +137,13 @@ export class SceneInteractionBridge implements SceneInteraction {
   }
 
   /** Forward to the attached host; a no-op when detached.
+   * @example sceneInteraction.fitToVisible();
+   */
+  fitToVisible(): void {
+    this.#host?.fitToVisible();
+  }
+
+  /** Forward to the attached host; a no-op when detached.
    * @param id - The dragging token's id, or `null` to clear.
    * @example sceneInteraction.setDraggingToken("tok1");
    */

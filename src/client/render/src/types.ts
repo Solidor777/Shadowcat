@@ -559,6 +559,9 @@ export interface SceneToolHost {
    * @param tokenId The token document id to center on.
    * @param opts Optional tween duration. */
   panToToken(tokenId: string, opts?: PanToOptions): void;
+  /** Fit the camera to the part of the map the viewer can see: the whole scene for a viewer with
+   * no fog, the revealed area for a fogged viewer. The scale stays within the fit clamp. */
+  fitToVisible(): void;
   /** Mark a token as locally dragging so its sprite snaps to the authoritative
    * transform (no tween lag) while a remote move still tweens; null clears it.
    * @param id The token document id to mark as dragging, or `null` to clear it. */
