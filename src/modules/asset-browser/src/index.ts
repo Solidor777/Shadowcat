@@ -30,7 +30,7 @@ export const assetBrowser: Module = {
     ctx.contributions.contribute({
       id: "asset-browser:panel",
       contract: PANEL_CONTRACT,
-      order: 1,
+      order: 6,
       component: AssetBrowserPanel,
       panel: { icon: "assetBrowser", labelKey: "assetBrowser.tab", group: "content", gmOnly: true },
     });

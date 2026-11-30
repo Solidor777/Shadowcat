@@ -122,6 +122,18 @@
       <label>{t("sheetActor.displayName")}
         <input aria-label={t("sheetActor.displayName")} value={engine.displayName ?? ""} disabled={readOnly}
           onchange={(e) => setEngine("displayName", (e.currentTarget as HTMLInputElement).value)} /></label>
+      {#if ctx.role === "gm" && systemPrefix === "/system"}
+        <!-- Ownership is assigned once, on the actor: every linked token resolves through it
+             server-side (`effective_owner`), so re-assigning re-owns all of them with no per-token
+             write. `old` is the raw stored `owner`, which the server's field-level OCC check compares. -->
+        <label>{t("sheetActor.owner")}
+          <Select
+            label={t("sheetActor.owner")}
+            options={[{ value: "", label: t("sheetActor.ownerNobody") }, ...[...ctx.members.entries()].map(([uid, uname]) => ({ value: uid, label: uname }))]}
+            value={doc.owner ?? ""}
+            onchange={(picked) => setField(ctx, docId, "/owner", doc.owner ?? null, picked || null)}
+          /></label>
+      {/if}
       <label>{t("sheetActor.faction")}
         <Select
           label={t("sheetActor.faction")}

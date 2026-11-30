@@ -17,7 +17,7 @@ export const conditions: Module = {
     ctx.contributions.contribute({
       id: "conditions:panel",
       contract: PANEL_CONTRACT,
-      order: 4,
+      order: 3,
       component: ConditionsPanel,
       panel: { icon: "conditions", labelKey: "conditions.tab", group: "content" },
     });

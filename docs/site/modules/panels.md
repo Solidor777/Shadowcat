@@ -56,8 +56,8 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
   from the ui-kit icon set or any text (such as an emoji); a name is resolved first, and
   any other string is drawn as plain text, never as markup.
 - `PanelMeta.title` is an optional live `PanelTitle` (`get(): string | null` plus
-  `subscribe(cb)`, the same shape as `badge`). While `get()` returns a string the tab and window
-  heading show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
+  `subscribe(cb)`, the same shape as `badge`). While `get()` returns a string the tab, window
+  heading, window label, minimized chip and phone switcher show it instead of the translated `labelKey`; `null` falls back to `labelKey`. Sheets use
   it to show the document's name.
 - `DefaultPlacement` `{ kind: "floating"; size?: PanelSize }`: a floating panel opens at `size`
   (`PanelSize` is `{ w, h }` in CSS pixels), clamped to the panel area minus a 16px margin on
@@ -71,7 +71,7 @@ hidden unless the group carries `data-sc-tabs-icons="true"`. Use `h2` for a pane
   viewport every docked panel is redirected to the bottom zone and keeps its `group`, `order` and
   `startClosed`.
 - `PanelsApi.onResized(listener)` calls `listener(panelId, size)` after a floating window is
-  resized, and returns a function that removes the listener. Sheets use it to remember each
+  resized (a pure move that keeps the size does not call it), and returns a function that removes the listener. Sheets use it to remember each
   sheet kind's last size.
 - `PanelsApi.layouts` is the account's named layouts (`list()`, `save(name)`, `load(name)`,
   `remove(name)`, `subscribe(cb)`). `save` stores the current arrangement under a name of 1 to 40

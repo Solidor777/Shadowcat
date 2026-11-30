@@ -3,6 +3,19 @@ import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 import { pickDropdown } from "./dropdown-support";
 
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
+
 // Vision-treatment e2e: a GM authors a custom vision mode through the game-settings editor and
 // gives it a render hint (a color wash, then an outline, then none); a player whose token carries
 // that mode sees the matching treatment reach the painted lighting frame. Authoring goes through
@@ -109,8 +122,11 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await chooseOption(row.getByLabel("Owner"), playerName);
-    await row.getByRole("button", { name: "Lurker" }).click();
+    await row.getByTestId("actor-open").click();
+    const ownerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await chooseOption(ownerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await closeActorSheet(ownerSheet);
+    await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, LURKER);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
@@ -135,10 +151,13 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
 
     // Assign the mode to the actor.
     await togglePanel(gm, "actors:panel");
-    await row.getByTestId("vision-add").click();
-    await chooseOption(row.getByTestId("vision-mode-0"), "custom-1");
-    await row.getByTestId("vision-range-0").fill("12");
-    await row.getByTestId("vision-range-0").press("Tab");
+    await row.getByTestId("actor-open").click();
+    const visionSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await visionSheet.getByTestId("vision-add").click();
+    await chooseOption(visionSheet.getByTestId("vision-mode-0"), "custom-1");
+    await visionSheet.getByTestId("vision-range-0").fill("12");
+    await visionSheet.getByTestId("vision-range-0").press("Tab");
+    await closeActorSheet(visionSheet);
 
     await expect
       .poll(async () => (await treatment(player))?.[0] ?? 0, {

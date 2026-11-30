@@ -401,6 +401,26 @@ test("live region: minimizing a panel announces panels.moved with its label and 
   expect(liveRegion.textContent).toBe("Chat moved to Minimize");
 });
 
+test("live region: a panel with a live title is announced by that title", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "sheet:a",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "sheets.title", title: { get: () => "Mock Goblin", subscribe: () => () => {} }, defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const engine = new FakeEngine();
+  const context = setAppContextForTest({ contributions: registry, role: "gm", t: (k, p) => i18n.t(k, p) });
+  const { container } = render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  engine.emitOp({ op: "minimize", id: "sheet:a" });
+  await Promise.resolve();
+
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("Mock Goblin moved to Minimize");
+});
+
 test("live region: a pure focus/resize op (activeTab) does not announce", async () => {
   const registry = new ContributionRegistry();
   registry.contribute({

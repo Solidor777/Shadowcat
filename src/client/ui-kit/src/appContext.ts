@@ -529,6 +529,16 @@ export interface AppContext {
      * @param text - The raw typed text that was sent. */
     pushChatHistory(text: string): void;
   };
+  /** The account's default actor in this world, kept in its UI state. The Actors panel row menu
+   * sets it and clears it with `null`. */
+  defaultActor: {
+    /** Reads the default actor id.
+     * @returns The actor id, or `null` if none is chosen. */
+    get(): string | null;
+    /** Sets the default actor, or clears it with `null`.
+     * @param actorId - The actor id, or `null` to clear. */
+    set(actorId: string | null): void;
+  };
   /** Imperative panel-host seam (open/close/focus/toggle by panel id) plus a
    * live read-only view (`minimized`/`metaMap`/`restore`) for surfaces that
    * render a panel-dock strip elsewhere. No-ops/empty (with a one-time console

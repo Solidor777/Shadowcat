@@ -45,6 +45,7 @@ test("a message sent as a placed token shows a bubble over the token that later 
   // Select the token, mark the next message as spoken by it, and send.
   await activateTool(page, "select");
   await clickScene(page, center);
+  await openPanel(page, "scene-tools:inspector");
   await page.getByTestId("speak-as-token").click();
   const text = `bubble-${Date.now().toString(36)}`;
   // Assets (opened for the token art) and Chat are tabs of one group; bring Chat forward.

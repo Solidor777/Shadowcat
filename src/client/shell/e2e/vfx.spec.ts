@@ -83,9 +83,9 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await chooseOption(form.getByLabel("VFX asset"), "anim.webp");
   await form.getByRole("button", { name: "Create actor" }).click();
 
-  // Select the actor row (its name button) so the place tool stamps a token of it. The name
+  // Select the actor row (its portrait button) so the place tool stamps a token of it. The name
   // also appears in hidden selects (e.g. the composer's), so match the row's button, not text.
-  await gm.getByRole("button", { name: "Torchbearer" }).click();
+  await gm.getByRole("button", { name: "Select Torchbearer", exact: true }).click();
   await gm.getByTestId("tool-place").click();
   await clickScene(gm, { x: 200, y: 300 });
   await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
