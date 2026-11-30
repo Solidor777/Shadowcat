@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, promptDialog, sizeClass } from "@shadowcat/ui-kit";
+  import { getAppContext, promptDialog } from "@shadowcat/ui-kit";
   import {
     buildUpdate,
     resolveSessionPause,
@@ -31,7 +31,6 @@
   const PAUSE_BINDING = "toggle-pause";
 
   const isGm = $derived(ctx.role === "gm");
-  const compact = $derived(sizeClass() === "compact");
 
   const settingsDoc = $derived.by((): WireDocument | undefined => {
     subscribe();
@@ -50,7 +49,7 @@
    * @param next The whole new session block.
    * @example
    * ```
-   * // private function; not part of the public API — invoked by the pause toggle and audio switch
+   * // private function; not part of the public API — invoked by the pause toggle
    * writeSession({ paused: true, pauseAudio: false });
    * ```
    */
@@ -80,15 +79,16 @@
 
   /**
    * Resumes a paused session, or asks the GM for an optional message and pauses it. Dismissing
-   * the prompt leaves the session running. The pause-audio choice carries over unchanged.
+   * the prompt leaves the session running. The pause-audio world setting carries over unchanged.
+   * The top bar's pause item and the keybinding both call it.
    * @returns Resolves once the intent is dispatched or the prompt is dismissed.
    * @example
    * ```
-   * // private function; not part of the public API — invoked from the toggle button and keybinding
-   * await togglePause();
+   * declare const controls: { togglePause(): Promise<void> };
+   * await controls.togglePause();
    * ```
    */
-  async function togglePause(): Promise<void> {
+  export async function togglePause(): Promise<void> {
     if (!isGm) return;
     const { paused, pauseAudio } = pause;
     if (paused) {
@@ -109,16 +109,16 @@
   }
 
   /**
-   * Flips whether the pause also pauses the world's audio, keeping the pause state and message.
-   * @param on The checkbox's new state.
+   * Whether the session is paused right now; reactive when read inside a `$derived` or effect.
+   * @returns `true` while the world's session block says paused.
    * @example
    * ```
-   * // private function; not part of the public API — invoked from the audio checkbox
-   * setPauseAudio(true);
+   * declare const controls: { isPaused(): boolean };
+   * const label = controls.isPaused() ? "Unpause" : "Pause";
    * ```
    */
-  function setPauseAudio(on: boolean): void {
-    writeSession({ paused: pause.paused, pauseAudio: on, ...(pause.message === null ? {} : { message: pause.message }) });
+  export function isPaused(): boolean {
+    return pause.paused;
   }
 
   onMount(() => {
@@ -131,67 +131,3 @@
     return reg.dispose;
   });
 </script>
-
-{#if isGm}
-  <div class="pause-controls" class:compact>
-    <button
-      type="button"
-      class="pause-toggle"
-      data-testid="topbar-pause-toggle"
-      aria-pressed={pause.paused}
-      onclick={() => void togglePause()}
-    >
-      {pause.paused ? ctx.t("topbar.pause.resume") : ctx.t("topbar.pause.pause")}
-    </button>
-    <label class="pause-audio">
-      <input
-        type="checkbox"
-        data-testid="topbar-pause-audio"
-        checked={pause.pauseAudio}
-        onchange={(e) => setPauseAudio((e.currentTarget as HTMLInputElement).checked)}
-      />
-      {ctx.t("topbar.pause.audio")}
-    </label>
-  </div>
-{/if}
-
-<style lang="scss">
-  .pause-controls {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-group);
-    /* The row's other items cannot shrink, so on a phone the controls shrink and wrap their text
-       instead of pushing the settings entry off screen. */
-    flex: 0 1 auto;
-    min-width: 0;
-    &.compact {
-      .pause-toggle,
-      .pause-audio {
-        min-width: 0;
-        white-space: normal;
-        font-size: var(--font-size-label);
-        line-height: 1.1;
-        overflow-wrap: anywhere;
-      }
-      .pause-toggle {
-        padding: 0 var(--space-1);
-        max-width: 5rem;
-      }
-      .pause-audio {
-        max-width: 5.5rem;
-      }
-    }
-  }
-  .pause-toggle {
-    min-width: 44px;
-    min-height: 44px; /* touch target */
-    padding: 0 var(--space-2);
-  }
-  .pause-audio {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1); /* a checkbox and its text inside one label */
-    min-height: 44px; /* touch target */
-    white-space: nowrap;
-  }
-</style>

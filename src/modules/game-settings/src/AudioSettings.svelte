@@ -8,8 +8,10 @@
     wsys: WorldSettingsEngine;
     /** Writes the whole audio overlay with `patch` merged in; a `null` leaf clears it. */
     setAudio: (patch: Partial<AudioOverlay>) => void;
+    /** Writes the whole `/engine/session` block with `pauseAudio` set to `on`, keeping `paused` and `message`. */
+    setPauseAudio: (on: boolean) => void;
   }
-  const { wsys, setAudio }: Props = $props();
+  const { wsys, setAudio, setPauseAudio }: Props = $props();
   const ctx = getAppContext();
 </script>
 
@@ -52,6 +54,19 @@
       const raw = (e.currentTarget as HTMLInputElement).value;
       setAudio({ throughWallGain: raw === "" ? null : Number(raw) });
     }}
+  />
+</SettingsRow>
+
+<SettingsRow
+  label={ctx.t("gameSettings.audio.pause")}
+  changed={wsys.session?.pauseAudio === true}
+  onreset={() => setPauseAudio(false)}
+>
+  <input
+    type="checkbox"
+    aria-label={ctx.t("gameSettings.audio.pause")}
+    checked={wsys.session?.pauseAudio === true}
+    onchange={(e) => setPauseAudio((e.currentTarget as HTMLInputElement).checked)}
   />
 </SettingsRow>
 

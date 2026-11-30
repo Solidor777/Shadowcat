@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAppContext, sizeClass, Icon, ICONS } from "@shadowcat/ui-kit";
+  import type { ComponentProps } from "svelte";
+  import { getAppContext, sizeClass, OverflowBar, ICONS } from "@shadowcat/ui-kit";
   import LauncherMenu from "./LauncherMenu.svelte";
   import Presence from "./Presence.svelte";
   import PauseControls from "./PauseControls.svelte";
@@ -50,6 +51,38 @@
   /** The product mark's URL, resolved under the route prefix. */
   const markSrc = `${basePath()}/icon-192.png`;
   const compact = $derived(sizeClass() === "compact");
+  /** The pause controls' exports, set by `bind:this` once the GM's controls mount. */
+  let pauseControls = $state<ReturnType<typeof PauseControls> | undefined>();
+  /** The top bar's buttons in display order; `OverflowBar` collapses them to icons, then moves the last ones into a flyout. */
+  const barItems = $derived.by((): ComponentProps<typeof OverflowBar>["items"] => {
+    const paused = pauseControls?.isPaused() ?? false;
+    const items: ComponentProps<typeof OverflowBar>["items"] = [];
+    if (isGm) {
+      items.push({
+        id: "pause",
+        icon: paused ? ICONS.play : ICONS.pause,
+        label: paused ? t("topbar.pause.resume") : t("topbar.pause.pause"),
+        pressed: paused,
+        onclick: () => void pauseControls?.togglePause(),
+        attrs: { "data-testid": "topbar-pause-toggle" },
+      });
+      items.push({
+        id: "invite",
+        icon: ICONS.userPlus,
+        label: t("topbar.invite"),
+        onclick: openInvites,
+        attrs: { "data-testid": "topbar-invite", "data-tour": "topbar.invite" },
+      });
+    }
+    items.push({
+      id: "settings",
+      icon: ICONS.settings,
+      label: t("settings.tab"),
+      onclick: toggleSettings,
+      attrs: { "data-testid": "topbar-settings" },
+    });
+    return items;
+  });
 
   /**
    * Toggles the settings panel via `AppContext.panels` — the same seam
@@ -122,38 +155,15 @@
     <span class="world">{t("topbar.world", { world: ctx.worldName })}</span>
   </div>
 
-  <div class="spacer"></div>
-
-  <PauseControls {registerKeybinding} />
-
   {#if isGm}
-    <button
-      type="button"
-      class="invite-entry"
-      data-testid="topbar-invite"
-      data-tour="topbar.invite"
-      aria-label={t("topbar.invite")}
-      title={t("topbar.invite")}
-      onclick={openInvites}
-    >
-      {#if compact}<Icon svg={ICONS.users} />{:else}{t("topbar.invite")}{/if}
-    </button>
+    <PauseControls bind:this={pauseControls} {registerKeybinding} />
   {/if}
+
+  <OverflowBar items={barItems} label={t("topbar.actions")} />
 
   <div class="presence-slot">
     <Presence />
   </div>
-
-  <button
-    type="button"
-    class="settings-entry"
-    data-testid="topbar-settings"
-    aria-label={t("settings.tab")}
-    title={t("settings.tab")}
-    onclick={toggleSettings}
-  >
-    <Icon svg={ICONS.tool} />
-  </button>
 </header>
 
 {#if showPrompt}
@@ -169,6 +179,8 @@
     height: 100%;
   }
   .title {
+    /* The title gives way before the button bar does: the world label truncates first. */
+    flex: 0 10 auto;
     display: flex;
     align-items: baseline;
     gap: var(--gap-group);
@@ -197,12 +209,9 @@
   .topbar.compact .world {
     display: none;
   }
-  /* Compact: the invite entry joins the row, so the gaps tighten to keep the settings entry on screen. */
+  /* Compact: the gaps tighten to keep the buttons and the roster on screen. */
   .topbar.compact {
     gap: var(--gap-group);
-  }
-  .spacer {
-    flex: 1 1 auto;
   }
   .presence-slot {
     /* Presence's own `.sc-presence { overflow: hidden }` only clips silently
@@ -213,15 +222,5 @@
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-  }
-  .invite-entry,
-  .settings-entry {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px; /* touch target */
-    padding: 0 var(--space-2);
-    white-space: nowrap;
   }
 </style>

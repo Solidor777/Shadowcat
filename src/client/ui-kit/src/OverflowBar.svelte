@@ -22,6 +22,8 @@
     disabled?: boolean;
     /** Tooltip explaining why the item is disabled. */
     reason?: string;
+    /** Extra attributes set on the item's button, such as `data-testid` or a tour anchor; carried to the More menu button when the item moves there. */
+    attrs?: Record<string, string>;
   }
 
   let {
@@ -133,6 +135,7 @@
         aria-pressed={item.pressed}
         disabled={item.disabled}
         onclick={item.onclick}
+        {...item.attrs}
       ><Icon svg={item.icon} />{#if !iconOnly}<span>{item.label}</span>{/if}</button>
     {/each}
     {#if layout.mode === "overflow"}
@@ -160,6 +163,7 @@
           disabled={item.disabled}
           bind:this={menuEls[i]}
           onclick={() => choose(item)}
+          {...item.attrs}
           onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledMenuEls().indexOf(menuEls[i] as HTMLButtonElement))}
         ><Icon svg={item.icon} />{item.label}</button>
       {/each}
