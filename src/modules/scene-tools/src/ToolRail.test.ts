@@ -1,9 +1,9 @@
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { test, expect, vi, afterEach } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
-import { SceneInteractionBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, PanelsBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, silentLogger, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import toolRailSource from "./ToolRail.svelte?raw";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
@@ -754,4 +754,42 @@ test("the names setting does not arm the hold label", () => {
   touch(screen.getByTestId("tool-select"), "pointerdown");
   vi.advanceTimersByTime(1000);
   expect(document.body.querySelector("[data-long-press-label]")).toBeNull();
+});
+
+test("another module turns on a tool through ctx.scene.requestTool, and the options panel opens", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  const { unmount } = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, panels }) });
+  expect(scene.requestTool("wall")).toBe(true);
+  await Promise.resolve();
+  expect(screen.getByTestId("tool-wall").getAttribute("aria-pressed")).toBe("true");
+  expect(open).toHaveBeenCalledWith("scene-tools:options");
+  unmount();
+  expect(scene.requestTool("wall")).toBe(false);
+});
+
+test("the Levels tool: a GM's request activates it and opens the options panel; a player's rail has no Levels button", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  const gm = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, panels }) });
+  expect(scene.requestTool("levels")).toBe(true);
+  await Promise.resolve();
+  expect(screen.getByTestId("tool-levels").getAttribute("aria-pressed")).toBe("true");
+  expect(open).toHaveBeenCalledWith("scene-tools:options");
+  gm.unmount();
+
+  const player = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene: player.scene }) });
+  expect(screen.queryByTestId("tool-levels")).toBeNull();
+});
+
+test("a player's request for a GM-only tool is refused and opens no panel", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene, panels }) });
+  expect(scene.requestTool("wall")).toBe(false);
+  expect(open).not.toHaveBeenCalled();
 });

@@ -114,6 +114,7 @@
   {#each levels as level (level.id)}
     <div class="level-row" data-testid="level-row" data-level-id={level.id}>
       <input
+        class="level-field"
         type="text"
         data-testid="level-name"
         aria-label={t("levels.name")}
@@ -121,6 +122,7 @@
         oninput={(e) => editLevel(level.id, "name", e.currentTarget.value)}
       />
       <input
+        class="level-field"
         type="number"
         data-testid="level-bottom"
         aria-label={t("levels.bottom")}
@@ -129,6 +131,7 @@
         oninput={(e) => editLevel(level.id, "bottom", Number(e.currentTarget.value))}
       />
       <input
+        class="level-field"
         type="number"
         data-testid="level-top"
         aria-label={t("levels.top")}
@@ -167,16 +170,26 @@
     flex-direction: column;
     gap: var(--gap-row);
   }
+  .levels-editor {
+    min-width: 0;
+  }
+  /* The row wraps instead of overflowing a narrow panel; the fields share the width and may
+   * shrink below their intrinsic size (min-width: 0), the buttons keep theirs. */
   .level-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
   }
+  .level-field {
+    min-width: 0;
+    box-sizing: border-box;
+  }
   .level-row input[type="text"] {
-    flex: 1 1 auto;
+    flex: 1 1 8rem;
   }
   .level-row input[type="number"] {
-    width: 5rem;
+    flex: 1 1 4rem;
   }
   .level-row input,
   .level-row button,

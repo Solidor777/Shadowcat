@@ -183,6 +183,11 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
+    // Levels is a GM-only rail tool: the GM's rail has the button, the player's rail does not.
+    await expect(gm.getByTestId("tool-levels")).toBeVisible();
+    await expect(player.getByTestId("tool-select")).toBeVisible();
+    await expect(player.getByTestId("tool-levels")).toHaveCount(0);
+
     // Member roster is a session-start snapshot; the GM re-enters so the player appears.
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();

@@ -35,7 +35,49 @@ export interface ViewedLevelBand {
 }
 
 /** A tool id, keying `ToolController.#tools` and gating `ToolRail`'s per-role visibility. */
-export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light";
+export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light" | "levels";
+/** The tools that AUTHOR scene content (create or edit a document other
+ * than a token's own position); a player neither sees nor may turn them on (`toolAllowed`).
+ *
+ * The three ungated tools each go through a path the server
+ * already polices for a non-GM — but select/move does NOT go through the same path for every
+ * role: `commitMoves` branches on `ctx.role`. A GM writes
+ * `/engine/x,y` directly via `dispatchIntent` — an ordinary permission-checked `Update`, with
+ * NO movement gate at all, since `Room::publish`'s non-GM position-refusal block
+ * does not apply to a GM's own write. A non-GM's move is
+ * request-only and never writes `/engine/x,y` directly: per selected token, `Pathfind` then
+ * `MoveRequest` → `execute_move`'s per-cell wall/mask/footprint gate — the same mechanism the
+ * measure tool's `commitRoute` uses. Measure previews via the per-requester-masked `Pathfind`
+ * and commits a route the same request-only way (`MoveRequest`/`execute_move`); ping is the
+ * rate-limited per-user relay.
+ *
+ * `place` in particular MUST stay `gmOnly`, for a reason that is not fully visible from the rail: `Room::publish`'s `Create` gate authorizes a
+ * placed token's CENTER cell against the requester's visibility mask (matching
+ * `movement_restriction` — no check at all under `Unrestricted`) but NEVER checks walls: a
+ * placement is a single point, not a traversal, so there is no `line_traversal`/supercover call
+ * to run a wall test against. A `Create` can
+ * therefore still place a token behind/through a wall the
+ * movement gate would otherwise block. The other server-side check on a player `Create` is
+ * `apply_intent`'s `core:create` world-capability grant, which is world-CONFIGURABLE —
+ * fail-closed by default, but a world that granted it would have a real wall-bypass placement
+ * hole if this tool were ungated. Ungating an authoring tool therefore requires checking what
+ * gates its op KIND, not just that some gate exists on the path. */
+export const GM_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["place", "draw", "template", "wall", "region", "light", "levels"]);
+
+/** Whether a role may see and turn on a tool: a GM may use every tool, any other role only the
+ * tools outside `GM_ONLY_TOOLS`.
+ * @param id The tool to check.
+ * @param role The caller's per-world role.
+ * @returns `true` when the role may use the tool.
+ * @example
+ * ```
+ * toolAllowed("wall", "player"); // false
+ * ```
+ */
+export function toolAllowed(id: ToolId, role: WorldRole): boolean {
+  return role === "gm" || !GM_ONLY_TOOLS.has(id);
+}
+
 /** The draw tool's shape mode; `"rect"` here is an axis-aligned two-corner bbox (`shapePath`),
  * distinct from the template tool's rotated-square `"rect"` (`templatePath`). */
 export type DrawMode = "freehand" | "rect" | "ellipse" | "line";
@@ -527,6 +569,7 @@ export class ToolController {
       wall: makeWallTool(ctx),
       region: makeRegionTool(ctx, this),
       light: makeLightTool(ctx, this),
+      levels: makeLevelsTool(),
     };
     // `active` starts at "select", so the engine is handed the same tool.
     ctx.scene.setActiveTool(this.#tools.select);
@@ -549,6 +592,26 @@ export class ToolController {
     this.editingEntity = null; // an edit selection never survives a tool switch
     this.active = this.active === id ? null : id;
     this.ctx.scene.setActiveTool(this.active ? this.#tools[this.active] : null);
+  }
+
+  /** Turn on the tool named `id`, the way `toggle` does, except that a request for the tool that
+   * is already active leaves it active. Refuses an id that names no tool and a tool the caller's
+   * role may not use.
+   * @param id A tool id, as a module outside this one sends it.
+   * @returns `true` when the tool is active afterwards; `false` when the request was refused.
+   * @example
+   * ```
+   * declare const controller: ToolController;
+   * controller.requestTool("wall");
+   * ```
+   */
+  requestTool(id: string): boolean {
+    if (!Object.hasOwn(this.#tools, id)) return false;
+    const toolId = id as ToolId;
+    if (!toolAllowed(toolId, this.ctx.role)) return false;
+    if (this.active === toolId) return true;
+    this.toggle(toolId);
+    return true;
   }
 
   /** Deactivates the active tool and returns the canvas to camera pan/zoom. The rail calls it
@@ -1441,6 +1504,24 @@ export function makePingTool(ctx: ToolContext): SceneTool {
     onPointerDown(p: Point): boolean {
       ctx.sendPing(p.x, p.y);
       return true;
+    },
+    onPointerMove(): void {},
+    onPointerUp(): void {},
+  };
+}
+
+/** The levels tool: it has no canvas gesture (its editor lives in the options panel), so every
+ * pointer event falls through to the camera.
+ * @returns A `SceneTool` whose pointer handlers claim nothing.
+ * @example
+ * ```
+ * const tool = makeLevelsTool();
+ * ```
+ */
+export function makeLevelsTool(): SceneTool {
+  return {
+    onPointerDown(): boolean {
+      return false;
     },
     onPointerMove(): void {},
     onPointerUp(): void {},

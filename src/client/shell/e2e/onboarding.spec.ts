@@ -141,6 +141,9 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   // composer, which the compact layout draws mid-screen.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator(".layout.compact")).toBeVisible();
+  // The compact view opens on the first panel in its order (the tool options), so the chat tab is
+  // chosen to bring the composer on screen.
+  await page.getByRole("tab", { name: "Chat", exact: true }).click();
   const composer = page.locator("#chat-composer-input");
   await expect(composer).toBeVisible();
   const narrowOffer = await offer.boundingBox();

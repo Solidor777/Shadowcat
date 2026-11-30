@@ -3,7 +3,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, sizeClass, Icon, ICONS, longPressLabel, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
-  import { ToolController, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
+  import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
   import type { SnapMode } from "@shadowcat/render";
   import { toolControllerHost } from "./toolControllerHost.svelte";
@@ -65,6 +65,15 @@
     viewedLevelBottom: () => resolvedViewedLevel()?.bottom ?? null,
     movesFrozen: () => movesFrozen,
   });
+  // Other modules turn a tool on by id through the scene bridge; the options panel opens so the
+  // requested tool's options show.
+  $effect(() =>
+    ctx.scene.onToolRequest((id) => {
+      const ok = controller.requestTool(id);
+      if (ok) ctx.panels.open("scene-tools:options");
+      return ok;
+    }),
+  );
   // The options and inspector panels render this controller's state; they read it from the host.
   toolControllerHost.current = controller;
   // The rail's unmount (a world session ending included) deactivates the active tool, so a live
@@ -248,31 +257,6 @@
     ctx.snapModePreference.set(SNAP_MODE_CYCLE[next]);
   }
 
-  /** `gmOnly` marks a tool that AUTHORS scene content (creates or edits a document other
-   * than a token's own position). The three ungated tools each go through a path the server
-   * already polices for a non-GM — but select/move does NOT go through the same path for every
-   * role: `commitMoves` branches on `ctx.role`. A GM writes
-   * `/engine/x,y` directly via `dispatchIntent` — an ordinary permission-checked `Update`, with
-   * NO movement gate at all, since `Room::publish`'s non-GM position-refusal block
-   * does not apply to a GM's own write. A non-GM's move is
-   * request-only and never writes `/engine/x,y` directly: per selected token, `Pathfind` then
-   * `MoveRequest` → `execute_move`'s per-cell wall/mask/footprint gate — the same mechanism the
-   * measure tool's `commitRoute` uses. Measure previews via the per-requester-masked `Pathfind`
-   * and commits a route the same request-only way (`MoveRequest`/`execute_move`); ping is the
-   * rate-limited per-user relay.
-   *
-   * `place` in particular MUST stay `gmOnly`, for a reason that is not fully visible from this
-   * file: `Room::publish`'s `Create` gate authorizes a
-   * placed token's CENTER cell against the requester's visibility mask (matching
-   * `movement_restriction` — no check at all under `Unrestricted`) but NEVER checks walls: a
-   * placement is a single point, not a traversal, so there is no `line_traversal`/supercover call
-   * to run a wall test against. A `Create` can
-   * therefore still place a token behind/through a wall the
-   * movement gate would otherwise block. The other server-side check on a player `Create` is
-   * `apply_intent`'s `core:create` world-capability grant, which is world-CONFIGURABLE —
-   * fail-closed by default, but a world that granted it would have a real wall-bypass placement
-   * hole if this tool were ungated. Ungating an authoring tool therefore requires checking what
-   * gates its op KIND, not just that some gate exists on the path. */
   const tools: {
     /** The tool id, passed to `controller.toggle`. */
     id: ToolId;
@@ -282,21 +266,19 @@
     short: string;
     /** The curated icon the button shows in place of text. */
     icon: IconName;
-    /** Whether the tool authors content and must therefore hide from non-GMs (see the doc
-     * comment above this array for the per-tool rationale). */
-    gmOnly: boolean;
   }[] = [
-    { id: "select", label: t("tools.select"), short: t("tools.selectShort"), icon: "select", gmOnly: false },
-    { id: "place", label: t("tools.place"), short: t("tools.placeShort"), icon: "place", gmOnly: true },
-    { id: "draw", label: t("tools.draw"), short: t("tools.draw"), icon: "draw", gmOnly: true },
-    { id: "template", label: t("tools.template"), short: t("tools.templateShort"), icon: "template", gmOnly: true },
-    { id: "measure", label: t("tools.measure"), short: t("tools.measureShort"), icon: "measure", gmOnly: false },
-    { id: "ping", label: t("tools.ping"), short: t("tools.ping"), icon: "ping", gmOnly: false },
-    { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall", gmOnly: true },
-    { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region", gmOnly: true },
-    { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light", gmOnly: true },
+    { id: "select", label: t("tools.select"), short: t("tools.selectShort"), icon: "select" },
+    { id: "place", label: t("tools.place"), short: t("tools.placeShort"), icon: "place" },
+    { id: "draw", label: t("tools.draw"), short: t("tools.draw"), icon: "draw" },
+    { id: "template", label: t("tools.template"), short: t("tools.templateShort"), icon: "template" },
+    { id: "measure", label: t("tools.measure"), short: t("tools.measureShort"), icon: "measure" },
+    { id: "ping", label: t("tools.ping"), short: t("tools.ping"), icon: "ping" },
+    { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall" },
+    { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region" },
+    { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
+    { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
-  const visibleTools = tools.filter((tool) => isGm || !tool.gmOnly);
+  const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
   // Speak-as + emote affordance gate: exactly one token selected and the current user may
   // plausibly act as it (GM, or the effective owner) — advisory only, mirroring the
   // client-side offer/server-reauthorizes split (the server enforces both `SendMessage`'s
