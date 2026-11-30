@@ -2491,6 +2491,7 @@ fn scene_with_levels(levels: Vec<SceneLevel>) -> SceneEngine {
         combat: None,
         levels,
         ambience: None,
+        walls_visible: None,
     }
 }
 

@@ -39,6 +39,10 @@ test("a wall drag previews then persists a wall doc with seg + both flags", () =
   }
 });
 
+test("the wall tool reveals the wall layer while it is active", () => {
+  expect(setup().tool.revealsWalls).toBe(true);
+});
+
 test("a no-extent click persists no wall; no active scene is unhandled", () => {
   const a = setup();
   a.tool.onPointerDown({ x: 5, y: 5 }, ev);

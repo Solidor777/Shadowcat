@@ -30,6 +30,7 @@ import type { SceneVisionOverrides } from "./SceneVisionOverrides";
  *     combat: None,
  *     levels: Vec::new(),
  *     ambience: None,
+ *     walls_visible: None,
  * };
  * assert_eq!(scene.grid.size, 50.0);
  * ```
@@ -92,4 +93,11 @@ levels: Array<SceneLevel>,
  * This scene's ambient playlist override; `None` = no ambience plays when this scene
  * becomes active. See `SceneAmbience`.
  */
-ambience: SceneAmbience | null, };
+ambience: SceneAmbience | null, 
+/**
+ * Whether this scene's walls are drawn for players. Absent and `false` are the same (off):
+ * a player's canvas draws no wall line, and a GM's canvas draws them only while the wall
+ * tool is active. `true` draws them for everyone. A display setting only: vision, lighting,
+ * movement and audibility read the wall documents directly and ignore it.
+ */
+wallsVisible?: boolean | null, };

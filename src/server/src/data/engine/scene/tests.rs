@@ -16,6 +16,7 @@ fn bare_scene() -> SceneEngine {
         combat: None,
         levels: Vec::new(),
         ambience: None,
+        walls_visible: None,
     }
 }
 

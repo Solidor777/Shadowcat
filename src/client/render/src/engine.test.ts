@@ -851,13 +851,57 @@ test("start renders existing drawing and template docs", () => {
   expect(backend.shapes.has("tm1")).toBe(true);
 });
 
+/** A store holding scene `s1` (walls flag as given) and one wall parented to it, with an engine viewing it. */
+function wallsHarness(wallsVisible: boolean | null | undefined): { store: DocumentStore; backend: MockBackend; engine: RenderEngine } {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
+  const scene = buildSceneDoc("w1", wallsVisible === undefined ? {} : { wallsVisible }, "s1");
+  store.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [
+      { op: "create", doc: scene },
+      { op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } },
+    ],
+  });
+  engine.start();
+  return { store, backend, engine };
+}
+
+test("walls draw only when the scene's wallsVisible is true", () => {
+  expect(wallsHarness(true).backend.shapes.get("wl1")?.layer).toBe("walls");
+  expect(wallsHarness(false).backend.shapes.has("wl1")).toBe(false);
+  expect(wallsHarness(null).backend.shapes.has("wl1")).toBe(false);
+  expect(wallsHarness(undefined).backend.shapes.has("wl1")).toBe(false);
+});
+
+test("a tool that reveals walls draws them while active and hides them again on a swap", () => {
+  const { backend, engine } = wallsHarness(false);
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  expect(backend.shapes.has("wl1")).toBe(true);
+  engine.setActiveTool(noopTool());
+  expect(backend.shapes.has("wl1")).toBe(false);
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  engine.setActiveTool(null);
+  expect(backend.shapes.has("wl1")).toBe(false);
+});
+
+test("turning wallsVisible on or off in the scene document redraws the walls", () => {
+  const { store, backend } = wallsHarness(false);
+  expect(backend.shapes.has("wl1")).toBe(false);
+  store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: false, new: true }] }] });
+  expect(backend.shapes.has("wl1")).toBe(true);
+  store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: true, new: false }] }] });
+  expect(backend.shapes.has("wl1")).toBe(false);
+});
+
 test("start renders existing wall docs into the walls layer", () => {
   const store = new DocumentStore();
   const backend = new MockBackend();
-  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 } });
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
   store.applyCommand({
     seq: 1, world_id: "w1", author: "a", ts: 0,
-    ops: [{ op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } }],
+    ops: [{ op: "create", doc: buildSceneDoc("w1", { wallsVisible: true }, "s1") }, { op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } }],
   });
   engine.start();
   expect(backend.shapes.get("wl1")?.layer).toBe("walls");

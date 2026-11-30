@@ -432,6 +432,10 @@ export interface SceneTool {
   onPointerUp(p: Point, ev: PointerEvent): void;
   /** Optional teardown called on tool swap/deactivation. Clear any live overlays here. */
   onDeactivate?(): void;
+  /** `true` for a tool that authors walls: the engine draws the wall layer while this tool is the
+   * active one, even in a scene whose `wallsVisible` is off. Absent ⇒ the tool does not affect
+   * wall visibility. */
+  revealsWalls?: boolean;
 }
 
 /** A vision-polygon sample paired with a MoveSample by `tMs` (mover-only trajectory vision; a

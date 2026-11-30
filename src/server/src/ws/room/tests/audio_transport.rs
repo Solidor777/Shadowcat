@@ -76,6 +76,7 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
         combat: None,
         levels: Vec::new(),
         ambience: Some(crate::data::engine::scene::SceneAmbience { playlist, gain }),
+        walls_visible: None,
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),

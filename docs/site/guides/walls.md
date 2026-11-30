@@ -48,3 +48,15 @@ edit, which only the GM can make.
 
 On the canvas a wall with a tier is drawn dashed so the GM can tell it from an
 ordinary wall.
+
+## Seeing walls
+
+Walls are drawn in amber with a dark edge. Each scene has a **Walls** setting in
+its scene settings, off by default. While it is off, a player's canvas draws no
+wall lines, and the GM's canvas draws them only while the wall tool is active.
+Turn it on and every viewer sees the walls. The setting changes only what is
+drawn: sight, light, sound and movement keep reading the walls either way.
+
+A scene document stores the setting as `wallsVisible` in its engine body.
+Absent and `false` mean off. A tool contribution that edits walls can set
+`revealsWalls: true` on its `SceneTool` so the canvas draws the walls while that tool is active.
