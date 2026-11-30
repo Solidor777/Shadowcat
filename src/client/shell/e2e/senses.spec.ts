@@ -1,7 +1,20 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
+
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
 
 // Senses e2e: a creature-sense (tremorsense) assignment reveals a grounded token through
 // fog on a real player's client, elevation on the target breaks the perception (a flying
@@ -154,10 +167,13 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     await expect(row).toHaveCount(1);
 
     // Hand the actor to the player; ownership of a LINKED token resolves through it.
-    await chooseOption(row.getByLabel("Owner"), playerName);
+    await row.getByTestId("actor-open").click();
+    const lurkerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await chooseOption(lurkerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await closeActorSheet(lurkerSheet);
 
     // Place the player's token, then the raw target token 3 cells away.
-    await row.getByRole("button", { name: "Lurker" }).click();
+    await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, { x: LURKER.x, y: LURKER.y });
     const pick = gm.getByTestId("picker-asset").first();
@@ -195,13 +211,16 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
       .toBe(true);
     expect(await perceivedIds(player)).toEqual([]);
 
-    // --- The reveal: add a tremorsense row to the actor through the per-row editor. ---
-    await row.getByTestId("vision-add").click();
-    const modeSelect = row.getByTestId("vision-mode-0");
+    // --- The reveal: add a tremorsense row to the actor through the actor sheet's editor. ---
+    await row.getByTestId("actor-open").click();
+    const visionSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await visionSheet.getByTestId("vision-add").click();
+    const modeSelect = visionSheet.getByTestId("vision-mode-0");
     await expect(modeSelect).toBeVisible();
     await chooseOption(modeSelect, "Tremorsense");
-    await row.getByTestId("vision-range-0").fill("12");
-    await row.getByTestId("vision-range-0").press("Tab"); // blur commits the change handler
+    await visionSheet.getByTestId("vision-range-0").fill("12");
+    await visionSheet.getByTestId("vision-range-0").press("Tab"); // blur commits the change handler
+    await closeActorSheet(visionSheet);
 
     await expect
       .poll(async () => perceivedIds(player), {
@@ -213,7 +232,8 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     // --- The grounding rule: raising the target off the ground ends the perception. ---
     await activateTool(gm, "select");
     await clickScene(gm, { x: TARGET.x, y: TARGET.y });
-    const elevation = actors.getByTestId("token-elevation");
+    await openPanel(gm, "scene-tools:inspector");
+    const elevation = gm.getByTestId("token-elevation");
     await expect(elevation).toBeVisible();
     await elevation.fill("10");
     await elevation.press("Tab");
@@ -264,11 +284,10 @@ test("a token off the ground renders its elevation badge, and returning to groun
   await expect.poll(badges, { timeout: 15_000 }).not.toContain("↑");
 
   // Select the token and raise it through the token elevation control.
-  await gm.getByTestId("launcher-trigger").click();
-  await gm.getByTestId("launcher-item-actors:panel").click();
   await activateTool(gm, "select");
   await clickScene(gm, { x: TARGET.x, y: TARGET.y });
-  const elevation = gm.locator(".actors").getByTestId("token-elevation");
+  await openPanel(gm, "scene-tools:inspector");
+  const elevation = gm.getByTestId("token-elevation");
   await expect(elevation).toBeVisible();
   await elevation.fill("3");
   await elevation.press("Tab");

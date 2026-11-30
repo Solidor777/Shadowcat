@@ -427,6 +427,9 @@ export interface UiState {
        * default (first/lowest level); never set for a player, who instead follows their primary
        * token's level. */
       viewedLevel?: Record<string, string>;
+      /** The actor id the account's own tokens and chat default to in this world; absent = none
+       * chosen. Per account, never transmitted to other users. */
+      defaultActor?: string;
     }
   >;
   /** Per-module account settings, keyed by module id: one opaque object per module, owned by that
@@ -502,7 +505,7 @@ export interface UiStatePatch {
    * world's ENTIRE entry server-side (`merge_one_level`'s whole-key-removal
    * branch) — distinct from a per-leaf-key `null` inside an object value,
    * which removes just that one key. */
-  worlds?: Record<string, Partial<UiState["worlds"][string]> | null>;
+  worlds?: Record<string, { [K in keyof UiState["worlds"][string]]?: UiState["worlds"][string][K] | null } | null>;
   /** Dirty per-module keys only, keyed by module id, with the same `null` rules as `worlds`: a
    * `null` module id removes that module's whole slice, a `null` leaf removes that one key. */
   modules?: Record<string, Record<string, unknown> | null>;

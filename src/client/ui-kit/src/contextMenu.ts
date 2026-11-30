@@ -21,6 +21,9 @@ export interface ContextMenuItem {
   icon?: string;
   /** Draws the item in the danger text colour, for a destructive action. */
   danger?: boolean;
+  /** Makes the item a toggle: `true` draws a check mark before the label, `false` leaves its
+   * space empty. Absent for an ordinary action item. */
+  checked?: boolean;
 }
 
 /** Where and with what a context menu opens. */

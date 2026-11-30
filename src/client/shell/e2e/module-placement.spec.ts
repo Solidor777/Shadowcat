@@ -183,7 +183,7 @@ test("module placement: the GM places a declared area, a player is refused it un
     await pick.click();
     await clickScene(gm, TOKEN_AT);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
-    await openPanel(gm, "actors:panel");
+    await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickScene(gm, TOKEN_AT);
     await chooseOption(gm.getByLabel("Token owner"), playerName);

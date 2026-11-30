@@ -140,7 +140,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, PLAYER_START);
     await chooseOption(gm.getByLabel("Token owner"), playerName);

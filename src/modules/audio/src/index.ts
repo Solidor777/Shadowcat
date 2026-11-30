@@ -16,7 +16,7 @@ export const audio: Module = {
     ctx.contributions.contribute({
       id: "audio:panel",
       contract: PANEL_CONTRACT,
-      order: 4,
+      order: 7,
       component: AudioPanel,
       panel: { icon: "audio", labelKey: "audio.tab", group: "content" },
     });

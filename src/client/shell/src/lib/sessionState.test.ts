@@ -18,6 +18,8 @@ import {
   setChatRead,
   getChatHistory,
   pushChatHistory,
+  getDefaultActor,
+  setDefaultActor,
   flushSessionState,
   flushOnUnload,
   resetSessionState,
@@ -152,6 +154,27 @@ test("pushChatHistory appends per world, bounded, and persists only the chatHist
   const slice = put.mock.calls.at(-1)?.[0].worlds?.w1;
   expect(slice?.chatHistory).toEqual(history);
   expect(slice).not.toHaveProperty("chatRead");
+});
+
+test("setDefaultActor stores per world, persists only that key and clears with a null leaf", async () => {
+  vi.spyOn(api, "getUiState").mockResolvedValue({
+    modules: {}, global: { locale: "en", lastWorld: null },
+    worlds: { w1: { chatRead: { general: 1 } } },
+  });
+  const put = vi.spyOn(api, "putUiState").mockResolvedValue();
+  await loadSessionState();
+  expect(getDefaultActor("w1")).toBeNull();
+  setDefaultActor("w1", "act1");
+  expect(getDefaultActor("w1")).toBe("act1");
+  expect(getDefaultActor("w2")).toBeNull();
+  await flushSessionState();
+  const slice = put.mock.calls.at(-1)?.[0].worlds?.w1;
+  expect(slice?.defaultActor).toBe("act1");
+  expect(slice).not.toHaveProperty("chatRead");
+  setDefaultActor("w1", null);
+  expect(getDefaultActor("w1")).toBeNull();
+  await flushSessionState();
+  expect(put.mock.calls.at(-1)?.[0].worlds?.w1?.defaultActor).toBeNull();
 });
 
 test("a persisted chatHistory blob survives a reload", async () => {

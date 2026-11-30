@@ -201,7 +201,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(pickDialog).toHaveCount(0);
     await actorsPanel.getByRole("button", { name: "Create actor" }).click();
 
-    await actorsPanel.getByRole("button", { name: "Open sheet" }).click();
+    await actorsPanel.getByTestId("actor-open").click();
     // `exact`: the floating panel wrapping the sheet is itself a dialog named "Sheet — …".
     const sheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
     await expect(sheet).toBeVisible();
@@ -212,7 +212,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(sheet.getByLabel("speed", { exact: true })).toHaveValue("2");
     await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
 
-    await actorsPanel.getByRole("button", { name: "PlayerChar" }).click();
+    await actorsPanel.getByRole("button", { name: "Select PlayerChar" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
@@ -267,14 +267,14 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // --- Assign the seated token's ownership (the actor + linked token were placed above,
     // before the game-settings edits).
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     // That click also left the token selected for the tracker's "add selected" below.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // --- Combat: create, add the selected token, start.
     await gm.getByTestId("launcher-trigger").click();

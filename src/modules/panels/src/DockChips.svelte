@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
   import { getAppContext, PanelIcon } from "@shadowcat/ui-kit";
+  import { createPanelNames } from "./panelNames.svelte";
 
   /** Renders minimized panel ids as labeled restore chips. Trusts `minimized`/
    * `meta` to already be gmOnly-filtered by the caller (PanelHost is the one
@@ -22,19 +23,21 @@
 
   const ctx = getAppContext();
   const t = ctx.t;
+  const nameOf = createPanelNames(() => meta, t);
 </script>
 
 <div class="dock-chips" role="toolbar" aria-label={t("panels.moreViews")}>
   {#each minimized as id (id)}
     {@const m = meta.get(id)}
+    {@const name = nameOf(id) ?? t('panels.unknownPanel', { id })}
     <button
       type="button"
       class="chip"
       data-testid="chip-{id}"
-      aria-label="{t('panels.restore')} {m ? t(m.labelKey) : t('panels.unknownPanel', { id })}"
-      title="{t('panels.restore')} {m ? t(m.labelKey) : t('panels.unknownPanel', { id })}"
+      aria-label="{t('panels.restore')} {name}"
+      title="{t('panels.restore')} {name}"
       onclick={() => onRestore(id)}
-    ><PanelIcon icon={m?.icon ?? ""} /> {m ? t(m.labelKey) : t('panels.unknownPanel', { id })}</button>
+    ><PanelIcon icon={m?.icon ?? ""} /> {name}</button>
   {/each}
 </div>
 

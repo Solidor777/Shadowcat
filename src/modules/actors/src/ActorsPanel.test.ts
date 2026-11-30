@@ -140,107 +140,6 @@ describe("ActorsPanel — shape + size", () => {
     expect(sys.size).toEqual({ w: 2, h: 2 });
   });
 
-  it("per-row GM shape edit dispatches update to /system/shape", async () => {
-    const dispatchIntent = vi.fn();
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-    const store = storeWith(actor);
-
-    render(ActorsPanel, {
-      context: setAppContextForTest({
-        role: "gm",
-        world: "w1",
-        documents: store,
-        dispatchIntent,
-      }),
-    });
-
-    // Scope to the list item so we get the per-row control, not the create-form control.
-    const listItem = screen.getByRole("listitem");
-    const rowSelect = within(listItem).getByLabelText("actors.shape");
-
-    await pickOption(rowSelect, "actors.shapeCircle");
-
-    expect(dispatchIntent).toHaveBeenCalledTimes(1);
-    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
-    expect(ops[0]).toMatchObject({
-      op: "update",
-      doc_id: "act1",
-      changes: [{ path: "/engine/shape", old: "square", new: "circle" }],
-    });
-  });
-
-  it("per-row GM width edit dispatches update to /system/size", async () => {
-    const dispatchIntent = vi.fn();
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-    const store = storeWith(actor);
-
-    render(ActorsPanel, {
-      context: setAppContextForTest({
-        role: "gm",
-        world: "w1",
-        documents: store,
-        dispatchIntent,
-      }),
-    });
-
-    // Scope to the list item so we get the per-row control, not the create-form control.
-    const listItem = screen.getByRole("listitem");
-    const rowWidthInput = within(listItem).getByLabelText("actors.width");
-
-    await fireEvent.change(rowWidthInput, { target: { value: "3" } });
-
-    expect(dispatchIntent).toHaveBeenCalledTimes(1);
-    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
-    expect(ops[0]).toMatchObject({
-      op: "update",
-      doc_id: "act1",
-      changes: [{ path: "/engine/size", old: { w: 1, h: 1 }, new: { w: 3, h: 1 } }],
-    });
-  });
-
-  it("per-row GM height edit dispatches update to /system/size preserving width", async () => {
-    const dispatchIntent = vi.fn();
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 2, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-    const store = storeWith(actor);
-
-    render(ActorsPanel, {
-      context: setAppContextForTest({
-        role: "gm",
-        world: "w1",
-        documents: store,
-        dispatchIntent,
-      }),
-    });
-
-    // Scope to the list item so we get the per-row control, not the create-form control.
-    const listItem = screen.getByRole("listitem");
-    const rowHeightInput = within(listItem).getByLabelText("actors.height");
-
-    await fireEvent.change(rowHeightInput, { target: { value: "3" } });
-
-    expect(dispatchIntent).toHaveBeenCalledTimes(1);
-    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
-    expect(ops[0]).toMatchObject({
-      op: "update",
-      doc_id: "act1",
-      changes: [{ path: "/engine/size", old: { w: 2, h: 1 }, new: { w: 2, h: 3 } }],
-    });
-  });
 });
 
 describe("ActorsPanel — vision-assignment authoring", () => {
@@ -299,118 +198,6 @@ describe("ActorsPanel — vision-assignment authoring", () => {
     expect((screen.getByLabelText("actors.aura") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("per-row editor shows an empty range for a range: null assignment (inherits the mode default)", async () => {
-    // `VisionAssignment.range` is `number | null` on the wire (an omitted/null range inherits the
-    // mode's own default) — the row's range input renders it as an empty string, guarding against
-    // exactly this case.
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      {
-        displayName: "Troll",
-        visual: { kind: "image", asset: "a1" },
-        size: { w: 1, h: 1 },
-        shape: "square",
-        faction: null,
-        conditions: [],
-        prototype: false,
-        vision: [{ mode: "darkvision", range: null }],
-        light: null,
-        movement: [],
-        aura: null,
-        sound: null,
-        vfx: null,
-      },
-      "act1",
-    );
-    const store = storeWith(actor);
-
-    render(ActorsPanel, {
-      context: setAppContextForTest({
-        role: "gm",
-        world: "w1",
-        documents: store,
-        dispatchIntent: vi.fn(),
-      }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    const rangeInput = within(listItem).getByTestId("vision-range-0");
-    expect((rangeInput as HTMLInputElement).value).toBe("");
-    expect(selectedLabel(within(listItem).getByTestId("vision-mode-0"))).toBe("Darkvision");
-  });
-
-  it("per-row range edit commits the whole /engine/vision payload with the raw stored list as old", async () => {
-    const dispatchIntent = vi.fn();
-    const stored = [{ mode: "darkvision", range: null }, { mode: "tremorsense", range: 12 }];
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      {
-        displayName: "Troll",
-        visual: { kind: "image", asset: "a1" },
-        size: { w: 1, h: 1 },
-        shape: "square",
-        faction: null,
-        conditions: [],
-        prototype: false,
-        vision: stored,
-        light: null,
-        movement: [],
-        aura: null,
-        sound: null,
-        vfx: null,
-      },
-      "act1",
-    );
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.change(within(listItem).getByTestId("vision-range-1"), { target: { value: "20" } });
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      {
-        op: "update",
-        doc_id: "act1",
-        changes: [{ path: "/engine/vision", old: stored, new: [stored[0], { mode: "tremorsense", range: 20 }] }],
-      },
-    ]);
-  });
-
-  it("removing the last row normalizes the write to null (canonical absent)", async () => {
-    const dispatchIntent = vi.fn();
-    const stored = [{ mode: "darkvision", range: 8 }];
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      {
-        displayName: "Troll",
-        visual: { kind: "image", asset: "a1" },
-        size: { w: 1, h: 1 },
-        shape: "square",
-        faction: null,
-        conditions: [],
-        prototype: false,
-        vision: stored,
-        light: null,
-        movement: [],
-        aura: null,
-        sound: null,
-        vfx: null,
-      },
-      "act1",
-    );
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByTestId("vision-remove-0"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/vision", old: stored, new: null }] },
-    ]);
-  });
 });
 
 describe("ActorsPanel — visual kind editor", () => {
@@ -520,134 +307,6 @@ describe("ActorsPanel — visual kind editor", () => {
   });
 });
 
-describe("ActorsPanel — per-token face swap", () => {
-  function facesActor(): WireDocument {
-    return buildActorDoc(
-      "w1",
-      "Goblin",
-      { displayName: "Goblin", visual: { kind: "faces", faces: { normal: { kind: "image", asset: "n1" }, bloodied: { kind: "image", asset: "b1" } }, default: "normal", faceMap: null }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-  }
-
-  it("shows no face palette when no token is selected", async () => {
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(facesActor()), dispatchIntent: vi.fn(), tokenSelection: new TokenSelection(), canEdit: () => true }),
-    });
-    expect(screen.queryByText("actors.faceSwapHint")).toBeNull();
-  });
-
-  it("shows the face palette for a selected token whose visual is 'faces', not for a plain image token", async () => {
-    const actor = facesActor();
-    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
-    const store = storeWith(actor, token);
-    const tokenSelection = new TokenSelection();
-    tokenSelection.set(["tok1"]);
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn(), tokenSelection, canEdit: () => true }),
-    });
-    expect(screen.getByText("actors.faceSwapHint")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "normal" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "bloodied" })).toBeTruthy();
-  });
-
-  it("clicking a face dispatches a /system/face update reading the raw stored value for `old`", async () => {
-    const dispatchIntent = vi.fn();
-    const actor = facesActor();
-    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
-    const store = storeWith(actor, token);
-    const tokenSelection = new TokenSelection();
-    tokenSelection.set(["tok1"]);
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent, tokenSelection, canEdit: () => true }),
-    });
-    await fireEvent.click(screen.getByRole("button", { name: "bloodied" }));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "tok1", changes: [{ path: "/engine/face", old: null, new: "bloodied" }] },
-    ]);
-  });
-});
-
-describe("ActorsPanel — post-create visual editing", () => {
-  function imageActor(): WireDocument {
-    return buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-  }
-
-  it("opens the row editor initialized from the actor's current visual and applies a raw-`old` update", async () => {
-    const dispatchIntent = vi.fn();
-    const pickAsset = vi.fn().mockResolvedValue("a2");
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(imageActor()), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByText("actors.editVisual"));
-
-    // The row's editor initializes FROM the actor's current visual (kind + picked asset).
-    expect(selectedLabel(within(listItem).getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
-
-    // Pick a replacement art asset, then apply.
-    await fireEvent.click(within(listItem).getByTestId("visual-pick"));
-    await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledWith({ kind: "image" }));
-    await fireEvent.click(within(listItem).getByText("actors.applyVisual"));
-
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/visual", old: { kind: "image", asset: "a1" }, new: { kind: "image", asset: "a2" } }] },
-    ]);
-    // The row editor closes on apply.
-    expect(within(listItem).queryByLabelText("actors.visualKind")).toBeNull();
-  });
-
-  it("cancel closes the row editor without dispatching", async () => {
-    const dispatchIntent = vi.fn();
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(imageActor()), dispatchIntent, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByText("actors.editVisual"));
-    expect(within(listItem).getByLabelText("actors.visualKind")).toBeTruthy();
-
-    await fireEvent.click(within(listItem).getByText("actors.cancelVisual"));
-    expect(within(listItem).queryByLabelText("actors.visualKind")).toBeNull();
-    expect(dispatchIntent).not.toHaveBeenCalled();
-  });
-
-  it("the row editor builds a generated visual and applies it wholesale", async () => {
-    const dispatchIntent = vi.fn();
-    const pickAsset = vi.fn().mockResolvedValue("art-1");
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(imageActor()), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByText("actors.editVisual"));
-    await pickOption(within(listItem).getByLabelText("actors.visualKind"), "actors.visualKindGenerated");
-    await fireEvent.click(within(listItem).getByTestId("visual-pick"));
-    await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledWith({ kind: "image" }));
-    await fireEvent.click(within(listItem).getByText("actors.applyVisual"));
-
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      {
-        op: "update",
-        doc_id: "act1",
-        changes: [
-          {
-            path: "/engine/visual",
-            old: { kind: "image", asset: "a1" },
-            new: { kind: "generated", art: { kind: "image", asset: "art-1" }, crop: "circle", border: null, background: null },
-          },
-        ],
-      },
-    ]);
-  });
-});
-
 describe("ActorsPanel — locate on scene", () => {
   const actor = (id: string): WireDocument =>
     buildActorDoc(
@@ -664,15 +323,21 @@ describe("ActorsPanel — locate on scene", () => {
     );
   const realT = (k: string): string => ({ "actors.locateOnScene": "Locate on scene" })[k as "actors.locateOnScene"] ?? k;
 
+  /** Opens the first row's menu through its actions button and returns the item named `label`. */
+  async function openRowMenuItem(label: string): Promise<HTMLElement> {
+    await fireEvent.click(screen.getAllByRole("button", { name: "actors.rowActions" })[0]);
+    return screen.getByRole("menuitem", { name: label });
+  }
+
   it("pans the camera to the actor's token on the viewed scene", async () => {
     const pans: string[] = [];
     const scene = new SceneInteractionBridge();
     scene.attach(fakeSceneHost({ panToToken: (id) => pans.push(id) }));
     const store = storeWith(actor("a1"), token("t-other-scene", "S2", "a1"), token("t-here", "S1", "a1"));
-    const { getByRole } = render(ActorsPanel, {
+    render(ActorsPanel, {
       context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, scene, viewedSceneId: "S1", t: realT }),
     });
-    const button = getByRole("button", { name: /locate on scene/i });
+    const button = await openRowMenuItem("Locate on scene");
     expect(button.hasAttribute("disabled")).toBe(false);
     await fireEvent.click(button);
     expect(pans).toEqual(["t-here"]); // the token on the viewed scene, never the one on S2
@@ -698,20 +363,19 @@ describe("ActorsPanel — locate on scene", () => {
     const scene = new SceneInteractionBridge();
     scene.attach(fakeSceneHost({ panToToken: (id) => pans.push(id) }));
     const store = storeWith(actor("a1"), token("t-other-scene", "S2", "a1"), token("unlinked", "S1", null));
-    const { getByRole } = render(ActorsPanel, {
+    render(ActorsPanel, {
       context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, scene, viewedSceneId: "S1", t: realT }),
     });
-    const button = getByRole("button", { name: /locate on scene/i });
+    const button = await openRowMenuItem("Locate on scene");
     expect(button.hasAttribute("disabled")).toBe(true);
     await fireEvent.click(button);
     expect(pans).toEqual([]);
   });
 });
 
-describe("ActorsPanel — live search + open sheet", () => {  // Real (not identity) `t` for this describe block: the "Open sheet" assertion below matches
-  // the actual rendered label text, not the raw i18n key (the identity default the other
-  // `describe` blocks rely on has no space between "open" and "Sheet").
-  const realT = (k: string): string => ({ "actors.openSheet": "Open sheet", "actors.search": "Search actors" })[k as "actors.openSheet" | "actors.search"] ?? k;
+describe("ActorsPanel — live search + open sheet", () => {
+  // Real (not identity) `t` for the search label, which the search input is queried by.
+  const realT = (k: string): string => ({ "actors.search": "Search actors" })[k as "actors.search"] ?? k;
 
   function actorDoc(id: string, name = "Goblin"): WireDocument {
     return buildActorDoc(
@@ -728,7 +392,7 @@ describe("ActorsPanel — live search + open sheet", () => {  // Real (not ident
   // document shape the wire never produces.
   const hit = (document: WireDocument) => ({ document, score: 1, snippet: "" });
 
-  it("opens a sheet for an actor row via ctx.openDocument", async () => {
+  it("opens a sheet when an actor row's name is pressed, via ctx.openDocument", async () => {
     const opened: unknown[] = [];
     const store = storeWith(actorDoc("a1"));
     const { getByRole } = render(ActorsPanel, {
@@ -742,7 +406,7 @@ describe("ActorsPanel — live search + open sheet", () => {  // Real (not ident
         t: realT,
       }),
     });
-    await fireEvent.click(getByRole("button", { name: /open sheet/i }));
+    await fireEvent.click(getByRole("button", { name: "Goblin" }));
     expect(opened).toEqual([{ docId: "a1" }]);
   });
 
@@ -822,69 +486,6 @@ describe("ActorsPanel — live search + open sheet", () => {  // Real (not ident
 });
 
 describe("ActorsPanel — carried light", () => {
-  const torchActor = () =>
-    buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-
-  it("the per-row toggle stamps the shared default emission; the row editor commits whole-payload updates with the raw stored old", async () => {
-    const dispatchIntent = vi.fn();
-    const store = storeWith(torchActor());
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    const toggle = within(listItem).getByLabelText("actors.carriedLight");
-    await fireEvent.click(toggle); // enable
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      {
-        op: "update",
-        doc_id: "act1",
-        changes: [
-          {
-            path: "/engine/light",
-            old: null, // raw stored value: absent
-            new: { color: "#ffd9a0", intensity: 1, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true, rotation: 0, followTokenRotation: false },
-          },
-        ],
-      },
-    ]);
-  });
-
-  it("a row with an emission renders the field editor, which dispatches /engine/light with the raw stored emission as old", async () => {
-    const dispatchIntent = vi.fn();
-    const torch = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true, rotation: 0, followTokenRotation: false };
-    const actor = buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: torch, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.change(within(listItem).getByTestId("emission-dim"), { target: { value: "9" } });
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/light", old: torch, new: { ...torch, dimRadius: 9 } }] },
-    ]);
-    // Disabling via the editor's enabled checkbox keeps the payload (suppress ≠ remove).
-    await fireEvent.click(within(listItem).getByTestId("emission-enabled"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/light", old: torch, new: { ...torch, enabled: false } }] },
-    ]);
-    // Toggling the row's carried-light checkbox OFF removes the emission (`new: null`).
-    await fireEvent.click(within(listItem).getByLabelText("actors.carriedLight"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/light", old: torch, new: null }] },
-    ]);
-  });
-
   it("the create form stamps a carried light when its toggle is on", async () => {
     const dispatchIntent = vi.fn();
     const { listAssets } = await import("@shadowcat/core");
@@ -922,58 +523,6 @@ describe("ActorsPanel — carried light", () => {
 
 
 describe("ActorsPanel — movement tags", () => {
-  const flyingActor = () =>
-    buildActorDoc(
-      "w1",
-      "Troll",
-      { displayName: "Troll", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: ["flying"], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-
-  it("per-row toggle commits the whole /engine/movement array with the raw stored list as old", async () => {
-    const dispatchIntent = vi.fn();
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(flyingActor()), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByTestId("movement-toggle-incorporeal"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      {
-        op: "update",
-        doc_id: "act1",
-        changes: [{ path: "/engine/movement", old: ["flying"], new: ["flying", "incorporeal"] }],
-      },
-    ]);
-  });
-
-  it("untoggling the last tag writes [] (a required non-null array — never null)", async () => {
-    const dispatchIntent = vi.fn();
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(flyingActor()), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.click(within(listItem).getByTestId("movement-toggle-flying"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/movement", old: ["flying"], new: [] }] },
-    ]);
-  });
-
-  it("a free-form tag added in the row editor appends to the whole-array write", async () => {
-    const dispatchIntent = vi.fn();
-    render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(flyingActor()), dispatchIntent }),
-    });
-
-    const listItem = screen.getByRole("listitem");
-    await fireEvent.input(within(listItem).getByTestId("movement-input"), { target: { value: "burrowing" } });
-    await fireEvent.click(within(listItem).getByTestId("movement-add"));
-    expect(dispatchIntent).toHaveBeenCalledWith([
-      { op: "update", doc_id: "act1", changes: [{ path: "/engine/movement", old: ["flying"], new: ["flying", "burrowing"] }] },
-    ]);
-  });
-
   it("create carries the tags chosen in the form's editor", async () => {
     const dispatchIntent = vi.fn();
     const { listAssets } = await import("@shadowcat/core");
@@ -1015,29 +564,94 @@ describe("ActorsPanel — movement tags", () => {
   });
 });
 
-describe("ActorsPanel — token quick-edit section", () => {
-  function twoTokens() {
-    const actor = buildActorDoc(
+describe("ActorsPanel — token controls live in the inspector", () => {
+  const goblin = () =>
+    buildActorDoc(
       "w1",
       "Goblin",
       { displayName: "Goblin", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
       "act1",
     );
-    const t1 = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
-    const t2 = buildTokenFromActor("w1", "scene1", actor, "link", { x: 100, y: 0 }, { w: 100, h: 100 }, "tok2");
-    return storeWith(actor, t1, t2);
-  }
 
-  it("shows for exactly one selected token and for no other selection size", () => {
-    for (const [ids, shown] of [[[], false], [["tok1"], true], [["tok1", "tok2"], false]] as const) {
-      const tokenSelection = new TokenSelection();
-      tokenSelection.set([...ids]);
-      const { unmount } = render(ActorsPanel, {
-        context: setAppContextForTest({ role: "gm", world: "w1", documents: twoTokens(), dispatchIntent: vi.fn(), tokenSelection, canEdit: () => true }),
-      });
-      expect(screen.queryByTestId("token-quick-edit") !== null, ids.join()).toBe(shown);
-      unmount();
-    }
+  it("mounts none of the per-token controls, whatever is selected", () => {
+    const actor = goblin();
+    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
+    const tokenSelection = new TokenSelection();
+    tokenSelection.set(["tok1"]);
+    render(ActorsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent: vi.fn(), tokenSelection, canEdit: () => true, canDelete: () => true }),
+    });
+    expect(screen.queryByTestId("token-quick-edit")).toBeNull();
+    expect(screen.queryByTestId("token-delete")).toBeNull();
+    expect(screen.queryByTestId("token-inspector-section")).toBeNull();
+  });
+});
+
+describe("ActorsPanel — row menu", () => {
+  const owned = (owner: string | null): WireDocument => ({
+    ...buildActorDoc(
+      "w1",
+      "Goblin",
+      { displayName: "Goblin", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
+      "act1",
+    ),
+    owner,
+  });
+  const openMenu = async () => fireEvent.click(screen.getByRole("button", { name: "actors.rowActions" }));
+
+  it("a row is a portrait, a name button and an actions button, with none of the old per-actor controls", () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(owned(null)), dispatchIntent: vi.fn() }) });
+    const row = screen.getByRole("listitem");
+    expect(within(row).getAllByRole("button")).toHaveLength(3);
+    expect(within(row).queryByRole("spinbutton")).toBeNull();
+    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("the actions button, right-click and long press all open the same menu", async () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(owned(null)), dispatchIntent: vi.fn() }) });
+    await openMenu();
+    const menuLabels = (): (string | undefined)[] =>
+      Array.from(screen.getByRole("menu").querySelectorAll('[role^="menuitem"]')).map((el) => el.textContent?.trim());
+    const viaButton = menuLabels();
+    await fireEvent.keyDown(document, { key: "Escape" });
+    await fireEvent.contextMenu(screen.getByTestId("actor-row"));
+    expect(menuLabels()).toEqual(viaButton);
+    expect(viaButton).toEqual(["Locate on scene", "Hide name from players"]);
+  });
+
+  it("the GM's Hide name item toggles the name's owner-or-GM override", async () => {
+    const dispatchIntent = vi.fn();
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(owned(null)), dispatchIntent }) });
+    await openMenu();
+    const item = screen.getByRole("menuitemcheckbox", { name: "Hide name from players" });
+    expect(item.getAttribute("aria-checked")).toBe("false");
+    await fireEvent.click(item);
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    expect(dispatchIntent.mock.calls[0][0][0].changes[0]).toMatchObject({ path: "/permissions/property_overrides", new: { "/name": "owner_or_gm" } });
+  });
+
+  it("a player's Default item sets and clears defaultActor on an actor they own", async () => {
+    const stored: { id: string | null } = { id: null };
+    const defaultActor = { get: () => stored.id, set: (id: string | null) => { stored.id = id; } };
+    render(ActorsPanel, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", documents: storeWith(owned("u-self")), defaultActor }) });
+    await openMenu();
+    const item = screen.getByRole("menuitemcheckbox", { name: "Default" });
+    expect(item.getAttribute("aria-checked")).toBe("false");
+    await fireEvent.click(item);
+    expect(stored.id).toBe("act1");
+
+    await openMenu();
+    expect(screen.getByRole("menuitemcheckbox", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+    await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Default" }));
+    expect(stored.id).toBeNull();
+  });
+
+  it("a player gets no Default item on an actor they do not own, and no GM-only item", async () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "player", selfId: "u-self", world: "w1", documents: storeWith(owned("u-other")) }) });
+    await openMenu();
+    expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent?.trim())).toEqual(["Locate on scene"]);
   });
 });
 
@@ -1051,35 +665,14 @@ describe("ActorsPanel — buttons and title", () => {
     expect(primary[0].textContent?.trim()).toBe("actors.create");
   });
 
-  it("actors panel keeps exactly one primary button with a token selected and its quick edit mounted", () => {
-    const actor = buildActorDoc(
-      "w1",
-      "Goblin",
-      { displayName: "Goblin", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null },
-      "act1",
-    );
-    const token = buildTokenFromActor("w1", "scene1", actor, "link", { x: 0, y: 0 }, { w: 100, h: 100 }, "tok1");
-    const tokenSelection = new TokenSelection();
-    tokenSelection.set(["tok1"]);
-    const { container } = render(ActorsPanel, {
-      context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(actor, token), dispatchIntent: vi.fn(), tokenSelection, canEdit: () => true, canDelete: () => true }),
-    });
-    expect(screen.getByTestId("token-quick-edit")).toBeTruthy();
-    expect(screen.getByTestId("token-delete")).toBeTruthy();
-    const primary = container.querySelectorAll(".btn-primary");
-    expect(primary).toHaveLength(1);
-    expect(primary[0].textContent?.trim()).toBe("actors.create");
-  });
-
-  it("selecting an actor sets aria-pressed on that actor's button only", async () => {
+  it("selecting an actor sets aria-pressed on that actor's portrait button only", async () => {
     const mk = (id: string, name: string) =>
       buildActorDoc("w1", name, { displayName: name, visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, id);
     const actorSelection = new ActorSelection();
     render(ActorsPanel, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(mk("act1", "Goblin"), mk("act2", "Ogre")), dispatchIntent: vi.fn(), actorSelection }),
     });
-    const goblin = screen.getByRole("button", { name: /^Goblin$/ });
-    const ogre = screen.getByRole("button", { name: /^Ogre$/ });
+    const [goblin, ogre] = screen.getAllByTestId("actor-select");
     expect(goblin.getAttribute("aria-pressed")).toBe("false");
     await fireEvent.click(ogre);
     expect(ogre.getAttribute("aria-pressed")).toBe("true");

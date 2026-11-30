@@ -2,6 +2,19 @@ import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
+
 // Facing-limited vision e2e: with the world switch on and the token's actor carrying a narrow
 // forward arc, the player's lit region sits on the side the token faces; the player then turns
 // the token through the rotation control and the lit region moves to the new side. Observation
@@ -113,25 +126,33 @@ test("a player turning a facing-limited token moves the lit region to the side i
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await chooseOption(row.getByLabel("Owner"), playerName);
+    await row.getByTestId("actor-open").click();
+    const watcherSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await chooseOption(watcherSheet.getByLabel("Owner", { exact: true }), playerName);
 
     // Sight for the actor, so the dark default scene lights what it perceives.
-    await row.getByTestId("vision-add").click();
-    await chooseOption(row.getByTestId("vision-mode-0"), "Darkvision");
-    await row.getByTestId("vision-range-0").fill("12");
-    await row.getByTestId("vision-range-0").press("Tab");
+    await watcherSheet.getByTestId("vision-add").click();
+    await chooseOption(watcherSheet.getByTestId("vision-mode-0"), "Darkvision");
+    await watcherSheet.getByTestId("vision-range-0").fill("12");
+    await watcherSheet.getByTestId("vision-range-0").press("Tab");
+    await closeActorSheet(watcherSheet);
 
-    // The facing arc: enable, then narrow to 90 degrees with no near radius.
-    await row.getByTestId("facing-enabled").check();
-    await row.getByTestId("facing-arc").fill("90");
-    await row.getByTestId("facing-arc").press("Tab");
-    await row.getByTestId("facing-near").fill("0");
-    await row.getByTestId("facing-near").press("Tab");
-
-    await row.getByRole("button", { name: "Watcher" }).click();
+    await row.getByRole("button", { name: "Select Watcher" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, WATCHER);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
+
+    // The facing arc, authored on the placed token's actor in the inspector: enable, then narrow
+    // to 90 degrees with no near radius.
+    await activateTool(gm, "select");
+    await clickScene(gm, WATCHER);
+    await openPanel(gm, "scene-tools:inspector");
+    const actorEditor = gm.getByTestId("token-actor-editor");
+    await actorEditor.getByTestId("facing-enabled").check();
+    await actorEditor.getByTestId("facing-arc").fill("90");
+    await actorEditor.getByTestId("facing-arc").press("Tab");
+    await actorEditor.getByTestId("facing-near").fill("0");
+    await actorEditor.getByTestId("facing-near").press("Tab");
 
     // The token faces +x (rotation 0): the lit region lies east of the token, none west of it.
     await expect
@@ -148,8 +169,8 @@ test("a player turning a facing-limited token moves the lit region to the side i
     // The player selects the token and turns it half a circle through the rotation control.
     await activateTool(player, "select");
     await clickScene(player, WATCHER);
-    // The rotation control lives in the actors panel, which is closed until opened.
-    await openPanel(player, "actors:panel");
+    // The rotation control lives in the inspector's token section, which is closed until opened.
+    await openPanel(player, "scene-tools:inspector");
     const rotation = player.getByLabel("Rotation (degrees)");
     await expect(rotation).toBeVisible();
     await rotation.fill("180");

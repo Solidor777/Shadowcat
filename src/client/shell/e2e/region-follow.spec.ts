@@ -2,6 +2,19 @@ import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
+
 // Following-region e2e: a GM draws a fog region (blocks sight and light) beyond the player's torch
 // reach, attaches it to the player's token with the region editor's "Follows token" picker, and
 // moves that token. The region travels with the token, so the player's lit area (the stage's
@@ -184,10 +197,13 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await actors.getByRole("button", { name: "Create actor" }).click();
     const bearer = actors.getByRole("listitem").filter({ hasText: "Bearer" });
     await expect(bearer).toHaveCount(1);
-    await chooseOption(bearer.getByLabel("Owner"), playerName);
-    await bearer.getByLabel("Carried light").check();
-    await expect(bearer.getByLabel("Carried light")).toBeChecked();
-    await bearer.getByRole("button", { name: "Bearer", exact: true }).click();
+    await bearer.getByTestId("actor-open").click();
+    const bearerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await chooseOption(bearerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await bearerSheet.getByLabel("Carried light").check();
+    await expect(bearerSheet.getByLabel("Carried light")).toBeChecked();
+    await closeActorSheet(bearerSheet);
+    await bearer.getByRole("button", { name: "Select Bearer", exact: true }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, BEARER);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });

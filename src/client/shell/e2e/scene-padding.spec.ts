@@ -174,15 +174,15 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-asset-browser:panel").click();
 
-    // Hand the token to the player (the per-token owner control lives in the Actors panel).
+    // Hand the token to the player (the per-token owner control lives in the inspector).
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, canvasOf(PLACE));
     await chooseOption(gm.getByLabel("Token owner"), playerName);
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // Happens-before barrier: once the player renders this nudge it has applied the ownership
     // write that preceded it, so the player's drag below cannot race ahead of its authorization.

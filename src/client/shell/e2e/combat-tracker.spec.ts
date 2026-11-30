@@ -105,9 +105,9 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-asset-browser:panel").click();
 
-    // Assign the first token's owner to the player via the actors panel.
+    // Assign the first token's owner to the player via the inspector.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickScene(gm, { x: 200, y: 300 });
     await chooseOption(gm.getByLabel("Token owner"), playerName);

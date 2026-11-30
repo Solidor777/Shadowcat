@@ -127,6 +127,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
       getChatHistory: () => [],
       pushChatHistory: () => {},
     },
+    defaultActor: over.defaultActor ?? { get: () => null, set: () => {} },
     panels: over.panels ?? new PanelsBridge(silentLogger),
     dice3d: over.dice3d ?? new Dice3DBridge(),
     viewedLevel: over.viewedLevel ?? null,

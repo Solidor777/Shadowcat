@@ -6,6 +6,7 @@
   import { FakeEngine } from "./engine/fake";
   import { PanelsController, type PanelsBridgeLike } from "./controller.svelte";
   import { locate, type LayoutOp, type PanelLayoutV1 } from "./layout/tree";
+  import { panelName } from "./panelName";
   import CompactSwitcher from "./CompactSwitcher.svelte";
 
   /** `engine` defaults to `FakeEngine` (the bespoke-fallback engine); a real
@@ -74,7 +75,7 @@
   function describeOp(op: LayoutOp, prevLayout: PanelLayoutV1): string | null {
     const label = (id: string): string => {
       const meta = ctrl.metaMap.get(id);
-      return meta ? t(meta.labelKey) : t("panels.unknownPanel", { id });
+      return meta ? panelName(meta, t) : t("panels.unknownPanel", { id });
     };
     let where: string;
     switch (op.op) {

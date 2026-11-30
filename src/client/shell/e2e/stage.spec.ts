@@ -152,7 +152,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   // Select the actor, then activate the place tool and click the canvas — mirrors
   // the existing token-placement flow. `makePlaceTool` gives a selected actor
   // precedence over a raw asset, so no asset picker is needed.
-  await actorsPanel.getByRole("button", { name: "Wisp", exact: true }).click();
+  await actorsPanel.getByRole("button", { name: "Select Wisp", exact: true }).click();
   await page.getByTestId("tool-place").click();
   await clickScene(page, await sceneCenter(page));
   await expect(host).toHaveAttribute("data-token-count", "1", {

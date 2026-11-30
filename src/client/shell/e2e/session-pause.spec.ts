@@ -4,6 +4,19 @@ import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
 import { pickDropdown } from "./dropdown-support";
 
+/**
+ * Close the floating actor sheet `sheet` through its group's Close action.
+ * @param sheet The sheet dialog locator.
+ * @example
+ * ```ts
+ * declare const sheet: import("@playwright/test").Locator;
+ * await closeActorSheet(sheet);
+ * ```
+ */
+async function closeActorSheet(sheet: Locator): Promise<void> {
+  await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
+}
+
 // Whole-session pause, two sessions: the GM pauses with a message; the player sees the banner,
 // the player's token drag is refused with the paused notice and the token stays put, chat still
 // works, and after the GM resumes the same drag moves the token. The notice is a toast, so its
@@ -107,8 +120,11 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await actors.getByRole("button", { name: "Create actor" }).click();
     const row = actors.getByRole("listitem");
     await expect(row).toHaveCount(1);
-    await chooseOption(row.getByLabel("Owner"), playerName);
-    await row.getByRole("button", { name: "Mover" }).click();
+    await row.getByTestId("actor-open").click();
+    const moverSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
+    await chooseOption(moverSheet.getByLabel("Owner", { exact: true }), playerName);
+    await closeActorSheet(moverSheet);
+    await row.getByRole("button", { name: "Select Mover" }).click();
     await gm.getByTestId("tool-place").click();
     await clickScene(gm, TOKEN_AT);
     await expect(stageHost(player)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
