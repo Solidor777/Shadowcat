@@ -41,7 +41,23 @@ test("reconcile creates a token node at its center transform with the resolved u
   const backend = new MockBackend();
   store.applyCommand(cmd(1, [{ op: "create", doc: tokenDoc("t1", 100, 50, "img1") }]));
   new TokenView(store, assets, backend).reconcile();
-  expect(backend.tokens.get("t1")).toEqual({ x: 100, y: 50, w: 100, h: 100, rotation: 0, visual: { kind: "image", url: assets.url("img1") }, borderColor: null, badges: [], shape: "square", perceived: false });
+  expect(backend.tokens.get("t1")).toEqual({
+    x: 100, y: 50, w: 100, h: 100, rotation: 0,
+    visual: { kind: "image", url: assets.url("img1") },
+    fallbackVisual: { kind: "generated", crop: "circle", background: { color: 0x6b6b6b }, border: { color: 0x2b2b2b, width: 0.06 }, defaultArt: { key: "sc-default-token", color: 0x2b2b2b } },
+    borderColor: null, badges: [], shape: "square", perceived: false,
+  });
+});
+
+test("a token with a picture carries the silhouette a token with no picture draws as its fallback", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const bare = tokenDoc("bare", 0, 0, "img");
+  delete (bare.engine as Record<string, unknown>).visual;
+  store.applyCommand(cmd(1, [{ op: "create", doc: tokenDoc("pic", 0, 0, "img1") }, { op: "create", doc: bare }]));
+  new TokenView(store, new AssetResolver(), backend).reconcile();
+  expect(backend.tokens.get("pic")!.fallbackVisual).toEqual(backend.tokens.get("bare")!.visual);
+  expect(backend.tokens.get("bare")!.fallbackVisual).toBeUndefined();
 });
 
 test("a moved token tweens via tick toward the new position", () => {

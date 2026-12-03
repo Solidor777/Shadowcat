@@ -1578,6 +1578,69 @@ describe("PixiBackend default token image", () => {
   });
 });
 
+describe("PixiBackend failed token picture", () => {
+  const ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><circle cx="128" cy="128" r="64"/></svg>';
+  const fallbackVisual: TokenNodeSpec["visual"] = {
+    kind: "generated",
+    crop: "circle",
+    background: { color: 0x6b6b6b },
+    border: { color: 0x2b2b2b, width: 0.06 },
+    defaultArt: { key: "sc-default-token", color: 0x2b2b2b },
+  };
+  const failing: TokenNodeSpec = {
+    x: 0, y: 0, w: 100, h: 50, rotation: 0,
+    visual: { kind: "image", url: "/api/assets/missing" },
+    fallbackVisual,
+    borderColor: null, badges: [], shape: "square", perceived: false,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The backend's render node for token `id`. */
+  const nodeOf = (backend: PixiBackend, id: string) => (backend as unknown as { tokens: Map<string, ReturnType<PixiBackendTokenInternals["createTokenNode"]>> }).tokens.get(id)!;
+
+  test("a picture that fails to load draws the same silhouette and default image as a token with no picture", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    expect(node.generated).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(svg.mock.calls[0][0]).toContain("#2b2b2b");
+    expect(styleOf(node.generated!.ring, "stroke")?.color).toBe(0x2b2b2b);
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+
+  test("a later push of the same failed picture keeps the fallback, at the new size", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    backend.setToken("t1", { ...failing, w: 200, h: 200 });
+    expect(node.generated?.glyph?.graphics.scale.x).toBeCloseTo(120 / 256);
+  });
+
+  test("a new picture url clears the fallback", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValueOnce(new Error("404")).mockResolvedValue(Texture.EMPTY as never);
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    backend.setToken("t1", { ...failing, visual: { kind: "image", url: "/api/assets/found" } });
+    expect(node.generated).toBeNull();
+  });
+});
+
 describe("PixiBackend mine ring", () => {
   const base: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 50, rotation: 0, visual: { kind: "image", url: "u" }, borderColor: 0x00ff00, badges: [], shape: "square", perceived: false };
   /** Every stroke style recorded on the border Graphics, in draw order. */

@@ -783,9 +783,10 @@ export class TokenView {
     // generic silhouette; a MALFORMED visual still fails closed to no node.
     const noVisualAtAll = !(eff?.visual ?? s.visual);
     if (!visual && !noVisualAtAll) return null;
+    const silhouette = { ...GENERIC_HIDDEN_TOKEN_VISUAL, defaultArt: { key: defaultTokenTextureKey, color: this.defaultArtColor } };
     let resolvedVisual: TokenNodeSpec["visual"];
     if (!visual) {
-      resolvedVisual = { ...GENERIC_HIDDEN_TOKEN_VISUAL, defaultArt: { key: defaultTokenTextureKey, color: this.defaultArtColor } };
+      resolvedVisual = silhouette;
     } else if (visual.kind === "generated") {
       // `resolveTokenVisual` already fails closed on a nested `generated`; the re-check here
       // narrows `art` for the type system (a garbled doc casting past the guard can still
@@ -856,6 +857,7 @@ export class TokenView {
     const spec: TokenNodeSpec = {
       x: box.x, y: box.y, w: box.w, h: box.h, rotation: s.rotation ?? 0,
       visual: resolvedVisual,
+      ...(visual ? { fallbackVisual: silhouette } : {}),
       borderColor,
       badges,
       shape: box.shape,

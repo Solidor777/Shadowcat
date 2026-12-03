@@ -239,6 +239,38 @@ export interface DefaultTokenArt {
   color: number;
 }
 
+/** A generated token composition: `art` cropped to `crop`, over an optional background fill,
+ * ringed by an optional decorative border. */
+export interface GeneratedTokenVisual {
+  /** Discriminant: a generated composition. */
+  kind: "generated";
+  /** The art being framed — never itself `"generated"` (`resolveTokenVisual` fails closed
+   * on nesting before a spec reaches the backend). Absent for a frame-only composition
+   * (the generic hidden-identity silhouette): the backend draws the background, ring and
+   * border and loads no texture. */
+  art?: ResolvedArtVisual;
+  /** The shape `art` is cropped to: the inscribed ellipse of the token extent
+   * (`"circle"`), or the extent rect (`"square"`). */
+  crop: "circle" | "square";
+  /** Decorative ring drawn around the cropped art, or absent for none — authored data,
+   * distinct from the outer faction border (`borderColor`). */
+  border?: {
+    /** Ring color, packed `0xRRGGBB` (already `parseColor`-resolved). */
+    color: number;
+    /** Ring width, in token-fraction px. */
+    width: number;
+  };
+  /** Fill drawn behind the cropped art (in the crop shape), or absent for none. */
+  background?: {
+    /** Fill color, packed `0xRRGGBB` (already `parseColor`-resolved). */
+    color: number;
+  };
+  /** The built-in default token image, drawn centred over a frame-only composition, or
+   * absent for none. The backend draws the SVG the host supplies through
+   * `RenderEngineOpts.defaultTokenArtSvg` for the key. */
+  defaultArt?: DefaultTokenArt;
+}
+
 /** A resolved token render node: transform + size + resolved visual + faction border +
  * footprint shape + the perceived (creature-sense) flag. */
 export interface TokenNodeSpec {
@@ -256,37 +288,11 @@ export interface TokenNodeSpec {
   rotation: number;
   /** The resolved, already-URL'd visual to draw: an art visual (see `ResolvedArtVisual`), or a
    * generated composition framing one. */
-  visual:
-    | ResolvedArtVisual
-    | {
-        /** Discriminant: a generated composition — `art` cropped to `crop`, over an optional
-         * background fill, ringed by an optional decorative border. */
-        kind: "generated";
-        /** The art being framed — never itself `"generated"` (`resolveTokenVisual` fails closed
-         * on nesting before a spec reaches the backend). Absent for a frame-only composition
-         * (the generic hidden-identity silhouette): the backend draws the background, ring and
-         * border and loads no texture. */
-        art?: ResolvedArtVisual;
-        /** The shape `art` is cropped to: the inscribed ellipse of the token extent
-         * (`"circle"`), or the extent rect (`"square"`). */
-        crop: "circle" | "square";
-        /** Decorative ring drawn around the cropped art, or absent for none — authored data,
-         * distinct from the outer faction border (`borderColor`). */
-        border?: {
-          /** Ring color, packed `0xRRGGBB` (already `parseColor`-resolved). */
-          color: number;
-          /** Ring width, in token-fraction px. */
-          width: number;
-        };
-        /** Fill drawn behind the cropped art (in the crop shape), or absent for none. */
-        background?: {
-          /** Fill color, packed `0xRRGGBB` (already `parseColor`-resolved). */
-          color: number;
-        };
-        /** The built-in default token image, drawn centred over a frame-only composition, or
-         * absent for none. The backend draws `DEFAULT_TOKEN_ART_SVG` for the key. */
-        defaultArt?: DefaultTokenArt;
-      };
+  visual: ResolvedArtVisual | GeneratedTokenVisual;
+  /** The generated composition drawn in place of `visual` once its picture fails to load (the
+   * same silhouette and default image a token with no picture draws), or absent for none. A
+   * token whose picture fails stays shown instead of vanishing. */
+  fallbackVisual?: GeneratedTokenVisual;
   /** Faction border color (0xRRGGBB), or null for no border. */
   borderColor: number | null;
   /** The viewer's "mine" ring, drawn outside the faction border, or absent for none. */

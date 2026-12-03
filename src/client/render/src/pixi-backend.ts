@@ -104,6 +104,11 @@ interface TokenNode {
   /** `visualSourceKey(tokenSpec.visual)` of the last-applied visual, or `null` before the first
    * `setToken` call — an unchanged key short-circuits `updateTokenVisual`'s reload. */
   sourceKey: string | null;
+  /** `true` once the picture of the last-applied visual failed to load: `updateTokenGeneratedFrame`
+   * then draws `TokenNodeSpec.fallbackVisual` in place of the visual. Reset on a changed `sourceKey`. */
+  artFailed: boolean;
+  /** The `TokenNodeSpec` of the last `setToken` call, which a load that settles later redraws the frame from. */
+  lastSpec: TokenNodeSpec | null;
   /** Tick-driven animation state, or `null` while `visual` is a plain (non-animated) `Sprite`. */
   anim: {
     /** Playback rate, in frames per second. */
@@ -1047,6 +1052,7 @@ export class PixiBackend implements DisplayBackend {
     if (!node) node = this.createTokenNode(id);
     const parent = tokenSpec.perceived ? this.perceivedTokens : this.layers.get("tokens");
     if (parent && node.container.parent !== parent) parent.addChild(node.container);
+    node.lastSpec = tokenSpec;
     node.container.position.set(tokenSpec.x, tokenSpec.y);
     node.visualContainer.angle = tokenSpec.rotation; // degrees; rotates art + border, not badges
     this.updateTokenVisual(id, node, tokenSpec);
@@ -1082,7 +1088,7 @@ export class PixiBackend implements DisplayBackend {
     visualContainer.addChild(visual, border);
     container.addChild(visualContainer);
     this.layers.get("tokens")?.addChild(container);
-    const node: TokenNode = { container, visualContainer, visual, border, badges: [], badgeKey: "", overlay: null, overlayKey: "", sourceKey: null, anim: null, generated: null, aura: null, auraKey: "", facing: null, facingKey: "", fx: null, fxKey: "", plate: null, plateInputs: null, textureUrls: [] };
+    const node: TokenNode = { container, visualContainer, visual, border, badges: [], badgeKey: "", overlay: null, overlayKey: "", sourceKey: null, artFailed: false, lastSpec: null, anim: null, generated: null, aura: null, auraKey: "", facing: null, facingKey: "", fx: null, fxKey: "", plate: null, plateInputs: null, textureUrls: [] };
     this.tokens.set(id, node);
     return node;
   }
@@ -1133,13 +1139,17 @@ export class PixiBackend implements DisplayBackend {
     this.frameTokenArt(node, art, tokenSpec);
     if (node.sourceKey === key) return; // unchanged visual: a tweening token's transform-only re-push
     node.sourceKey = key;
+    node.artFailed = false;
     if (art.kind === "image") {
       if (node.visual instanceof AnimatedSprite) this.replaceVisualChild(node, new Sprite());
       node.anim = null;
       const sprite = node.visual;
       const url = art.url;
       void this.loadAssetTexture(url).then((texture) => {
-        if (texture === null) return; // no art
+        if (texture === null) {
+          if (this.tokens.get(id) === node && node.sourceKey === key) this.drawFailedArtFallback(node);
+          return;
+        }
         if (this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) {
           sprite.texture = texture;
           this.applyNodeTextures(node, [{ url, texture }]);
@@ -1158,7 +1168,10 @@ export class PixiBackend implements DisplayBackend {
       node.anim = { fps: art.fps, loop: art.loop, frameCount: 1, elapsedMs: 0 };
       const source = art.source;
       void this.loadAnimatedTextures(source).then(({ textures, cacheEntries }) => {
-        if (textures.length === 0) return; // no art
+        if (textures.length === 0) {
+          if (this.tokens.get(id) === node && node.sourceKey === key) this.drawFailedArtFallback(node);
+          return;
+        }
         if (this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) {
           sprite.textures = textures;
           sprite.gotoAndStop(0);
@@ -1176,6 +1189,25 @@ export class PixiBackend implements DisplayBackend {
     // The branch above may have swapped `node.visual` for a fresh sprite, which starts at the
     // default framing.
     this.frameTokenArt(node, art, tokenSpec);
+  }
+
+  /** Marks `node`'s picture as failed and redraws its generated frame from the last pushed spec, so
+   * the token shows `TokenNodeSpec.fallbackVisual` (the silhouette and default image) instead of
+   * nothing. A spec without a fallback leaves the token as it was.
+   * @param node The token render node whose picture failed to load.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * this.drawFailedArtFallback(node);
+   * ```
+   */
+  private drawFailedArtFallback(node: TokenNode): void {
+    const spec = node.lastSpec;
+    if (spec?.fallbackVisual === undefined) return;
+    node.artFailed = true;
+    this.updateTokenGeneratedFrame(node, spec);
+    this.notifyContentChanged();
   }
 
   /** Apply a token's art framing to `node.visual`: the sprite is sized to the token extent times
@@ -1257,7 +1289,7 @@ export class PixiBackend implements DisplayBackend {
    * ```
    */
   private updateTokenGeneratedFrame(node: TokenNode, tokenSpec: TokenNodeSpec): void {
-    const visual = tokenSpec.visual;
+    const visual = node.artFailed && tokenSpec.fallbackVisual ? tokenSpec.fallbackVisual : tokenSpec.visual;
     if (visual.kind !== "generated") {
       if (node.generated) {
         node.visual.mask = null;
