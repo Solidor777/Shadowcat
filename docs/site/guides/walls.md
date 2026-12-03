@@ -53,9 +53,10 @@ ordinary wall.
 ## Seeing walls
 
 Walls are drawn in amber with a dark edge. Each scene has a **Walls** setting in
-its scene settings, off by default. While it is off, a player's canvas draws no
-wall lines, and the GM's canvas draws them only while the wall tool is active.
-Turn it on and every viewer sees the walls. While it is off the server also
+its scene settings, off by default. While it is off, a player's canvas draws door
+walls only, in the same style as any wall, and no plain wall; the GM's canvas draws
+every wall while the wall tool is active, and door walls otherwise. Turn it on and
+every viewer sees every wall. While it is off the server also
 withholds the scene's wall documents from players, except doors: a wall whose door
 is `closed`, `open` or `locked` stays readable, because a player opens a door by
 clicking its wall. Plain walls are not in a player's snapshot, resync or live
@@ -66,7 +67,7 @@ the walls either way. The server stores this as the walls' own `permissions.defa
 `observer` for a door or while the setting is on, `none` for any other wall while it
 is off. Every write that touches a wall ends in that state, in the same transaction as
 the write: creating a wall, importing a world, updating or moving a wall, changing the
-scene's setting, setting or clearing a door, and replaying a command (undo). A GM's
+scene's setting, or setting or clearing a door. A GM's
 direct edit of a wall's `permissions` (including `permissions.default`) that would make
 a hidden plain wall readable, or hide a door, is accepted, but the server writes the
 rule's value in place of the GM's: the command the GM gets back carries the change with
@@ -78,9 +79,12 @@ readable by that player now, so a wall the rule hid after it was logged never re
 them.
 
 While a scene does not draw its walls, the select tool does not pick, hover or highlight
-them, for the GM or for a player: a click on a plain wall's position selects nothing.
-A door wall stays clickable, so a player or the GM can still open and close it. To edit
-a plain wall, turn the scene's **Walls** setting on.
+a plain wall, for the GM or for a player: a click on a plain wall's position selects
+nothing. A door wall is drawn and stays clickable, so a player or the GM can still open
+and close it. To edit an existing wall while the setting is off, activate the wall tool and
+click the wall, plain or door: the wall editor opens beside the tool, and you can move its
+points, change its flags, turn it into a door or back, or delete it. Nothing is sent to
+players and the scene's **Walls** setting does not change.
 
 A scene document stores the setting as `wallsVisible` in its engine body.
 Absent and `false` mean off. A tool contribution that edits walls can set

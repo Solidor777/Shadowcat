@@ -471,11 +471,11 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   private readonly viewedLevel = (): string | null => this.opts.viewedLevel?.() ?? null;
-  /** Whether the wall layer draws: the viewed scene's `wallsVisible` is `true`, or the active
-   * tool reveals walls (`SceneTool.revealsWalls`, set only by the GM-only wall tool). An absent
-   * scene or flag is off. Reads the scene document, so a flag edit reaches the layer through the
+  /** Whether the wall layer draws every wall: the viewed scene's `wallsVisible` is `true`, or the
+   * active tool reveals walls (`SceneTool.revealsWalls`, set only by the GM-only wall tool). An
+   * absent scene or flag is off, and the layer then draws door walls only. Reads the scene document, so a flag edit reaches the layer through the
    * store subscription's `walls.reconcile()`.
-   * @returns `true` when the wall layer draws.
+   * @returns `true` when the wall layer draws every wall.
    * @example
    * ```ts
    * const drawn = this.wallsShown();
@@ -1444,8 +1444,8 @@ export class RenderEngine implements SceneToolHost {
     this.panning = false;
     this.activePointerId = null;
     this.tokens.setDragging(null);
-    // The wall layer follows the active tool (`SceneTool.revealsWalls`), which is not a document
-    // change, so no store commit re-drives it.
+    // The wall layer's plain walls follow the active tool (`SceneTool.revealsWalls`), which is not
+    // a document change, so no store commit re-drives it.
     this.walls.reconcile();
     // Discard any in-progress tool ephemeral (preview shape + measure segment): the old
     // tool's pointerup won't fire after a mid-gesture swap, so it can't self-clean.

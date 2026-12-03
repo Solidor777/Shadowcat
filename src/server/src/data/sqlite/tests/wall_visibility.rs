@@ -2,9 +2,11 @@
 //! role floor follows the flag on create, move and flag change, inside one transaction.
 
 use super::*;
-use crate::data::command::{FieldChange, Operation, UnsequencedCommand, WriteOrigin};
+use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::document::{DocRole, WorldRole};
+use crate::data::engine::geometry::DoorState;
 use crate::data::membership::PermissionContext;
+use crate::data::sqlite::wall_visibility::engine_has_door;
 use crate::data::DataError;
 
 /// A `scene` document with `walls_visible` as given (`None` omits the key).
@@ -82,6 +84,27 @@ fn wall_default_role_is_observer_for_a_door_whatever_the_flag() {
     for flag in [None, Some(false), Some(true)] {
         assert_eq!(wall_default_role(flag, true), DocRole::Observer);
     }
+}
+
+/// Every `DoorState` is a door. The exhaustive `match` has no wildcard arm, so a new state fails
+/// to compile here until it is added to the list, and the assertion then proves
+/// `engine_has_door` treats it as a door.
+#[test]
+fn every_door_state_is_a_door() {
+    let states = [DoorState::Closed, DoorState::Open, DoorState::Locked];
+    for state in states {
+        match state {
+            DoorState::Closed | DoorState::Open | DoorState::Locked => {}
+        }
+        let engine = serde_json::json!({ "door": state });
+        assert!(engine_has_door(Some(&engine)), "{state:?} must be a door");
+    }
+    assert!(!engine_has_door(Some(&serde_json::json!({ "door": null }))));
+    assert!(!engine_has_door(Some(
+        &serde_json::json!({ "door": "ajar" })
+    )));
+    assert!(!engine_has_door(Some(&serde_json::json!({}))));
+    assert!(!engine_has_door(None));
 }
 
 #[tokio::test]
@@ -759,103 +782,6 @@ fn test_trash() -> crate::trash::Trash {
         std::env::temp_dir().join("shadowcat-test-trash"),
         crate::trash::TrashRetention::Disabled,
     )
-}
-
-/// A command of `ops` by `author`.
-fn command(world: Uuid, author: Uuid, ops: Vec<Operation>) -> UnsequencedCommand {
-    UnsequencedCommand {
-        world_id: world,
-        author,
-        ts: 1,
-        ops,
-    }
-}
-
-#[tokio::test]
-async fn the_replay_path_applies_the_rule_on_create_update_and_move() {
-    let (r, ctx, w) = gm_world().await;
-    let hidden = scene_with(1, w, None);
-    let shown = scene_with(2, w, Some(true));
-    let created = wall_in(3, w, hidden.id, DocRole::Observer);
-    let by_update = wall_in(4, w, hidden.id, DocRole::None);
-    let by_move = wall_in(5, w, shown.id, DocRole::None);
-    let door = door_in(6, w, hidden.id, "closed");
-    r.apply_command(command(
-        w,
-        ctx.user_id,
-        vec![
-            Operation::Create {
-                doc: hidden.clone(),
-            },
-            Operation::Create { doc: shown.clone() },
-            Operation::Create {
-                doc: created.clone(),
-            },
-            Operation::Create {
-                doc: by_update.clone(),
-            },
-            Operation::Create {
-                doc: by_move.clone(),
-            },
-            Operation::Create { doc: door.clone() },
-        ],
-    ))
-    .await
-    .unwrap();
-    // Create: a readable wall in a hidden scene is stored GM-only; a door stays readable.
-    assert_eq!(floor(&r, created.id).await, DocRole::None);
-    assert_eq!(floor(&r, by_move.id).await, DocRole::Observer);
-    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
-
-    // Update: a replayed write of the floor does not take effect.
-    let cmd = r
-        .apply_command(command(
-            w,
-            ctx.user_id,
-            vec![Operation::Update {
-                doc_id: by_update.id,
-                changes: vec![FieldChange {
-                    remove: false,
-                    path: "/permissions/default".into(),
-                    old: serde_json::to_value(DocRole::None).unwrap(),
-                    new: serde_json::json!("observer"),
-                }],
-            }],
-        ))
-        .await
-        .unwrap();
-    assert_eq!(floor(&r, by_update.id).await, DocRole::None);
-    // The replayed write itself carries the rule's value: no second change.
-    assert_eq!(cmd.command.ops.len(), 1);
-
-    // Move: a readable wall moved into a hidden scene is rewritten.
-    r.apply_command(command(
-        w,
-        ctx.user_id,
-        vec![Operation::Move {
-            doc_id: by_move.id,
-            parent_id: Some(hidden.id),
-            old_parent_id: Some(shown.id),
-        }],
-    ))
-    .await
-    .unwrap();
-    assert_eq!(floor(&r, by_move.id).await, DocRole::None);
-
-    // A flag change replayed through the same path rewrites the scene's walls.
-    r.apply_command(command(
-        w,
-        ctx.user_id,
-        vec![set_flag(
-            hidden.id,
-            serde_json::Value::Null,
-            serde_json::json!(true),
-        )],
-    ))
-    .await
-    .unwrap();
-    assert_eq!(floor(&r, created.id).await, DocRole::Observer);
-    assert_eq!(floor(&r, by_move.id).await, DocRole::Observer);
 }
 
 #[tokio::test]

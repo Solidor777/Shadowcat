@@ -438,8 +438,8 @@ export interface SceneTool {
   onPointerUp(p: Point, ev: PointerEvent): void;
   /** Optional teardown called on tool swap/deactivation. Clear any live overlays here. */
   onDeactivate?(): void;
-  /** `true` for a tool that authors walls: the engine draws the wall layer while this tool is the
-   * active one, even in a scene whose `wallsVisible` is off. Absent ⇒ the tool does not affect
+  /** `true` for a tool that authors walls: the engine draws every wall while this tool is the
+   * active one, even in a scene whose `wallsVisible` is off (which otherwise draws door walls only). Absent ⇒ the tool does not affect
    * wall visibility. */
   revealsWalls?: boolean;
 }

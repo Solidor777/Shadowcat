@@ -662,13 +662,19 @@ test("a player opens and closes a door on a scene that hides its walls, and is s
     await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeHidden();
 
-    // The GM shows the walls, turns the first wall into a closed door through the wall editor,
-    // then hides the walls again.
-    await setWallsShown(gm, true);
+    // The wall tool draws every wall for the GM and picks a plain wall into the wall editor, with
+    // the scene's Walls setting still off and the player's store still empty of walls.
+    await activateTool(gm, "wall");
+    await clickAt(gm, { x: PLAIN_WALL.x, y: (PLAIN_WALL.y0 + PLAIN_WALL.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeVisible();
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
+
+    // The GM turns the first wall into a closed door through the wall editor, still with the
+    // scene's Walls setting off.
     await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await chooseOption(gm.getByTestId("wall-door"), "Closed");
-    await setWallsShown(gm, false);
+    await activateTool(gm, "select");
 
     // Only the door reaches the player's store; the plain wall stays GM-only.
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });

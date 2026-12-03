@@ -318,7 +318,7 @@ describe("CombatantRow", () => {
     });
     const portrait = getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement;
     expect(portrait.classList.contains("ring-hostile")).toBe(true);
-    expect(portrait.querySelector("img")).not.toBeNull();
+    expect(portrait.querySelector("img")?.getAttribute("draggable")).toBe("false");
   });
 
   it("draws a neutral ring and the default token glyph for a combatant with no token", () => {

@@ -313,7 +313,7 @@
   {:else}
     <span class={"portrait ring-" + disposition} aria-hidden="true">
       {#if portraitAsset}
-        <img src={ctx.assets.url(portraitAsset)} alt="" />
+        <img src={ctx.assets.url(portraitAsset)} alt="" draggable="false" />
       {:else}
         <Icon svg={ICONS.defaultToken} />
       {/if}
@@ -389,7 +389,14 @@
     min-width: 0;
     padding: var(--space-1);
     // A mouse press-and-move on the row starts the reorder drag, so the row never starts a text selection.
+    -webkit-user-select: none;
     user-select: none;
+
+    // WebKit refuses typing into an input under a user-select: none ancestor, so the number boxes opt back in.
+    input {
+      -webkit-user-select: text;
+      user-select: text;
+    }
 
     // The identity column (name over the toggles) claims the first line's free width; the numbers and menu wrap beneath it instead of widening the row past its panel.
     .identity {
