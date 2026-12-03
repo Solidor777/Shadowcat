@@ -63,3 +63,29 @@ test("the Filters layout setting forces a layout whatever the size", async () =>
   expect(screen.getByTestId("folder-dropdown")).toBeTruthy();
   expect(assetLayoutPreference.value).toBe("vertical");
 });
+
+test("the vertical layout opens the folder tree with create, rename, move and delete", async () => {
+  stubSize(834, 1194);
+  mount();
+  await screen.findByTestId("asset-browser");
+  expect(screen.getByTestId("asset-new-folder")).toBeTruthy();
+  expect(screen.queryByTestId("folder-node-f1")).toBeNull();
+  await fireEvent.click(screen.getByTestId("folder-tree-toggle"));
+  const tree = await screen.findByTestId("asset-browser-folder-tree");
+  expect(tree.contains(screen.getByTestId("folder-node-f1"))).toBe(true);
+  expect(screen.getByTestId("folder-rename-f1")).toBeTruthy();
+  expect(screen.getByTestId("folder-move-f1")).toBeTruthy();
+  expect(screen.getByTestId("folder-delete-f1")).toBeTruthy();
+  expect(screen.getByTestId("folder-dropdown")).toBeTruthy();
+  await fireEvent.click(screen.getByTestId("folder-tree-toggle"));
+  expect(screen.queryByTestId("folder-node-f1")).toBeNull();
+});
+
+test("pick mode in the vertical layout offers no folder tree toggle", async () => {
+  stubSize(834, 1194);
+  const store = new api.DocumentStore();
+  store.seedDocuments([{ ...buildFolderDoc("w1", "maps", null), id: "f1" }]);
+  render(AssetBrowser, { props: { mode: "pick" }, context: setAppContextForTest({ store, documents: store }) });
+  await screen.findByTestId("asset-browser");
+  expect(screen.queryByTestId("folder-tree-toggle")).toBeNull();
+});

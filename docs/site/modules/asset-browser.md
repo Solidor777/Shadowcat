@@ -18,7 +18,9 @@ repository.
 ## Layout
 
 The browser draws one of two arrangements. Vertical stacks the controls row, a
-folder drop-down and the listing in one column. Horizontal puts the controls row
+folder drop-down and the listing in one column; its folder button opens the full folder tree under the
+drop-down, where folders are created, renamed, moved and deleted and where assets and files are dropped
+onto a folder. Horizontal puts the controls row
 and the folder tree in a side column beside the listing. The choice is the
 `asset-browser.layout` setting (Auto, Vertical or Horizontal), made in the
 browser's Filters popover or in the settings dialog, and stored per device. Auto

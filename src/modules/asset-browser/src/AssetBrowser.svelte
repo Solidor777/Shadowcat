@@ -77,6 +77,9 @@
    * AND `.opus.webm` siblings — the default, since any file may be looped and a WebKit client
    * needs the WebM one). */
   let audioContainers = $state<"ogg" | "webm" | "both">("both");
+  /** Whether the vertical layout shows the full folder tree under the drop-down, which is where a
+   * folder is renamed, moved or deleted and where an asset or a file is dropped onto a folder. */
+  let foldersOpen = $state(false);
   /** The folder tree, bound so the grid's tile drag can read its drop targets. */
   let tree = $state<ReturnType<typeof FolderTree> | null>(null);
   /** The drop resolution of an in-progress tile drag, shown on the tree's rows. */
@@ -87,6 +90,17 @@
   );
   /** The browser's upload queue; refreshes the listing per created asset. */
   const uploads = new UploadQueueModel(world, () => void reload(), { t, notifyProgress });
+  /** The props both folder views share: the selection, what may change, the drag highlight and the drops. */
+  const folderProps = $derived({
+    selectedFolder,
+    mutable,
+    assetDropHover,
+    onSelectFolder: (id: string | null): void => {
+      selectedFolder = id;
+      void reload();
+    },
+    onDropFiles: mutable ? (files: File[], folderId: string): void => uploads.enqueue(files, folderId) : undefined,
+  });
   // Monotonic reload marker: a stale page resolving after a newer reload
   // started must not clobber the newer listing.
   let generation = 0;
@@ -402,18 +416,13 @@
 {/snippet}
 
 {#snippet folders(variant: "tree" | "dropdown")}
-  <FolderTree
-    bind:this={tree}
-    {variant}
-    {selectedFolder}
-    {mutable}
-    {assetDropHover}
-    onSelectFolder={(id) => {
-      selectedFolder = id;
-      void reload();
-    }}
-    onDropFiles={mutable ? (files, folderId) => uploads.enqueue(files, folderId) : undefined}
-  />
+  <!-- Only the tree variant is bound: it alone has drop targets, and a second bound instance would
+  replace it as the one the listing reads. -->
+  {#if variant === "tree"}
+    <FolderTree bind:this={tree} variant="tree" {...folderProps} />
+  {:else}
+    <FolderTree variant="dropdown" {...folderProps} />
+  {/if}
 {/snippet}
 
 <div
@@ -450,7 +459,23 @@
         {@render controls()}
         <div class="folder-select" data-testid="asset-browser-folders">
           {@render folders("dropdown")}
+          {#if mutable}
+            <button
+              type="button"
+              class="icon-button"
+              data-testid="folder-tree-toggle"
+              aria-pressed={foldersOpen}
+              aria-label={t("assetBrowser.folders")}
+              title={t("assetBrowser.folders")}
+              onclick={() => (foldersOpen = !foldersOpen)}
+            ><Icon svg={ICONS.folder} /></button>
+          {/if}
         </div>
+        {#if mutable && foldersOpen}
+          <div class="folder-tree" data-testid="asset-browser-folder-tree">
+            {@render folders("tree")}
+          </div>
+        {/if}
       {/if}
       {#if error}
         <p class="error">{error}</p>
@@ -559,7 +584,15 @@
   // The vertical layout's folder drop-down sits between the controls row and the listing.
   .folder-select {
     display: flex;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2);
+  }
+  // The opened tree is bounded so the listing keeps its room; the tree scrolls inside.
+  .folder-tree {
+    max-height: 12rem;
+    overflow-y: auto;
+    padding: 0 var(--space-2) var(--space-2);
   }
   .icon-button {
     display: inline-flex;
