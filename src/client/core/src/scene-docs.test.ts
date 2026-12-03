@@ -20,7 +20,8 @@ import {
 import { DocumentStore } from "./store";
 import { resolveTokenActor, resolveTokenBox } from "./actor";
 import { EMPTY_FOOTPRINTS, type FootprintLookup } from "./footprints";
-import { AUTHOR_CAPS, grantAuthor, envelope } from "./scene-docs";
+import { AUTHOR_CAPS, grantAuthor, envelope, isDoorWall } from "./scene-docs";
+import type { DoorState } from "@shadowcat/types";
 
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();
@@ -1072,5 +1073,27 @@ describe("grantAuthor", () => {
   it("returns the same document instance, mutated", () => {
     const doc = envelope("w1", "note", null, {});
     expect(grantAuthor(doc, "u1")).toBe(doc);
+  });
+});
+
+describe("isDoorWall", () => {
+  // A `Record` over `DoorState` fails typecheck when a state is added without a key here, and the
+  // loop then proves the new state is read as a door.
+  const states: Record<DoorState, true> = { closed: true, open: true, locked: true };
+
+  it("is true for every door state", () => {
+    for (const state of Object.keys(states) as DoorState[]) {
+      expect(isDoorWall({ door: state }), state).toBe(true);
+    }
+  });
+
+  it("is true for a state it does not list, so a new door state needs no edit", () => {
+    expect(isDoorWall({ door: "ajar" as DoorState })).toBe(true);
+  });
+
+  it("is false without a door", () => {
+    expect(isDoorWall({ door: null })).toBe(false);
+    expect(isDoorWall({})).toBe(false);
+    expect(isDoorWall(undefined)).toBe(false);
   });
 });
