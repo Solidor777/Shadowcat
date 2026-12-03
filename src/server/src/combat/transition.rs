@@ -47,8 +47,9 @@ use crate::chat::{build_message_doc, ActorOwnerRef, Audience, MessageDraft, Mess
 use crate::data::command::{FieldChange, Operation};
 use crate::data::document::{DocRole, Document};
 use crate::data::engine::combat::{
-    resolve_combat_rules, CombatEngine, CombatantKind, DurationUnit, ExpiryNotice, ExpiryPoint,
-    Formula, Recovery, ResourceBinding, ResourceRegistryEngine, TurnControl, TurnRecord,
+    resolve_combat_rules, CapturedCombatant, CombatEngine, CombatantKind, DurationUnit,
+    ExpiryNotice, ExpiryPoint, Formula, Recovery, ResourceBinding, ResourceRegistryEngine,
+    TurnControl, TurnRecord,
 };
 use crate::data::permission::is_identity_hidden_token;
 use crate::data::DataError;
@@ -1149,6 +1150,16 @@ fn resolve_event(
     }
 }
 
+/// Whether a combatant's turn resolves on its own instead of stopping the clock:
+/// an `Event`, a defeated combatant (it has no turn to take, so under every
+/// `TurnControl`) or a hidden one under `TurnControl::OwnerMayEnd` (where the
+/// policy is about who may end a turn). The one rule `settle_turn` walks the
+/// order by and `rewind_round` reads a history record by, so a round step back
+/// never stops on an entry a round step forward skips.
+fn auto_resolves(is_event: bool, defeated: bool, hidden: bool, turn_control: TurnControl) -> bool {
+    is_event || defeated || (hidden && turn_control == TurnControl::OwnerMayEnd)
+}
+
 /// Walks `order` starting at `idx`, entering each combatant's turn
 /// (`enter_turn`: `turn_start`, `/engine/turn`, history record) and, when it
 /// is an `Event`, a defeated combatant (under every `TurnControl`) or a hidden
@@ -1206,11 +1217,7 @@ fn settle_turn(
                 c.engine.defeated,
             )
         };
-        // A defeated combatant has no turn to take, so it auto-resolves under
-        // every `TurnControl`; a hidden one only under `OwnerMayEnd`, where the
-        // policy is about who may end a turn.
-        let auto_resolves =
-            is_event || defeated || (hidden && w.engine.turn_control == TurnControl::OwnerMayEnd);
+        let auto_resolves = auto_resolves(is_event, defeated, hidden, w.engine.turn_control);
 
         enter_turn(w, snap, entry_id, now)?;
         if !auto_resolves {
@@ -1666,8 +1673,11 @@ pub(crate) fn advance_with_trigger_plan(
 
 /// Ends turns until the clock reaches the first turn of the next round, as ONE
 /// command: the `advance` step repeated inside one `Working`, so the ops,
-/// history records (one per boundary crossed) and trigger plan are exactly the
-/// ones the same number of `advance` calls would have produced.
+/// history records (one per boundary crossed) and trigger plan are those the
+/// same number of `advance` calls would produce on the live clock. It always
+/// walks the live clock: where `advance` would replay cached redo records
+/// (`history::fast_forward`, `forward_restore`), this step instead appends
+/// fresh records and discards the redo tail.
 pub(crate) fn advance_round_with_trigger_plan(
     snap: &CombatSnapshot,
     world: Uuid,
@@ -1884,13 +1894,20 @@ pub fn rewind(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatE
 /// previous round when the clock already sits on a round's first turn, through
 /// the same history record restore `rewind` performs (`rewind_to_cursor`).
 ///
-/// The first turn of a round is the oldest record of the unbroken run of
-/// records that share the round number and end at the cursor. A run that
-/// starts at record 0 is complete only when its round is 1: the retention
-/// bounds drop the oldest records first, so a later round's run that reaches
-/// record 0 may have lost its true first turn. `RewindUnreachable` then,
-/// rather than landing the clock mid-round. `Unrewindable` when the clock is
-/// already on the first turn of round 1 (or no history exists), as for `rewind`.
+/// A round's first turn is the first record of its unbroken run of records
+/// (those sharing the round number) that is not auto-resolved (`auto_resolves`
+/// read off the record's own captured combatants): `advance_round` skips the
+/// entries before it, so the step back never lands on one.
+///
+/// A run that starts at record 0 may have lost its true first turn, because the
+/// retention bounds drop the oldest records first and the history keeps no count
+/// of what was dropped. Such a run counts as complete only when its first
+/// non-auto-resolved record is the entry `head_expected_first_turn` names;
+/// otherwise `RewindUnreachable`, rather than landing the clock mid-round. A run
+/// that a record of another round precedes is complete by construction.
+/// `RewindUnreachable` also when the clock is on the first turn of a retained
+/// round above 1 (the previous round is gone); `Unrewindable` on the first turn
+/// of round 1 (or with no history), as for `rewind`.
 pub(crate) fn rewind_round(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatError> {
     let Some((_, history_engine)) = &snap.history else {
         return Err(CombatError::Unrewindable);
@@ -1898,23 +1915,81 @@ pub(crate) fn rewind_round(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operat
     let records = &history_engine.records;
     let cursor = history_engine.cursor as usize;
     let current = records.get(cursor).ok_or(CombatError::NotFound)?;
-    let run_start = round_run_start(records, cursor);
-    if run_start == 0 && current.round != 1 {
-        return Err(CombatError::RewindUnreachable);
-    }
-    let target = if run_start < cursor {
-        run_start
+    let (run_start, first_turn) = round_first_turn(snap, records, cursor)?;
+    let target = if first_turn < cursor {
+        first_turn
     } else if run_start == 0 {
-        return Err(CombatError::Unrewindable);
+        return Err(if current.round == 1 {
+            CombatError::Unrewindable
+        } else {
+            CombatError::RewindUnreachable
+        });
     } else {
-        let previous = run_start - 1;
-        let start = round_run_start(records, previous);
-        if start == 0 && records[previous].round != 1 {
-            return Err(CombatError::RewindUnreachable);
-        }
-        start
+        round_first_turn(snap, records, run_start - 1)?.1
     };
     rewind_to_cursor(snap, target as u32, now)
+}
+
+/// The `(run start, first turn)` record indices of the round whose run of
+/// same-round records ends at `records[end]`. The first turn is the run's first
+/// record that is not auto-resolved (`end` when every one is).
+/// `RewindUnreachable` when the run starts at record 0 and that record's
+/// run cannot be shown complete (`rewind_round`'s doc).
+fn round_first_turn(
+    snap: &CombatSnapshot,
+    records: &[TurnRecord],
+    end: usize,
+) -> Result<(usize, usize), CombatError> {
+    let start = round_run_start(records, end);
+    let turn_control = snap.engine.turn_control;
+    let first = (start..=end)
+        .find(|&i| !record_auto_resolves(&records[i], turn_control))
+        .unwrap_or(end);
+    if start == 0
+        && head_expected_first_turn(snap, &records[0], turn_control) != Some(records[first].turn)
+    {
+        return Err(CombatError::RewindUnreachable);
+    }
+    Ok((start, first))
+}
+
+/// Whether `record`'s turn entry was auto-resolved (`auto_resolves`), judged on
+/// the combatant as the record captured it. A record naming no captured
+/// combatant is not auto-resolved.
+fn record_auto_resolves(record: &TurnRecord, turn_control: TurnControl) -> bool {
+    record
+        .combatants
+        .iter()
+        .find(|c| c.id == record.turn)
+        .is_some_and(|c| captured_auto_resolves(c, turn_control))
+}
+
+/// `auto_resolves` read off a combatant as a history record captured it.
+fn captured_auto_resolves(c: &CapturedCombatant, turn_control: TurnControl) -> bool {
+    auto_resolves(
+        matches!(c.engine.kind, CombatantKind::Event { .. }),
+        c.engine.defeated,
+        c.permissions.default == DocRole::None,
+        turn_control,
+    )
+}
+
+/// The turn a complete round opening at `head` stops on first: the first entry
+/// of the combat's current `order` that `head` captured and did not
+/// auto-resolve. Reads the current order because the records carry none; a
+/// reorder since `head` can make it differ from the order the round actually
+/// ran in, which only ever refuses a rewind (the run then reads as incomplete)
+/// unless the head happens to name the same entry.
+fn head_expected_first_turn(
+    snap: &CombatSnapshot,
+    head: &TurnRecord,
+    turn_control: TurnControl,
+) -> Option<Uuid> {
+    snap.engine.order.iter().copied().find(|id| {
+        head.combatants
+            .iter()
+            .any(|c| c.id == *id && !captured_auto_resolves(c, turn_control))
+    })
 }
 
 /// The index of the oldest record in the unbroken run of records that share

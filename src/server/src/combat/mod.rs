@@ -7,9 +7,9 @@
 //! `crate::formula` over the combatant's formula host (`eval`). An evaluation failure skips its one
 //! write and surfaces as a GM-only chat notice, so the clock never stops on a bad formula.
 //!
-//! The transitions `start_with_trigger_plan` and `advance_with_trigger_plan`, which serve the two
-//! intents that cross clock boundaries (`CombatStart`/`CombatAdvance`), return the boundaries they
-//! crossed. `run_intent` passes them to `Room::commit_combat_and_fire`, which hands
+//! The transitions `start_with_trigger_plan`, `advance_with_trigger_plan` and
+//! `advance_round_with_trigger_plan`, which serve the three intents that cross clock boundaries
+//! (`CombatStart`, `CombatAdvance`, `CombatAdvanceRound`), return the boundaries they crossed. `run_intent` passes them to `Room::commit_combat_and_fire`, which hands
 //! them to `Room::fire_turn_round_triggers` after the commit. That fires the turn/round-scoped
 //! region-trigger family (`scene::regions`) room-side, so the transitions stay pure.
 
@@ -97,6 +97,8 @@ pub enum CombatError {
     /// from the order, and which only a restore would bring back. Distinct
     /// wording is safe: `CombatRewind` is GM-only (`authorize`), so this text
     /// reaches only a caller who may already read every combatant in the combat.
+    /// `CombatRewindRound` also returns it when the retained history cannot show
+    /// the target round's first turn is still held (older records were dropped).
     #[error("cannot rewind to that boundary")]
     RewindUnreachable,
     /// A roll failed its caps/parse.
@@ -339,7 +341,7 @@ pub async fn handle_combat_intent(
 /// once `combat_id` has been extracted from `msg`. Returns the committed
 /// command's `seq` on success, so the caller can answer the originator with a
 /// correlated `ServerMsg::CombatResult`. When the transition crossed
-/// turn/round boundaries (`CombatStart`/`CombatAdvance`), the boundary
+/// turn/round boundaries (`CombatStart`/`CombatAdvance`/`CombatAdvanceRound`), the boundary
 /// record it returns is fired as turn/round-scoped region triggers by
 /// `Room::commit_combat_and_fire`, which commits the transition batch and
 /// runs the fire under ONE `publish_guard` acquisition — a queued write from
@@ -351,7 +353,7 @@ pub async fn handle_combat_intent(
 /// PRE-BATCH state and applies ops in order, so an effect op folded into the
 /// transition's batch with a pre-transition pre-image would not be rejected
 /// — it would silently overwrite the transition's own write to the same
-/// path. A committed `CombatRewind` also re-arms the combat's
+/// path. A committed `CombatRewind` or `CombatRewindRound` also re-arms the combat's
 /// once-per-turn/round dedup entry (recovery re-runs on the re-crossed
 /// boundaries; the triggers riding them must re-fire too).
 async fn run_intent(
@@ -617,8 +619,8 @@ fn authorize(
 /// refusal (`NotRunning`, `Unrewindable`, `Empty`, roll caps, ...) surfaces
 /// from the transition function's/roll executor's own `Result`. The second
 /// return half is the transition's turn/round boundary record — non-empty
-/// only for `CombatStart`/`CombatAdvance`, the two intents that cross clock
-/// boundaries; `run_intent` fires it as region triggers after the commit.
+/// only for `CombatStart`/`CombatAdvance`/`CombatAdvanceRound`, the three intents
+/// that cross clock boundaries; `run_intent` fires it as region triggers after the commit.
 async fn build_ops(
     room: &Room,
     repo: &dyn Repository,
