@@ -2,6 +2,17 @@ import { resolveViewedScene } from "@shadowcat/core";
 import type { ReadableDocuments, AssetResolver, WireDocument, SceneEngine } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 
+
+/** A background picture's placement: its offset from the scene origin and its scale. */
+interface BackgroundPlacement {
+  /** Horizontal offset in scene units. */
+  x: number;
+  /** Vertical offset in scene units. */
+  y: number;
+  /** Multiplier on the picture's natural size. */
+  scale: number;
+}
+
 /**
  * Reconciles the viewed scene's background image only. Every other scene-entity
  * doc_type (token/wall/drawing/template/region) has its own dedicated view class
@@ -35,8 +46,30 @@ export class SceneReconciler {
     private readonly viewedSceneId: () => string | null = () => null,
   ) {}
 
+  /** The placement the background draws at instead of the scene's own, or `null` for the scene's. */
+  private placementPreview: BackgroundPlacement | null = null;
+
   /** The scene id whose background was last pushed; `undefined` before the first `reconcile()`. */
   private lastSceneId: string | null | undefined = undefined;
+
+  /**
+   * Draws the background at a draft placement instead of the scene's stored one, until `null`
+   * restores it. Takes effect on the next `reconcile()`; the scene document is not written.
+   * @param placement The draft offset and scale, or `null` to use the scene's stored placement.
+   * @example
+   * ```ts
+   * import { SceneReconciler, MockBackend } from "@shadowcat/render";
+   * import { AssetResolver, type ReadableDocuments } from "@shadowcat/core";
+   *
+   * declare const store: ReadableDocuments;
+   * const reconciler = new SceneReconciler(store, new AssetResolver(), new MockBackend());
+   * reconciler.setPlacementPreview({ x: 10, y: 0, scale: 1 });
+   * reconciler.reconcile();
+   * ```
+   */
+  setPlacementPreview(placement: BackgroundPlacement | null): void {
+    this.placementPreview = placement;
+  }
 
   /**
    * Resolves the viewed scene's `engine.background` field and pushes it to the backend: a
@@ -67,11 +100,11 @@ export class SceneReconciler {
     const bg = (scene?.engine as SceneEngine | undefined)?.background;
     if (typeof bg === "string" && bg.length > 0) {
       const eng = scene?.engine as SceneEngine;
-      this.backend.setBackground({
-        url: this.assets.url(bg),
+      const stored = {
         ...(eng.backgroundOffset ? { x: eng.backgroundOffset.x, y: eng.backgroundOffset.y } : {}),
         ...(typeof eng.backgroundScale === "number" ? { scale: eng.backgroundScale } : {}),
-      });
+      };
+      this.backend.setBackground({ url: this.assets.url(bg), ...(this.placementPreview ?? stored) });
     } else {
       this.backend.setBackground(null);
     }

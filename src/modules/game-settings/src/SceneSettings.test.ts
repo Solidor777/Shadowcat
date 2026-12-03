@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, type SceneEngine } from "@shadowcat/core";
+import { SceneInteractionBridge } from "@shadowcat/ui-kit";
 import SceneSettings from "./SceneSettings.svelte";
 
 /** Renders the category over one scene.
@@ -58,5 +59,23 @@ describe("SceneSettings", () => {
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/vision/fog", old: true, new: null }] },
     ]);
+  });
+
+  it("the Edit grid button turns the grid tool on through ctx.scene.requestTool, once per click", async () => {
+    const scene = new SceneInteractionBridge();
+    const requestTool = vi.spyOn(scene, "requestTool");
+    const sceneDoc = buildSceneDoc("w1", {}, "s1");
+    const documents = new DocumentStore();
+    documents.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", undefined, "ws1") }, { op: "create", doc: sceneDoc }],
+    });
+    render(SceneSettings, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, scene }),
+      props: { scenes: [sceneDoc], scene: sceneDoc, ssys: sceneDoc.engine as SceneEngine, onpick: vi.fn() },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "gameSettings.scene.editGrid" }));
+    expect(requestTool).toHaveBeenCalledTimes(1);
+    expect(requestTool).toHaveBeenCalledWith("grid");
   });
 });

@@ -115,6 +115,25 @@ internals (the contract-only element boundary).
   ctx.scene.requestTool("wall"); // true for a GM; false for a player
   ```
 
+- **Grid edit mode**: the GM-only `grid` tool (in `GM_ONLY_TOOLS`, with no rail button and no canvas
+  gesture) lines the map picture up with the grid. The "Edit grid" button in the scene settings turns it on with
+  `ctx.scene.requestTool("grid")`. The keys move the map picture under the fixed grid: the arrow keys move it 1
+  px (Shift: 10 px), `=`/`+` and `-` change the cell size by 1 px (Shift: 5 px), `.` and `,` change the map scale by
+  1% (Shift: 5%). Enter keeps and Escape cancels. The keys are module keybindings, so they show in the shortcut list
+  and can be rebound; they are live only while the tool is active. The options panel shows a readout and on-screen
+  buttons for the same steps (at least 44 px, hold to repeat) with a Fine/Coarse toggle for Shift, and Keep and
+  Cancel buttons. Keep writes one `Update` with the changed fields (`/engine/grid/size`,
+  `/engine/backgroundOffset`, `/engine/backgroundScale`) only; the cell size stays at 1 or more and the scale
+  between 0.1 and 10. While the mode is open the draft draws live on this client only, through
+  `ctx.scene.previewGrid(draft | null)` (`GridPreview`: `size`, `offsetX`, `offsetY`, `scale`). A mod that
+  implements `SceneToolHost` in its own tests must add `previewGrid`. `KeybindingOptions` (from
+  `@shadowcat/core`) gains an optional `when(): boolean`: a binding whose `when` returns `false` stays listed
+  and rebindable but neither claims its key nor calls `preventDefault`.
+
+  ```ts
+  ctx.scene.requestTool("grid"); // true for a GM; false for a player
+  ```
+
 - **Fitting the view**: `ctx.scene.fitToVisible(): void` fits the camera to the part of the map the viewer can
   see: the whole scene for a viewer with no fog, the revealed area for a fogged one. The scale stays between
   `FIT_MIN_SCALE` (0.25) and `FIT_MAX_SCALE` (2). The stage also fits once when a scene first loads. A mod that

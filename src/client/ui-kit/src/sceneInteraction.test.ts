@@ -209,3 +209,13 @@ test("fitToVisible forwards to the host once and is a no-op when detached", () =
   bridge.fitToVisible();
   expect(calls).toBe(1);
 });
+
+test("previewGrid forwards the draft to the host and is a no-op when detached", () => {
+  const bridge = new SceneInteractionBridge();
+  expect(() => bridge.previewGrid({ size: 70, offsetX: 1, offsetY: 2, scale: 1 })).not.toThrow(); // detached: no-op
+  const seen: unknown[] = [];
+  bridge.attach(fakeSceneHost({ previewGrid: (d) => seen.push(d) }));
+  bridge.previewGrid({ size: 70, offsetX: 1, offsetY: 2, scale: 1 });
+  bridge.previewGrid(null);
+  expect(seen).toEqual([{ size: 70, offsetX: 1, offsetY: 2, scale: 1 }, null]);
+});

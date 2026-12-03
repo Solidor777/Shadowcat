@@ -290,6 +290,9 @@
     onchange={(e) => setScene("/engine/grid/opacity", ssys.grid?.opacity ?? null, Number((e.currentTarget as HTMLInputElement).value))}
   />
 </SettingsRow>
+<SettingsRow label={ctx.t("gameSettings.scene.editGrid")}>
+  <button type="button" onclick={() => ctx.scene.requestTool("grid")}>{ctx.t("gameSettings.scene.editGrid")}</button>
+</SettingsRow>
 <SettingsRow
   label={ctx.t("gameSettings.scene.distancePerCell")}
   changed={ssys.grid?.distance != null}

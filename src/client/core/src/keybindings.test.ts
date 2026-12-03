@@ -147,6 +147,26 @@ describe("KeybindingsController dispatch", () => {
     expect(unclaimed.defaultPrevented).toBe(false);
   });
 
+  it("a binding whose when() is false is skipped: no action, no preventDefault, and a live binding on the same combo wins", () => {
+    const { target, controller } = setup();
+    const off = vi.fn();
+    const on = vi.fn();
+    let live = false;
+    controller.register("m", "a", { defaultCombo: "KeyK", labelKey: "m.a", action: off, when: () => live });
+    controller.register("n", "b", { defaultCombo: "KeyK", labelKey: "n.b", action: on });
+    target.dispatchEvent(keydown({ code: "KeyK" }));
+    expect(off).not.toHaveBeenCalled();
+    expect(on).toHaveBeenCalledTimes(1);
+    controller.register("m", "c", { defaultCombo: "KeyJ", labelKey: "m.c", action: off, when: () => live });
+    const unclaimed = keydown({ code: "KeyJ" });
+    target.dispatchEvent(unclaimed);
+    expect(unclaimed.defaultPrevented).toBe(false);
+    live = true;
+    target.dispatchEvent(keydown({ code: "KeyJ" }));
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(controller.allBindings().map((b) => b.bindingId)).toContain("c");
+  });
+
   it("a rebind changes which combo triggers the action without re-registering", () => {
     const { target, controller } = setup();
     const action = vi.fn();

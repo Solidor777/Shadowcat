@@ -2,7 +2,7 @@ import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveView
 import type { ReadableDocuments, WireDocument, SceneEngine, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
-import type { CameraTransform, VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
+import type { GridPreview, CameraTransform, VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
 import type { EasingMode, TokenTweenConfig } from "./easing";
 import { computeFogBlendFactor, chooseVisionSample } from "./fog-blend";
 import { blendLightCells, lightSampleCells, lightSampleCellKeys } from "./light-sweep";
@@ -271,6 +271,11 @@ export class RenderEngine implements SceneToolHost {
   private readonly lighting: Lighting;
   /** Reassignable: the active scene's grid drives snapping + lines. */
   private grid: Grid;
+  /** The scene's stored grid spec, as last passed to the constructor or `setGrid`; the active
+   * `grid` is this stored spec with the preview's cell size laid over it while a preview is open. */
+  private gridSpec: GridSpec;
+  /** The open grid-edit draft, or `null`; see `previewGrid`. */
+  private gridPreview: GridPreview | null = null;
   /** The active grid's line opacity, `0..1`; 0 draws no grid lines. */
   private gridOpacity: number;
   /** Scene-level snap-to-grid toggle; default enabled. Disabled makes `snap`
@@ -548,6 +553,7 @@ export class RenderEngine implements SceneToolHost {
     // A texture attach that resolves after its draw call is not a synchronous backend call, so
     // `wrapDirtyTracking` never sees it; the backend reports it through this listener instead.
     opts.backend.setContentChangedListener?.(() => { this.dirty = true; });
+    this.gridSpec = opts.grid;
     this.grid = new Grid(opts.grid);
     this.gridOpacity = opts.grid.opacity ?? DEFAULT_GRID_OPACITY;
     this.gridColor = opts.gridColor ?? 0x3a3a4a;
@@ -1752,11 +1758,46 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   setGrid(spec: GridSpec): void {
+    this.gridSpec = spec;
+    this.applyGrid();
+  }
+
+  /** Rebuilds the active grid from the stored spec, with the open preview's cell size laid over it,
+   * and redraws the lines and the bounds outline.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.applyGrid();
+   * ```
+   */
+  private applyGrid(): void {
+    const spec = this.gridPreview ? { ...this.gridSpec, size: this.gridPreview.size } : this.gridSpec;
     this.grid = new Grid(spec);
     this.gridOpacity = spec.opacity ?? DEFAULT_GRID_OPACITY;
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
     this.redrawGrid();
     this.redrawBoundsOutline();
+  }
+
+  /** `SceneToolHost.previewGrid`: draw a draft cell size, map offset and map scale on the viewed
+   * scene without writing a document. The draft cell size lies over the stored grid spec, so a
+   * `setGrid` that lands while the preview is open keeps the draft; `null` restores the stored
+   * values.
+   * @param draft The draft to draw, or `null` to end the preview.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.previewGrid({ size: 70, offsetX: 4, offsetY: 0, scale: 1 });
+   * engine.previewGrid(null);
+   * ```
+   */
+  previewGrid(draft: GridPreview | null): void {
+    this.gridPreview = draft;
+    this.reconciler.setPlacementPreview(draft ? { x: draft.offsetX, y: draft.offsetY, scale: draft.scale } : null);
+    this.applyGrid();
+    this.reconciler.reconcile();
   }
 
   /** Show or hide the outline of the scene's authored play-area rectangle (the rectangle inside

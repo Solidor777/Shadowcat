@@ -10,7 +10,7 @@ import { sceneToolsTour } from "./tour";
 describe("scene tools tour", () => {
   it("is contributed under the tour contract and passes registry validation", () => {
     const contributions = new ContributionRegistry();
-    sceneTools.register({ contributions } as never);
+    sceneTools.register({ contributions, keybindings: { register: () => ({ dispose() {}, conflictsWith: null }) } } as never);
     const tours = contributions.contributionsFor(TOUR_CONTRACT);
     expect(tours.map((c) => c.id)).toEqual(["scene-tools:tour"]);
     expect(tours[0].tour).toBe(sceneToolsTour);
