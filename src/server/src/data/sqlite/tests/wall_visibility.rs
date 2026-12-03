@@ -72,9 +72,16 @@ async fn floor(r: &SqliteRepository, id: Uuid) -> DocRole {
 
 #[test]
 fn wall_default_role_is_observer_only_for_an_explicit_true() {
-    assert_eq!(wall_default_role(Some(true)), DocRole::Observer);
-    assert_eq!(wall_default_role(Some(false)), DocRole::None);
-    assert_eq!(wall_default_role(None), DocRole::None);
+    assert_eq!(wall_default_role(Some(true), false), DocRole::Observer);
+    assert_eq!(wall_default_role(Some(false), false), DocRole::None);
+    assert_eq!(wall_default_role(None, false), DocRole::None);
+}
+
+#[test]
+fn wall_default_role_is_observer_for_a_door_whatever_the_flag() {
+    for flag in [None, Some(false), Some(true)] {
+        assert_eq!(wall_default_role(flag, true), DocRole::Observer);
+    }
 }
 
 #[tokio::test]
@@ -293,4 +300,316 @@ async fn moving_a_wall_into_a_scene_adopts_that_scenes_floor() {
     .await
     .unwrap();
     assert_eq!(floor(&r, wall.id).await, DocRole::None);
+}
+
+/// A wall under `scene` whose `engine.door` is `door`, asking for a GM-only floor.
+fn door_in(id: u128, world: Uuid, scene: Uuid, door: &str) -> Document {
+    let mut d = wall_in(id, world, scene, DocRole::None);
+    d.engine.as_mut().unwrap()["door"] = serde_json::json!(door);
+    d
+}
+
+/// The write that sets `engine.door` on a wall (`old` is the stored value).
+fn set_door(wall: Uuid, old: serde_json::Value, new: serde_json::Value) -> Operation {
+    Operation::Update {
+        doc_id: wall,
+        changes: vec![FieldChange {
+            remove: false,
+            path: "/engine/door".into(),
+            old,
+            new,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn a_door_created_in_a_hidden_scene_is_observable_and_a_plain_wall_is_not() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let door = door_in(2, w, scene.id, "closed");
+    let plain = wall_in(3, w, scene.id, DocRole::Observer);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: door.clone() },
+            Operation::Create { doc: plain.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
+    assert_eq!(floor(&r, plain.id).await, DocRole::None);
+}
+
+#[tokio::test]
+async fn a_flag_flip_leaves_door_walls_observable() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, Some(true));
+    let door = door_in(2, w, scene.id, "locked");
+    let plain = wall_in(3, w, scene.id, DocRole::Observer);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene.clone() },
+            Operation::Create { doc: door.clone() },
+            Operation::Create { doc: plain.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let off = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![set_flag(
+                scene.id,
+                serde_json::json!(true),
+                serde_json::json!(false),
+            )],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
+    assert_eq!(floor(&r, plain.id).await, DocRole::None);
+    // Only the plain wall's rewrite rides along with the scene write.
+    assert_eq!(off.command.ops.len(), 2);
+}
+
+#[tokio::test]
+async fn setting_and_clearing_a_door_moves_a_wall_between_the_two_cases() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let wall = wall_in(2, w, scene.id, DocRole::None);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: wall.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, wall.id).await, DocRole::None);
+
+    let on = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![set_door(
+                wall.id,
+                serde_json::Value::Null,
+                serde_json::json!("closed"),
+            )],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(floor(&r, wall.id).await, DocRole::Observer);
+    // The floor rewrite rides the same command as the door edit.
+    assert_eq!(on.command.ops.len(), 2);
+
+    // A door changing state is still a door: no floor rewrite.
+    let toggled = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![set_door(
+                wall.id,
+                serde_json::json!("closed"),
+                serde_json::json!("open"),
+            )],
+            3,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(toggled.command.ops.len(), 1);
+    assert_eq!(floor(&r, wall.id).await, DocRole::Observer);
+
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![Operation::Update {
+            doc_id: wall.id,
+            changes: vec![FieldChange {
+                remove: true,
+                path: "/engine/door".into(),
+                old: serde_json::json!("open"),
+                new: serde_json::Value::Null,
+            }],
+        }],
+        4,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, wall.id).await, DocRole::None);
+}
+
+#[tokio::test]
+async fn a_door_set_in_a_scene_showing_walls_changes_nothing() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, Some(true));
+    let wall = wall_in(2, w, scene.id, DocRole::None);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: wall.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let cmd = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![set_door(
+                wall.id,
+                serde_json::Value::Null,
+                serde_json::json!("closed"),
+            )],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(cmd.command.ops.len(), 1);
+    assert_eq!(floor(&r, wall.id).await, DocRole::Observer);
+}
+
+#[tokio::test]
+async fn a_failed_batch_leaves_a_door_edit_and_the_floor_unchanged() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let wall = wall_in(2, w, scene.id, DocRole::None);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: wall.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let res = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![
+                set_door(
+                    wall.id,
+                    serde_json::Value::Null,
+                    serde_json::json!("closed"),
+                ),
+                set_door(
+                    wall.id,
+                    serde_json::json!("stale"),
+                    serde_json::json!("open"),
+                ),
+            ],
+            2,
+            WriteOrigin::Client,
+        )
+        .await;
+    assert!(matches!(res, Err(DataError::Conflict(_))));
+    assert_eq!(floor(&r, wall.id).await, DocRole::None);
+    let stored = r.get_document(wall.id).await.unwrap().unwrap();
+    assert!(stored
+        .engine
+        .unwrap()
+        .get("door")
+        .is_none_or(|d| d.is_null()));
+}
+
+#[tokio::test]
+async fn a_door_wall_moved_into_a_hidden_scene_stays_observable() {
+    let (r, ctx, w) = gm_world().await;
+    let shown = scene_with(1, w, Some(true));
+    let hidden = scene_with(2, w, None);
+    let door = door_in(3, w, shown.id, "closed");
+    let plain = wall_in(4, w, shown.id, DocRole::None);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: shown.clone() },
+            Operation::Create {
+                doc: hidden.clone(),
+            },
+            Operation::Create { doc: door.clone() },
+            Operation::Create { doc: plain.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let moves = [door.id, plain.id]
+        .into_iter()
+        .map(|id| Operation::Move {
+            doc_id: id,
+            parent_id: Some(hidden.id),
+            old_parent_id: Some(shown.id),
+        })
+        .collect();
+    r.apply_intent(&ctx, w, moves, 2, WriteOrigin::Client)
+        .await
+        .unwrap();
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
+    assert_eq!(floor(&r, plain.id).await, DocRole::None);
+}
+
+#[tokio::test]
+async fn a_player_door_toggle_appends_no_floor_rewrite() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let door = door_in(2, w, scene.id, "closed");
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: door.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let cmd = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![set_door(
+                door.id,
+                serde_json::json!("closed"),
+                serde_json::json!("open"),
+            )],
+            2,
+            WriteOrigin::DoorToggle,
+        )
+        .await
+        .unwrap();
+    assert_eq!(cmd.command.ops.len(), 1);
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
 }

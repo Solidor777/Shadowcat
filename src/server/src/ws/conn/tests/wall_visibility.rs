@@ -281,3 +281,157 @@ async fn sight_light_sound_and_movement_walls_are_the_same_in_every_state() {
     assert_eq!(absent, on);
     assert_eq!(absent, off);
 }
+
+/// A wall under `scene` that carries `door` and asks for a GM-only role floor.
+fn door_under(world: Uuid, scene: Uuid, x: f64, door: &str) -> crate::data::document::Document {
+    let mut wall = wall_under(world, scene, x);
+    wall.permissions.default = DocRole::None;
+    wall.engine.as_mut().unwrap()["door"] = json!(door);
+    wall
+}
+
+/// The write that sets or clears a wall's `engine.door`.
+fn door_write(
+    wall: Uuid,
+    remove: bool,
+    old: serde_json::Value,
+    new: serde_json::Value,
+) -> Operation {
+    Operation::Update {
+        doc_id: wall,
+        changes: vec![FieldChange {
+            remove,
+            path: "/engine/door".into(),
+            old,
+            new,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn a_player_is_sent_the_door_walls_but_not_the_plain_walls_of_a_hidden_scene() {
+    let (repo, world, gm, player, scene) = wall_world().await;
+    let (plain, door) = (
+        wall_under(world, scene, 10.0),
+        door_under(world, scene, 20.0, "closed"),
+    );
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![
+            Operation::Create { doc: plain.clone() },
+            Operation::Create { doc: door.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let for_player = delivered(&repo, world, &player, 0).await;
+    assert!(for_player
+        .iter()
+        .any(|(_, k, id)| k == "create" && *id == door.id.to_string()));
+    assert!(for_player
+        .iter()
+        .all(|(_, _, id)| *id != plain.id.to_string()));
+    let for_gm = delivered(&repo, world, &gm, 0).await;
+    for wall in [&plain, &door] {
+        assert!(for_gm
+            .iter()
+            .any(|(_, k, id)| k == "create" && *id == wall.id.to_string()));
+    }
+}
+
+#[tokio::test]
+async fn setting_a_door_sends_the_player_the_wall_and_clearing_it_removes_it() {
+    let (repo, world, gm, player, scene) = wall_world().await;
+    let wall = wall_under(world, scene, 10.0);
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![Operation::Create { doc: wall.clone() }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let id = wall.id.to_string();
+    let set = repo
+        .apply_intent(
+            &gm,
+            world,
+            vec![door_write(
+                wall.id,
+                false,
+                serde_json::Value::Null,
+                json!("closed"),
+            )],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    let after_set = delivered(&repo, world, &player, 0).await;
+    assert!(
+        after_set
+            .iter()
+            .any(|(s, k, i)| *s == set.command.seq && k == "create" && *i == id),
+        "the door edit adds the wall to the player: {after_set:?}"
+    );
+    let clear = repo
+        .apply_intent(
+            &gm,
+            world,
+            vec![door_write(
+                wall.id,
+                true,
+                json!("closed"),
+                serde_json::Value::Null,
+            )],
+            3,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    let after_clear = delivered(&repo, world, &player, set.command.seq).await;
+    assert!(
+        after_clear
+            .iter()
+            .any(|(s, k, i)| *s == clear.command.seq && k == "delete" && *i == id),
+        "clearing the door removes the wall from the player: {after_clear:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_player_opens_a_door_on_a_hidden_scene_and_is_sent_the_door_wall_and_the_change() {
+    let (repo, room, _gm, player, scene_id, wall_id) =
+        super::door_toggle::door_room("closed").await;
+    let world = room.world_id;
+    let before = delivered(&repo, world, &player, 0).await;
+    assert!(
+        before
+            .iter()
+            .any(|(_, k, id)| k == "create" && *id == wall_id.to_string()),
+        "control: the door wall is in the player's replay while the scene hides walls: {before:?}"
+    );
+    let reply = handle_toggle_door(
+        &room,
+        repo.as_ref(),
+        &player,
+        super::door_toggle::door_req(
+            crate::test_ids::test_uuid(0xD2F0),
+            scene_id,
+            wall_id,
+            crate::data::engine::DoorState::Open,
+        ),
+    )
+    .await;
+    assert!(reply.is_none(), "the toggle succeeds: {reply:?}");
+    let after = delivered(&repo, world, &player, 0).await;
+    assert!(
+        after
+            .iter()
+            .any(|(_, k, id)| k == "update" && *id == wall_id.to_string()),
+        "the door change reaches the player: {after:?}"
+    );
+}

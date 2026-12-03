@@ -595,3 +595,59 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     await close();
   }
 });
+
+/** Where the third-party torch bearer stands in the door test: on the observer's own side of the
+ * door, so the torch lights the observer and the door's cells. */
+const DOOR_BEARER = { x: 120, y: 310 };
+/** The door: a vertical wall segment 90 units east of the observer, inside the door's 1.5-cell
+ * reach and in the observer's lit line of sight. */
+const DOOR = { x: 300, y0: 260, y1: 360 };
+/** An ordinary wall far from the observer; the player must never be sent it. */
+const PLAIN_WALL = { x: 800, y0: 160, y1: 260 };
+
+test("a player opens and closes a door on a scene that hides its walls, and is sent no plain wall", async ({
+  page,
+  browser,
+  account,
+}) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const gm = page;
+  const { player, close } = await setupTorchScene(
+    gm,
+    browser,
+    account,
+    `Door World ${Date.now().toString(36)}`,
+    OBSERVER,
+    DOOR_BEARER,
+  );
+  try {
+    await gm.getByTestId("tool-wall").click();
+    await dragAt(gm, { x: DOOR.x, y: DOOR.y0 }, { x: DOOR.x, y: DOOR.y1 });
+    await dragAt(gm, { x: PLAIN_WALL.x, y: PLAIN_WALL.y0 }, { x: PLAIN_WALL.x, y: PLAIN_WALL.y1 });
+    await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "2", { timeout: 15_000 });
+    // The scene hides walls and neither wall is a door yet, so the player holds neither.
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
+
+    // The GM turns the first wall into a closed door through the wall editor.
+    await openPanel(gm, "scene-tools:inspector");
+    await activateTool(gm, "select");
+    await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeVisible();
+    await chooseOption(gm.getByTestId("wall-door"), "Closed");
+
+    // Only the door reaches the player's store; the plain wall stays GM-only.
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
+    await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "2");
+
+    // The player clicks the door: select tool, hit-test on the wall in the player's store, then
+    // `toggleDoor` and the server's gate. The GM's open wall editor shows the door's state live.
+    await frameStage(player);
+    await activateTool(player, "select");
+    await clickAt(player, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-door")).toContainText("Open", { timeout: 15_000 });
+    await clickAt(player, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-door")).toContainText("Closed", { timeout: 15_000 });
+  } finally {
+    await close();
+  }
+});

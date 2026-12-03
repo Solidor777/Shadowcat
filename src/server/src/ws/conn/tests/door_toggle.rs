@@ -10,7 +10,7 @@ use super::*;
 /// A scene (grid 100, unrestricted, environment-lit) with a player-owned token at (50,50) and
 /// a door wall at x=150, y∈[100,200] carrying `door` — the same geometry
 /// `ws::room::tests::door_toggle` uses, where reach and line of sight both hold for the token.
-async fn door_room(
+pub(super) async fn door_room(
     door: &str,
 ) -> (
     std::sync::Arc<SqliteRepository>,
@@ -137,7 +137,7 @@ async fn door_room(
 }
 
 /// The one-line request builder.
-fn door_req(
+pub(super) fn door_req(
     request_id: Uuid,
     scene_id: Uuid,
     wall_id: Uuid,
