@@ -562,7 +562,9 @@ export function deterministicId(namespace: string, name: string): string {
 
 /** Whether a scene draws its wall layer unaided: its `wallsVisible` is `true`. An absent engine or
  * flag is off. The one definition the render engine's wall layer and the select tool's wall
- * pick both read, so a wall that is not drawn is never hit-testable.
+ * pick both read: while it is `false`, a plain wall is drawn only for the wall tool and is not
+ * hit-testable by the select tool, but a door wall (`isDoorWall`) stays drawn and hit-testable
+ * so it can still be opened and closed.
  * @param engine The scene's engine body, or `undefined` when the scene is missing.
  * @returns `true` when the scene shows its walls.
  * @example
@@ -575,6 +577,24 @@ export function deterministicId(namespace: string, name: string): string {
  */
 export function sceneShowsWalls(engine: Pick<SceneEngine, "wallsVisible"> | undefined): boolean {
   return engine?.wallsVisible === true;
+}
+
+/** Whether a wall's engine body carries a door: `door` is set, whatever its `DoorState`. The one
+ * client definition of a door wall, which the server's wall-visibility rule mirrors (it keeps
+ * door walls readable by players on a scene that hides its walls); it names no state, so a state
+ * added to `DoorState` is a door with no edit here.
+ * @param engine The wall's engine body, or `undefined` when the wall is missing.
+ * @returns `true` when the wall is a door.
+ * @example
+ * ```ts
+ * import { isDoorWall } from "@shadowcat/core";
+ *
+ * isDoorWall({ door: "closed" }); // true
+ * isDoorWall({ door: null }); // false
+ * ```
+ */
+export function isDoorWall(engine: Partial<Pick<WallEngine, "door">> | undefined): boolean {
+  return engine?.door != null;
 }
 
 /** A top-level scene document with a default square/100 grid and no background.

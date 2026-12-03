@@ -10,9 +10,8 @@
 //! cannot disagree. A door stays readable because a player opens it by clicking the wall, which
 //! needs the wall document in the player's store.
 //!
-//! `align_wall_roles` runs in both `apply_intent` and `apply_command` (undo and replay), so
-//! every wall create, move, update and flag change ends in the rule's state, a GM's direct edit
-//! of a wall's permissions included. `realign_stored_walls` applies the same mapping to stored
+//! `align_wall_roles` runs in `apply_intent`, so every wall create, move, update and flag change
+//! ends in the rule's state, a GM's direct edit of a wall's permissions included. `realign_stored_walls` applies the same mapping to stored
 //! rows at startup and after a world import, so walls stored before the rule existed and walls
 //! arriving in a bundle end in the state the rule gives.
 
@@ -24,6 +23,7 @@ use uuid::Uuid;
 use super::SqliteRepository;
 use crate::data::command::{apply_field_change, FieldChange, Operation};
 use crate::data::document::{DocRole, Document};
+use crate::data::engine::geometry::DoorState;
 use crate::data::DataError;
 
 /// The doc_type of a wall document.
@@ -33,15 +33,13 @@ const SCENE_DOC_TYPE: &str = "scene";
 /// JSON pointer of a wall's role floor.
 const WALL_DEFAULT_POINTER: &str = "/permissions/default";
 
-/// Whether a wall body (`engine`) carries a door: `engine.door` is `closed`, `open` or
-/// `locked`. Any other value, or no key, is an ordinary wall.
-fn engine_has_door(engine: Option<&serde_json::Value>) -> bool {
-    matches!(
-        engine
-            .and_then(|e| e.get("door"))
-            .and_then(serde_json::Value::as_str),
-        Some("closed" | "open" | "locked")
-    )
+/// Whether a wall body (`engine`) carries a door: `engine.door` parses as a `DoorState`, so a
+/// state added to that enum is a door here with no further edit. A missing key, null or a value
+/// that is no `DoorState` is an ordinary wall.
+pub(super) fn engine_has_door(engine: Option<&serde_json::Value>) -> bool {
+    engine
+        .and_then(|e| e.get("door"))
+        .is_some_and(|door| serde_json::from_value::<DoorState>(door.clone()).is_ok())
 }
 
 /// The role floor a wall takes in a scene whose `walls_visible` is `walls_visible`, given
