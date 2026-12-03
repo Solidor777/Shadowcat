@@ -592,7 +592,7 @@ export class PixiBackend implements DisplayBackend {
     this.textureCache.beginLoad(url);
     let loaded = false;
     try {
-      // A load that produced nothing resolves `null` (the caller's "no art" path) rather than
+      // A load that produced nothing resolves `null` (the caller draws the token's fallback visual or leaves the node without art) rather than
       // rejecting — the same contract the extension gate produced for every load.
       const texture = await Assets.load<Texture>({ src: url, parser: "loadTextures" }).catch(() => null);
       if (texture !== null) this.textureCache.register(url, estimateTextureBytes(texture), Date.now());
@@ -1111,7 +1111,8 @@ export class PixiBackend implements DisplayBackend {
    * @param id The token document id (used to re-check `this.tokens.get(id) === node` in the async
    * completion callback).
    * @param node The token's render node, mutated in place.
-   * @param tokenSpec The resolved token tokenSpec; only `.visual`/`.w`/`.h` are read here.
+   * @param tokenSpec The resolved token tokenSpec; only `.visual`, `.fallbackVisual`, `.w` and `.h` are
+   * read here, and `node.artFailed` is written when the picture fails to load.
    * @example
    * ```
    * // private method; not part of the public API
@@ -1279,7 +1280,8 @@ export class PixiBackend implements DisplayBackend {
    * destroyed. The frame lives inside `visualContainer`, so it rotates with the art exactly as
    * the plain sprite does.
    * @param node The token render node whose frame to redraw.
-   * @param tokenSpec The resolved token tokenSpec; only `.visual`/`.w`/`.h` are read here.
+   * @param tokenSpec The resolved token tokenSpec; only `.visual`, `.fallbackVisual`, `.w` and `.h` are
+   * read here, and `.fallbackVisual` only while `node.artFailed` is set.
    * @example
    * ```
    * // private method; not part of the public API
