@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 import { pickDropdown } from "./dropdown-support";
@@ -73,7 +73,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -124,7 +124,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await expect(row).toHaveCount(1);
     await row.getByTestId("actor-open").click();
     const ownerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(ownerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(ownerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await closeActorSheet(ownerSheet);
     await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();
@@ -154,7 +154,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     await row.getByTestId("actor-open").click();
     const visionSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
     await visionSheet.getByTestId("vision-add").click();
-    await chooseOption(visionSheet.getByTestId("vision-mode-0"), "custom-1");
+    await pickDropdown(visionSheet.getByTestId("vision-mode-0"), { label: "custom-1" });
     await visionSheet.getByTestId("vision-range-0").fill("12");
     await visionSheet.getByTestId("vision-range-0").press("Tab");
     await closeActorSheet(visionSheet);

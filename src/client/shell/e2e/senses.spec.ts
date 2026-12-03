@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption, openPanel } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -128,7 +129,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -170,7 +171,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     // Hand the actor to the player; ownership of a LINKED token resolves through it.
     await row.getByTestId("actor-open").click();
     const lurkerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(lurkerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(lurkerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await closeActorSheet(lurkerSheet);
 
     // Place the player's token, then the raw target token 3 cells away.
@@ -218,7 +219,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     await visionSheet.getByTestId("vision-add").click();
     const modeSelect = visionSheet.getByTestId("vision-mode-0");
     await expect(modeSelect).toBeVisible();
-    await chooseOption(modeSelect, "Tremorsense");
+    await pickDropdown(modeSelect, { label: "Tremorsense" });
     await visionSheet.getByTestId("vision-range-0").fill("12");
     await visionSheet.getByTestId("vision-range-0").press("Tab"); // blur commits the change handler
     await closeActorSheet(visionSheet);

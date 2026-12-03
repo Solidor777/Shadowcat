@@ -1,4 +1,5 @@
-import { test, expect, login, chooseOption, openPanel } from "./fixtures";
+import { test, expect, login, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene } from "./stage-gestures";
 
@@ -102,13 +103,13 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
 
   // The create form's own bar editor: one bar, always shown, with the nameplate always shown.
   const form = actors.locator("form");
-  await chooseOption(form.getByTestId("create-nameplate-mode"), "To everyone, always");
+  await pickDropdown(form.getByTestId("create-nameplate-mode"), { label: "To everyone, always" });
   await form.getByTestId("bar-add").click();
   await form.getByTestId("bar-current").fill("7");
   await form.getByTestId("bar-current").press("Tab");
   await form.getByTestId("bar-max").fill("10");
   await form.getByTestId("bar-max").press("Tab");
-  await chooseOption(form.getByTestId("bar-mode"), "To everyone, always");
+  await pickDropdown(form.getByTestId("bar-mode"), { label: "To everyone, always" });
   await actors.getByRole("button", { name: "Create actor" }).click();
 
   const row = actors.getByRole("listitem");
@@ -141,7 +142,7 @@ test("a GM authors actor bars and a per-token bar override that persist", async 
   expect(delivered()?.bars.map((b) => [b.current, b.max, b.mode])).toEqual([[7, 10, "always"]]);
 
   // Switching to a custom list seeds it from the actor's; editing it leaves the actor untouched.
-  await chooseOption(source, "Custom");
+  await pickDropdown(source, { label: "Custom" });
   const tokenBars = inspector.locator(".token-bars").getByTestId("bar-current");
   await expect(tokenBars).toHaveValue("7");
   await tokenBars.fill("3");
