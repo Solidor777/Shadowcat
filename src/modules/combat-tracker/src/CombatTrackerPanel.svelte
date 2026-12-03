@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
@@ -185,6 +185,8 @@
     return { destroy: () => rowEls.delete(id) };
   }
   let hover = $state<DropResult | null>(null);
+  // The one open row menu: every row reports its request here, so a single `ContextMenu` serves all rows.
+  let rowMenu = $state<ContextMenuRequest | null>(null);
   const drag = createDragController({
     axis: "vertical",
     snapToNearest: true,
@@ -268,14 +270,17 @@
 
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} {notation} {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
     <div class="rows" class:compact>
       {#each rows as row, i (row.doc.id)}
         <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
-          <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} {compact} />
+          <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
         </div>
       {/each}
     </div>
+    {#if rowMenu}
+      <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+    {/if}
     <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
     <CombatBottomBar combat={selectedCombat} busy={busy || frozen} {run} />
   {:else if ctx.role === "gm"}

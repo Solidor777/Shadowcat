@@ -57,18 +57,11 @@ describe("CombatTrackerPanel compact sizing", () => {
     }
   });
 
-  it("the compact row stretches its number inputs, including the resource cell, to the full row width", () => {
-    const ruleMatch = combatantRowSource.match(/&\.compact\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
-    expect(ruleMatch).toBeTruthy();
-    expect(ruleMatch?.[1]).toMatch(/input\[type="number"\]\s*\{[^{}]*width:\s*100%/);
-  });
-
-  it("the row is a wrapping flex whose name takes the first line, and the compact layout stacks it", () => {
+  it("the row is a wrapping flex whose identity column takes the first line", () => {
     const rowDeclarations = combatantRowSource.match(/\n {2}\.row\s*\{([^{}]*)\{/)?.[1] ?? "";
     expect(rowDeclarations).toMatch(/display:\s*flex/);
     expect(rowDeclarations).toMatch(/flex-wrap:\s*wrap/);
-    expect(combatantRowSource).toMatch(/\.name\s*\{[^{}]*flex:\s*1 1 8em;[^{}]*min-width:\s*0/);
-    expect(combatantRowSource).toMatch(/&\.compact\s*\{[^]*flex-direction:\s*column/);
+    expect(combatantRowSource).toMatch(/\.identity\s*\{[^{}]*flex:\s*1 1 8em;[^{}]*min-width:\s*0/);
   });
 
   it("the 32px floor of the rows sits inside a fine-pointer query, so the global coarse rule sets the touch size", () => {

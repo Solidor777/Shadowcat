@@ -945,9 +945,9 @@ pub(crate) struct CombatTriggerTail<'a> {
     /// kinds) — the firing pass's lookup table.
     pub snap: &'a crate::combat::CombatSnapshot,
     /// The transition's turn/round boundary record (empty for every intent
-    /// but a boundary-crossing `start`/`advance`).
+    /// but a boundary-crossing `start`, `advance` or `advance_round`).
     pub plan: Vec<crate::combat::transition::TurnRoundBoundary>,
-    /// Whether the committed intent was a `CombatRewind`: its commit re-arms
+    /// Whether the committed intent was a `CombatRewind` or `CombatRewindRound`: its commit re-arms
     /// the combat's `turn_round_dedup` entry (recovery re-runs on the
     /// re-crossed boundaries, so the triggers riding them re-fire too).
     pub rewind: bool,
@@ -3573,7 +3573,7 @@ impl Room {
     }
 
     /// The turn/round-scoped region-trigger fire site: fires the turn/round
-    /// boundaries a COMMITTED `CombatStart`/`CombatAdvance` transition
+    /// boundaries a COMMITTED `CombatStart`/`CombatAdvance`/`CombatAdvanceRound` transition
     /// crossed (`combat::transition::TurnRoundBoundary` — recorded by the
     /// pure transition, applied here) against the trigger-bearing regions
     /// each boundary combatant's token is a recorded member of

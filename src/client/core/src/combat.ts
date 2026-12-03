@@ -310,7 +310,7 @@ export interface CombatApi {
 
 /**
  * Framework-neutral combat controller: reads compose the optimistic document view with the
- * server-resolved `"combat"` channel; intents dispatch the eight `combat_*` frames; document
+ * server-resolved `"combat"` channel; intents dispatch the ten `combat_*` frames; document
  * helpers build/mutate combat documents through ordinary intents. Imports no Svelte and holds
  * no rune -- exposed to Svelte modules as `AppContext.combat: CombatApi` and to every module as
  * the host-provided service `COMBAT_SERVICE`.

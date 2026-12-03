@@ -19,8 +19,9 @@
   const engine = $derived(combat.engine as CombatEngine);
   const can = $derived(ctx.combat.canAct(combat.id));
   const isGm = $derived(ctx.role === "gm");
-  /** Whether the first round has begun; before it, the middle slot starts the combat. */
-  const started = $derived(engine.round > 0);
+  /** Whether the server will step this combat: it refuses every turn step unless the combat is
+   * the scene's active one, so the middle slot offers Start (which also resumes) until then. */
+  const running = $derived(engine.active);
 
   /**
    * Ends the combat after a confirmation.
@@ -46,14 +47,16 @@
   {#if isGm}
     <IconButton svg={ICONS.skipBack} label={ctx.t("combatTracker.prevRound")} testid="combat-tracker:rewind-round" disabled={busy || !can.rewind} onclick={() => void run(() => ctx.combat.rewindRound(combat.id))} />
     <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.prevTurn")} testid="combat-tracker:rewind" disabled={busy || !can.rewind} onclick={() => void run(() => ctx.combat.rewind(combat.id))} />
-    {#if started}
-      <IconButton svg={ICONS.stop} label={ctx.t("combatTracker.endCombat")} testid="combat-tracker:end" danger disabled={busy || !can.end} onclick={() => void endCombat()} />
+    {#if running}
+      <button type="button" class="middle btn-danger" data-testid="combat-tracker:end" disabled={busy || !can.end} onclick={() => void endCombat()}>{ctx.t("combatTracker.endCombat")}</button>
     {:else}
-      <IconButton svg={ICONS.play} label={ctx.t("combatTracker.start")} testid="combat-tracker:start" primary disabled={busy || !can.start} onclick={() => void run(() => ctx.combat.start(combat.id))} />
+      <button type="button" class="middle btn-primary" data-testid="combat-tracker:start" disabled={busy || !can.start} onclick={() => void run(() => ctx.combat.start(combat.id))}>{ctx.t("combatTracker.start")}</button>
     {/if}
-    <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.nextTurn")} testid="combat-tracker:advance" primary={started} disabled={busy || !can.advance} onclick={() => void run(() => ctx.combat.advance(combat.id))} />
-    <IconButton svg={ICONS.skipForward} label={ctx.t("combatTracker.nextRound")} testid="combat-tracker:advance-round" disabled={busy || !can.advance} onclick={() => void run(() => ctx.combat.advanceRound(combat.id))} />
-  {:else if can.advance}
+    {#if running}
+      <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.nextTurn")} testid="combat-tracker:advance" primary disabled={busy || !can.advance} onclick={() => void run(() => ctx.combat.advance(combat.id))} />
+      <IconButton svg={ICONS.skipForward} label={ctx.t("combatTracker.nextRound")} testid="combat-tracker:advance-round" disabled={busy || !can.advance} onclick={() => void run(() => ctx.combat.advanceRound(combat.id))} />
+    {/if}
+  {:else if running && can.advance}
     <span class="next-turn">
       <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.endMyTurn")} testid="combat-tracker:end-my-turn" primary disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))} />
     </span>
@@ -61,20 +64,22 @@
 </div>
 
 <style lang="scss">
-  // Five fixed columns so each control keeps its slot whichever are present. The bar sticks to the
-  // bottom of the panel's scroll area so the clock steps stay reachable beside a long row list.
+  // The bar is the last item of the panel's column and takes its own height in the flow, so it
+  // never lies over a row however far the dock scrolls. The middle control takes the free width
+  // so the two step pairs sit at the edges.
   .bar {
-    position: sticky;
-    bottom: 0;
-    background: var(--surface-base);
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    justify-items: center;
+    display: flex;
+    align-items: center;
     gap: var(--gap-group);
   }
 
-  // A player's one control sits in the Next turn slot.
+  .middle {
+    flex: 1 1 auto;
+    min-height: var(--input-height-coarse);
+  }
+
+  // A player's one control sits at the Next turn end of the bar.
   .next-turn {
-    grid-column: 4;
+    margin-inline-start: auto;
   }
 </style>
