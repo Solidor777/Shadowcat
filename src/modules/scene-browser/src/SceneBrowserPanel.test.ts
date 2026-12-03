@@ -402,3 +402,16 @@ describe("SceneBrowserPanel buttons", () => {
     expect(container.querySelector(".picker .clear")).not.toBeNull();
   });
 });
+
+describe("SceneBrowserPanel arrow keys", () => {
+  it("makes the scene name buttons one Tab stop and ArrowDown moves to the next scene", async () => {
+    const store = seed();
+    const { container } = render(SceneBrowserPanel, { context: setAppContextForTest({ documents: store, store, role: "gm" }) });
+    const names = [...container.querySelectorAll<HTMLElement>(".row .name")];
+    expect(names).toHaveLength(2);
+    expect(names.filter((n) => n.getAttribute("tabindex") === "0")).toHaveLength(1);
+    names[0]!.focus();
+    await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(names[1]);
+  });
+});

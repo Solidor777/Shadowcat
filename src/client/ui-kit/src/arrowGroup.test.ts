@@ -65,3 +65,27 @@ test("a disabled middle item is skipped", () => {
   press(b[0]!, "ArrowRight");
   expect(document.activeElement).toBe(b[2]);
 });
+
+test("a key pressed with Alt, Ctrl or Meta is left alone", () => {
+  const b = mount(false);
+  b[0]!.focus();
+  for (const mod of ["altKey", "ctrlKey", "metaKey"] as const) {
+    b[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true, [mod]: true }));
+    expect(document.activeElement).toBe(b[0]);
+  }
+});
+
+test("items added after attach become non-stops, and a removed stop falls back to the first item", async () => {
+  host = document.createElement("div");
+  host.innerHTML = "<button>a</button><button>b</button>";
+  document.body.appendChild(host);
+  const items = (): HTMLElement[] => [...host!.querySelectorAll("button")];
+  createArrowGroup({ getItems: items, orientation: "horizontal" }).attach(host);
+  const extra = document.createElement("button");
+  host.appendChild(extra);
+  await Promise.resolve();
+  expect(items().map((x) => x.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+  host.querySelector("button")!.remove();
+  await Promise.resolve();
+  expect(items().map((x) => x.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+});

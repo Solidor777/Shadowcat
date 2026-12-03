@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, createArrowGroup, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
@@ -260,6 +260,15 @@
       dispatchReorder(index, index + 1);
     }
   }
+
+  /** The row list element, for the arrow-key group. */
+  let listEl = $state<HTMLElement | null>(null);
+  // The row list is one Tab stop: arrow keys move between the rows' name buttons.
+  $effect(() => {
+    const list = listEl;
+    if (list === null) return;
+    return createArrowGroup({ getItems: () => [...list.querySelectorAll<HTMLElement>(".name")], orientation: "vertical" }).attach(list);
+  });
 </script>
 
 <section class="combat-tracker" class:compact aria-label={ctx.t("combatTracker.title")}>
@@ -271,7 +280,7 @@
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
     <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
-    <div class="rows" class:compact>
+    <div class="rows" class:compact bind:this={listEl}>
       {#each rows as row, i (row.doc.id)}
         <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
           <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />

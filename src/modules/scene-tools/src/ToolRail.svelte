@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
@@ -284,6 +284,17 @@
     { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
     { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
+  /** The rail element, for the arrow-key group. */
+  let railEl = $state<HTMLElement | null>(null);
+  // The rail is one Tab stop; arrow keys move along it (down the column, or across the compact strip).
+  $effect(() => {
+    const rail = railEl;
+    if (rail === null) return;
+    return createArrowGroup({
+      getItems: () => [...rail.querySelectorAll<HTMLElement>(":scope > button")],
+      orientation: compact ? "horizontal" : "vertical",
+    }).attach(rail);
+  });
   const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
   // "Use portal" affordance: the selected tokens that stand in a portal region and that this user
   // may plausibly act for (GM, or the effective owner). Advisory only, like `canActAsSelected`:
@@ -343,7 +354,7 @@
   }
 </script>
 
-<div class="tool-rail" class:compact role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
+<div class="tool-rail" class:compact bind:this={railEl} role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
   {#each visibleTools as tool (tool.id)}
     <button
       type="button"

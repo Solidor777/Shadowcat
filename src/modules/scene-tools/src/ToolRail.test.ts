@@ -788,3 +788,14 @@ test("a player's request for a GM-only tool is refused and opens no panel", asyn
   expect(scene.requestTool("wall")).toBe(false);
   expect(open).not.toHaveBeenCalled();
 });
+
+test("the rail is one Tab stop and ArrowDown moves focus to the next tool", async () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
+  expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+  buttons[0]!.focus();
+  await fireEvent.keyDown(buttons[0]!, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(buttons[1]);
+  expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
+});

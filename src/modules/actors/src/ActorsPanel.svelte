@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
   import ActorRow from "./ActorRow.svelte";
@@ -271,6 +271,15 @@
     }
     return items;
   }
+
+  /** The row list element, for the arrow-key group. */
+  let listEl = $state<HTMLElement | null>(null);
+  // The row list is one Tab stop: arrow keys move between the rows' name buttons.
+  $effect(() => {
+    const list = listEl;
+    if (list === null) return;
+    return createArrowGroup({ getItems: () => [...list.querySelectorAll<HTMLElement>(".actor-row .name")], orientation: "vertical" }).attach(list);
+  });
 </script>
 <section class="actors" data-tour="actors.panel">
   <h2 class="panel-title">{t("actors.title")}</h2>
@@ -282,7 +291,7 @@
     aria-label={t("actors.search")}
     bind:value={query}
   />
-  <ul class="list" data-tour="actors.list">
+  <ul class="list" data-tour="actors.list" bind:this={listEl}>
     {#each visibleActors as a (a.id)}
       <li>
         <ActorRow

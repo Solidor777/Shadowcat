@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/svelte";
+import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
 import { DocumentStore, buildWorldSettingsDoc } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ToolRail from "./ToolRail.svelte";
@@ -19,4 +19,13 @@ test("the compact strip keeps the paused note as visible text", () => {
   });
   render(ToolRail, { context: setAppContextForTest({ role: "player", documents: docs }) });
   expect(screen.getByTestId("moves-paused-note").textContent).toBe("tools.paused");
+});
+
+test("the compact strip is one Tab stop and ArrowRight moves focus to the next tool", async () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "gm" }) });
+  const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
+  expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+  buttons[0]!.focus();
+  await fireEvent.keyDown(buttons[0]!, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(buttons[1]);
 });

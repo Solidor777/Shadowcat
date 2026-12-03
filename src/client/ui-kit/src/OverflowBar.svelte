@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createArrowGroup } from "./arrowGroup";
   import { createMenuKeyboard } from "./MenuKeyboard";
   import { disabledReason } from "./disabledReason";
   import { t } from "./i18n.svelte";
@@ -101,6 +102,16 @@
     });
     observer.observe(rootEl);
     return () => observer.disconnect();
+  });
+
+  // The visible actions and the More button are one Tab stop; arrow keys move along the bar.
+  $effect(() => {
+    const root = rootEl;
+    if (!root) return;
+    return createArrowGroup({
+      getItems: () => [...root.querySelectorAll<HTMLElement>(":scope > .sc-overflow-visible > button")],
+      orientation: "horizontal",
+    }).attach(root);
   });
 
   // Moves focus to the first enabled menu item when the More menu opens.

@@ -112,3 +112,14 @@ describe("SettingsLayout", () => {
     expect(container.querySelector("[role='tabpanel']")).not.toBeNull();
   });
 });
+
+describe("SettingsLayout arrow keys", () => {
+  it("makes the category list one Tab stop and ArrowDown moves to the next category", async () => {
+    const { container } = render(Harness);
+    const buttons = [...container.querySelectorAll<HTMLElement>("[data-category]")];
+    expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+    buttons[0]!.focus();
+    await fireEvent.keyDown(buttons[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(buttons[1]);
+  });
+});

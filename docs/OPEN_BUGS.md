@@ -84,11 +84,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   appeared. The walk script's drag target may have been an unroutable cell (walls are visible),
   so this is unconfirmed. Report id player-play-BUG-05 in `docs/ux-audit/ux-audit.md`.
 
-## UX audit — chat tabs have no arrow-key movement
-
-- [Low, CONFIRMED] The chat channel filters carry `role="tab"` but have no arrow-key movement and no
-  roving tabindex, which the tab pattern requires; keyboard users tab through every filter.
-
 ## UX audit — tablet chat composer textarea is squeezed
 
 - [Medium, CONFIRMED] On tablet the chat panel is about 320px wide, and the composer's textarea is

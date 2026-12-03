@@ -2,6 +2,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import {
     getAppContext,
+    createArrowGroup,
     Icon,
     ICONS,
     ContextMenu,
@@ -346,6 +347,15 @@
     }
     return handlers;
   }
+
+  /** The row list element, for the arrow-key group. */
+  let listEl = $state<HTMLElement | null>(null);
+  // The row list is one Tab stop: arrow keys move between the rows' name buttons.
+  $effect(() => {
+    const list = listEl;
+    if (list === null) return;
+    return createArrowGroup({ getItems: () => [...list.querySelectorAll<HTMLElement>(".row > .name")], orientation: "vertical" }).attach(list);
+  });
 </script>
 
 <section class="scene-browser" aria-label={t("sceneBrowser.title")} data-tour="scene-browser.panel">
@@ -360,7 +370,7 @@
       {/if}
     </div>
   {/if}
-  <ul class="list" data-tour="scene-browser.list">
+  <ul class="list" data-tour="scene-browser.list" bind:this={listEl}>
     {#each scenes as scene, i (scene.id)}
       {@const src = thumbSrc(scene)}
       {@const status = thumbState(src)}

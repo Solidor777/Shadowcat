@@ -129,3 +129,19 @@ describe("OverflowBar", () => {
     expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
   });
 });
+
+describe("OverflowBar arrow keys", () => {
+  it("is one Tab stop and ArrowRight moves focus to the next item", async () => {
+    stubObserver(1000);
+    stubWidths();
+    const items = [0, 1, 2].map((i) => ({ id: "k" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    const buttons = [...screen.getByRole("toolbar", { name: "Tools" }).querySelectorAll<HTMLElement>(".sc-overflow-visible button")];
+    expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+    buttons[0]!.focus();
+    await fireEvent.keyDown(buttons[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
+  });
+});

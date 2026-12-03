@@ -723,3 +723,29 @@ test("skip links reach the map, the panels and chat", async ({ page, account }) 
     expect(await page.evaluate((id) => document.getElementById(id) !== null, target)).toBe(true);
   }
 });
+
+test("Tab moves group to group", async ({ page, account }) => {
+  await enterFreshWorld(page, `Tab Groups ${Date.now().toString(36)}`, account);
+  await openPanel(page, "chat:panel");
+  await expect(page.locator("#sc-chat")).toBeVisible();
+  // A reload resets the sequential-focus starting point to the top of the document.
+  await page.reload();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect(page.locator("#sc-chat")).toBeVisible();
+  const limit = 60;
+  const visited: string[] = [];
+  let stops = 0;
+  for (; stops < limit; stops += 1) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (el === null || el === document.body) return null;
+      return `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}[${el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.className}]`;
+    });
+    if (stop === null) break;
+    visited.push(stop);
+  }
+  expect(stops, "Tab never left the page within the limit").toBeLessThan(limit);
+  // The three skip links count as stops; each control group is one stop.
+  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(15);
+});

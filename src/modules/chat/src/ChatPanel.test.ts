@@ -539,3 +539,16 @@ describe("ChatPanel — skip-link target", () => {
     expect(container.querySelector("section.chat")?.id).toBe("sc-chat");
   });
 });
+
+describe("ChatPanel — channel tabs arrow keys", () => {
+  it("is one Tab stop and ArrowRight on a tab focuses the next tab", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { ooc: { name: "OOC" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCard() }) });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.length).toBeGreaterThanOrEqual(3);
+    expect(tabs.filter((tab) => tab.getAttribute("tabindex") === "0")).toHaveLength(1);
+    tabs[0]!.focus();
+    await fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tabs[1]);
+  });
+});

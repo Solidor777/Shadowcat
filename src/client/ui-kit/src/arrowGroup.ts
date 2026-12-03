@@ -38,6 +38,9 @@ function isDisabledItem(el: HTMLElement): boolean {
  * Build a roving-tabindex group (WAI-ARIA APG "roving tabindex"): exactly one item has
  * `tabindex="0"`, the rest `-1`, and arrow keys along `orientation` move focus and the tab stop.
  * Home and End jump to the first and last enabled item. Menus keep `createMenuKeyboard`.
+ * Keys pressed with Alt, Ctrl or Meta are left alone (they belong to browser and host shortcuts).
+ * `attach` also watches the container for added or removed items and for items becoming
+ * enabled or disabled, so the group keeps exactly one Tab stop while its content changes.
  * @param opts - The item source, orientation, wrap flag and move callback.
  * @returns The group's `attach` and `setActive` handle.
  * @example
@@ -114,6 +117,7 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
    * onKeydown(new KeyboardEvent("keydown", { key: "End" }));
    */
   function onKeydown(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const items = opts.getItems();
     const from = items.findIndex((el) => el === event.target || el.contains(event.target as Node));
     if (from < 0) return;
@@ -162,12 +166,29 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
     if (hit !== undefined) applyStops(items, hit);
   }
 
+  /**
+   * Re-applies the Tab stop after the items changed, keeping the current stop when it is still an
+   * enabled item and otherwise falling back to the default stop.
+   * @example
+   * reapplyStops();
+   */
+  function reapplyStops(): void {
+    const items = opts.getItems();
+    const current = items.find((el) => el.getAttribute("tabindex") === "0" && !isDisabledItem(el));
+    applyStops(items, current ?? defaultStop(items));
+  }
+
   return {
     attach(container: HTMLElement): () => void {
       applyStops(opts.getItems(), defaultStop(opts.getItems()));
       container.addEventListener("keydown", onKeydown);
       container.addEventListener("focusin", onFocusin);
+      // Only childList and the disabled attributes are observed; applyStops writes `tabindex`,
+      // which must not re-trigger this observer.
+      const observer = new MutationObserver(reapplyStops);
+      observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled"] });
       return () => {
+        observer.disconnect();
         container.removeEventListener("keydown", onKeydown);
         container.removeEventListener("focusin", onFocusin);
       };

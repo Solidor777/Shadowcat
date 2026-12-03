@@ -996,3 +996,9 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   the stage reads the second scene's art at 0.5, 2 and 6 s, and again after reload then View; Activate
   unchanged. One configuration only.
 
+## Chat — the channel tabs have no arrow-key movement
+
+- [Low, FIXED] The channel filters carry `role="tab"` but were each a separate Tab stop with no arrow-key
+  movement. Fixed: `ChatPanel` applies `createArrowGroup` to the tablist, so it is one Tab stop and
+  Left/Right/Home/End move focus between the tabs. `createArrowGroup` also keeps the single Tab stop
+  when items are added, removed or disabled, and ignores keys pressed with Alt, Ctrl or Meta.

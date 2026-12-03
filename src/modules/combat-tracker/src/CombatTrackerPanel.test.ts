@@ -416,3 +416,28 @@ describe("CombatTrackerPanel row menu", () => {
     expect(getAllByRole("menuitem").length).toBe(4);
   });
 });
+
+describe("CombatTrackerPanel row list arrow keys", () => {
+  it("makes the name buttons one Tab stop and ArrowDown moves to the next row's name", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[] }).order = ["a", "b"];
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [
+      { op: "create", doc: c },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) },
+    ] });
+    const combat = fakeCombatApi(store, { role: "gm" });
+    const { container } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm" }),
+    });
+    const names = [...container.querySelectorAll<HTMLElement>(".rows .name")];
+    expect(names).toHaveLength(2);
+    expect(names.filter((n) => n.getAttribute("tabindex") === "0")).toHaveLength(1);
+    names[0]!.focus();
+    await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(names[1]);
+  });
+});

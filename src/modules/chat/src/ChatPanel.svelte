@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
   import {
     randomUuid,
     buildUpdate,
@@ -234,6 +234,14 @@
   });
 
   let container = $state<HTMLElement | undefined>(undefined);
+  /** The channel tab row, for the arrow-key group. */
+  let tabsEl = $state<HTMLElement | null>(null);
+  // The channel tabs are one Tab stop; arrow keys move focus between them.
+  $effect(() => {
+    const tabs = tabsEl;
+    if (tabs === null) return;
+    return createArrowGroup({ getItems: () => [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')], orientation: "horizontal" }).attach(tabs);
+  });
   let atBottom = $state(true);
   let showNewMessagesPill = $state(false);
   // Non-reactive: this checkpoint's decision is "did the rendered count grow"
@@ -418,7 +426,7 @@
 
 <section class="chat" id="sc-chat" data-tour="chat.panel">
   <div class="strip" data-tour="chat.channels">
-    <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
+    <div class="tabs" bind:this={tabsEl} role="tablist" aria-label={t("chat.channels")}>
       <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
       {#each channelEntries as [id, c] (id)}
         <button type="button" role="tab" aria-selected={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>

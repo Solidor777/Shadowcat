@@ -686,3 +686,16 @@ describe("ActorsPanel — buttons and title", () => {
     expect(container.querySelector("h2")?.classList.contains("panel-title")).toBe(true);
   });
 });
+
+describe("ActorsPanel — list arrow keys", () => {
+  it("makes the actor name buttons one Tab stop and ArrowDown moves to the next actor", async () => {
+    const store = storeWith(buildActorDoc("w1", "Aria", {} as never, "a1"), buildActorDoc("w1", "Borin", {} as never, "a2"));
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
+    const names = screen.getAllByTestId("actor-open");
+    expect(names).toHaveLength(2);
+    expect(names.filter((n) => n.getAttribute("tabindex") === "0")).toHaveLength(1);
+    names[0]!.focus();
+    await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(names[1]);
+  });
+});
