@@ -1074,6 +1074,7 @@ export const en: Messages = {
   "chat.docLink.unknownDocument": "Unknown document",
   "chat.docLink.unknownToken": "Unknown token",
   "chat.table.draw": "Draw",
+  "chat.table.title": "Table",
   "chat.table.noRow": "No matching row",
   "chat.secret.label": "Secret",
   "chat.table.nested": "Nested draw",

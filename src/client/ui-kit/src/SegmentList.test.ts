@@ -449,6 +449,27 @@ const tableDoc: WireDocument = {
 };
 
 describe("SegmentList — table_draw", () => {
+  it("shows the table name as the title, the roll in a chip and the row as the main line", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [tableDraw({ table_name: "Mock Loot", formula: "1d6", row: { index: 0, label: "Mock gem", content: [], nested: [] } })],
+        channel: "general",
+      },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("Mock Loot");
+    expect(container.querySelector(".table-draw-roll")?.textContent?.replace(/\s+/g, "")).toBe("1d6:4");
+    expect(container.querySelector(".table-draw-row-label")?.textContent).toBe("Mock gem");
+  });
+
+  it("titles a draw from an unnamed table with the generic table label", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [tableDraw({ table_name: "" })], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("chat.table.title");
+  });
+
   it("renders a nested draw indented under its parent", () => {
     const nested = tableDraw({
       table_id: "t2",
