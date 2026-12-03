@@ -4,7 +4,7 @@
   import SegmentList from "./SegmentList.svelte";
   import type { ChatSegment, UnknownSegment, DocLinkTarget, WireActorOwnerRef } from "@shadowcat/core";
   import { isKnownSegment } from "@shadowcat/core";
-  import { isEmojiOnly } from "./emojiOnly";
+  import { isEmojiOnly, isEmojiOnlyHtml } from "./emojiOnly";
   import RollTooltip from "./RollTooltip.svelte";
 
   /** A clickable "reroll this formula" segment, narrowed from `ChatSegment`. */
@@ -183,10 +183,14 @@
     return { destroy: () => node.removeEventListener("click", onClick) };
   }
 
-  /** Whether the whole body is one text segment holding only one to three emoji, so it draws larger. */
+  /** Whether the whole body is one text or html segment whose visible text is only one to three
+   * emoji, so it draws larger. The html form is what a world with Markdown or HTML on stores. */
   const emojiOnlyBody = $derived.by((): boolean => {
     const known = segments.filter(isKnownSegment);
-    return known.length === 1 && known[0].kind === "text" && isEmojiOnly(known[0].text);
+    if (known.length !== 1) return false;
+    const only = known[0];
+    if (only.kind === "text") return isEmojiOnly(only.text);
+    return only.kind === "html" && isEmojiOnlyHtml(only.sanitized_html);
   });
 
   /** Roll-button click: a fresh, public, sender-attributed `/roll` on the carrying message's
@@ -233,7 +237,7 @@
     the raw source URL is structurally never stored on any of those segments (only a Uuid asset
     id is), so there is no code path by which the viewer's browser could fetch a remote,
     attacker-chosen resource through this component. -->
-    <span class="seg-html" use:keepFragmentLinksOnPage>{@html s.sanitized_html}</span>
+    <span class="seg-html" class:emoji-only={emojiOnlyBody} use:keepFragmentLinksOnPage>{@html s.sanitized_html}</span>
   {:else if s.kind === "roll_embed"}
     <!-- `flavor` is author-written plain text: an escaped text node, never {@html}. -->
     {#if s.flavor}<span class="roll-flavor" data-testid="roll-flavor">{s.flavor}</span>{/if}

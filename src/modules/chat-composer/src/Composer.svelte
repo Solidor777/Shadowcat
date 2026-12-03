@@ -445,11 +445,12 @@
           queueMicrotask(autoGrow);
         }
       });
-      // An emoji-only message also pops up over the sender's token, sent with the message rather than
+      // An emoji-only public message also pops up over the sender's token (the relay reaches the whole
+      // scene, so a GM-only or whisper message never emotes), sent with the message rather than
       // after its acknowledgement: an accepted send has no ack frame (see `send`'s guard note), so
       // waiting for it would delay the emote by the whole silence window.
       const emote = sentText.trim();
-      if (emoteOverTokenPreference.enabled && isEmojiOnly(emote) && emoteByteLength(emote) <= EMOTE_MAX_BYTES) {
+      if (audience.kind === "public" && emoteOverTokenPreference.enabled && isEmojiOnly(emote) && emoteByteLength(emote) <= EMOTE_MAX_BYTES) {
         const emoteToken = emoteTokenId(pendingToken);
         if (emoteToken !== null) ctx.sendEmote(emoteToken, emote);
       }

@@ -625,6 +625,22 @@ describe("SegmentList — emoji-only body", () => {
     expect(container.querySelector(".seg-text")?.textContent).toBe("hi 😀");
   });
 
+  it("marks an html body whose visible text is only emoji", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>😀</p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-html.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves an html body with text, or with a formatted emoji beside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>hi <b>😀</b></p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
   it("does not mark an emoji beside another segment", () => {
     const { container } = render(SegmentList, {
       props: { segments: [{ kind: "text", text: "😀" }, { kind: "html", sanitized_html: "<b>x</b>" }], channel: "general" },

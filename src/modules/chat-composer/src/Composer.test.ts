@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { AppContext } from "@shadowcat/ui-kit";
 import { SpeakAsToken, TokenSelection } from "@shadowcat/ui-kit";
@@ -1214,6 +1214,17 @@ describe("Composer — emote over the sender's token", () => {
     renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote, speakAsToken });
     await typeAndSend("😀");
     await waitFor(() => expect(sendEmote).toHaveBeenCalledWith("t1", "😀"));
+  });
+
+  it("does not emote for a message that is not public", async () => {
+    for (const audience of [gmAudience, { kind: "whisper", recipients: ["u-other"] } as WireAudience]) {
+      const sendEmote = vi.fn();
+      const { send } = renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote, audience });
+      await typeAndSend("😀");
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(sendEmote).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
   it("does not emote when the setting is off", async () => {

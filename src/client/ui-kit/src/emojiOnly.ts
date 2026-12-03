@@ -31,3 +31,23 @@ export function isEmojiOnly(text: string): boolean {
   }
   return true;
 }
+
+/**
+ * Whether sanitized chat HTML shows nothing but one to three emoji: the markup is parsed inertly
+ * (a DOMParser document runs no script and loads no resource) and its visible text is tested
+ * with `isEmojiOnly`. A world with Markdown or HTML on stores a lone emoji as `<p>😀</p>`, so
+ * the plain-text check alone would miss it.
+ * @param html Sanitized HTML from an html chat segment.
+ * @returns `true` when the visible text is an emoji-only body.
+ * @example
+ * ```ts
+ * import { isEmojiOnlyHtml } from "./emojiOnly";
+ *
+ * isEmojiOnlyHtml("<p>😀</p>"); // true
+ * isEmojiOnlyHtml("<p>hi 😀</p>"); // false
+ * ```
+ */
+export function isEmojiOnlyHtml(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return isEmojiOnly(doc.body.textContent ?? "");
+}
