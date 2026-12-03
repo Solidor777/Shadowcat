@@ -677,7 +677,7 @@ async fn a_live_update_of_a_realigned_plain_wall_reaches_the_gm_and_not_the_play
     let room = reg.get_or_create(&repo, world).await.unwrap().unwrap();
     let event = crate::ws::room::RoomEvent::Event(std::sync::Arc::new(stored));
     let defaults = WorldCapDefaults::default();
-    let mut ops_for = |ctx: PermissionContext| {
+    let ops_for = |ctx: PermissionContext| {
         let (repo, room, defaults, event) = (&repo, &room, &defaults, &event);
         async move {
             let mut sink = CollectingSink(Vec::new());
