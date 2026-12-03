@@ -9,6 +9,12 @@
 //! of that mapping; the wall Create, Move, door edit and scene-flag change all read it, so they
 //! cannot disagree. A door stays readable because a player opens it by clicking the wall, which
 //! needs the wall document in the player's store.
+//!
+//! `align_wall_roles` runs in both `apply_intent` and `apply_command` (undo and replay), so
+//! every wall create, move, update and flag change ends in the rule's state, a GM's direct edit
+//! of a wall's permissions included. `realign_stored_walls` applies the same mapping to stored
+//! rows at startup and after a world import, so walls stored before the rule existed and walls
+//! arriving in a bundle end in the state the rule gives.
 
 use std::collections::HashMap;
 
@@ -99,6 +105,34 @@ fn post_image(cur: &Document, ops: &[Operation]) -> Document {
     serde_json::from_value::<Document>(value).unwrap_or_else(|_| cur.clone())
 }
 
+/// Rewrites every change `ops` makes to wall `wall`'s role floor (`/permissions/default`, or the
+/// `default` key of a whole `/permissions` value) so it writes `role`. The validation pass checks
+/// each change's pre-image against the stored value, never an earlier op of the batch, so a
+/// second Update that reverts the client's floor write would conflict; changing the client's own
+/// write keeps one change per pointer and a command whose `old` values are the stored ones.
+fn force_floor(ops: &mut [Operation], wall: Uuid, role: DocRole) -> Result<(), DataError> {
+    let value = serde_json::to_value(role)?;
+    for op in ops.iter_mut() {
+        let Operation::Update { doc_id, changes } = op else {
+            continue;
+        };
+        if *doc_id != wall {
+            continue;
+        }
+        for change in changes.iter_mut() {
+            if change.path == WALL_DEFAULT_POINTER {
+                change.remove = false;
+                change.new = value.clone();
+            } else if change.path == "/permissions" && !change.remove {
+                if let Some(permissions) = change.new.as_object_mut() {
+                    permissions.insert("default".into(), value.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One Update that sets a wall's role floor from `from` to `to`, with the stored value as the
 /// optimistic-concurrency pre-image.
 fn role_update(wall: Uuid, from: DocRole, to: DocRole) -> Result<Operation, DataError> {
@@ -114,6 +148,65 @@ fn role_update(wall: Uuid, from: DocRole, to: DocRole) -> Result<Operation, Data
 }
 
 impl SqliteRepository {
+    /// Rewrites, inside the caller's transaction, every stored wall whose role floor differs from
+    /// `wall_default_role` of its scene's stored flag and its own door state, and returns how
+    /// many it rewrote. `world` limits the pass to one world's documents; `None` covers every
+    /// world. A wall whose parent is absent or not a scene reads as a wall of a scene with the
+    /// flag off. Idempotent: a second call over the same rows rewrites none. The rewrite changes
+    /// only the stored `permissions.default`; it writes no command, so it is for rows no client
+    /// holds yet (startup, an import before commit).
+    ///
+    /// # Errors
+    ///
+    /// A storage or serialization failure, or a scene or wall row that is not a readable
+    /// document. The caller's transaction then rolls back with no wall rewritten.
+    pub(super) async fn realign_stored_walls(
+        tx: &mut sqlx::SqliteConnection,
+        world: Option<Uuid>,
+    ) -> Result<usize, DataError> {
+        let world = world.map(|w| w.to_string());
+        let mut flags: HashMap<Uuid, Option<bool>> = HashMap::new();
+        let scenes = sqlx::query(
+            "SELECT json FROM documents WHERE doc_type = ? AND (? IS NULL OR world_id = ?)",
+        )
+        .bind(SCENE_DOC_TYPE)
+        .bind(world.as_deref())
+        .bind(world.as_deref())
+        .fetch_all(&mut *tx)
+        .await?;
+        for row in scenes {
+            let scene: Document = serde_json::from_str(row.get::<String, _>("json").as_str())?;
+            flags.insert(scene.id, scene_walls_visible(&scene));
+        }
+        let walls = sqlx::query(
+            "SELECT json FROM documents WHERE doc_type = ? AND (? IS NULL OR world_id = ?)",
+        )
+        .bind(WALL_DOC_TYPE)
+        .bind(world.as_deref())
+        .bind(world.as_deref())
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut rewritten = 0;
+        for row in walls {
+            let mut wall: Document = serde_json::from_str(row.get::<String, _>("json").as_str())?;
+            let flag = wall
+                .parent_id
+                .and_then(|scene| flags.get(&scene).copied().flatten());
+            let want = wall_default_role(flag, engine_has_door(wall.engine.as_ref()));
+            if wall.permissions.default == want {
+                continue;
+            }
+            wall.permissions.default = want;
+            sqlx::query("UPDATE documents SET json = ? WHERE id = ?")
+                .bind(serde_json::to_string(&wall)?)
+                .bind(wall.id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            rewritten += 1;
+        }
+        Ok(rewritten)
+    }
+
     /// The flag of the scene `scene` as the batch leaves it: the batch's own scene write when it
     /// has one (`batch_flags`), else the stored scene. An absent or non-scene parent reads as
     /// off, so a wall with no scene is GM-only (unless it is a door).
@@ -142,8 +235,10 @@ impl SqliteRepository {
     ///   whose flag flipped are re-evaluated against the post-batch flag and door state, and an
     ///   Update op is appended for each whose floor differs.
     ///
-    /// Appended ops run the ordinary validation pass, so they need the writer's permission-write
-    /// capability like any other permissions edit. A door toggle between `closed`, `open` and
+    /// A change the batch itself makes to a wall's floor is rewritten to the rule's value
+    /// (`force_floor`); every other difference is an appended Update. Appended ops run the
+    /// ordinary validation pass, so they need the writer's permission-write capability like any
+    /// other permissions edit. A door toggle between `closed`, `open` and
     /// `locked` never changes the role, so it appends nothing.
     ///
     /// # Errors
@@ -233,10 +328,16 @@ impl SqliteRepository {
             let Some(stored) = Self::load_document(&mut *tx, id).await? else {
                 continue;
             };
-            let wall = post_image(&stored, ops);
+            let mut wall = post_image(&stored, ops);
             let parent = destination.get(&id).copied().unwrap_or(wall.parent_id);
             let flag = Self::scene_flag(&mut *tx, &batch_flags, parent).await?;
             let want = wall_default_role(flag, engine_has_door(wall.engine.as_ref()));
+            if wall.permissions.default != want {
+                // A client write of the floor itself (a GM's direct edit) is brought to the
+                // rule's value in place; a floor the batch does not write gets an appended Update.
+                force_floor(ops, id, want)?;
+                wall = post_image(&stored, ops);
+            }
             if wall.permissions.default != want {
                 appended.push(role_update(id, wall.permissions.default, want)?);
             }

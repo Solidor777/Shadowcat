@@ -2336,6 +2336,27 @@ pub fn filter_command<'a>(
                 if !access_commit.has(cap::READ) || !access_current.has(cap::READ) {
                     continue;
                 }
+                // The stored document is the current-time authority: a rewrite that wrote no
+                // command (startup realignment, an import) leaves the logged image stale, and a
+                // replayed Create must not deliver a document this recipient may not read now.
+                // A stored row of another generation (the id was reused) is not this document.
+                if let Some(cur) = current.get(&doc.id) {
+                    if op_snapshot
+                        .created_seq_at_commit
+                        .is_none_or(|seq| seq == cur.created_seq)
+                    {
+                        let stored_access = resolve_access_world(
+                            ctx.user_id,
+                            ctx.world_role,
+                            &cur.doc,
+                            &world_defaults.grants_for(&cur.doc.doc_type),
+                            effective_owner_via(&cur.doc, &actor_lookup),
+                        );
+                        if !stored_access.has(cap::READ) {
+                            continue;
+                        }
+                    }
+                }
                 match filter_properties(doc, &access_current) {
                     Ok(filtered) => out_ops.push(Operation::Create { doc: filtered }),
                     Err(e) => {

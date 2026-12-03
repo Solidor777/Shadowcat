@@ -2,7 +2,7 @@
 //! role floor follows the flag on create, move and flag change, inside one transaction.
 
 use super::*;
-use crate::data::command::{FieldChange, Operation, WriteOrigin};
+use crate::data::command::{FieldChange, Operation, UnsequencedCommand, WriteOrigin};
 use crate::data::document::{DocRole, WorldRole};
 use crate::data::membership::PermissionContext;
 use crate::data::DataError;
@@ -611,5 +611,355 @@ async fn a_player_door_toggle_appends_no_floor_rewrite() {
         .await
         .unwrap();
     assert_eq!(cmd.command.ops.len(), 1);
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
+}
+
+/// Every stored document row as (id, json), ordered by id.
+async fn stored_rows(r: &SqliteRepository) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT id, json FROM documents ORDER BY id")
+        .fetch_all(r.pool())
+        .await
+        .unwrap()
+}
+
+/// Seeds a world whose walls violate the rule, straight into storage (no ingress gate), and
+/// returns the world id with the ids of: the plain wall of a hidden scene stored readable, the
+/// door of a hidden scene stored GM-only, the plain wall of a showing scene stored GM-only, the
+/// plain wall of a showing scene stored readable (already correct) and a plain wall with no
+/// scene stored readable.
+async fn seed_violating_world(r: &SqliteRepository) -> (Uuid, [Uuid; 5]) {
+    let gm = r
+        .create_user("gm", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let w = r.create_world_owned("W", gm, 0).await.unwrap().id;
+    let hidden = scene_with(1, w, None);
+    let shown = scene_with(2, w, Some(true));
+    let hidden_plain = wall_in(3, w, hidden.id, DocRole::Observer);
+    let hidden_door = door_in(4, w, hidden.id, "closed");
+    let shown_plain = wall_in(5, w, shown.id, DocRole::None);
+    let shown_ok = wall_in(6, w, shown.id, DocRole::Observer);
+    let mut orphan = wall_in(7, w, hidden.id, DocRole::Observer);
+    orphan.parent_id = None;
+    for doc in [
+        &hidden,
+        &shown,
+        &hidden_plain,
+        &hidden_door,
+        &shown_plain,
+        &shown_ok,
+        &orphan,
+    ] {
+        r.seed_document_unvalidated(doc).await.unwrap();
+    }
+    (
+        w,
+        [
+            hidden_plain.id,
+            hidden_door.id,
+            shown_plain.id,
+            shown_ok.id,
+            orphan.id,
+        ],
+    )
+}
+
+/// The floors the rule gives the walls of `seed_violating_world`, in the same order.
+const SEEDED_RULE_FLOORS: [DocRole; 5] = [
+    DocRole::None,
+    DocRole::Observer,
+    DocRole::Observer,
+    DocRole::Observer,
+    DocRole::None,
+];
+
+#[tokio::test]
+async fn startup_applies_the_rule_to_walls_stored_before_it_and_a_second_start_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("walls.db").to_string_lossy()
+    );
+    let ids;
+    {
+        let r = SqliteRepository::connect(&url).await.unwrap();
+        let (_, seeded) = seed_violating_world(&r).await;
+        ids = seeded;
+        // The stored world violates the rule until the next start.
+        assert_eq!(floor(&r, ids[0]).await, DocRole::Observer);
+        assert_eq!(floor(&r, ids[1]).await, DocRole::None);
+        r.pool().close().await;
+    }
+    let after_first = {
+        let r = SqliteRepository::connect(&url).await.unwrap();
+        for (id, want) in ids.iter().zip(SEEDED_RULE_FLOORS) {
+            assert_eq!(floor(&r, *id).await, want);
+        }
+        let rows = stored_rows(&r).await;
+        r.pool().close().await;
+        rows
+    };
+    let r = SqliteRepository::connect(&url).await.unwrap();
+    assert_eq!(stored_rows(&r).await, after_first);
+}
+
+#[tokio::test]
+async fn startup_realignment_is_all_or_nothing() {
+    let r = repo().await;
+    let (_, ids) = seed_violating_world(&r).await;
+    // A wall row that cannot be read as a document aborts the pass; no earlier rewrite stays.
+    sqlx::query(
+        "INSERT INTO documents (id, scope_kind, doc_type, schema_version, seq, created_seq, json, \
+         created_at, updated_at) VALUES (?, 'world', 'wall', 1, 0, 0, '{}', 0, 0)",
+    )
+    .bind(Uuid::from_u128(99).to_string())
+    .execute(r.pool())
+    .await
+    .unwrap();
+    let before = stored_rows(&r).await;
+    let mut tx = r.pool().begin().await.unwrap();
+    assert!(SqliteRepository::realign_stored_walls(&mut tx, None)
+        .await
+        .is_err());
+    drop(tx);
+    assert_eq!(stored_rows(&r).await, before);
+    assert_eq!(floor(&r, ids[0]).await, DocRole::Observer);
+}
+
+#[tokio::test]
+async fn an_imported_world_has_the_rule_applied_to_its_walls() {
+    let src = repo().await;
+    let (w, ids) = seed_violating_world(&src).await;
+    let export = src.export_world_rows(w).await.unwrap();
+    let target = repo().await;
+    let import_data = crate::data::world_bundle::WorldImportData {
+        manifest: export.manifest.clone(),
+        documents: export.documents.clone(),
+        events: export.events.clone(),
+        members: export.members.clone(),
+        invites: export.invites.clone(),
+        assets: export.assets.clone(),
+        fog: export.fog.clone(),
+        settings: export.settings.clone(),
+        staged_assets: Vec::new(),
+        staged_siblings: vec![],
+    };
+    target
+        .import_world(import_data, &test_trash())
+        .await
+        .unwrap();
+    for (id, want) in ids.iter().zip(SEEDED_RULE_FLOORS) {
+        assert_eq!(floor(&target, *id).await, want);
+    }
+}
+
+/// A trash that removes outright: these tests never inspect trashed files.
+fn test_trash() -> crate::trash::Trash {
+    crate::trash::Trash::new(
+        std::env::temp_dir().join("shadowcat-test-trash"),
+        crate::trash::TrashRetention::Disabled,
+    )
+}
+
+/// A command of `ops` by `author`.
+fn command(world: Uuid, author: Uuid, ops: Vec<Operation>) -> UnsequencedCommand {
+    UnsequencedCommand {
+        world_id: world,
+        author,
+        ts: 1,
+        ops,
+    }
+}
+
+#[tokio::test]
+async fn the_replay_path_applies_the_rule_on_create_update_and_move() {
+    let (r, ctx, w) = gm_world().await;
+    let hidden = scene_with(1, w, None);
+    let shown = scene_with(2, w, Some(true));
+    let created = wall_in(3, w, hidden.id, DocRole::Observer);
+    let by_update = wall_in(4, w, hidden.id, DocRole::None);
+    let by_move = wall_in(5, w, shown.id, DocRole::None);
+    let door = door_in(6, w, hidden.id, "closed");
+    r.apply_command(command(
+        w,
+        ctx.user_id,
+        vec![
+            Operation::Create {
+                doc: hidden.clone(),
+            },
+            Operation::Create { doc: shown.clone() },
+            Operation::Create {
+                doc: created.clone(),
+            },
+            Operation::Create {
+                doc: by_update.clone(),
+            },
+            Operation::Create {
+                doc: by_move.clone(),
+            },
+            Operation::Create { doc: door.clone() },
+        ],
+    ))
+    .await
+    .unwrap();
+    // Create: a readable wall in a hidden scene is stored GM-only; a door stays readable.
+    assert_eq!(floor(&r, created.id).await, DocRole::None);
+    assert_eq!(floor(&r, by_move.id).await, DocRole::Observer);
+    assert_eq!(floor(&r, door.id).await, DocRole::Observer);
+
+    // Update: a replayed write of the floor does not take effect.
+    let cmd = r
+        .apply_command(command(
+            w,
+            ctx.user_id,
+            vec![Operation::Update {
+                doc_id: by_update.id,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/permissions/default".into(),
+                    old: serde_json::to_value(DocRole::None).unwrap(),
+                    new: serde_json::json!("observer"),
+                }],
+            }],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(floor(&r, by_update.id).await, DocRole::None);
+    // The replayed write itself carries the rule's value: no second change.
+    assert_eq!(cmd.command.ops.len(), 1);
+
+    // Move: a readable wall moved into a hidden scene is rewritten.
+    r.apply_command(command(
+        w,
+        ctx.user_id,
+        vec![Operation::Move {
+            doc_id: by_move.id,
+            parent_id: Some(hidden.id),
+            old_parent_id: Some(shown.id),
+        }],
+    ))
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, by_move.id).await, DocRole::None);
+
+    // A flag change replayed through the same path rewrites the scene's walls.
+    r.apply_command(command(
+        w,
+        ctx.user_id,
+        vec![set_flag(
+            hidden.id,
+            serde_json::Value::Null,
+            serde_json::json!(true),
+        )],
+    ))
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, created.id).await, DocRole::Observer);
+    assert_eq!(floor(&r, by_move.id).await, DocRole::Observer);
+}
+
+#[tokio::test]
+async fn a_gm_edit_of_a_hidden_plain_walls_floor_does_not_take_effect() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let wall = wall_in(2, w, scene.id, DocRole::None);
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: wall.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+
+    let cmd = r
+        .apply_intent(
+            &ctx,
+            w,
+            vec![Operation::Update {
+                doc_id: wall.id,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/permissions/default".into(),
+                    old: serde_json::to_value(DocRole::None).unwrap(),
+                    new: serde_json::to_value(DocRole::Observer).unwrap(),
+                }],
+            }],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(floor(&r, wall.id).await, DocRole::None);
+    // The GM gets the command back with their own change carrying the rule's value: one
+    // change, whose `new` is the GM-only floor, so the write succeeds and changes nothing.
+    assert_eq!(cmd.command.ops.len(), 1);
+    assert!(matches!(
+        &cmd.command.ops[0],
+        Operation::Update { changes, .. }
+            if changes[0].new == serde_json::to_value(DocRole::None).unwrap()
+    ));
+
+    // The whole permissions object.
+    let mut readable = wall.permissions.clone();
+    readable.default = DocRole::Observer;
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![Operation::Update {
+            doc_id: wall.id,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/permissions".into(),
+                old: serde_json::to_value(&wall.permissions).unwrap(),
+                new: serde_json::to_value(&readable).unwrap(),
+            }],
+        }],
+        3,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    assert_eq!(floor(&r, wall.id).await, DocRole::None);
+}
+
+#[tokio::test]
+async fn a_gm_edit_of_a_door_walls_floor_cannot_hide_it() {
+    let (r, ctx, w) = gm_world().await;
+    let scene = scene_with(1, w, None);
+    let door = door_in(2, w, scene.id, "closed");
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![
+            Operation::Create { doc: scene },
+            Operation::Create { doc: door.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    r.apply_intent(
+        &ctx,
+        w,
+        vec![Operation::Update {
+            doc_id: door.id,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/permissions/default".into(),
+                old: serde_json::json!("observer"),
+                new: serde_json::json!("none"),
+            }],
+        }],
+        2,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
     assert_eq!(floor(&r, door.id).await, DocRole::Observer);
 }

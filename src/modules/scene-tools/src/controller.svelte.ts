@@ -16,7 +16,7 @@ import {
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion, type SceneEngine } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
@@ -2614,6 +2614,22 @@ function toggleDoorAt(ctx: ToolContext, scene: {
   });
 }
 
+/** Whether a wall document is a door: `engine.door` is `closed`, `open` or `locked`. Mirrors the
+ * server's wall-visibility rule, which keeps exactly these walls readable by players on a scene
+ * that hides its walls.
+ * @param wall The wall document.
+ * @returns `true` when the wall carries a door.
+ * @example
+ * ```ts
+ * declare const wall: WireDocument;
+ * const door = isDoorWall(wall);
+ * ```
+ */
+function isDoorWall(wall: WireDocument): boolean {
+  const door = (wall.engine as WallEngine | undefined)?.door;
+  return door === "closed" || door === "open" || door === "locked";
+}
+
 /** Pick a token on pointerdown and drag the whole selection. Clicking an unselected token
  * replaces the selection with just it; Shift toggles it in/out. Dragging moves every selected
  * token by the same delta (each token's own target independently snapped via `ctx.scene.snap`),
@@ -2788,8 +2804,12 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
         const scene = activeScene(ctx);
         const inScene = (docType: string) =>
           scene ? ctx.documents.query(docType).filter((d) => d.parent_id === scene.id) : [];
+        // A wall the scene does not draw is not hit-testable (the render engine's wall layer
+        // reads the same `sceneShowsWalls`); a door stays pickable so it can still be toggled.
+        const wallsDrawn = scene ? sceneShowsWalls(ctx.documents.get(scene.id)?.engine as SceneEngine | undefined) : false;
+        const pickableWalls = () => inScene("wall").filter((w) => wallsDrawn || isDoorWall(w));
         const lightHit = topLightAt(inScene("light"), p);
-        const wallHit = !lightHit ? topWallAt(inScene("wall"), p) : null;
+        const wallHit = !lightHit ? topWallAt(pickableWalls(), p) : null;
         if (wallHit && scene) toggleDoorAt(ctx, scene, wallHit);
         // GM-only scene-entity editing: a click that hits no token picks a light marker, then a
         // wall segment, then a region/drawing/template shape, into the shared editing selection

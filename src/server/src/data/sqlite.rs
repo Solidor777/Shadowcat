@@ -302,6 +302,18 @@ impl SqliteRepository {
             .run(&pool)
             .await
             .map_err(sqlx::Error::from)?;
+        // Walls stored before the wall-visibility rule existed, or by a build that did not apply
+        // it, are brought to the rule's state before any client can read them. One transaction:
+        // a failure leaves every stored wall as it was.
+        let mut tx = pool.begin().await?;
+        let rewritten = Self::realign_stored_walls(&mut tx, None).await?;
+        tx.commit().await?;
+        if rewritten > 0 {
+            tracing::info!(
+                rewritten,
+                "realigned stored wall permissions to the wall-visibility rule"
+            );
+        }
         Ok(Self {
             pool,
             connect_options,
@@ -1088,6 +1100,9 @@ impl Repository for SqliteRepository {
                 other => ops.push(other),
             }
         }
+
+        // Replayed walls take the same role floors a client write gets.
+        Self::align_wall_roles(&mut tx, &mut ops).await?;
 
         let mut sequenced = Command {
             seq,

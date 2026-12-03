@@ -697,6 +697,10 @@ impl SqliteRepository {
             }
         }
 
+        // A bundle's walls may carry floors from a build that did not apply the wall-visibility
+        // rule; every wall of the imported world ends in the state the rule gives.
+        Self::realign_stored_walls(&mut tx, Some(world)).await?;
+
         for row in &data.events {
             let author = Self::resolve_username_tx(&mut tx, row.author_username.as_deref()).await?;
             sqlx::query(

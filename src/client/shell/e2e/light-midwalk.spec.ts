@@ -4,6 +4,27 @@ import { activateTool, clickAt, dblclickAt, dragAt, frameStage } from "./stage-g
 import type { ScenePoint as Point } from "./stage-gestures";
 
 /**
+ * Set the scene's "Walls" switch through the game-settings panel, then close the panel so it
+ * does not narrow the canvas.
+ * @param gm The GM's page.
+ * @param shown Whether the scene draws its walls.
+ * @example
+ * ```ts
+ * declare const gm: import("@playwright/test").Page;
+ * await setWallsShown(gm, true);
+ * ```
+ */
+async function setWallsShown(gm: Page, shown: boolean): Promise<void> {
+  await gm.getByTestId("launcher-trigger").click();
+  await gm.getByTestId("launcher-item-game-settings:panel").click();
+  const walls = gm.getByLabel("Walls", { exact: true });
+  if (shown) await walls.check();
+  else await walls.uncheck();
+  await gm.getByTestId("launcher-trigger").click();
+  await gm.getByTestId("launcher-item-game-settings:panel").click();
+}
+
+/**
  * Close the floating actor sheet `sheet` through its group's Close action.
  * @param sheet The sheet dialog locator.
  * @example
@@ -538,16 +559,23 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
     await expect(stageHost(player)).toHaveAttribute("data-lit-cells", "0", { timeout: 20_000 });
 
-    // Pick the wall with the select tool (a GM's empty-space click picks a wall segment into the
-    // inspector) and switch its light occlusion off: the torch's glow now crosses the wall
-    // while the observer's line of sight still ends at it.
+    // While the scene hides its walls the select tool does not pick the undrawn wall.
     await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
+    await clickAt(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeHidden();
+
+    // With the walls shown the same click picks the wall into the inspector; switch its light
+    // occlusion off: the torch's glow now crosses the wall while the observer's line of sight
+    // still ends at it. The scene then hides its walls again.
+    await setWallsShown(gm, true);
     await clickAt(gm, { x: SIGHT_WALL.x, y: (SIGHT_WALL.y0 + SIGHT_WALL.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await expect(gm.getByTestId("wall-blocks-light")).toBeChecked();
     await gm.getByTestId("wall-blocks-light").uncheck();
     await expect(gm.getByTestId("wall-blocks-light")).not.toBeChecked();
+    await setWallsShown(gm, false);
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
     // The inspector covers the stage's right half on this viewport; minimize it before the walk.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
@@ -628,16 +656,33 @@ test("a player opens and closes a door on a scene that hides its walls, and is s
     // The scene hides walls and neither wall is a door yet, so the player holds neither.
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
 
-    // The GM turns the first wall into a closed door through the wall editor.
+    // While the scene hides its walls the select tool picks neither undrawn plain wall.
     await openPanel(gm, "scene-tools:inspector");
     await activateTool(gm, "select");
     await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeHidden();
+
+    // The GM shows the walls, turns the first wall into a closed door through the wall editor,
+    // then hides the walls again.
+    await setWallsShown(gm, true);
+    await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
     await chooseOption(gm.getByTestId("wall-door"), "Closed");
+    await setWallsShown(gm, false);
 
     // Only the door reaches the player's store; the plain wall stays GM-only.
     await expect(stageHost(player)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "2");
+
+    // On the hidden scene the GM's select tool still picks the door, but not the plain wall.
+    await clickAt(gm, { x: PLAIN_WALL.x, y: (PLAIN_WALL.y0 + PLAIN_WALL.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeHidden();
+    // A GM click on the door picks it into the editor and toggles it; a second click closes it.
+    await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-editor")).toBeVisible();
+    await expect(gm.getByTestId("wall-door")).toContainText("Open", { timeout: 15_000 });
+    await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
+    await expect(gm.getByTestId("wall-door")).toContainText("Closed", { timeout: 15_000 });
 
     // The player clicks the door: select tool, hit-test on the wall in the player's store, then
     // `toggleDoor` and the server's gate. The GM's open wall editor shows the door's state live.

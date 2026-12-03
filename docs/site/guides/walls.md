@@ -2,8 +2,9 @@
 
 A wall is a line segment in a scene. Each wall decides, separately, whether it
 stops sight, light, sound and movement. The GM draws walls with the wall tool
-and edits one by selecting it with the select tool; the wall editor opens
-beside the tool rail.
+and edits one by selecting it with the select tool while the scene shows its
+walls (see [Seeing walls](#seeing-walls)); the wall editor opens beside the tool
+rail.
 
 ## Blocking flags
 
@@ -63,10 +64,23 @@ off again. Setting or clearing a wall's door while walls are hidden sends the pl
 the wall or removes it the same way. Sight, light, sound and movement keep reading
 the walls either way. The server stores this as the walls' own `permissions.default`:
 `observer` for a door or while the setting is on, `none` for any other wall while it
-is off. It sets that value when a wall is created or moved into a scene, and
-rewrites it, in the same transaction as the write, whenever the scene's setting
-changes or a wall's door is set or cleared. A wall that already exists keeps its
-stored permissions until its scene's setting next changes or its door is edited.
+is off. Every write that touches a wall ends in that state, in the same transaction as
+the write: creating a wall, importing a world, updating or moving a wall, changing the
+scene's setting, setting or clearing a door, and replaying a command (undo). A GM's
+direct edit of a wall's `permissions` (including `permissions.default`) that would make
+a hidden plain wall readable, or hide a door, is accepted, but the server writes the
+rule's value in place of the GM's: the command the GM gets back carries the change with
+that value, so the wall keeps the state above. When the server starts it applies the
+same rule once, in one transaction, to every stored wall of every scene, so a world stored
+before the rule existed sends a player only the walls the rule allows; a second start
+changes nothing. A resync replays a logged wall Create only when the stored wall is
+readable by that player now, so a wall the rule hid after it was logged never reaches
+them.
+
+While a scene does not draw its walls, the select tool does not pick, hover or highlight
+them, for the GM or for a player: a click on a plain wall's position selects nothing.
+A door wall stays clickable, so a player or the GM can still open and close it. To edit
+a plain wall, turn the scene's **Walls** setting on.
 
 A scene document stores the setting as `wallsVisible` in its engine body.
 Absent and `false` mean off. A tool contribution that edits walls can set
