@@ -278,6 +278,15 @@
     onchange={(e) => setScene("/engine/padding", ssys.padding ?? null, Number((e.currentTarget as HTMLInputElement).value))}
   />
 </SettingsRow>
+<!-- Whether players see this scene's wall lines; off by default. -->
+<SettingsRow label={ctx.t("gameSettings.scene.walls")}>
+  <input
+    type="checkbox"
+    aria-label={ctx.t("gameSettings.scene.walls")}
+    checked={ssys.wallsVisible === true}
+    onchange={(e) => setScene("/engine/wallsVisible", ssys.wallsVisible ?? null, (e.currentTarget as HTMLInputElement).checked)}
+  />
+</SettingsRow>
 
 <div class="ambience">
   <h4 class="group-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h4>

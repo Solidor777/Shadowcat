@@ -561,7 +561,7 @@ export function deterministicId(namespace: string, name: string): string {
 }
 
 /** A top-level scene document with a default square/100 grid and no background.
- * Optional `vision`/`lighting` overrides, `grid.distance`, and `snapToGrid` are included
+ * Optional `vision`/`lighting` overrides, `grid.distance`, `snapToGrid` and `wallsVisible` are included
  * only when provided; absent keys fall back to world-settings defaults at resolution time.
  * `doc_type: "scene"` is engine-defined — the body lands in `engine`, `system` stays `{}`.
  * @param worldId The owning world's id.
@@ -589,6 +589,7 @@ export function buildSceneDoc(worldId: string, engine: Partial<SceneEngine> = {}
     combat: engine.combat ?? null,
     levels: engine.levels ?? [],
     ambience: engine.ambience ?? null,
+    ...(engine.wallsVisible === undefined ? {} : { wallsVisible: engine.wallsVisible }),
   };
   return envelope(worldId, "scene", null, {}, id, full, null);
 }

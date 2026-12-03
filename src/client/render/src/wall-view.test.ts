@@ -45,6 +45,48 @@ test("a wall with a proximity tier renders dashed and an ordinary wall renders s
   expect(backend.shapes.get("wl-plain")!.stroke!.dash).toBeUndefined();
 });
 
+test("a wall strokes in the amber wall colour over a 1px dark edge stroke", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  store.applyCommand(cmd(1, [{ op: "create", doc: wallDoc("wl1", { x1: 0, y1: 0, x2: 100, y2: 50 }) }]));
+  new WallView(store, backend).reconcile();
+  const main = backend.shapes.get("wl1")!;
+  const edge = backend.shapes.get("wl1#edge")!;
+  expect(main.stroke!.color).toBe(0xe0a23b);
+  expect(edge.stroke!.color).toBe(0x16161f);
+  expect(edge.layer).toBe("walls");
+  expect(edge.points).toEqual(main.points);
+  expect(edge.stroke!.width).toBe(main.stroke!.width + 2);
+});
+
+test("a proximity wall's edge stroke keeps the dash", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const tiered = wallDoc("wl-tier", { x1: 0, y1: 0, x2: 100, y2: 0 });
+  (tiered.engine as Record<string, unknown>).proximity = { within: 2, senses: ["sight"], soundGain: null };
+  store.applyCommand(cmd(1, [{ op: "create", doc: tiered }]));
+  new WallView(store, backend).reconcile();
+  expect(backend.shapes.get("wl-tier#edge")!.stroke!.dash).toEqual({ on: 12, off: 8 });
+});
+
+test("a hidden wall layer draws nothing and a later reveal draws the walls again", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  let shown = false;
+  store.applyCommand(cmd(1, [{ op: "create", doc: wallDoc("wl1", { x1: 0, y1: 0, x2: 10, y2: 0 }) }]));
+  const view = new WallView(store, backend, () => null, () => null, () => shown);
+  view.reconcile();
+  expect(backend.shapes.has("wl1")).toBe(false);
+  expect(backend.shapes.has("wl1#edge")).toBe(false);
+  shown = true;
+  view.reconcile();
+  expect(backend.shapes.has("wl1")).toBe(true);
+  shown = false;
+  view.reconcile();
+  expect(backend.shapes.has("wl1")).toBe(false);
+  expect(backend.shapes.has("wl1#edge")).toBe(false);
+});
+
 test("a deleted wall removes its segment", () => {
   const store = new DocumentStore();
   const backend = new MockBackend();

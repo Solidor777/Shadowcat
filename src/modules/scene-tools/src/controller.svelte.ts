@@ -1015,7 +1015,7 @@ function hasExtent(mode: DrawMode, a: Point, b: Point, freehand: number[]): bool
 }
 
 /** Wall preview/segment color (matches the WallView render color). */
-const WALL_COLOR = 0xd06060;
+const WALL_COLOR = 0xe0a23b;
 
 /** Drag to draw a wall segment (snapped endpoints); release persists a `wall` doc
  * (`blocksSight`+`blocksMove`+`blocksLight`, all three). The server's collision check reads the
@@ -1033,6 +1033,7 @@ const WALL_COLOR = 0xd06060;
 export function makeWallTool(ctx: ToolContext): SceneTool {
   let anchor: Point | null = null;
   return {
+    revealsWalls: true,
     onPointerDown(p: Point): boolean {
       if (!activeScene(ctx)) return false;
       anchor = ctx.scene.snap(p);

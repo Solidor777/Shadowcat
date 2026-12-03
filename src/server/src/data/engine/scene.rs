@@ -441,6 +441,7 @@ pub const MAX_SCENE_PADDING_CELLS: f64 = 100.0;
 ///     combat: None,
 ///     levels: Vec::new(),
 ///     ambience: None,
+///     walls_visible: None,
 /// };
 /// assert_eq!(scene.grid.size, 50.0);
 /// ```
@@ -494,6 +495,13 @@ pub struct SceneEngine {
     /// becomes active. See `SceneAmbience`.
     #[serde(default)]
     pub ambience: Option<SceneAmbience>,
+    /// Whether this scene's walls are drawn for players. Absent and `false` are the same (off):
+    /// a player's canvas draws no wall line, and a GM's canvas draws them only while the wall
+    /// tool is active. `true` draws them for everyone. A display setting only: vision, lighting,
+    /// movement and audibility read the wall documents directly and ignore it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub walls_visible: Option<bool>,
 }
 
 /// The full set of world-level scene defaults that individual scenes may

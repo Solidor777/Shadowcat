@@ -32,6 +32,26 @@ describe("SceneSettings", () => {
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });
 
+  it("a Walls checkbox is unchecked while the flag is absent, and ticking it writes wallsVisible true with the stored pre-image", async () => {
+    const dispatchIntent = renderCategory();
+    const box = screen.getByRole("checkbox", { name: "gameSettings.scene.walls" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await fireEvent.click(box);
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: null, new: true }] },
+    ]);
+  });
+
+  it("the Walls checkbox is checked when wallsVisible is true, and unticking writes false", async () => {
+    const dispatchIntent = renderCategory({ wallsVisible: true });
+    const box = screen.getByRole("checkbox", { name: "gameSettings.scene.walls" }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await fireEvent.click(box);
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: true, new: false }] },
+    ]);
+  });
+
   it("shows a reset arrow for an overridden value, and the arrow writes null with the stored pre-image", async () => {
     const dispatchIntent = renderCategory({ vision: { fog: true } } as Partial<SceneEngine>);
     await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.scene.fog" }));

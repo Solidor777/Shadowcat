@@ -1,5 +1,5 @@
 import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene, resolveSceneSettings, resolveTokenBox } from "@shadowcat/core";
-import type { ReadableDocuments, WireDocument, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
+import type { ReadableDocuments, WireDocument, SceneEngine, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
 import type { CameraTransform, VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
@@ -456,6 +456,21 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   private readonly viewedLevel = (): string | null => this.opts.viewedLevel?.() ?? null;
+  /** Whether the wall layer draws: the viewed scene's `wallsVisible` is `true`, or the active
+   * tool reveals walls (`SceneTool.revealsWalls`, set only by the GM-only wall tool). An absent
+   * scene or flag is off. Reads the scene document, so a flag edit reaches the layer through the
+   * store subscription's `walls.reconcile()`.
+   * @returns `true` when the wall layer draws.
+   * @example
+   * ```ts
+   * const drawn = this.wallsShown();
+   * ```
+   */
+  private readonly wallsShown = (): boolean => {
+    const id = this.viewedScene();
+    const scene = id === null ? undefined : this.opts.store.get(id);
+    return (scene?.engine as SceneEngine | undefined)?.wallsVisible === true || this.activeTool?.revealsWalls === true;
+  };
   /** Resolves the live per-device performance budget. Absent `opts.performance` ⇒
    * `PRESETS.quality` with `idleSkip: false` (legacy/test callers keep today's unconditional
    * per-tick render).
@@ -539,7 +554,7 @@ export class RenderEngine implements SceneToolHost {
     );
     this.drawings = new DrawingView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
     this.templates = new TemplateView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
-    this.walls = new WallView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
+    this.walls = new WallView(opts.store, this.backend, this.viewedScene, this.viewedLevel, this.wallsShown);
     this.regions = new RegionView(opts.store, this.backend, this.viewedScene, this.viewedLevel, (id) => this.tokens.transformOf(id));
     this.lights = new LightView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
     this.compositor = new Compositor(this.backend, () => this.opts.onVisibilityApplied?.());
@@ -1399,6 +1414,9 @@ export class RenderEngine implements SceneToolHost {
     this.panning = false;
     this.activePointerId = null;
     this.tokens.setDragging(null);
+    // The wall layer follows the active tool (`SceneTool.revealsWalls`), which is not a document
+    // change, so no store commit re-drives it.
+    this.walls.reconcile();
     // Discard any in-progress tool ephemeral (preview shape + measure segment): the old
     // tool's pointerup won't fire after a mid-gesture swap, so it can't self-clean.
     this.clearOverlay();
