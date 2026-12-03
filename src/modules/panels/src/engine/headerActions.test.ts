@@ -246,3 +246,12 @@ test("a menu opened at a point near the bottom-right corner is moved inside the 
   close();
   vi.restoreAllMocks();
 });
+
+test("the menu and close buttons are one Tab stop and ArrowRight moves between them", () => {
+  const { group } = fakeGroup("chat");
+  const { menu, close } = mountActions(group, () => {});
+  expect([menu, close].filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+  menu.focus();
+  menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(close);
+});

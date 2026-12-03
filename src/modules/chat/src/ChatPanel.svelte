@@ -234,13 +234,13 @@
   });
 
   let container = $state<HTMLElement | undefined>(undefined);
-  /** The channel tab row, for the arrow-key group. */
-  let tabsEl = $state<HTMLElement | null>(null);
-  // The channel tabs are one Tab stop; arrow keys move focus between them.
+  /** The channel strip (tabs and the Edit channels button), for the arrow-key group. */
+  let stripEl = $state<HTMLElement | null>(null);
+  // The channel tabs and the Edit channels button are one Tab stop; arrow keys move focus between them.
   $effect(() => {
-    const tabs = tabsEl;
-    if (tabs === null) return;
-    return createArrowGroup({ getItems: () => [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')], orientation: "horizontal" }).attach(tabs);
+    const strip = stripEl;
+    if (strip === null) return;
+    return createArrowGroup({ getItems: () => [...strip.querySelectorAll<HTMLElement>('[role="tab"], .edit-toggle')], orientation: "horizontal" }).attach(strip);
   });
   let atBottom = $state(true);
   let showNewMessagesPill = $state(false);
@@ -425,8 +425,8 @@
 </script>
 
 <section class="chat" id="sc-chat" data-tour="chat.panel">
-  <div class="strip" data-tour="chat.channels">
-    <div class="tabs" bind:this={tabsEl} role="tablist" aria-label={t("chat.channels")}>
+  <div class="strip" data-tour="chat.channels" bind:this={stripEl}>
+    <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
       <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
       {#each channelEntries as [id, c] (id)}
         <button type="button" role="tab" aria-selected={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>

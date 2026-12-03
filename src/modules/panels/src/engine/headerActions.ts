@@ -1,5 +1,5 @@
 import { mount, unmount } from "svelte";
-import { i18n, PanelIcon } from "@shadowcat/ui-kit";
+import { createArrowGroup, i18n, PanelIcon } from "@shadowcat/ui-kit";
 import PanelMenu from "../PanelMenu.svelte";
 import type { ZoneId } from "@shadowcat/core";
 import type { LayoutOp } from "../layout/tree";
@@ -170,6 +170,8 @@ export class GroupHeaderActions {
   #closeIcon: ReturnType<typeof mount> | null;
   /** Closes the open command-menu popover; `null` when none is open. */
   #closeMenu: (() => void) | null = null;
+  /** Removes the arrow-key group's listeners. */
+  #detachArrows: () => void;
   /** Unsubscribes the group's active-panel and the locale listeners. */
   #unsubs: (() => void)[] = [];
 
@@ -217,6 +219,12 @@ export class GroupHeaderActions {
       if (id !== undefined) this.onCommand(id, "close", this.#closeBtn);
     });
     this.#render();
+    // The header buttons are one Tab stop; arrow keys move between the visible ones. Attached after
+    // the first render so the hidden collapse button is not picked as the stop.
+    this.#detachArrows = createArrowGroup({
+      getItems: () => [this.#collapseBtn, this.#menuBtn, this.#closeBtn],
+      orientation: "horizontal",
+    }).attach(this.element);
     const activeSub = this.group.api.onDidActivePanelChange(() => this.#render());
     this.#unsubs.push(() => activeSub.dispose(), i18n.subscribe(() => this.#render()));
     if (this.collapse) this.#unsubs.push(this.collapse.subscribe(() => this.#render()));
@@ -307,6 +315,7 @@ export class GroupHeaderActions {
    * ```
    */
   dispose(): void {
+    this.#detachArrows();
     this.#closeMenu?.();
     for (const unsub of this.#unsubs) unsub();
     this.#unsubs = [];

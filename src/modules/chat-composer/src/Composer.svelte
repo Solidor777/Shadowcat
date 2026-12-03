@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS, Popover, Select, disabledReason, effectiveTokenFor, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, Popover, Select, disabledReason, effectiveTokenFor, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -289,6 +289,17 @@
     });
     observer.observe(root);
     return () => observer.disconnect();
+  });
+  // The pickers, link, image, layout, emoji and Send buttons are one Tab stop with arrow-key movement;
+  // the text input stays its own stop. Buttons inside the layout menu, the emoji grid and the select
+  // listboxes belong to those flyouts, so they are not items.
+  $effect(() => {
+    const host = root;
+    if (!host) return;
+    return createArrowGroup({
+      getItems: () => [...host.querySelectorAll<HTMLElement>("button, select")].filter((el) => el.closest(".layout-menu, .emoji-grid, .sc-select__list") === null),
+      orientation: "horizontal",
+    }).attach(host);
   });
   let layoutOpen = $state(false);
   let layoutButton = $state<HTMLButtonElement | null>(null);

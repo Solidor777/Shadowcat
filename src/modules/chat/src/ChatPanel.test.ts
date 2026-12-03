@@ -552,3 +552,16 @@ describe("ChatPanel — channel tabs arrow keys", () => {
     expect(document.activeElement).toBe(tabs[1]);
   });
 });
+
+describe("ChatPanel — channel strip arrow keys", () => {
+  it("makes the tabs and the Edit channels button one Tab stop, End reaching the button", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { ooc: { name: "OOC" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCard() }) });
+    const tabs = screen.getAllByRole("tab");
+    const edit = screen.getByLabelText("chat.channels.edit");
+    expect([...tabs, edit].filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+    tabs[0]!.focus();
+    await fireEvent.keyDown(tabs[0]!, { key: "End" });
+    expect(document.activeElement).toBe(edit);
+  });
+});

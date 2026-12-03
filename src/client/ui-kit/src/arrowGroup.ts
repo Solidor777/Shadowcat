@@ -26,12 +26,12 @@ export interface ArrowGroup {
 /**
  * Whether an item is skipped by arrow navigation.
  * @param el - The item.
- * @returns `true` for `aria-disabled="true"` or a disabled form control.
+ * @returns `true` for `aria-disabled="true"`, a disabled form control or a `hidden` item.
  * @example
  * isDisabledItem(document.createElement("button")); // false
  */
 function isDisabledItem(el: HTMLElement): boolean {
-  return el.getAttribute("aria-disabled") === "true" || (el as HTMLButtonElement).disabled === true;
+  return el.hidden || el.getAttribute("aria-disabled") === "true" || (el as HTMLButtonElement).disabled === true;
 }
 
 /**
@@ -183,10 +183,10 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
       applyStops(opts.getItems(), defaultStop(opts.getItems()));
       container.addEventListener("keydown", onKeydown);
       container.addEventListener("focusin", onFocusin);
-      // Only childList and the disabled attributes are observed; applyStops writes `tabindex`,
+      // Only childList and the disabled and hidden attributes are observed; applyStops writes `tabindex`,
       // which must not re-trigger this observer.
       const observer = new MutationObserver(reapplyStops);
-      observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled"] });
+      observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "hidden"] });
       return () => {
         observer.disconnect();
         container.removeEventListener("keydown", onKeydown);

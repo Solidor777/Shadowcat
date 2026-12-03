@@ -1360,3 +1360,16 @@ describe("Composer — emote over the sender's token", () => {
     expect(sendEmote).not.toHaveBeenCalled();
   });
 });
+
+describe("Composer toolbar arrow keys", () => {
+  it("makes the pickers, link, layout, emoji and Send buttons one Tab stop, and leaves the input out of it", async () => {
+    renderComposer();
+    const speak = speakAsPicker();
+    const stops = [speak, screen.getByTestId("doc-link-trigger"), screen.getByTestId("layout-trigger"), screen.getByTestId("emoji-trigger"), screen.getByText("chat.composer.send")];
+    expect(stops.filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(document.getElementById("chat-composer-input")!.hasAttribute("tabindex")).toBe(false);
+    speak.focus();
+    await fireEvent.keyDown(speak, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(rollPicker());
+  });
+});

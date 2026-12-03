@@ -1726,3 +1726,16 @@ test("warns when some map images failed to load", async () => {
   await vi.waitFor(() => expect((container.querySelector(".stage-spinner") as HTMLElement).dataset.state).toBe("done"));
   expect(notices).toEqual([{ message: "stage.imagesFailed", level: "warning" }]);
 });
+
+test("the GM view controls are one Tab stop and ArrowRight moves from the ghost toggle to the vision select", async () => {
+  const view = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", documents: tokenDocs(), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  const ghost = view.getByTestId("ghost-other-levels");
+  const select = view.getByTestId("gm-view-select");
+  expect([ghost, select].filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+  ghost.focus();
+  await fireEvent.keyDown(ghost, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(select);
+});

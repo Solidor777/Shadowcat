@@ -89,3 +89,14 @@ test("items added after attach become non-stops, and a removed stop falls back t
   await Promise.resolve();
   expect(items().map((x) => x.getAttribute("tabindex"))).toEqual(["0", "-1"]);
 });
+
+test("a hidden item is skipped and never holds the tab stop", async () => {
+  const b = mount(false);
+  b[0]!.hidden = true;
+  await Promise.resolve();
+  expect(b.map((x) => x.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+  b[1]!.focus();
+  press(b[1]!, "ArrowRight");
+  press(b[2]!, "ArrowRight");
+  expect(document.activeElement).toBe(b[1]);
+});

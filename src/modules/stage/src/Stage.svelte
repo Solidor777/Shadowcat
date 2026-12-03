@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, activeTheme, ICONS, Surface, Select, ownedTokenIds } from "@shadowcat/ui-kit";
   import { noticeOncePerGesture, ownerFloorApplies, resolveSceneSettings, resolveTokenVisual, resolveTokenActor, effectiveOwner, consoleLogger, fpsCapToTickerValue, AssetMetaCache, resolveVfxSource, STAGE_OVERLAY_CONTRACT, VISION_TREATMENT_CONTRACT, type Logger, type SceneEngine, type RegionGeometry } from "@shadowcat/core";
   import {
     RenderEngine,
@@ -716,6 +716,15 @@
       engine.applyCamera();
     }, { passive: false, signal });
   }
+
+  /** The GM view controls row, for the arrow-key group. */
+  let controlsEl = $state<HTMLElement | null>(null);
+  // The ghost toggle and the vision select are one Tab stop; arrow keys move between them.
+  $effect(() => {
+    const controls = controlsEl;
+    if (controls === null) return;
+    return createArrowGroup({ getItems: () => [...controls.querySelectorAll<HTMLElement>("input, button.sc-select, select")], orientation: "horizontal" }).attach(controls);
+  });
 </script>
 
 <div
@@ -738,7 +747,7 @@
   <div class="stage-overlays" class:has-levels={viewedSceneLevels.length > 0}>
     <Surface contract={STAGE_OVERLAY_CONTRACT} />
     {#if role === "gm"}
-      <div class="stage-controls" role="group" aria-labelledby={viewCaptionId}>
+      <div class="stage-controls" role="group" aria-labelledby={viewCaptionId} bind:this={controlsEl}>
         <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
         <label class="ghost-toggle">
           <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
