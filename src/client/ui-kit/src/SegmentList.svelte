@@ -511,7 +511,10 @@
     gap: var(--space-1);
   }
   .table-draw-title {
-    font-weight: var(--font-weight-heading);
+    // The title labels the card; the drawn result below is the main line, so the title is smaller
+    // and lighter than it.
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-label);
   }
   .table-draw-roll {
     font-size: var(--font-size-label);
@@ -520,9 +523,9 @@
     border-radius: var(--radius-1);
   }
   .table-draw-row-label {
-    // The drawn result is the main line of the card.
-    font-size: var(--font-size-section);
-    font-weight: var(--font-weight-heading);
+    // The drawn result is the main line of the card: larger and heavier than the title.
+    font-size: var(--font-size-title);
+    font-weight: var(--font-weight-bold);
   }
   .table-draw-no-row {
     font-style: italic;
