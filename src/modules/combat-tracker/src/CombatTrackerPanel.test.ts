@@ -1,13 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
+import { confirmDialog } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 
-afterEach(() => cleanup());
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.mocked(confirmDialog).mockReset();
+});
 
 function combatOn(sceneId: string, opts: { id?: string; active?: boolean } = {}) {
   const engine = newCombatEngine(sceneId);
@@ -351,5 +360,59 @@ describe("CombatTrackerPanel whole-session pause", () => {
     });
     expect(document.querySelector("[data-testid='combat-tracker:paused']")).toBeNull();
     expect((document.querySelector("button.drag-handle") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("CombatTrackerPanel row menu", () => {
+  function oneCombatant(opts: { initiative?: number | null; current?: boolean } = {}): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: opts.initiative ?? null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a"];
+    if (opts.current) (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }] });
+    return store;
+  }
+
+  function mountPanel(store: DocumentStore) {
+    const combat = fakeCombatApi(store, { role: "gm" });
+    const view = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm" }),
+    });
+    return { ...view, combat };
+  }
+
+  it("Remove combatant removes only once the confirm dialog is accepted", async () => {
+    const { getByLabelText, getByTestId, combat } = mountPanel(oneCombatant());
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(combat.calls.removeCombatant).toBeUndefined();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    await vi.waitFor(() => expect(combat.calls.removeCombatant).toEqual([["c1", "a"]]));
+  });
+
+  it("Clear initiative sets that combatant's initiative to null through the one clear intent", async () => {
+    const { getByLabelText, getByTestId, combat } = mountPanel(oneCombatant({ initiative: 12 }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-clear"));
+    expect(combat.calls.clearInitiative).toEqual([["c1", ["a"]]]);
+  });
+
+  it("Remove combatant is inert on the combatant holding the turn", async () => {
+    const { getByLabelText, getByTestId } = mountPanel(oneCombatant({ current: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    expect(confirmDialog).not.toHaveBeenCalled();
+  });
+
+  it("right-click on a row opens the one panel menu", async () => {
+    const { getByTestId, getAllByRole } = mountPanel(oneCombatant());
+    await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 10, clientY: 10 });
+    expect(getAllByRole("menuitem").length).toBe(4);
   });
 });

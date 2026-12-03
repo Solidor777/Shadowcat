@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { tick } from "svelte";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import type { ContextMenuRequest } from "@shadowcat/ui-kit";
 import { DocumentStore, buildCombatantDoc, buildChannelRegistryDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, buildConditionRegistryDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
 import CombatantRow from "./CombatantRow.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
@@ -32,7 +33,7 @@ function eventRow(id: string, lifespan: number | null, message: string | null): 
   return { doc, kind: "event", view: null, name: "An event", group: null, art: {} };
 }
 
-function renderRow(row: Row, opts: { can?: Partial<CombatAffordances>; registry?: [string, Resource][]; isTurn?: boolean; busy?: boolean; onDragStart?: (i: number, e: PointerEvent) => void; openDocument?: (ref: unknown) => void } = {}) {
+function renderRow(row: Row, opts: { can?: Partial<CombatAffordances>; registry?: [string, Resource][]; isTurn?: boolean; busy?: boolean; onDragStart?: (i: number, e: PointerEvent) => void; openDocument?: (ref: unknown) => void; onMenu?: (r: ContextMenuRequest) => void; canOpen?: () => boolean } = {}) {
   const store = new DocumentStore();
   const combat = fakeCombatApi(store);
   return {
@@ -44,6 +45,8 @@ function renderRow(row: Row, opts: { can?: Partial<CombatAffordances>; registry?
         notation: "1d20",
         onDragStart: opts.onDragStart ?? (() => {}),
         index: 0,
+        onMenu: opts.onMenu ?? (() => {}),
+        canOpen: opts.canOpen,
       },
       context: setAppContextForTest({ store, documents: store, combat, openDocument: opts.openDocument as never }),
     }),
@@ -92,7 +95,7 @@ describe("CombatantRow", () => {
   });
 
   it("initiative input dispatches setInitiative", async () => {
-    const { getByLabelText, combat } = renderRow(actorRow("a"));
+    const { getByLabelText, combat } = renderRow(actorRow("a", { initiative: 5 }));
     await fireEvent.change(getByLabelText("combatTracker.initiative"), { target: { value: "12" } });
     expect(combat.calls.setInitiative).toEqual([["a", 12, undefined]]);
   });
@@ -115,7 +118,7 @@ describe("CombatantRow", () => {
         row: actorRow("a"), combatId: "combat-1", registry: [],
         isTurn: false, can: FULL_CAN, busy: false,
         run: async (fn: () => Promise<void>) => fn(),
-        notation: "1d20", onDragStart: () => {}, index: 0,
+        notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {},
       },
       context: setAppContextForTest({ store, documents: store, combat }),
     });
@@ -144,7 +147,7 @@ describe("CombatantRow", () => {
         row, combatId: "combat-1", registry: [],
         isTurn: false, can: FULL_CAN, busy: false,
         run: async (fn: () => Promise<void>) => fn(),
-        notation: "1d20", onDragStart: () => {}, index: 0,
+        notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {},
       },
       context: setAppContextForTest({ store, documents: store, combat }),
     });
@@ -159,17 +162,22 @@ describe("CombatantRow", () => {
     expect(queryByTitle("Prone")).toBeTruthy();
   });
 
-  it("stepper and direct entry dispatch modifyResource with the delta/set shapes", async () => {
+  it("direct entry in the resource box dispatches modifyResource with the set shape", async () => {
     const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
     const row = actorRow("a", { view: { id: "a", resources: { hp: { binding: "tracked", current: 5, max: 10, error: null } }, movementCells: null } });
     const { getByTestId, combat } = renderRow(row, { registry: [["hp", tracked]] });
-    const cell = getByTestId("combat-tracker:resource-hp");
-    const minus = cell.querySelector("button:first-of-type") as HTMLButtonElement;
-    await fireEvent.click(minus);
-    expect(combat.calls.modifyResource).toEqual([["combat-1", "a", "hp", { kind: "delta", amount: -1 }]]);
-    const input = cell.querySelector("input") as HTMLInputElement;
+    const input = getByTestId("combat-tracker:resource-hp").querySelector("input") as HTMLInputElement;
+    expect(input.value).toBe("5");
     await fireEvent.change(input, { target: { value: "7" } });
-    expect(combat.calls.modifyResource![1]).toEqual(["combat-1", "a", "hp", { kind: "set", value: 7 }]);
+    expect(combat.calls.modifyResource).toEqual([["combat-1", "a", "hp", { kind: "set", value: 7 }]]);
+  });
+
+  it("shows only the first resource of the registry", () => {
+    const hp: Resource = { name: "HP", order: 0, binding: { kind: "mirror", value: 3 } };
+    const mana: Resource = { name: "Mana", order: 1, binding: { kind: "mirror", value: 4 } };
+    const { queryByTestId } = renderRow(actorRow("a"), { registry: [["hp", hp], ["mana", mana]] });
+    expect(queryByTestId("combat-tracker:resource-hp")).toBeTruthy();
+    expect(queryByTestId("combat-tracker:resource-mana")).toBeNull();
   });
 
   it("renders a Mirror resource read-only", () => {
@@ -179,7 +187,7 @@ describe("CombatantRow", () => {
     const cell = getByTestId("combat-tracker:resource-morale");
     expect(cell.querySelector("input")).toBeNull();
     expect(cell.querySelector("button")).toBeNull();
-    expect(cell.textContent?.trim()).toBe("3");
+    expect(cell.querySelector(".box")?.textContent?.trim()).toBe("3");
   });
 
   it("renders an svg error icon with an accessible name on an evaluation error", () => {
@@ -188,14 +196,14 @@ describe("CombatantRow", () => {
     const { getByTestId } = renderRow(row, { registry: [["hp", tracked]] });
     const cell = getByTestId("combat-tracker:resource-hp");
     expect(cell.querySelector("svg")).not.toBeNull();
-    expect(cell.textContent?.trim()).toBe("");
+    expect(cell.querySelector(".box")).toBeNull();
     expect(cell.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("combatTracker.resourceError");
   });
 
   it("renders a blank resource cell when the row's view is null", () => {
     const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
     const { getByTestId } = renderRow(actorRow("a", { view: null }), { registry: [["hp", tracked]] });
-    expect(getByTestId("combat-tracker:resource-hp").textContent?.trim()).toBe("");
+    expect(getByTestId("combat-tracker:resource-hp").querySelector(".box")).toBeNull();
   });
 
   it("renders an event row's lifespan and message, with no resource cells or roll button", () => {
@@ -224,29 +232,33 @@ describe("CombatantRow", () => {
     expect(lifespan.querySelector("[role='img']")?.getAttribute("aria-label")).toBe("combatTracker.lifespanUnlimited");
   });
 
-  it("draws the drag handle and the resource stepper as named svg icons with no glyph text", () => {
-    const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
-    const row = actorRow("a", { view: { id: "a", resources: { hp: { binding: "tracked", current: 5, max: 10, error: null } }, movementCells: null } });
-    const { getByLabelText } = renderRow(row, { registry: [["hp", tracked]] });
-    for (const label of ["combatTracker.dragHandle", "combatTracker.resourceDecrease", "combatTracker.resourceIncrease"]) {
+  it("draws the drag handle, the toggles, the dice and the menu button as named svg icons with no glyph text", () => {
+    const { getByLabelText } = renderRow(actorRow("a"));
+    for (const label of ["combatTracker.dragHandle", "combatTracker.setHidden", "combatTracker.markDefeated", "combatTracker.roll", "combatTracker.rowActions"]) {
       const button = getByLabelText(label);
       expect(button.querySelector("svg"), label).not.toBeNull();
       expect(button.textContent?.trim(), label).toBe("");
     }
   });
 
-  it("hidden toggle both directions dispatch setHidden", async () => {
-    const notHidden = actorRow("a", { hidden: false });
-    const { getByText, combat } = renderRow(notHidden);
-    await fireEvent.click(getByText("combatTracker.hidden"));
-    expect(combat.calls.setHidden).toEqual([["a", true]]);
+  it("the hide toggle reports its state with aria-pressed and dispatches setHidden both ways", async () => {
+    const open = renderRow(actorRow("a", { hidden: false }));
+    const openToggle = open.getByTestId("combat-tracker:hide-a");
+    expect(openToggle.getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(openToggle);
+    expect(open.combat.calls.setHidden).toEqual([["a", true]]);
+    cleanup();
+    const hidden = renderRow(actorRow("a", { hidden: true }));
+    const hiddenToggle = hidden.getByTestId("combat-tracker:hide-a");
+    expect(hiddenToggle.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(hiddenToggle);
+    expect(hidden.combat.calls.setHidden).toEqual([["a", false]]);
   });
 
-  it("reveal dispatches setHidden(false)", async () => {
-    const hidden = actorRow("a", { hidden: true });
-    const { getByText, combat } = renderRow(hidden);
-    await fireEvent.click(getByText("combatTracker.visible"));
-    expect(combat.calls.setHidden).toEqual([["a", false]]);
+  it("a hidden combatant's row carries the greyed class and a visible one does not", () => {
+    expect(renderRow(actorRow("a", { hidden: true })).getByTestId("combat-tracker:row-a").classList.contains("greyed")).toBe(true);
+    cleanup();
+    expect(renderRow(actorRow("a")).getByTestId("combat-tracker:row-a").classList.contains("greyed")).toBe(false);
   });
 
   it("a grouped row carries the group accent color and name, an ungrouped row neither", () => {
@@ -260,49 +272,124 @@ describe("CombatantRow", () => {
     expect(plain.classList.contains("grouped")).toBe(false);
   });
 
-  it("defeated toggle dispatches setDefeated(true) on a live row and setDefeated(false) on a defeated one", async () => {
+  it("the defeated toggle reports its state with aria-pressed and dispatches setDefeated both ways", async () => {
     const live = renderRow(actorRow("a"));
-    await fireEvent.click(live.getByText("combatTracker.defeated"));
+    expect(live.getByTestId("combat-tracker:defeated-a").getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(live.getByTestId("combat-tracker:defeated-a"));
     expect(live.combat.calls.setDefeated).toEqual([["a", true]]);
     cleanup();
     const down = renderRow(actorRow("a", { defeated: true }));
     expect(down.getByTestId("combat-tracker:row-a").classList.contains("defeated")).toBe(true);
-    await fireEvent.click(down.getByText("combatTracker.revive"));
+    expect(down.getByTestId("combat-tracker:defeated-a").getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(down.getByTestId("combat-tracker:defeated-a"));
     expect(down.combat.calls.setDefeated).toEqual([["a", false]]);
   });
 
   it("a live row carries no defeated styling, and a player without edit or resource rights gets no toggle", () => {
-    const { getByTestId, queryByText } = renderRow(actorRow("a"), { can: { edit: false, resource: () => false } });
+    const { getByTestId, queryByTestId } = renderRow(actorRow("a"), { can: { edit: false, resource: () => false } });
     expect(getByTestId("combat-tracker:row-a").classList.contains("defeated")).toBe(false);
-    expect(queryByText("combatTracker.defeated")).toBeNull();
+    expect(queryByTestId("combat-tracker:defeated-a")).toBeNull();
   });
 
-  it("remove dispatches removeCombatant, and is disabled with a hint on the current turn", async () => {
-    const { getByText, combat } = renderRow(actorRow("a"));
-    await fireEvent.click(getByText("combatTracker.remove"));
-    expect(combat.calls.removeCombatant).toEqual([["combat-1", "a"]]);
-  });
-
-  it("remove is disabled on the row currently taking its turn", () => {
-    const { getByText } = renderRow(actorRow("a"), { isTurn: true });
-    const button = getByText("combatTracker.remove") as HTMLButtonElement;
-    expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(button.hasAttribute("disabled")).toBe(false);
-    expect(button.title).toBe("combatTracker.removeTurnHint");
-  });
-
-  it("a tap on the disabled remove button shows the reason and removes nothing", async () => {
-    const { getByText, combat } = renderRow(actorRow("a"), { isTurn: true });
-    await fireEvent.click(getByText("combatTracker.remove"));
-    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("combatTracker.removeTurnHint");
-    expect(combat.calls.removeCombatant ?? []).toEqual([]);
-  });
-
-  it("hides GM-only controls (drag handle, hidden toggle, remove) for a non-editing player", () => {
-    const { queryByText, queryByLabelText } = renderRow(actorRow("a"), { can: { edit: false } });
+  it("hides GM-only controls (drag handle, hidden toggle, clear and remove entries) for a non-editing owner", async () => {
+    const onMenu = vi.fn();
+    const { queryByLabelText, getByLabelText } = renderRow(actorRow("a"), { can: { edit: false }, onMenu });
     expect(queryByLabelText("combatTracker.dragHandle")).toBeNull();
-    expect(queryByText("combatTracker.remove")).toBeNull();
-    expect(queryByText("combatTracker.hidden")).toBeNull();
+    expect(queryByLabelText("combatTracker.setHidden")).toBeNull();
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    expect(onMenu.mock.calls[0][0].items.map((i: { id: string }) => i.id)).toEqual(["update", "reroll"]);
+  });
+
+  it("shows no menu button when the viewer may neither edit nor roll", () => {
+    const { queryByLabelText } = renderRow(actorRow("a"), { can: { edit: false, roll: () => false } });
+    expect(queryByLabelText("combatTracker.rowActions")).toBeNull();
+  });
+
+  it("draws the portrait with the ring of the token's disposition", () => {
+    const store = new DocumentStore();
+    const actorEngine = { displayName: "Wolf", visual: { kind: "image", asset: "wolf.png" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, aura: null, sound: null, vfx: null, light: null, movement: [] } as unknown as ActorEngine;
+    const tokenEngine = { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: null, actor_id: "actor-1", overrides: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: "hostile" }, face: null, elevation: null, lock_rotation: false, identity_hidden: false } as unknown as TokenEngine;
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [buildActorDoc("w1", "Wolf", actorEngine, "actor-1"), buildTokenDoc("w1", "scene-1", tokenEngine, "token-1")].map((doc) => ({ op: "create" as const, doc })) });
+    const row = actorRow("a");
+    row.art = { tokenId: "token-1" };
+    const { getByTestId } = render(CombatantRow, {
+      props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store) }),
+    });
+    const portrait = getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement;
+    expect(portrait.classList.contains("ring-hostile")).toBe(true);
+    expect(portrait.querySelector("img")).not.toBeNull();
+  });
+
+  it("draws a neutral ring and the default token glyph for a combatant with no token", () => {
+    const portrait = renderRow(actorRow("a")).getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement;
+    expect(portrait.classList.contains("ring-neutral")).toBe(true);
+    expect(portrait.querySelector("img")).toBeNull();
+    expect(portrait.querySelector("svg")).not.toBeNull();
+  });
+
+  it("shows a dice button for an empty initiative that rolls, and the number box once set", () => {
+    const empty = renderRow(actorRow("a"));
+    expect(empty.queryByLabelText("combatTracker.initiative")).toBeNull();
+    expect(empty.getByTestId("combat-tracker:roll-a").querySelector("svg")).not.toBeNull();
+    cleanup();
+    const set = renderRow(actorRow("a", { initiative: 14 }));
+    expect((set.getByLabelText("combatTracker.initiative") as HTMLInputElement).value).toBe("14");
+    expect(set.queryByTestId("combat-tracker:roll-a")).toBeNull();
+  });
+
+  it("right-click and the menu button open the same entries", async () => {
+    const onMenu = vi.fn();
+    const { getByTestId, getByLabelText } = renderRow(actorRow("a"), { onMenu });
+    await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 5, clientY: 6 });
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    expect(onMenu).toHaveBeenCalledTimes(2);
+    const ids = (call: number) => onMenu.mock.calls[call][0].items.map((i: { id: string }) => i.id);
+    expect(ids(0)).toEqual(["update", "clear", "reroll", "remove"]);
+    expect(ids(1)).toEqual(ids(0));
+  });
+
+  it("a long press opens the menu, but not while a drag is active", async () => {
+    vi.useFakeTimers();
+    try {
+      const onMenu = vi.fn();
+      const idle = renderRow(actorRow("a"), { onMenu, canOpen: () => true });
+      await fireEvent.pointerDown(idle.getByTestId("combat-tracker:row-a"), { pointerType: "touch", clientX: 1, clientY: 1 });
+      vi.advanceTimersByTime(600);
+      expect(onMenu).toHaveBeenCalledTimes(1);
+      cleanup();
+      const dragging = renderRow(actorRow("a"), { onMenu, canOpen: () => false });
+      await fireEvent.pointerDown(dragging.getByTestId("combat-tracker:row-a"), { pointerType: "touch", clientX: 1, clientY: 1 });
+      vi.advanceTimersByTime(600);
+      expect(onMenu).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a mouse press that moves past the slop on the row starts the drag, a short move does not, and touch never does", async () => {
+    const onDragStart = vi.fn();
+    const { getByTestId } = renderRow(actorRow("a"), { onDragStart });
+    const row = getByTestId("combat-tracker:row-a");
+    await fireEvent.pointerDown(row, { pointerType: "mouse", button: 0, clientX: 0, clientY: 0 });
+    await fireEvent.pointerMove(row, { pointerType: "mouse", clientX: 3, clientY: 0 });
+    expect(onDragStart).not.toHaveBeenCalled();
+    await fireEvent.pointerMove(row, { pointerType: "mouse", clientX: 30, clientY: 0 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    expect(onDragStart.mock.calls[0][0]).toBe(0);
+    await fireEvent.pointerUp(row, { pointerType: "mouse" });
+    await fireEvent.pointerDown(row, { pointerType: "touch", clientX: 0, clientY: 0 });
+    await fireEvent.pointerMove(row, { pointerType: "touch", clientX: 60, clientY: 0 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("a mouse press on a control inside the row never starts the row drag", async () => {
+    const onDragStart = vi.fn();
+    const { getByTestId } = renderRow(actorRow("a"), { onDragStart });
+    const row = getByTestId("combat-tracker:row-a");
+    await fireEvent.pointerDown(getByTestId("combat-tracker:hide-a"), { pointerType: "mouse", button: 0, clientX: 0, clientY: 0 });
+    await fireEvent.pointerMove(row, { pointerType: "mouse", clientX: 40, clientY: 0 });
+    expect(onDragStart).not.toHaveBeenCalled();
   });
 
   it("renders the drag handle only when can.edit", () => {
@@ -319,7 +406,7 @@ describe("CombatantRow", () => {
     actor.embedded = { effect: [effect] };
     store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: actor }] });
     const { getByTestId } = render(CombatantRow, {
-      props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0 },
+      props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
       context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store), t: (k, p) => (p ? k + ":" + p.origin : k) }),
     });
     expect(getByTestId("effects-list:eff-1").textContent).toContain("effects.origin:Spider Queen");
