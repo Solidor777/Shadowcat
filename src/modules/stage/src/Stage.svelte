@@ -734,13 +734,7 @@
   {/key}
   <div class="stage-overlays">
     <Surface contract={STAGE_OVERLAY_CONTRACT} />
-    <div class="stage-toolbar">
-      <LevelSwitcher
-        levels={viewedSceneLevels}
-        active={ctx.viewedLevel}
-        onSelect={(id) => ctx.setViewedLevel(id)}
-      />
-      {#if role === "gm"}
+    {#if role === "gm"}
       <div class="stage-controls" role="group" aria-labelledby={viewCaptionId}>
         <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
         <label class="ghost-toggle">
@@ -764,9 +758,13 @@
           />
         </span>
       </div>
-      {/if}
-    </div>
+    {/if}
   </div>
+  <LevelSwitcher
+    levels={viewedSceneLevels}
+    active={ctx.viewedLevel}
+    onSelect={(id) => ctx.setViewedLevel(id)}
+  />
   <div
     class="stage-spinner"
     role="status"
@@ -836,24 +834,13 @@
   canvas {
     display: block;
   }
-  /* The row under the in-flow banner: the level buttons sit at the start and the GM control row at
-   * the end. It wraps, so on a narrow stage the two stack instead of covering one another. The row
-   * itself ignores the pointer; its children take it. */
-  .stage-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin: var(--space-2) var(--space-2) 0;
-    pointer-events: none;
-  }
-  /* The GM's control row: a flex row pushed to the end of the toolbar, so a long select label pushes
-   * the toggle left instead of overlapping it. */
+  /* The GM's control row: one right-aligned flex row, so a long select label pushes the toggle
+   * left instead of overlapping it. */
   .stage-controls {
     position: relative;
-    margin-left: auto;
-    max-width: 100%;
+    align-self: flex-end;
+    margin: var(--space-2) var(--space-2) 0 0;
+    max-width: calc(100% - var(--space-4));
     pointer-events: auto;
     display: flex;
     align-items: center;
