@@ -1991,7 +1991,7 @@ export function buildEffectDoc(worldId: string, engine: EffectEngine, system: un
  * ```
  */
 export function buildCombatHistoryDoc(worldId: string, combatId: string, id?: string): WireDocument {
-  const doc = envelope(worldId, COMBAT_HISTORY_DOC_TYPE, combatId, {}, id, { records: [], cursor: 0 } satisfies CombatHistoryEngine, null);
+  const doc = envelope(worldId, COMBAT_HISTORY_DOC_TYPE, combatId, {}, id, { records: [], cursor: 0, dropped: 0 } satisfies CombatHistoryEngine, null);
   doc.permissions = { ...doc.permissions, default: "none" };
   return doc;
 }

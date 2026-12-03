@@ -87,7 +87,7 @@ function record(round: number, turn: string): TurnRecord {
 /** A `combat-history` document for `combatId` holding `records` with `cursor` at the newest. */
 function historyDoc(records: TurnRecord[], combatId = "combat-1", id = "hist-1"): WireDocument {
   const doc = buildCombatHistoryDoc(WORLD, combatId, id);
-  doc.engine = { records, cursor: Math.max(records.length - 1, 0) } satisfies CombatHistoryEngine;
+  doc.engine = { records, cursor: Math.max(records.length - 1, 0), dropped: 0 } satisfies CombatHistoryEngine;
   return doc;
 }
 
@@ -97,7 +97,7 @@ function updateHistory(doc: WireDocument, records: TurnRecord[], cursor = record
   return {
     op: "update",
     doc_id: doc.id,
-    changes: [{ path: "/engine", old: doc.engine, new: { records, cursor } satisfies CombatHistoryEngine }],
+    changes: [{ path: "/engine", old: doc.engine, new: { records, cursor, dropped: 0 } satisfies CombatHistoryEngine }],
   };
 }
 
@@ -313,7 +313,7 @@ describe("deriveCombatHookEvents", () => {
     const a = actorCombatant("A");
     const b = actorCombatant("B");
     const h = historyDoc([record(1, "A"), record(1, "B")]);
-    h.engine = { records: [record(1, "A"), record(1, "B")], cursor: 0 } satisfies CombatHistoryEngine;
+    h.engine = { records: [record(1, "A"), record(1, "B")], cursor: 0, dropped: 0 } satisfies CombatHistoryEngine;
     const { before, cmd, after } = transition([c, a, b, h], [
       updateEngine(c, { turn: "B" }),
       updateHistory(h, [record(1, "A"), record(1, "B")], 1),

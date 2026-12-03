@@ -195,21 +195,22 @@ const HISTORY_BYTE_BUDGET: usize = MAX_SYSTEM_BYTES / 10 * 9;
 
 /// Bytes a `CombatHistoryEngine` serialization adds around its records:
 /// `{"records":[` (12) + `],"cursor":` (11) + at most ten digits of a `u32`
-/// cursor + `}` (1) = 34, plus one comma per record after the first.
-/// Deliberately an OVER-estimate of the cursor's width, since undercounting
+/// cursor + `,"dropped":` (11) + at most ten digits of a `u32` dropped count
+/// + `}` (1) = 55, plus one comma per record after the first.
+/// Deliberately an OVER-estimate of the two counters' width, since undercounting
 /// the envelope is what lets the evicted result still breach the cap.
-const HISTORY_ENVELOPE_BYTES: usize = 34;
+const HISTORY_ENVELOPE_BYTES: usize = 55;
 
 /// Drops oldest records until the serialized `CombatHistoryEngine` fits
 /// `HISTORY_BYTE_BUDGET`, keeping at least the newest record (evicting the
 /// record a transition just captured would leave the clock with no boundary
 /// to rewind to). Sizes each record ONCE and subtracts as it walks, rather
-/// than re-serializing the whole log per eviction. RESIDUAL: a single record
+/// than re-serializing the whole log per eviction. Returns how many records it dropped. RESIDUAL: a single record
 /// larger than the budget on its own cannot be evicted away — an
 /// individual boundary that big means a combat with thousands of combatants,
 /// and dropping the only record would trade a refused write for a silently
 /// empty history.
-fn evict_to_fit(records: &mut Vec<TurnRecord>) {
+fn evict_to_fit(records: &mut Vec<TurnRecord>) -> usize {
     let sizes: Vec<usize> = records
         .iter()
         .map(|r| {
@@ -228,21 +229,27 @@ fn evict_to_fit(records: &mut Vec<TurnRecord>) {
         drop_count += 1;
     }
     records.drain(..drop_count);
+    drop_count
 }
 
-/// Pushes `record` onto `records` and applies BOTH retention bounds — the
+/// Pushes `record` onto `engine.records` and applies BOTH retention bounds — the
 /// `MAX_TURN_HISTORY` count cap and `evict_to_fit`'s serialized-byte cap —
-/// returning the resulting cursor (always the newest record). Neither bound
+/// then sets the cursor to the newest record and adds every evicted record to
+/// `CombatHistoryEngine::dropped`. Neither bound
 /// implies the other: a count cap does not bound serialized size (which is
 /// what `validate_system_size` refuses on), and the byte cap alone would let
 /// a combat with tiny records retain an unbounded number of them.
-fn bounded_push(records: &mut Vec<TurnRecord>, record: TurnRecord) -> u32 {
+fn bounded_push(engine: &mut CombatHistoryEngine, record: TurnRecord) {
+    let records = &mut engine.records;
     records.push(record);
+    let mut dropped = 0;
     if records.len() > MAX_TURN_HISTORY {
-        records.drain(..records.len() - MAX_TURN_HISTORY);
+        dropped = records.len() - MAX_TURN_HISTORY;
+        records.drain(..dropped);
     }
-    evict_to_fit(records);
-    (records.len() - 1) as u32
+    dropped += evict_to_fit(records);
+    engine.dropped = engine.dropped.saturating_add(dropped as u32);
+    engine.cursor = (engine.records.len() - 1) as u32;
 }
 
 /// The history write THIS transition has already staged, if any: its index
@@ -307,7 +314,7 @@ pub(crate) fn append_record(snap: &CombatSnapshot, ops: &mut Vec<Operation>, now
         }
         (None, None) => CombatHistoryEngine::default(),
     };
-    engine.cursor = bounded_push(&mut engine.records, record);
+    bounded_push(&mut engine, record);
     let value = serde_json::to_value(&engine).expect("CombatHistoryEngine always serializes");
 
     if let Some((i, _)) = staged {

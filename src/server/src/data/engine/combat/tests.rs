@@ -245,6 +245,7 @@ fn combat_history_validates_every_captured_band() {
             }],
         }],
         cursor: 0,
+        dropped: 0,
     };
     let combatant = |initiative: Option<f64>| CombatantEngine {
         kind: CombatantKind::Event {
@@ -504,18 +505,39 @@ fn combat_history_records_are_capped_and_cursor_in_range() {
     let h = CombatHistoryEngine {
         records: (0..MAX_TURN_HISTORY as u32 + 1).map(rec).collect(),
         cursor: 0,
+        dropped: 0,
     };
     assert!(h.validate().is_err());
     let h = CombatHistoryEngine {
         records: vec![rec(1), rec(1)],
         cursor: 2,
+        dropped: 0,
     };
     assert!(h.validate().is_err());
     let h = CombatHistoryEngine {
         records: vec![rec(1)],
         cursor: 0,
+        dropped: 0,
     };
     assert!(h.validate().is_ok());
+}
+
+/// A history body stored before `dropped` existed has no such key: it still parses and reads as
+/// `0`, and a stored `dropped` round-trips.
+#[test]
+fn a_stored_history_without_dropped_loads_as_zero() {
+    let old: CombatHistoryEngine =
+        serde_json::from_value(json!({ "records": [], "cursor": 0 })).unwrap();
+    assert_eq!(old.dropped, 0);
+    let kept: CombatHistoryEngine =
+        serde_json::from_value(json!({ "records": [], "cursor": 0, "dropped": 7 })).unwrap();
+    assert_eq!(kept.dropped, 7);
+    assert_eq!(serde_json::to_value(&kept).unwrap()["dropped"], json!(7));
+    assert!(crate::data::engine::validate_engine(
+        "combat-history",
+        Some(&json!({ "records": [], "cursor": 0 }))
+    )
+    .is_ok());
 }
 
 /// The engine-fallback `ResolvedCombatRules` (`resolve_combat_rules(None, None, None)`),

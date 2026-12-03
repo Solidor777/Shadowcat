@@ -387,6 +387,10 @@ fn history_is_capped_and_the_cursor_shifts_with_the_drop() {
         (h.records.len(), h.cursor as usize),
         (MAX_TURN_HISTORY, MAX_TURN_HISTORY - 1)
     );
+    assert_eq!(
+        h.dropped, 1,
+        "the one record past the cap was evicted and counted"
+    );
 }
 
 /// The BYTE bound, which the count bound does not imply: a log pre-filled to
@@ -415,6 +419,7 @@ fn history_is_capped_by_serialized_bytes_before_the_engine_band_overflows() {
     let unbounded = CombatHistoryEngine {
         records: (0..MAX_TURN_HISTORY + 1).map(|_| rec.clone()).collect(),
         cursor: MAX_TURN_HISTORY as u32,
+        dropped: 0,
     };
     assert!(
         serde_json::to_vec(&unbounded).unwrap().len() > crate::data::validation::MAX_SYSTEM_BYTES,
@@ -427,6 +432,11 @@ fn history_is_capped_by_serialized_bytes_before_the_engine_band_overflows() {
     assert!(
         h.records.len() < MAX_TURN_HISTORY,
         "the byte bound evicted beyond what the count bound alone would have dropped"
+    );
+    assert_eq!(
+        h.dropped as usize,
+        MAX_TURN_HISTORY + 1 - h.records.len(),
+        "every evicted record is counted"
     );
     assert_eq!(
         h.cursor as usize,
@@ -452,9 +462,10 @@ fn the_history_envelope_estimate_is_never_an_undercount() {
         let engine = CombatHistoryEngine {
             records: records.clone(),
             cursor: (count - 1) as u32,
+            dropped: 0,
         };
         let actual = serde_json::to_vec(&engine).unwrap().len();
-        let estimated: usize = 34
+        let estimated: usize = 55
             + records
                 .iter()
                 .map(|r| serde_json::to_vec(r).unwrap().len())

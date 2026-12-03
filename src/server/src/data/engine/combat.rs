@@ -1261,6 +1261,7 @@ pub struct TurnRecord {
 /// let history = CombatHistoryEngine::default();
 /// assert!(history.records.is_empty());
 /// assert_eq!(history.cursor, 0);
+/// assert_eq!(history.dropped, 0);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../types/generated/engine/")]
@@ -1270,6 +1271,11 @@ pub struct CombatHistoryEngine {
     pub records: Vec<TurnRecord>,
     /// Index of the record describing the current turn (`0` when empty).
     pub cursor: u32,
+    /// How many of the oldest records retention has evicted over the combat's life. `0` means
+    /// `records[0]` is the combat's first record, so round 1 is complete exactly when this is `0`.
+    /// Absent from a body stored before the field existed, which reads as `0`.
+    #[serde(default)]
+    pub dropped: u32,
 }
 
 impl CombatHistoryEngine {

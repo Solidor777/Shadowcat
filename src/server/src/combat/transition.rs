@@ -1900,11 +1900,11 @@ pub fn rewind(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatE
 /// entries before it, so the step back never lands on one.
 ///
 /// A run that starts at record 0 may have lost its true first turn, because the
-/// retention bounds drop the oldest records first and the history keeps no count
-/// of what was dropped. Such a run counts as complete only when its first
-/// non-auto-resolved record is the entry `head_expected_first_turn` names;
-/// otherwise `RewindUnreachable`, rather than landing the clock mid-round. A run
-/// that a record of another round precedes is complete by construction.
+/// retention bounds drop the oldest records first. Such a run counts as complete
+/// exactly when `CombatHistoryEngine::dropped` is `0` (nothing was ever evicted,
+/// so record 0 is the combat's first record); otherwise `RewindUnreachable`,
+/// rather than landing the clock mid-round. A run that a record of another round
+/// precedes is complete by construction.
 /// `RewindUnreachable` also when the clock is on the first turn of a retained
 /// round above 1 (the previous round is gone); `Unrewindable` on the first turn
 /// of round 1 (or with no history), as for `rewind`.
@@ -1945,9 +1945,7 @@ fn round_first_turn(
     let first = (start..=end)
         .find(|&i| !record_auto_resolves(&records[i], turn_control))
         .unwrap_or(end);
-    if start == 0
-        && head_expected_first_turn(snap, &records[0], turn_control) != Some(records[first].turn)
-    {
+    if start == 0 && snap.history.as_ref().is_some_and(|(_, h)| h.dropped > 0) {
         return Err(CombatError::RewindUnreachable);
     }
     Ok((start, first))
@@ -1972,24 +1970,6 @@ fn captured_auto_resolves(c: &CapturedCombatant, turn_control: TurnControl) -> b
         c.permissions.default == DocRole::None,
         turn_control,
     )
-}
-
-/// The turn a complete round opening at `head` stops on first: the first entry
-/// of the combat's current `order` that `head` captured and did not
-/// auto-resolve. Reads the current order because the records carry none; a
-/// reorder since `head` can make it differ from the order the round actually
-/// ran in, which only ever refuses a rewind (the run then reads as incomplete)
-/// unless the head happens to name the same entry.
-fn head_expected_first_turn(
-    snap: &CombatSnapshot,
-    head: &TurnRecord,
-    turn_control: TurnControl,
-) -> Option<Uuid> {
-    snap.engine.order.iter().copied().find(|id| {
-        head.combatants
-            .iter()
-            .any(|c| c.id == *id && !captured_auto_resolves(c, turn_control))
-    })
 }
 
 /// The index of the oldest record in the unbroken run of records that share
