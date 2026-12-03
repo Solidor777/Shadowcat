@@ -30,6 +30,8 @@
   const engine = $derived(combat.engine as CombatEngine);
   const isGm = $derived(ctx.role === "gm");
   const can = $derived(ctx.combat.canAct(combat.id));
+  /** Display name of the combatant whose turn it is; null when no turn is set or its row is absent (redacted). */
+  const turnName = $derived(rows.find((r) => r.doc.id === engine.turn)?.name ?? null);
   /** Zero-based position of this combat in the switcher. */
   const position = $derived(Math.max(0, combats.findIndex((c) => c.id === combat.id)));
 
@@ -151,8 +153,8 @@
     </span>
     <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
     <span class="slot end">
+      <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId))} />
       {#if isGm}
-        <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, "gm", ctx.selfId))} />
         {#if can.sort}
           <IconButton svg={ICONS.list} label={ctx.t("combatTracker.sort")} testid="combat-tracker:sort" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))} />
         {/if}
@@ -160,6 +162,10 @@
       {/if}
     </span>
   </div>
+
+  {#if !isGm}
+    <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
+  {/if}
 
   {#if isGm}
     <label class="notation">
@@ -202,6 +208,10 @@
 
   .round {
     font-weight: 600;
+  }
+
+  .turn {
+    text-align: center;
   }
 
   // The roll notation sits on its own line under the two reference rows so they keep the

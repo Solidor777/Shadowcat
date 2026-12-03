@@ -51,6 +51,7 @@ function renderHeader(opts: {
   combat: WireDocument;
   store: DocumentStore;
   role?: "gm" | "player";
+  selfId?: string;
   busy?: boolean;
   rows?: Row[];
   combats?: WireDocument[];
@@ -79,6 +80,7 @@ function renderHeader(opts: {
       documents: opts.store,
       combat: combatApi,
       role: opts.role ?? "gm",
+      selfId: opts.selfId,
       notify: opts.notify as never,
       settingsNav: opts.settingsOpen ? ({ open: opts.settingsOpen } as never) : undefined,
       panels: opts.panelsOpen ? ({ open: opts.panelsOpen } as never) : undefined,
@@ -97,12 +99,42 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:round").textContent).toBe("combatTracker.combatRound");
   });
 
-  it("a player sees only the round and the encounter label", () => {
+  it("a player sees the round, the encounter label, the turn label and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(Array.from(container.querySelectorAll("button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
     expect(getByTestId("combat-tracker:round")).toBeTruthy();
     expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
+    expect(getByTestId("combat-tracker:turn")).toBeTruthy();
+  });
+
+  it("the turn label is the player's alone and names the combatant whose turn it is", () => {
+    const c = combat("c1", true, 1);
+    (c.engine as { turn: string | null }).turn = "a";
+    const own = actorRow("a", null);
+    const named = renderHeader({ combat: c, store: seeded(c), role: "player", rows: [own] });
+    expect(named.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.turnOf");
+    cleanup();
+    (c.engine as { turn: string | null }).turn = null;
+    const none = renderHeader({ combat: c, store: seeded(c), role: "player", rows: [own] });
+    expect(none.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.noTurn");
+    cleanup();
+    const gm = renderHeader({ combat: c, store: seeded(c), rows: [own] });
+    expect(gm.queryByTestId("combat-tracker:turn")).toBeNull();
+  });
+
+  it("a player's Roll all rolls only their own combatants with the shared notation", async () => {
+    const c = combat();
+    const registry = buildChannelRegistryDoc("w1", { general: { name: "General" } });
+    const { getByTestId, combatApi } = renderHeader({
+      combat: c,
+      store: seeded(c, registry),
+      role: "player",
+      selfId: "self",
+      rows: [actorRow("mine", "self"), actorRow("other", "u2"), actorRow("npc", null)],
+    });
+    await fireEvent.click(getByTestId("combat-tracker:roll-all"));
+    expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "mine", notation: "1d20" }]]]);
   });
 
   it("delete is offered to a GM while the combat is running, and to no player", () => {
@@ -167,6 +199,15 @@ describe("CombatHeader encounter switcher", () => {
     cleanup();
     const last = renderHeader({ combat: c, store: seeded(a, b, c), combats: [a, b, c] });
     expect((last.getByTestId("combat-tracker:encounter-next") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("CombatHeader encounter arrows for a player", () => {
+  it("a player gets the arrows with several encounters, as the encounter picker showed before", () => {
+    const a = combat("a");
+    const b = combat("b");
+    const { getByTestId } = renderHeader({ combat: a, store: seeded(a, b), combats: [a, b], role: "player" });
+    expect(getByTestId("combat-tracker:encounter-next")).toBeTruthy();
   });
 });
 
