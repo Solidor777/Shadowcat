@@ -1101,9 +1101,6 @@ impl Repository for SqliteRepository {
             }
         }
 
-        // Replayed walls take the same role floors a client write gets.
-        Self::align_wall_roles(&mut tx, &mut ops).await?;
-
         let mut sequenced = Command {
             seq,
             world_id: cmd.world_id,

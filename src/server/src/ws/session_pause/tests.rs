@@ -1,6 +1,6 @@
 //! The session pause's pure classification: every engine document type is classified, and the
 //! typed-request predicate names exactly the move request, an accepting portal choice and the
-//! eight combat intents.
+//! ten combat intents.
 
 use super::*;
 use crate::data::engine::ENGINE_DOC_TYPES;

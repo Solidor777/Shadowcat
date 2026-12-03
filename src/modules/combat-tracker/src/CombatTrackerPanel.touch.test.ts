@@ -73,6 +73,10 @@ describe("CombatTrackerPanel compact sizing", () => {
     }
   });
 
+  it("the row's no-select rule is overridden for its inputs so WebKit can type into the number boxes", () => {
+    expect(combatantRowSource).toMatch(/\n {4}input\s*\{[^{}]*-webkit-user-select:\s*text;[^{}]*user-select:\s*text/);
+  });
+
   it("the icon button holds a 44px tap area on every pointer", () => {
     expect(iconButtonSource).toMatch(/min-width:\s*var\(--input-height-coarse\)/);
     expect(iconButtonSource).toMatch(/min-height:\s*var\(--input-height-coarse\)/);

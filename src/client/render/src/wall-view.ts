@@ -1,3 +1,4 @@
+import { isDoorWall } from "@shadowcat/core";
 import type { ReadableDocuments, WireDocument, WallEngine } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import type { ShapeNodeSpec } from "./types";
@@ -35,9 +36,10 @@ export class WallView {
    * @param viewedLevel Resolves the currently-viewed level id; `reconcile()` additionally
    * scopes its query to this level (see `sceneScopedDocs`). Defaults to always-`null` (every
    * level — the degenerate pre-levels case).
-   * @param visible Whether the wall layer draws at all (`RenderEngine` resolves it from the
-   * scene's `wallsVisible` and the active tool). Defaults to always-visible. While it returns
-   * `false`, `reconcile()` tears down every wall shape.
+   * @param visible Whether every wall draws (`RenderEngine` resolves it from the scene's
+   * `wallsVisible` and the active tool). Defaults to always-visible. While it returns `false`,
+   * `reconcile()` draws door walls only (`isDoorWall`), in the same style, and tears down every
+   * other wall shape.
    * @example
    * ```ts
    * import { WallView, MockBackend } from "@shadowcat/render";
@@ -64,8 +66,8 @@ export class WallView {
    * it was tracked. The rendered segment is a single uniform color/width regardless of
    * `blocksSight`/`blocksMove`/`blocksLight` — this view does not visually distinguish
    * those flags; a wall carrying a `proximity` tier is dashed. Each wall is two shapes: the
-   * amber line and, under it, its `EDGE_SUFFIX` edge stroke. While `visible()` is `false` no
-   * wall is current, so every tracked shape is torn down.
+   * amber line and, under it, its `EDGE_SUFFIX` edge stroke. While `visible()` is `false` only
+   * door walls are current, so every other tracked shape is torn down.
    * @example
    * ```ts
    * import { WallView, MockBackend } from "@shadowcat/render";
@@ -78,8 +80,10 @@ export class WallView {
    */
   reconcile(): void {
     const seen = new Set<string>();
-    const docs = this.visible() ? sceneScopedDocs(this.store, "wall", this.viewedSceneId, this.viewedLevel) : [];
+    const all = this.visible();
+    const docs = sceneScopedDocs(this.store, "wall", this.viewedSceneId, this.viewedLevel);
     for (const doc of docs) {
+      if (!all && !isDoorWall(doc.engine as WallEngine | undefined)) continue;
       const spec = toSpec(doc);
       if (!spec) continue;
       seen.add(doc.id);

@@ -1056,7 +1056,7 @@ async fn combat_dispatch_is_rate_limited() {
     );
 }
 
-/// Every one of the eight `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
+/// Every one of the ten `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
 /// through `serde_json`. This proves the WIRE TAG round-trip only — it says nothing about
 /// `conn.rs`'s actual dispatch routing. Dispatch-arm coverage is guaranteed independently, by the
 /// compiler: the inner `match` over `client_frame::parse_client_msg`'s result in `handle_socket` enumerates
@@ -1064,13 +1064,15 @@ async fn combat_dispatch_is_rate_limited() {
 /// variant from the combined dispatch arm makes that match non-exhaustive and fails the build,
 /// rather than silently dropping the frame.
 #[test]
-fn all_eight_combat_frames_round_trip_their_wire_tag() {
+fn all_ten_combat_frames_round_trip_their_wire_tag() {
     for v in [
         json!({ "type": "combat_start", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_pause", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_end", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_advance", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_rewind", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
+        json!({ "type": "combat_advance_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
+        json!({ "type": "combat_rewind_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_sort", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({
             "type": "combat_roll",
@@ -2366,6 +2368,30 @@ async fn rewind_round_past_retained_history_is_unreachable() {
     };
     assert_eq!(message, "cannot rewind to that boundary");
     assert_eq!(clock(&h).await, (2, Some(order[1])));
+}
+
+/// When retention has dropped the oldest records of round 1 itself, round 1's first turn is gone:
+/// `CombatRewindRound` is refused with `RewindUnreachable` instead of landing mid-round, and the
+/// clock stays put.
+#[tokio::test]
+async fn rewind_round_into_round_one_after_its_oldest_records_were_dropped_is_unreachable() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=3 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Round 1's first record is dropped: the oldest retained record is round 1 turn 2.
+    drop_oldest_records(&h, 1).await;
+    assert_eq!(clock(&h).await, (1, Some(order[2])));
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 4, rewind_round_msg).await
+    else {
+        panic!("round 1's first turn is no longer retained");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (1, Some(order[2])));
 }
 
 /// When the oldest retained record IS the current round's first turn, the round start is still

@@ -410,6 +410,29 @@ describe("CombatTrackerPanel row menu", () => {
     expect(confirmDialog).not.toHaveBeenCalled();
   });
 
+  it("a touch long press on the row opens the menu, but a long press on the grip that arms a reorder drag opens none", async () => {
+    vi.useFakeTimers();
+    try {
+      const { getByTestId, queryAllByRole } = mountPanel(oneCombatant());
+      const row = getByTestId("combat-tracker:row-a");
+      const touch = { pointerType: "touch", clientX: 5, clientY: 5 };
+      // Control: a hold on the row's surface (not the grip) opens the menu through the same wiring.
+      await fireEvent.pointerDown(row, touch);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(queryAllByRole("menuitem").length).toBe(4);
+      await fireEvent.pointerUp(row, touch);
+      cleanup();
+
+      const second = mountPanel(oneCombatant());
+      const grip = second.container.querySelector("button.drag-handle") as HTMLButtonElement;
+      await fireEvent.pointerDown(grip, touch);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(second.queryAllByRole("menuitem").length).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("right-click on a row opens the one panel menu", async () => {
     const { getByTestId, getAllByRole } = mountPanel(oneCombatant());
     await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 10, clientY: 10 });

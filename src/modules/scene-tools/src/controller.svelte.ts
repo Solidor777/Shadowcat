@@ -16,7 +16,7 @@ import {
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
@@ -583,7 +583,7 @@ export class ToolController {
       template: makeTemplateTool(ctx, this),
       measure: makeMeasureTool(ctx),
       ping: makePingTool(ctx),
-      wall: makeWallTool(ctx),
+      wall: makeWallTool(ctx, this),
       region: makeRegionTool(ctx, this),
       light: makeLightTool(ctx, this),
       levels: makeLevelsTool(),
@@ -1148,16 +1148,22 @@ const WALL_COLOR = 0xe0a23b;
  * (`blocksSight`+`blocksMove`+`blocksLight`, all three). The server's collision check reads the
  * same `seg`. The tool rail hides this tool from non-GMs (`ToolRail`'s `visibleTools`
  * filter) — that is a UI-only visibility gate, not a permission this factory itself checks or
- * enforces. No active scene → unhandled.
- * @param ctx The tool context; reads the active scene, snaps points, dispatches the create.
+ * enforces. A click (a gesture with no extent) on an existing wall of the scene, plain or door,
+ * picks it into `controller.editingEntity` for the rail's wall editor; the tool draws every wall
+ * (`revealsWalls`), so this picks walls the scene hides from players without changing the scene's
+ * setting or sending anything. A drag, even one that starts on a wall, draws a new wall. No active
+ * scene → unhandled.
+ * @param ctx The tool context; reads the active scene and its walls, snaps points, dispatches the create.
+ * @param controller Receives the picked wall (`editingEntity`).
  * @returns A `SceneTool` implementing the drag-to-draw gesture.
  * @example
  * ```
  * declare const ctx: ToolContext;
- * const tool = makeWallTool(ctx);
+ * declare const controller: ToolController;
+ * const tool = makeWallTool(ctx, controller);
  * ```
  */
-export function makeWallTool(ctx: ToolContext): SceneTool {
+export function makeWallTool(ctx: ToolContext, controller: ToolController): SceneTool {
   let anchor: Point | null = null;
   return {
     revealsWalls: true,
@@ -1175,7 +1181,11 @@ export function makeWallTool(ctx: ToolContext): SceneTool {
       if (!anchor) return;
       const scene = activeScene(ctx);
       const b = ctx.scene.snap(p);
-      if (scene && Math.hypot(b.x - anchor.x, b.y - anchor.y) >= 1) {
+      if (scene && Math.hypot(b.x - anchor.x, b.y - anchor.y) < 1) {
+        const walls = ctx.documents.query("wall").filter((w) => w.parent_id === scene.id);
+        const hit = topWallAt(walls, p);
+        if (hit) controller.editingEntity = { kind: "wall", id: hit };
+      } else if (scene) {
         ctx.dispatchIntent([
           {
             op: "create",
@@ -2614,22 +2624,6 @@ function toggleDoorAt(ctx: ToolContext, scene: {
   });
 }
 
-/** Whether a wall document is a door: `engine.door` is `closed`, `open` or `locked`. Mirrors the
- * server's wall-visibility rule, which keeps exactly these walls readable by players on a scene
- * that hides its walls.
- * @param wall The wall document.
- * @returns `true` when the wall carries a door.
- * @example
- * ```ts
- * declare const wall: WireDocument;
- * const door = isDoorWall(wall);
- * ```
- */
-function isDoorWall(wall: WireDocument): boolean {
-  const door = (wall.engine as WallEngine | undefined)?.door;
-  return door === "closed" || door === "open" || door === "locked";
-}
-
 /** Pick a token on pointerdown and drag the whole selection. Clicking an unselected token
  * replaces the selection with just it; Shift toggles it in/out. Dragging moves every selected
  * token by the same delta (each token's own target independently snapped via `ctx.scene.snap`),
@@ -2807,7 +2801,7 @@ export function makeSelectMoveTool(ctx: ToolContext, controller: ToolController)
         // A wall the scene does not draw is not hit-testable (the render engine's wall layer
         // reads the same `sceneShowsWalls`); a door stays pickable so it can still be toggled.
         const wallsDrawn = scene ? sceneShowsWalls(ctx.documents.get(scene.id)?.engine as SceneEngine | undefined) : false;
-        const pickableWalls = () => inScene("wall").filter((w) => wallsDrawn || isDoorWall(w));
+        const pickableWalls = () => inScene("wall").filter((w) => wallsDrawn || isDoorWall(w.engine as WallEngine | undefined));
         const lightHit = topLightAt(inScene("light"), p);
         const wallHit = !lightHit ? topWallAt(pickableWalls(), p) : null;
         if (wallHit && scene) toggleDoorAt(ctx, scene, wallHit);
