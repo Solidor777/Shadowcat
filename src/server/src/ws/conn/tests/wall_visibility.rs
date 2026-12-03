@@ -435,3 +435,115 @@ async fn a_player_opens_a_door_on_a_hidden_scene_and_is_sent_the_door_wall_and_t
         "the door change reaches the player: {after:?}"
     );
 }
+
+#[tokio::test]
+async fn a_world_stored_before_the_rule_sends_a_player_only_the_allowed_walls_after_startup() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("walls.db").to_string_lossy()
+    );
+    let (gm, player, plain, door);
+    {
+        let repo = SqliteRepository::connect(&url).await.unwrap();
+        let gm_id = repo
+            .create_user("gm", None, ServerRole::User, 0)
+            .await
+            .unwrap();
+        let player_id = repo
+            .create_user("pl", None, ServerRole::User, 0)
+            .await
+            .unwrap();
+        let w = repo.create_world_owned("W", gm_id, 0).await.unwrap();
+        repo.add_member(w.id, player_id, WorldRole::Player)
+            .await
+            .unwrap();
+        gm = PermissionContext {
+            user_id: gm_id,
+            world_role: WorldRole::Gm,
+        };
+        player = PermissionContext {
+            user_id: player_id,
+            world_role: WorldRole::Player,
+        };
+        let mut scene =
+            crate::data::document::tests::world_scoped_doc(w.id, Uuid::new_v4(), "scene");
+        scene.permissions.default = DocRole::Observer;
+        let mut engine = crate::data::document::tests::default_test_engine("scene").unwrap();
+        engine["wallsVisible"] = json!(true);
+        scene.engine = Some(engine);
+        let plain_wall = wall_under(w.id, scene.id, 50.0);
+        let door_wall = door_under(w.id, scene.id, 80.0, "closed");
+        plain = plain_wall.id;
+        door = door_wall.id;
+        repo.apply_intent(
+            &gm,
+            w.id,
+            vec![
+                Operation::Create { doc: scene.clone() },
+                Operation::Create { doc: plain_wall },
+                Operation::Create { doc: door_wall },
+            ],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+        // The state a build without the rule leaves behind: the scene hides its walls while
+        // every wall is still stored readable.
+        sqlx::query("UPDATE documents SET json = json_set(json, '$.engine.wallsVisible', json('false')) WHERE id = ?")
+            .bind(scene.id.to_string())
+            .execute(repo.pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            repo.get_document(plain)
+                .await
+                .unwrap()
+                .unwrap()
+                .permissions
+                .default,
+            DocRole::Observer
+        );
+        repo.pool().close().await;
+    }
+
+    let repo = SqliteRepository::connect(&url).await.unwrap();
+    // The snapshot path decides per stored document: the player may read the door wall and not
+    // the plain wall; the GM reads both.
+    let defaults = WorldCapDefaults::default();
+    let can_read = |ctx: &PermissionContext, doc: &crate::data::document::Document| {
+        crate::data::permission::resolve_access_world(
+            ctx.user_id,
+            ctx.world_role,
+            doc,
+            &defaults.grants_for(&doc.doc_type),
+            None,
+        )
+        .has(crate::data::permission::cap::READ)
+    };
+    let plain_doc = repo.get_document(plain).await.unwrap().unwrap();
+    let door_doc = repo.get_document(door).await.unwrap().unwrap();
+    assert!(!can_read(&player, &plain_doc));
+    assert!(can_read(&player, &door_doc));
+    assert!(can_read(&gm, &plain_doc));
+    // The stored floor is what the snapshot and every live broadcast decide from.
+    assert_eq!(
+        repo.get_document(plain)
+            .await
+            .unwrap()
+            .unwrap()
+            .permissions
+            .default,
+        DocRole::None
+    );
+    assert_eq!(
+        repo.get_document(door)
+            .await
+            .unwrap()
+            .unwrap()
+            .permissions
+            .default,
+        DocRole::Observer
+    );
+}
