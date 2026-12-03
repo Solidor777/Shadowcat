@@ -123,7 +123,7 @@ export interface CombatControllerDeps {
    * connection to transmit on); the controller then throws `CombatClientError`
    * `"not-connected"` rather than returning an id for a document that will never exist. */
   dispatchIntent: (ops: WireOperation[]) => boolean;
-  /** Sends one of the eight `combat_*` frames and resolves once its event has applied, or
+  /** Sends one of the ten `combat_*` frames and resolves once its event has applied, or
    * rejects with the server's player-presentable refusal reason. */
   sendCombat: (
     msg: Extract<
@@ -215,6 +215,15 @@ export interface CombatApi {
    * @param combatId The combat to rewind.
    * @returns Resolves once accepted; rejects with the server's refusal reason. */
   rewind(combatId: string): Promise<void>;
+  /** Skips to the first turn of the next round, as one server command (GM only).
+   * @param combatId The combat to advance.
+   * @returns Resolves once accepted; rejects with the server's refusal reason. */
+  advanceRound(combatId: string): Promise<void>;
+  /** Steps back to the first turn of the current round, or of the previous round when the clock
+   * already sits on a round's first turn (GM only).
+   * @param combatId The combat to rewind.
+   * @returns Resolves once accepted; rejects with the server's refusal reason. */
+  rewindRound(combatId: string): Promise<void>;
   /** Rebuilds the turn order from current initiatives.
    * @param combatId The combat to sort.
    * @returns Resolves once accepted; rejects with the server's refusal reason. */
@@ -269,6 +278,11 @@ export interface CombatApi {
    * @param order The new order -- must be the same id set as the current order.
    * @throws {CombatClientError} `code: "order-mismatch"` when the id sets differ. */
   reorder(combatId: string, order: string[]): void;
+  /** Clears the named combatants' initiative in one intent, through the same update
+   * `setInitiative` writes. Ids that are not combatants of `combatId` are skipped.
+   * @param combatId The combat the combatants belong to.
+   * @param combatantIds The combatants whose initiative becomes `null`. */
+  clearInitiative(combatId: string, combatantIds: string[]): void;
   /** Sets a combatant's initiative (and optionally tiebreak).
    * @param combatantId The combatant to update.
    * @param initiative The new initiative, or `null` to clear it.
@@ -483,6 +497,14 @@ export class CombatController implements CombatApi {
     return this.deps.sendCombat({ type: "combat_rewind", request_id: randomUuid(), combat_id: combatId });
   }
 
+  advanceRound(combatId: string): Promise<void> {
+    return this.deps.sendCombat({ type: "combat_advance_round", request_id: randomUuid(), combat_id: combatId });
+  }
+
+  rewindRound(combatId: string): Promise<void> {
+    return this.deps.sendCombat({ type: "combat_rewind_round", request_id: randomUuid(), combat_id: combatId });
+  }
+
   sort(combatId: string): Promise<void> {
     return this.deps.sendCombat({ type: "combat_sort", request_id: randomUuid(), combat_id: combatId });
   }
@@ -641,6 +663,17 @@ export class CombatController implements CombatApi {
       edits.push({ path: "/engine/tiebreak", old: engine?.tiebreak ?? 0, value: tiebreak });
     }
     this.dispatch([buildUpdate(combatantId, edits)]);
+  }
+
+  clearInitiative(combatId: string, combatantIds: string[]): void {
+    const ops: WireOperation[] = [];
+    for (const id of combatantIds) {
+      const doc = this.deps.documents.get(id);
+      if (doc?.parent_id !== combatId) continue;
+      const engine = doc.engine as CombatantEngine;
+      ops.push(buildUpdate(id, [{ path: "/engine/initiative", old: engine.initiative ?? null, value: null }]));
+    }
+    if (ops.length > 0) this.dispatch(ops);
   }
 
   setDefeated(combatantId: string, defeated: boolean): void {

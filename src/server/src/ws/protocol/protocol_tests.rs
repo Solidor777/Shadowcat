@@ -759,6 +759,20 @@ fn combat_start_pause_end_advance_rewind_sort_round_trip() {
             "combat_rewind",
         ),
         (
+            ClientMsg::CombatAdvanceRound {
+                request_id: Uuid::from_u128(1),
+                combat_id: Uuid::from_u128(2),
+            },
+            "combat_advance_round",
+        ),
+        (
+            ClientMsg::CombatRewindRound {
+                request_id: Uuid::from_u128(1),
+                combat_id: Uuid::from_u128(2),
+            },
+            "combat_rewind_round",
+        ),
+        (
             ClientMsg::CombatSort {
                 request_id: Uuid::from_u128(1),
                 combat_id: Uuid::from_u128(2),

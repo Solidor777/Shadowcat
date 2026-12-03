@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/svelte";
 import combatTrackerPanelSource from "./CombatTrackerPanel.svelte?raw";
-import combatHeaderSource from "./CombatHeader.svelte?raw";
+import iconButtonSource from "./IconButton.svelte?raw";
 import combatantRowSource from "./CombatantRow.svelte?raw";
 
 /** Minimal fake `MediaQueryList` (mirrors `PanelHost.test.ts`'s own) so `sizeClass()`'s
@@ -30,7 +30,7 @@ import type { CombatantEngine } from "@shadowcat/core";
 afterEach(() => cleanup());
 
 describe("CombatTrackerPanel compact sizing", () => {
-  it("applies the compact class to the panel, header, and rows under a narrow viewport", () => {
+  it("applies the compact class to the panel and rows under a narrow viewport", () => {
     const store = new DocumentStore();
     const combatEngine = newCombatEngine("scene-1");
     combatEngine.active = true;
@@ -45,12 +45,12 @@ describe("CombatTrackerPanel compact sizing", () => {
       context: setAppContextForTest({ store, documents: store, combat: combatApi, viewedSceneId: "scene-1", role: "gm" }),
     });
     expect(container.querySelector("section.combat-tracker.compact")).toBeTruthy();
-    expect(container.querySelector("header.compact")).toBeTruthy();
+    expect(container.querySelector("header .icon-button")).toBeTruthy();
     expect(container.querySelector(".row.compact")).toBeTruthy();
   });
 
   it("every button/input carries the 44px coarse-target rule in the compact branch of each component's own styles", () => {
-    for (const source of [combatTrackerPanelSource, combatHeaderSource, combatantRowSource]) {
+    for (const source of [combatTrackerPanelSource, combatantRowSource]) {
       const ruleMatch = source.match(/&\.compact\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
       expect(ruleMatch, source.slice(0, 40)).toBeTruthy();
       expect(ruleMatch?.[1]).toMatch(/min-height:\s*44px/);
@@ -71,12 +71,17 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(combatantRowSource).toMatch(/&\.compact\s*\{[^]*flex-direction:\s*column/);
   });
 
-  it("the 32px floor of the header and the rows sits inside a fine-pointer query, so the global coarse rule sets the touch size", () => {
-    for (const source of [combatHeaderSource, combatantRowSource]) {
+  it("the 32px floor of the rows sits inside a fine-pointer query, so the global coarse rule sets the touch size", () => {
+    for (const source of [combatantRowSource]) {
       const fine = source.match(/@media \(pointer: fine\)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
       expect(fine, source.slice(0, 40)).toBeTruthy();
       expect(fine?.[1]).toMatch(/min-height:\s*32px/);
       expect(source.replace(fine![0], "")).not.toMatch(/min-height:\s*32px/);
     }
+  });
+
+  it("the icon button holds a 44px tap area on every pointer", () => {
+    expect(iconButtonSource).toMatch(/min-width:\s*var\(--input-height-coarse\)/);
+    expect(iconButtonSource).toMatch(/min-height:\s*var\(--input-height-coarse\)/);
   });
 });

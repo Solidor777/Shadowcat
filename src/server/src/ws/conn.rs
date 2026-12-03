@@ -1437,6 +1437,8 @@ async fn handle_socket(
                                     | m @ ClientMsg::CombatEnd { .. }
                                     | m @ ClientMsg::CombatAdvance { .. }
                                     | m @ ClientMsg::CombatRewind { .. }
+                                    | m @ ClientMsg::CombatAdvanceRound { .. }
+                                    | m @ ClientMsg::CombatRewindRound { .. }
                                     | m @ ClientMsg::CombatSort { .. }
                                     | m @ ClientMsg::CombatRoll { .. }
                                     | m @ ClientMsg::CombatResource { .. },

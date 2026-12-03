@@ -1183,7 +1183,8 @@ export type ServerMsg =
     }
   | {
       /** A combat intent (`combat_start`/`combat_pause`/`combat_end`/`combat_advance`/
-       * `combat_rewind`/`combat_roll`/`combat_resource`/`combat_sort`) was rejected. One
+       * `combat_rewind`/`combat_advance_round`/`combat_rewind_round`/`combat_roll`/`combat_resource`/
+       * `combat_sort`) was rejected. One
        * wording for every refusal — never distinguishes hidden from absent from not-yours.
        * Addressed to the originating connection only; never broadcast. Success is confirmed
        * by a correlated `combat_result`. */
@@ -2159,6 +2160,24 @@ export type ClientMsg =
   | {
       /** Step back one turn record (GM). Same reply protocol as `combat_start`. */
       type: "combat_rewind";
+      /** Correlation token for `combat_error`. */
+      request_id: string;
+      /** The combat. */
+      combat_id: string;
+    }
+  | {
+      /** Skip to the first turn of the next round (GM only, never the current turn's owner).
+       * Same reply protocol as `combat_start`. */
+      type: "combat_advance_round";
+      /** Correlation token for `combat_error`. */
+      request_id: string;
+      /** The combat. */
+      combat_id: string;
+    }
+  | {
+      /** Step back to the first turn of the current round, or of the previous round when
+       * already on a round's first turn (GM only). Same reply protocol as `combat_start`. */
+      type: "combat_rewind_round";
       /** Correlation token for `combat_error`. */
       request_id: string;
       /** The combat. */

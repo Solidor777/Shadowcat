@@ -166,6 +166,12 @@ describe("wire drift guard — message discriminants", () => {
     };
     expectTypeOf(frame).toMatchTypeOf<ClientMsg>();
   });
+  it("combat_advance_round and combat_rewind_round are assignable as ClientMsg", () => {
+    const next: ClientMsg = { type: "combat_advance_round", request_id: "r", combat_id: "c" };
+    const prev: ClientMsg = { type: "combat_rewind_round", request_id: "r", combat_id: "c" };
+    expectTypeOf(next).toMatchTypeOf<ClientMsg>();
+    expectTypeOf(prev).toMatchTypeOf<ClientMsg>();
+  });
 });
 
 // Non-vacuous schema/type guard: asserts each unannotated `xImpl` const's OWN inferred type

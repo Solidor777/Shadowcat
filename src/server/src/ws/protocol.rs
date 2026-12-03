@@ -391,6 +391,22 @@ pub enum ClientMsg {
         /// The combat.
         combat_id: Uuid,
     },
+    /// Skip to the first turn of the next round (GM only, never the current turn's owner).
+    /// Same reply protocol as `CombatStart`.
+    CombatAdvanceRound {
+        /// Correlation token for `CombatError`.
+        request_id: Uuid,
+        /// The combat.
+        combat_id: Uuid,
+    },
+    /// Step back to the first turn of the current round, or of the previous round when already
+    /// on a round's first turn (GM only). Same reply protocol as `CombatStart`.
+    CombatRewindRound {
+        /// Correlation token for `CombatError`.
+        request_id: Uuid,
+        /// The combat.
+        combat_id: Uuid,
+    },
     /// Roll initiative for the named combatants on `channel`; posts one message per roll. Same
     /// reply protocol as `CombatStart`.
     CombatRoll {
@@ -900,7 +916,8 @@ pub enum PathErrorReason {
 
 impl ClientMsg {
     /// The correlation id of a combat intent (`CombatStart`, `CombatPause`, `CombatEnd`,
-    /// `CombatAdvance`, `CombatRewind`, `CombatRoll`, `CombatResource`, `CombatSort`), or `None`
+    /// `CombatAdvance`, `CombatRewind`, `CombatAdvanceRound`, `CombatRewindRound`, `CombatRoll`,
+    /// `CombatResource`, `CombatSort`), or `None`
     /// for any other message. The list `ws::session_pause`'s refusal reads; `ws::conn`'s dispatch
     /// match has no wildcard arm, so the compiler forces it to name every new variant, and a test
     /// in `ws::session_pause` pins this list to every `Combat*` variant declared here.
@@ -922,6 +939,8 @@ impl ClientMsg {
             | ClientMsg::CombatEnd { request_id, .. }
             | ClientMsg::CombatAdvance { request_id, .. }
             | ClientMsg::CombatRewind { request_id, .. }
+            | ClientMsg::CombatAdvanceRound { request_id, .. }
+            | ClientMsg::CombatRewindRound { request_id, .. }
             | ClientMsg::CombatSort { request_id, .. }
             | ClientMsg::CombatRoll { request_id, .. }
             | ClientMsg::CombatResource { request_id, .. } => Some(*request_id),
@@ -1661,7 +1680,8 @@ pub enum ServerMsg {
         message: String,
     },
     /// A combat intent (`CombatStart`/`CombatPause`/`CombatEnd`/`CombatAdvance`/`CombatRewind`/
-    /// `CombatRoll`/`CombatResource`/`CombatSort`) was rejected. One wording for every refusal —
+    /// `CombatAdvanceRound`/`CombatRewindRound`/`CombatRoll`/`CombatResource`/`CombatSort`) was
+    /// rejected. One wording for every refusal —
     /// never distinguishes hidden from absent from not-yours. Addressed to the originating
     /// connection only; never broadcast. Success is confirmed by a correlated `CombatResult`.
     CombatError {

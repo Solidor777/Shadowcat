@@ -54,7 +54,8 @@ pub use transition::{
     ResourceOp, RollPost,
 };
 pub(crate) use transition::{
-    advance_with_trigger_plan, start_with_trigger_plan, TurnRoundBoundary,
+    advance_round_with_trigger_plan, advance_with_trigger_plan, rewind_round,
+    start_with_trigger_plan, TurnRoundBoundary,
 };
 
 /// Why a combat intent was refused. `Display` yields ONE wording for every
@@ -297,6 +298,14 @@ pub async fn handle_combat_intent(
             request_id,
             combat_id,
         }
+        | ClientMsg::CombatAdvanceRound {
+            request_id,
+            combat_id,
+        }
+        | ClientMsg::CombatRewindRound {
+            request_id,
+            combat_id,
+        }
         | ClientMsg::CombatSort {
             request_id,
             combat_id,
@@ -312,7 +321,7 @@ pub async fn handle_combat_intent(
             ..
         } => (*request_id, *combat_id),
         // Unreachable from the dispatch match's own combined arm, which
-        // routes only the eight combat variants here.
+        // routes only the ten combat variants here.
         _ => return None,
     };
 
@@ -367,7 +376,10 @@ async fn run_intent(
     authorize(&snap, ctx, &msg, &world_defaults)?;
     // Captured before `build_ops` consumes `msg`: a committed rewind's dedup
     // re-arm rides the commit tail (`CombatTriggerTail::rewind`).
-    let rewind = matches!(msg, ClientMsg::CombatRewind { .. });
+    let rewind = matches!(
+        msg,
+        ClientMsg::CombatRewind { .. } | ClientMsg::CombatRewindRound { .. }
+    );
     let (ops, boundaries) = build_ops(room, repo, ctx, &snap, msg, now).await?;
     let cmd = room
         .commit_combat_and_fire(
@@ -514,8 +526,9 @@ fn roll_target_combatants(snap: &CombatSnapshot, id: Uuid) -> Option<Vec<&Combat
 /// `CombatAdvance` additionally admits the CURRENT turn's owner when
 /// `turn_control == TurnControl::OwnerMayEnd`. `CombatRoll`/`CombatResource`
 /// admit the owner of every NAMED combatant. Every other variant
-/// (`CombatStart`/`CombatPause`/`CombatEnd`/`CombatRewind`/`CombatSort`) is
-/// GM-only and consults no combatant at all.
+/// (`CombatStart`/`CombatPause`/`CombatEnd`/`CombatRewind`/`CombatAdvanceRound`/
+/// `CombatRewindRound`/`CombatSort`) is GM-only and consults no combatant at all:
+/// a turn's owner may end their own turn but never skip or rewind a round.
 ///
 /// "Owner" here is `owns_combatant`: effective ownership AND whole-document
 /// `cap::READ`, both resolved through the shared `resolve_access_world`
@@ -592,7 +605,8 @@ fn authorize(
                 Err(CombatError::Forbidden)
             }
         }
-        // CombatStart/CombatPause/CombatEnd/CombatRewind/CombatSort: GM-only.
+        // CombatStart/CombatPause/CombatEnd/CombatRewind/CombatAdvanceRound/CombatRewindRound/
+        // CombatSort: GM-only.
         _ => Err(CombatError::Forbidden),
     }
 }
@@ -624,7 +638,11 @@ async fn build_ops(
         ClientMsg::CombatEnd { .. } => {
             end(snap, room.world_id, ctx.user_id, now).map(|ops| (ops, Vec::new()))
         }
+        ClientMsg::CombatAdvanceRound { .. } => {
+            advance_round_with_trigger_plan(snap, room.world_id, ctx.user_id, now)
+        }
         ClientMsg::CombatRewind { .. } => rewind(snap, now).map(|ops| (ops, Vec::new())),
+        ClientMsg::CombatRewindRound { .. } => rewind_round(snap, now).map(|ops| (ops, Vec::new())),
         ClientMsg::CombatSort { .. } => sort(snap).map(|ops| (ops, Vec::new())),
         ClientMsg::CombatRoll { channel, rolls, .. } => {
             // INVARIANT: `transition::roll` requires at most one entry per
@@ -704,7 +722,7 @@ async fn build_ops(
             };
             resource(snap, combatant_id, &key, op).map(|ops| (ops, Vec::new()))
         }
-        // Unreachable: `run_intent` is called only for the eight combat
+        // Unreachable: `run_intent` is called only for the ten combat
         // variants extracted by `handle_combat_intent`.
         _ => Err(CombatError::Forbidden),
     }

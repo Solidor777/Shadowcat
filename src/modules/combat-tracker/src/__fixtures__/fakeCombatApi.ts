@@ -179,6 +179,14 @@ export function fakeCombatApi(
       record("rewind", [id]);
       return maybeReject("rewind") ?? Promise.resolve();
     },
+    advanceRound(id) {
+      record("advanceRound", [id]);
+      return maybeReject("advanceRound") ?? Promise.resolve();
+    },
+    rewindRound(id) {
+      record("rewindRound", [id]);
+      return maybeReject("rewindRound") ?? Promise.resolve();
+    },
     sort(id) {
       record("sort", [id]);
       return maybeReject("sort") ?? Promise.resolve();
@@ -226,6 +234,9 @@ export function fakeCombatApi(
     },
     setInitiative(combatantId: string, initiative: number | null, tiebreak?: number) {
       record("setInitiative", [combatantId, initiative, tiebreak]);
+    },
+    clearInitiative(combatId: string, combatantIds: string[]) {
+      record("clearInitiative", [combatId, combatantIds]);
     },
     setDefeated(combatantId: string, defeated: boolean) {
       record("setDefeated", [combatantId, defeated]);

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
   import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
   import CombatHeader from "./CombatHeader.svelte";
+  import CombatBottomBar from "./CombatBottomBar.svelte";
   import CombatantRow from "./CombatantRow.svelte";
   import AddCombatants from "./AddCombatants.svelte";
 
@@ -265,21 +266,9 @@
     <p role="status" data-testid="combat-tracker:paused" title={ctx.t("combatTracker.paused")}>{ctx.t("combatTracker.paused")}</p>
   {/if}
 
-  {#if combats.length > 1}
-    <label>
-      {ctx.t("combatTracker.pick")}
-      <Select
-        label={ctx.t("combatTracker.pick")}
-        options={[...combats.map((c) => ({ value: c.id, label: c.name ?? c.id }))]}
-        value={selectedCombat?.id ?? ""}
-        onchange={(picked) => (selectedId = picked)}
-      />
-    </label>
-  {/if}
-
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} {compact} bind:notation />
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} {notation} {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
     <div class="rows" class:compact>
       {#each rows as row, i (row.doc.id)}
         <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
@@ -288,6 +277,7 @@
       {/each}
     </div>
     <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
+    <CombatBottomBar combat={selectedCombat} busy={busy || frozen} {run} />
   {:else if ctx.role === "gm"}
     <p>{ctx.t("combatTracker.noCombat")}</p>
     <button type="button" data-testid="combat-tracker:create" disabled={busy} onclick={create}>{ctx.t("combatTracker.create")}</button>
