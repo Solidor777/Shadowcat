@@ -2627,6 +2627,10 @@ export async function createPixiBackend(
     autoDensity: true,
     background: opts.background,
     preference: "webgl",
+    // The engine draws only when something changed and then idles. WebKit recomposites an idle
+    // canvas from the live drawing buffer, which a presented frame leaves cleared unless it is
+    // preserved, so without this the map and walls vanish from a WebKit capture of the canvas.
+    preserveDrawingBuffer: true,
   });
   // RenderEngine's idle-skip ticker calls PixiBackend.render() itself; without removing
   // TickerPlugin's own auto-render listener (installed by `Application.init` via
