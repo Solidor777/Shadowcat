@@ -10,6 +10,10 @@ import type { GridPreview } from "@shadowcat/render";
 import toolOptionsSource from "./ToolOptions.svelte?raw";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
 import { HOLD_DELAY_MS, HOLD_INTERVAL_MS } from "./gridEdit";
+import { loadGrayscale } from "./gridImage";
+import { drawnGrid, noisePicture } from "./__fixtures__/gridPictures";
+
+vi.mock("./gridImage", () => ({ loadGrayscale: vi.fn() }));
 
 /** Mounts the rail, which owns the tool controller, and a panel that renders that controller's state. */
 function renderWithRail(Panel: typeof ToolOptionsPanel, options: { context: ReturnType<typeof setAppContextForTest> }) {
@@ -609,4 +613,64 @@ test("Escape cancels the grid edit mode like the Cancel button", async () => {
   expect(dispatched).toEqual([]);
   expect(previews.at(-1)).toBeNull();
   expect(screen.queryByTestId("grid-keep")).toBeNull();
+});
+
+test("entering the grid mode never reads the picture; Detect shows its hint and needs a click", async () => {
+  vi.mocked(loadGrayscale).mockClear();
+  const { scene } = renderGridEdit({ background: "bg-asset" });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-detect"));
+  expect(screen.getByTestId("grid-detect-hint").textContent).toBe("tools.gridDetectHint");
+  expect(loadGrayscale).not.toHaveBeenCalled();
+});
+
+test("Detect with a printed grid moves the live draft only; Keep writes it and Cancel writes nothing", async () => {
+  vi.mocked(loadGrayscale).mockResolvedValue(drawnGrid(640, 480, { px: 64, py: 64 }));
+  const { scene, dispatched, previews } = renderGridEdit({ background: "bg-asset", backgroundScale: 1.5 });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-detect"));
+  await fireEvent.click(screen.getByTestId("grid-detect"));
+  await waitFor(() => expect(previews.at(-1)?.size).toBeGreaterThan(90));
+  const size = previews.at(-1)!.size;
+  expect(Math.abs(size - 96) / 96).toBeLessThanOrEqual(0.03);
+  expect(screen.getByTestId("grid-readout-size").textContent).toBe(String(size));
+  expect(dispatched).toEqual([]);
+  expect(screen.queryByTestId("grid-detect-none")).toBeNull();
+  await fireEvent.click(screen.getByTestId("grid-keep"));
+  expect(dispatched).toHaveLength(1);
+  expect(dispatched).toEqual([[{ op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: size }] }]]);
+});
+
+test("Cancel after Detect restores the stored cell size and writes nothing", async () => {
+  vi.mocked(loadGrayscale).mockResolvedValue(drawnGrid(640, 480, { px: 64, py: 64 }));
+  const { scene, dispatched, previews } = renderGridEdit({ background: "bg-asset" });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-detect"));
+  await fireEvent.click(screen.getByTestId("grid-detect"));
+  await waitFor(() => expect(previews.at(-1)?.size).not.toBe(100));
+  await fireEvent.click(screen.getByTestId("grid-cancel"));
+  expect(previews.at(-1)).toBeNull();
+  expect(dispatched).toEqual([]);
+});
+
+test("Detect on a picture with no grid says so and leaves the draft alone", async () => {
+  vi.mocked(loadGrayscale).mockResolvedValue(noisePicture(600, 400));
+  const { scene, dispatched } = renderGridEdit({ background: "bg-asset" });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-detect"));
+  await fireEvent.click(screen.getByTestId("grid-detect"));
+  await waitFor(() => screen.getByTestId("grid-detect-none"));
+  expect(screen.getByTestId("grid-detect-none").textContent).toBe("tools.gridDetectNone");
+  expect(screen.getByTestId("grid-readout-size").textContent).toBe("100");
+  expect(dispatched).toEqual([]);
+});
+
+test("Detect on a scene with no background says no grid found without reading a picture", async () => {
+  vi.mocked(loadGrayscale).mockClear();
+  const { scene } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-detect"));
+  await fireEvent.click(screen.getByTestId("grid-detect"));
+  await waitFor(() => screen.getByTestId("grid-detect-none"));
+  expect(loadGrayscale).not.toHaveBeenCalled();
 });
