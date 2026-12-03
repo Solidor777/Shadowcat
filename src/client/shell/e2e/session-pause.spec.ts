@@ -174,6 +174,55 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
   }
 });
 
+/**
+ * Whether two boxes share any area.
+ * @param a The first box.
+ * @param b The second box.
+ * @returns `true` when the boxes overlap.
+ * @example
+ * ```ts
+ * boxesOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: 0, width: 10, height: 10 });
+ * ```
+ */
+function boxesOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/**
+ * Collect the boxes of the pause banner, the level buttons and (when present) the GM control row on
+ * `page`, and fail when any two share area.
+ * @param page The page showing a paused scene with levels.
+ * @param label Names the viewport in the failure message.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await expectNoOverlap(page, "1280x800");
+ * ```
+ */
+async function expectNoOverlap(page: Page, label: string): Promise<void> {
+  const boxes: { name: string; box: { x: number; y: number; width: number; height: number } }[] = [];
+  const banner = await page.getByTestId("session-pause-banner").boundingBox();
+  expect(banner, `banner at ${label}`).not.toBeNull();
+  boxes.push({ name: "banner", box: banner! });
+  const buttons = page.getByTestId("level-switcher").getByRole("button");
+  expect(await buttons.count(), `level buttons at ${label}`).toBeGreaterThanOrEqual(2);
+  for (const [i, button] of (await buttons.all()).entries()) {
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    boxes.push({ name: `level button ${i}`, box: box! });
+  }
+  const controlRow = page.locator(".stage-controls");
+  if ((await controlRow.count()) > 0) boxes.push({ name: "GM control row", box: (await controlRow.boundingBox())! });
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      expect(boxesOverlap(boxes[i].box, boxes[j].box), `${boxes[i].name} and ${boxes[j].name} at ${label}`).toBe(false);
+    }
+  }
+}
+
 test("at 768 by 1024 the banner shows the whole note inside the viewport, over a tint that lets the GM work", async ({
   page,
   browser,
@@ -206,6 +255,22 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
+    // Two floors on the scene, so the level buttons share the top of the stage with the banner.
+    await togglePanel(gm, "scene-browser:panel");
+    await gm.getByRole("button", { name: "Scene actions" }).first().click();
+    await gm.getByTestId("context-menu-item-levels").click();
+    const editor = gm.getByTestId("levels-editor");
+    await expect(editor).toBeVisible();
+    await editor.getByTestId("level-add").click();
+    await editor.getByTestId("level-add").click();
+    await expect(editor.getByTestId("level-row")).toHaveCount(2);
+    await editor.getByTestId("level-row").nth(0).getByTestId("level-name").fill("Ground");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-name").fill("Upper");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-bottom").fill("10");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-top").fill("20");
+    await togglePanel(gm, "scene-browser:panel");
+    await expect(gm.getByTestId("level-switcher").getByRole("button")).toHaveCount(2);
+
     await gm.getByTestId("topbar-pause-toggle").click();
     await gm.getByTestId("prompt-dialog-input").fill(longNote);
     await gm.getByTestId("prompt-dialog-confirm").click();
@@ -220,6 +285,8 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
     expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     // The banner sits over the stage, below the top bar, not inside it.
     expect(await player.getByTestId("session-pause-banner").evaluate((el) => !el.closest("header"))).toBe(true);
+    // The level buttons do not cover the banner on the player's stage.
+    await expectNoOverlap(player, "768x1024 (player)");
 
     // The GM sees the same whole note, and the GM control row sits below the banner instead of over
     // it, at a desktop and at a tablet size.
@@ -228,6 +295,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
       const gmNote = gm.getByTestId("session-pause-note");
       await expect(gmNote).toHaveText(longNote);
       expect(await gmNote.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expectNoOverlap(gm, `${size.width}x${size.height}`);
       const banner = await gm.getByTestId("session-pause-banner").boundingBox();
       const controls = await gm.locator(".stage-controls").boundingBox();
       expect(banner).not.toBeNull();

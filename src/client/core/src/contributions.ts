@@ -125,12 +125,14 @@ export const PANEL_CONTRACT = "shadowcat.panel";
  * returns that winner. */
 export const SYSTEM_CONTRACT = "shadowcat.system";
 
-/** Contract id absolutely-positioned overlay children contribute over the stage canvas
- * (cardinality multi). `pointer-events: none` by default on the `<Surface>` wrapper itself —
+/** Contract id overlay children contribute over the stage canvas (cardinality multi). An overlay
+ * is either absolutely positioned to cover the stage, or an in-flow item of the overlay host, a flex
+ * column: an in-flow overlay takes the top of the column and the stage's level buttons and GM control
+ * row sit below it. `pointer-events: none` by default on the `<Surface>` wrapper itself —
  * a contributing component opts into pointer capture on its OWN root element when it needs
  * one (e.g. a transient interactive popover), never by default, so an inert overlay never blocks
  * the stage's own pan/zoom/tool gestures. Rendered by `Stage.svelte` as a `<Surface>`
- * absolutely positioned over the render canvas. */
+ * inside the overlay host over the render canvas. */
 export const STAGE_OVERLAY_CONTRACT = "shadowcat.stage-overlay";
 
 /** Contract id modules contribute a scene-tool entry under, rendered by the scene-tools

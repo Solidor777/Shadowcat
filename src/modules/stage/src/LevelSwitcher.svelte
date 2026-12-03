@@ -36,11 +36,10 @@
 
 <style lang="scss">
   .level-switcher {
-    position: absolute;
-    top: var(--space-2);
-    left: var(--space-2);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--gap-group);
+    pointer-events: auto;
   }
   .level-button {
     min-height: var(--input-height-coarse);
