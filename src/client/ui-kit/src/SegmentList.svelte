@@ -312,8 +312,9 @@
     it, indented. -->
     <div class="table-draw">
       <div class="table-draw-header">
+        <span class="table-draw-title">{s.table_name || t("chat.table.title")}</span>
         {#if s.outcome}
-          <RollTooltip outcome={s.outcome} recalcHistory={null} />
+          <span class="chip table-draw-roll">{s.formula}: <RollTooltip outcome={s.outcome} recalcHistory={null} /></span>
         {:else}
           <span class="blind-roll" data-testid="blind-roll-card">{t("chat.blind.rolled")}</span>
         {/if}
@@ -497,7 +498,26 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
   }
+  .table-draw-header {
+    // Title left, roll chip right; the chip wraps under the title on a narrow card.
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+  .table-draw-title {
+    font-weight: var(--font-weight-heading);
+  }
+  .table-draw-roll {
+    font-size: var(--font-size-label);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+  }
   .table-draw-row-label {
+    // The drawn result is the main line of the card.
+    font-size: var(--font-size-section);
     font-weight: var(--font-weight-heading);
   }
   .table-draw-no-row {
