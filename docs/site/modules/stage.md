@@ -32,6 +32,8 @@ itself lives in `src/client/render`, not in this module.
 - Renders `STAGE_OVERLAY_CONTRACT` (`shadowcat.stage-overlay`, multi) as children of
   an overlay host over the render canvas: an overlay is absolutely positioned to cover the stage, or
   an in-flow item of the host (a flex column) that takes the top, with the GM control row below it.
+  The host publishes `--stage-level-inset` (the height the level buttons occupy at the top left, `0px`
+  when the scene has no levels); an in-flow overlay sets `margin-top: var(--stage-level-inset, 0px)` to start below them.
   The `dice-3d` and `chat-bubbles` overlays are its consumers.
 - Publishes the engine's applied camera transform and its fog probe into `AppContext.stageView`
   (`StageView`), the seam an overlay reads to place DOM over a token (`sceneToScreen`) and to

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, Icon, ICONS, Popover, Select, disabledReason, effectiveTokenFor, type SelectOption } from "@shadowcat/ui-kit";
-  import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
+  import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import { EMOTE_MAX_BYTES, emoteByteLength, isEmojiOnly } from "./emoji";
@@ -373,6 +373,45 @@
    * hook, was vetoed, or has been dispatched. */
   let latestSend = 0;
 
+  /** An emote waiting for the server to accept its message. */
+  type PendingEmote = {
+    /** The token the emote shows over. */
+    tokenId: string;
+    /** The emoji text, equal to the message's stored `source`. */
+    emote: string;
+    /** Ids of the message documents that existed when the message was sent; none of them is this message. */
+    before: Set<string>;
+  };
+
+  // Emotes whose message has not yet been accepted, oldest first. Plain array: only the store
+  // subscription below reads it, and it must not trigger a render.
+  const pendingEmotes: PendingEmote[] = [];
+  // Message ids already matched to an emote, so one stored message emotes at most once even when
+  // two sends carry the same emoji.
+  const claimedMessages = new Set<string>();
+
+  // Acceptance signal: the server never replies to an accepted send (a rejection replies with a
+  // correlated `chat_error`), but it publishes the stored message document, authored only by
+  // the server and carrying the sender's raw input in `source`. A new message document owned by
+  // this user whose `source` equals a pending emote is that message's acceptance; the emote relays
+  // then and only then.
+  $effect(() => {
+    subscribe();
+    if (pendingEmotes.length === 0) return;
+    const messages = ctx.documents.query("message");
+    for (const pending of [...pendingEmotes]) {
+      const accepted = messages.find((doc) => {
+        if (pending.before.has(doc.id) || claimedMessages.has(doc.id)) return false;
+        const engine = parseMessageEngine(doc);
+        return engine !== null && engine.user_owner === ctx.selfId && engine.source?.trim() === pending.emote;
+      });
+      if (!accepted) continue;
+      claimedMessages.add(accepted.id);
+      pendingEmotes.splice(pendingEmotes.indexOf(pending), 1);
+      ctx.sendEmote(pending.tokenId, pending.emote);
+    }
+  });
+
   /** Sends the trimmed draft, clears the input optimistically, and surfaces a server
    * rejection inline via `errorMsg` instead of the message vanishing. Before the frame is
    * built, runs the draft through the `chat:composer-send` hook (`ctx.hooks.emitMutate`) —
@@ -433,9 +472,31 @@
       // (correlated by request_id under the seam) instead of the message vanishing. Not
       // awaited here — see the guard's own doc for why blocking on the wire round-trip would
       // disable Send for the ordinary-success silence-timeout window.
+      const emote = sentText.trim();
+      let pendingEmote: PendingEmote | null = null;
+      if (audience.kind === "public" && emoteOverTokenPreference.enabled && isEmojiOnly(emote) && emoteByteLength(emote) <= EMOTE_MAX_BYTES) {
+        const emoteToken = emoteTokenId(pendingToken);
+        if (emoteToken !== null) {
+          pendingEmote = { tokenId: emoteToken, emote, before: new Set(ctx.documents.query("message").map((doc) => doc.id)) };
+          pendingEmotes.push(pendingEmote);
+        }
+      }
+      /** Forgets this send's pending emote once the send has settled (rejected, or silent for the whole window).
+       * @example
+       * ```
+       * // internal; chained onto the send promise
+       * dropPendingEmote();
+       * ```
+       */
+      const dropPendingEmote = (): void => {
+        if (!pendingEmote) return;
+        const at = pendingEmotes.indexOf(pendingEmote);
+        if (at >= 0) pendingEmotes.splice(at, 1);
+      };
       Promise.resolve(
         ctx.chat.send(actorOwner ? { channel, content: sentText, audience, actorOwner } : { channel, content: sentText, audience }),
-      ).catch((e: unknown) => {
+      ).then(dropPendingEmote).catch((e: unknown) => {
+        dropPendingEmote();
         errorMsg = e instanceof Error ? e.message : t("chat.composer.sendFailed");
         // Restore the sent draft only if no later send attempt has started and the composer is
         // still empty — text typed since the optimistic clear, or anything a later attempt
@@ -446,14 +507,9 @@
         }
       });
       // An emoji-only public message also pops up over the sender's token (the relay reaches the whole
-      // scene, so a GM-only or whisper message never emotes), sent with the message rather than
-      // after its acknowledgement: an accepted send has no ack frame (see `send`'s guard note), so
-      // waiting for it would delay the emote by the whole silence window.
-      const emote = sentText.trim();
-      if (audience.kind === "public" && emoteOverTokenPreference.enabled && isEmojiOnly(emote) && emoteByteLength(emote) <= EMOTE_MAX_BYTES) {
-        const emoteToken = emoteTokenId(pendingToken);
-        if (emoteToken !== null) ctx.sendEmote(emoteToken, emote);
-      }
+      // scene, so a GM-only or whisper message never emotes). It relays only once the server has
+      // published the message (see the acceptance effect above); a rejected send, or one whose
+      // message never arrives within the silence window, drops it.
       // Only clear a draft the author has not since changed — text typed during the hook's
       // await must survive rather than being silently discarded by this optimistic clear.
       if (value === draftAtSend) {

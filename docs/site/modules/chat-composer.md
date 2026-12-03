@@ -43,8 +43,11 @@ The smiley button at the end of the input row opens a flyout of about 120 emoji 
 with text in the box inserts it at the caret. With an empty box it sends the emoji as a message of its own.
 
 A message of one to three emoji and nothing else is "emoji-only": `SegmentList` draws it at
-`var(--font-size-figure)`, and when the `chat-composer.emoteOverToken` setting is on the composer also calls
-`ctx.sendEmote` so the emoji rises over the sender's token for about 2 seconds. The token is the one-shot
+`var(--font-size-figure)`, and when the `chat-composer.emoteOverToken` setting is on and the message is public, the composer also calls
+`ctx.sendEmote` so the emoji rises over the sender's token for about 2 seconds. It calls it only after the server
+has accepted the message: an accepted send has no reply frame, so the composer waits for the stored message
+document (the sender's own, whose `source` equals the emoji) to arrive in the store, and emotes once per stored
+message. A rejected send, or one whose message never arrives within the send's silence window, never emotes. The token is the one-shot
 speak-as token if one is pending, otherwise `effectiveTokenFor(ctx)`; it must be on the viewed scene and one the
 sender may act as (a GM, or its effective owner). An emote longer than 16 UTF-8 bytes is not sent.
 

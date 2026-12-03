@@ -292,11 +292,18 @@ test("player-play", async ({ openWalk, walkServer }) => {
         await expect(endMyTurn).toBeVisible();
       },
     );
+    // With one combatant in the combat the turn comes back to the player, so the button stays; the
+    // tracker's header text (round and whose turn) changing is what proves the turn ended.
+    const trackerHeader = playerTracker.locator("header").first();
+    let headerBefore = "";
     await player.step(
       "end-my-turn",
-      (io) => io.tap(endMyTurn),
+      async (io) => {
+        headerBefore = await trackerHeader.innerText();
+        await io.tap(endMyTurn);
+      },
       async () => {
-        await expect(endMyTurn).toBeHidden();
+        await expect.poll(() => trackerHeader.innerText()).not.toBe(headerBefore);
       },
       { dependsOn: ["see-my-turn"] },
     );

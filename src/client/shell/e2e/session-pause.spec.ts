@@ -174,6 +174,61 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
   }
 });
 
+/**
+ * Whether two boxes share any area.
+ * @param a The first box.
+ * @param b The second box.
+ * @returns `true` when the boxes overlap.
+ * @example
+ * ```ts
+ * boxesOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: 0, width: 10, height: 10 });
+ * ```
+ */
+function boxesOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/**
+ * Fail when a level button overlaps the pause banner, its title, its note or the GM control row on
+ * `page`, when a button is smaller than a touch target, or when the element at a button's centre is
+ * not that button.
+ * @param page The page showing a paused scene with two levels.
+ * @param label Names the viewport in the failure message.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await expectLevelButtonsClear(page, "1280x800");
+ * ```
+ */
+async function expectLevelButtonsClear(page: Page, label: string): Promise<void> {
+  const others: { name: string; box: { x: number; y: number; width: number; height: number } }[] = [];
+  for (const [name, id] of [["banner", "session-pause-banner"], ["title", "session-pause-title"], ["note", "session-pause-note"]]) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box, `${name} at ${label}`).not.toBeNull();
+    others.push({ name, box: box! });
+  }
+  const controlRow = page.locator(".stage-controls");
+  if ((await controlRow.count()) > 0) others.push({ name: "GM control row", box: (await controlRow.boundingBox())! });
+  const buttons = page.getByTestId("level-switcher").getByRole("button");
+  expect(await buttons.count(), `level buttons at ${label}`).toBe(2);
+  for (const [i, button] of (await buttons.all()).entries()) {
+    const box = await button.boundingBox();
+    expect(box, `level button ${i} at ${label}`).not.toBeNull();
+    expect(box!.height, `level button ${i} height at ${label}`).toBeGreaterThanOrEqual(44);
+    for (const other of others) {
+      expect(boxesOverlap(box!, other.box), `level button ${i} and ${other.name} at ${label}`).toBe(false);
+    }
+    const tapped = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    });
+    expect(tapped, `level button ${i} receives a tap at its centre at ${label}`).toBe(true);
+  }
+}
+
 test("at 768 by 1024 the banner shows the whole note inside the viewport, over a tint that lets the GM work", async ({
   page,
   browser,
@@ -206,6 +261,22 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 
+    // Two floors on the scene, so the level buttons share the top of the stage with the banner.
+    await togglePanel(gm, "scene-browser:panel");
+    await gm.getByRole("button", { name: "Scene actions" }).first().click();
+    await gm.getByTestId("context-menu-item-levels").click();
+    const editor = gm.getByTestId("levels-editor");
+    await expect(editor).toBeVisible();
+    await editor.getByTestId("level-add").click();
+    await editor.getByTestId("level-add").click();
+    await expect(editor.getByTestId("level-row")).toHaveCount(2);
+    await editor.getByTestId("level-row").nth(0).getByTestId("level-name").fill("Ground");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-name").fill("Upper");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-bottom").fill("10");
+    await editor.getByTestId("level-row").nth(1).getByTestId("level-top").fill("20");
+    await togglePanel(gm, "scene-browser:panel");
+    await expect(gm.getByTestId("level-switcher").getByRole("button")).toHaveCount(2);
+
     await gm.getByTestId("topbar-pause-toggle").click();
     await gm.getByTestId("prompt-dialog-input").fill(longNote);
     await gm.getByTestId("prompt-dialog-confirm").click();
@@ -224,6 +295,9 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
     // The GM sees the same whole note, and the GM control row sits below the banner instead of over
     // it, at a desktop and at a tablet size.
     for (const size of [{ width: 1280, height: 800 }, tablet]) {
+      await player.setViewportSize(size);
+      await expect(player.getByTestId("session-pause-note")).toHaveText(longNote);
+      await expectLevelButtonsClear(player, `${size.width}x${size.height} (player)`);
       await gm.setViewportSize(size);
       const gmNote = gm.getByTestId("session-pause-note");
       await expect(gmNote).toHaveText(longNote);
@@ -232,6 +306,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
       const controls = await gm.locator(".stage-controls").boundingBox();
       expect(banner).not.toBeNull();
       expect(controls).not.toBeNull();
+      await expectLevelButtonsClear(gm, `${size.width}x${size.height} (GM)`);
       expect(controls!.y, `controls start below the banner at ${size.width}x${size.height}`).toBeGreaterThanOrEqual(banner!.y + banner!.height);
     }
 
