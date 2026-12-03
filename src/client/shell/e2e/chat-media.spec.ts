@@ -50,7 +50,7 @@ test("the composer's image button is gated by the chat images setting, and a sen
   await pickDialog.getByTestId("pick-confirm").click();
   await expect(pickDialog).toHaveCount(0);
 
-  // `exact`: the tool rail's "Send emote" button also matches a substring "Send".
+  // `exact`: match the Send button by its whole name.
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
   const card = page.locator(".card").filter({ has: page.getByTestId("image-segment") });

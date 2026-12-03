@@ -63,6 +63,7 @@ export type { PromptOptions } from "./promptDialog";
 export { ActorSelection } from "./actorSelection.svelte";
 export { TokenSelection } from "./tokenSelection.svelte";
 export { ownedTokenIds } from "./ownedTokens";
+export { isEmojiOnly } from "./emojiOnly";
 export { effectiveTokenId, effectiveTokenFor, type EffectiveTokenInput } from "./effectiveToken";
 export { SettingsNav } from "./settingsNav.svelte";
 export { SceneSelection } from "./sceneSelection.svelte";

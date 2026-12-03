@@ -9,6 +9,7 @@ import {
   type TableDrawSegment,
 } from "@shadowcat/core";
 import SegmentList from "./SegmentList.svelte";
+import segmentSource from "./SegmentList.svelte?raw";
 
 afterEach(() => cleanup());
 
@@ -448,6 +449,27 @@ const tableDoc: WireDocument = {
 };
 
 describe("SegmentList — table_draw", () => {
+  it("shows the table name as the title, the roll in a chip and the row as the main line", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [tableDraw({ table_name: "Mock Loot", formula: "1d6", row: { index: 0, label: "Mock gem", content: [], nested: [] } })],
+        channel: "general",
+      },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("Mock Loot");
+    expect(container.querySelector(".table-draw-roll")?.textContent?.replace(/\s+/g, "")).toBe("1d6:4");
+    expect(container.querySelector(".table-draw-row-label")?.textContent).toBe("Mock gem");
+  });
+
+  it("titles a draw from an unnamed table with the generic table label", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [tableDraw({ table_name: "" })], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("chat.table.title");
+  });
+
   it("renders a nested draw indented under its parent", () => {
     const nested = tableDraw({
       table_id: "t2",
@@ -582,5 +604,52 @@ describe("SegmentList — blind rolls the server withheld", () => {
     });
     expect(container.querySelector("[data-testid=blind-roll-card]")).toBeNull();
     expect(container.textContent).toContain("7");
+  });
+});
+
+describe("SegmentList — emoji-only body", () => {
+  it("marks a body of one to three emoji as emoji-only", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-text.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves a body with text, and emoji inside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "hi 😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+    expect(container.querySelector(".seg-text")?.textContent).toBe("hi 😀");
+  });
+
+  it("marks an html body whose visible text is only emoji", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>😀</p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-html.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves an html body with text, or with a formatted emoji beside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>hi <b>😀</b></p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
+  it("does not mark an emoji beside another segment", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }, { kind: "html", sanitized_html: "<b>x</b>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
+  it("sizes the emoji-only body with the figure font size token", () => {
+    expect(segmentSource).toMatch(/\.emoji-only\s*\{[^}]*font-size:\s*var\(--font-size-figure\)/);
   });
 });

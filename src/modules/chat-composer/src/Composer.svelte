@@ -1,8 +1,11 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Icon, ICONS, Popover, Select, disabledReason, type SelectOption } from "@shadowcat/ui-kit";
-  import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
+  import { getAppContext, Icon, ICONS, Popover, Select, disabledReason, effectiveTokenFor, type SelectOption } from "@shadowcat/ui-kit";
+  import { actorDisplayName, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
+  import EmojiPicker from "./EmojiPicker.svelte";
+  import { EMOTE_MAX_BYTES, emoteByteLength, isEmojiOnly } from "./emoji";
+  import { emoteOverTokenPreference } from "./emotePreference.svelte";
 
   let {
     channel,
@@ -188,6 +191,53 @@
       el?.focus();
       el?.setSelectionRange(caret, caret);
     });
+  }
+
+  /** Inserts `emoji` at the textarea's caret, or sends it as a message of its own when the box is
+   * empty. The send goes through `send`, so the `chat:composer-send` hook, the roll picker and the
+   * emote over the sender's token all apply as for typed text.
+   * @param emoji The emoji picked in the flyout.
+   * @example
+   * ```
+   * // internal; wired to the emoji picker's onPick
+   * pickEmoji("😀");
+   * ```
+   */
+  function pickEmoji(emoji: string): void {
+    if (trimmed === "") {
+      value = emoji;
+      void send();
+      return;
+    }
+    const el = textarea;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    value = value.slice(0, start) + emoji + value.slice(end);
+    const caret = start + emoji.length;
+    queueMicrotask(() => {
+      autoGrow();
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  }
+
+  /** The token an emoji-only message emotes over: the one-shot speak-as token if one was pending,
+   * else the token the user means (`effectiveTokenFor`). It must be a token on the viewed scene that
+   * the sender may act as (a GM, or its effective owner, `ownerFloorApplies`); advisory, since the
+   * server re-authorizes the emote relay.
+   * @param pendingToken The speak-as token consumed for this send, or `null`.
+   * @returns The token id, or `null` when there is none to emote over.
+   * @example
+   * ```
+   * // internal; used by send
+   * emoteTokenId(null);
+   * ```
+   */
+  function emoteTokenId(pendingToken: string | null): string | null {
+    const id = pendingToken ?? effectiveTokenFor(ctx);
+    const tok = id === null ? undefined : ctx.documents.get(id);
+    if (!tok || tok.doc_type !== "token" || tok.parent_id !== ctx.viewedSceneId) return null;
+    return ctx.role === "gm" || ownerFloorApplies(tok, ctx.selfId, ctx.documents) ? tok.id : null;
   }
 
   // Roll-mode picker: who may see a roll. Public sends the message unchanged; Blind and Self put the
@@ -395,6 +445,15 @@
           queueMicrotask(autoGrow);
         }
       });
+      // An emoji-only public message also pops up over the sender's token (the relay reaches the whole
+      // scene, so a GM-only or whisper message never emotes), sent with the message rather than
+      // after its acknowledgement: an accepted send has no ack frame (see `send`'s guard note), so
+      // waiting for it would delay the emote by the whole silence window.
+      const emote = sentText.trim();
+      if (audience.kind === "public" && emoteOverTokenPreference.enabled && isEmojiOnly(emote) && emoteByteLength(emote) <= EMOTE_MAX_BYTES) {
+        const emoteToken = emoteTokenId(pendingToken);
+        if (emoteToken !== null) ctx.sendEmote(emoteToken, emote);
+      }
       // Only clear a draft the author has not since changed — text typed during the hook's
       // await must survive rather than being silently discarded by this optimistic clear.
       if (value === draftAtSend) {
@@ -564,6 +623,7 @@
       oninput={onInput}
       rows="1"
     ></textarea>
+    <EmojiPicker onPick={pickEmoji} label={t("chat.composer.emoji")} />
     <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} use:disabledReason={{ disabled: !canSend, reason: t("chat.composer.sendDisabled") }} disabled={sending}>{t("chat.composer.send")}</button>
   </div>
 </div>
@@ -612,6 +672,7 @@
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--gap-group);
   }
@@ -620,8 +681,9 @@
     max-width: 9em;
   }
   textarea {
-    // min-width 0 lets the field shrink below its intrinsic width when the panel is narrow.
-    flex: 1 1 0;
+    // The 12em basis keeps the field readable: when the row cannot hold it beside the emoji and Send
+    // buttons, those two wrap to a second line. min-width 0 lets it shrink below its intrinsic width.
+    flex: 1 1 12em;
     min-width: 0;
     resize: none;
     max-height: 12em;

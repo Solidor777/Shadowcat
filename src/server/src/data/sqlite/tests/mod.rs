@@ -14,6 +14,7 @@ mod sandbox_validators;
 mod search_and_worlds;
 mod table_folders;
 mod token_art;
+mod wall_visibility;
 
 pub(super) use super::*;
 pub(super) use crate::data::command::FieldChange;

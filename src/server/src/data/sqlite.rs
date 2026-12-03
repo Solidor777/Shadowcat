@@ -1553,6 +1553,12 @@ impl Repository for SqliteRepository {
         }
         let mut tx = self.pool.begin().await?;
 
+        // Wall floors follow their scene's `walls_visible` flag inside this same transaction:
+        // the scene write and every wall rewrite commit or roll back together. Runs before the
+        // validation pass so the appended and rewritten ops are validated, snapshotted and
+        // broadcast like any client-authored op.
+        Self::align_wall_roles(&mut tx, &mut ops).await?;
+
         // The validation pass — authorize, structurally validate, and check pre-images.
         // No row is mutated; any failure here drops the transaction, so the
         // per-world seq is never consumed by a rejected intent. `Create`'s
@@ -3197,9 +3203,11 @@ mod notes;
 mod tables;
 mod token_art;
 mod ui_state;
+mod wall_visibility;
 mod worlds;
 
 pub(crate) use ui_state::PER_ID_NAMESPACES;
+pub use wall_visibility::wall_default_role;
 
 #[cfg(test)]
 mod tests;

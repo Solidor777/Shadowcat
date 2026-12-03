@@ -81,6 +81,7 @@ import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
 import ticket from "@phosphor-icons/core/assets/regular/ticket.svg?raw";
 import archive from "@phosphor-icons/core/assets/regular/archive.svg?raw";
 import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
  * scene tool whose `SceneToolMeta.icon` names no entry here. The `audio` entry and the entries from
@@ -239,6 +240,8 @@ export const ICONS = {
   archive,
   /** A search with no match. */
   magnifyingGlass,
+  /** Pick an emoji. */
+  smiley,
   /** The module manager panel. */
   modules,
 } as const;

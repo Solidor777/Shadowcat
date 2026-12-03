@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { describeElement } from "./geometry";
 import type { ElementParts, ViewportPoint } from "./geometry";
+import { sceneToCanvas } from "../../e2e/stage-gestures";
 import { GestureUnavailableError, UnreachableControlError } from "./input";
 import type { WalkInput } from "./input";
 import type { WalkSession } from "./session";
@@ -67,9 +68,11 @@ export async function settledCanvasBox(session: WalkSession): Promise<CanvasBox>
 }
 
 /**
- * Converts a grid cell to the viewport point at its centre, from the stage canvas's settled box. At
- * the default camera one scene unit is one canvas pixel. A cell the panels cover or that lies past
- * the viewport is not reachable, so the step is recorded blocked rather than aimed elsewhere.
+ * Converts a grid cell to the viewport point at its centre: the cell's centre in scene units goes
+ * through the camera the stage host reports (`sceneToCanvas`), then onto the stage canvas's settled
+ * box. The camera fits the map on load, so scene units and canvas pixels differ. A cell the panels
+ * cover or that lies past the viewport is not reachable, so the step is recorded blocked rather
+ * than aimed elsewhere.
  * @param session The walk session.
  * @param gridPx The grid cell size in effect, in pixels.
  * @param cell The grid cell.
@@ -83,7 +86,8 @@ export async function settledCanvasBox(session: WalkSession): Promise<CanvasBox>
  */
 export async function cellPoint(session: WalkSession, gridPx: number, cell: Cell): Promise<ViewportPoint> {
   const box = await settledCanvasBox(session);
-  const point = { x: box.x + (cell.col + 0.5) * gridPx, y: box.y + (cell.row + 0.5) * gridPx };
+  const local = await sceneToCanvas(session.page, { x: (cell.col + 0.5) * gridPx, y: (cell.row + 0.5) * gridPx });
+  const point = { x: box.x + local.x, y: box.y + local.y };
   return reachableStagePoint(session, point, `cell (${cell.col},${cell.row})`);
 }
 

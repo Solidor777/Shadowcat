@@ -1226,6 +1226,7 @@ fn engine_literal_defaults_match_client_default() {
             "combat": null,
             "audio": null,
             "session": null,
+            "ownerTokenControls": null,
         })
     );
 }

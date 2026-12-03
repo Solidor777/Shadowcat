@@ -54,8 +54,16 @@ ordinary wall.
 Walls are drawn in amber with a dark edge. Each scene has a **Walls** setting in
 its scene settings, off by default. While it is off, a player's canvas draws no
 wall lines, and the GM's canvas draws them only while the wall tool is active.
-Turn it on and every viewer sees the walls. The setting changes only what is
-drawn: sight, light, sound and movement keep reading the walls either way.
+Turn it on and every viewer sees the walls. While it is off the server also
+withholds the scene's wall documents from players: they are not in a player's
+snapshot, resync or live updates, and they arrive when the setting is turned on
+and are removed when it is turned off again. Sight, light, sound and movement keep
+reading the walls either way. The server stores this as the walls' own
+`permissions.default`: `none` while the setting is off, `observer` while it is on. It
+sets that value when a wall is created or moved into a scene and rewrites every wall
+of the scene, in the same transaction as the scene write, whenever the setting
+changes. A wall that already exists keeps its stored permissions until its scene's
+setting next changes.
 
 A scene document stores the setting as `wallsVisible` in its engine body.
 Absent and `false` mean off. A tool contribution that edits walls can set
