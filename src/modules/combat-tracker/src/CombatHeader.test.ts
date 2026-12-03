@@ -99,10 +99,11 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:round").textContent).toBe("combatTracker.combatRound");
   });
 
-  it("a player sees the round, the encounter label, the turn label and Roll all, and nothing else", () => {
+  it("a player sees the round, the encounter label, the turn label, the notation field and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
     expect(Array.from(container.querySelectorAll("button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
+    expect(getByTestId("combat-tracker:notation")).toBeTruthy();
     expect(getByTestId("combat-tracker:round")).toBeTruthy();
     expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
     expect(getByTestId("combat-tracker:turn")).toBeTruthy();
@@ -146,16 +147,28 @@ describe("CombatHeader visibility", () => {
     expect(player.queryByTestId("combat-tracker:delete")).toBeNull();
   });
 
-  it("a GM edits the initiative notation and every roll uses it; a player sees no field", async () => {
+  it("a GM edits the initiative notation and every roll uses it", async () => {
     const c = combat();
     const registry = buildChannelRegistryDoc("w1", { general: { name: "General" } });
     const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry), rows: [actorRow("npc", null)] });
     await fireEvent.input(getByTestId("combat-tracker:notation"), { target: { value: "1d20+3" } });
     await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
     expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "npc", notation: "1d20+3" }]]]);
-    cleanup();
-    const player = renderHeader({ combat: c, store: seeded(c), role: "player" });
-    expect(player.queryByTestId("combat-tracker:notation")).toBeNull();
+  });
+
+  it("a player edits the initiative notation and their rolls use it", async () => {
+    const c = combat();
+    const registry = buildChannelRegistryDoc("w1", { general: { name: "General" } });
+    const { getByTestId, combatApi } = renderHeader({
+      combat: c,
+      store: seeded(c, registry),
+      role: "player",
+      selfId: "self",
+      rows: [actorRow("mine", "self")],
+    });
+    await fireEvent.input(getByTestId("combat-tracker:notation"), { target: { value: "1d20+2" } });
+    await fireEvent.click(getByTestId("combat-tracker:roll-all"));
+    expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "mine", notation: "1d20+2" }]]]);
   });
 
   it("every header button is an icon with an accessible name", () => {

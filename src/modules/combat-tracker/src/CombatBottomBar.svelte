@@ -64,10 +64,11 @@
 </div>
 
 <style lang="scss">
-  // The bar is the last item of the panel's column and takes its own height in the flow, so it
-  // never lies over a row however far the dock scrolls. The middle control takes the free width
-  // so the two step pairs sit at the edges.
+  // The bar is the panel column's last, non-shrinking item below the scrolling rows region, so
+  // it never lies over a row. The middle control takes the free width so the two step pairs sit
+  // at the edges.
   .bar {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--gap-group);

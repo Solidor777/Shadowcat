@@ -271,17 +271,19 @@
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
     <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
-    <div class="rows" class:compact>
-      {#each rows as row, i (row.doc.id)}
-        <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
-          <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
-        </div>
-      {/each}
+    <div class="body">
+      <div class="rows" class:compact>
+        {#each rows as row, i (row.doc.id)}
+          <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
+            <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
+          </div>
+        {/each}
+      </div>
+      {#if rowMenu}
+        <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+      {/if}
+      <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
     </div>
-    {#if rowMenu}
-      <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
-    {/if}
-    <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
     <CombatBottomBar combat={selectedCombat} busy={busy || frozen} {run} />
   {:else if ctx.role === "gm"}
     <p>{ctx.t("combatTracker.noCombat")}</p>
@@ -298,6 +300,9 @@
     flex-direction: column;
     gap: var(--gap-row);
     color: var(--text-primary);
+    // Fills the dock so the header and bottom bar stay in view while only .body scrolls.
+    height: 100%;
+    min-height: 0;
 
     &.compact {
       button,
@@ -305,6 +310,17 @@
         min-height: 44px;
       }
     }
+  }
+
+  // The scroll region between the header and the bottom bar. The minimum height keeps rows
+  // visible when the dock is short instead of letting the flex column squeeze them to nothing.
+  .body {
+    flex: 1 1 auto;
+    min-height: calc(var(--input-height-coarse) * 2);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-row);
   }
 
   .rows {

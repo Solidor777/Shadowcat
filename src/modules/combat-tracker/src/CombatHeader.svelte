@@ -167,16 +167,15 @@
     <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
   {/if}
 
-  {#if isGm}
-    <label class="notation">
-      <span>{ctx.t("combatTracker.notation")}</span>
-      <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
-    </label>
-  {/if}
+  <label class="notation">
+    <span>{ctx.t("combatTracker.notation")}</span>
+    <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
+  </label>
 </header>
 
 <style lang="scss">
   header {
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
