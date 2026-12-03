@@ -62,16 +62,36 @@
     };
   });
 
+  /**
+   * Reads the translation the enter animation currently applies to a box, so the box can be measured
+   * as it will settle (the animation starts at a vertical offset, which getBoundingClientRect includes).
+   * @param node - The animated box.
+   * @returns The `[x, y]` translation in pixels; `[0, 0]` when no transform applies.
+   * @example
+   * ```
+   * // private function; used by the placement effect
+   * declare const node: HTMLElement;
+   * const [dx, dy] = animatedTranslate(node);
+   * ```
+   */
+  function animatedTranslate(node: HTMLElement): [number, number] {
+    const m = /^matrix\((.+)\)$/.exec(getComputedStyle(node).transform);
+    const v = m?.[1]?.split(",").map(Number);
+    return v && v.length === 6 ? [v[4], v[5]] : [0, 0];
+  }
+
   // Place beside the anchor, then shift so the whole box stays inside the viewport. A transformed,
   // filtered or contained ancestor (a floating panel group) becomes the containing block of a fixed
   // box, so the applied left/top are relative to that ancestor's origin rather than the viewport; the
-  // origin is the box's measured viewport position minus the left/top currently applied.
+  // origin is the box's measured viewport position minus the animation's translation and the
+  // left/top currently applied.
   $effect(() => {
     if (!open || !el || !anchor) return;
     const a = anchor.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
-    const originX = rect.left - untrack(() => left);
-    const originY = rect.top - untrack(() => top);
+    const [shiftX, shiftY] = animatedTranslate(el);
+    const originX = rect.left - shiftX - untrack(() => left);
+    const originY = rect.top - shiftY - untrack(() => top);
     const wantedTop = placement === "above" ? a.top - rect.height - EDGE_PX : a.bottom + EDGE_PX;
     left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX)) - originX;
     top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX)) - originY;
