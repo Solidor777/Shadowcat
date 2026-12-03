@@ -4,7 +4,7 @@
 // mount; before/after attachment every call no-ops (snap is identity) so a tool
 // component never crashes when no canvas is mounted. Render types are type-only imports
 // (zero runtime dependency on @shadowcat/render here).
-import type { SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, MoveVisionSample, MoveLightSample, EmoteKind } from "@shadowcat/render";
+import type { GridPreview, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, MoveVisionSample, MoveLightSample, EmoteKind } from "@shadowcat/render";
 
 /** The host-facing seam plus late-attachment. */
 export interface SceneInteraction extends SceneToolHost {
@@ -141,6 +141,14 @@ export class SceneInteractionBridge implements SceneInteraction {
    */
   fitToVisible(): void {
     this.#host?.fitToVisible();
+  }
+
+  /** Forward to the attached host; a no-op when detached.
+   * @param draft - The draft cell size, map offset and map scale to draw, or `null` to end the preview.
+   * @example sceneInteraction.previewGrid({ size: 70, offsetX: 4, offsetY: 0, scale: 1 });
+   */
+  previewGrid(draft: GridPreview | null): void {
+    this.#host?.previewGrid(draft);
   }
 
   /** Forward to the attached host; a no-op when detached.

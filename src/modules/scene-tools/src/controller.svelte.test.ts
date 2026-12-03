@@ -82,14 +82,14 @@ test("toggling select while it is the start tool deactivates to the camera", () 
   expect(tools.at(-1)).toBeNull();
 });
 
-const ALL_TOOL_IDS: ToolId[] = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light", "levels"];
+const ALL_TOOL_IDS: ToolId[] = ["select", "place", "draw", "template", "measure", "ping", "wall", "region", "light", "levels", "grid"];
 
 test("toolAllowed lets a GM use every tool and bars a player from exactly the GM-only set", () => {
   for (const id of ALL_TOOL_IDS) {
     expect(toolAllowed(id, "gm")).toBe(true);
     expect(toolAllowed(id, "player")).toBe(!GM_ONLY_TOOLS.has(id));
   }
-  expect([...GM_ONLY_TOOLS].sort()).toEqual(["draw", "levels", "light", "place", "region", "template", "wall"]);
+  expect([...GM_ONLY_TOOLS].sort()).toEqual(["draw", "grid", "levels", "light", "place", "region", "template", "wall"]);
 });
 
 test("a GM's requestTool activates the tool and a repeat request leaves it active", () => {
@@ -127,6 +127,15 @@ test("a player's requestTool refuses every GM-only tool and leaves the active to
   }
   expect(controller.requestTool("measure")).toBe(true);
   expect(controller.active).toBe("measure");
+});
+
+test("requestTool(\"grid\") activates the grid tool for a GM and refuses a player", () => {
+  const gm = makeController("gm");
+  expect(gm.controller.requestTool("grid")).toBe(true);
+  expect(gm.controller.active).toBe("grid");
+  const player = makeController("player");
+  expect(player.controller.requestTool("grid")).toBe(false);
+  expect(player.controller.active).toBe("select");
 });
 
 test("requestTool refuses an id that names no tool", () => {

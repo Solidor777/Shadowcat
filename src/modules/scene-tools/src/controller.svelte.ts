@@ -16,10 +16,11 @@ import {
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion, type SceneEngine } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
+import { applyGridKey, gridDraftChanges, gridDraftFrom, type GridDraft, type GridEditKey, type GridStored } from "./gridEdit";
 import { clampAmbientLevel, isValidTemplateAngle, isValidTemplateWidth } from "./server-bounds";
 import { topTokenAt, topLightAt, topWallAt, topRegionAt, topDrawingAt, topTemplateAt, pointSegDistance } from "./hit-test";
 
@@ -35,7 +36,7 @@ export interface ViewedLevelBand {
 }
 
 /** A tool id, keying `ToolController.#tools` and gating `ToolRail`'s per-role visibility. */
-export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light" | "levels";
+export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "ping" | "wall" | "region" | "light" | "levels" | "grid";
 /** The tools that AUTHOR scene content (create or edit a document other
  * than a token's own position); a player neither sees nor may turn them on (`toolAllowed`).
  *
@@ -62,7 +63,7 @@ export type ToolId = "select" | "place" | "draw" | "template" | "measure" | "pin
  * fail-closed by default, but a world that granted it would have a real wall-bypass placement
  * hole if this tool were ungated. Ungating an authoring tool therefore requires checking what
  * gates its op KIND, not just that some gate exists on the path. */
-export const GM_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["place", "draw", "template", "wall", "region", "light", "levels"]);
+export const GM_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["place", "draw", "template", "wall", "region", "light", "levels", "grid"]);
 
 /** Whether a role may see and turn on a tool: a GM may use every tool, any other role only the
  * tools outside `GM_ONLY_TOOLS`.
@@ -450,6 +451,15 @@ export class ToolController {
    * built-in mode controls of its own). Mutually exclusive with `active`: `toggle` and
    * `toggleContributed` each clear the other. */
   activeContributedId = $state<string | null>(null);
+  /** The grid edit mode's draft cell size, map offset and map scale; `null` while the mode is off
+   * (or no scene is viewed). The canvas draws it live; nothing is written until `keepGrid`. */
+  gridDraft = $state<GridDraft | null>(null);
+  /** Whether the on-screen grid steps take the large step (the touch stand-in for Shift). */
+  gridCoarse = $state(false);
+  /** The scene the grid edit draft belongs to, or `null` while the mode is off. */
+  #gridSceneId: string | null = null;
+  /** The scene values the draft started from, kept in stored form for the Update's pre-image. */
+  #gridStored: GridStored | null = null;
   /** The token art the place tool stamps; chosen in the asset picker. */
   selectedAsset = $state<string | null>(null);
   /** Draw-tool shape mode + stroke color. */
@@ -570,6 +580,7 @@ export class ToolController {
       region: makeRegionTool(ctx, this),
       light: makeLightTool(ctx, this),
       levels: makeLevelsTool(),
+      grid: makeGridTool(() => this.#clearGridEdit()),
     };
     // `active` starts at "select", so the engine is handed the same tool.
     ctx.scene.setActiveTool(this.#tools.select);
@@ -592,6 +603,84 @@ export class ToolController {
     this.editingEntity = null; // an edit selection never survives a tool switch
     this.active = this.active === id ? null : id;
     this.ctx.scene.setActiveTool(this.active ? this.#tools[this.active] : null);
+    if (this.active === "grid") this.#beginGridEdit();
+  }
+
+  /** Starts the grid edit mode on the viewed scene: the draft begins at the stored cell size,
+   * map offset and map scale and draws live. Does nothing when no scene is viewed.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#beginGridEdit();
+   * ```
+   */
+  #beginGridEdit(): void {
+    const vsid = this.ctx.viewedSceneId?.() ?? resolveViewedScene(this.ctx.documents);
+    const scene = vsid ? this.ctx.documents.get(vsid) : undefined;
+    if (!scene) return;
+    const engine = scene.engine as SceneEngine;
+    this.#gridSceneId = scene.id;
+    this.#gridStored = { size: engine.grid?.size ?? 100, backgroundOffset: engine.backgroundOffset, backgroundScale: engine.backgroundScale };
+    this.gridDraft = gridDraftFrom(this.#gridStored);
+    this.ctx.scene.previewGrid(this.gridDraft);
+  }
+
+  /** Ends the grid edit mode's draft and its live preview, restoring the stored scene values on
+   * the canvas. The grid tool's deactivation runs it, so every way out of the mode ends here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.#clearGridEdit();
+   * ```
+   */
+  #clearGridEdit(): void {
+    this.gridDraft = null;
+    this.gridCoarse = false;
+    this.#gridSceneId = null;
+    this.#gridStored = null;
+    this.ctx.scene.previewGrid(null);
+  }
+
+  /** Takes one step in the grid edit mode and redraws the draft. Does nothing outside the mode.
+   * @param key Which step to take.
+   * @param big `true` for the larger step (Shift held, or the Coarse toggle on).
+   * @example
+   * ```
+   * declare const controller: ToolController;
+   * controller.stepGrid("right", false);
+   * ```
+   */
+  stepGrid(key: GridEditKey, big: boolean): void {
+    if (!this.gridDraft) return;
+    this.gridDraft = applyGridKey(this.gridDraft, key, big);
+    this.ctx.scene.previewGrid(this.gridDraft);
+  }
+
+  /** Keeps the grid edit draft: one Update carrying only the changed fields (none when nothing
+   * changed), then leaves the mode. Does nothing outside the mode.
+   * @example
+   * ```
+   * declare const controller: ToolController;
+   * controller.keepGrid();
+   * ```
+   */
+  keepGrid(): void {
+    if (!this.gridDraft || !this.#gridStored || this.#gridSceneId === null) return;
+    const changes = gridDraftChanges(this.#gridStored, this.gridDraft);
+    if (changes.length > 0) this.ctx.dispatchIntent([buildUpdate(this.#gridSceneId, changes)]);
+    this.toggle("grid");
+  }
+
+  /** Cancels the grid edit draft: nothing is written, the stored values are drawn again, and the
+   * mode ends. Does nothing outside the mode.
+   * @example
+   * ```
+   * declare const controller: ToolController;
+   * controller.cancelGrid();
+   * ```
+   */
+  cancelGrid(): void {
+    if (this.active === "grid") this.toggle("grid");
   }
 
   /** Turn on the tool named `id`, the way `toggle` does, except that a request for the tool that
@@ -1508,6 +1597,27 @@ export function makePingTool(ctx: ToolContext): SceneTool {
     },
     onPointerMove(): void {},
     onPointerUp(): void {},
+  };
+}
+
+/** The grid tool: it has no canvas gesture (its controls live in the options panel and its keys in
+ * the module's keybindings), so every pointer event falls through to the camera. Leaving the tool
+ * ends the edit draft.
+ * @param onDeactivate Ends the draft and its live preview.
+ * @returns A `SceneTool` whose pointer handlers claim nothing.
+ * @example
+ * ```
+ * const tool = makeGridTool(() => {});
+ * ```
+ */
+export function makeGridTool(onDeactivate: () => void): SceneTool {
+  return {
+    onPointerDown(): boolean {
+      return false;
+    },
+    onPointerMove(): void {},
+    onPointerUp(): void {},
+    onDeactivate,
   };
 }
 

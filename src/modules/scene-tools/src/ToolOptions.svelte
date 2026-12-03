@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
+  import { onDestroy } from "svelte";
   import { buildUpdate, type SceneEngine, type SceneLevel, type RegionTrigger, type TriggerEvent, type NoticeAudience, type AmbientLightMode } from "@shadowcat/core";
   import { type ToolController, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode } from "./controller.svelte";
   import AssetPicker from "./AssetPicker.svelte";
@@ -9,6 +10,7 @@
   import DormantRegionList from "./DormantRegionList.svelte";
   import { MAX_OVERLAY_DISPLAY_CHARS } from "@shadowcat/render";
   import { parseElevation } from "./parseElevation";
+  import { startHoldRepeat, type GridEditKey } from "./gridEdit";
 
   /** The props of the tool options body. */
   interface Props {
@@ -45,6 +47,82 @@
     if (!viewedScene) return;
     ctx.dispatchIntent([buildUpdate(viewedScene.id, [{ path: "/engine/levels", old: viewedLevels, value: next }])]);
   }
+
+  /** One on-screen grid edit button. */
+  interface GridButton {
+    /** The step the button applies. */
+    key: GridEditKey;
+    /** The symbol drawn on the button. */
+    glyph: string;
+    /** The accessible name. */
+    label: string;
+  }
+  /** The grid edit buttons that move the map, in the order the pad lists them. */
+  const gridMoveKeys: GridButton[] = [
+    { key: "left", glyph: "←", label: t("tools.gridStep.left") },
+    { key: "up", glyph: "↑", label: t("tools.gridStep.up") },
+    { key: "down", glyph: "↓", label: t("tools.gridStep.down") },
+    { key: "right", glyph: "→", label: t("tools.gridStep.right") },
+  ];
+  /** The grid edit buttons that resize the cells. */
+  const gridSizeKeys: GridButton[] = [
+    { key: "sizeDown", glyph: "−", label: t("tools.gridStep.sizeDown") },
+    { key: "sizeUp", glyph: "+", label: t("tools.gridStep.sizeUp") },
+  ];
+  /** The grid edit buttons that scale the map. */
+  const gridScaleKeys: GridButton[] = [
+    { key: "scaleDown", glyph: "−", label: t("tools.gridStep.scaleDown") },
+    { key: "scaleUp", glyph: "+", label: t("tools.gridStep.scaleUp") },
+  ];
+
+  /** Stops the held step button's repeat, or `null` while no step button is held. */
+  let stopHold: (() => void) | null = null;
+
+  /** Ends the held step button's repeat.
+   * @example
+   * ```
+   * releaseGridStep();
+   * ```
+   */
+  function releaseGridStep(): void {
+    stopHold?.();
+    stopHold = null;
+  }
+
+  /** Takes a grid step now and keeps repeating it while the pointer stays down. The Coarse toggle
+   * picks the step size, read at each repeat so toggling mid-hold takes effect.
+   * @param key The step the pressed button takes.
+   * @example
+   * ```
+   * pressGridStep("left");
+   * ```
+   */
+  function pressGridStep(key: GridEditKey): void {
+    releaseGridStep();
+    controller.stepGrid(key, controller.gridCoarse);
+    stopHold = startHoldRepeat(() => controller.stepGrid(key, controller.gridCoarse));
+  }
+
+  /** Takes one grid step for a keyboard or assistive-technology click. A pointer press already
+   * stepped on pointer-down, and its click carries a nonzero `detail`.
+   * @param key The step the activated button takes.
+   * @param e The click event.
+   * @example
+   * ```
+   * declare const e: MouseEvent;
+   * clickGridStep("left", e);
+   * ```
+   */
+  function clickGridStep(key: GridEditKey, e: MouseEvent): void {
+    if (e.detail === 0) controller.stepGrid(key, controller.gridCoarse);
+  }
+
+  // The repeat ends with the mode: a Keep, Cancel or tool switch while a button is held must not
+  // leave a timer stepping a draft that no longer exists.
+  $effect(() => {
+    if (controller.gridDraft === null) releaseGridStep();
+  });
+  onDestroy(releaseGridStep);
 
   const drawModes: DrawMode[] = ["freehand", "rect", "ellipse", "line"];
   const templateModes: TemplateMode[] = ["circle", "cone", "rect", "line"];
@@ -141,6 +219,82 @@
   <AssetPicker {controller} />
 {:else if isGm && controller.active === "levels" && viewedScene}
   <LevelsEditor levels={viewedLevels} onCommit={setViewedLevels} />
+{:else if isGm && controller.active === "grid" && controller.gridDraft}
+  {@const draft = controller.gridDraft}
+  <div class="controls grid-controls" data-testid="grid-controls">
+    <p class="hint">{t("tools.gridHint")}</p>
+    <div class="grid-row">
+      <span class="grid-label">{t("tools.gridOffset")}</span>
+      <output data-testid="grid-readout-offset">{draft.offsetX}, {draft.offsetY}</output>
+      <div class="grid-pad">
+        {#each gridMoveKeys as step (step.key)}
+          <button
+            type="button"
+            class="grid-step grid-step-{step.key}"
+            data-testid="grid-step-{step.key}"
+            aria-label={step.label}
+            title={step.label}
+            onpointerdown={() => pressGridStep(step.key)}
+            onpointerup={releaseGridStep}
+            onpointerleave={releaseGridStep}
+            onpointercancel={releaseGridStep}
+            oncontextmenu={(e) => e.preventDefault()}
+            onclick={(e) => clickGridStep(step.key, e)}
+          >{step.glyph}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">{t("tools.gridCell")}</span>
+      <output data-testid="grid-readout-size">{draft.size}</output>
+      <div class="grid-pair">
+        {#each gridSizeKeys as step (step.key)}
+          <button
+            type="button"
+            data-testid="grid-step-{step.key}"
+            aria-label={step.label}
+            title={step.label}
+            onpointerdown={() => pressGridStep(step.key)}
+            onpointerup={releaseGridStep}
+            onpointerleave={releaseGridStep}
+            onpointercancel={releaseGridStep}
+            oncontextmenu={(e) => e.preventDefault()}
+            onclick={(e) => clickGridStep(step.key, e)}
+          >{step.glyph}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">{t("tools.gridScale")}</span>
+      <span><output data-testid="grid-readout-scale">{Math.round(draft.scale * 100)}</output>%</span>
+      <div class="grid-pair">
+        {#each gridScaleKeys as step (step.key)}
+          <button
+            type="button"
+            data-testid="grid-step-{step.key}"
+            aria-label={step.label}
+            title={step.label}
+            onpointerdown={() => pressGridStep(step.key)}
+            onpointerup={releaseGridStep}
+            onpointerleave={releaseGridStep}
+            onpointercancel={releaseGridStep}
+            oncontextmenu={(e) => e.preventDefault()}
+            onclick={(e) => clickGridStep(step.key, e)}
+          >{step.glyph}</button>
+        {/each}
+      </div>
+    </div>
+    <button
+      type="button"
+      data-testid="grid-coarse"
+      aria-pressed={controller.gridCoarse}
+      onclick={() => (controller.gridCoarse = !controller.gridCoarse)}
+    >{controller.gridCoarse ? t("tools.gridCoarse") : t("tools.gridFine")}</button>
+    <div class="grid-row grid-actions">
+      <button type="button" data-testid="grid-keep" onclick={() => controller.keepGrid()}>{t("tools.gridKeep")}</button>
+      <button type="button" data-testid="grid-cancel" onclick={() => controller.cancelGrid()}>{t("tools.gridCancel")}</button>
+    </div>
+  </div>
 {:else if isGm && controller.active === "draw"}
   <div class="controls">
     <Select
@@ -379,6 +533,32 @@
     min-height: var(--input-height-coarse);
     min-width: var(--input-height-coarse);
     box-sizing: border-box;
+  }
+  /* Every grid edit button meets the touch target floor on every pointer; the step glyphs are
+   * single characters and would otherwise be narrow. */
+  .grid-controls button {
+    min-height: var(--input-height-coarse);
+    min-width: var(--input-height-coarse);
+    box-sizing: border-box;
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .grid-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .grid-label {
+    min-width: 4em;
+    color: var(--text-muted);
+  }
+  .grid-pad,
+  .grid-pair,
+  .grid-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-group);
   }
   .hint {
     flex-basis: 100%;
