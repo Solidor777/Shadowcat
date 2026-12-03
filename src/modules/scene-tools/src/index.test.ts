@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { ContributionRegistry, HookBus, KeybindingOptions, KeybindingsController, SETTINGS_SECTION_CONTRACT, silentLogger } from "@shadowcat/core";
+import { ContributionRegistry, HookBus, KeybindingsController, SETTINGS_SECTION_CONTRACT, silentLogger, type KeybindingOptions } from "@shadowcat/core";
 import { sceneTools } from "./index";
 import { toolControllerHost } from "./toolControllerHost.svelte";
 
