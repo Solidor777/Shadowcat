@@ -2,6 +2,7 @@ import { request } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 import { enterWorldSteps, stageHost } from "../../e2e-support/ux-walk/steps";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
+import { GRID_PX, MAP_HEIGHT, MAP_WIDTH } from "../../e2e-support/ux-walk/synthetic-art";
 import { test, expect } from "../../e2e-support/ux-walk/walk-fixture";
 
 // The seed's own checks: the seeded world holds what the walks expect, and the GM can enter it.
@@ -101,6 +102,11 @@ test("the default seed lists every document and seats both players, and the GM e
     expect(usernames).toContain(SEED_ACCOUNTS.playerA.username);
     expect(usernames).toContain(SEED_ACCOUNTS.playerB.username);
     expect(await activeSceneOf(api, seeded.worldId)).toBe(seeded.keepSceneId);
+    // The scene's bounds are grid cells: the 1400 x 1050 pixel map on a 70-pixel grid is 20 x 15 cells.
+    const sceneResponse = await api.get(`/api/worlds/${seeded.worldId}/documents?type=scene`);
+    expect(sceneResponse.ok(), await sceneResponse.text()).toBe(true);
+    const keep = ((await sceneResponse.json()) as { engine?: { bounds?: { width: number; height: number } | null } }[])[0];
+    expect(keep?.engine?.bounds).toEqual({ width: MAP_WIDTH / GRID_PX, height: MAP_HEIGHT / GRID_PX });
   } finally {
     await api.dispose();
   }

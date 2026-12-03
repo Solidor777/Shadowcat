@@ -22,6 +22,7 @@ mod ruler;
 mod senses;
 mod shared_fog;
 mod shutdown_bound;
+mod wall_visibility;
 
 mod merge_intents;
 

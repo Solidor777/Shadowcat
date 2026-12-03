@@ -400,7 +400,8 @@ export async function seedWorld(baseURL: string, options: SeedOptions = {}): Pro
       {
         grid: { kind: "square", size: GRID_PX, distance: null },
         background: keepMap,
-        bounds: { width: MAP_WIDTH, height: MAP_HEIGHT },
+        // Scene bounds are grid cells; walls, lights, regions and token positions are scene units (map pixels).
+        bounds: { width: MAP_WIDTH / GRID_PX, height: MAP_HEIGHT / GRID_PX },
       },
     );
     scene.name = SEED_NAMES.keepScene;

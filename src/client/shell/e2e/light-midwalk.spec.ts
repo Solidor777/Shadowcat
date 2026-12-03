@@ -485,7 +485,9 @@ test("an observer walled off from the walk never sees a light sweep", async ({
     await dragAt(gm, { x: BOX.x1, y: BOX.y0 }, { x: BOX.x1, y: BOX.y1 }); // east
     await dragAt(gm, { x: BOX.x0, y: BOX.y1 }, { x: BOX.x1, y: BOX.y1 }); // south
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "4", { timeout: 15_000 });
-    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "4", { timeout: 15_000 });
+    // The scene does not show walls, so the server sends the player no wall document; the dark
+    // box below proves the walls still bound the player's sight.
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
     // The boxed observer's committed lighting is empty (its view is a dark box), and no sweep.
     await expect(stageHost(player)).toHaveAttribute("data-lit-cells", "0", { timeout: 20_000 });
     await expect(stageHost(player)).toHaveAttribute("data-light-sweep", "0");
@@ -531,7 +533,9 @@ test("a sight-only wall hides the bearer but its glow still sweeps the observer'
     await gm.getByTestId("tool-wall").click();
     await dragAt(gm, { x: SIGHT_WALL.x, y: SIGHT_WALL.y0 }, { x: SIGHT_WALL.x, y: SIGHT_WALL.y1 });
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
-    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "1", { timeout: 15_000 });
+    // The player is sent no wall document; the dark strip below proves the wall still bounds
+    // the player's sight.
+    await expect(stageHost(player)).toHaveAttribute("data-wall-count", "0");
     await expect(stageHost(player)).toHaveAttribute("data-lit-cells", "0", { timeout: 20_000 });
 
     // Pick the wall with the select tool (a GM's empty-space click picks a wall segment into the
