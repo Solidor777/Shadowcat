@@ -73,7 +73,9 @@ rule's value in place of the GM's: the command the GM gets back carries the chan
 that value, so the wall keeps the state above. When the server starts it applies the
 same rule once, in one transaction, to every stored wall of every scene, so a world stored
 before the rule existed sends a player only the walls the rule allows; a second start
-changes nothing.
+changes nothing. A resync replays a logged wall Create only when the stored wall is
+readable by that player now, so a wall the rule hid after it was logged never reaches
+them.
 
 While a scene does not draw its walls, the select tool does not pick, hover or highlight
 them, for the GM or for a player: a click on a plain wall's position selects nothing.

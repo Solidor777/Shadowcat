@@ -547,3 +547,150 @@ async fn a_world_stored_before_the_rule_sends_a_player_only_the_allowed_walls_af
         DocRole::Observer
     );
 }
+
+/// A world on disk whose log holds the Create of a plain wall and of a door wall while their
+/// scene shows walls, then a stored scene flag of `false` (the state a build without the rule
+/// leaves), reopened so startup realignment makes the plain wall GM-only without logging a
+/// command. Returns the reopened repository with the world, both contexts, the plain wall's
+/// id and the door wall's id.
+async fn restarted_world_with_logged_plain_wall() -> (
+    tempfile::TempDir,
+    SqliteRepository,
+    Uuid,
+    PermissionContext,
+    PermissionContext,
+    Uuid,
+    Uuid,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("walls.db").to_string_lossy()
+    );
+    let (world, gm, player, plain, door);
+    {
+        let repo = SqliteRepository::connect(&url).await.unwrap();
+        let gm_id = repo
+            .create_user("gm", None, ServerRole::User, 0)
+            .await
+            .unwrap();
+        let player_id = repo
+            .create_user("pl", None, ServerRole::User, 0)
+            .await
+            .unwrap();
+        let w = repo.create_world_owned("W", gm_id, 0).await.unwrap();
+        repo.add_member(w.id, player_id, WorldRole::Player)
+            .await
+            .unwrap();
+        world = w.id;
+        gm = PermissionContext {
+            user_id: gm_id,
+            world_role: WorldRole::Gm,
+        };
+        player = PermissionContext {
+            user_id: player_id,
+            world_role: WorldRole::Player,
+        };
+        let mut scene =
+            crate::data::document::tests::world_scoped_doc(w.id, Uuid::new_v4(), "scene");
+        scene.permissions.default = DocRole::Observer;
+        let mut engine = crate::data::document::tests::default_test_engine("scene").unwrap();
+        engine["wallsVisible"] = json!(true);
+        scene.engine = Some(engine);
+        let plain_wall = wall_under(w.id, scene.id, 50.0);
+        let door_wall = door_under(w.id, scene.id, 80.0, "closed");
+        plain = plain_wall.id;
+        door = door_wall.id;
+        repo.apply_intent(
+            &gm,
+            w.id,
+            vec![
+                Operation::Create { doc: scene.clone() },
+                Operation::Create { doc: plain_wall },
+                Operation::Create { doc: door_wall },
+            ],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+        sqlx::query("UPDATE documents SET json = json_set(json, '$.engine.wallsVisible', json('false')) WHERE id = ?")
+            .bind(scene.id.to_string())
+            .execute(repo.pool())
+            .await
+            .unwrap();
+        repo.pool().close().await;
+    }
+    let repo = SqliteRepository::connect(&url).await.unwrap();
+    (dir, repo, world, gm, player, plain, door)
+}
+
+#[tokio::test]
+async fn a_resync_after_startup_realignment_sends_a_player_no_logged_plain_wall() {
+    let (_dir, repo, world, gm, player, plain, door) =
+        restarted_world_with_logged_plain_wall().await;
+    let for_player = delivered(&repo, world, &player, 0).await;
+    assert!(
+        for_player.iter().all(|(_, _, id)| *id != plain.to_string()),
+        "the realigned plain wall must not replay to a player: {for_player:?}"
+    );
+    assert!(
+        for_player
+            .iter()
+            .any(|(_, k, id)| k == "create" && *id == door.to_string()),
+        "the door wall still replays: {for_player:?}"
+    );
+    let for_gm = delivered(&repo, world, &gm, 0).await;
+    for wall in [plain, door] {
+        assert!(
+            for_gm
+                .iter()
+                .any(|(_, k, id)| k == "create" && *id == wall.to_string()),
+            "the GM still receives every wall: {for_gm:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_live_update_of_a_realigned_plain_wall_reaches_the_gm_and_not_the_player() {
+    let (_dir, repo, world, gm, player, plain, _door) =
+        restarted_world_with_logged_plain_wall().await;
+    let stored = repo
+        .apply_intent(
+            &gm,
+            world,
+            vec![Operation::Update {
+                doc_id: plain,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/engine/blocksMove".into(),
+                    old: json!(true),
+                    new: json!(false),
+                }],
+            }],
+            1,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    let reg = crate::ws::room::RoomRegistry::new();
+    let room = reg.get_or_create(&repo, world).await.unwrap().unwrap();
+    let event = crate::ws::room::RoomEvent::Event(std::sync::Arc::new(stored));
+    let defaults = WorldCapDefaults::default();
+    let mut ops_for = |ctx: PermissionContext| {
+        let (repo, room, defaults, event) = (&repo, &room, &defaults, &event);
+        async move {
+            let mut sink = CollectingSink(Vec::new());
+            send_room_event(&mut sink, repo, room, &ctx, defaults, event)
+                .await
+                .unwrap();
+            let Message::Text(text) = &sink.0[0] else {
+                panic!("one text frame")
+            };
+            let v: serde_json::Value = serde_json::from_str(text.as_str()).unwrap();
+            v["command"]["ops"].as_array().unwrap().len()
+        }
+    };
+    assert_eq!(ops_for(gm).await, 1, "the GM receives the update");
+    assert_eq!(ops_for(player).await, 0, "the player receives nothing");
+}
