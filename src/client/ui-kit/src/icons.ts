@@ -88,6 +88,11 @@ import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw"
 import usersThree from "@phosphor-icons/core/assets/regular/users-three.svg?raw";
 import userGear from "@phosphor-icons/core/assets/regular/user-gear.svg?raw";
 import stop from "@phosphor-icons/core/assets/regular/stop.svg?raw";
+import pencil from "@phosphor-icons/core/assets/regular/note-pencil.svg?raw";
+import eraser from "@phosphor-icons/core/assets/regular/eraser.svg?raw";
+import dice from "@phosphor-icons/core/assets/regular/dice-five.svg?raw";
+import eyeSlash from "@phosphor-icons/core/assets/regular/eye-slash.svg?raw";
+import skull from "@phosphor-icons/core/assets/regular/skull.svg?raw";
 import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
@@ -265,6 +270,16 @@ export const ICONS = {
   userGear,
   /** End a running activity. */
   stop,
+  /** Edit a record in its sheet: a pencil over a note. */
+  pencil,
+  /** Clear a value. */
+  eraser,
+  /** Roll dice. */
+  dice,
+  /** A hidden state: an eye struck through. */
+  eyeSlash,
+  /** A defeated state. */
+  skull,
 } as const;
 
 /** A name in `ICONS`. */

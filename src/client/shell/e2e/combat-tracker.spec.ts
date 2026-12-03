@@ -242,6 +242,18 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
     await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
 
+    // The row menu: the GM's "…" button opens the four entries; Clear initiative empties that row's
+    // initiative (its dice button returns); Remove asks first, and cancelling keeps the row.
+    const menuRow = gm.getByTestId(npcRowTestId!);
+    await menuRow.getByRole("button", { name: "Combatant actions" }).click();
+    await expect(gm.getByTestId("context-menu").getByRole("menuitem")).toHaveCount(4);
+    await gm.getByTestId("context-menu-item-clear").click();
+    await expect(menuRow.getByTestId(npcRowTestId!.replace("combat-tracker:row-", "combat-tracker:roll-"))).toBeVisible({ timeout: 15_000 });
+    await menuRow.getByRole("button", { name: "Combatant actions" }).click();
+    await gm.getByTestId("context-menu-item-remove").click();
+    await gm.getByTestId("confirm-dialog-cancel").click();
+    await expect(gm.getByTestId(npcRowTestId!)).toHaveCount(1);
+
     // End combat asks for confirmation, then the tracker shows the empty state and the combat is
     // gone for the player.
     await gm.getByTestId("combat-tracker:end").click();
