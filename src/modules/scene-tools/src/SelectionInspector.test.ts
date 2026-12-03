@@ -29,7 +29,7 @@ function renderWithRail(Panel: typeof InspectorPanel, options: { context: Return
  * at (1600,1600) r=50 — every shape spatially disjoint so the select tool's light→wall→region→
  * drawing→template pick precedence never has to arbitrate between fixtures. */
 function editorStore(): DocumentStore {
-  const docs = sceneStore();
+  const docs = sceneStore({ wallsVisible: true });
   docs.applyCommand({
     seq: 2, world_id: "w1", author: "a", ts: 0,
     ops: [

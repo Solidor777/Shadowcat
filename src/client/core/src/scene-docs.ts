@@ -560,6 +560,23 @@ export function deterministicId(namespace: string, name: string): string {
   return `${stamped.slice(0, 8)}-${stamped.slice(8, 12)}-${stamped.slice(12, 16)}-${stamped.slice(16, 20)}-${stamped.slice(20, 32)}`;
 }
 
+/** Whether a scene draws its wall layer unaided: its `wallsVisible` is `true`. An absent engine or
+ * flag is off. The one definition the render engine's wall layer and the select tool's wall
+ * pick both read, so a wall that is not drawn is never hit-testable.
+ * @param engine The scene's engine body, or `undefined` when the scene is missing.
+ * @returns `true` when the scene shows its walls.
+ * @example
+ * ```ts
+ * import { sceneShowsWalls } from "@shadowcat/core";
+ *
+ * sceneShowsWalls({ wallsVisible: true }); // true
+ * sceneShowsWalls(undefined); // false
+ * ```
+ */
+export function sceneShowsWalls(engine: Pick<SceneEngine, "wallsVisible"> | undefined): boolean {
+  return engine?.wallsVisible === true;
+}
+
 /** A top-level scene document with a default square/100 grid and no background.
  * Optional `vision`/`lighting` overrides, `grid.distance`, `snapToGrid` and `wallsVisible` are included
  * only when provided; absent keys fall back to world-settings defaults at resolution time.

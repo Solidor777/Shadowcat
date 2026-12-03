@@ -1,4 +1,4 @@
-import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene, resolveSceneSettings, resolveTokenBox } from "@shadowcat/core";
+import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene, resolveSceneSettings, resolveTokenBox, sceneShowsWalls } from "@shadowcat/core";
 import type { ReadableDocuments, WireDocument, SceneEngine, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
@@ -477,7 +477,7 @@ export class RenderEngine implements SceneToolHost {
   private readonly wallsShown = (): boolean => {
     const id = this.viewedScene();
     const scene = id === null ? undefined : this.opts.store.get(id);
-    return (scene?.engine as SceneEngine | undefined)?.wallsVisible === true || this.activeTool?.revealsWalls === true;
+    return sceneShowsWalls(scene?.engine as SceneEngine | undefined) || this.activeTool?.revealsWalls === true;
   };
   /** Resolves the live per-device performance budget. Absent `opts.performance` ⇒
    * `PRESETS.quality` with `idleSkip: false` (legacy/test callers keep today's unconditional

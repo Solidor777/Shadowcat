@@ -391,7 +391,7 @@ test("a GM click on a light marker selects it for editing; a wall click selects 
   docs.applyCommand({
     seq: 1, world_id: "w1", author: "a", ts: 0,
     ops: [
-      { op: "create", doc: buildSceneDoc("w1", {}, "s1") },
+      { op: "create", doc: buildSceneDoc("w1", { wallsVisible: true }, "s1") },
       {
         op: "create",
         doc: buildLightDoc("w1", "s1", {
@@ -473,10 +473,12 @@ function doorHarness(opts: {
   door: "closed" | "open" | "locked" | null;
   tokenAt?: { x: number; y: number };
   toggleDoorRejects?: boolean;
+  /** The scene's `wallsVisible`; absent leaves the flag unset (walls hidden). */
+  wallsVisible?: boolean;
 }) {
   const docs = new DocumentStore();
   const ops: WireOperation[] = [
-    { op: "create", doc: buildSceneDoc("w1", {}, "s1") },
+    { op: "create", doc: buildSceneDoc("w1", opts.wallsVisible === undefined ? {} : { wallsVisible: opts.wallsVisible }, "s1") },
     {
       op: "create",
       doc: buildSceneEntityDoc("w1", "s1", "wall", {
@@ -577,9 +579,37 @@ test("a GM click on a door toggles it (no advisory pre-check) AND selects the wa
 });
 
 test("a click on a doorless wall sends no toggle (a GM still gets the editor pick)", () => {
-  const h = doorHarness({ role: "gm", door: null });
+  const h = doorHarness({ role: "gm", door: null, wallsVisible: true });
   h.tool.onPointerDown({ x: 300, y: 700 }, noShift);
   expect(h.toggles).toEqual([]);
   expect(h.notes).toEqual([]);
+  expect(h.controller.editingEntity).toEqual({ kind: "wall", id: "wall-1" });
+});
+
+// --- Walls the scene does not draw are not hit-testable; doors stay clickable ---
+
+test("while the scene hides its walls a GM click on a plain wall selects nothing", () => {
+  const h = doorHarness({ role: "gm", door: null });
+  expect(h.tool.onPointerDown({ x: 300, y: 700 }, noShift)).toBe(false);
+  expect(h.controller.editingEntity).toBeNull();
+  expect(h.toggles).toEqual([]);
+});
+
+test("while the scene hides its walls a GM click on a door still toggles it and selects it", () => {
+  const h = doorHarness({ role: "gm", door: "closed", wallsVisible: false });
+  h.tool.onPointerDown({ x: 300, y: 700 }, noShift);
+  expect(h.toggles).toEqual([{ scene: "s1", wall: "wall-1", to: "open" }]);
+  expect(h.controller.editingEntity).toEqual({ kind: "wall", id: "wall-1" });
+});
+
+test("while the scene hides its walls a player click on a door toggles it", () => {
+  const h = doorHarness({ role: "player", door: "closed", wallsVisible: false, tokenAt: { x: 100, y: 650 } });
+  h.tool.onPointerDown({ x: 300, y: 700 }, noShift);
+  expect(h.toggles).toEqual([{ scene: "s1", wall: "wall-1", to: "open" }]);
+});
+
+test("a scene that shows its walls lets the GM pick a plain wall", () => {
+  const h = doorHarness({ role: "gm", door: null, wallsVisible: true });
+  h.tool.onPointerDown({ x: 300, y: 700 }, noShift);
   expect(h.controller.editingEntity).toEqual({ kind: "wall", id: "wall-1" });
 });
