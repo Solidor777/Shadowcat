@@ -105,10 +105,25 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
   });
 
-  it("delete is absent while the combat is running", () => {
+  it("delete is offered to a GM while the combat is running, and to no player", () => {
     const c = combat("c1", true, 1);
-    const { queryByTestId } = renderHeader({ combat: c, store: seeded(c) });
-    expect(queryByTestId("combat-tracker:delete")).toBeNull();
+    const gm = renderHeader({ combat: c, store: seeded(c) });
+    expect(gm.getByTestId("combat-tracker:delete")).toBeTruthy();
+    cleanup();
+    const player = renderHeader({ combat: c, store: seeded(c), role: "player" });
+    expect(player.queryByTestId("combat-tracker:delete")).toBeNull();
+  });
+
+  it("a GM edits the initiative notation and every roll uses it; a player sees no field", async () => {
+    const c = combat();
+    const registry = buildChannelRegistryDoc("w1", { general: { name: "General" } });
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry), rows: [actorRow("npc", null)] });
+    await fireEvent.input(getByTestId("combat-tracker:notation"), { target: { value: "1d20+3" } });
+    await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
+    expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "npc", notation: "1d20+3" }]]]);
+    cleanup();
+    const player = renderHeader({ combat: c, store: seeded(c), role: "player" });
+    expect(player.queryByTestId("combat-tracker:notation")).toBeNull();
   });
 
   it("every header button is an icon with an accessible name", () => {

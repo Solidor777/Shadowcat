@@ -16,15 +16,15 @@ afterEach(() => {
   vi.mocked(confirmDialog).mockReset();
 });
 
-function combat(round: number): WireDocument {
+function combat(round: number, active = round > 0): WireDocument {
   const engine = newCombatEngine("scene-1");
-  engine.active = round > 0;
+  engine.active = active;
   engine.round = round;
   return buildCombatDoc("w1", engine, "c1");
 }
 
-function renderBar(round: number, role: "gm" | "player", canAct: Parameters<ReturnType<typeof fakeCombatApi>["setCanAct"]>[0] = {}, busy = false) {
-  const c = combat(round);
+function renderBar(round: number, role: "gm" | "player", canAct: Parameters<ReturnType<typeof fakeCombatApi>["setCanAct"]>[0] = {}, busy = false, active = round > 0) {
+  const c = combat(round, active);
   const store = new DocumentStore();
   store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
   const combatApi = fakeCombatApi(store, { role });
@@ -47,6 +47,30 @@ describe("CombatBottomBar for a GM", () => {
     const { getByTestId, queryByTestId } = renderBar(1, "gm");
     expect(getByTestId("combat-tracker:end")).toBeTruthy();
     expect(queryByTestId("combat-tracker:start")).toBeNull();
+  });
+
+  it("a started combat that is not the active one shows Start, not End, and Start resumes it", async () => {
+    const { getByTestId, queryByTestId, combatApi } = renderBar(2, "gm", {}, false, false);
+    expect(queryByTestId("combat-tracker:end")).toBeNull();
+    await fireEvent.click(getByTestId("combat-tracker:start"));
+    expect(combatApi.calls.start).toEqual([["c1"]]);
+  });
+
+  it("offers neither Next turn nor Next round for a combat the server would refuse as not running", () => {
+    for (const round of [0, 2]) {
+      const { queryByTestId } = renderBar(round, "gm", {}, false, false);
+      expect(queryByTestId("combat-tracker:advance")).toBeNull();
+      expect(queryByTestId("combat-tracker:advance-round")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("the middle slot reads End Combat and Start as text", () => {
+    const running = renderBar(1, "gm");
+    expect(running.getByTestId("combat-tracker:end").textContent?.trim()).toBe("combatTracker.endCombat");
+    cleanup();
+    const stopped = renderBar(0, "gm");
+    expect(stopped.getByTestId("combat-tracker:start").textContent?.trim()).toBe("combatTracker.start");
   });
 
   it("each step button calls its CombatApi method with the combat id", async () => {
@@ -104,6 +128,11 @@ describe("CombatBottomBar for a player", () => {
     const { container, getByTestId } = renderBar(1, "player", { advance: true });
     expect(container.querySelectorAll("button")).toHaveLength(1);
     expect(getByTestId("combat-tracker:end-my-turn").closest(".next-turn")).toBeTruthy();
+  });
+
+  it("shows no end-turn button while the combat is not running", () => {
+    const { container } = renderBar(2, "player", { advance: true }, false, false);
+    expect(container.querySelectorAll("button")).toHaveLength(0);
   });
 
   it("shows no control to a non-owner", () => {
