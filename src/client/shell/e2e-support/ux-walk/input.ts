@@ -727,6 +727,9 @@ export function createWalkInput(page: Page, profile: WalkProfile, sink: StepSink
         await touchGesture(page, async () => {
           await touchEvent(page, "touchStart", point);
           await touchTravel(page, point, { x: point.x, y: point.y - deltaY });
+          // Rest before lifting, as a drag does: a swipe that lifts while moving starts a fling,
+          // and the browser spends the next tap stopping it.
+          await page.waitForTimeout(DRAG_SETTLE_MS);
         });
         return;
       }

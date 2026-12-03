@@ -1177,6 +1177,49 @@ describe("Composer — emoji picker", () => {
   });
 });
 
+/** The stored message document the server publishes for an accepted send.
+ * @param id The message id.
+ * @param owner The sending user's id.
+ * @param source The raw text the user sent.
+ * @returns The message document.
+ * @example
+ * ```
+ * // internal; used by the emote tests
+ * storedMessage("m1", "u-self", "😀");
+ * ```
+ */
+function storedMessage(id: string, owner: string, source: string): WireDocument {
+  return {
+    id,
+    scope: { kind: "world", world_id: "w1" },
+    doc_type: "message",
+    schema_version: 1,
+    name: null,
+    source: null,
+    owner,
+    permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
+    embedded: {},
+    parent_id: null,
+    engine: { channel: "general", user_owner: owner, kind: "normal", audience: { kind: "public" }, content: [{ kind: "text", text: source }], source },
+    system: {},
+    created_at: 0,
+    updated_at: 0,
+  };
+}
+
+/** Delivers the server's published message document to `store`.
+ * @param store The store the composer reads.
+ * @param doc The message document.
+ * @example
+ * ```
+ * // internal; used by the emote tests
+ * publish(store, storedMessage("m1", "u-self", "😀"));
+ * ```
+ */
+function publish(store: DocumentStore, doc: WireDocument): void {
+  store.applyCommand({ seq: 2, world_id: "w1", author: "server", ts: 0, ops: [{ op: "create", doc }] });
+}
+
 describe("Composer — emote over the sender's token", () => {
   /** Sends `text` from the input box with Enter.
    * @param text The draft to send.
@@ -1192,18 +1235,77 @@ describe("Composer — emote over the sender's token", () => {
     await fireEvent.keyDown(input, { key: "Enter" });
   }
 
-  it("emotes over the selected owned token after an emoji-only message", async () => {
+  /** A send that, like a real accepted one, settles only after the silence window.
+   * @returns The mock send function.
+   * @example
+   * ```
+   * // internal; used by the emote tests
+   * const send = unsettledSend();
+   * ```
+   */
+  function unsettledSend() {
+    return vi.fn<(o: unknown) => Promise<void>>(() => new Promise<void>(() => {}));
+  }
+
+  it("emotes over the selected owned token once the server has published the message", async () => {
     const sendEmote = vi.fn();
-    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", tokenSelection: (() => { const s = new TokenSelection(); s.set(["t1"]); return s; })(), sendEmote });
+    const documents = storeWithToken("u-self");
+    const { send } = renderComposer({ documents, send: unsettledSend(), role: "player", viewedSceneId: "S1", tokenSelection: (() => { const s = new TokenSelection(); s.set(["t1"]); return s; })(), sendEmote });
     await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(sendEmote).not.toHaveBeenCalled();
+    publish(documents, storedMessage("m1", "u-self", "😀"));
     await waitFor(() => expect(sendEmote).toHaveBeenCalledTimes(1));
     expect(sendEmote).toHaveBeenCalledWith("t1", "😀");
   });
 
+  it("emotes once per message: a later unrelated change or a repeat of the same message does not emote again", async () => {
+    const sendEmote = vi.fn();
+    const documents = storeWithToken("u-self");
+    const { send } = renderComposer({ documents, send: unsettledSend(), role: "player", viewedSceneId: "S1", sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    publish(documents, storedMessage("m1", "u-self", "😀"));
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledTimes(1));
+    publish(documents, storedMessage("m2", "u-other", "other"));
+    publish(documents, storedMessage("m3", "u-self", "hello"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sendEmote).toHaveBeenCalledTimes(1);
+  });
+
+  it("emotes for each of two identical sends, once each", async () => {
+    const sendEmote = vi.fn();
+    const documents = storeWithToken("u-self");
+    const { send } = renderComposer({ documents, send: unsettledSend(), role: "player", viewedSceneId: "S1", sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    publish(documents, storedMessage("m1", "u-self", "😀"));
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledTimes(1));
+    publish(documents, storedMessage("m2", "u-self", "😀"));
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledTimes(2));
+  });
+
+  it("never emotes for a message the server rejects", async () => {
+    const sendEmote = vi.fn();
+    const documents = storeWithToken("u-self");
+    const send = vi.fn<(o: unknown) => Promise<void>>(async () => { throw new Error("rejected"); });
+    renderComposer({ documents, role: "player", viewedSceneId: "S1", sendEmote, send });
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    publish(documents, storedMessage("m1", "u-self", "😀"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sendEmote).not.toHaveBeenCalled();
+  });
+
   it("emotes over a player's only owned token with nothing selected", async () => {
     const sendEmote = vi.fn();
-    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote });
+    const documents = storeWithToken("u-self");
+    renderComposer({ documents, send: unsettledSend(), role: "player", viewedSceneId: "S1", sendEmote });
     await typeAndSend("😀");
+    publish(documents, storedMessage("m1", "u-self", "😀"));
     await waitFor(() => expect(sendEmote).toHaveBeenCalledWith("t1", "😀"));
   });
 
@@ -1211,17 +1313,22 @@ describe("Composer — emote over the sender's token", () => {
     const sendEmote = vi.fn();
     const speakAsToken = new SpeakAsToken();
     speakAsToken.select("t1");
-    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote, speakAsToken });
+    const documents = storeWithToken("u-self");
+    renderComposer({ documents, send: unsettledSend(), role: "player", viewedSceneId: "S1", sendEmote, speakAsToken });
     await typeAndSend("😀");
+    publish(documents, storedMessage("m1", "u-self", "😀"));
     await waitFor(() => expect(sendEmote).toHaveBeenCalledWith("t1", "😀"));
   });
 
   it("does not emote for a message that is not public", async () => {
     for (const audience of [gmAudience, { kind: "whisper", recipients: ["u-other"] } as WireAudience]) {
       const sendEmote = vi.fn();
-      const { send } = renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote, audience });
+      const documents = storeWithToken("u-self");
+      const { send } = renderComposer({ documents, role: "player", viewedSceneId: "S1", sendEmote, audience });
       await typeAndSend("😀");
       await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      publish(documents, storedMessage("m1", "u-self", "😀"));
+      await new Promise((r) => setTimeout(r, 20));
       expect(sendEmote).not.toHaveBeenCalled();
       cleanup();
     }
@@ -1230,19 +1337,26 @@ describe("Composer — emote over the sender's token", () => {
   it("does not emote when the setting is off", async () => {
     emoteOverTokenPreference.set(false);
     const sendEmote = vi.fn();
-    const { send } = renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote });
+    const documents = storeWithToken("u-self");
+    const { send } = renderComposer({ documents, role: "player", viewedSceneId: "S1", sendEmote });
     await typeAndSend("😀");
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    publish(documents, storedMessage("m1", "u-self", "😀"));
+    await new Promise((r) => setTimeout(r, 20));
     expect(sendEmote).not.toHaveBeenCalled();
   });
 
   it("does not emote for a message that holds text, or over a token the user does not own", async () => {
     const sendEmote = vi.fn();
-    const { send } = renderComposer({ documents: storeWithToken("someone-else"), role: "player", viewedSceneId: "S1", sendEmote });
+    const documents = storeWithToken("someone-else");
+    const { send } = renderComposer({ documents, role: "player", viewedSceneId: "S1", sendEmote });
     await typeAndSend("😀");
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     await typeAndSend("hi 😀");
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    publish(documents, storedMessage("m1", "u-self", "😀"));
+    publish(documents, storedMessage("m2", "u-self", "hi 😀"));
+    await new Promise((r) => setTimeout(r, 20));
     expect(sendEmote).not.toHaveBeenCalled();
   });
 });

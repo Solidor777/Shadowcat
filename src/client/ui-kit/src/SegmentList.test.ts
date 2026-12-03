@@ -9,6 +9,7 @@ import {
   type TableDrawSegment,
 } from "@shadowcat/core";
 import SegmentList from "./SegmentList.svelte";
+import { BUILTIN_THEMES } from "./theme";
 import segmentSource from "./SegmentList.svelte?raw";
 
 afterEach(() => cleanup());
@@ -460,6 +461,26 @@ describe("SegmentList — table_draw", () => {
     expect(container.querySelector(".table-draw-title")?.textContent).toBe("Mock Loot");
     expect(container.querySelector(".table-draw-roll")?.textContent?.replace(/\s+/g, "")).toBe("1d6:4");
     expect(container.querySelector(".table-draw-row-label")?.textContent).toBe("Mock gem");
+  });
+
+  it("styles the drawn result larger and heavier than the card title", () => {
+    const tokens = BUILTIN_THEMES[0]!.tokens as Record<string, string>;
+    /** Reads the token a rule in the component's style block gives `property`.
+     * @param selector The rule's class selector.
+     * @param property The CSS property.
+     * @returns The theme token's value.
+     * @example
+     * ```ts
+     * ruleValue(".table-draw-title", "font-size");
+     * ```
+     */
+    const ruleValue = (selector: string, property: string): number => {
+      const rule = segmentSource.match(new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+      const token = rule.match(new RegExp(`${property}:\\s*var\\(--([a-z-]+)\\)`))?.[1] ?? "";
+      return Number.parseFloat(tokens[token] ?? "0");
+    };
+    expect(ruleValue(".table-draw-row-label", "font-size")).toBeGreaterThan(ruleValue(".table-draw-title", "font-size"));
+    expect(ruleValue(".table-draw-row-label", "font-weight")).toBeGreaterThan(ruleValue(".table-draw-title", "font-weight"));
   });
 
   it("titles a draw from an unnamed table with the generic table label", () => {

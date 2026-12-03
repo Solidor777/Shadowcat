@@ -34,9 +34,11 @@
     background: var(--scrim);
     pointer-events: none;
   }
-  /* In flow at the top of the overlay column, so the GM control row below it never covers the note. */
+  /* In flow at the top of the overlay column, so the GM control row below it never covers the note.
+   * The top margin clears the stage's level buttons, which paint over the left end of the column. */
   .pause-banner {
     position: relative;
+    margin-top: var(--stage-level-inset, 0px);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);

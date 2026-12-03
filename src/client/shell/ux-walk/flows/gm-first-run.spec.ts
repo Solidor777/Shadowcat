@@ -207,7 +207,9 @@ test("gm-first-run", async ({ openWalk }) => {
 
   const createInvite = page.getByRole("button", { name: "Create invite" }).and(page.locator(":not(.sc-empty-state-action)"));
   const invitesTitle = page.getByRole("heading", { name: "World invites" });
-  await session.step("open-members", (io) => io.tap(invitesTitle), invitesTitle, { dependsOn: settingsDeps });
+  // The heading is not a control: a touch tap on it snaps to the section's summary just above it and
+  // collapses the section, so the step only checks the invites section is shown.
+  await session.step("open-members", async () => undefined, invitesTitle, { dependsOn: settingsDeps });
   await session.step("create-invite", (io) => io.tap(createInvite), page.getByLabel("Invite code"), {
     dependsOn: ["open-members"],
   });
