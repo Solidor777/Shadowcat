@@ -2320,21 +2320,12 @@ async fn gm_rewind_round_goes_to_the_rounds_first_turn_then_the_previous_rounds(
     assert_eq!(message, "cannot rewind further");
 }
 
-/// When the retained history no longer proves where the current round began (its oldest retained
-/// record sits mid-way into a later round), `CombatRewindRound` is refused with
-/// `RewindUnreachable` and the clock stays put.
-#[tokio::test]
-async fn rewind_round_past_retained_history_is_unreachable() {
-    let h = three_turn_harness().await;
-    let order = h.combat_engine().await.order;
-    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
-    for n in 2..=5 {
-        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
-    }
-    // Drop the three round-1 records: the oldest retained record is now round 2 turn 1.
-    let (doc, mut engine) = history_of(&h).await;
-    engine.records.drain(..3);
-    engine.cursor -= 3;
+/// Replaces the combat's stored history with its records after `drop` oldest ones, as retention
+/// does once it has evicted them, keeping the cursor on the same record.
+async fn drop_oldest_records(h: &Harness, drop: usize) {
+    let (doc, mut engine) = history_of(h).await;
+    engine.records.drain(..drop);
+    engine.cursor -= drop as u32;
     let change =
         crate::combat::ops::whole_engine_replace(&doc, serde_json::to_value(&engine).unwrap());
     h.room
@@ -2350,6 +2341,22 @@ async fn rewind_round_past_retained_history_is_unreachable() {
         )
         .await
         .unwrap();
+}
+
+/// When retention has dropped the record that opened the current round (the oldest retained record
+/// sits mid-way into the round), `CombatRewindRound` is refused with `RewindUnreachable` and the
+/// clock stays put.
+#[tokio::test]
+async fn rewind_round_past_retained_history_is_unreachable() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Drop the three round-1 records and round 2's first: the oldest retained record is now
+    // round 2 turn 2, so round 2's first turn is gone.
+    drop_oldest_records(&h, 4).await;
     assert_eq!(clock(&h).await, (2, Some(order[1])));
 
     let Some(ServerMsg::CombatError { message, .. }) =
@@ -2359,4 +2366,82 @@ async fn rewind_round_past_retained_history_is_unreachable() {
     };
     assert_eq!(message, "cannot rewind to that boundary");
     assert_eq!(clock(&h).await, (2, Some(order[1])));
+}
+
+/// When the oldest retained record IS the current round's first turn, the round start is still
+/// held: `CombatRewindRound` lands on it, and a further step reports the earlier rounds gone.
+#[tokio::test]
+async fn rewind_round_reaches_a_first_turn_that_retention_kept() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Round 1's three records are dropped; round 2's first turn is the oldest record kept.
+    drop_oldest_records(&h, 3).await;
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 7, rewind_round_msg).await
+    else {
+        panic!("round 1 is no longer retained");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+}
+
+/// With the first combatant defeated, every round opens with an auto-resolved entry: Previous
+/// round never lands on it, and Next round and Previous round are inverses.
+#[tokio::test]
+async fn rewind_round_skips_a_defeated_first_combatant_as_advance_round_does() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    let first = h.repo.get_document(order[0]).await.unwrap().unwrap();
+    let mut engine: crate::data::engine::combat::CombatantEngine =
+        serde_json::from_value(first.engine.clone().unwrap()).unwrap();
+    engine.defeated = true;
+    let change =
+        crate::combat::ops::whole_engine_replace(&first, serde_json::to_value(&engine).unwrap());
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: first.id,
+                changes: vec![change],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (1, Some(order[1])),
+        "the defeated entry is skipped"
+    );
+    assert!(send_combat(&h, &h.gm, 2, advance_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (2, Some(order[1])),
+        "round 2 opens past the defeated entry"
+    );
+
+    assert!(send_combat(&h, &h.gm, 3, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (1, Some(order[1])),
+        "Previous round lands on round 1's first real turn, not on the defeated entry"
+    );
 }

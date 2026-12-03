@@ -14,7 +14,7 @@
     busy: boolean;
     /** Runs an intent under the panel's shared busy/notify gate. */
     run: (fn: () => Promise<void>) => Promise<void>;
-    /** The initiative-roll notation the panel keeps across renders. */
+    /** The initiative-roll notation, bindable so the panel keeps it across renders and the rows roll with it. */
     notation: string;
     /** Every combat on the viewed scene, in switcher order. */
     combats: WireDocument[];
@@ -23,7 +23,7 @@
     /** Creates a combat on the viewed scene. */
     onCreate: () => void;
   }
-  const { combat, rows, busy, run, notation, combats, onPick, onCreate }: Props = $props();
+  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate }: Props = $props();
 
   const ctx = getAppContext();
 
@@ -156,12 +156,17 @@
         {#if can.sort}
           <IconButton svg={ICONS.list} label={ctx.t("combatTracker.sort")} testid="combat-tracker:sort" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))} />
         {/if}
-        {#if !engine.active}
-          <IconButton svg={ICONS.trash} label={ctx.t("combatTracker.delete")} testid="combat-tracker:delete" danger disabled={busy} onclick={() => void deleteEncounter()} />
-        {/if}
+        <IconButton svg={ICONS.trash} label={ctx.t("combatTracker.delete")} testid="combat-tracker:delete" danger disabled={busy} onclick={() => void deleteEncounter()} />
       {/if}
     </span>
   </div>
+
+  {#if isGm}
+    <label class="notation">
+      <span>{ctx.t("combatTracker.notation")}</span>
+      <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
+    </label>
+  {/if}
 </header>
 
 <style lang="scss">
@@ -197,5 +202,18 @@
 
   .round {
     font-weight: 600;
+  }
+
+  // The roll notation sits on its own line under the two reference rows so they keep the
+  // reference layout.
+  .notation {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+
+    input {
+      flex: 1 1 auto;
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>
