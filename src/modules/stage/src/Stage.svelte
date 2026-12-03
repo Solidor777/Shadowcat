@@ -51,7 +51,7 @@
   // `gmViewedScene` $state) — kept intact rather than destructured so reads through it
   // stay live; the other fields are stable references, safe to destructure.
   const ctx = getAppContext();
-  const { documents, assets, onAssetChanged, subscribeScene, scene, onPing, onEmote, onRuler, onScrollingText, vfx, audio, onMoveOutcome, role, members, t } = ctx;
+  const { documents, assets, onAssetChanged, subscribeScene, scene, onPing, onEmote, onRuler, onScrollingText, vfx, audio, onMoveOutcome, role, members, t, compare } = ctx;
 
   // Reactive bridge (mandatory, mirrors `SceneBrowserPanel`'s convention): register a dependency
   // on the doc store so `<LevelSwitcher>`'s `levels` prop re-derives when a level is
@@ -104,6 +104,14 @@
   /** Candidate see-as targets: distinct effective token owners (the token's own override, else its
    * linked actor's owner). Each is labelled from `members`, falling back to a short id. */
   let playerOptions = $state<string[]>([]);
+  /** The see-as entries of the GM view dropdown: one per `playerOptions` owner, ordered by display
+   * name under the active locale's collation (`compare`), ties broken by user id. */
+  const seeAsOptions = $derived(
+    playerOptions
+      .map((owner) => ({ owner, name: members.get(owner) ?? owner.slice(0, 8) }))
+      .sort((a, b) => compare(a.name, b.name) || compare(a.owner, b.owner))
+      .map(({ owner, name }) => ({ value: `as:${owner}`, label: t("stage.gmView.seeAs", { name }) })),
+  );
   /** GM-only ghost-other-levels toggle (`ghost-other-levels` control below): forwarded into
    * `RenderEngineOpts.ghostOtherLevels`, read fresh via the getter so flipping it re-renders
    * immediately without a manual reconcile call. Gated to GM-only at the control itself — this
@@ -763,7 +771,7 @@
           options={[
             { value: "all", label: t("stage.gmView.all") },
             { value: "fog", label: t("stage.gmView.fog") },
-            ...playerOptions.map((owner) => ({ value: `as:${owner}`, label: t("stage.gmView.seeAs", { name: members.get(owner) ?? owner.slice(0, 8) }) })),
+            ...seeAsOptions,
           ]}
           value={gmView}
           onchange={(next) => {

@@ -221,6 +221,35 @@ test("see-as picker falls back to the short id for an unknown owner", async () =
   await vi.waitFor(() => expect(list.getByText(`See as ${OWNER.slice(0, 8)}`)).toBeTruthy());
 });
 
+test("see-as picker lists players alphabetically by name and picking one views as that user", async () => {
+  const owners: Record<string, string> = { "u-cleo": "Mock Cleo", "u-abe": "Mock Abe", "u-bea": "Mock Bea" };
+  const docs = {
+    query: (t: string) => (t === "token" ? Object.keys(owners).map((o) => ({ id: `tok-${o}`, doc_type: "token", owner: o })) : []),
+    get: () => undefined,
+    subscribe: () => () => {},
+    snapshot: () => [],
+    appliedSeq: 0,
+  } as unknown as ReadableDocuments;
+  const createBackend = vi.fn(async () => fakeBackend());
+  const subscribeScene = vi.fn(() => ({ unsubscribe: () => {} }));
+  const { getByTestId, container } = render(Stage, {
+    props: { createBackend },
+    context: setAppContextForTest({
+      role: "gm",
+      documents: docs,
+      members: new Map(Object.entries(owners)),
+      t: seeAsT,
+      compare: (a: string, b: string) => a.localeCompare(b),
+      subscribeScene,
+    }),
+  });
+  await vi.waitFor(() => expect(container.querySelector("[data-render-ready='true']")).not.toBeNull());
+  const list = within(await openGmView(getByTestId));
+  expect(list.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["stage.gmView.all", "stage.gmView.fog", "See as Mock Abe", "See as Mock Bea", "See as Mock Cleo"]);
+  await fireEvent.click(list.getByText("See as Mock Bea"));
+  await vi.waitFor(() => expect(subscribeScene).toHaveBeenCalledWith("vision", expect.any(Function), expect.objectContaining({ asUser: "u-bea" })));
+});
+
 test("the ghost-other-levels toggle is GM-only", async () => {
   const createBackend = vi.fn(async () => fakeBackend());
   const gm = render(Stage, {
