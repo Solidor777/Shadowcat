@@ -3,7 +3,7 @@ import { DocumentStore, OptimisticClient, AssetResolver, DEFAULT_SCENE_BOUNDS, b
 import { RenderEngine, MockBackend, RULER_STALE_MS, STAGE_REVEAL_TIMEOUT_MS, fitTransform } from "./index";
 import type { RevealOutcome } from "./index";
 import type { SceneTool } from "./index";
-import type { FootprintLookup } from "@shadowcat/core";
+import type { FootprintLookup, WireDocument } from "@shadowcat/core";
 
 const noopTool = (over: Partial<SceneTool> = {}): SceneTool => ({
   onPointerDown: () => false,
@@ -894,6 +894,22 @@ test("turning wallsVisible on or off in the scene document redraws the walls", (
   expect(backend.shapes.has("wl1")).toBe(true);
   store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: true, new: false }] }] });
   expect(backend.shapes.has("wl1")).toBe(false);
+});
+
+test("a scene that hides its walls still draws its door walls, in the style of any wall, and no plain wall", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
+  const wall = (id: string, door: string | null): WireDocument => ({ id, scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true, ...(door ? { door } : {}) }, system: {}, created_at: 0, updated_at: 0 });
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", {}, "s1") }, { op: "create", doc: wall("plain", null) }, { op: "create", doc: wall("door", "closed") }] });
+  engine.start();
+  const wallShapes = (): string[] => [...backend.shapes].filter(([, s]) => s.layer === "walls").map(([id]) => id).sort();
+  expect(wallShapes()).toEqual(["door", "door#edge"]);
+  expect(backend.shapes.get("door")?.stroke).toEqual({ color: 0xe0a23b, width: 4 });
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  expect(wallShapes()).toEqual(["door", "door#edge", "plain", "plain#edge"]);
+  engine.setActiveTool(noopTool());
+  expect(wallShapes()).toEqual(["door", "door#edge"]);
 });
 
 test("start renders existing wall docs into the walls layer", () => {
