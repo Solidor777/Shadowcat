@@ -33,6 +33,20 @@ import { ICONS } from "@shadowcat/ui-kit";
 import { ducking } from "@shadowcat/module-ducking";
 import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
 
+/** Builds the registration context the default modules receive: the registry, a hook bus that never fires, and a keybindings registry that accepts every binding.
+ * @param contributions The registry the modules contribute into.
+ * @returns The context, cast to the module context type.
+ * @example
+ * ```ts
+ * // private test helper; not part of the public API
+ * const ctx = fakeCtx(new ContributionRegistry());
+ * ```
+ */
+function fakeCtx(contributions: ContributionRegistry): never {
+  const keybindings = { register: () => () => {}, bindingsFor: () => [] };
+  return { contributions, hooks: { on: () => () => {} }, keybindings } as never;
+}
+
 // Every panel-contributing module in `App`'s default set, registered in the
 // exact order enterWorld() passes to WorldSession. INVARIANT: exactly one
 // contribution may hold the lowest `order` — a tie at the minimum order is
@@ -41,7 +55,7 @@ import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
 describe("default module set — default docked panel", () => {
   it("chat:panel (order 0) is the first shadowcat.panel contribution across the full default module set", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
@@ -51,7 +65,7 @@ describe("default module set — default docked panel", () => {
 
   it("the built default layout docks the tool options above chat:panel; every other panel, the inspector included, starts closed in the launcher", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
@@ -74,7 +88,7 @@ describe("default module set — default docked panel", () => {
 describe("default module set — launcher Content group order", () => {
   it("lists Actors, Factions, Conditions, Notes, Tables, Assets, Audio, FX in that order", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
@@ -112,7 +126,7 @@ function controllerFor(contributions: ContributionRegistry): PanelsController {
 describe("default module set — compact first view through the controller", () => {
   it("opens on chat when every module registers before the controller is built", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     for (const m of DEFAULT_MODULES) m.register(ctx);
     const controller = controllerFor(contributions);
     controller.syncRegistrations(contributions.contributionsFor(PANEL_CONTRACT));
@@ -121,7 +135,7 @@ describe("default module set — compact first view through the controller", () 
 
   it("opens on chat when settings registers in an earlier batch than chat", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     const chatAt = DEFAULT_MODULES.indexOf(chat);
     for (const m of DEFAULT_MODULES.slice(0, chatAt)) m.register(ctx);
     const controller = controllerFor(contributions);
@@ -135,7 +149,7 @@ describe("default module set — compact first view through the controller", () 
 describe("default module set — panel icons", () => {
   it("every built-in panel names a distinct curated icon", () => {
     const contributions = new ContributionRegistry();
-    const ctx = { contributions, hooks: { on: () => () => {} } } as never;
+    const ctx = fakeCtx(contributions);
     for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, sceneBrowser, notes, tables, audio, vfx]) {
       m.register(ctx);
     }
