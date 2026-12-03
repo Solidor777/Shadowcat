@@ -13,6 +13,7 @@ claiming the same singleton contract.
 |---|---|---|---|
 | `chat-composer:main` | `shadowcat.surface:chat.composer` | `Composer` | — |
 | `chat-composer.layout` | `shadowcat.settings-section` | select via `registerSetting` | `auto`, `vertical`, `horizontal` |
+| `chat-composer.emoteOverToken` | `shadowcat.settings-section` | toggle via `registerSetting` | label "Emotes"; on by default; per device |
 | `chat-composer:tour` | `shadowcat.tour` | none | tour `chat-composer.dice`, first use (anchors `chat-composer.input`, `chat-composer.roll-mode`, `chat-composer.doc-link`) |
 
 ## Components
@@ -35,6 +36,18 @@ The layout button at the end of the picker row opens a menu for the `chat-compos
 composer is at least `COMPOSER_HORIZONTAL_MIN_PX` (560) wide, and stacks the pickers above the input row
 when it is narrower. Vertical and Horizontal force a shape.
 
+## Emoji
+
+The smiley button at the end of the input row opens a flyout of about 120 emoji in a scrolling grid
+(44px cells; the row length follows the flyout width; arrow keys move between emoji). Picking an emoji
+with text in the box inserts it at the caret. With an empty box it sends the emoji as a message of its own.
+
+A message of one to three emoji and nothing else is "emoji-only": `SegmentList` draws it at
+`var(--font-size-figure)`, and when the `chat-composer.emoteOverToken` setting is on the composer also calls
+`ctx.sendEmote` so the emoji rises over the sender's token for about 2 seconds. The token is the one-shot
+speak-as token if one is pending, otherwise `effectiveTokenFor(ctx)`; it must be on the viewed scene and one the
+sender may act as (a GM, or its effective owner). An emote longer than 16 UTF-8 bytes is not sent.
+
 ## Contracts & seams
 
 - **Requires** `shadowcat.surface:chat.composer` (declared by chat) and the settings-section contract.
@@ -52,6 +65,13 @@ form with a label and a flavor: `[[roll:1d20|Attack|Swing the axe]]`; the click 
 flavor. A document or token link may omit its label (`[[doc:<id>]]`, `[[token:<id>]]`); the
 card then shows the target's current name, or "Unknown document" / "Unknown token" when the
 viewer cannot see it. An explicit label (`[[doc:<id>|Label]]`) is kept as written.
+
+## Public API
+
+- `@shadowcat/module-chat-composer` exports `EmoteOverTokenPreference` and `EMOTE_OVER_TOKEN_STORAGE_KEY`
+  (the per-device toggle, in `localStorage`).
+- `@shadowcat/ui-kit` exports `isEmojiOnly(text)`: `true` when the trimmed text is one to three emoji grapheme
+  clusters and nothing else. `ICONS.smiley` is the new smiley icon.
 
 ## Pointers
 

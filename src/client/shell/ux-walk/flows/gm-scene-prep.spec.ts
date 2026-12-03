@@ -171,7 +171,8 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "drag-actor-to-stage: no drag gesture exists; the actor is placed by tapping its row in the actor browser (select-actor) " +
       "and then tapping the stage with the place tool (place-actor)",
   );
-  const foeRow = actorPanel.getByRole("button", { name: SEED_NAMES.foe, exact: true });
+  // The row's portrait button selects the actor; its name button opens the sheet.
+  const foeRow = actorPanel.getByTestId("actor-row").filter({ hasText: SEED_NAMES.foe }).getByTestId("actor-select");
   await session.step(
     "select-actor",
     (io) => io.tap(foeRow),

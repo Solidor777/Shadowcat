@@ -4,6 +4,7 @@
   import SegmentList from "./SegmentList.svelte";
   import type { ChatSegment, UnknownSegment, DocLinkTarget, WireActorOwnerRef } from "@shadowcat/core";
   import { isKnownSegment } from "@shadowcat/core";
+  import { isEmojiOnly, isEmojiOnlyHtml } from "./emojiOnly";
   import RollTooltip from "./RollTooltip.svelte";
 
   /** A clickable "reroll this formula" segment, narrowed from `ChatSegment`. */
@@ -182,6 +183,16 @@
     return { destroy: () => node.removeEventListener("click", onClick) };
   }
 
+  /** Whether the whole body is one text or html segment whose visible text is only one to three
+   * emoji, so it draws larger. The html form is what a world with Markdown or HTML on stores. */
+  const emojiOnlyBody = $derived.by((): boolean => {
+    const known = segments.filter(isKnownSegment);
+    if (known.length !== 1) return false;
+    const only = known[0];
+    if (only.kind === "text") return isEmojiOnly(only.text);
+    return only.kind === "html" && isEmojiOnlyHtml(only.sanitized_html);
+  });
+
   /** Roll-button click: a fresh, public, sender-attributed `/roll` on the carrying message's
    * channel — never re-executes the carrying message's own roll. A statted button is
    * per-clicker: the send carries the clicker's own actor binding (the pending one-shot
@@ -215,7 +226,7 @@
 
 {#each segments.filter(isKnownSegment) as s, i (i)}
   {#if s.kind === "text"}
-    <span class="seg-text">{s.text}</span>
+    <span class="seg-text" class:emoji-only={emojiOnlyBody}>{s.text}</span>
   {:else if s.kind === "html"}
     <!-- INVARIANT: sanitized_html is ammonia-cleaned by the server's chat::sanitize —
     the ONLY chat string this app may ever pass to {@html} (`Icon` inserts bundled SVG files, never chat content). Every other segment kind
@@ -226,7 +237,7 @@
     the raw source URL is structurally never stored on any of those segments (only a Uuid asset
     id is), so there is no code path by which the viewer's browser could fetch a remote,
     attacker-chosen resource through this component. -->
-    <span class="seg-html" use:keepFragmentLinksOnPage>{@html s.sanitized_html}</span>
+    <span class="seg-html" class:emoji-only={emojiOnlyBody} use:keepFragmentLinksOnPage>{@html s.sanitized_html}</span>
   {:else if s.kind === "roll_embed"}
     <!-- `flavor` is author-written plain text: an escaped text node, never {@html}. -->
     {#if s.flavor}<span class="roll-flavor" data-testid="roll-flavor">{s.flavor}</span>{/if}
@@ -305,8 +316,9 @@
     it, indented. -->
     <div class="table-draw">
       <div class="table-draw-header">
+        <span class="table-draw-title">{s.table_name || t("chat.table.title")}</span>
         {#if s.outcome}
-          <RollTooltip outcome={s.outcome} recalcHistory={null} />
+          <span class="chip table-draw-roll">{s.formula}: <RollTooltip outcome={s.outcome} recalcHistory={null} /></span>
         {:else}
           <span class="blind-roll" data-testid="blind-roll-card">{t("chat.blind.rolled")}</span>
         {/if}
@@ -345,6 +357,11 @@
     // Preserves author-typed newlines in a plain-text segment; without this a multi-line
     // message collapses to one visual line despite the \n surviving in the DOM text node.
     white-space: pre-wrap;
+  }
+  .emoji-only {
+    // A body of only one to three emoji draws at figure size; emoji inside text keep text size.
+    font-size: var(--font-size-figure);
+    line-height: 1.2;
   }
   .secret {
     // Frames a block only some readers receive, so it reads apart from public text.
@@ -485,7 +502,26 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-1, 4px);
   }
+  .table-draw-header {
+    // Title left, roll chip right; the chip wraps under the title on a narrow card.
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+  .table-draw-title {
+    font-weight: var(--font-weight-heading);
+  }
+  .table-draw-roll {
+    font-size: var(--font-size-label);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+  }
   .table-draw-row-label {
+    // The drawn result is the main line of the card.
+    font-size: var(--font-size-section);
     font-weight: var(--font-weight-heading);
   }
   .table-draw-no-row {

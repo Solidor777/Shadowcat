@@ -85,6 +85,41 @@ describe("Popover", () => {
     }
   });
 
+  it("places the settled box where the placement says while the enter animation offsets the measured rect", async () => {
+    // The enter animation translates the box by (0, -6) at progress 0; getBoundingClientRect includes it.
+    const animY = -6;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const box = (left: number, top: number, width: number, height: number): DOMRect =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this.classList.contains("sc-popover")) {
+        return box(parseFloat(this.style.left) || 0, (parseFloat(this.style.top) || 0) + animY, 50, 20);
+      }
+      return box(300, 320, 80, 20);
+    });
+    const realComputedStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((node: Element, pseudo?: string | null) => {
+      const style = realComputedStyle(node, pseudo);
+      if (!node.classList.contains("sc-popover")) return style;
+      return new Proxy(style, {
+        get: (target, prop) => (prop === "transform" ? `matrix(1, 0, 0, 1, 0, ${animY})` : Reflect.get(target, prop)),
+      });
+    });
+    try {
+      const anchor = document.createElement("button");
+      document.body.appendChild(anchor);
+      const children = createRawSnippet(() => ({ render: () => "<button>Inside</button>" }));
+      render(Popover, { props: { anchor, open: true, onClose: vi.fn(), label: "Panel", placement: "above", children } });
+      await Promise.resolve();
+      const dialog = screen.getByRole("dialog", { name: "Panel" });
+      // above: anchor top 320 - height 20 - gap 4.
+      expect(dialog.style.top).toBe("296px");
+      expect(dialog.style.left).toBe("300px");
+    } finally {
+      rectSpy.mockRestore();
+      styleSpy.mockRestore();
+    }
+  });
+
   it("calls onClose when focus tabs out", async () => {
     const onClose = vi.fn();
     open(onClose);
