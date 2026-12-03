@@ -4,6 +4,7 @@
   import SegmentList from "./SegmentList.svelte";
   import type { ChatSegment, UnknownSegment, DocLinkTarget, WireActorOwnerRef } from "@shadowcat/core";
   import { isKnownSegment } from "@shadowcat/core";
+  import { isEmojiOnly } from "./emojiOnly";
   import RollTooltip from "./RollTooltip.svelte";
 
   /** A clickable "reroll this formula" segment, narrowed from `ChatSegment`. */
@@ -182,6 +183,12 @@
     return { destroy: () => node.removeEventListener("click", onClick) };
   }
 
+  /** Whether the whole body is one text segment holding only one to three emoji, so it draws larger. */
+  const emojiOnlyBody = $derived.by((): boolean => {
+    const known = segments.filter(isKnownSegment);
+    return known.length === 1 && known[0].kind === "text" && isEmojiOnly(known[0].text);
+  });
+
   /** Roll-button click: a fresh, public, sender-attributed `/roll` on the carrying message's
    * channel — never re-executes the carrying message's own roll. A statted button is
    * per-clicker: the send carries the clicker's own actor binding (the pending one-shot
@@ -215,7 +222,7 @@
 
 {#each segments.filter(isKnownSegment) as s, i (i)}
   {#if s.kind === "text"}
-    <span class="seg-text">{s.text}</span>
+    <span class="seg-text" class:emoji-only={emojiOnlyBody}>{s.text}</span>
   {:else if s.kind === "html"}
     <!-- INVARIANT: sanitized_html is ammonia-cleaned by the server's chat::sanitize —
     the ONLY chat string this app may ever pass to {@html} (`Icon` inserts bundled SVG files, never chat content). Every other segment kind
@@ -345,6 +352,11 @@
     // Preserves author-typed newlines in a plain-text segment; without this a multi-line
     // message collapses to one visual line despite the \n surviving in the DOM text node.
     white-space: pre-wrap;
+  }
+  .emoji-only {
+    // A body of only one to three emoji draws at figure size; emoji inside text keep text size.
+    font-size: var(--font-size-figure);
+    line-height: 1.2;
   }
   .secret {
     // Frames a block only some readers receive, so it reads apart from public text.

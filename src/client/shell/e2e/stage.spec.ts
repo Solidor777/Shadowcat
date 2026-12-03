@@ -433,12 +433,12 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
 // cell — push the row, the grid, the panel host and the canvas past the viewport; the
 // document then scrolls, and every raw page coordinate measured before that scroll lands off
 // the canvas. Asserted with the rail genuinely overflowing its cell (the GM rail's tool set
-// plus its emote palette), otherwise the no-overflow claim is vacuous.
+// plus its Fit button), otherwise the no-overflow claim is vacuous.
 test("a tool rail taller than the viewport scrolls inside its cell; the grid and canvas never grow past 100vh", async ({
   page,
   account,
 }) => {
-  const viewport = { width: 1280, height: 720 };
+  const viewport = { width: 1280, height: 420 };
   await page.setViewportSize(viewport);
   await login(page, account.username, account.password);
   await page.getByLabel("New world name").fill("Tall Rail World");
@@ -449,7 +449,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
     timeout: 30_000,
   });
   const rail = page.locator(".toolrail");
-  await expect(rail.getByTestId("emote-send")).toBeAttached();
+  await expect(rail.getByTestId("fit-view")).toBeAttached();
 
   // Positive control: the rail's content really is taller than its cell.
   await expect
@@ -473,7 +473,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
 
   // Reaching a control at the bottom of the rail scrolls the rail cell, never the document:
   // the canvas holds its place in the viewport, so nothing anchored to it is displaced.
-  await rail.getByTestId("emote-send").scrollIntoViewIfNeeded();
+  await rail.getByTestId("fit-view").scrollIntoViewIfNeeded();
   await expect
     .poll(() => rail.evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0);

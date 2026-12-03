@@ -2,18 +2,20 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { AppContext } from "@shadowcat/ui-kit";
-import { SpeakAsToken } from "@shadowcat/ui-kit";
-import { DocumentStore, buildActorDoc, buildChatSettingsDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
+import { SpeakAsToken, TokenSelection } from "@shadowcat/ui-kit";
+import { DocumentStore, buildActorDoc, buildChatSettingsDoc, buildSceneDoc, buildTokenDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
 import composerSource from "./Composer.svelte?raw";
 import { COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
+import { emoteOverTokenPreference } from "./emotePreference.svelte";
 
 /** The size callback of the stubbed `ResizeObserver` the composer registered, or `null` before one exists. */
 let reportSize: ((width: number) => void) | null = null;
 
 beforeEach(() => {
   composerLayoutPreference.set("auto");
+  emoteOverTokenPreference.set(true);
   reportSize = null;
   vi.stubGlobal(
     "ResizeObserver",
@@ -125,6 +127,9 @@ function renderComposer(
     hooks?: AppContext["hooks"];
     uiState?: AppContext["uiState"];
     members?: Map<string, string>;
+    sendEmote?: AppContext["sendEmote"];
+    tokenSelection?: TokenSelection;
+    viewedSceneId?: string | null;
   } = {},
 ) {
   const send = opts.send ?? vi.fn<(o: unknown) => Promise<void>>(async () => {});
@@ -139,6 +144,9 @@ function renderComposer(
     hooks: opts.hooks,
     uiState: opts.uiState,
     members: opts.members,
+    sendEmote: opts.sendEmote,
+    tokenSelection: opts.tokenSelection,
+    viewedSceneId: opts.viewedSceneId,
   });
   render(Composer, { props: { channel: "general", audience: opts.audience ?? publicAudience, placeholderName: "Alice" }, context });
   return { send };
@@ -1117,5 +1125,113 @@ describe("Composer — selector titles and Send reason", () => {
     expect(document.body.querySelector('[role="status"]')?.textContent).toBe("chat.composer.sendDisabled");
     await fireEvent.input(screen.getByRole("textbox"), { target: { value: "hello" } });
     expect(send.hasAttribute("title")).toBe(false);
+  });
+});
+
+/** The emoji button in the input row.
+ * @returns The trigger element.
+ * @example
+ * ```
+ * // internal; used by the emoji tests
+ * emojiButton();
+ * ```
+ */
+function emojiButton(): HTMLElement {
+  return screen.getByTestId("emoji-trigger");
+}
+
+/** A store with scene `S1` and the token `t1` on it, owned by `owner`.
+ * @param owner The token's owning user id.
+ * @returns The seeded store.
+ * @example
+ * ```
+ * // internal; used by the emote tests
+ * storeWithToken("u-self");
+ * ```
+ */
+function storeWithToken(owner: string): DocumentStore {
+  return storeWith(buildSceneDoc("w1", {}, "S1"), {
+    ...buildTokenDoc("w1", "S1", { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "t1"),
+    owner,
+  });
+}
+
+describe("Composer — emoji picker", () => {
+  it("inserts the picked emoji at the caret when text is typed", async () => {
+    const { send } = renderComposer();
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await fireEvent.input(input, { target: { value: "hi" } });
+    input.setSelectionRange(1, 1);
+    await fireEvent.click(emojiButton());
+    await fireEvent.click(await screen.findByRole("button", { name: "👍" }));
+    expect(input.value).toBe("h👍i");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends the emoji as a message when the box is empty", async () => {
+    const { send } = renderComposer();
+    await fireEvent.click(emojiButton());
+    await fireEvent.click(await screen.findByRole("button", { name: "😀" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "😀", audience: publicAudience });
+  });
+});
+
+describe("Composer — emote over the sender's token", () => {
+  /** Sends `text` from the input box with Enter.
+   * @param text The draft to send.
+   * @example
+   * ```
+   * // internal; used by the emote tests
+   * await typeAndSend("😀");
+   * ```
+   */
+  async function typeAndSend(text: string): Promise<void> {
+    const input = screen.getByRole("textbox");
+    await fireEvent.input(input, { target: { value: text } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+  }
+
+  it("emotes over the selected owned token after an emoji-only message", async () => {
+    const sendEmote = vi.fn();
+    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", tokenSelection: (() => { const s = new TokenSelection(); s.set(["t1"]); return s; })(), sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledTimes(1));
+    expect(sendEmote).toHaveBeenCalledWith("t1", "😀");
+  });
+
+  it("emotes over a player's only owned token with nothing selected", async () => {
+    const sendEmote = vi.fn();
+    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledWith("t1", "😀"));
+  });
+
+  it("emotes over the speak-as token before the selection", async () => {
+    const sendEmote = vi.fn();
+    const speakAsToken = new SpeakAsToken();
+    speakAsToken.select("t1");
+    renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote, speakAsToken });
+    await typeAndSend("😀");
+    await waitFor(() => expect(sendEmote).toHaveBeenCalledWith("t1", "😀"));
+  });
+
+  it("does not emote when the setting is off", async () => {
+    emoteOverTokenPreference.set(false);
+    const sendEmote = vi.fn();
+    const { send } = renderComposer({ documents: storeWithToken("u-self"), role: "player", viewedSceneId: "S1", sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(sendEmote).not.toHaveBeenCalled();
+  });
+
+  it("does not emote for a message that holds text, or over a token the user does not own", async () => {
+    const sendEmote = vi.fn();
+    const { send } = renderComposer({ documents: storeWithToken("someone-else"), role: "player", viewedSceneId: "S1", sendEmote });
+    await typeAndSend("😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await typeAndSend("hi 😀");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(sendEmote).not.toHaveBeenCalled();
   });
 });

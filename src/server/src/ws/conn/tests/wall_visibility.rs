@@ -1,0 +1,283 @@
+//! A non-GM connection receives wall documents only while the scene's `walls_visible` is `true`:
+//! never in a replay, a live broadcast or a snapshot while it is off, and the add/remove
+//! transitions arrive when the flag flips. Server-side sight, light, sound and movement read the
+//! wall documents directly and are the same in every state.
+
+use super::*;
+use crate::data::command::{FieldChange, Operation};
+use crate::data::document::{DocRole, WorldCapDefaults, WorldRole};
+use crate::data::membership::PermissionContext;
+use crate::data::sqlite::SqliteRepository;
+
+/// A repository with a GM, a player, one world and one scene with no `walls_visible` key; the
+/// scene is already stored at seq 1.
+async fn wall_world() -> (
+    SqliteRepository,
+    Uuid,
+    PermissionContext,
+    PermissionContext,
+    Uuid,
+) {
+    let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    let gm = repo
+        .create_user("gm", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let player = repo
+        .create_user("pl", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let w = repo.create_world_owned("W", gm, 0).await.unwrap();
+    repo.add_member(w.id, player, WorldRole::Player)
+        .await
+        .unwrap();
+    let gm_ctx = PermissionContext {
+        user_id: gm,
+        world_role: WorldRole::Gm,
+    };
+    let player_ctx = PermissionContext {
+        user_id: player,
+        world_role: WorldRole::Player,
+    };
+    let mut scene = crate::data::document::tests::world_scoped_doc(w.id, Uuid::new_v4(), "scene");
+    scene.permissions.default = DocRole::Observer;
+    scene.engine = crate::data::document::tests::default_test_engine("scene");
+    let scene_id = scene.id;
+    repo.apply_intent(
+        &gm_ctx,
+        w.id,
+        vec![Operation::Create { doc: scene }],
+        0,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    (repo, w.id, gm_ctx, player_ctx, scene_id)
+}
+
+/// A wall under `scene` that asks for an observable role floor.
+fn wall_under(world: Uuid, scene: Uuid, x: f64) -> crate::data::document::Document {
+    let mut wall = crate::data::document::tests::world_scoped_doc(world, Uuid::new_v4(), "wall");
+    wall.parent_id = Some(scene);
+    wall.permissions.default = DocRole::Observer;
+    wall.engine = Some(json!({
+        "seg": { "x1": x, "y1": 0.0, "x2": x, "y2": 100.0 },
+        "blocksSight": true, "blocksLight": true, "blocksMove": true,
+    }));
+    wall
+}
+
+/// The scene flag write (`old` is the stored value).
+fn flag_write(scene: Uuid, old: serde_json::Value, new: serde_json::Value) -> Operation {
+    Operation::Update {
+        doc_id: scene,
+        changes: vec![FieldChange {
+            remove: false,
+            path: "/engine/wallsVisible".into(),
+            old,
+            new,
+        }],
+    }
+}
+
+/// What a recipient is sent for resync frames from `from_seq`: for each `event` frame, the
+/// `(seq, op kind, document id)` of every document-carrying op that survived the per-recipient
+/// filter.
+async fn delivered(
+    repo: &SqliteRepository,
+    world: Uuid,
+    ctx: &PermissionContext,
+    from_seq: i64,
+) -> Vec<(i64, String, String)> {
+    let reg = crate::ws::room::RoomRegistry::new();
+    let room = reg.get_or_create(repo, world).await.unwrap().unwrap();
+    let (frames, _src) = room.resync_range(repo, from_seq).await.unwrap();
+    let defaults = WorldCapDefaults::default();
+    let mut sink = CollectingSink(Vec::new());
+    for f in &frames {
+        send_room_event(&mut sink, repo, &room, ctx, &defaults, f)
+            .await
+            .unwrap();
+    }
+    let mut out = Vec::new();
+    for msg in &sink.0 {
+        let Message::Text(text) = msg else { continue };
+        let v: serde_json::Value = serde_json::from_str(text.as_str()).unwrap();
+        if v["type"] != "event" {
+            continue;
+        }
+        let seq = v["command"]["seq"].as_i64().unwrap();
+        for op in v["command"]["ops"].as_array().unwrap() {
+            let kind = op["op"].as_str().unwrap().to_string();
+            let id = op["doc"]["id"]
+                .as_str()
+                .or_else(|| op["doc_id"].as_str())
+                .unwrap_or_default()
+                .to_string();
+            out.push((seq, kind, id));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_player_is_sent_no_wall_while_the_flag_is_off_and_the_gm_is() {
+    let (repo, world, gm, player, scene) = wall_world().await;
+    let wall = wall_under(world, scene, 50.0);
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![Operation::Create { doc: wall.clone() }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let wall_id = wall.id.to_string();
+    let for_player = delivered(&repo, world, &player, 0).await;
+    assert!(
+        for_player.iter().all(|(_, _, id)| *id != wall_id),
+        "a wall in a scene with the flag off must not reach a player: {for_player:?}"
+    );
+    // The scene itself still reaches the player: the filter is per document, not per command.
+    assert!(for_player
+        .iter()
+        .any(|(_, k, id)| k == "create" && *id == scene.to_string()));
+    let for_gm = delivered(&repo, world, &gm, 0).await;
+    assert!(for_gm
+        .iter()
+        .any(|(_, k, id)| k == "create" && *id == wall_id));
+}
+
+#[tokio::test]
+async fn turning_the_flag_on_sends_the_player_the_walls_and_turning_it_off_removes_them() {
+    let (repo, world, gm, player, scene) = wall_world().await;
+    let (a, b) = (
+        wall_under(world, scene, 10.0),
+        wall_under(world, scene, 20.0),
+    );
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![
+            Operation::Create { doc: a.clone() },
+            Operation::Create { doc: b.clone() },
+        ],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let on = repo
+        .apply_intent(
+            &gm,
+            world,
+            vec![flag_write(scene, serde_json::Value::Null, json!(true))],
+            2,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    // Replay judges each op against the commit-time AND the current document state, so the add
+    // is delivered while the walls are still readable.
+    let after_on = delivered(&repo, world, &player, 0).await;
+    for wall in [&a, &b] {
+        let id = wall.id.to_string();
+        let creates: Vec<i64> = after_on
+            .iter()
+            .filter(|(_, k, i)| k == "create" && *i == id)
+            .map(|(s, _, _)| *s)
+            .collect();
+        assert_eq!(
+            creates,
+            vec![on.command.seq],
+            "one add, at the flag-on command"
+        );
+    }
+    let off = repo
+        .apply_intent(
+            &gm,
+            world,
+            vec![flag_write(scene, json!(true), json!(false))],
+            3,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    let after_off = delivered(&repo, world, &player, on.command.seq).await;
+    for wall in [&a, &b] {
+        let id = wall.id.to_string();
+        assert!(
+            after_off
+                .iter()
+                .any(|(s, k, i)| *s == off.command.seq && k == "delete" && *i == id),
+            "the removal arrives at the flag-off command: {after_off:?}"
+        );
+    }
+}
+
+/// The sight, light, sound, per-requester routing and authoritative routing wall sets.
+type WallSets = (
+    Vec<crate::scene::elevation::WallEntry>,
+    Vec<crate::scene::elevation::WallEntry>,
+    Vec<crate::scene::elevation::WallEntry>,
+    Vec<crate::scene::elevation::WallEntry>,
+    Vec<crate::scene::elevation::WallEntry>,
+);
+
+/// Every server-side wall set a scene computation reads, from the stored documents.
+async fn wall_sets(repo: &SqliteRepository, world: Uuid, scene: Uuid, viewer: Uuid) -> WallSets {
+    let ecs =
+        crate::scene::SceneEcs::from_documents(repo.query_scene_entities(world).await.unwrap(), 0);
+    (
+        ecs.sight_wall_entries(scene),
+        ecs.light_wall_entries(scene),
+        ecs.sound_wall_entries(scene),
+        ecs.move_wall_entries(scene, Some(viewer)),
+        ecs.move_wall_entries(scene, None),
+    )
+}
+
+#[tokio::test]
+async fn sight_light_sound_and_movement_walls_are_the_same_in_every_state() {
+    let (repo, world, gm, player, scene) = wall_world().await;
+    let wall = wall_under(world, scene, 50.0);
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![Operation::Create { doc: wall }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let absent = wall_sets(&repo, world, scene, player.user_id).await;
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![flag_write(scene, serde_json::Value::Null, json!(true))],
+        2,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let on = wall_sets(&repo, world, scene, player.user_id).await;
+    repo.apply_intent(
+        &gm,
+        world,
+        vec![flag_write(scene, json!(true), json!(false))],
+        3,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let off = wall_sets(&repo, world, scene, player.user_id).await;
+    assert_eq!(absent.0.len(), 1, "control: the wall is in the sight set");
+    assert_eq!(
+        absent.3.len(),
+        1,
+        "control: the wall is in the player's routing set"
+    );
+    assert_eq!(absent, on);
+    assert_eq!(absent, off);
+}
