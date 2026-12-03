@@ -20,7 +20,9 @@ import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGes
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
-import { applyGridKey, gridDraftChanges, gridDraftFrom, type GridDraft, type GridEditKey, type GridStored } from "./gridEdit";
+import { applyGridKey, gridDraftChanges, gridDraftFrom, GRID_SIZE_MIN, type GridDraft, type GridEditKey, type GridStored } from "./gridEdit";
+import { detectGridPeriod } from "./gridDetect";
+import { loadGrayscale } from "./gridImage";
 import { clampAmbientLevel, isValidTemplateAngle, isValidTemplateWidth } from "./server-bounds";
 import { topTokenAt, topLightAt, topWallAt, topRegionAt, topDrawingAt, topTemplateAt, pointSegDistance } from "./hit-test";
 
@@ -456,6 +458,11 @@ export class ToolController {
   gridDraft = $state<GridDraft | null>(null);
   /** Whether the on-screen grid steps take the large step (the touch stand-in for Shift). */
   gridCoarse = $state(false);
+  /** The state of the Detect button: `"busy"` while a picture is being read, `"none"` after a run that
+   * found no grid, `"idle"` otherwise. */
+  gridDetect = $state<"idle" | "busy" | "none">("idle");
+  /** Counts Detect runs and mode exits; a run whose number is no longer current drops its result. */
+  #detectRun = 0;
   /** The scene the grid edit draft belongs to, or `null` while the mode is off. */
   #gridSceneId: string | null = null;
   /** The scene values the draft started from, kept in stored form for the Update's pre-image. */
@@ -636,6 +643,8 @@ export class ToolController {
   #clearGridEdit(): void {
     this.gridDraft = null;
     this.gridCoarse = false;
+    this.gridDetect = "idle";
+    this.#detectRun++;
     this.#gridSceneId = null;
     this.#gridStored = null;
     this.ctx.scene.previewGrid(null);
@@ -653,6 +662,35 @@ export class ToolController {
   stepGrid(key: GridEditKey, big: boolean): void {
     if (!this.gridDraft) return;
     this.gridDraft = applyGridKey(this.gridDraft, key, big);
+    this.ctx.scene.previewGrid(this.gridDraft);
+  }
+
+  /** Looks for a printed grid on the scene's background picture and, when both axes agree, sets the
+   * draft's cell size to it. The draft only changes, so the canvas shows the new grid and the user
+   * decides with Keep or Cancel; with no grid found the draft is untouched and `gridDetect` reads
+   * `"none"`. The picture is shown at its own pixel size times the draft scale, so the cell size in
+   * scene units is the detected spacing times that scale. Does nothing outside the mode.
+   * @returns Resolves once the run has finished.
+   * @example
+   * ```
+   * declare const controller: ToolController;
+   * await controller.detectGrid();
+   * ```
+   */
+  async detectGrid(): Promise<void> {
+    if (!this.gridDraft || this.#gridSceneId === null) return;
+    const background = (this.ctx.documents.get(this.#gridSceneId)?.engine as SceneEngine | undefined)?.background;
+    const run = ++this.#detectRun;
+    this.gridDetect = "busy";
+    const picture = background ? await loadGrayscale(this.ctx.assets.url(background)) : null;
+    if (run !== this.#detectRun || !this.gridDraft) return;
+    const period = picture ? detectGridPeriod(picture) : null;
+    if (period === null) {
+      this.gridDetect = "none";
+      return;
+    }
+    this.gridDetect = "idle";
+    this.gridDraft = { ...this.gridDraft, size: Math.max(GRID_SIZE_MIN, Math.round(period * this.gridDraft.scale * 100) / 100) };
     this.ctx.scene.previewGrid(this.gridDraft);
   }
 

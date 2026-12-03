@@ -122,7 +122,10 @@ internals (the contract-only element boundary).
   1% (Shift: 5%). Enter keeps and Escape cancels. The keys are module keybindings, so they show in the shortcut list
   and can be rebound; they are live only while the tool is active. The options panel shows a readout and on-screen
   buttons for the same steps (at least 44 px, hold to repeat) with a Fine/Coarse toggle for Shift, and Keep and
-  Cancel buttons. Keep writes one `Update` with the changed fields (`/engine/grid/size`,
+  Cancel buttons. A "Detect" button looks for a printed grid on the scene's background picture, only when
+  clicked: when the spacing found along the columns and along the rows agrees within 3%, the draft cell size becomes
+  that spacing times the draft map scale, and the user still decides with Keep or Cancel; otherwise the panel shows
+  "No grid found" and the draft is unchanged. A hint beside the button says it needs a printed grid. Keep writes one `Update` with the changed fields (`/engine/grid/size`,
   `/engine/backgroundOffset`, `/engine/backgroundScale`) only; the cell size stays at 1 or more and the scale
   between 0.1 and 10. While the mode is open the draft draws live on this client only, through
   `ctx.scene.previewGrid(draft | null)` (`GridPreview`: `size`, `offsetX`, `offsetY`, `scale`). A mod that

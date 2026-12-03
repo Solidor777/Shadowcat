@@ -222,7 +222,11 @@
 {:else if isGm && controller.active === "grid" && controller.gridDraft}
   {@const draft = controller.gridDraft}
   <div class="controls grid-controls" data-testid="grid-controls">
-    <p class="hint">{t("tools.gridHint")}</p>
+    <p class="hint">
+      {t("tools.gridHint")}
+      <span data-testid="grid-detect-hint">{t("tools.gridDetectHint")}</span>
+      {#if controller.gridDetect === "none"}<strong role="status" data-testid="grid-detect-none">{t("tools.gridDetectNone")}</strong>{/if}
+    </p>
     <div class="grid-row">
       <span class="grid-label">{t("tools.gridOffset")}</span>
       <output data-testid="grid-readout-offset">{draft.offsetX}, {draft.offsetY}</output>
@@ -284,13 +288,14 @@
         {/each}
       </div>
     </div>
-    <button
-      type="button"
-      data-testid="grid-coarse"
-      aria-pressed={controller.gridCoarse}
-      onclick={() => (controller.gridCoarse = !controller.gridCoarse)}
-    >{controller.gridCoarse ? t("tools.gridCoarse") : t("tools.gridFine")}</button>
     <div class="grid-row grid-actions">
+      <button
+        type="button"
+        data-testid="grid-coarse"
+        aria-pressed={controller.gridCoarse}
+        onclick={() => (controller.gridCoarse = !controller.gridCoarse)}
+      >{controller.gridCoarse ? t("tools.gridCoarse") : t("tools.gridFine")}</button>
+      <button type="button" data-testid="grid-detect" disabled={controller.gridDetect === "busy"} onclick={() => void controller.detectGrid()}>{t("tools.gridDetect")}</button>
       <button type="button" data-testid="grid-keep" onclick={() => controller.keepGrid()}>{t("tools.gridKeep")}</button>
       <button type="button" data-testid="grid-cancel" onclick={() => controller.cancelGrid()}>{t("tools.gridCancel")}</button>
     </div>
