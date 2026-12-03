@@ -437,6 +437,30 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   });
 });
 
+// Grid edit mode: "Edit grid" in the scene settings turns the grid tool on; the arrow keys move
+// the map picture under the fixed grid and Enter writes one scene update.
+test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 5", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Grid Edit World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-game-settings:panel").click();
+  await page.getByRole("button", { name: "Scene", exact: true }).click();
+  const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
+  await expect(offsetX).toHaveValue("0");
+  await page.getByRole("button", { name: "Edit grid" }).click();
+  await expect(page.getByTestId("grid-keep")).toBeVisible();
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("grid-readout-offset")).toHaveText("5, 0");
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByTestId("grid-keep")).toHaveCount(0);
+  await expect(offsetX).toHaveValue("5");
+});
+
 // The layout grid is `100vh` tall and its middle row is shared by the tool rail and the
 // panel host. A grid row is at least as tall as its tallest item's minimum contribution, so a
 // rail whose content outgrows the row would — without the growth cap on the `.toolrail`

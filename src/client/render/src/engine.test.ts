@@ -1989,6 +1989,27 @@ describe("grid opacity and map placement", () => {
     expect(backend.gridAlpha).toBe(0.5);
   });
 
+  it("previewGrid redraws the grid at the draft size and moves the background, and null restores both", () => {
+    const { backend, render } = sceneEngine({ background: "bg", backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 });
+    const storedLines = backend.gridLineCount;
+    render.previewGrid({ size: 50, offsetX: 25, offsetY: 5, scale: 2 });
+    expect(backend.background).toMatchObject({ x: 25, y: 5, scale: 2 });
+    expect(backend.gridLineCount).toBeGreaterThan(storedLines);
+    render.previewGrid(null);
+    expect(backend.background).toMatchObject({ x: 20, y: 10, scale: 1.1 });
+    expect(backend.gridLineCount).toBe(storedLines);
+  });
+
+  it("a setGrid while previewing keeps the draft size until the preview ends", () => {
+    const { backend, render } = sceneEngine({});
+    render.previewGrid({ size: 50, offsetX: 0, offsetY: 0, scale: 1 });
+    const previewLines = backend.gridLineCount;
+    render.setGrid({ kind: "square", size: 100, opacity: 0.4 });
+    expect(backend.gridLineCount).toBe(previewLines);
+    render.previewGrid(null);
+    expect(backend.gridLineCount).toBeLessThan(previewLines);
+  });
+
   it("draws no grid lines at opacity 0, and draws them again when setGrid raises it", () => {
     const { backend, render } = sceneEngine({}, 0);
     expect(backend.gridLineCount).toBe(0);

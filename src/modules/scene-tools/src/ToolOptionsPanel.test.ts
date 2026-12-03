@@ -1,11 +1,15 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
-import { test, expect } from "vitest";
+import { test, expect, vi, afterEach } from "vitest";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildSceneDoc, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
+import { SceneInteractionBridge } from "@shadowcat/ui-kit";
+import { fakeSceneHost } from "@shadowcat/ui-kit/test";
+import type { GridPreview } from "@shadowcat/render";
 import toolOptionsSource from "./ToolOptions.svelte?raw";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
+import { HOLD_DELAY_MS, HOLD_INTERVAL_MS } from "./gridEdit";
 
 /** Mounts the rail, which owns the tool controller, and a panel that renders that controller's state. */
 function renderWithRail(Panel: typeof ToolOptionsPanel, options: { context: ReturnType<typeof setAppContextForTest> }) {
@@ -497,4 +501,112 @@ test("a tool with options replaces the empty line with them", async () => {
 test("the panel shows the empty line while no rail is mounted", () => {
   render(ToolOptionsPanel, { context: setAppContextForTest({ role: "gm" }) });
   expect(screen.getByTestId("tool-options-empty")).toBeTruthy();
+});
+
+afterEach(() => vi.useRealTimers());
+
+/** Mounts the rail and options panel over a GM scene "s1" whose host records every grid preview.
+ * @returns The dispatched op batches and the recorded previews.
+ */
+function renderGridEdit(system: Record<string, unknown> = {}) {
+  const previews: (GridPreview | null)[] = [];
+  const scene = new SceneInteractionBridge();
+  scene.attach(fakeSceneHost({ previewGrid: (d) => previews.push(d) }));
+  const dispatched: WireOperation[][] = [];
+  renderWithRail(ToolOptionsPanel, {
+    context: setAppContextForTest({ role: "gm", scene, documents: sceneStore({ grid: { kind: "square", size: 100 }, ...system }), viewedSceneId: "s1", dispatchIntent: (ops) => dispatched.push(ops) }),
+  });
+  return { scene, dispatched, previews };
+}
+
+test("the grid tool shows its controls and a readout of the stored values; the rail has no button for it", async () => {
+  const { scene, previews } = renderGridEdit({ backgroundOffset: { x: 3, y: 4 }, backgroundScale: 1.5 });
+  expect(screen.queryByTestId("tool-grid")).toBeNull();
+  expect(scene.requestTool("grid")).toBe(true);
+  await waitFor(() => expect(screen.getByTestId("grid-readout-size").textContent).toBe("100"));
+  expect(screen.getByTestId("grid-readout-offset").textContent).toBe("3, 4");
+  expect(screen.getByTestId("grid-readout-scale").textContent).toBe("150");
+  expect(previews.at(-1)).toEqual({ size: 100, offsetX: 3, offsetY: 4, scale: 1.5 });
+});
+
+test("a step button moves the live draft and Keep writes ONE update with the changed fields only", async () => {
+  const { scene, dispatched, previews } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-keep"));
+  await fireEvent.click(screen.getByTestId("grid-step-right"));
+  await fireEvent.click(screen.getByTestId("grid-step-right"));
+  await fireEvent.click(screen.getByTestId("grid-step-sizeUp"));
+  expect(previews.at(-1)).toEqual({ size: 101, offsetX: 2, offsetY: 0, scale: 1 });
+  expect(dispatched).toEqual([]);
+  await fireEvent.click(screen.getByTestId("grid-keep"));
+  expect(dispatched).toEqual([
+    [{ op: "update", doc_id: "s1", changes: [
+      { path: "/engine/grid/size", old: 100, new: 101 },
+      { path: "/engine/backgroundOffset", old: null, new: { x: 2, y: 0 } },
+    ] }],
+  ]);
+  expect(previews.at(-1)).toBeNull();
+  expect(screen.queryByTestId("grid-keep")).toBeNull();
+});
+
+test("Cancel dispatches nothing, drops the preview and leaves the mode", async () => {
+  const { scene, dispatched, previews } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-cancel"));
+  await fireEvent.click(screen.getByTestId("grid-step-down"));
+  await fireEvent.click(screen.getByTestId("grid-cancel"));
+  expect(dispatched).toEqual([]);
+  expect(previews.at(-1)).toBeNull();
+  expect(screen.queryByTestId("grid-cancel")).toBeNull();
+});
+
+test("Keep with no change dispatches nothing", async () => {
+  const { scene, dispatched } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-keep"));
+  await fireEvent.click(screen.getByTestId("grid-keep"));
+  expect(dispatched).toEqual([]);
+});
+
+test("the Fine/Coarse toggle stands in for Shift on the step buttons", async () => {
+  const { scene, previews } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-coarse"));
+  const toggle = screen.getByTestId("grid-coarse");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  await fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await fireEvent.click(screen.getByTestId("grid-step-scaleUp"));
+  expect(previews.at(-1)).toEqual({ size: 100, offsetX: 0, offsetY: 0, scale: 1.05 });
+});
+
+test("holding a step button repeats the step until the pointer is released", async () => {
+  const { scene, previews } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-step-left"));
+  vi.useFakeTimers();
+  const button = screen.getByTestId("grid-step-left");
+  await fireEvent.pointerDown(button);
+  expect(previews.at(-1)?.offsetX).toBe(-1);
+  vi.advanceTimersByTime(HOLD_DELAY_MS + HOLD_INTERVAL_MS * 2);
+  expect(previews.at(-1)?.offsetX).toBe(-4);
+  await fireEvent.pointerUp(button);
+  vi.advanceTimersByTime(HOLD_INTERVAL_MS * 5);
+  expect(previews.at(-1)?.offsetX).toBe(-4);
+});
+
+test("every grid button is at least 44px", () => {
+  expect(toolOptionsSource).toContain("min-height: var(--input-height-coarse)");
+  expect(toolOptionsSource).toMatch(/\.grid-controls button[^}]*min-width: var\(--input-height-coarse\)/s);
+});
+
+test("Escape cancels the grid edit mode like the Cancel button", async () => {
+  const { scene, dispatched, previews } = renderGridEdit();
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-keep"));
+  await fireEvent.click(screen.getByTestId("grid-step-up"));
+  await fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+  expect(dispatched).toEqual([]);
+  expect(previews.at(-1)).toBeNull();
+  expect(screen.queryByTestId("grid-keep")).toBeNull();
 });

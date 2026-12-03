@@ -193,6 +193,10 @@ export interface KeybindingOptions {
   labelKey: string;
   /** Runs when the binding's current combo is pressed. */
   action: () => void;
+  /** Whether the binding is live. A binding whose `when` returns `false` stays listed and
+   * rebindable but is skipped on a keystroke: it neither claims the key nor calls `preventDefault`,
+   * so the key keeps its normal meaning. Absent means always live. */
+  when?: () => boolean;
 }
 
 /** What `register` returns. */
@@ -328,7 +332,8 @@ export class KeybindingsController {
   }
 
   /**
-   * Runs the first-registered binding whose current combo equals the keystroke's.
+   * Runs the first-registered live binding whose current combo equals the keystroke's. A binding
+   * whose `when` is `false` is not live and is skipped.
    * @param payload The `core:keydown` payload.
    * @returns `false` when a binding claimed the keystroke (halting dispatch), else `undefined`.
    * @example
@@ -342,6 +347,7 @@ export class KeybindingsController {
     let winner: Registered | undefined;
     for (const b of this.#bindings.values()) {
       if (this.#comboOf(b) !== payload.combo) continue;
+      if (b.opts.when !== undefined && !b.opts.when()) continue;
       if (winner === undefined || b.seq < winner.seq) winner = b;
     }
     if (winner === undefined) return undefined;

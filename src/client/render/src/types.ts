@@ -547,6 +547,18 @@ export interface PanToOptions {
   durationMs?: number;
 }
 
+/** A draft of the grid and map placement, drawn by `SceneToolHost.previewGrid` before it is kept. */
+export interface GridPreview {
+  /** Cell size in scene units. */
+  size: number;
+  /** The map picture's horizontal offset, in scene units. */
+  offsetX: number;
+  /** The map picture's vertical offset, in scene units. */
+  offsetY: number;
+  /** The map picture's scale factor (1 is 100%). */
+  scale: number;
+}
+
 /** The engine surface tools drive (via the AppContext `scene` bridge). The
  * RenderEngine implements this; a detached bridge no-ops. */
 export interface SceneToolHost {
@@ -588,6 +600,11 @@ export interface SceneToolHost {
   /** Fit the camera to the part of the map the viewer can see: the whole scene for a viewer with
    * no fog, the revealed area for a fogged viewer. The scale stays within the fit clamp. */
   fitToVisible(): void;
+  /** Draw a draft grid on the viewed scene without writing anything: the grid lines at the draft's
+   * cell size and the map picture at its offset and scale. Local to this client; `null` ends the
+   * preview and returns to the stored scene values.
+   * @param draft The draft to draw, or `null` to restore the stored values. */
+  previewGrid(draft: GridPreview | null): void;
   /** Mark a token as locally dragging so its sprite snaps to the authoritative
    * transform (no tween lag) while a remote move still tweens; null clears it.
    * @param id The token document id to mark as dragging, or `null` to clear it. */
