@@ -291,7 +291,14 @@
   />
 </SettingsRow>
 <SettingsRow label={ctx.t("gameSettings.scene.editGrid")}>
-  <button type="button" onclick={() => ctx.scene.requestTool("grid")}>{ctx.t("gameSettings.scene.editGrid")}</button>
+  <!-- The button drops focus after starting the mode: Enter on a focused button activates it, so the mode's Enter (keep) would otherwise re-press this button. -->
+  <button
+    type="button"
+    onclick={(e) => {
+      ctx.scene.requestTool("grid");
+      (e.currentTarget as HTMLButtonElement).blur();
+    }}
+  >{ctx.t("gameSettings.scene.editGrid")}</button>
 </SettingsRow>
 <SettingsRow
   label={ctx.t("gameSettings.scene.distancePerCell")}

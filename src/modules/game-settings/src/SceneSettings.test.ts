@@ -78,4 +78,23 @@ describe("SceneSettings", () => {
     expect(requestTool).toHaveBeenCalledTimes(1);
     expect(requestTool).toHaveBeenCalledWith("grid");
   });
+
+  it("the Edit grid button gives up focus once the grid tool is on, so Enter and Escape reach the mode's keys", async () => {
+    const scene = new SceneInteractionBridge();
+    const sceneDoc = buildSceneDoc("w1", {}, "s1");
+    const documents = new DocumentStore();
+    documents.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", undefined, "ws1") }, { op: "create", doc: sceneDoc }],
+    });
+    render(SceneSettings, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, scene }),
+      props: { scenes: [sceneDoc], scene: sceneDoc, ssys: sceneDoc.engine as SceneEngine, onpick: vi.fn() },
+    });
+    const button = screen.getByRole("button", { name: "gameSettings.scene.editGrid" });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await fireEvent.click(button);
+    expect(document.activeElement).not.toBe(button);
+  });
 });

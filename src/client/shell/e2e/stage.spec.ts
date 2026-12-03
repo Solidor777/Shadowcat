@@ -461,6 +461,29 @@ test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 
   await expect(offsetX).toHaveValue("5");
 });
 
+// Escape cancels the mode right after "Edit grid" and restores the stored offset.
+test("grid edit mode: five ArrowRight presses and Escape leave the map offset x at 0", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Grid Cancel World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-game-settings:panel").click();
+  await page.getByRole("button", { name: "Scene", exact: true }).click();
+  const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
+  await expect(offsetX).toHaveValue("0");
+  await page.getByRole("button", { name: "Edit grid" }).click();
+  await expect(page.getByTestId("grid-keep")).toBeVisible();
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("grid-readout-offset")).toHaveText("5, 0");
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTestId("grid-keep")).toHaveCount(0);
+  await expect(offsetX).toHaveValue("0");
+});
+
 // The layout grid is `100vh` tall and its middle row is shared by the tool rail and the
 // panel host. A grid row is at least as tall as its tallest item's minimum contribution, so a
 // rail whose content outgrows the row would — without the growth cap on the `.toolrail`
