@@ -66,6 +66,7 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
             kind: "square".into(),
             size: 100.0,
             distance: None,
+            opacity: None,
         },
         background: None,
         bounds: None,
@@ -77,6 +78,8 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
         levels: Vec::new(),
         ambience: Some(crate::data::engine::scene::SceneAmbience { playlist, gain }),
         walls_visible: None,
+        background_offset: None,
+        background_scale: None,
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),

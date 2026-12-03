@@ -42,7 +42,8 @@ export class SceneReconciler {
    * Resolves the viewed scene's `engine.background` field and pushes it to the backend: a
    * non-empty string resolves through `assets.url` and calls `backend.setBackground` with
    * it; an absent, empty, or non-string value calls `backend.setBackground(null)` to clear
-   * the background layer. When the viewed scene id differs from the previous call's, the old
+   * the background layer. The scene's `backgroundOffset` and `backgroundScale` ride along as the
+   * picture's placement (omitted from the background request when absent). When the viewed scene id differs from the previous call's, the old
    * background is cleared first: a slow texture load for the new scene would otherwise leave the
    * previous scene's art showing under the new scene's tokens. A same-scene change (an asset
    * replacement) skips the clear, so the old art stays until the replacement loads.
@@ -65,7 +66,12 @@ export class SceneReconciler {
     const scene = (vsid ? this.store.get(vsid) : undefined) as WireDocument | undefined;
     const bg = (scene?.engine as SceneEngine | undefined)?.background;
     if (typeof bg === "string" && bg.length > 0) {
-      this.backend.setBackground({ url: this.assets.url(bg) });
+      const eng = scene?.engine as SceneEngine;
+      this.backend.setBackground({
+        url: this.assets.url(bg),
+        ...(eng.backgroundOffset ? { x: eng.backgroundOffset.x, y: eng.backgroundOffset.y } : {}),
+        ...(typeof eng.backgroundScale === "number" ? { scale: eng.backgroundScale } : {}),
+      });
     } else {
       this.backend.setBackground(null);
     }

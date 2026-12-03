@@ -11,7 +11,7 @@ import type { GridDistance } from "./GridDistance";
  * ```
  * use shadowcat::data::engine::Grid;
  *
- * let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None };
+ * let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None };
  * assert!(grid.distance.is_none());
  * ```
  */
@@ -31,4 +31,9 @@ size: number,
 /**
  * Real-world distance scale; absent = unitless.
  */
-distance: GridDistance | null, };
+distance: GridDistance | null, 
+/**
+ * Grid line opacity, `0.0..=1.0`; absent = the default half-transparent lines. At `0.0` the
+ * client draws no grid lines. Ingress rejects a value outside the range (`SceneEngine::validate`).
+ */
+opacity?: number | null, };

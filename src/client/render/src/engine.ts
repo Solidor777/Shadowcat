@@ -11,7 +11,7 @@ import { Camera, type PanTarget } from "./camera";
 import type { FitRect } from "./fit";
 import { Compositor } from "./compositor";
 import { isTokenRevealed } from "./reveal";
-import { Grid, type GridSpec } from "./grid";
+import { Grid, DEFAULT_GRID_OPACITY, type GridSpec } from "./grid";
 import { LayerRegistry } from "./layers";
 import { Lighting, type LightingFrame, type LitDrawCell } from "./lighting";
 import { SceneReconciler } from "./reconciler";
@@ -271,6 +271,8 @@ export class RenderEngine implements SceneToolHost {
   private readonly lighting: Lighting;
   /** Reassignable: the active scene's grid drives snapping + lines. */
   private grid: Grid;
+  /** The active grid's line opacity, `0..1`; 0 draws no grid lines. */
+  private gridOpacity: number;
   /** Scene-level snap-to-grid toggle; default enabled. Disabled makes `snap`
    * identity — grid RENDERING is unaffected, only the snap call chain every tool inherits
    * via `ctx.scene.snap`. */
@@ -547,6 +549,7 @@ export class RenderEngine implements SceneToolHost {
     // `wrapDirtyTracking` never sees it; the backend reports it through this listener instead.
     opts.backend.setContentChangedListener?.(() => { this.dirty = true; });
     this.grid = new Grid(opts.grid);
+    this.gridOpacity = opts.grid.opacity ?? DEFAULT_GRID_OPACITY;
     this.gridColor = opts.gridColor ?? 0x3a3a4a;
     this.reconciler = new SceneReconciler(opts.store, opts.assets, this.backend, this.viewedScene);
     this.tokens = new TokenView(opts.store, opts.assets, this.backend, this.viewedScene, this.viewedLevel, () => opts.footprints?.() ?? EMPTY_FOOTPRINTS, () => this.perceived, opts.selectedTokens, () => opts.ghostOtherLevels?.() ?? false, () => this.perf().tokenFx, () => this.perf().reducedMotion, opts.facingWedgeVisible, {
@@ -1738,7 +1741,7 @@ export class RenderEngine implements SceneToolHost {
    * Coupling: notifies the token animator so tween durations are recalculated against the new
    * grid's per-step world distance (`Grid.worldUnitsPerCell`) — not `spec.size` directly, which
    * is the indexing scale and diverges from the per-step distance by `sqrt(3)` on hex.
-   * @param spec The new grid's kind/size/diagonal-rule.
+   * @param spec The new grid's kind/size/diagonal-rule/opacity.
    * @example
    * ```ts
    * import type { RenderEngine, GridSpec } from "@shadowcat/render";
@@ -1750,6 +1753,7 @@ export class RenderEngine implements SceneToolHost {
    */
   setGrid(spec: GridSpec): void {
     this.grid = new Grid(spec);
+    this.gridOpacity = spec.opacity ?? DEFAULT_GRID_OPACITY;
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
     this.redrawGrid();
     this.redrawBoundsOutline();
@@ -2465,7 +2469,9 @@ export class RenderEngine implements SceneToolHost {
     const tl = this.camera.screenToScene({ x: 0, y: 0 });
     const br = this.camera.screenToScene({ x: this.viewport.width, y: this.viewport.height });
     const rect = { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
-    this.backend.drawGrid(this.grid.lines(rect), this.gridColor);
+    // Opacity 0 hides the grid: no segments are stroked at all.
+    const lines = this.gridOpacity === 0 ? [] : this.grid.lines(rect);
+    this.backend.drawGrid(lines, this.gridColor, this.gridOpacity);
   }
 
   /** Registers a listener for the moment a scene's content is shown after a load. On each scene

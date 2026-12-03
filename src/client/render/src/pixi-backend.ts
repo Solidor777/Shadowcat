@@ -485,6 +485,9 @@ export class PixiBackend implements DisplayBackend {
    * successful background load / after a clear — mirrors `TokenNode.textureUrls` for the one
    * background sprite this backend carries. */
   private backgroundTextureUrl: string | null = null;
+  /** The placement last requested for the background sprite: top-left corner in scene units and
+   * uniform scale. Re-applied to the sprite when its texture finishes loading. */
+  private backgroundPlacement = { x: 0, y: 0, scale: 1 };
   /** Tracks approximate byte size, last-use, and live-reference count per texture source (see
    * `TextureCacheManager`); `tickTokenAnimations` sweeps it periodically against
    * `textureBudgetBytes`. */
@@ -739,6 +742,8 @@ export class PixiBackend implements DisplayBackend {
       }
       return;
     }
+    this.backgroundPlacement = { x: spec.x ?? 0, y: spec.y ?? 0, scale: spec.scale ?? 1 };
+    this.placeBackground();
     if (spec.url === this.backgroundUrl) return; // steady-state no-op
     this.backgroundUrl = spec.url;
     // Guard on a monotonic load token, not URL equality: two in-flight loads of
@@ -770,6 +775,7 @@ export class PixiBackend implements DisplayBackend {
       this.background?.destroy();
       const sprite = new Sprite(texture);
       this.background = sprite;
+      this.placeBackground();
       this.layers.get("background")?.addChild(sprite);
       const now = Date.now();
       if (this.backgroundTextureUrl !== null && this.backgroundTextureUrl !== spec.url) {
@@ -779,6 +785,21 @@ export class PixiBackend implements DisplayBackend {
       this.backgroundTextureUrl = spec.url;
       this.notifyContentChanged();
     });
+  }
+
+  /** Moves and scales the background sprite to `backgroundPlacement`. The grid, the bounds and every
+   * cell index are untouched: only the picture moves under them.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.placeBackground();
+   * ```
+   */
+  private placeBackground(): void {
+    if (this.background === null) return;
+    const p = this.backgroundPlacement;
+    this.background.position.set(p.x, p.y);
+    this.background.scale.set(p.scale);
   }
 
   /** `DisplayBackend.setClearColor`: updates the Pixi renderer's background clear
@@ -814,24 +835,25 @@ export class PixiBackend implements DisplayBackend {
   }
 
   /** `DisplayBackend.drawGrid`: replace the grid-layer line set. Clears the grid Graphics first
-   * (so a shrinking line set doesn't leave stale strokes), then strokes each segment at 1px width,
-   * 50% alpha. An empty `lines` array leaves the grid blank (e.g. a 0×0 viewport) rather than
-   * erroring.
+   * (so a shrinking line set doesn't leave stale strokes), then strokes each segment at 1px width
+   * and `alpha` opacity. An empty `lines` array leaves the grid blank (e.g. a 0×0 viewport) rather
+   * than erroring.
    * @param lines The grid line segments to stroke, in scene coordinates.
    * @param color The stroke color, packed `0xRRGGBB`.
+   * @param alpha The stroke opacity, `0..1`.
    * @example
    * ```ts
    * import { PixiBackend } from "@shadowcat/render";
    *
    * declare const backend: PixiBackend;
-   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a);
+   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.5);
    * ```
    */
-  drawGrid(lines: LineSeg[], color: number): void {
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void {
     this.grid.clear();
     if (lines.length === 0) return; // nothing to stroke (e.g. a 0×0 viewport)
     for (const l of lines) this.grid.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2);
-    this.grid.stroke({ width: 1, color, alpha: 0.5 });
+    this.grid.stroke({ width: 1, color, alpha });
   }
 
   /** `DisplayBackend.drawBoundsOutline`: replace the scene-bounds outline. Clears its Graphics

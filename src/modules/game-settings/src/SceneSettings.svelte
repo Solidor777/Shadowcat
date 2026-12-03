@@ -60,6 +60,23 @@
   }
 
   /**
+   * Whole-object write to the background offset: `set_pointer` cannot create a missing
+   * `/engine/backgroundOffset` parent from a sub-path, so the full `{ x, y }` is written. The unedited
+   * axis keeps its current value, else 0.
+   * @param axis Which axis this edit changes.
+   * @param value The new value for `axis`.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * setOffset("x", 20);
+   * ```
+   */
+  function setOffset(axis: "x" | "y", value: number): void {
+    const cur = ssys.backgroundOffset ?? { x: 0, y: 0 };
+    setScene("/engine/backgroundOffset", ssys.backgroundOffset ?? null, { ...cur, [axis]: value });
+  }
+
+  /**
    * Whole-object write to the scene's ambience override; `null` clears it.
    * @param next The new ambience override, or `null`.
    * @example
@@ -222,6 +239,55 @@
     aria-label={ctx.t("gameSettings.scene.gridSize")}
     value={ssys.grid?.size ?? 100}
     onchange={(e) => setScene("/engine/grid/size", ssys.grid?.size ?? 100, Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<!-- The picture moves under the fixed grid: offset and scale shift only the background. -->
+<SettingsRow
+  label={ctx.t("gameSettings.scene.mapOffsetX")}
+  changed={(ssys.backgroundOffset?.x ?? 0) !== 0}
+  onreset={() => setOffset("x", 0)}
+>
+  <input
+    type="number" step="1"
+    aria-label={ctx.t("gameSettings.scene.mapOffsetX")}
+    value={ssys.backgroundOffset?.x ?? 0}
+    onchange={(e) => setOffset("x", Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<SettingsRow
+  label={ctx.t("gameSettings.scene.mapOffsetY")}
+  changed={(ssys.backgroundOffset?.y ?? 0) !== 0}
+  onreset={() => setOffset("y", 0)}
+>
+  <input
+    type="number" step="1"
+    aria-label={ctx.t("gameSettings.scene.mapOffsetY")}
+    value={ssys.backgroundOffset?.y ?? 0}
+    onchange={(e) => setOffset("y", Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<SettingsRow
+  label={ctx.t("gameSettings.scene.mapScale")}
+  changed={ssys.backgroundScale != null}
+  onreset={() => setScene("/engine/backgroundScale", ssys.backgroundScale ?? null, null)}
+>
+  <input
+    type="number" min="0.1" max="10" step="0.05"
+    aria-label={ctx.t("gameSettings.scene.mapScale")}
+    value={ssys.backgroundScale ?? 1}
+    onchange={(e) => setScene("/engine/backgroundScale", ssys.backgroundScale ?? null, Number((e.currentTarget as HTMLInputElement).value))}
+  />
+</SettingsRow>
+<SettingsRow
+  label={ctx.t("gameSettings.scene.gridOpacity")}
+  changed={ssys.grid?.opacity != null}
+  onreset={() => setScene("/engine/grid/opacity", ssys.grid?.opacity ?? null, null)}
+>
+  <input
+    type="range" min="0" max="1" step="0.05"
+    aria-label={ctx.t("gameSettings.scene.gridOpacity")}
+    value={ssys.grid?.opacity ?? 0.5}
+    onchange={(e) => setScene("/engine/grid/opacity", ssys.grid?.opacity ?? null, Number((e.currentTarget as HTMLInputElement).value))}
   />
 </SettingsRow>
 <SettingsRow

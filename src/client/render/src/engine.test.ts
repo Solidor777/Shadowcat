@@ -1956,6 +1956,48 @@ describe("carried-light sweep (moverLight)", () => {
   });
 });
 
+describe("grid opacity and map placement", () => {
+  /** An engine over one scene authored with `engine`, started and viewing that scene. */
+  function sceneEngine(engine: Parameters<typeof buildSceneDoc>[1], gridOpacity?: number) {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", engine, "s1") }] });
+    const backend = new MockBackend();
+    const render = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100, opacity: gridOpacity }, viewedSceneId: () => "s1" });
+    render.setViewport(300, 200);
+    render.start();
+    return { backend, render };
+  }
+
+  it("pushes the scene's offset and scale with the background", () => {
+    const { backend } = sceneEngine({ background: "bg", backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 });
+    expect(backend.background).toMatchObject({ x: 20, y: 10, scale: 1.1 });
+  });
+
+  it("pushes no placement for an unplaced background", () => {
+    const { backend } = sceneEngine({ background: "bg" });
+    expect(backend.background).toEqual({ url: new AssetResolver().url("bg") });
+  });
+
+  it("strokes the grid at the authored opacity", () => {
+    const { backend } = sceneEngine({}, 0.3);
+    expect(backend.gridAlpha).toBe(0.3);
+    expect(backend.gridLineCount).toBeGreaterThan(0);
+  });
+
+  it("strokes the grid at the default opacity when none is authored", () => {
+    const { backend } = sceneEngine({});
+    expect(backend.gridAlpha).toBe(0.5);
+  });
+
+  it("draws no grid lines at opacity 0, and draws them again when setGrid raises it", () => {
+    const { backend, render } = sceneEngine({}, 0);
+    expect(backend.gridLineCount).toBe(0);
+    render.setGrid({ kind: "square", size: 100, opacity: 0.4 });
+    expect(backend.gridLineCount).toBeGreaterThan(0);
+    expect(backend.gridAlpha).toBe(0.4);
+  });
+});
+
 test("setThemeColors routes the background to the backend clear color and redraws the grid in the new color", () => {
   const { backend, engine } = makeEngine();
   engine.setViewport(300, 200);

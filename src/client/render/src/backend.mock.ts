@@ -21,6 +21,8 @@ export class MockBackend implements DisplayBackend {
   gridLineCount = 0;
   /** Color passed to the last `drawGrid` call, `0xRRGGBB`. */
   gridColor: number | null = null;
+  /** Opacity passed to the last `drawGrid` call, `0..1`; `null` before the first call. */
+  gridAlpha: number | null = null;
   /** Segments of the last `drawBoundsOutline` call, recorded verbatim; empty before the first
    * call or after a clear. */
   boundsOutline: LineSeg[] = [];
@@ -180,18 +182,20 @@ export class MockBackend implements DisplayBackend {
    * `Grid.lines()` directly, upstream of the backend).
    * @param lines The grid line segments (only the count is retained).
    * @param color The stroke color, packed `0xRRGGBB`.
+   * @param alpha The stroke opacity, `0..1`.
    * @example
    * ```ts
    * import { MockBackend } from "@shadowcat/render";
    *
    * const backend = new MockBackend();
-   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a);
+   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.5);
    * backend.gridLineCount; // 1
    * ```
    */
-  drawGrid(lines: LineSeg[], color: number): void {
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void {
     this.gridLineCount = lines.length;
     this.gridColor = color;
+    this.gridAlpha = alpha;
   }
   /** `DisplayBackend.drawBoundsOutline`: records the segments verbatim into `boundsOutline`
    * (replacing the previous set) and the color into `boundsOutlineColor`.
