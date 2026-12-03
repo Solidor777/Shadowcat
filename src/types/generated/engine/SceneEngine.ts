@@ -97,7 +97,10 @@ ambience: SceneAmbience | null,
 /**
  * Whether this scene's walls are drawn for players. Absent and `false` are the same (off):
  * a player's canvas draws no wall line, and a GM's canvas draws them only while the wall
- * tool is active. `true` draws them for everyone. A display setting only: vision, lighting,
+ * tool is active. `true` draws them for everyone. While it is not `true` the scene's wall
+ * documents carry `permissions.default = none` (GM-only), so a player is sent no wall
+ * document at all; `wall_default_role` states that mapping and `apply_intent` keeps the
+ * walls in step with the flag in the same transaction as the scene write. Vision, lighting,
  * movement and audibility read the wall documents directly and ignore it.
  */
 wallsVisible?: boolean | null, };
