@@ -139,7 +139,6 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     // Roll all with 1d20 — both actor rows gain an initiative value, and the two rolls
     // (the event never rolls) each post a roll card to chat — combat intents reach chat, not
     // just the tracker's own state.
-    await gm.getByLabel("Notation", { exact: true }).fill("1d20");
     await gm.getByTestId("combat-tracker:roll-all").click();
     await expect(gm.getByLabel("Initiative", { exact: true }).first()).not.toHaveValue("", { timeout: 15_000 });
     // Chat and Combat are tabs of one group: bring Chat forward to read the roll cards, then
@@ -169,8 +168,8 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     const yourTurnNotice = await latchTextSeen(player, "It's your turn!");
 
     // Start the combat — round 1, the first row is aria-current on BOTH browsers.
-    await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByText("Round 1", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await gm.getByTestId("combat-tracker:start").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -232,10 +231,21 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
-    // End — a two-click confirm — the tracker shows the empty state and the combat is gone for
-    // the player.
+    // Next round skips to the first turn of the following round on both browsers; Previous round
+    // returns to the first turn of the round before.
+    const roundText = (await gm.getByTestId("combat-tracker:round").textContent()) ?? "";
+    const round = Number(roundText.replace(/\D+/g, ""));
+    await gm.getByTestId("combat-tracker:advance-round").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
+    await gm.getByTestId("combat-tracker:rewind-round").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
+
+    // End combat asks for confirmation, then the tracker shows the empty state and the combat is
+    // gone for the player.
     await gm.getByTestId("combat-tracker:end").click();
-    await gm.getByTestId("combat-tracker:end").click();
+    await gm.getByTestId("confirm-dialog-confirm").click();
     await expect(gm.getByText("No combat running on this scene.")).toBeVisible({ timeout: 15_000 });
     await expect(player.getByText("No combat is running.")).toBeVisible({ timeout: 15_000 });
 

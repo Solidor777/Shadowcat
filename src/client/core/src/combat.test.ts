@@ -204,6 +204,18 @@ describe("CombatController intents", () => {
     await expect(combat.sort(combatId)).rejects.toThrow("nope");
   });
 
+  it("advanceRound/rewindRound build the round-step frames", async () => {
+    const { store, combatId } = seedStore();
+    const sendCombat = vi.fn((_msg: CombatFrame) => Promise.resolve());
+    const combat = new CombatController(makeDeps(store, { sendCombat }));
+    await combat.advanceRound(combatId);
+    await combat.rewindRound(combatId);
+    const [next, prev] = sendCombat.mock.calls.map((c) => c[0]);
+    expect(next).toMatchObject({ type: "combat_advance_round", combat_id: combatId });
+    expect(prev).toMatchObject({ type: "combat_rewind_round", combat_id: combatId });
+    expect(typeof (next as { request_id: string }).request_id).toBe("string");
+  });
+
   it("roll/modifyResource build the right frame", async () => {
     const { store, combatId } = seedStore();
     const sendCombat = vi.fn((_msg: CombatFrame) => Promise.resolve());
@@ -230,6 +242,23 @@ describe("CombatController document helpers", () => {
       expect.objectContaining({ code: "not-connected" }),
     );
     expect(() => combat.setInitiative("c1", 3)).toThrow(expect.objectContaining({ code: "not-connected" }));
+  });
+
+  it("clearInitiative nulls every named combatant's initiative in one intent through the setInitiative update", () => {
+    const { store, combatId } = seedStore();
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    const combat = new CombatController(makeDeps(store, { dispatchIntent }));
+    const ids = combat.combatants(combatId).map((d) => d.id);
+    combat.setInitiative(ids[0], 14);
+    dispatchIntent.mockClear();
+    combat.clearInitiative(combatId, ids);
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
+    expect(ops).toHaveLength(ids.length);
+    for (const [i, op] of ops.entries()) {
+      expect(op).toMatchObject({ op: "update", doc_id: ids[i] });
+      expect((op as { changes: { path: string; new: unknown }[] }).changes).toMatchObject([{ path: "/engine/initiative", new: null }]);
+    }
   });
 
   it("createCombat builds a combat doc at the engine defaults via one intent", () => {

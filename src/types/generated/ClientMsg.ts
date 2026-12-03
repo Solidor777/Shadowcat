@@ -346,6 +346,22 @@ request_id: string,
 /**
  * The combat.
  */
+combat_id: string, } | { "type": "combat_advance_round", 
+/**
+ * Correlation token for `CombatError`.
+ */
+request_id: string, 
+/**
+ * The combat.
+ */
+combat_id: string, } | { "type": "combat_rewind_round", 
+/**
+ * Correlation token for `CombatError`.
+ */
+request_id: string, 
+/**
+ * The combat.
+ */
 combat_id: string, } | { "type": "combat_roll", 
 /**
  * Correlation token for `CombatError`.

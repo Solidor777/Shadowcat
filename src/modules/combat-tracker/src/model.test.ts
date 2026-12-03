@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rowsFor, moveInOrder, rollTargets, formatResource, type Row } from "./model";
+import { rowsFor, moveInOrder, rollTargets, npcRollTargets, formatResource, type Row } from "./model";
 import { buildCombatantDoc, buildCombatantGroupDoc, type CombatantEngine, type WireDocument, type CombatsView } from "@shadowcat/core";
 
 function actorCombatant(id: string, opts: { initiative?: number | null; owner?: string | null; tokenId?: string; hidden?: boolean } = {}): WireDocument {
@@ -103,6 +103,18 @@ describe("moveInOrder", () => {
   it("throws RangeError on an out-of-range index", () => {
     expect(() => moveInOrder(["a", "b"], -1, 0)).toThrow(RangeError);
     expect(() => moveInOrder(["a", "b"], 0, 5)).toThrow(RangeError);
+  });
+});
+
+describe("npcRollTargets", () => {
+  it("keeps only combatants no player owns, still without an initiative", () => {
+    const docs = [
+      actorCombatant("npc", { owner: null }),
+      actorCombatant("pc", { owner: "user-1" }),
+      actorCombatant("npc-rolled", { owner: null, initiative: 7 }),
+      eventCombatant("e"),
+    ];
+    expect(npcRollTargets(rowsFor(docs, { combats: [] }), "gm-1")).toEqual(["npc"]);
   });
 });
 

@@ -1,26 +1,66 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { confirmDialog } from "@shadowcat/ui-kit";
 import { DocumentStore, buildCombatDoc, newCombatEngine, buildChannelRegistryDoc, type WireDocument } from "@shadowcat/core";
 import CombatHeader from "./CombatHeader.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import type { Row } from "./model";
 
-afterEach(() => cleanup());
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.mocked(confirmDialog).mockReset();
+});
+
+function combat(id = "c1", active = false, round = 0): WireDocument {
+  const engine = newCombatEngine("scene-1");
+  engine.active = active;
+  engine.round = round;
+  return buildCombatDoc("w1", engine, id);
+}
+
+function seeded(...docs: WireDocument[]): DocumentStore {
+  const store = new DocumentStore();
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
+  return store;
+}
+
+function actorRow(id: string, owner: string | null, initiative: number | null = null): Row {
+  return {
+    doc: {
+      ...combat(),
+      id,
+      doc_type: "combatant",
+      engine: { kind: { type: "actor", token_id: null, actor_id: null }, initiative, tiebreak: 0, defeated: false, group: null, resources: {} },
+      owner,
+    },
+    kind: "actor",
+    view: null,
+    name: id,
+    group: null,
+    art: {},
+  };
+}
 
 function renderHeader(opts: {
   combat: WireDocument;
   store: DocumentStore;
   role?: "gm" | "player";
-  selfId?: string;
   busy?: boolean;
-  canAct?: Parameters<ReturnType<typeof fakeCombatApi>["setCanAct"]>[0];
   rows?: Row[];
+  combats?: WireDocument[];
+  onPick?: (id: string) => void;
+  onCreate?: () => void;
+  settingsOpen?: (panel: string, section: string) => void;
   panelsOpen?: (id: string) => void;
   notify?: (m: string, level?: string) => void;
 }) {
-  const combatApi = fakeCombatApi(opts.store, { role: opts.role ?? "gm", selfId: opts.selfId });
-  if (opts.canAct) combatApi.setCanAct(opts.canAct);
+  const combatApi = fakeCombatApi(opts.store, { role: opts.role ?? "gm" });
   const utils = render(CombatHeader, {
     props: {
       combat: opts.combat,
@@ -30,238 +70,174 @@ function renderHeader(opts: {
         await fn();
       },
       notation: "1d20",
+      combats: opts.combats ?? [opts.combat],
+      onPick: opts.onPick ?? (() => {}),
+      onCreate: opts.onCreate ?? (() => {}),
     },
     context: setAppContextForTest({
       store: opts.store,
       documents: opts.store,
       combat: combatApi,
       role: opts.role ?? "gm",
-      selfId: opts.selfId ?? "u-self",
       notify: opts.notify as never,
-      panels: opts.panelsOpen
-        ? ({ open: opts.panelsOpen, close: () => {}, focus: () => {}, toggle: () => {}, minimized: [], metaMap: new Map(), restore: () => {} } as never)
-        : undefined,
+      settingsNav: opts.settingsOpen ? ({ open: opts.settingsOpen } as never) : undefined,
+      panels: opts.panelsOpen ? ({ open: opts.panelsOpen } as never) : undefined,
     }),
   });
   return { ...utils, combatApi };
 }
 
-function combat(id = "c1", active = false): WireDocument {
-  const engine = newCombatEngine("scene-1");
-  engine.active = active;
-  return buildCombatDoc("w1", engine, id);
-}
-
-describe("CombatHeader control visibility", () => {
-  it("GM sees start/pause/end/advance/rewind/sort/settings, and delete when inactive", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { queryByText } = renderHeader({ combat: c, store, role: "gm", canAct: { rewind: false } });
-    expect(queryByText("combatTracker.start")).toBeTruthy();
-    expect(queryByText("combatTracker.pause")).toBeTruthy();
-    expect(queryByText("combatTracker.advance")).toBeTruthy();
-    expect(queryByText("combatTracker.rewind")).toBeNull(); // CombatApi.canAct gates rewind on round > 0
-    expect(queryByText("combatTracker.sort")).toBeTruthy();
-    expect(queryByText("combatTracker.settings")).toBeTruthy();
-    expect(queryByText("combatTracker.delete")).toBeTruthy();
+describe("CombatHeader visibility", () => {
+  it("a GM sees every header control on the two rows", () => {
+    const c = combat();
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c) });
+    for (const id of ["reset-initiative", "settings", "create", "roll-npcs", "roll-all", "sort", "delete"]) {
+      expect(getByTestId("combat-tracker:" + id)).toBeTruthy();
+    }
+    expect(getByTestId("combat-tracker:round").textContent).toBe("combatTracker.combatRound");
   });
 
-  it("a non-owner player sees no advance/end-my-turn control", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", true);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { queryByTestId, queryByText } = renderHeader({
-      combat: c, store, role: "player", canAct: { advance: false, start: false, pause: false, end: false, rewind: false, sort: false, edit: false },
-    });
-    expect(queryByTestId("combat-tracker:end-my-turn")).toBeNull();
-    expect(queryByText("combatTracker.settings")).toBeNull();
-    expect(queryByText("combatTracker.delete")).toBeNull();
+  it("a player sees only the round and the encounter label", () => {
+    const c = combat();
+    const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(getByTestId("combat-tracker:round")).toBeTruthy();
+    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
   });
 
-  it("an owner-on-turn player under owner_may_end sees End my turn, not Advance", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", true);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { queryByTestId, queryByText } = renderHeader({
-      combat: c, store, role: "player", canAct: { advance: true },
-    });
-    expect(queryByTestId("combat-tracker:end-my-turn")).toBeTruthy();
-    expect(queryByText("combatTracker.advance")).toBeNull();
+  it("delete is absent while the combat is running", () => {
+    const c = combat("c1", true, 1);
+    const { queryByTestId } = renderHeader({ combat: c, store: seeded(c) });
+    expect(queryByTestId("combat-tracker:delete")).toBeNull();
+  });
+
+  it("every header button is an icon with an accessible name", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c) });
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b.getAttribute("aria-label")).toBeTruthy();
+  });
+
+  it("busy disables every intent control but not Tracker configuration", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c), busy: true });
+    for (const b of Array.from(container.querySelectorAll("button")) as HTMLButtonElement[]) {
+      expect(b.disabled).toBe(b.dataset.testid !== "combat-tracker:settings");
+    }
   });
 });
 
-describe("CombatHeader controls dispatch through CombatApi", () => {
-  it("each clock control calls the matching CombatApi method with the combat id", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { getByText, combatApi } = renderHeader({ combat: c, store, role: "gm" });
-    await fireEvent.click(getByText("combatTracker.start"));
-    expect(combatApi.calls.start).toEqual([["c1"]]);
-    await fireEvent.click(getByText("combatTracker.pause"));
-    expect(combatApi.calls.pause).toEqual([["c1"]]);
-    await fireEvent.click(getByText("combatTracker.advance"));
-    expect(combatApi.calls.advance).toEqual([["c1"]]);
-    await fireEvent.click(getByText("combatTracker.sort"));
-    expect(combatApi.calls.sort).toEqual([["c1"]]);
+describe("CombatHeader encounter switcher", () => {
+  it("shows the label alone for one encounter", () => {
+    const c = combat();
+    const { getByTestId, queryByTestId } = renderHeader({ combat: c, store: seeded(c) });
+    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
+    expect(queryByTestId("combat-tracker:encounter-prev")).toBeNull();
+    expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
   });
 
-  it("End requires two clicks within the confirm window", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", true);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { getByTestId, combatApi } = renderHeader({ combat: c, store, role: "gm" });
-    const button = getByTestId("combat-tracker:end");
-    await fireEvent.click(button);
-    expect(combatApi.calls.end).toBeUndefined();
-    expect(button.textContent).toBe("combatTracker.endConfirm");
-    await fireEvent.click(button);
-    expect(combatApi.calls.end).toEqual([["c1"]]);
+  it("previous and next pick the neighbouring encounter, and stop at the ends", async () => {
+    const a = combat("a");
+    const b = combat("b");
+    const c = combat("c");
+    const onPick = vi.fn();
+    const { getByTestId } = renderHeader({ combat: b, store: seeded(a, b, c), combats: [a, b, c], onPick });
+    await fireEvent.click(getByTestId("combat-tracker:encounter-prev"));
+    await fireEvent.click(getByTestId("combat-tracker:encounter-next"));
+    expect(onPick.mock.calls).toEqual([["a"], ["c"]]);
+    cleanup();
+    const first = renderHeader({ combat: a, store: seeded(a, b, c), combats: [a, b, c] });
+    expect((first.getByTestId("combat-tracker:encounter-prev") as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    const last = renderHeader({ combat: c, store: seeded(a, b, c), combats: [a, b, c] });
+    expect((last.getByTestId("combat-tracker:encounter-next") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("CombatHeader actions", () => {
+  it("Create new encounter calls onCreate", async () => {
+    const c = combat();
+    const onCreate = vi.fn();
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), onCreate });
+    await fireEvent.click(getByTestId("combat-tracker:create"));
+    expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("Delete calls deleteCombat", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { getByText, combatApi } = renderHeader({ combat: c, store, role: "gm" });
-    await fireEvent.click(getByText("combatTracker.delete"));
-    expect(combatApi.calls.deleteCombat).toEqual([["c1"]]);
-  });
-
-  it("Settings… opens the game-settings panel", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+  it("Tracker configuration opens the game-settings panel on its combat section", async () => {
+    const c = combat();
+    const settingsOpen = vi.fn();
     const panelsOpen = vi.fn();
-    const { getByText } = renderHeader({ combat: c, store, role: "gm", panelsOpen });
-    await fireEvent.click(getByText("combatTracker.settings"));
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), settingsOpen, panelsOpen });
+    await fireEvent.click(getByTestId("combat-tracker:settings"));
+    expect(settingsOpen).toHaveBeenCalledWith("game-settings:panel", "combat");
     expect(panelsOpen).toHaveBeenCalledWith("game-settings:panel");
   });
 
-  it("busy disables every button", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { container } = renderHeader({ combat: c, store, role: "gm", busy: true });
-    const buttons = Array.from(container.querySelectorAll("button")) as HTMLButtonElement[];
-    // Settings… is not gated by busy (it only navigates the panel host, no intent).
-    const gated = buttons.filter((b) => b.textContent !== "combatTracker.settings");
-    expect(gated.length).toBeGreaterThan(0);
-    for (const b of gated) expect(b.disabled).toBe(true);
+  it("Reset initiative clears every row's initiative once confirmed, and nothing when declined", async () => {
+    const c = combat();
+    const rows = [actorRow("a", null, 12), actorRow("b", "u1", 4)];
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    const declined = renderHeader({ combat: c, store: seeded(c), rows });
+    await fireEvent.click(declined.getByTestId("combat-tracker:reset-initiative"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(declined.combatApi.calls.clearInitiative).toBeUndefined();
+    cleanup();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    const accepted = renderHeader({ combat: c, store: seeded(c), rows });
+    await fireEvent.click(accepted.getByTestId("combat-tracker:reset-initiative"));
+    await vi.waitFor(() => expect(accepted.combatApi.calls.clearInitiative).toEqual([["c1", ["a", "b"]]]));
   });
 
-  it("Roll all builds one roll entry per target with the notation and the registry's first channel", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({
-      seq: 1, world_id: "w1", author: "a", ts: 0,
-      ops: [{ op: "create", doc: c }, { op: "create", doc: buildChannelRegistryDoc("w1", { general: { name: "General" } }) }],
-    });
-    const row: Row = {
-      doc: { ...c, id: "combatant-1", doc_type: "combatant", engine: { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} }, owner: "u-self" },
-      kind: "actor", view: null, name: "Combatant 1", group: null, art: {},
-    };
-    const { getByTestId, combatApi } = renderHeader({ combat: c, store, role: "gm", rows: [row] });
+  it("Delete encounter deletes only once confirmed", async () => {
+    const c = combat();
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    const declined = renderHeader({ combat: c, store: seeded(c) });
+    await fireEvent.click(declined.getByTestId("combat-tracker:delete"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(declined.combatApi.calls.deleteCombat).toBeUndefined();
+    cleanup();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    const accepted = renderHeader({ combat: c, store: seeded(c) });
+    await fireEvent.click(accepted.getByTestId("combat-tracker:delete"));
+    await vi.waitFor(() => expect(accepted.combatApi.calls.deleteCombat).toEqual([["c1"]]));
+  });
+
+  it("Sort calls CombatApi.sort", async () => {
+    const c = combat();
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c) });
+    await fireEvent.click(getByTestId("combat-tracker:sort"));
+    expect(combatApi.calls.sort).toEqual([["c1"]]);
+  });
+});
+
+describe("CombatHeader rolls", () => {
+  const registry = () => buildChannelRegistryDoc("w1", { general: { name: "General" } });
+
+  it("Roll all combatants rolls every combatant without an initiative, NPC or not", async () => {
+    const c = combat();
+    const rows = [actorRow("npc", null), actorRow("pc", "u1"), actorRow("done", null, 3)];
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry()), rows });
     await fireEvent.click(getByTestId("combat-tracker:roll-all"));
-    expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "combatant-1", notation: "1d20" }]]]);
+    expect(combatApi.calls.roll).toEqual([
+      ["c1", "general", [{ combatant_id: "npc", notation: "1d20" }, { combatant_id: "pc", notation: "1d20" }]],
+    ]);
   });
 
-  it("Roll all notifies instead of rolling when no channel is configured", async () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
+  it("Roll all NPCs rolls only combatants no player owns", async () => {
+    const c = combat();
+    const rows = [actorRow("npc", null), actorRow("pc", "u1")];
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry()), rows });
+    await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
+    expect(combatApi.calls.roll).toEqual([["c1", "general", [{ combatant_id: "npc", notation: "1d20" }]]]);
+  });
+
+  it("a roll button notifies instead of rolling when no channel is configured", async () => {
+    const c = combat();
     const notify = vi.fn();
-    const { getByTestId, combatApi } = renderHeader({ combat: c, store, role: "gm", notify });
-    await fireEvent.click(getByTestId("combat-tracker:roll-all"));
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c), rows: [actorRow("npc", null)], notify });
+    await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
     expect(combatApi.calls.roll).toBeUndefined();
     expect(notify).toHaveBeenCalledWith("combatTracker.noChannel", "warning");
-  });
-});
-
-describe("CombatHeader buttons", () => {
-  it("combat header has exactly one primary button: start before the first round", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { container } = renderHeader({ combat: c, store, role: "gm" });
-    const primary = container.querySelectorAll(".btn-primary");
-    expect(primary).toHaveLength(1);
-    expect(primary[0].textContent?.trim()).toBe("combatTracker.start");
-  });
-
-  it("combat header has exactly one primary button: advance once a round runs", () => {
-    const store = new DocumentStore();
-    const engine = newCombatEngine("scene-1");
-    engine.active = true;
-    engine.round = 1;
-    const c = buildCombatDoc("w1", engine, "c1");
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { container } = renderHeader({ combat: c, store, role: "gm" });
-    const primary = container.querySelectorAll(".btn-primary");
-    expect(primary).toHaveLength(1);
-    expect(primary[0].textContent?.trim()).toBe("combatTracker.advance");
-  });
-
-  it("a player's End my turn is the one primary button once a round runs", () => {
-    const store = new DocumentStore();
-    const engine = newCombatEngine("scene-1");
-    engine.active = true;
-    engine.round = 1;
-    const c = buildCombatDoc("w1", engine, "c1");
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { container } = renderHeader({ combat: c, store, role: "player", canAct: { advance: true } });
-    const primary = container.querySelectorAll(".btn-primary");
-    expect(primary).toHaveLength(1);
-    expect(primary[0].textContent?.trim()).toBe("combatTracker.endMyTurn");
-  });
-
-  it("combat header's delete button is the danger outline", () => {
-    const store = new DocumentStore();
-    const c = combat("c1", false);
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const { getByText } = renderHeader({ combat: c, store, role: "gm" });
-    expect(getByText("combatTracker.delete").classList.contains("btn-danger")).toBe(true);
-  });
-});
-
-describe("CombatHeader turn label", () => {
-  const named: Row = {
-    doc: { ...combat("c1"), id: "combatant-1", doc_type: "combatant", engine: { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} } },
-    kind: "actor", view: null, name: "Goblin Scout", group: null, art: {},
-  };
-
-  function renderTurn(turn: string | null, rows: Row[]) {
-    const store = new DocumentStore();
-    const c = combat("c1", true);
-    (c.engine as { turn: string | null }).turn = turn;
-    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: c }] });
-    const combatApi = fakeCombatApi(store, { role: "gm" });
-    return render(CombatHeader, {
-      props: { combat: c, rows, busy: false, run: async (fn: () => Promise<void>) => { await fn(); }, notation: "1d20" },
-      context: setAppContextForTest({
-        store, documents: store, combat: combatApi, role: "gm",
-        t: (key: string, params?: Record<string, unknown>) => (params?.name ? `${key}|${params.name}` : key),
-      }),
-    });
-  }
-
-  it("names the combatant whose turn it is", () => {
-    const { container } = renderTurn("combatant-1", [named]);
-    expect(container.querySelector("header")?.textContent).toContain("combatTracker.turnOf|Goblin Scout");
-  });
-
-  it("falls back to the nameless label when no row matches the turn", () => {
-    const { container } = renderTurn("combatant-9", [named]);
-    const text = container.querySelector("header")?.textContent ?? "";
-    expect(text).toContain("combatTracker.turn");
-    expect(text).not.toContain("turnOf");
-  });
-
-  it("falls back to the nameless label when the turn's row has a null name", () => {
-    const { container } = renderTurn("combatant-1", [{ ...named, name: null }]);
-    const text = container.querySelector("header")?.textContent ?? "";
-    expect(text).toContain("combatTracker.turn");
-    expect(text).not.toContain("turnOf");
   });
 });

@@ -81,6 +81,13 @@ import layout from "@phosphor-icons/core/assets/regular/layout.svg?raw";
 import ticket from "@phosphor-icons/core/assets/regular/ticket.svg?raw";
 import archive from "@phosphor-icons/core/assets/regular/archive.svg?raw";
 import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+import skipBack from "@phosphor-icons/core/assets/regular/skip-back.svg?raw";
+import skipForward from "@phosphor-icons/core/assets/regular/skip-forward.svg?raw";
+import caretLeft from "@phosphor-icons/core/assets/regular/caret-left.svg?raw";
+import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
+import usersThree from "@phosphor-icons/core/assets/regular/users-three.svg?raw";
+import userGear from "@phosphor-icons/core/assets/regular/user-gear.svg?raw";
+import stop from "@phosphor-icons/core/assets/regular/stop.svg?raw";
 import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
 
 /** The curated icon set: semantic name to raw SVG markup. `tool` is the fallback for a contributed
@@ -244,6 +251,20 @@ export const ICONS = {
   smiley,
   /** The module manager panel. */
   modules,
+  /** Jump back to a round's first turn. */
+  skipBack,
+  /** Jump ahead to the next round's first turn. */
+  skipForward,
+  /** Step back one place. */
+  caretLeft,
+  /** Step ahead one place. */
+  caretRight,
+  /** Every combatant. */
+  usersThree,
+  /** The non-player combatants. */
+  userGear,
+  /** End a running activity. */
+  stop,
 } as const;
 
 /** A name in `ICONS`. */

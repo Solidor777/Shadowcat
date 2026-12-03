@@ -140,6 +140,8 @@ Every `ClientMsg` variant:
 | `combat_end` | End a combat (deletes it; children cascade) |
 | `combat_advance` | End the current turn |
 | `combat_rewind` | Step the clock back to the previous turn record |
+| `combat_advance_round` | Skip to the first turn of the next round, committed as one command with a history record per turn crossed; GM only |
+| `combat_rewind_round` | Step back to the first turn of the current round, or of the previous round when already on a first turn; GM only, refused when retained history does not reach |
 | `combat_sort` | Rebuild the turn order from current initiatives |
 | `combat_roll` | Roll initiative for named combatants, posting the result to a chat channel |
 | `combat_resource` | Adjust one combatant's tracked resource (delta or set) |

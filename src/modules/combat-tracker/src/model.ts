@@ -148,6 +148,26 @@ export function rollTargets(rows: Row[], role: WorldRole, selfId: string): strin
   return out;
 }
 
+/** The "Roll all NPCs" target set: `rollTargets` for a GM, restricted to combatants no player
+ * owns (a combatant's `owner` is its host's effective owner, stamped when it joins the combat,
+ * so `null` means no player owns the actor).
+ * @param rows The panel's current rows.
+ * @param selfId The caller's own user id.
+ * @returns The target combatant and group ids, in row order.
+ * @example
+ * ```
+ * declare const rows: Row[];
+ * npcRollTargets(rows, "gm-1");
+ * ```
+ */
+export function npcRollTargets(rows: Row[], selfId: string): string[] {
+  return rollTargets(
+    rows.filter((r) => r.doc.owner === null),
+    "gm",
+    selfId,
+  );
+}
+
 /** Renders one resolved resource view as tracker cell text.
  * @param view The resolved resource view, or `undefined` when this recipient may not see it
  * (a `resources: null` cell, or a registry key absent from the resolved frame).

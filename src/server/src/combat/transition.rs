@@ -48,7 +48,7 @@ use crate::data::command::{FieldChange, Operation};
 use crate::data::document::{DocRole, Document};
 use crate::data::engine::combat::{
     resolve_combat_rules, CombatEngine, CombatantKind, DurationUnit, ExpiryNotice, ExpiryPoint,
-    Formula, Recovery, ResourceBinding, ResourceRegistryEngine, TurnControl,
+    Formula, Recovery, ResourceBinding, ResourceRegistryEngine, TurnControl, TurnRecord,
 };
 use crate::data::permission::is_identity_hidden_token;
 use crate::data::DataError;
@@ -1480,8 +1480,27 @@ fn advance_impl(
     author: Uuid,
     now: i64,
 ) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>, usize), CombatError> {
-    if let Some(ops) = history::fast_forward(snap, now)? {
-        return Ok((ops, Vec::new(), 0));
+    advance_walk(snap, world, author, now, false)
+}
+
+/// The walk behind `advance` and `advance_round`: ends the current turn and
+/// settles the next one. With `whole_round` set it repeats that step, inside
+/// the same `Working` and so the same command, until `round` has increased,
+/// which lands on the first turn of the next round. Every step writes the
+/// per-boundary history records and trigger-plan entries `advance` writes, and
+/// the history redo shortcut (`history::fast_forward`) applies to the
+/// single-turn form only: a round step always walks the live clock.
+fn advance_walk(
+    snap: &CombatSnapshot,
+    world: Uuid,
+    author: Uuid,
+    now: i64,
+    whole_round: bool,
+) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>, usize), CombatError> {
+    if !whole_round {
+        if let Some(ops) = history::fast_forward(snap, now)? {
+            return Ok((ops, Vec::new(), 0));
+        }
     }
     if !snap.engine.active {
         return Err(CombatError::NotRunning);
@@ -1489,17 +1508,23 @@ fn advance_impl(
     if snap.engine.order.is_empty() {
         return Err(CombatError::Empty);
     }
-    let current_id = snap.engine.turn.ok_or(CombatError::Empty)?;
     let mut w = Working::from_snapshot(snap)?;
-    let start_idx = w
-        .engine
-        .order
-        .iter()
-        .position(|&id| id == current_id)
-        .ok_or(CombatError::NotFound)?;
-    run_turn_end(&mut w, current_id)?;
-    let next_idx = advance_from(&mut w, start_idx, false)?;
-    settle_turn(&mut w, snap, next_idx, world, author, now)?;
+    let start_round = w.engine.round;
+    loop {
+        let current_id = w.engine.turn.ok_or(CombatError::Empty)?;
+        let start_idx = w
+            .engine
+            .order
+            .iter()
+            .position(|&id| id == current_id)
+            .ok_or(CombatError::NotFound)?;
+        run_turn_end(&mut w, current_id)?;
+        let next_idx = advance_from(&mut w, start_idx, false)?;
+        settle_turn(&mut w, snap, next_idx, world, author, now)?;
+        if !whole_round || w.engine.round > start_round {
+            break;
+        }
+    }
     w.flush_eval_notices(world, author, now);
     w.flush_expiry_notices(expiry_mode(snap), world, author, now);
     w.coalesce_updates(0);
@@ -1637,6 +1662,19 @@ pub(crate) fn advance_with_trigger_plan(
     now: i64,
 ) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>), CombatError> {
     advance_impl(snap, world, author, now).map(|(ops, plan, _)| (ops, plan))
+}
+
+/// Ends turns until the clock reaches the first turn of the next round, as ONE
+/// command: the `advance` step repeated inside one `Working`, so the ops,
+/// history records (one per boundary crossed) and trigger plan are exactly the
+/// ones the same number of `advance` calls would have produced.
+pub(crate) fn advance_round_with_trigger_plan(
+    snap: &CombatSnapshot,
+    world: Uuid,
+    author: Uuid,
+    now: i64,
+) -> Result<(Vec<Operation>, Vec<TurnRoundBoundary>), CombatError> {
+    advance_walk(snap, world, author, now, true).map(|(ops, plan, _)| (ops, plan))
 }
 
 /// Test-only seam: identical to `advance`, but also returns the number of
@@ -1833,13 +1871,74 @@ pub fn pause(snap: &CombatSnapshot) -> Result<Vec<Operation>, CombatError> {
 /// assert!(matches!(result, Err(CombatError::Unrewindable)));
 /// ```
 pub fn rewind(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatError> {
-    let Some((history_doc, history_engine)) = &snap.history else {
+    let Some((_, history_engine)) = &snap.history else {
         return Err(CombatError::Unrewindable);
     };
     if history_engine.cursor == 0 {
         return Err(CombatError::Unrewindable);
     }
-    let new_cursor = history_engine.cursor - 1;
+    rewind_to_cursor(snap, history_engine.cursor - 1, now)
+}
+
+/// Moves the clock back to the first turn of the current round, or of the
+/// previous round when the clock already sits on a round's first turn, through
+/// the same history record restore `rewind` performs (`rewind_to_cursor`).
+///
+/// The first turn of a round is the oldest record of the unbroken run of
+/// records that share the round number and end at the cursor. A run that
+/// starts at record 0 is complete only when its round is 1: the retention
+/// bounds drop the oldest records first, so a later round's run that reaches
+/// record 0 may have lost its true first turn. `RewindUnreachable` then,
+/// rather than landing the clock mid-round. `Unrewindable` when the clock is
+/// already on the first turn of round 1 (or no history exists), as for `rewind`.
+pub(crate) fn rewind_round(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatError> {
+    let Some((_, history_engine)) = &snap.history else {
+        return Err(CombatError::Unrewindable);
+    };
+    let records = &history_engine.records;
+    let cursor = history_engine.cursor as usize;
+    let current = records.get(cursor).ok_or(CombatError::NotFound)?;
+    let run_start = round_run_start(records, cursor);
+    if run_start == 0 && current.round != 1 {
+        return Err(CombatError::RewindUnreachable);
+    }
+    let target = if run_start < cursor {
+        run_start
+    } else if run_start == 0 {
+        return Err(CombatError::Unrewindable);
+    } else {
+        let previous = run_start - 1;
+        let start = round_run_start(records, previous);
+        if start == 0 && records[previous].round != 1 {
+            return Err(CombatError::RewindUnreachable);
+        }
+        start
+    };
+    rewind_to_cursor(snap, target as u32, now)
+}
+
+/// The index of the oldest record in the unbroken run of records that share
+/// `records[end]`'s round and finish at `end`.
+fn round_run_start(records: &[TurnRecord], end: usize) -> usize {
+    let round = records[end].round;
+    let mut start = end;
+    while start > 0 && records[start - 1].round == round {
+        start -= 1;
+    }
+    start
+}
+
+/// Restores the clock to the history record at `new_cursor` (below the current
+/// cursor): the shared body of `rewind` and `rewind_round`. `Unrewindable`
+/// without history; the rest of the contract is `rewind`'s.
+fn rewind_to_cursor(
+    snap: &CombatSnapshot,
+    new_cursor: u32,
+    now: i64,
+) -> Result<Vec<Operation>, CombatError> {
+    let Some((history_doc, history_engine)) = &snap.history else {
+        return Err(CombatError::Unrewindable);
+    };
     let target = history_engine
         .records
         .get(new_cursor as usize)

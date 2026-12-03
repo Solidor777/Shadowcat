@@ -2079,3 +2079,284 @@ async fn naming_a_group_and_its_member_in_one_roll_is_a_duplicate() {
     assert!(matches!(refused, Some(ServerMsg::CombatError { .. })));
     assert_eq!(stored_initiative(&h, h.player_combatant).await, None);
 }
+
+/// Two more visible, GM-owned combatants joined to the harness's combat and the hidden NPC removed,
+/// so the order is `[player_combatant, a, b]`: three turns, every one a real stop. The player's
+/// combatant is first, owned by the player, under `TurnControl::OwnerMayEnd`.
+async fn three_turn_harness() -> Harness {
+    let h = combat_harness().await;
+    let wdoc = crate::data::document::tests::world_scoped_doc;
+    let (a, b) = (
+        crate::test_ids::test_uuid(0xCB01),
+        crate::test_ids::test_uuid(0xCB02),
+    );
+    let mut ops = Vec::new();
+    for id in [a, b] {
+        let mut doc = wdoc(h.world_id, id, "combatant");
+        doc.parent_id = Some(h.combat);
+        doc.owner = Some(h.gm.user_id);
+        doc.permissions.default = DocRole::Observer;
+        doc.engine = Some(
+            serde_json::to_value(&CombatantEngine {
+                kind: CombatantKind::Actor {
+                    token_id: None,
+                    actor_id: Some(crate::test_ids::test_uuid(0xCB10)),
+                },
+                initiative: None,
+                tiebreak: 0.0,
+                defeated: false,
+                group: None,
+                resources: Default::default(),
+            })
+            .unwrap(),
+        );
+        ops.push(crate::data::command::Operation::Create { doc });
+    }
+    h.room
+        .publish(h.repo.as_ref(), &h.gm, ops, 0, WriteOrigin::Client)
+        .await
+        .unwrap();
+    let mut engine = h.combat_engine().await;
+    engine.order = vec![h.player_combatant, a, b];
+    h.set_combat_engine(engine).await;
+    let npc = h.repo.get_document(h.hidden_npc).await.unwrap().unwrap();
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Delete { doc: npc }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    h
+}
+
+/// Sends the combat intent `build(request_id, combat_id)` as `ctx` and returns the reply.
+async fn send_combat(
+    h: &Harness,
+    ctx: &PermissionContext,
+    n: u128,
+    build: fn(Uuid, Uuid) -> ClientMsg,
+) -> Option<ServerMsg> {
+    handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        ctx,
+        build(crate::test_ids::test_uuid(0x5000 + n), h.combat),
+        0,
+        &h.rate,
+    )
+    .await
+}
+
+/// `CombatStart` message builder for `send_combat`.
+fn start_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatStart {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatAdvance` message builder for `send_combat`.
+fn advance_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatAdvance {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatAdvanceRound` message builder for `send_combat`.
+fn advance_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatAdvanceRound {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatRewindRound` message builder for `send_combat`.
+fn rewind_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatRewindRound {
+        request_id,
+        combat_id,
+    }
+}
+
+/// The combat's `combat-history` document and its parsed engine.
+async fn history_of(
+    h: &Harness,
+) -> (
+    crate::data::document::Document,
+    crate::data::engine::combat::CombatHistoryEngine,
+) {
+    let doc = h
+        .repo
+        .query_children(h.combat)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|d| d.doc_type == "combat-history")
+        .expect("a started combat has a history document");
+    let engine = serde_json::from_value(doc.engine.clone().unwrap()).unwrap();
+    (doc, engine)
+}
+
+/// The combat's current `(round, turn)`.
+async fn clock(h: &Harness) -> (u32, Option<Uuid>) {
+    let e = h.combat_engine().await;
+    (e.round, e.turn)
+}
+
+/// A GM `CombatAdvanceRound` from round 1 turn 2 of 3 lands on round 2 turn 1 as one command,
+/// writing one history record per turn entered (turn 3 of round 1, then turn 1 of round 2).
+#[tokio::test]
+async fn gm_advance_round_lands_on_the_next_rounds_first_turn_with_a_record_per_boundary() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    assert!(send_combat(&h, &h.gm, 2, advance_msg).await.succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[1])), "round 1 turn 2 of 3");
+    let before = history_of(&h).await.1.records.len();
+
+    assert!(send_combat(&h, &h.gm, 3, advance_round_msg)
+        .await
+        .succeeded());
+
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+    let (_, after) = history_of(&h).await;
+    assert_eq!(
+        after.records.len(),
+        before + 2,
+        "one record per crossed boundary"
+    );
+    assert_eq!(
+        after.records.last().map(|r| (r.round, r.turn)),
+        Some((2, order[0]))
+    );
+}
+
+/// Neither round step is reachable by a player, nor by the owner of the current turn's combatant
+/// under `TurnControl::OwnerMayEnd` (who CAN end their own single turn): a refused command
+/// leaves round and turn untouched and adds no history record.
+#[tokio::test]
+async fn round_steps_are_gm_only_even_for_the_current_turns_owner() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    // Give the history a previous round so the rewind has somewhere to go if it were allowed.
+    for n in 2..=4 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(
+        clock(&h).await,
+        (2, Some(order[0])),
+        "the player's own turn"
+    );
+    assert_eq!(
+        h.combat_engine().await.turn_control,
+        TurnControl::OwnerMayEnd
+    );
+    let records = history_of(&h).await.1;
+
+    for (n, build) in [
+        (10, advance_round_msg as fn(Uuid, Uuid) -> ClientMsg),
+        (11, rewind_round_msg),
+    ] {
+        let reply = send_combat(&h, &h.player, n, build).await;
+        assert!(
+            matches!(reply, Some(ServerMsg::CombatError { .. })),
+            "the turn's owner is refused a round step: {reply:?}"
+        );
+        assert_eq!(clock(&h).await, (2, Some(order[0])));
+        assert_eq!(history_of(&h).await.1.records.len(), records.records.len());
+    }
+
+    // A player who is not the turn's owner is refused the same way.
+    assert!(send_combat(&h, &h.gm, 12, advance_msg).await.succeeded());
+    let moved = clock(&h).await;
+    let len = history_of(&h).await.1.records.len();
+    for (n, build) in [
+        (13, advance_round_msg as fn(Uuid, Uuid) -> ClientMsg),
+        (14, rewind_round_msg),
+    ] {
+        let reply = send_combat(&h, &h.player, n, build).await;
+        assert!(
+            matches!(reply, Some(ServerMsg::CombatError { .. })),
+            "{reply:?}"
+        );
+        assert_eq!(clock(&h).await, moved);
+        assert_eq!(history_of(&h).await.1.records.len(), len);
+    }
+}
+
+/// `CombatRewindRound` from round 2 turn 2 lands on round 2 turn 1; from round 2 turn 1 on round 1
+/// turn 1; from round 1 turn 1 there is nowhere to go.
+#[tokio::test]
+async fn gm_rewind_round_goes_to_the_rounds_first_turn_then_the_previous_rounds() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(clock(&h).await, (2, Some(order[1])), "round 2 turn 2");
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+
+    assert!(send_combat(&h, &h.gm, 7, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[0])), "round 1 turn 1");
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 8, rewind_round_msg).await
+    else {
+        panic!("rewinding past the first turn of round 1 is refused");
+    };
+    assert_eq!(message, "cannot rewind further");
+}
+
+/// When the retained history no longer proves where the current round began (its oldest retained
+/// record sits mid-way into a later round), `CombatRewindRound` is refused with
+/// `RewindUnreachable` and the clock stays put.
+#[tokio::test]
+async fn rewind_round_past_retained_history_is_unreachable() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Drop the three round-1 records: the oldest retained record is now round 2 turn 1.
+    let (doc, mut engine) = history_of(&h).await;
+    engine.records.drain(..3);
+    engine.cursor -= 3;
+    let change =
+        crate::combat::ops::whole_engine_replace(&doc, serde_json::to_value(&engine).unwrap());
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: doc.id,
+                changes: vec![change],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 6, rewind_round_msg).await
+    else {
+        panic!("a rewind the history does not reach is refused");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+}

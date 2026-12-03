@@ -7,57 +7,6 @@ import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
-
-/**
- * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
- * @param trigger - The dropdown's trigger button.
- * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
- * @example
- * ```
- * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function readOptions(
-  trigger: HTMLElement,
-): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
-  const options = await openOptions(trigger);
-  const result = {
-    values: options.map((o) => o.dataset.value ?? ""),
-    labels: options.map((o) => o.textContent?.trim() ?? ""),
-    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
-  };
-  await fireEvent.click(trigger);
-  return result;
-}
-
 afterEach(() => cleanup());
 
 function combatOn(sceneId: string, opts: { id?: string; active?: boolean } = {}) {
@@ -74,12 +23,13 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: inScene }, { op: "create", doc: otherScene }] });
     const combat = fakeCombatApi(store);
     const badge = new TurnBadge();
-    const { getByTestId, queryByLabelText } = render(CombatTrackerPanel, {
+    const { getByTestId, queryByTestId } = render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
     });
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
-    expect(queryByLabelText("combatTracker.pick")).toBeNull();
+    expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounter");
   });
 
   it("defaults to the active combat (combatsFor's own active-first order) when more than one exists", () => {
@@ -95,22 +45,34 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c2");
   });
 
-  it("shows a picker with two combats on one scene, and switching it changes the selection", async () => {
+  it("shows the encounter switcher with two combats on one scene, and stepping it changes the selection", async () => {
     const store = new DocumentStore();
     const a = combatOn("scene-1", { id: "c1" });
     const b = combatOn("scene-1", { id: "c2" });
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: a }, { op: "create", doc: b }] });
     const combat = fakeCombatApi(store);
-    const { getByLabelText, getByTestId } = render(CombatTrackerPanel, {
+    const { getByTestId } = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
     });
-    const select = getByLabelText("combatTracker.pick");
-    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
-    expect((await readOptions(select)).selected).toBe("c1");
-    await pickOption(select, "c2");
+    await fireEvent.click(getByTestId("combat-tracker:encounter-next"));
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c2");
+    await fireEvent.click(getByTestId("combat-tracker:encounter-prev"));
+    expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
+  });
+
+  it("the header's create button creates a combat on the viewed scene once a combat exists", async () => {
+    const store = new DocumentStore();
+    const a = combatOn("scene-1", { id: "c1" });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: a }] });
+    const combat = fakeCombatApi(store);
+    const { getByTestId } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
+    });
+    await fireEvent.click(getByTestId("combat-tracker:create"));
+    expect(combat.calls.createCombat).toEqual([["scene-1", {}]]);
   });
 
   it("GM with no combats sees a create button that calls createCombat(sceneId)", async () => {

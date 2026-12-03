@@ -93,6 +93,14 @@ fn blocks_msg_names_the_move_and_combat_requests_only() {
             request_id: id,
             combat_id: id,
         },
+        ClientMsg::CombatAdvanceRound {
+            request_id: id,
+            combat_id: id,
+        },
+        ClientMsg::CombatRewindRound {
+            request_id: id,
+            combat_id: id,
+        },
         ClientMsg::CombatSort {
             request_id: id,
             combat_id: id,
