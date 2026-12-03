@@ -1251,6 +1251,7 @@ function fakeMoveHost(): import("@shadowcat/render").SceneToolHost & {
     panToPoint: () => {},
     panToToken: () => {},
     fitToVisible: () => {},
+    previewGrid: () => {},
     setDraggingToken: () => {},
     previewOverlay: () => {},
     clearOverlay: () => {},

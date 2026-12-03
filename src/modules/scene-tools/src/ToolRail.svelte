@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
@@ -74,6 +74,12 @@
       return ok;
     }),
   );
+  // Escape cancels the grid edit mode. The rail owns the registration so it holds while the options
+  // panel is closed; the TOOL band loses to any open menu, dialog or popover.
+  $effect(() => {
+    if (controller.active !== "grid") return;
+    return escapeCoordinator.register(ESCAPE_PRIORITY.TOOL, () => controller.cancelGrid());
+  });
   // The options and inspector panels render this controller's state; they read it from the host.
   toolControllerHost.current = controller;
   // The rail's unmount (a world session ending included) deactivates the active tool, so a live

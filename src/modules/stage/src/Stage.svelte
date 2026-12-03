@@ -407,13 +407,16 @@
             /** Cell size in scene units; for hex grids the OUTER radius
              * (center-to-vertex circumradius), mirroring `Grid.size`. */
             size: number;
+            /** Line opacity `0..1`, mirroring `Grid.opacity`; absent = the engine default. */
+            opacity?: number | null;
           };
         } | undefined)?.grid;
         // Diagonal rule is world-scoped (world-settings.pathfinding.diagonalRule); resolved
         // here so the ruler reflects the GM's active rule choice without requiring a page reload.
         const diagonalRule = settings.diagonalRule;
-        const spec = { ...(g ?? { kind: "square" as const, size: 100 }), diagonalRule };
-        const key = `${spec.kind}:${spec.size}:${diagonalRule}`;
+        const opacity = g?.opacity ?? undefined;
+        const spec = { ...(g ?? { kind: "square" as const, size: 100 }), diagonalRule, opacity };
+        const key = `${spec.kind}:${spec.size}:${diagonalRule}:${opacity ?? ""}`;
         if (key !== lastGridKey) {
           lastGridKey = key;
           e.setGrid(spec);

@@ -70,7 +70,7 @@ function mountRailWithPanels(context: ReturnType<typeof setAppContextForTest>): 
  */
 function contextWithSections(over: Parameters<typeof setAppContextForTest>[0]): ReturnType<typeof setAppContextForTest> {
   const contributions = new ContributionRegistry();
-  sceneTools.register({ contributions, hooks: { on: () => () => {} } } as never);
+  sceneTools.register({ contributions, hooks: { on: () => () => {} }, keybindings: { register: () => ({ dispose() {}, conflictsWith: null }) } } as never);
   return setAppContextForTest({ ...over, contributions });
 }
 

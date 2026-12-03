@@ -6,6 +6,7 @@ fn bare_scene() -> SceneEngine {
             kind: "square".to_string(),
             size: 50.0,
             distance: None,
+            opacity: None,
         },
         background: None,
         bounds: None,
@@ -17,6 +18,8 @@ fn bare_scene() -> SceneEngine {
         levels: Vec::new(),
         ambience: None,
         walls_visible: None,
+        background_offset: None,
+        background_scale: None,
     }
 }
 
@@ -78,6 +81,66 @@ fn scene_engine_rejects_padding_outside_the_range_instead_of_clamping() {
         scene.padding = Some(bad);
         assert!(scene.validate().is_err(), "{bad} must be rejected");
     }
+}
+
+#[test]
+fn scene_engine_round_trips_the_grid_opacity_and_background_placement() {
+    let mut scene = bare_scene();
+    scene.grid.opacity = Some(0.3);
+    scene.background_offset = Some(Vec2 { x: 20.0, y: 10.0 });
+    scene.background_scale = Some(1.1);
+    let v = serde_json::to_value(&scene).unwrap();
+    assert_eq!(v["grid"]["opacity"], serde_json::json!(0.3f32));
+    assert_eq!(
+        v["backgroundOffset"],
+        serde_json::json!({ "x": 20.0, "y": 10.0 })
+    );
+    assert_eq!(v["backgroundScale"], serde_json::json!(1.1f32));
+    let back: SceneEngine = serde_json::from_value(v).unwrap();
+    assert_eq!(back, scene);
+}
+
+#[test]
+fn scene_engine_admits_absent_and_in_range_grid_and_background_fields() {
+    assert!(bare_scene().validate().is_ok());
+    for opacity in [0.0, 0.5, 1.0] {
+        let mut scene = bare_scene();
+        scene.grid.opacity = Some(opacity);
+        assert!(scene.validate().is_ok(), "{opacity} must be admitted");
+    }
+    for scale in [MIN_BACKGROUND_SCALE, 1.0, MAX_BACKGROUND_SCALE] {
+        let mut scene = bare_scene();
+        scene.background_scale = Some(scale);
+        assert!(scene.validate().is_ok(), "{scale} must be admitted");
+    }
+}
+
+#[test]
+fn scene_engine_rejects_a_grid_opacity_outside_zero_to_one() {
+    for bad in [-0.1, 1.5, f32::NAN, f32::INFINITY] {
+        let mut scene = bare_scene();
+        scene.grid.opacity = Some(bad);
+        assert!(scene.validate().is_err(), "{bad} must be rejected");
+    }
+}
+
+#[test]
+fn scene_engine_rejects_a_background_scale_outside_the_range() {
+    for bad in [0.0, 0.05, 10.5, f32::NAN, f32::INFINITY] {
+        let mut scene = bare_scene();
+        scene.background_scale = Some(bad);
+        assert!(scene.validate().is_err(), "{bad} must be rejected");
+    }
+}
+
+#[test]
+fn scene_engine_rejects_a_nonfinite_background_offset() {
+    let mut scene = bare_scene();
+    scene.background_offset = Some(Vec2 {
+        x: f64::NAN,
+        y: 0.0,
+    });
+    assert!(scene.validate().is_err());
 }
 
 #[test]

@@ -6,6 +6,7 @@ import type { SceneDimensions } from "./SceneDimensions";
 import type { SceneLevel } from "./SceneLevel";
 import type { SceneLightingOverrides } from "./SceneLightingOverrides";
 import type { SceneVisionOverrides } from "./SceneVisionOverrides";
+import type { Vec2 } from "./Vec2";
 
 /**
  * A scene's engine-owned config (mirrors the client's `SceneEngine`).
@@ -20,7 +21,7 @@ import type { SceneVisionOverrides } from "./SceneVisionOverrides";
  * use shadowcat::data::engine::{Grid, SceneEngine};
  *
  * let scene = SceneEngine {
- *     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None },
+ *     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None },
  *     background: None,
  *     bounds: None,
  *     padding: None,
@@ -31,6 +32,8 @@ import type { SceneVisionOverrides } from "./SceneVisionOverrides";
  *     levels: Vec::new(),
  *     ambience: None,
  *     walls_visible: None,
+ *     background_offset: None,
+ *     background_scale: None,
  * };
  * assert_eq!(scene.grid.size, 50.0);
  * ```
@@ -104,4 +107,14 @@ ambience: SceneAmbience | null,
  * with the flag, and with a wall's door field, in the same transaction as the write.
  * Vision, lighting, movement and audibility read the wall documents directly and ignore it.
  */
-wallsVisible?: boolean | null, };
+wallsVisible?: boolean | null, 
+/**
+ * Where the background picture's top-left corner sits, in scene units; absent = `(0, 0)`. The
+ * grid, the bounds and every cell index stay put; only the picture moves under them.
+ */
+backgroundOffset?: Vec2 | null, 
+/**
+ * Uniform scale of the background picture about its offset; absent = `1.0`. Ingress admits
+ * `MIN_BACKGROUND_SCALE..=MAX_BACKGROUND_SCALE`.
+ */
+backgroundScale?: number | null, };

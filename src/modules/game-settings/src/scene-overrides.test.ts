@@ -172,6 +172,41 @@ describe("per-scene overrides", () => {
     ]);
   });
 
+  it("the grid opacity slider writes /engine/grid/opacity and its reset arrow clears it", async () => {
+    const dispatchIntent = vi.fn();
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const scene = buildSceneDoc("w1", {}, "scene1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
+
+    const input = screen.getByLabelText("gameSettings.scene.gridOpacity") as HTMLInputElement;
+    expect(input.type).toBe("range");
+    expect(input.step).toBe("0.05");
+    await fireEvent.change(input, { target: { value: "0.3" } });
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "scene1", changes: [{ path: "/engine/grid/opacity", old: null, new: 0.3 }] },
+    ]);
+  });
+
+  it("the map offset and scale inputs write whole offset objects and the scale with real pre-images", async () => {
+    const dispatchIntent = vi.fn();
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const scene = buildSceneDoc("w1", { backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 }, "scene1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), dispatchIntent }) });
+
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapOffsetX"), { target: { value: "30" } });
+    expect(dispatchIntent).toHaveBeenLastCalledWith([
+      { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundOffset", old: { x: 20, y: 10 }, new: { x: 30, y: 10 } }] },
+    ]);
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapOffsetY"), { target: { value: "-4" } });
+    expect(dispatchIntent).toHaveBeenLastCalledWith([
+      { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundOffset", old: { x: 20, y: 10 }, new: { x: 20, y: -4 } }] },
+    ]);
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.mapScale"), { target: { value: "2" } });
+    expect(dispatchIntent).toHaveBeenLastCalledWith([
+      { op: "update", doc_id: "scene1", changes: [{ path: "/engine/backgroundScale", old: 1.1, new: 2 }] },
+    ]);
+  });
+
   it("the margin input shows 0 for an unauthored scene and writes /engine/padding with the real pre-image", async () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");

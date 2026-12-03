@@ -10,6 +10,12 @@ import type { RemoteRulerPath } from "./remote-ruler-view";
 export interface BackgroundSpec {
   /** Background image serve URL. */
   url: string;
+  /** Scene x of the picture's top-left corner; absent = 0. */
+  x?: number;
+  /** Scene y of the picture's top-left corner; absent = 0. */
+  y?: number;
+  /** Uniform scale about the top-left corner; absent = 1. */
+  scale?: number;
 }
 
 /** The narrow GL abstraction the render model drives. The real implementation is
@@ -33,8 +39,9 @@ export interface DisplayBackend {
   setDefaultTokenArt(svg: string): void;
   /** Replace the grid-layer line set (scene coords) with the given color (0xRRGGBB).
    * @param lines The grid line segments to draw, in scene coordinates.
-   * @param color Line color, `0xRRGGBB`. */
-  drawGrid(lines: LineSeg[], color: number): void;
+   * @param color Line color, `0xRRGGBB`.
+   * @param alpha Line opacity, `0..1`. */
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void;
   /** Replace the scene-bounds outline (scene coords), drawn in the grid layer above the grid lines
    * and separately from them so a camera-driven grid redraw never erases it.
    * @param lines The outline segments to draw, in scene coordinates; empty clears the outline.

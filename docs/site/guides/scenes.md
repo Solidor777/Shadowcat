@@ -1,6 +1,6 @@
 # Scenes and regions
 
-Scene margin, portals with several destinations, and regions that follow a token.
+Scene margin, map placement, grid opacity, portals with several destinations, and regions that follow a token.
 
 ## Scene margin
 
@@ -15,6 +15,21 @@ scene (cells)** (0 to 100, whole steps).
 - On hex grids the margin is scaled to the hex size.
 - A value outside 0 to 100, or one that is not a finite number, is refused rather
   than clamped.
+
+## Map placement and grid opacity
+
+The scene panel of the game settings moves the map picture under the grid. The grid,
+the bounds and every cell stay where they are; only the picture moves.
+
+- **Map offset X** and **Map offset Y** set where the picture's top-left corner sits,
+  in scene pixels. Empty means 0. Wire fields: `backgroundOffset` with `x` and `y`.
+- **Map scale** scales the picture about that corner. Empty means 1. A value outside
+  0.1 to 10 is refused rather than clamped. Wire field: `backgroundScale`.
+- **Grid opacity** sets how visible the grid lines are, 0 to 1 in 0.05 steps. Empty
+  means the default half-visible lines, and 0 hides the grid. A value outside 0 to 1
+  is refused. Wire field: `grid.opacity`.
+
+Each field is optional, so scenes and mods that do not write them keep working.
 
 ## Portals with several destinations
 

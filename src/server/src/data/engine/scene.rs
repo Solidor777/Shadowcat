@@ -221,7 +221,7 @@ pub struct GridDistance {
 /// ```
 /// use shadowcat::data::engine::Grid;
 ///
-/// let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None };
+/// let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None };
 /// assert!(grid.distance.is_none());
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -239,7 +239,38 @@ pub struct Grid {
     /// Real-world distance scale; absent = unitless.
     #[serde(default)]
     pub distance: Option<GridDistance>,
+    /// Grid line opacity, `0.0..=1.0`; absent = the default half-transparent lines. At `0.0` the
+    /// client draws no grid lines. Ingress rejects a value outside the range (`SceneEngine::validate`).
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub opacity: Option<f32>,
 }
+
+/// A point or offset in scene units.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::engine::scene::Vec2;
+///
+/// let v = Vec2 { x: 20.0, y: 10.0 };
+/// assert_eq!(v.x, 20.0);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/engine/")]
+#[serde(deny_unknown_fields)]
+pub struct Vec2 {
+    /// Horizontal component, scene units.
+    pub x: f64,
+    /// Vertical component, scene units.
+    pub y: f64,
+}
+
+/// The smallest `SceneEngine::background_scale`.
+pub const MIN_BACKGROUND_SCALE: f32 = 0.1;
+
+/// The largest `SceneEngine::background_scale`.
+pub const MAX_BACKGROUND_SCALE: f32 = 10.0;
 
 /// Which `explored_fog` bucket a scene's players accumulate into:
 /// `Individual` keys memory per real `user_id`; `Shared`
@@ -431,7 +462,7 @@ pub const MAX_SCENE_PADDING_CELLS: f64 = 100.0;
 /// use shadowcat::data::engine::{Grid, SceneEngine};
 ///
 /// let scene = SceneEngine {
-///     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None },
+///     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None },
 ///     background: None,
 ///     bounds: None,
 ///     padding: None,
@@ -442,6 +473,8 @@ pub const MAX_SCENE_PADDING_CELLS: f64 = 100.0;
 ///     levels: Vec::new(),
 ///     ambience: None,
 ///     walls_visible: None,
+///     background_offset: None,
+///     background_scale: None,
 /// };
 /// assert_eq!(scene.grid.size, 50.0);
 /// ```
@@ -506,6 +539,16 @@ pub struct SceneEngine {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub walls_visible: Option<bool>,
+    /// Where the background picture's top-left corner sits, in scene units; absent = `(0, 0)`. The
+    /// grid, the bounds and every cell index stay put; only the picture moves under them.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub background_offset: Option<Vec2>,
+    /// Uniform scale of the background picture about its offset; absent = `1.0`. Ingress admits
+    /// `MIN_BACKGROUND_SCALE..=MAX_BACKGROUND_SCALE`.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub background_scale: Option<f32>,
 }
 
 /// The full set of world-level scene defaults that individual scenes may
@@ -628,6 +671,23 @@ impl SceneEngine {
         if let Some(bg) = &self.background {
             crate::data::engine::geometry::validate_asset_ref(bg)
                 .map_err(|m| format!("background: {m}"))?;
+        }
+        if let Some(o) = self.grid.opacity {
+            if !(0.0..=1.0).contains(&o) {
+                return Err("grid.opacity must be finite and within 0..=1".to_string());
+            }
+        }
+        if let Some(s) = self.background_scale {
+            if !(MIN_BACKGROUND_SCALE..=MAX_BACKGROUND_SCALE).contains(&s) {
+                return Err(format!(
+                    "backgroundScale must be finite and within {MIN_BACKGROUND_SCALE}..={MAX_BACKGROUND_SCALE}"
+                ));
+            }
+        }
+        if let Some(o) = self.background_offset {
+            if !o.x.is_finite() || !o.y.is_finite() {
+                return Err("backgroundOffset must be finite".to_string());
+            }
         }
         if let Some(p) = self.padding {
             if !(0.0..=MAX_SCENE_PADDING_CELLS).contains(&p) {

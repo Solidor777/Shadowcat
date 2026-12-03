@@ -23,7 +23,12 @@ export interface GridSpec {
   /** Square grids only. Diagonal cost rule for `distance()`. Defaults to `"chebyshev"`.
    * Source: the world-settings `pathfinding.diagonalRule` resolved via `resolveSceneSettings`. */
   diagonalRule?: DiagonalRule;
+  /** Grid line opacity, `0..1`; absent = `DEFAULT_GRID_OPACITY`. At 0 no grid lines are drawn. */
+  opacity?: number;
 }
+
+/** The grid line opacity used when a scene authors none. */
+export const DEFAULT_GRID_OPACITY = 0.5;
 
 /** A scene-coordinate rectangle (e.g. the visible viewport) to cover with grid lines. */
 interface SceneRect {

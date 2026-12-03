@@ -2482,6 +2482,7 @@ fn scene_with_levels(levels: Vec<SceneLevel>) -> SceneEngine {
             kind: "square".to_string(),
             size: 100.0,
             distance: None,
+            opacity: None,
         },
         background: None,
         bounds: None,
@@ -2493,6 +2494,8 @@ fn scene_with_levels(levels: Vec<SceneLevel>) -> SceneEngine {
         levels,
         ambience: None,
         walls_visible: None,
+        background_offset: None,
+        background_scale: None,
     }
 }
 

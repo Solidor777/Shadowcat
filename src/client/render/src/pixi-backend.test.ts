@@ -147,6 +147,32 @@ describe("PixiBackend.setLighting", () => {
   });
 });
 
+describe("PixiBackend grid opacity and background placement", () => {
+  test("drawGrid strokes the lines at the given opacity", () => {
+    const backend = headlessBackend();
+    backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.3);
+    const grid = (backend as unknown as { grid: GraphicsInstructionLog }).grid;
+    expect(styleOf(grid, "stroke")?.alpha).toBeCloseTo(0.3);
+  });
+
+  test("setBackground places the sprite at the offset and scale, and re-places it for the same url", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as { background: { position: { x: number; y: number }; scale: { x: number; y: number } } | null };
+    backend.setBackground({ url: "/bg/map", x: 20, y: 10, scale: 1.1 });
+    await vi.waitFor(() => expect(internals.background).not.toBeNull());
+    expect(internals.background!.position.x).toBe(20);
+    expect(internals.background!.position.y).toBe(10);
+    expect(internals.background!.scale.x).toBeCloseTo(1.1);
+    backend.setBackground({ url: "/bg/map", x: 5, y: 6, scale: 2 });
+    expect(internals.background!.position.x).toBe(5);
+    expect(internals.background!.position.y).toBe(6);
+    expect(internals.background!.scale.y).toBe(2);
+    loadSpy.mockRestore();
+  });
+});
+
 test("setClearColor writes the renderer's background clear color", () => {
   const fakeApp = {
     stage: new Container(),

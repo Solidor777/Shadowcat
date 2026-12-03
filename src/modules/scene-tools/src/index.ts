@@ -6,6 +6,8 @@ import SelectionInspector from "./SelectionInspector.svelte";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
 import ToolRail from "./ToolRail.svelte";
 import { sceneToolsTour } from "./tour";
+import { GRID_KEY_BINDINGS } from "./gridEdit";
+import { toolControllerHost } from "./toolControllerHost.svelte";
 import { TOOL_LABELS, toolLabelsPreference, type ToolLabels } from "./toolLabels.svelte";
 
 /** One scene entity type `SelectionInspector` edits. */
@@ -85,6 +87,14 @@ export const sceneTools: Module = {
       component: EdgeArrows,
     });
     ctx.contributions.contribute({ id: "scene-tools:tour", contract: TOUR_CONTRACT, component: null, tour: sceneToolsTour });
+    // The grid edit mode's keys. They stay registered so they show in the shortcut list and can be
+    // rebound, but are live only while the grid tool is active: a live binding claims its key
+    // (arrows, Enter), so an inactive one must not.
+    const gridActive = (): boolean => toolControllerHost.current?.active === "grid";
+    for (const { id, combo, labelKey, key, big } of GRID_KEY_BINDINGS) {
+      ctx.keybindings.register(id, { defaultCombo: combo, labelKey, when: gridActive, action: () => toolControllerHost.current?.stepGrid(key, big) });
+    }
+    ctx.keybindings.register("grid-keep", { defaultCombo: "Enter", labelKey: "tools.gridKey.keep", when: gridActive, action: () => toolControllerHost.current?.keepGrid() });
     registerSetting(ctx, {
       id: "scene-tools.toolLabels",
       labelKey: "tools.labels",
