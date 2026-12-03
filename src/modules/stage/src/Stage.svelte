@@ -734,6 +734,31 @@
   {/key}
   <div class="stage-overlays">
     <Surface contract={STAGE_OVERLAY_CONTRACT} />
+    {#if role === "gm"}
+      <div class="stage-controls" role="group" aria-labelledby={viewCaptionId}>
+        <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
+        <label class="ghost-toggle">
+          <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
+          {t("levels.ghostOtherLevels")}
+        </label>
+        <span class="gm-view" data-tour="stage.gm-view">
+          <Select
+            testid="gm-view-select"
+            label={t("stage.gmView.label")}
+            options={[
+              { value: "all", label: t("stage.gmView.all") },
+              { value: "fog", label: t("stage.gmView.fog") },
+              ...seeAsOptions,
+            ]}
+            value={gmView}
+            onchange={(next) => {
+              gmView = next;
+              applyGmView();
+            }}
+          />
+        </span>
+      </div>
+    {/if}
   </div>
   <LevelSwitcher
     levels={viewedSceneLevels}
@@ -755,31 +780,6 @@
           {t("stage.openScenes")}
         </button>
       {/if}
-    </div>
-  {/if}
-  {#if role === "gm"}
-    <div class="stage-controls" role="group" aria-labelledby={viewCaptionId}>
-      <span class="view-caption" id={viewCaptionId}>{t("stage.viewGroup")}</span>
-      <label class="ghost-toggle">
-        <input type="checkbox" data-testid="ghost-other-levels" bind:checked={ghostOtherLevels} />
-        {t("levels.ghostOtherLevels")}
-      </label>
-      <span class="gm-view" data-tour="stage.gm-view">
-        <Select
-          testid="gm-view-select"
-          label={t("stage.gmView.label")}
-          options={[
-            { value: "all", label: t("stage.gmView.all") },
-            { value: "fog", label: t("stage.gmView.fog") },
-            ...seeAsOptions,
-          ]}
-          value={gmView}
-          onchange={(next) => {
-            gmView = next;
-            applyGmView();
-          }}
-        />
-      </span>
     </div>
   {/if}
 </div>
@@ -822,9 +822,13 @@
       transition: opacity var(--motion-out) ease-out;
     }
   }
+  /* A column: an overlay that flows (the pause banner) takes the top, and the GM control row sits
+   * below it instead of over it. Overlays that must cover the stage position themselves absolutely. */
   .stage-overlays {
     position: absolute;
     inset: 0;
+    display: flex;
+    flex-direction: column;
     pointer-events: none;
   }
   canvas {
@@ -833,10 +837,11 @@
   /* The GM's control row: one right-aligned flex row, so a long select label pushes the toggle
    * left instead of overlapping it. */
   .stage-controls {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
+    position: relative;
+    align-self: flex-end;
+    margin: var(--space-2) var(--space-2) 0 0;
     max-width: calc(100% - var(--space-4));
+    pointer-events: auto;
     display: flex;
     align-items: center;
     gap: var(--gap-group);

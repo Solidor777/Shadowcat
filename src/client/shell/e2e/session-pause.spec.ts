@@ -221,6 +221,20 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
     // The banner sits over the stage, below the top bar, not inside it.
     expect(await player.getByTestId("session-pause-banner").evaluate((el) => !el.closest("header"))).toBe(true);
 
+    // The GM sees the same whole note, and the GM control row sits below the banner instead of over
+    // it, at a desktop and at a tablet size.
+    for (const size of [{ width: 1280, height: 800 }, tablet]) {
+      await gm.setViewportSize(size);
+      const gmNote = gm.getByTestId("session-pause-note");
+      await expect(gmNote).toHaveText(longNote);
+      expect(await gmNote.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const banner = await gm.getByTestId("session-pause-banner").boundingBox();
+      const controls = await gm.locator(".stage-controls").boundingBox();
+      expect(banner).not.toBeNull();
+      expect(controls).not.toBeNull();
+      expect(controls!.y, `controls start below the banner at ${size.width}x${size.height}`).toBeGreaterThanOrEqual(banner!.y + banner!.height);
+    }
+
     // The tint never captures pointer input.
     const tint = gm.getByTestId("session-pause-tint");
     await expect(tint).toHaveCount(1);

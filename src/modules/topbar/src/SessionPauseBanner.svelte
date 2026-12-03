@@ -27,18 +27,16 @@
 {/if}
 
 <style lang="scss">
-  /* Both layers sit inside the stage overlay host, which is absolutely positioned over the stage. */
+  /* Both layers sit inside the stage overlay host, a column positioned over the stage; the tint covers it. */
   .pause-tint {
     position: absolute;
     inset: 0;
     background: var(--scrim);
     pointer-events: none;
   }
+  /* In flow at the top of the overlay column, so the GM control row below it never covers the note. */
   .pause-banner {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
