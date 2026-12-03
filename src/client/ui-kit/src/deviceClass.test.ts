@@ -3,6 +3,10 @@
 // re-imports the module under a fresh stub.
 import { afterEach, expect, test, vi } from "vitest";
 
+// Compiles the Svelte module during collection: the first dynamic import inside a test body
+// queues behind the other test files' transforms and can outlast the per-test timeout.
+await import("./deviceClass.svelte");
+
 /** Stubs `matchMedia` so the compact query (`min-width: 48rem`) and the coarse-pointer query answer as given.
  * @param wide Whether the viewport is at or above the compact breakpoint.
  * @param coarse Whether the primary pointer is coarse.
