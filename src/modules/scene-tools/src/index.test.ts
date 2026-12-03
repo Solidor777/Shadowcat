@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { ContributionRegistry, SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { ContributionRegistry, HookBus, KeybindingOptions, KeybindingsController, SETTINGS_SECTION_CONTRACT, silentLogger } from "@shadowcat/core";
 import { sceneTools } from "./index";
 import { toolControllerHost } from "./toolControllerHost.svelte";
 
@@ -42,5 +42,70 @@ describe("scene-tools module", () => {
     toolControllerHost.current = null;
     expect(stepGrid).toHaveBeenCalledWith("scaleDown", true);
     expect(keepGrid).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Enter while the grid tool is active, through the real keybindings controller", () => {
+    /** Registers the module on a real controller, mounts a stub grid controller, and returns what the tests press keys against. */
+    function mount() {
+      const controller = new KeybindingsController(new HookBus(silentLogger), window);
+      // The module sees a registrar already scoped to its own id.
+      const keybindings = { register: (id: string, opts: KeybindingOptions) => controller.register("scene-tools", id, opts) };
+      sceneTools.register({ contributions: new ContributionRegistry(), keybindings } as never);
+      const keepGrid = vi.fn();
+      const cancelGrid = vi.fn();
+      toolControllerHost.current = { stepGrid: vi.fn(), keepGrid, cancelGrid, active: "grid" } as never;
+      const cancel = document.createElement("button");
+      cancel.addEventListener("click", () => cancelGrid());
+      const tab = document.createElement("div");
+      tab.setAttribute("role", "tab");
+      tab.tabIndex = 0;
+      const plain = document.createElement("div");
+      document.body.append(cancel, tab, plain);
+      return { controller, keepGrid, cancelGrid, cancel, tab, plain };
+    }
+
+    /** Presses Enter on `el` and lets the async hook dispatch settle; returns the event. */
+    async function pressEnter(el: Element): Promise<KeyboardEvent> {
+      const event = new KeyboardEvent("keydown", { code: "Enter", key: "Enter", bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return event;
+    }
+
+    afterEach(() => {
+      toolControllerHost.current = null;
+      document.body.replaceChildren();
+    });
+
+    it("keeps the draft on the document body", async () => {
+      const m = mount();
+      const event = await pressEnter(document.body);
+      expect(m.keepGrid).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+      m.controller.dispose();
+    });
+
+    it("keeps the draft on a non-interactive element", async () => {
+      const m = mount();
+      await pressEnter(m.plain);
+      expect(m.keepGrid).toHaveBeenCalledTimes(1);
+      m.controller.dispose();
+    });
+
+    it("leaves Enter on a focused Cancel button to the button, so the draft is not kept", async () => {
+      const m = mount();
+      const event = await pressEnter(m.cancel);
+      expect(m.keepGrid).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+      m.controller.dispose();
+    });
+
+    it("leaves Enter on another interactive widget, such as a tab, to that widget", async () => {
+      const m = mount();
+      const event = await pressEnter(m.tab);
+      expect(m.keepGrid).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+      m.controller.dispose();
+    });
   });
 });

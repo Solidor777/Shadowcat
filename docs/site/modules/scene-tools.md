@@ -119,7 +119,7 @@ internals (the contract-only element boundary).
   gesture) lines the map picture up with the grid. The "Edit grid" button in the scene settings turns it on with
   `ctx.scene.requestTool("grid")`. The keys move the map picture under the fixed grid: the arrow keys move it 1
   px (Shift: 10 px), `=`/`+` and `-` change the cell size by 1 px (Shift: 5 px), `.` and `,` change the map scale by
-  1% (Shift: 5%). Enter keeps and Escape cancels. The keys are module keybindings, so they show in the shortcut list
+  1% (Shift: 5%). Enter keeps (unless focus is on a button, link, tab, menu item or other control that acts on Enter itself, which then gets its own action) and Escape cancels. The keys are module keybindings, so they show in the shortcut list
   and can be rebound; they are live only while the tool is active. The options panel shows a readout and on-screen
   buttons for the same steps (at least 44 px, hold to repeat) with a Fine/Coarse toggle for Shift, and Keep and
   Cancel buttons. A "Detect" button looks for a printed grid on the scene's background picture, only when
@@ -130,8 +130,9 @@ internals (the contract-only element boundary).
   between 0.1 and 10. While the mode is open the draft draws live on this client only, through
   `ctx.scene.previewGrid(draft | null)` (`GridPreview`: `size`, `offsetX`, `offsetY`, `scale`). A mod that
   implements `SceneToolHost` in its own tests must add `previewGrid`. `KeybindingOptions` (from
-  `@shadowcat/core`) gains an optional `when(): boolean`: a binding whose `when` returns `false` stays listed
-  and rebindable but neither claims its key nor calls `preventDefault`.
+  `@shadowcat/core`) gains an optional `when(event: KeyboardEvent): boolean`: a binding whose `when` returns `false` stays
+  listed and rebindable but neither claims its key nor calls `preventDefault`; the event lets a binding skip a
+  keystroke by its target.
 
   ```ts
   ctx.scene.requestTool("grid"); // true for a GM; false for a player

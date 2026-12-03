@@ -167,6 +167,14 @@ describe("KeybindingsController dispatch", () => {
     expect(controller.allBindings().map((b) => b.bindingId)).toContain("c");
   });
 
+  it("passes the keydown event to when(), so a binding can skip a keystroke by its target", () => {
+    const { target, controller } = setup();
+    const action = vi.fn();
+    controller.register("m", "a", { defaultCombo: "KeyK", labelKey: "m.a", action, when: (event) => event.code === "KeyK" && !event.shiftKey });
+    target.dispatchEvent(keydown({ code: "KeyK" }));
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
   it("a rebind changes which combo triggers the action without re-registering", () => {
     const { target, controller } = setup();
     const action = vi.fn();

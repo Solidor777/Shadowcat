@@ -6,7 +6,7 @@ import SelectionInspector from "./SelectionInspector.svelte";
 import ToolOptionsPanel from "./ToolOptionsPanel.svelte";
 import ToolRail from "./ToolRail.svelte";
 import { sceneToolsTour } from "./tour";
-import { GRID_KEY_BINDINGS } from "./gridEdit";
+import { GRID_KEY_BINDINGS, handlesEnterItself } from "./gridEdit";
 import { toolControllerHost } from "./toolControllerHost.svelte";
 import { TOOL_LABELS, toolLabelsPreference, type ToolLabels } from "./toolLabels.svelte";
 
@@ -94,7 +94,10 @@ export const sceneTools: Module = {
     for (const { id, combo, labelKey, key, big } of GRID_KEY_BINDINGS) {
       ctx.keybindings.register(id, { defaultCombo: combo, labelKey, when: gridActive, action: () => toolControllerHost.current?.stepGrid(key, big) });
     }
-    ctx.keybindings.register("grid-keep", { defaultCombo: "Enter", labelKey: "tools.gridKey.keep", when: gridActive, action: () => toolControllerHost.current?.keepGrid() });
+    // Keep also yields Enter to a focused control (Cancel, Detect, a step button, a tab, a menu item),
+    // so a keyboard user gets that control's own action instead of a write.
+    const keepLive = (event: KeyboardEvent): boolean => gridActive() && !handlesEnterItself(event.target);
+    ctx.keybindings.register("grid-keep", { defaultCombo: "Enter", labelKey: "tools.gridKey.keep", when: keepLive, action: () => toolControllerHost.current?.keepGrid() });
     registerSetting(ctx, {
       id: "scene-tools.toolLabels",
       labelKey: "tools.labels",

@@ -182,6 +182,40 @@ export const GRID_KEY_BINDINGS: readonly GridKeyBinding[] = GRID_EDIT_KEYS.flatM
   { id: `grid-${key}-big`, combo: `Shift+${GRID_KEY_CODES[key]}`, labelKey: `tools.gridKey.${key}Big`, key, big: true },
 ]);
 
+/** Selector of the elements that act on Enter themselves: buttons, links, disclosure summaries and
+ * the ARIA widget roles that activate or choose on Enter (tabs, menu items, options, list boxes,
+ * combo boxes, switches, checkboxes, radios). */
+const ENTER_ACTIVATED = [
+  "button",
+  "a[href]",
+  "summary",
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
+  '[role="option"]',
+  '[role="listbox"]',
+  '[role="combobox"]',
+  '[role="switch"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+].join(",");
+
+/** Whether a keystroke's target is an element that handles Enter itself. The grid edit mode's Keep
+ * key must not claim Enter from such an element: `preventDefault` on the keydown would suppress the
+ * element's own activation. The stage, the document body and non-interactive elements are not.
+ * @param target The keydown event's `target`.
+ * @returns `true` when the target, or an ancestor, activates on Enter.
+ * @example
+ * ```ts
+ * const owns = handlesEnterItself(document.activeElement);
+ * ```
+ */
+export function handlesEnterItself(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(ENTER_ACTIVATED) !== null;
+}
+
 /** Milliseconds a step button is held before it starts repeating. */
 export const HOLD_DELAY_MS = 400;
 /** Milliseconds between repeats while a step button stays held. */
