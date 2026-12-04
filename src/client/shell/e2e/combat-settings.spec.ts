@@ -238,8 +238,12 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // confines a player's route to the cells their token can see, and this token carries no
     // vision source. The gate under proof is the movement BUDGET, so the world tier lifts the
     // restriction (`hex-movement.spec.ts` authors the same).
-    await pickDropdown(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
-    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
+    // The world rows and the scene override rows share their labels, so each tier is a group.
+    const worldTier = gm.getByRole("group").filter({ hasText: "Combat rules Movement" });
+    const sceneTier = gm.getByRole("group").filter({ hasText: "Overrides Restriction Walls" });
+    const worldMovement = gm.getByRole("group").filter({ hasText: "Movement Restriction" });
+    await pickDropdown(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
 
     // --- Resources editor: add a Tracked "movement" resource. `max`/`turnStart` reference the
     // actor's own named `system.speed` leaf authored above.
@@ -251,14 +255,11 @@ test("the resource registry and combat chain editors drive a real movement-budge
 
     // --- Chain editor (world tier): movementResource = movement, interpretation = per_cell,
     // enforcement = hard.
-    await pickDropdown(gm.getByLabel("Movement resource", { exact: true }).first(), "movement");
-    await expect(gm.getByRole("button", { name: "Reset Movement resource", exact: true })).toBeVisible();
+    await pickDropdown(worldTier.getByLabel("Movement resource", { exact: true }), "movement");
+    await expect(worldTier.getByRole("button", { name: "Reset Movement resource", exact: true })).toBeVisible();
     // `spaces`: the resource IS the cell count (`per_cell` would divide `speed` by the scene's
     // distance-per-cell), so `speed` = 2 is the 2-cell budget the geometry above assumes.
-    await pickDropdown(gm.getByLabel("Budget", { exact: true }).first(), "spaces");
-    // The world rows and the scene override rows share their labels, so each tier is a group.
-    const worldTier = gm.getByRole("group").filter({ hasText: "Combat rules Movement" });
-    const sceneTier = gm.getByRole("group").filter({ hasText: "Overrides Restriction Walls" });
+    await pickDropdown(worldTier.getByLabel("Budget", { exact: true }), "spaces");
     await pickDropdown(worldTier.getByLabel("Enforcement", { exact: true }), "hard");
     await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
@@ -350,7 +351,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(gm.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
     await gm.getByTestId("combat-tracker:add-selected").click();
     await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByText("Round 1")).toBeVisible({ timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();
 

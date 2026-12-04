@@ -204,8 +204,8 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // needs no vision/lighting authoring, so unrestricted movement is the correct setup here too.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await pickDropdown(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
-    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

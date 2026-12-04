@@ -248,11 +248,11 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // cannot be used: a scene document's `engine.vision` is `null` until something
     // writes it, and `/engine/vision/movementRestriction` cannot descend through null.
     await pickDropdown(gm
-      .getByLabel("Restriction", { exact: true }).first(), "unrestricted");
+      .getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     // Pin that it persisted. Silently falling back to `Visible` would move the rejection
     // below onto the visibility mask, re-entering the very ambiguity the control leg closes —
     // and on a lit scene the control leg would still pass, so nothing else would catch it.
-    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), 
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
       "unrestricted",
     );
     await gm.getByTestId("launcher-trigger").click();
@@ -437,10 +437,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // Panel-open is not instant under a session this long (many panels stay
     // mounted); wait for the control to be VISIBLE before asserting its value,
     // with its own generous budget.
-    await expect(gm.getByLabel("Restriction", { exact: true }).first()).toBeVisible({
+    await expect(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), 
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
       "unrestricted",
     );
   } finally {

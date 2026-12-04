@@ -123,7 +123,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     // restriction would refuse the player's route regardless of the portal.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await pickDropdown(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

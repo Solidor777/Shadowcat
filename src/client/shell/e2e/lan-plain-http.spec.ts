@@ -134,7 +134,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   await expect(page.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId("combat-tracker:add-selected").click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByText("Round 1")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
 
   // Chat (`SendMessage` request id).
   const line = `lan hello ${Date.now().toString(36)}`;

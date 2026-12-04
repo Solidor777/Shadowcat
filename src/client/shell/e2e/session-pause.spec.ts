@@ -98,7 +98,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     // Unrestricted movement removes the visibility mask: the player's token carries no sense, so
     // under the default restriction no drag could ever move it and the resume step would prove nothing.
     await togglePanel(gm, "game-settings:panel");
-    await pickDropdown(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     await togglePanel(gm, "game-settings:panel");
 
     await togglePanel(gm, "asset-browser:panel");
