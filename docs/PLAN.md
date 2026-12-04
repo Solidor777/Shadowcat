@@ -139,6 +139,12 @@ Remaining, in order:
   (subsystem rustdoc path under `/api/rust/`, TypeDoc package pages under `/api/ts/`, relevant
   guide/protocol/module portal pages), via the reviewed skill-update gate.
 
+## UX audit — second audit
+
+The UX audit decisions are built (see [`HISTORY.md`](HISTORY.md)'s UX audit decisions entry). Remaining:
+launch the second audit with the same skills to find anything left or new, then act on the held owner
+questions in [`TODO.md`](TODO.md) ("Awaiting an owner decision") and the two real-device checks.
+
 ## Cross-cutting (not deferred)
 - Data migrations: NONE are built pre-customers — `migrations/0001_init.sql` is a single
   baseline edited in place, and `data/migrate.rs` stays step-free machinery. This line is the

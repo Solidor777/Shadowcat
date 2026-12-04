@@ -1318,3 +1318,24 @@ are observations awaiting triage, not committed work.
   them, as TypeDoc warnings. The push tier still fails on them, so nothing ships undocumented, but
   the commit tier misses the class. Status: Needs Review (whether `lint:props` should cover shorthand
   properties).
+
+- Title: UX audit decisions: unwitnessed and unproven checks.
+  Summary: (1) The new failed-picture stage tests were not run against the code with their branch
+  removed. (2) The stage fit assumes the server resends a vision frame when the viewed scene changes;
+  unverified. (3) The crowding probe's Combat count fell from 35 to 19 controls in one run because
+  earlier-opened panels squeezed it; Combat alone gives 35 and no overlapping pair. Modules and Options
+  have no content to probe, and the six Assets pairs are controls drawn inside another control. (4) One
+  fix lane ran a vitest suite without holding the heavy-job lock, because its lock move failed and was
+  not checked. (5) `createBubble` repositions off-screen bubbles, which no one asked for; the reviewers
+  kept it. Status: Needs Review.
+
+- Title: test-port ranges the machine reserves.
+  Summary: `SHADOWCAT_E2E_PORT_BASE` values 54800 and 58000 fall in Windows excluded TCP ranges
+  (54792-54891 and 57944-58043), so the e2e server cannot bind (os error 10013); 41800 and 56000 work.
+  Status: Resolved (use another base).
+
+- Title: combat-tracker.spec found two test defects while being verified.
+  Summary: the row-menu step clicked the NPC row, whose Remove is disabled when that row holds the turn,
+  and waited out the 6-minute timeout; the round number was read before the rewind landed. Both are test
+  bugs and are fixed (8 of 8 repeats pass). One world re-entry flake in a repeat run is unexplained.
+  Status: Resolved, with one unexplained flake logged in `OPEN_BUGS.md`.

@@ -1008,3 +1008,10 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   movement. Fixed: `ChatPanel` applies `createArrowGroup` to the tablist, so it is one Tab stop and
   Left/Right/Home/End move focus between the tabs. `createArrowGroup` also keeps the single Tab stop
   when items are added, removed or disabled, and ignores keys pressed with Alt, Ctrl or Meta.
+
+## Onboarding — at narrow widths the tour offer covered the Chat tab
+
+- [Medium, FIXED] Below 48rem the tour offer sat above the status bar, where the compact layout stacks
+  the panel switcher bar and the tool strip, so it covered the Chat tab (measured: offer y 705-807,
+  switcher bar y 762-815). Fixed: the narrow rule anchors the offer under the top bar. A test and the
+  onboarding spec pin it.

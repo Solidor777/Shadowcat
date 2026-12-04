@@ -34,6 +34,13 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   end-to-end runner that instruments the three mechanisms, loops the combat-settings spec, and
   fixes the product if one is a race.
 
+- [Flake, UNSEPARATED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
+  click (the button named for the world, after Leave world); 8 of 8 later repeats and the full runs
+  passed. Cause not found.
+- [Flake, UNEXPLAINED] `combat-settings.spec.ts` (the line-142 step) and `lan-plain-http.spec.ts` (the
+  line-77 step) failed in an earlier full run and passed first time, with no change, on the final
+  tree. The original cause is unknown; they are not baselined.
+
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
 - [Low, UPSTREAM — routed around] In the vendored `dockview-core` popout wiring
@@ -100,3 +107,17 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
+
+## Dock — on iPad the User settings tab is not the visible tab after a launcher click (suspected)
+
+- [Medium, UNDIAGNOSED — product defect not excluded] On an iPad profile with no other panel open,
+  choosing User settings from the launcher leaves the Notes tab showing. Seen once while live-checking
+  the label pass; not label related and not reproduced since. The crowding probe opened one panel per
+  fresh page, so it does not exercise this path.
+
+## Combat — Previous round is refused after history has dropped records
+
+- [Low, CONFIRMED — owner call] `CombatHistoryEngine.dropped` counts records the retention cap has
+  removed. Once it is above zero, a Previous round that would land on the oldest retained record is
+  always refused (`RewindUnreachable`), because no per-record round-start mark exists to prove the
+  run starts there. The two ways out: accept the refusal, or store a round-start mark on each record.

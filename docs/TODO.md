@@ -282,11 +282,47 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 - TODO: Decide how the login screen avoids showing "Shadowcat" twice (the brand line and the card
   heading). No separate log-in title string exists; the fix is one new locale key and a heading change.
 
+- TODO: Actor-level token editors (facing vision, nameplate, bars, visual kind) so a GM can set them
+  before placing a token. The ruling was to show them in the actor sheet; not built, because the actor
+  sheet module cannot import the actors module. Options: (a) move the editors to ui-kit (public API, a
+  new dependency on formula); (b) a new sheet-section contract that the actors module contributes into
+  (recommended with (a)); (c) a workspace dependency between the two modules (breaks the seam rule).
+- TODO: Approve labels for five settings missing from the approved list: Map offset X, Map offset Y,
+  Map scale, Grid opacity, Edit grid ("Map offset X" is three words). Also decide the case of
+  "User settings" against "World Settings" (the built label is "World Settings").
+- TODO: Decide the ring colour of a combatant that has no token (actor only): it always draws the
+  neutral ring even when the actor's faction is hostile.
+- TODO: Decide whether the select tool filters picks to the viewed level. The wall tool does; select
+  does not.
+- TODO: Confirm the rulings the owner has not seen: the emoji button sits left of the message input;
+  "arrows at the sides" became one More button at the end of the tab strip; `ComposerLayoutPreference`
+  reads `.value` and the chat composer module no longer exports `COMPOSER_LAYOUTS` or `ComposerLayout`.
+- TODO: Decide what to do about six Assets controls whose hit rectangles sit inside another control
+  (the favourite star in each of five tiles, the `.*` toggle in the search field). The crowding probe
+  lists them apart from its count of overlapping pairs.
+- TODO: Shrink `patches/dockview-core@7.0.2.patch`: about 8 MB of the branch diff is the minified
+  bundles and their source maps. Patching only the files the app loads would cut it, but which files
+  the app loads is unchecked.
+- TODO: Undo the alphabetical re-sort of the dependency list in `src/client/shell/package.json`, which
+  came in with the two font packages and hides the real change.
+
 ## Actionable now — UI polish follow-ups
 - TODO: Add a walk profile narrower than 48rem; the compact asset browser and the compact panel
   switcher are never walked today.
 
+- TODO: Launch the second audit the owner asked for after the fixes, with the same skills as the first
+  (`ux-audit`, `design-audit`, `design-qe`), to find anything left or new.
+- TODO: Verify that the server resends a vision frame when the viewed scene changes. The stage fit
+  waits for the new scene's frame for a fogged viewer and assumes it arrives.
+- TODO: Prove the new failed-picture tests fail without their branch (the stage fallback tests were
+  written with the branch and not run against its removal).
+
 ## Needs the final CI pass or a physical device
+
+- TODO: Real-iPad check that the map shows after load (the stage reveal wait), and that it still shows
+  after rotating the iPad or opening Split View and closing it. The test browser's blank stage after a
+  resize is a Playwright WebKit capture fault, so only a real device settles it. Also a real iPad and
+  Android check that tapping a disabled control shows its reason and long-press shows tool names.
 
 - TODO: Confirm on the three-OS CI matrix: the real cross-device trash move (`Trash::discard`), the
   unix symlink case in the backup catalog resolver, directory-open-for-write behaviour in the TLS
