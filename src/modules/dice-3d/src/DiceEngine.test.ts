@@ -231,6 +231,16 @@ describe("DiceEngine", () => {
     expect(body.setEnabled).not.toHaveBeenCalled();
   });
 
+  it("concurrent init calls build one renderer, scene and world, so every die lives in the one world clearDice frees", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
+    const scenesBefore = scenes.length;
+    const renderersBefore = renderers.length;
+    await Promise.all([engine.init(), engine.init(), engine.init()]);
+    expect(scenes.length - scenesBefore).toBe(1);
+    expect(renderers.length - renderersBefore).toBe(1);
+    engine.dispose();
+  });
+
   it("dispose is idempotent and stops the render loop", async () => {
     const canvas = document.createElement("canvas");
     const engine = new DiceEngine(canvas, { antialias: false, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });

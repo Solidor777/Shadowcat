@@ -147,6 +147,8 @@ export class DiceEngine {
   #live: LiveDie[] = [];
   /** Set by {@link dispose}: stops the render loop and makes a racing {@link init} a no-op. */
   #disposed = false;
+  /** The one in-flight or finished {@link init} construction, `null` before the first call. */
+  #initPromise: Promise<void> | null = null;
 
   /** Creates an engine bound to one overlay canvas; the WebGL context and physics
    * world are not constructed until {@link init} (or the first {@link throwDice}).
@@ -169,7 +171,9 @@ export class DiceEngine {
   /**
    * Lazily loads `three` and `@dimforge/rapier3d-compat` (their chunks never load for a
    * device with 3D dice off) and constructs the renderer/scene/camera/physics world. Must
-   * resolve before the first {@link throwDice} call.
+   * resolve before the first {@link throwDice} call. Concurrent and repeated calls share one
+   * construction: a second construction would replace the scene and world that dice already
+   * spawned into, leaving those dice in a world `clearDice` cannot free.
    * @returns Resolves once both libraries are loaded and the scene is constructed.
    * @example
    * ```ts
@@ -177,7 +181,20 @@ export class DiceEngine {
    * await engine.init();
    * ```
    */
-  async init(): Promise<void> {
+  init(): Promise<void> {
+    this.#initPromise ??= this.#construct();
+    return this.#initPromise;
+  }
+
+  /** Builds the renderer, scene, camera and physics world; {@link init} runs it at most once.
+   * @returns Resolves once the scene is constructed, or at once when disposed during the import.
+   * @example
+   * ```ts
+   * // private; invoked only from `init`
+   * await this.#construct();
+   * ```
+   */
+  async #construct(): Promise<void> {
     const [THREE, RAPIER] = await Promise.all([
       import("three"),
       import("@dimforge/rapier3d-compat"),
