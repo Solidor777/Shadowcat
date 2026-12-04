@@ -159,8 +159,6 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
       );
       expect(overflow, `rows wider than the panel at ${width}px`).toBe(0);
     }
-    await gm.setViewportSize(VIEWPORT);
-
     // The "your turn" notice is a toast that auto-dismisses after 5 s and fires the moment the clock
     // lands on the player's own row — which may be the very first turn — so its latch is installed
     // BEFORE Start and read once the advance loop below has landed there. A polled visibility
@@ -273,4 +271,53 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   } finally {
     await playerCtx.close();
   }
+});
+
+// A dock of the default desktop size (1280x800) is shorter than the rows: scrolling them to the end
+// moves only the rows region, so the header and the bottom bar stay inside the dock's visible area
+// and the window and the dock itself does not scroll.
+test("the combat tracker keeps its header and bottom bar in view while the rows scroll", async ({
+  page,
+  account,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(`Tracker Layout World ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await openTracker(page);
+  await page.getByTestId("combat-tracker:create").click();
+  await expect(page.getByRole("button", { name: "Add event" })).toBeVisible({ timeout: 15_000 });
+  for (const n of [1, 2, 3, 4]) {
+    await page.getByRole("button", { name: "Add event" }).click();
+    await page.getByLabel("Event name", { exact: true }).fill(`Trap ${n}`);
+    await page.getByLabel("Turns remaining", { exact: true }).fill("1");
+    await page.getByLabel("Message", { exact: true }).fill("The floor gives way!");
+    await page.getByTestId("combat-tracker:add-event").click();
+    await expect(page.getByText(`Trap ${n}`)).toBeVisible({ timeout: 15_000 });
+  }
+
+  const tracker = page.locator(".combat-tracker");
+  await expect
+    .poll(
+      () =>
+        tracker.evaluate((el) => {
+          const body = el.querySelector(".body") as HTMLElement;
+          const rowsScroll = body.scrollHeight > body.clientHeight;
+          body.scrollTop = body.scrollHeight;
+          const box = (node: Element) => node.getBoundingClientRect();
+          const clip = box(el.closest(".panel-slot") as Element);
+          const header = box(el.querySelector("header") as Element);
+          const bar = box(el.querySelector(".bar") as Element);
+          return {
+            rowsScroll,
+            headerInside: header.top >= clip.top - 1,
+            barInside: bar.bottom <= clip.bottom + 1 && bar.bottom <= window.innerHeight,
+            dockScrolled: (el.closest(".panel-slot") as HTMLElement | null)?.scrollTop ?? 0,
+          };
+        }),
+      { message: "header and bottom bar stay in view while the rows scroll", timeout: 10_000 },
+    )
+    .toEqual({ rowsScroll: true, headerInside: true, barInside: true, dockScrolled: 0 });
 });

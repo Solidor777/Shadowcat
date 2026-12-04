@@ -109,7 +109,7 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:turn")).toBeTruthy();
   });
 
-  it("the turn label is the player's alone and names the combatant whose turn it is", () => {
+  it("every role sees the turn label, naming the combatant whose turn it is", () => {
     const c = combat("c1", true, 1);
     (c.engine as { turn: string | null }).turn = "a";
     const own = actorRow("a", null);
@@ -120,8 +120,13 @@ describe("CombatHeader visibility", () => {
     const none = renderHeader({ combat: c, store: seeded(c), role: "player", rows: [own] });
     expect(none.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.noTurn");
     cleanup();
+    (c.engine as { turn: string | null }).turn = "a";
     const gm = renderHeader({ combat: c, store: seeded(c), rows: [own] });
-    expect(gm.queryByTestId("combat-tracker:turn")).toBeNull();
+    expect(gm.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.turnOf");
+    cleanup();
+    (c.engine as { turn: string | null }).turn = null;
+    const gmNone = renderHeader({ combat: c, store: seeded(c), rows: [] });
+    expect(gmNone.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.noTurn");
   });
 
   it("a player's Roll all rolls only their own combatants with the shared notation", async () => {
@@ -270,6 +275,16 @@ describe("CombatHeader actions", () => {
     const accepted = renderHeader({ combat: c, store: seeded(c) });
     await fireEvent.click(accepted.getByTestId("combat-tracker:delete"));
     await vi.waitFor(() => expect(accepted.combatApi.calls.deleteCombat).toEqual([["c1"]]));
+  });
+
+  it("Delete encounter on a started combat ends it, which runs the combat-end cleanup, instead of deleting the document", async () => {
+    const c = combat("c1", true, 1);
+    (c.engine as { turn: string | null }).turn = "a";
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c) });
+    await fireEvent.click(getByTestId("combat-tracker:delete"));
+    await vi.waitFor(() => expect(combatApi.calls.end).toEqual([["c1"]]));
+    expect(combatApi.calls.deleteCombat).toBeUndefined();
   });
 
   it("Sort calls CombatApi.sort", async () => {

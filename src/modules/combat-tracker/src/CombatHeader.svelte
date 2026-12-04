@@ -86,7 +86,8 @@
   }
 
   /**
-   * Deletes this combat after a confirmation.
+   * Deletes this combat after a confirmation. A started combat goes through `end`, which expires
+   * its combat-end effects and then deletes it; any other combat is deleted outright.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the Delete encounter button
@@ -103,7 +104,8 @@
     });
     if (!confirmed) return;
     void run(async () => {
-      ctx.combat.deleteCombat(combat.id);
+      if (engine.turn) await ctx.combat.end(combat.id);
+      else ctx.combat.deleteCombat(combat.id);
     });
   }
 
@@ -163,14 +165,13 @@
     </span>
   </div>
 
-  {#if !isGm}
+  <div class="line meta">
     <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
-  {/if}
-
-  <label class="notation">
-    <span>{ctx.t("combatTracker.notation")}</span>
-    <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
-  </label>
+    <label class="notation">
+      <span>{ctx.t("combatTracker.notation")}</span>
+      <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
+    </label>
+  </div>
 </header>
 
 <style lang="scss">
@@ -209,19 +210,24 @@
     font-weight: 600;
   }
 
-  .turn {
-    text-align: center;
+  // The turn label and the roll notation share one line under the two reference rows, so the
+  // header stays short enough for the rows to show in a short dock.
+  .meta {
+    grid-template-columns: 1fr auto;
   }
 
-  // The roll notation sits on its own line under the two reference rows so they keep the
-  // reference layout.
+  .turn {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .notation {
     display: flex;
     align-items: center;
     gap: var(--gap-group);
 
     input {
-      flex: 1 1 auto;
+      width: 7em;
       min-height: var(--input-height-coarse);
     }
   }

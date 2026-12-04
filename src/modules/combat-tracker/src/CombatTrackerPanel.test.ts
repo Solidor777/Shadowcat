@@ -363,6 +363,34 @@ describe("CombatTrackerPanel whole-session pause", () => {
   });
 });
 
+describe("CombatTrackerPanel current-turn scroll", () => {
+  it("scrolls the rows region so the current-turn row is in view when the turn changes", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a", "b"];
+    (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "x", ts: 0,
+      ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) }],
+    });
+    const { container } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+    });
+    // jsdom has no layout: the region is an 88px window over the top of the list, row b sits below it.
+    const body = container.querySelector(".body") as HTMLElement;
+    let scrollTop = 0;
+    Object.defineProperty(body, "scrollTop", { get: () => scrollTop, set: (v: number) => (scrollTop = v) });
+    body.getBoundingClientRect = () => ({ top: 100, bottom: 188 }) as DOMRect;
+    const [, rowB] = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
+    rowB.getBoundingClientRect = () => ({ top: 200 - scrollTop, bottom: 285 - scrollTop }) as DOMRect;
+
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
+    await vi.waitFor(() => expect(scrollTop).toBe(100));
+  });
+});
+
 describe("CombatTrackerPanel row menu", () => {
   function oneCombatant(opts: { initiative?: number | null; current?: boolean } = {}): DocumentStore {
     const store = new DocumentStore();

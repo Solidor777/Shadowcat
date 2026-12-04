@@ -261,6 +261,21 @@
     }
   }
 
+  /** The scroll region holding the rows, for the current-turn scroll. */
+  let bodyEl = $state<HTMLElement | null>(null);
+  const currentTurn = $derived((selectedCombat?.engine as CombatTurnShape | undefined)?.turn ?? null);
+  // Scrolls the current-turn row into the rows region whenever the turn changes, so a short dock
+  // still shows whose turn it is. Only the region's own scrollTop moves: scrollIntoView would also
+  // scroll the dock and push the header or bottom bar out of view.
+  $effect(() => {
+    const body = bodyEl;
+    const row = currentTurn === null ? undefined : rowEls.get(currentTurn);
+    if (body === null || row === undefined) return;
+    const bodyRect = body.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < bodyRect.top || rowRect.bottom > bodyRect.bottom) body.scrollTop += rowRect.top - bodyRect.top;
+  });
+
   /** The row list element, for the arrow-key group. */
   let listEl = $state<HTMLElement | null>(null);
   // The row list is one Tab stop: arrow keys move between the rows' name buttons.
@@ -280,7 +295,7 @@
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
     <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
-    <div class="body">
+    <div class="body" bind:this={bodyEl}>
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}
           <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
