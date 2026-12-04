@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect, vi, afterEach } from "vitest";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildSceneDoc, type WireOperation } from "@shadowcat/core";
+import * as api from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
 import { SceneInteractionBridge } from "@shadowcat/ui-kit";
@@ -551,6 +552,35 @@ test("a step button moves the live draft and Keep writes ONE update with the cha
   ]);
   expect(previews.at(-1)).toBeNull();
   expect(screen.queryByTestId("grid-keep")).toBeNull();
+});
+
+test("Keep under a background picture rewrites the bounds to cover it on the kept grid", async () => {
+  const listAssets = vi.spyOn(api, "listAssets").mockResolvedValue([{ id: "bg1", width: 1400, height: 1050 }] as never);
+  const { scene, dispatched } = renderGridEdit({ background: "bg1", bounds: { width: 14, height: 11 } });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-keep"));
+  await waitFor(() => expect(listAssets).toHaveBeenCalled());
+  await listAssets.mock.results[0].value;
+  for (let i = 0; i < 30; i++) await fireEvent.click(screen.getByTestId("grid-step-sizeDown"));
+  await fireEvent.click(screen.getByTestId("grid-keep"));
+  expect(dispatched).toEqual([
+    [{ op: "update", doc_id: "s1", changes: [
+      { path: "/engine/grid/size", old: 100, new: 70 },
+      { path: "/engine/bounds", old: { width: 14, height: 11 }, new: { width: 20, height: 15 } },
+    ] }],
+  ]);
+});
+
+test("Keep still writes the grid change when the picture lookup fails, and leaves the bounds alone", async () => {
+  const listAssets = vi.spyOn(api, "listAssets").mockRejectedValue(new Error("list failed: 500"));
+  const { scene, dispatched } = renderGridEdit({ background: "bg1", bounds: { width: 14, height: 11 } });
+  scene.requestTool("grid");
+  await waitFor(() => screen.getByTestId("grid-keep"));
+  await waitFor(() => expect(listAssets).toHaveBeenCalled());
+  await listAssets.mock.results[0].value.catch(() => undefined);
+  await fireEvent.click(screen.getByTestId("grid-step-sizeDown"));
+  await fireEvent.click(screen.getByTestId("grid-keep"));
+  expect(dispatched).toEqual([[{ op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: 99 }] }]]);
 });
 
 test("Cancel dispatches nothing, drops the preview and leaves the mode", async () => {

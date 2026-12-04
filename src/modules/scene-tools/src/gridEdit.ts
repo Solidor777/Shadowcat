@@ -1,6 +1,7 @@
 // Pure helpers for the grid edit mode: the draft the keys and buttons move, the diff against the
 // stored scene, the key table and the hold-to-repeat timer. Nothing here touches the DOM or a
 // document, so the controller, the keybindings and the options panel share one definition.
+import { boundsForPicture, type SceneDimensions } from "@shadowcat/core";
 
 /** The values the grid edit mode changes before they are kept: the cell size, the map picture's
  * offset under the fixed grid, and its scale. */
@@ -96,6 +97,18 @@ export interface GridStored {
   backgroundOffset?: GridOffset | null;
   /** The stored `backgroundScale`, or `null`/`undefined` when the scene has none. */
   backgroundScale?: number | null;
+  /** The stored grid kind; absent reads as square. */
+  kind?: string;
+  /** The stored scene bounds in cells, or `null`/`undefined` when the scene has none. */
+  bounds?: SceneDimensions | null;
+}
+
+/** The pixel size of the scene's background picture. */
+export interface GridPicture {
+  /** Width in pixels. */
+  width: number;
+  /** Height in pixels. */
+  height: number;
 }
 
 /** One field write of a kept draft. */
@@ -128,16 +141,22 @@ export function gridDraftFrom(stored: GridStored): GridDraft {
 
 /** The field writes that turn the stored values into the draft: only the fields that differ. The
  * offset is written as one whole `{ x, y }` because the server cannot create a missing parent
- * from a sub-path.
+ * from a sub-path. When the scene has a background picture of known size and any field changes, the
+ * bounds are rewritten to cover the picture as the draft draws it (its pixel size times the draft
+ * scale, from the origin to the far edge including the offset) on the draft's grid, so the map keeps
+ * the picture's size; a bounds value already correct is not written again.
  * @param stored The scene's stored values.
  * @param draft The kept draft.
+ * @param picture The background picture's pixel size, or `null` when the scene has none or its
+ * size is unknown (the bounds are then left alone).
  * @returns The changes, empty when nothing differs.
  * @example
  * ```
  * gridDraftChanges({ size: 100 }, { size: 105, offsetX: 0, offsetY: 0, scale: 1 });
+ * gridDraftChanges({ size: 100 }, { size: 70, offsetX: 0, offsetY: 0, scale: 1 }, { width: 1400, height: 1050 });
  * ```
  */
-export function gridDraftChanges(stored: GridStored, draft: GridDraft): GridChange[] {
+export function gridDraftChanges(stored: GridStored, draft: GridDraft, picture: GridPicture | null = null): GridChange[] {
   const start = gridDraftFrom(stored);
   const changes: GridChange[] = [];
   if (draft.size !== start.size) changes.push({ path: "/engine/grid/size", old: stored.size, value: draft.size });
@@ -145,6 +164,16 @@ export function gridDraftChanges(stored: GridStored, draft: GridDraft): GridChan
     changes.push({ path: "/engine/backgroundOffset", old: stored.backgroundOffset ?? null, value: { x: draft.offsetX, y: draft.offsetY } });
   }
   if (draft.scale !== start.scale) changes.push({ path: "/engine/backgroundScale", old: stored.backgroundScale ?? null, value: draft.scale });
+  if (picture && changes.length > 0) {
+    const reachX = draft.offsetX + picture.width * draft.scale;
+    const reachY = draft.offsetY + picture.height * draft.scale;
+    if (reachX > 0 && reachY > 0) {
+      const bounds = boundsForPicture(reachX, reachY, { kind: stored.kind ?? "square", size: draft.size });
+      if (bounds.width !== stored.bounds?.width || bounds.height !== stored.bounds?.height) {
+        changes.push({ path: "/engine/bounds", old: stored.bounds ?? null, value: bounds });
+      }
+    }
+  }
   return changes;
 }
 

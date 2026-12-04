@@ -17,11 +17,11 @@ import {
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, bandContains, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, listAssets, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, bandContains, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
-import { applyGridKey, gridDraftChanges, gridDraftFrom, GRID_SIZE_MIN, type GridDraft, type GridEditKey, type GridStored } from "./gridEdit";
+import { applyGridKey, gridDraftChanges, gridDraftFrom, GRID_SIZE_MIN, type GridDraft, type GridEditKey, type GridPicture, type GridStored } from "./gridEdit";
 import { detectGridPeriod } from "./gridDetect";
 import { loadGrayscale } from "./gridImage";
 import { clampAmbientLevel, isValidTemplateAngle, isValidTemplateWidth } from "./server-bounds";
@@ -468,6 +468,10 @@ export class ToolController {
   #gridSceneId: string | null = null;
   /** The scene values the draft started from, kept in stored form for the Update's pre-image. */
   #gridStored: GridStored | null = null;
+  /** The background picture's pixel size, read when the mode starts; `null` while the lookup is
+   * pending, failed, found no size, or the scene has no background. `keepGrid` leaves the bounds
+   * alone then. */
+  #gridPicture: GridPicture | null = null;
   /** The token art the place tool stamps; chosen in the asset picker. */
   selectedAsset = $state<string | null>(null);
   /** Draw-tool shape mode + stroke color. */
@@ -628,9 +632,33 @@ export class ToolController {
     if (!scene) return;
     const engine = scene.engine as SceneEngine;
     this.#gridSceneId = scene.id;
-    this.#gridStored = { size: engine.grid?.size ?? 100, backgroundOffset: engine.backgroundOffset, backgroundScale: engine.backgroundScale };
+    this.#gridStored = {
+      size: engine.grid?.size ?? 100,
+      kind: engine.grid?.kind,
+      bounds: engine.bounds,
+      backgroundOffset: engine.backgroundOffset,
+      backgroundScale: engine.backgroundScale,
+    };
     this.gridDraft = gridDraftFrom(this.#gridStored);
     this.ctx.scene.previewGrid(this.gridDraft);
+    if (engine.background) void this.#loadGridPicture(scene.id, engine.background);
+  }
+
+  /** Reads the background picture's pixel size from the asset list into `#gridPicture`. A failed
+   * lookup, an asset without a size, or a mode that ended or moved to another scene meanwhile
+   * leaves it `null`.
+   * @param sceneId The scene the mode started on.
+   * @param assetId The scene's background asset id.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * void this.#loadGridPicture("scene-1", "asset-1");
+   * ```
+   */
+  async #loadGridPicture(sceneId: string, assetId: string): Promise<void> {
+    const asset = await listAssets(this.ctx.world).then((all) => all.find((a) => a.id === assetId), () => undefined);
+    if (this.#gridSceneId !== sceneId || !asset?.width || !asset.height) return;
+    this.#gridPicture = { width: asset.width, height: asset.height };
   }
 
   /** Ends the grid edit mode's draft and its live preview, restoring the stored scene values on
@@ -648,6 +676,7 @@ export class ToolController {
     this.#detectRun++;
     this.#gridSceneId = null;
     this.#gridStored = null;
+    this.#gridPicture = null;
     this.ctx.scene.previewGrid(null);
   }
 
@@ -705,7 +734,7 @@ export class ToolController {
    */
   keepGrid(): void {
     if (!this.gridDraft || !this.#gridStored || this.#gridSceneId === null) return;
-    const changes = gridDraftChanges(this.#gridStored, this.gridDraft);
+    const changes = gridDraftChanges(this.#gridStored, this.gridDraft, this.#gridPicture);
     if (changes.length > 0) this.ctx.dispatchIntent([buildUpdate(this.#gridSceneId, changes)]);
     this.toggle("grid");
   }

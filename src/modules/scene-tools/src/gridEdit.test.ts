@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { test, expect, it, vi, afterEach } from "vitest";
+import { boundsForPicture } from "@shadowcat/core";
 import { applyGridKey, gridDraftChanges, startHoldRepeat, GRID_EDIT_KEYS, GRID_KEY_BINDINGS, HOLD_DELAY_MS, HOLD_INTERVAL_MS, type GridDraft, type GridEditKey } from "./gridEdit";
 
 const START: GridDraft = { size: 100, offsetX: 20, offsetY: 30, scale: 1 };
@@ -47,6 +48,33 @@ test("gridDraftChanges lists only the changed fields, with the stored pre-image"
   expect(gridDraftChanges(placed, { size: 70, offsetX: 3, offsetY: 4, scale: 1.2 })).toEqual([
     { path: "/engine/backgroundScale", old: 1.1, value: 1.2 },
   ]);
+});
+
+test("gridDraftChanges rewrites the bounds to cover the picture as the draft draws it", () => {
+  const stored = { size: 100, kind: "square", bounds: { width: 14, height: 11 } };
+  const picture = { width: 1400, height: 1050 };
+  // 1400 px at size 70 is 20 cells, 1050 px is 15.
+  expect(gridDraftChanges(stored, { size: 70, offsetX: 0, offsetY: 0, scale: 1 }, picture)).toEqual([
+    { path: "/engine/grid/size", old: 100, value: 70 },
+    { path: "/engine/bounds", old: { width: 14, height: 11 }, value: { width: 20, height: 15 } },
+  ]);
+  // Drawn at 1.5x from offset (10, 0): the far edge is 10 + 2100 and 1575, so 22 by 16 cells.
+  expect(gridDraftChanges(stored, { size: 100, offsetX: 10, offsetY: 0, scale: 1.5 }, picture)).toEqual([
+    { path: "/engine/backgroundOffset", old: null, value: { x: 10, y: 0 } },
+    { path: "/engine/backgroundScale", old: null, value: 1.5 },
+    { path: "/engine/bounds", old: { width: 14, height: 11 }, value: { width: 22, height: 16 } },
+  ]);
+  // Hex grids size through the shared hex formula.
+  const hex = gridDraftChanges({ ...stored, kind: "hex" }, { size: 70, offsetX: 0, offsetY: 0, scale: 1 }, picture);
+  expect(hex.at(-1)).toEqual({ path: "/engine/bounds", old: { width: 14, height: 11 }, value: boundsForPicture(1400, 1050, { kind: "hex", size: 70 }) });
+});
+
+test("gridDraftChanges leaves the bounds alone without a picture, without a change, or when they already cover it", () => {
+  const stored = { size: 100, kind: "square", bounds: { width: 14, height: 11 } };
+  const picture = { width: 1400, height: 1050 };
+  expect(gridDraftChanges(stored, { size: 70, offsetX: 0, offsetY: 0, scale: 1 }, null)).toEqual([{ path: "/engine/grid/size", old: 100, value: 70 }]);
+  expect(gridDraftChanges(stored, { size: 100, offsetX: 0, offsetY: 0, scale: 1 }, picture)).toEqual([]);
+  expect(gridDraftChanges(stored, { size: 100.4, offsetX: 0, offsetY: 0, scale: 1 }, picture)).toEqual([{ path: "/engine/grid/size", old: 100, value: 100.4 }]);
 });
 
 test("startHoldRepeat steps after the hold delay and then at the interval, until stopped", () => {
