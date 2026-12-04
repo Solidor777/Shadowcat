@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { readOptions } from "./__fixtures__/selectFixture";
 import type { AuraEmission, SoundEmission, VfxEmission } from "@shadowcat/core";
 import EmissionEditor from "./EmissionEditor.svelte";
 
@@ -12,24 +13,6 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
     listAssets: vi.fn().mockResolvedValue([]),
   };
 });
-
-/**
- * Opens a `Select` listbox, reads its option labels, and closes it again.
- * @param select - The `Select` trigger button.
- * @returns The visible labels of the options, in order.
- * @example
- * ```
- * declare const select: HTMLElement;
- * await optionLabels(select);
- * ```
- */
-async function optionLabels(select: HTMLElement): Promise<string[]> {
-  await fireEvent.click(select);
-  const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim() ?? "");
-  await fireEvent.keyDown(window, { key: "Escape" });
-  await vi.waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-  return labels;
-}
 
 describe("EmissionEditor", () => {
   it("toggles aura on with a default payload and off to null", async () => {
@@ -129,10 +112,10 @@ describe("EmissionEditor", () => {
     });
     const select = await screen.findByLabelText("actors.vfxAsset");
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
-    await vi.waitFor(async () => expect(await optionLabels(select)).toHaveLength(3)); // — placeholder + both assets
+    await vi.waitFor(async () => expect((await readOptions(select)).labels).toHaveLength(3)); // — placeholder + both assets
     await fireEvent.click(screen.getByLabelText("actors.vfxOnlyFilter"));
-    await vi.waitFor(async () => expect(await optionLabels(select)).toHaveLength(2)); // placeholder + tagged only
-    const names = await optionLabels(select);
+    await vi.waitFor(async () => expect((await readOptions(select)).labels).toHaveLength(2)); // placeholder + tagged only
+    const names = (await readOptions(select)).labels;
     expect(names).toContain("tagged.webp");
     expect(names).not.toContain("untagged.webp");
   });

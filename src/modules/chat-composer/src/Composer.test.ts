@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { AppContext } from "@shadowcat/ui-kit";
 import { SpeakAsToken, TokenSelection } from "@shadowcat/ui-kit";
 import { DocumentStore, buildActorDoc, buildChatSettingsDoc, buildSceneDoc, buildTokenDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
@@ -70,32 +70,6 @@ function speakAsPicker(): HTMLElement {
  */
 function rollPicker(): HTMLElement {
   return screen.getByTestId("roll-mode");
-}
-
-/** The labels of the options in the open picker list.
- * @returns The option texts in display order.
- * @example
- * ```
- * // internal; used by the speak-as tests
- * optionLabels();
- * ```
- */
-function optionLabels(): string[] {
-  return screen.queryAllByRole("option").map((o) => o.textContent?.trim() ?? "");
-}
-
-/** Opens the picker named `label` and clicks its option reading `text`.
- * @param label The picker's accessible name.
- * @param text The option's visible text.
- * @example
- * ```
- * // internal; used by the speak-as and roll tests
- * await choose("chat.composer.speakAs", "Goblin");
- * ```
- */
-async function choose(label: string, text: string): Promise<void> {
-  await fireEvent.click(screen.getByLabelText(label));
-  await fireEvent.click(await screen.findByRole("option", { name: text }));
 }
 
 const publicAudience: WireAudience = { kind: "public" };
@@ -385,7 +359,7 @@ describe("Composer — sending", () => {
 
   it("Blind puts the blind command in front of a roll on send and the picker keeps reading Blind", async () => {
     const { send } = renderComposer();
-    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/r 1d20" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -398,7 +372,7 @@ describe("Composer — sending", () => {
 
   it("Self puts the self command in front of a roll", async () => {
     const { send } = renderComposer();
-    await choose("chat.composer.rollMode", "chat.composer.rollModeSelf");
+    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeSelf");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/roll 2d6" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -407,7 +381,7 @@ describe("Composer — sending", () => {
 
   it("a typed /selfroll wins over the Blind picker", async () => {
     const { send } = renderComposer();
-    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/selfroll /r 1d20" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -416,7 +390,7 @@ describe("Composer — sending", () => {
 
   it("a message that is not a roll is sent unchanged whatever the picker reads", async () => {
     const { send } = renderComposer();
-    await choose("chat.composer.rollMode", "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "hello there" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -790,14 +764,14 @@ describe("Composer — speak-as-actor picker", () => {
 
   it("the first option reads the current user's username", async () => {
     renderComposer({ members: new Map([["u-self", "MockUserA"], ["u-other", "MockUserB"]]) });
-    await fireEvent.click(speakAsPicker());
-    expect(optionLabels()[0]).toBe("MockUserA");
+    const labels = (await readOptions(speakAsPicker())).labels;
+    expect(labels[0]).toBe("MockUserA");
   });
 
   it("picking an actor sends actorOwner: {kind: actor, actor_id} exactly", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    await choose("chat.composer.speakAs", "Goblin");
+    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "grr" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -812,8 +786,7 @@ describe("Composer — speak-as-actor picker", () => {
   it("a player sees only their own actors, not another player's", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Mine"), ownedActor("act2", "u-other", "TheirsNotMine"));
     renderComposer({ documents, role: "player", selfId: "u-self" });
-    await fireEvent.click(speakAsPicker());
-    const labels = optionLabels();
+    const { labels } = await readOptions(speakAsPicker());
     expect(labels).toContain("Mine");
     expect(labels).not.toContain("TheirsNotMine");
   });
@@ -821,8 +794,7 @@ describe("Composer — speak-as-actor picker", () => {
   it("a GM sees every actor regardless of owner", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Mine"), ownedActor("act2", "u-other", "TheirsButGmSees"));
     renderComposer({ documents, role: "gm", selfId: "u-self" });
-    await fireEvent.click(speakAsPicker());
-    const labels = optionLabels();
+    const { labels } = await readOptions(speakAsPicker());
     expect(labels).toContain("Mine");
     expect(labels).toContain("TheirsButGmSees");
   });
@@ -830,17 +802,16 @@ describe("Composer — speak-as-actor picker", () => {
   it("reacts to a newly created actor doc appearing in the store", async () => {
     const documents = new DocumentStore();
     renderComposer({ documents, role: "player", selfId: "u-self" });
-    await fireEvent.click(speakAsPicker());
-    expect(optionLabels()).not.toContain("LateJoiner");
+    expect((await readOptions(speakAsPicker())).labels).not.toContain("LateJoiner");
     documents.applyCommand(cmd([{ op: "create", doc: ownedActor("act9", "u-self", "LateJoiner") }]));
-    await waitFor(() => expect(optionLabels()).toContain("LateJoiner"));
+    await waitFor(async () => expect((await readOptions(speakAsPicker())).labels).toContain("LateJoiner"));
   });
 
   it("prunes a dangling selection when the selected actor is deleted", async () => {
     const actor = ownedActor("act1", "u-self", "Goblin");
     const documents = storeWith(actor);
     const { send } = renderComposer({ documents, members: new Map([["u-self", "MockUserA"]]) });
-    await choose("chat.composer.speakAs", "Goblin");
+    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
     expect(speakAsPicker().textContent?.trim()).toBe("Goblin");
 
     documents.applyCommand(cmd([{ op: "delete", doc: actor }]));
@@ -856,7 +827,7 @@ describe("Composer — speak-as-actor picker", () => {
   it("selection is sticky across a send", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    await choose("chat.composer.speakAs", "Goblin");
+    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "first" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
