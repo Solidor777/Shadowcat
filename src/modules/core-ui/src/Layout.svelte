@@ -115,7 +115,7 @@
   .layout {
     display: grid;
     height: 100vh;
-    grid-template-columns: calc(var(--input-height-coarse) + var(--space-1) * 2 + 1px) 1fr;
+    grid-template-columns: var(--toolrail-width) 1fr;
     grid-template-rows: var(--topbar-height) 1fr var(--statusbar-height);
     grid-template-areas:
       "topbar topbar"

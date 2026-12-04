@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TourOffer from "./TourOffer.svelte";
 import offerSource from "./TourOffer.svelte?raw";
+import hintSource from "./TourHint.svelte?raw";
 import { makeController, tour } from "./__fixtures__/harness";
 
 afterEach(cleanup);
@@ -73,6 +74,16 @@ describe("TourOffer placement", () => {
     expect(narrow).toMatch(/bottom:\s*auto/);
     expect(narrow).toMatch(/transform:\s*none/);
     expect(narrow).toMatch(/width:\s*auto/);
+  });
+});
+
+describe("tour toast placement against the tool rail", () => {
+  it("the offer and the hint both start right of --toolrail-width and carry no copy of the rail's width formula", () => {
+    for (const source of [offerSource, hintSource]) {
+      expect(source).toMatch(/left:\s*calc\(var\(--toolrail-width\)\s*\+\s*var\(--space-3\)\)/);
+      expect(source).toMatch(/max-width:\s*min\(24rem,\s*calc\(100vw - calc\(var\(--toolrail-width\)/);
+      expect(source).not.toMatch(/--space-1\) \* 2/);
+    }
   });
 });
 
