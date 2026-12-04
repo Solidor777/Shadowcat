@@ -68,7 +68,7 @@ test("backup and restore: a world made after a backup is gone once the restore i
 
     // Restore: confirm, and the server stages the restore and stops.
     await newest.click();
-    await page.getByRole("button", { name: "Restore and stop server" }).click();
+    await page.getByRole("button", { name: "Restore and stop", exact: true }).click();
     await expect(page.getByText(/is staged\. The server is stopping/).first()).toBeVisible({ timeout: 30_000 });
     // The server stops itself: the process exits cleanly without being killed.
     expect(await server.exited).toBe(0);

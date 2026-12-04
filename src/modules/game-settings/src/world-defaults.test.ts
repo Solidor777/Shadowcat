@@ -129,14 +129,14 @@ describe("world defaults reset arrows", () => {
   it("shows no reset arrow when the world value equals the default it would reset to", () => {
     const ws = buildWorldSettingsDoc("w1", { scene: { movementRestriction: "revealed" } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(systemDefaults(), ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.queryByRole("button", { name: "Reset Movement restriction" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset Restriction" })).toBeNull();
   });
 
   it("shows a reset arrow for a differing world value and clicking it clears the leaf", async () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", { scene: { movementRestriction: "unrestricted" } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(systemDefaults(), ws), dispatchIntent, t }) });
-    await fireEvent.click(screen.getByRole("button", { name: "Reset Movement restriction" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Reset Restriction" }));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/movementRestriction", old: "unrestricted", new: null }] },
     ]);

@@ -73,9 +73,9 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {
@@ -143,7 +143,7 @@ test("a custom vision mode's render hint reaches the player's lighting frame", a
     // Author a custom vision mode with a color-wash hint through the game-settings editor.
     await togglePanel(gm, "actors:panel");
     await togglePanel(gm, "game-settings:panel");
-    await gm.getByLabel("Add vision mode").click();
+    await gm.getByLabel("Add mode", { exact: true }).click();
     const hintSelect = gm.getByLabel("Render hint for vision mode custom-1");
     await pickDropdown(hintSelect, "colorWash");
     await expect(gm.getByLabel("Render hint opacity for vision mode custom-1")).toBeVisible();

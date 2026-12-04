@@ -176,7 +176,7 @@ test("gm-first-run", async ({ openWalk }) => {
   const settingsDeps = (await settings.isVisible()) ? [] : ["open-settings"];
   await openPanelSteps(session, "settings:panel", "open-settings", settings);
 
-  const accountName = page.getByLabel("Account name");
+  const accountName = page.getByLabel("Username", { exact: true });
   const accountPassword = page.getByLabel("Password", { exact: true });
   const createAccount = page.getByRole("button", { name: "Create account" });
   await session.step(
@@ -206,18 +206,18 @@ test("gm-first-run", async ({ openWalk }) => {
   );
 
   const createInvite = page.getByRole("button", { name: "Create invite" }).and(page.locator(":not(.sc-empty-state-action)"));
-  const invitesTitle = page.getByRole("heading", { name: "World invites" });
+  const invitesTitle = page.getByRole("heading", { name: "Invites", exact: true });
   // The heading is not a control: a touch tap on it snaps to the section's summary just above it and
   // collapses the section, so the step only checks the invites section is shown.
   await session.step("open-members", async () => undefined, invitesTitle, { dependsOn: settingsDeps });
-  await session.step("create-invite", (io) => io.tap(createInvite), page.getByLabel("Invite code"), {
+  await session.step("create-invite", (io) => io.tap(createInvite), page.getByLabel("Code", { exact: true }), {
     dependsOn: ["open-members"],
   });
   session.note(
     "seat-existing-account: no such control; the settings panel seats a player only through an invite code " +
       "the player redeems from their own login",
   );
-  await session.step("view-member-list", async () => undefined, page.getByRole("heading", { name: "Current members" }), {
+  await session.step("view-member-list", async () => undefined, page.getByRole("heading", { name: "Members", exact: true }), {
     dependsOn: ["open-members"],
   });
 });

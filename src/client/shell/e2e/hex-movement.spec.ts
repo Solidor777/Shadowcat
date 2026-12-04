@@ -189,9 +189,9 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   await createAccount(gm, playerName, playerPassword);
   // Mint a player-role invite. The GM never names the account — the invitee redeems
   // the code from their own session — so this is the only seating path there is.
-  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // --- Player session: a second browser context (separate cookie jar). ---
@@ -248,11 +248,11 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // cannot be used: a scene document's `engine.vision` is `null` until something
     // writes it, and `/engine/vision/movementRestriction` cannot descend through null.
     await pickDropdown(gm
-      .getByLabel("Movement restriction", { exact: true }), "unrestricted");
+      .getByLabel("Restriction", { exact: true }).first(), "unrestricted");
     // Pin that it persisted. Silently falling back to `Visible` would move the rejection
     // below onto the visibility mask, re-entering the very ambiguity the control leg closes —
     // and on a lit scene the control leg would still pass, so nothing else would catch it.
-    await expectDropdownValue(gm.getByLabel("Movement restriction", { exact: true }), 
+    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), 
       "unrestricted",
     );
     await gm.getByTestId("launcher-trigger").click();
@@ -437,10 +437,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // Panel-open is not instant under a session this long (many panels stay
     // mounted); wait for the control to be VISIBLE before asserting its value,
     // with its own generous budget.
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toBeVisible({
+    await expect(gm.getByLabel("Restriction", { exact: true }).first()).toBeVisible({
       timeout: 30_000,
     });
-    await expectDropdownValue(gm.getByLabel("Movement restriction", { exact: true }), 
+    await expectDropdownValue(gm.getByLabel("Restriction", { exact: true }).first(), 
       "unrestricted",
     );
   } finally {

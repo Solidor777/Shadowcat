@@ -5,10 +5,15 @@ export const DISABLED_REASON_MS = 3000;
 /** Gap in pixels between a control and its bubble. */
 const BUBBLE_GAP_PX = 6;
 
+/** Gap in pixels kept between a bubble and the viewport's left and right edges. */
+const BUBBLE_EDGE_PX = 4;
+
 /**
  * Creates a small text bubble on `document.body`, positioned from the control's bounding box.
  * It sits on `--z-popover` so it draws above dockview floating windows, and ignores pointer input so
- * it never blocks a tap on what lies beneath.
+ * it never blocks a tap on what lies beneath. A `"below"` bubble that would run past the viewport
+ * bottom is drawn above the control instead, and a bubble that would pass the left or right edge is
+ * shifted back inside it, so the text stays readable on a control at a screen edge.
  * @param anchor - The control the bubble points at.
  * @param text - The translated line to show.
  * @param placement - `"below"` or `"above"` the control, centred on it.
@@ -27,6 +32,7 @@ export function createBubble(anchor: HTMLElement, text: string, placement: "abov
   style.top = placement === "below" ? `${rect.bottom + BUBBLE_GAP_PX}px` : `${rect.top - BUBBLE_GAP_PX}px`;
   style.transform = placement === "below" ? "translateX(-50%)" : "translate(-50%, -100%)";
   style.zIndex = "var(--z-popover)";
+  style.width = "max-content";
   style.maxWidth = "min(20rem, 90vw)";
   style.padding = "var(--space-1) var(--space-2)";
   style.borderRadius = "var(--radius-2)";
@@ -36,6 +42,14 @@ export function createBubble(anchor: HTMLElement, text: string, placement: "abov
   style.fontSize = "var(--font-size-sm)";
   style.pointerEvents = "none";
   document.body.appendChild(bubble);
+  if (placement === "below" && bubble.getBoundingClientRect().bottom > window.innerHeight) {
+    style.top = `${rect.top - BUBBLE_GAP_PX}px`;
+    style.transform = "translate(-50%, -100%)";
+  }
+  const fitted = bubble.getBoundingClientRect();
+  const center = rect.left + rect.width / 2;
+  if (fitted.right > window.innerWidth - BUBBLE_EDGE_PX) style.left = `${center + window.innerWidth - BUBBLE_EDGE_PX - fitted.right}px`;
+  else if (fitted.left < BUBBLE_EDGE_PX) style.left = `${center + BUBBLE_EDGE_PX - fitted.left}px`;
   return bubble;
 }
 

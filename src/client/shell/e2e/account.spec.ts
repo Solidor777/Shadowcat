@@ -29,7 +29,7 @@ test("changing the password ends the session; only the new password logs in afte
     // A wrong current password is refused and the session survives.
     await userPage.getByLabel("Current password").fill("not-the-password");
     await userPage.getByLabel("New password", { exact: true }).fill(newPassword);
-    await userPage.getByLabel("Confirm new password").fill(newPassword);
+    await userPage.getByLabel("Confirm password", { exact: true }).fill(newPassword);
     await userPage.getByRole("button", { name: "Change password" }).click();
     await expect(userPage.getByText("The current password is incorrect.")).toBeVisible();
 

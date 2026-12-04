@@ -90,8 +90,8 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
   await enterFreshWorld(page, "Custom Theme World", account);
   await page.getByTestId("topbar-settings").click();
 
-  await page.getByRole("button", { name: "New custom theme" }).click();
-  await page.getByLabel("Theme name").fill("My Theme");
+  await page.getByRole("button", { name: "New theme", exact: true }).click();
+  await page.locator(".theme-editor").getByLabel("Name", { exact: true }).fill("My Theme");
 
   // Live preview: editing a token applies it immediately, before any save.
   const accentRow = page.locator(".row", {
@@ -121,7 +121,7 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
       return false;
     }
   });
-  await page.getByRole("button", { name: "Save theme" }).click();
+  await page.locator(".theme-editor").getByRole("button", { name: "Save", exact: true }).click();
   await persistResponse;
 
   await page.reload();
@@ -141,7 +141,7 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
   // the reload and the panel layout is persisted, so it may already be
   // restored open — the topbar button toggles, so click it only when the
   // panel is not showing.
-  const newThemeButton = page.getByRole("button", { name: "New custom theme" });
+  const newThemeButton = page.getByRole("button", { name: "New theme", exact: true });
   if (!(await newThemeButton.isVisible())) {
     await page.getByTestId("topbar-settings").click();
   }

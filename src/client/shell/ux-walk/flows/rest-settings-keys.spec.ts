@@ -41,7 +41,7 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
       profileSaved = page
         .waitForResponse((response) => response.url().includes("/api/account/profile") && response.request().method() === "PUT")
         .then((response) => response.ok(), () => false);
-      return io.tap(settingsPanel.getByRole("button", { name: "Save profile" }));
+      return io.tap(settingsPanel.locator(".profile").getByRole("button", { name: "Save", exact: true }));
     },
     async () => {
       expect(await profileSaved).toBe(true);

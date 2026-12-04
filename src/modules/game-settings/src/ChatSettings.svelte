@@ -18,10 +18,10 @@
    * `false` for `null`, and its reset arrow writes `null` back. The OCC pre-image is the raw stored
    * value. */
   const TOGGLES = [
-    ["hyperlinks", "gameSettings.chat.hyperlinks"],
-    ["images", "gameSettings.chat.images"],
-    ["blind_visible_to_players", "gameSettings.chat.blindVisibleToPlayers"],
-    ["blind_visible_to_actor_owner", "gameSettings.chat.blindVisibleToActorOwner"],
+    ["hyperlinks", "gameSettings.chat.hyperlinks", null],
+    ["images", "gameSettings.chat.images", null],
+    ["blind_visible_to_players", "gameSettings.chat.blindVisibleToPlayers", "gameSettings.chat.blindVisibleToPlayersHint"],
+    ["blind_visible_to_actor_owner", "gameSettings.chat.blindVisibleToActorOwner", "gameSettings.chat.blindVisibleToActorOwnerHint"],
   ] as const;
 </script>
 
@@ -38,9 +38,10 @@
   />
 </SettingsRow>
 
-{#each TOGGLES as [key, labelKey] (key)}
+{#each TOGGLES as [key, labelKey, hintKey] (key)}
   <SettingsRow
     label={ctx.t(labelKey)}
+    description={hintKey ? ctx.t(hintKey) : undefined}
     changed={chatsys[key] != null}
     onreset={() => set(chatDoc.id, "/engine/" + key, chatsys[key] ?? null, null)}
   >

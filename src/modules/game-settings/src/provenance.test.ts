@@ -31,7 +31,7 @@ describe("settings reset arrows", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.getByRole("button", { name: "Reset Fog of war" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reset Fog" })).toBeTruthy();
   });
 
   it("reset clears the world leaf (writes null) so resolution falls through to the system layer", async () => {
@@ -39,7 +39,7 @@ describe("settings reset arrows", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: false } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent, t }) });
-    await fireEvent.click(screen.getByRole("button", { name: "Reset Fog of war" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Reset Fog" }));
     // A CLEAR, never a client-resolved literal: null and absent are
     // wire-equivalent, so the leaf falls through to the system layer.
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -53,19 +53,19 @@ describe("settings reset arrows", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: true } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.queryByRole("button", { name: "Reset Fog of war" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset Fog" })).toBeNull();
   });
 
   it("shows no reset arrow when the world fog equals the system default", () => {
     const sd = buildSystemDefaultsDoc("w1", { scene: { fog: true } }, deterministicId("w1", SYSTEM_DEFAULTS_DOC_TYPE));
     const ws = buildWorldSettingsDoc("w1", { scene: { fog: true } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(sd, ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.queryByRole("button", { name: "Reset Fog of war" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset Fog" })).toBeNull();
   });
 
   it("names the fog row with its own visible label", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent: vi.fn(), t }) });
-    expect(screen.getAllByText("Fog of war").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Fog").length).toBeGreaterThan(0);
   });
 });
