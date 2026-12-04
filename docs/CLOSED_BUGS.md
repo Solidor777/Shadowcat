@@ -3,6 +3,12 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Stage — a newly added level shows a blank square in the level switcher
+
+- [Low, FIXED] `LevelSwitcher` drew one button per level, labelled with the level's name, and a level added
+  from the levels editor has an empty name, so its button was a blank square at the stage's top left.
+  Fixed: the switcher falls back to a "Level N" label (N is the level's position) when the name is empty.
+
 ## Settings — a mod's languages are not listed, and a bad language code crashes the panel
 
 - [Medium, FIXED] Settings read the language list once at mount, so a language a mod added later

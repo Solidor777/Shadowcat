@@ -100,11 +100,3 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
   select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
   gives no feedback. The cause may be the walk script or the product layout at that width.
-
-## Stage — a newly added level shows a blank square in the level switcher
-
-- [Low, CONFIRMED] `LevelSwitcher` draws one button per level, labelled with the level's name. A level
-  added from the levels editor has an empty name, so the button is a blank dark-blue (pressed) square
-  at the stage's top left. Measured live: `document.elementFromPoint` at the stage's top left returns
-  the `level-<id>` button after adding a level, and the clip before adding shows none. The fix is
-  in the stage module's switcher (a fallback label needs new copy), not in the levels editor.

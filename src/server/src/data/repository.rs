@@ -109,8 +109,11 @@ pub trait Repository: Send + Sync {
     /// for `/engine`(/*)) — normalize-then-store is data integrity, not
     /// authz, so it applies regardless of caller trust level. A malformed
     /// or absent engine body on an engine-defined `doc_type` is rejected
-    /// with `DataError::BadEngine`. Returns the commit-time redaction snapshot alongside the
-    /// command — see StoredCommand.
+    /// with `DataError::BadEngine`. It does NOT run the wall-visibility rule
+    /// (`wall_default_role`): only `apply_intent` realigns a wall's `permissions.default`
+    /// to its scene's `wallsVisible` flag and its own door state, so a wall written here
+    /// keeps the permissions the command carries. Returns the commit-time redaction snapshot
+    /// alongside the command — see StoredCommand.
     ///
     /// # Examples
     ///

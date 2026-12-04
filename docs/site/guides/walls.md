@@ -2,9 +2,9 @@
 
 A wall is a line segment in a scene. Each wall decides, separately, whether it
 stops sight, light, sound and movement. The GM draws walls with the wall tool
-and edits one by selecting it with the select tool while the scene shows its
-walls (see [Seeing walls](#seeing-walls)); the wall editor opens beside the tool
-rail.
+and edits one by clicking it with the wall tool, which draws every wall of the
+viewed level whether or not the scene shows its walls (see
+[Seeing walls](#seeing-walls)); the wall editor opens beside the tool rail.
 
 ## Blocking flags
 
@@ -82,8 +82,8 @@ While a scene does not draw its walls, the select tool does not pick, hover or h
 a plain wall, for the GM or for a player: a click on a plain wall's position selects
 nothing. A door wall is drawn and stays clickable, so a player or the GM can still open
 and close it. To edit an existing wall while the setting is off, activate the wall tool and
-click the wall, plain or door: the wall editor opens beside the tool, and you can move its
-points, change its flags, turn it into a door or back, or delete it. Nothing is sent to
+click the wall, plain or door: the wall editor opens beside the tool, and you can change its
+flags, turn it into a door or back, or delete it. A click on empty canvas closes the editor. Nothing is sent to
 players and the scene's **Walls** setting does not change.
 
 A scene document stores the setting as `wallsVisible` in its engine body.
