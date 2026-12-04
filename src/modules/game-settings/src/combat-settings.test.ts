@@ -129,6 +129,15 @@ describe("CombatSettings (world chain editor)", () => {
     expect(screen.getByTestId("gameSettings:combat-effective-combat.expiryNotice").textContent).toBe('"gm_only"');
   });
 
+  it("the effective-rules source column is blank for an engine default and names any other source", () => {
+    const scene = buildSceneDoc("w1", {}, "s1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ enforcement: "hard" }), scene), dispatchIntent: vi.fn() }) });
+    const sourceOf = (path: string): string | undefined =>
+      screen.getByTestId("gameSettings:combat-effective-" + path).parentElement!.querySelectorAll("td")[2]?.textContent ?? undefined;
+    expect(sourceOf("combat.enforcement")).toBe("gameSettings.source.world");
+    expect(sourceOf("combat.interpretation")).toBe("");
+  });
+
   it("the reset arrow appears only for a world leaf", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ enforcement: "hard" })), dispatchIntent: vi.fn() }) });
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.enforcement" })).toBeTruthy();
