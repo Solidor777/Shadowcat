@@ -3,7 +3,8 @@ import { render, fireEvent } from "@testing-library/svelte";
 import { ACTOR_SHEET_SECTION_CONTRACT, ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ActorSheet from "./ActorSheet.svelte";
-import SectionProbe from "./SectionProbe.svelte";
+import SectionProbe from "./__fixtures__/SectionProbe.svelte";
+import SectionProbeAlt from "./__fixtures__/SectionProbeAlt.svelte";
 import { sheetActor } from "./index";
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
@@ -64,11 +65,11 @@ describe("ActorSheet contributed sections", () => {
 
   it("renders every contributed section with the sheet's docId and systemPrefix, in order", () => {
     const contributions = new ContributionRegistry();
-    contributions.contribute({ id: "late", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 2, component: SectionProbe }, { module: "m2" });
+    contributions.contribute({ id: "late", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 2, component: SectionProbeAlt }, { module: "m2" });
     contributions.contribute({ id: "early", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 1, component: SectionProbe }, { module: "m1" });
     const context = setAppContextForTest({ documents: storeWith(fields), contributions, canEdit: () => true });
     const { getAllByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
-    expect(getAllByTestId("section-probe").map((n) => n.textContent)).toEqual(["a1|/system", "a1|/system"]);
+    expect(getAllByTestId("section-probe").map((n) => n.textContent)).toEqual(["a1|/system", "alt:a1|/system"]);
   });
 
   it("renders a section contributed after the sheet opened", async () => {

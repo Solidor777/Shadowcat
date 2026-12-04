@@ -114,4 +114,3 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   choosing User settings from the launcher leaves the Notes tab showing. Seen once while live-checking
   the label pass; not label related and not reproduced since. The crowding probe opened one panel per
   fresh page, so it does not exercise this path.
-

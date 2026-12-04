@@ -2346,7 +2346,7 @@ async fn drop_oldest_records(h: &Harness, drop: usize) {
         .unwrap();
 }
 
-/// Clears every record's round-start mark, as stored history from before the mark existed reads.
+/// Clears every record's round-start mark, as a record with no mark reads.
 async fn clear_round_start_marks(h: &Harness) {
     let (doc, mut engine) = history_of(h).await;
     for record in &mut engine.records {

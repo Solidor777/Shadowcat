@@ -70,15 +70,15 @@
     systemPrefix: string;
   }
 
-  // Contributed sections (`ACTOR_SHEET_SECTION_CONTRACT`) in ascending `order`; the registry is not
-  // a Svelte rune, so it gets its own subscriber bridge.
+  // Contributed sections (`ACTOR_SHEET_SECTION_CONTRACT`) in the registry's `entriesFor` order
+  // (ascending `order`, then insertion); the registry is not a Svelte rune, so it gets its own
+  // subscriber bridge.
   const subscribeContributions = createSubscriber((update) => ctx.contributions.subscribe(update));
   const sections = $derived.by(() => {
     subscribeContributions();
     return ctx.contributions
       .entriesFor(ACTOR_SHEET_SECTION_CONTRACT)
-      .map((e) => e.contribution)
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      .map((e) => e.contribution);
   });
 
   // Inventory: only embedded items directly under an actor doc (systemPrefix "/system")

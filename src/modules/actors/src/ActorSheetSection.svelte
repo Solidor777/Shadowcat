@@ -30,4 +30,5 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
+  .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
 </style>
