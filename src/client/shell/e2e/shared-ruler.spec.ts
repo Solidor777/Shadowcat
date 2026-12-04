@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { sceneOrigin } from "./stage-gestures";
 
@@ -36,7 +37,7 @@ test("a player's shared ruler reaches the GM while held and ends on release; off
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

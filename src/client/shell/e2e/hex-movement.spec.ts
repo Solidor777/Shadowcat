@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, stageCanvas, frameStage } from "./stage-gestures";
 import { pickDropdown, expectDropdownValue } from "./dropdown-support";
@@ -189,7 +189,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   await createAccount(gm, playerName, playerPassword);
   // Mint a player-role invite. The GM never names the account — the invitee redeems
   // the code from their own session — so this is the only seating path there is.
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -324,7 +324,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
-    await chooseOption(gm.getByLabel("Token owner"), playerName);
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({
       timeout: 15_000,
     });

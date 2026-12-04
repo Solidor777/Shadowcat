@@ -1,4 +1,5 @@
-import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 
@@ -110,7 +111,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -154,7 +155,7 @@ test("a sight and light fog region shrinks the player's lit area and clearing it
     await expect(bearer).toHaveCount(1);
     await bearer.getByTestId("actor-open").click();
     const bearerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(bearerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(bearerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await bearerSheet.getByLabel("Carried light").check();
     await expect(bearerSheet.getByLabel("Carried light")).toBeChecked();
     await closeActorSheet(bearerSheet);

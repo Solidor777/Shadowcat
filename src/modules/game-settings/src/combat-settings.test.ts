@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildResourceRegistryDoc, buildSceneDoc, type CombatDefaults, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -31,7 +30,7 @@ describe("CombatSettings (world chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ enforcement: "warn" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.interpretation");
-    await pickOption(sel, "spaces");
+    await pickOption(sel, { value: "spaces" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { enforcement: "warn" }, new: { enforcement: "warn", interpretation: "spaces" } }] },
     ]);
@@ -41,7 +40,7 @@ describe("CombatSettings (world chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ interpretation: "spaces" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.interpretation");
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { interpretation: "spaces" }, new: null }] },
     ]);
@@ -51,7 +50,7 @@ describe("CombatSettings (world chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ interpretation: "spaces", enforcement: "hard" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.interpretation");
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { interpretation: "spaces", enforcement: "hard" }, new: { enforcement: "hard" } }] },
     ]);
@@ -62,11 +61,11 @@ describe("CombatSettings (world chain editor)", () => {
     const store = storeWith(ws({ movementResource: "gold" }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.movementResource");
-    await pickOption(sel, "__none");
+    await pickOption(sel, { value: "__none" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: { movementResource: null } }] },
     ]);
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: null }] },
     ]);
@@ -113,11 +112,11 @@ describe("CombatSettings (world chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "visible" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.expiryNotice");
-    await pickOption(sel, "gm_only");
+    await pickOption(sel, { value: "gm_only" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { expiryNotice: "visible" }, new: { expiryNotice: "gm_only" } }] },
     ]);
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/combat", old: { expiryNotice: "visible" }, new: null }] },
     ]);
@@ -128,6 +127,15 @@ describe("CombatSettings (world chain editor)", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "gm_only" }), scene), dispatchIntent: vi.fn() }) });
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.expiryNotice" })).toBeTruthy();
     expect(screen.getByTestId("gameSettings:combat-effective-combat.expiryNotice").textContent).toBe('"gm_only"');
+  });
+
+  it("the effective-rules source column is blank for an engine default and names any other source", () => {
+    const scene = buildSceneDoc("w1", {}, "s1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ enforcement: "hard" }), scene), dispatchIntent: vi.fn() }) });
+    const sourceOf = (path: string): string | undefined =>
+      screen.getByTestId("gameSettings:combat-effective-" + path).parentElement!.querySelectorAll("td")[2]?.textContent ?? undefined;
+    expect(sourceOf("combat.enforcement")).toBe("gameSettings.source.world");
+    expect(sourceOf("combat.interpretation")).toBe("");
   });
 
   it("the reset arrow appears only for a world leaf", () => {

@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -166,7 +166,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -237,7 +237,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await gm.getByTestId("launcher-item-scene-tools:inspector").click();
     await activateTool(gm, "select");
     await clickAt(gm, PLAYER_START);
-    await chooseOption(gm.getByLabel("Token owner"), playerName);
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // --- Switch to Upper and place the NPC token there. ---
@@ -277,7 +277,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // for why that is the correct same-scene authoring path). ---
     await gm.getByTestId("tool-region").click();
     await gm.getByTestId("region-trigger-add").click();
-    await chooseOption(gm.getByTestId("region-trigger-effect"), "teleport");
+    await pickDropdown(gm.getByTestId("region-trigger-effect"), { label: "teleport" });
     await gm.getByTestId("region-trigger-teleport-x").fill(String(NPC_START.x));
     await gm.getByTestId("region-trigger-teleport-y").fill(String(NPC_START.y));
     const teleportElevation = gm.getByTestId("region-trigger-teleport-elevation");
@@ -390,7 +390,7 @@ test("region trigger: a ScrollingText overlay reaches the client on enter", asyn
   // Author a ScrollingText region trigger covering a cell the token will walk through.
   await page.getByTestId("tool-region").click();
   await page.getByTestId("region-trigger-add").click();
-  await chooseOption(page.getByTestId("region-trigger-effect"), "scrolling_text");
+  await pickDropdown(page.getByTestId("region-trigger-effect"), { label: "scrolling_text" });
   await page.getByTestId("region-trigger-scrolling-text").fill(ST_TEXT);
   await dragAt(page, ST_REGION_A, ST_REGION_B);
 

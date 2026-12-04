@@ -1,4 +1,5 @@
-import { test, expect, login, type WorkerAccount, chooseOption } from "./fixtures";
+import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 
 async function enterFreshWorld(
   page: import("@playwright/test").Page,
@@ -62,7 +63,7 @@ test("a theme switch applies immediately, persists to ui-state, and survives a r
       return false;
     }
   });
-  await chooseOption(themeSelect, "Slate (light)");
+  await pickDropdown(themeSelect, { label: "Slate (light)" });
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
   await persistResponse;
 
@@ -169,7 +170,7 @@ test("an isolated subtree keeps engine defaults under a non-default theme", asyn
 }) => {
   await enterFreshWorld(page, "Theme Isolation World", account);
   await page.getByTestId("topbar-settings").click();
-  await chooseOption(page.getByLabel("Theme"), "Slate (light)");
+  await pickDropdown(page.getByLabel("Theme"), { label: "Slate (light)" });
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
 
   const probe = await page.evaluate(() => {

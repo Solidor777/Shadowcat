@@ -2328,6 +2328,7 @@ async fn drop_oldest_records(h: &Harness, drop: usize) {
     let (doc, mut engine) = history_of(h).await;
     engine.records.drain(..drop);
     engine.cursor -= drop as u32;
+    engine.dropped += drop as u32;
     let change =
         crate::combat::ops::whole_engine_replace(&doc, serde_json::to_value(&engine).unwrap());
     h.room
@@ -2394,10 +2395,39 @@ async fn rewind_round_into_round_one_after_its_oldest_records_were_dropped_is_un
     assert_eq!(clock(&h).await, (1, Some(order[2])));
 }
 
-/// When the oldest retained record IS the current round's first turn, the round start is still
-/// held: `CombatRewindRound` lands on it, and a further step reports the earlier rounds gone.
+/// A re-sorted order after Start leaves round 1's records complete (nothing was dropped), so
+/// `CombatRewindRound` still reaches round 1's first turn, from round 2's first turn and from
+/// mid-round 1.
 #[tokio::test]
-async fn rewind_round_reaches_a_first_turn_that_retention_kept() {
+async fn rewind_round_into_round_one_survives_a_reorder_after_start() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    // Roll all and Sort rewrite `/engine/order` mid-round; moving the third combatant to the front stands in for either.
+    let mut engine = h.combat_engine().await;
+    engine.order = vec![order[2], order[0], order[1]];
+    h.set_combat_engine(engine).await;
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[2])), "round 2 turn 1");
+    assert!(send_combat(&h, &h.gm, 7, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[0])), "round 1 turn 1");
+    assert_eq!(history_of(&h).await.1.dropped, 0);
+}
+
+/// Once retention has dropped any record, the oldest retained record is not known to open its
+/// round, so `CombatRewindRound` is refused with `RewindUnreachable` even when that record
+/// happens to be the round's first turn, and the clock stays put.
+#[tokio::test]
+async fn rewind_round_refuses_to_trust_the_oldest_record_once_any_was_dropped() {
     let h = three_turn_harness().await;
     let order = h.combat_engine().await.order;
     assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
@@ -2408,17 +2438,13 @@ async fn rewind_round_reaches_a_first_turn_that_retention_kept() {
     drop_oldest_records(&h, 3).await;
     assert_eq!(clock(&h).await, (2, Some(order[1])));
 
-    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
-        .await
-        .succeeded());
-    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
-
     let Some(ServerMsg::CombatError { message, .. }) =
-        send_combat(&h, &h.gm, 7, rewind_round_msg).await
+        send_combat(&h, &h.gm, 6, rewind_round_msg).await
     else {
-        panic!("round 1 is no longer retained");
+        panic!("a run opening at the oldest retained record is unproven once records were dropped");
     };
     assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
 }
 
 /// With the first combatant defeated, every round opens with an auto-resolved entry: Previous

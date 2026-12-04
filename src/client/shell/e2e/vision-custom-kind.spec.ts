@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
 import { pickDropdown, countDropdownOption } from "./dropdown-support";
@@ -81,7 +81,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -132,7 +132,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     await expect(row).toHaveCount(1);
     await row.getByTestId("actor-open").click();
     const ownerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(ownerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(ownerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await closeActorSheet(ownerSheet);
     await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();
@@ -172,7 +172,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     await row.getByTestId("actor-open").click();
     const visionSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
     await visionSheet.getByTestId("vision-add").click();
-    await chooseOption(visionSheet.getByTestId("vision-mode-0"), "custom-1");
+    await pickDropdown(visionSheet.getByTestId("vision-mode-0"), { label: "custom-1" });
     await visionSheet.getByTestId("vision-range-0").fill("12");
     await visionSheet.getByTestId("vision-range-0").press("Tab");
     await closeActorSheet(visionSheet);

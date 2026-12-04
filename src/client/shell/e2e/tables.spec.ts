@@ -1,4 +1,5 @@
-import { test, expect, closeSheet, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, closeSheet, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 
 function stageHost(page: Page) {
@@ -129,7 +130,7 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

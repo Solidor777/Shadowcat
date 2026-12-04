@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 import { latchAttributeMax } from "./attribute-latch";
 import { clickScene } from "./stage-gestures";
@@ -47,7 +48,7 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -80,7 +81,7 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await gm.getByTestId("asset-pick-dialog").getByRole("button", { name: "tok.png" }).click();
   await gm.getByTestId("pick-confirm").click();
   await form.getByLabel("VFX", { exact: true }).check();
-  await chooseOption(form.getByLabel("VFX asset"), "anim.webp");
+  await pickDropdown(form.getByLabel("VFX asset"), { label: "anim.webp" });
   await form.getByRole("button", { name: "Create actor" }).click();
 
   // Select the actor row (its portrait button) so the place tool stamps a token of it. The name

@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 
 function stageHost(page: Page) {
@@ -40,7 +41,7 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -80,7 +81,7 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
     await expect(player.getByTestId("note-row")).toHaveCount(0);
 
     // The GM shares it (visibility: shared); the player's panel now lists it live.
-    await chooseOption(gmSheet.getByTestId("permissions-default"), "Can view");
+    await pickDropdown(gmSheet.getByTestId("permissions-default"), { label: "Can view" });
     await expect(player.getByTestId("note-row")).toHaveCount(1, { timeout: 15_000 });
 
     // Opening it shows the body with NO textarea/Edit control (the player is a reader, not the
@@ -116,7 +117,7 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
 
     // Sharing the child surfaces it under its parent (its `parent_id` resolves in the player's
     // view, so it nests rather than promoting to root).
-    await chooseOption(gmChildSheet.getByTestId("permissions-default"), "Can view");
+    await pickDropdown(gmChildSheet.getByTestId("permissions-default"), { label: "Can view" });
     await openPanel(player, "notes:panel");
     await expect(player.getByTestId("note-toggle")).toHaveCount(1, { timeout: 15_000 });
     await player.getByTestId("note-toggle").click();

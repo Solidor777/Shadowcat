@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildWorldSettingsDoc, buildSystemDefaultsDoc, deterministicId, SYSTEM_DEFAULTS_DOC_TYPE, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -29,7 +28,7 @@ describe("world defaults editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.movementRestriction");
-    await pickOption(sel, "revealed");
+    await pickOption(sel, { value: "revealed" });
 
     // The seeded doc is the empty overlay: the leaf's stored pre-image is
     // genuinely absent, so OCC's `old` is null even though the DISPLAYED
@@ -44,7 +43,7 @@ describe("world defaults editor", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.diagonalRule");
-    await pickOption(sel, "alternating");
+    await pickOption(sel, { value: "alternating" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/pathfinding/diagonalRule", old: null, new: "alternating" }] },
     ]);
@@ -70,7 +69,7 @@ describe("world defaults editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.movementModel");
-    await pickOption(sel, "continuous");
+    await pickOption(sel, { value: "continuous" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/movementModel", old: null, new: "continuous" }] },
@@ -91,7 +90,7 @@ describe("world defaults editor", () => {
 
     const rule = screen.getByLabelText("gameSettings.facingTurnRule");
     expect((await readOptions(rule)).selected).toBe("free");
-    await pickOption(rule, "own_turn");
+    await pickOption(rule, { value: "own_turn" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/facingTurnRule", old: null, new: "own_turn" }] },
     ]);

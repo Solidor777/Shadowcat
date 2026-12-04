@@ -1,4 +1,5 @@
-import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dblclickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
@@ -210,7 +211,7 @@ async function setupTorchScene(
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -264,7 +265,7 @@ async function setupTorchScene(
   await expect(watcher).toHaveCount(1);
   await watcher.getByTestId("actor-open").click();
   const watcherSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-  await chooseOption(watcherSheet.getByLabel("Owner", { exact: true }), playerName);
+  await pickDropdown(watcherSheet.getByLabel("Owner", { exact: true }), { label: playerName });
   await closeActorSheet(watcherSheet);
 
   await actors.getByLabel("Name", { exact: true }).fill("Bearer");
@@ -673,7 +674,7 @@ test("a player opens and closes a door on a scene that hides its walls, and is s
     // scene's Walls setting off.
     await clickAt(gm, { x: DOOR.x, y: (DOOR.y0 + DOOR.y1) / 2 });
     await expect(gm.getByTestId("wall-editor")).toBeVisible();
-    await chooseOption(gm.getByTestId("wall-door"), "Closed");
+    await pickDropdown(gm.getByTestId("wall-door"), { label: "Closed" });
     await activateTool(gm, "select");
 
     // Only the door reaches the player's store; the plain wall stays GM-only.

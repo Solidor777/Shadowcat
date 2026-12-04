@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
@@ -292,7 +293,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
   await login(gm, gmName, MEMBER_PASSWORD);
   await createAndEnterWorld(gm, worldName);
   await openPanel(gm, "settings:panel");
-  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
