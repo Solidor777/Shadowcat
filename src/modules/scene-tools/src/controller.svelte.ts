@@ -1247,7 +1247,8 @@ function drawLightRings(ctx: ToolContext, pos: Point, em: LightEmission): void {
  * existing light's marker to select it for editing (`ToolController.editingEntity`, which the
  * rail editor reads); drag a selected light to reposition it (an `/engine/x,y` update on
  * release, with the RAW stored position as the OCC pre-image). The reach rings preview via the
- * tool overlay while a light is selected or dragged. The tool rail hides this tool from non-GMs
+ * tool overlay while a light is selected or dragged, and redraw on every store change while a
+ * light is selected, so a radius edited in the rail editor moves the rings. The tool rail hides this tool from non-GMs
  * (`ToolRail`'s `visibleTools` filter) — a UI-only visibility gate, not a permission this
  * factory itself checks or enforces. No active scene → unhandled.
  * @param ctx The tool context; reads the active scene, snaps points, dispatches the intents.
@@ -1267,6 +1268,28 @@ export function makeLightTool(ctx: ToolContext, controller: ToolController): Sce
   let dragOrigin: Point = { x: 0, y: 0 };
   /** Whether the pointer moved since the down (a pure click selects without repositioning). */
   let moved = false;
+  /** Stops the store subscription that keeps the rings in step with the selected light, or
+   * `null` while none runs. */
+  let stopFollowing: (() => void) | null = null;
+
+  /** Starts redrawing the selected light's rings on each store change, so an edit made outside
+   * the canvas (the rail editor's radius fields) shows in the rings. Idempotent. A drag in
+   * progress draws its own rings at the pointer, so the redraw yields to it.
+   * @example
+   * ```
+   * // private helper; called when a light is selected or placed
+   * followSelectedLight();
+   * ```
+   */
+  const followSelectedLight = (): void => {
+    if (stopFollowing) return;
+    stopFollowing = ctx.documents.subscribe(() => {
+      const editing = controller.editingEntity;
+      if (dragId || editing?.kind !== "light") return;
+      const cur = readLight(editing.id);
+      if (cur) drawLightRings(ctx, cur.pos, cur.em);
+    });
+  };
 
   /** The light document's position and emission, read RAW from the store, or `null` when the
    * document is gone or malformed.
@@ -1305,6 +1328,7 @@ export function makeLightTool(ctx: ToolContext, controller: ToolController): Sce
         dragOrigin = cur.pos;
         moved = false;
         drawLightRings(ctx, cur.pos, cur.em);
+        followSelectedLight();
         return true;
       }
       const at = ctx.scene.snap(p);
@@ -1314,6 +1338,7 @@ export function makeLightTool(ctx: ToolContext, controller: ToolController): Sce
       // click would place ANOTHER light, not select this one).
       controller.editingEntity = { kind: "light", id: doc.id };
       drawLightRings(ctx, at, NEW_LIGHT_EMISSION);
+      followSelectedLight();
       return true;
     },
     onPointerMove(p: Point): void {
@@ -1342,6 +1367,8 @@ export function makeLightTool(ctx: ToolContext, controller: ToolController): Sce
       moved = false;
     },
     onDeactivate(): void {
+      stopFollowing?.();
+      stopFollowing = null;
       dragId = null;
       moved = false;
       ctx.scene.clearOverlay();
