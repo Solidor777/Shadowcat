@@ -1675,6 +1675,24 @@ test("a viewed scene with no background and no token shows the empty-scene block
   expect(withBackground.queryByText("stage.emptyScene")).toBeNull();
 });
 
+test("a viewed scene with a token on the viewed level and no background shows no empty-scene block", async () => {
+  const scene = { id: "s1", doc_type: "scene", engine: { grid: { kind: "square", size: 100 } }, system: {}, created_at: 0 };
+  const token = { id: "tok", doc_type: "token", parent_id: "s1", owner: null, engine: { x: 0, y: 0 }, system: {}, created_at: 0 };
+  const documents = {
+    query: (t: string) => (t === "scene" ? [scene] : t === "token" ? [token] : []),
+    get: (id: string) => (id === "s1" ? scene : id === "tok" ? token : undefined),
+    subscribe: () => () => {},
+    snapshot: () => [],
+    appliedSeq: 0,
+  } as unknown as ReadableDocuments;
+  const view = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents, subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(view.queryByText("stage.emptyScene")).toBeNull();
+  expect(view.queryByTestId("stage-empty-scene")).toBeNull();
+});
+
 test("the GM view controls sit in one named group holding both the ghost toggle and the vision select", async () => {
   const view = render(Stage, {
     props: { createBackend: async () => fakeBackend() },
