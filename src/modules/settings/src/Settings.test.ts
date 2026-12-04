@@ -49,6 +49,27 @@ describe("Settings theme picker", () => {
   });
 });
 
+describe("Settings saved note", () => {
+  afterEach(() => theme.setActive(DEFAULT_THEME_ID));
+
+  it("shows no note until a setting changes", () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).not.toContain("Saved");
+  });
+
+  it("shows Saved after the theme changes", async () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    await pickOption(screen.getByLabelText("settings.theme.label"), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved");
+  });
+
+  it("shows Saved after a performance setting changes", async () => {
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    await fireEvent.click(screen.getByTestId("perf-vfx"));
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved");
+  });
+});
+
 describe("Settings language picker", () => {
   it("labels each locale option with its own-language name", async () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });

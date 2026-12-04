@@ -47,11 +47,11 @@ describe("ProfileEditor", () => {
 
   it("shows a saved note after a successful save and drops it on the next edit", async () => {
     setup();
-    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+    expect(screen.queryByText("ui.saved")).toBeNull();
     await fireEvent.click(screen.getByText("settings.profile.save"));
-    expect(await screen.findByText("settings.profile.saved")).toBeTruthy();
+    expect(await screen.findByText("ui.saved")).toBeTruthy();
     await fireEvent.input(screen.getByLabelText("settings.profile.pronouns"), { target: { value: "x" } });
-    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+    expect(screen.queryByText("ui.saved")).toBeNull();
   });
 
   it("shows no saved note when the save is refused", async () => {
@@ -60,7 +60,7 @@ describe("ProfileEditor", () => {
     setup();
     await fireEvent.click(screen.getByText("settings.profile.save"));
     await screen.findByRole("alert");
-    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+    expect(screen.queryByText("ui.saved")).toBeNull();
   });
 
   it("starts from the stored profile and clears the colour with the clear button", async () => {

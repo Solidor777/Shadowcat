@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, SavedNote } from "@shadowcat/ui-kit";
   import { avatarUrl, updateProfile, uploadAvatar, deleteAvatar } from "@shadowcat/core";
 
   // Self-service display profile: colour accent, pronouns and avatar, shown to every signed-in
@@ -180,8 +180,7 @@
     </label>
     <div class="save-row">
       <button type="submit" class="btn-primary" disabled={busy}>{t("settings.profile.save")}</button>
-      <!-- The live region stays in the DOM so a screen reader announces the text when it appears. -->
-      <span class="saved" role="status">{saved ? t("settings.profile.saved") : ""}</span>
+      <SavedNote shown={saved} label={t("ui.saved")} />
     </div>
   </form>
   {#if error}
@@ -215,9 +214,6 @@
     display: flex;
     align-items: center;
     gap: var(--gap-group);
-  }
-  .saved {
-    color: var(--success);
   }
   .error {
     color: var(--danger);

@@ -22,6 +22,19 @@ export interface SettingsSectionState {
   readonly matched: boolean;
 }
 
+/** The context key under which `SettingsLayout` publishes its "Saved" sink; `SettingsChangeScope` reads it. */
+export const SETTINGS_SAVED_KEY = "shadowcat.settings-saved";
+
+/** The context key under which `SettingsChangeScope` publishes a `() => void` that reports one applied
+ * change; `Select` reads it because a `Select` raises no native change event. */
+export const SETTINGS_CHANGE_KEY = "shadowcat.settings-change";
+
+/** The sink `SettingsLayout` shares through `SETTINGS_SAVED_KEY`. */
+export interface SettingsSaved {
+  /** Shows the "Saved" note on the open page. */
+  mark(): void;
+}
+
 /** One collapsible section on a category page. A built-in section supplies `render`; a section
  * built from a contribution supplies `contribution`, whose component the layout mounts. */
 export interface SettingsCategorySection {

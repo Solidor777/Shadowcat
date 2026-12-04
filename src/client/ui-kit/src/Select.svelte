@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SELECT_MENU_MAX_OPTIONS, type SelectOption } from "./selectOptions";
-  import { tick } from "svelte";
+  import { getContext, tick } from "svelte";
+  import { SETTINGS_CHANGE_KEY } from "./settingsCategories";
   import Popover from "./Popover.svelte";
 
   let {
@@ -32,6 +33,9 @@
   let button = $state<HTMLButtonElement | null>(null);
   let optionEls = $state<HTMLElement[]>([]);
   let menuWidth = $state(0);
+
+  // Present only inside a `SettingsChangeScope`; a pick there is a setting applied at once.
+  const markChanged = getContext<(() => void) | undefined>(SETTINGS_CHANGE_KEY);
 
   const chosen = $derived(options.find((o) => o.value === value));
 
@@ -78,6 +82,7 @@
    */
   function pick(next: string): void {
     onchange(next);
+    markChanged?.();
     open = false;
     button?.focus();
   }

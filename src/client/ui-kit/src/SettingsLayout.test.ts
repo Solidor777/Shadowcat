@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import Harness from "./__fixtures__/SettingsLayoutHarness.svelte";
+import SavedHarness from "./__fixtures__/SettingsSavedHarness.svelte";
 
 const device = vi.hoisted(() => ({ value: "pc" as "pc" | "tablet" | "phone" }));
 vi.mock("./deviceClass.svelte", () => ({ deviceClass: () => device.value }));
@@ -121,5 +122,45 @@ describe("SettingsLayout arrow keys", () => {
     buttons[0]!.focus();
     await fireEvent.keyDown(buttons[0]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(buttons[1]);
+  });
+});
+
+describe("SettingsLayout saved note", () => {
+  it("shows no note before anything changes", () => {
+    render(SavedHarness);
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("shows Saved after a native control in a row changes", async () => {
+    render(SavedHarness);
+    await fireEvent.click(screen.getByLabelText("Toggle"));
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("shows Saved after a Select in a row picks an option", async () => {
+    render(SavedHarness);
+    await fireEvent.click(screen.getByRole("button", { name: /Choice/ }));
+    await fireEvent.click(screen.getByRole("option", { name: "Option B" }));
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("shows Saved after a row's reset button runs", async () => {
+    render(SavedHarness);
+    await fireEvent.click(screen.getByRole("button", { name: "Reset Resettable" }));
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("clears when another page opens", async () => {
+    const { container } = render(SavedHarness);
+    await fireEvent.click(screen.getByLabelText("Toggle"));
+    await fireEvent.click(container.querySelector("[data-category='drafts']")!);
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("shows nothing for a change outside a row or change scope", async () => {
+    const { container } = render(SavedHarness);
+    await fireEvent.click(container.querySelector("[data-category='drafts']")!);
+    await fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "x" } });
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 });

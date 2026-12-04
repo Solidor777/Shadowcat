@@ -1,9 +1,17 @@
 <script lang="ts">
   import { getContext, type Snippet } from "svelte";
   import Icon from "./Icon.svelte";
+  import SettingsChangeScope from "./SettingsChangeScope.svelte";
   import { ICONS } from "./icons";
   import { t } from "./i18n.svelte";
-  import { SETTINGS_FILTER_KEY, SETTINGS_SECTION_KEY, type SettingsFilter, type SettingsSectionState } from "./settingsCategories";
+  import {
+    SETTINGS_FILTER_KEY,
+    SETTINGS_SAVED_KEY,
+    SETTINGS_SECTION_KEY,
+    type SettingsFilter,
+    type SettingsSaved,
+    type SettingsSectionState,
+  } from "./settingsCategories";
 
   let {
     label,
@@ -30,6 +38,7 @@
   // Present only inside a `SettingsLayout`; elsewhere the row never hides.
   const filter = getContext<SettingsFilter | undefined>(SETTINGS_FILTER_KEY);
   const section = getContext<SettingsSectionState | undefined>(SETTINGS_SECTION_KEY);
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
   const hidden = $derived.by(() => {
     if (section?.matched) return false;
     const query = filter?.query.trim().toLowerCase() ?? "";
@@ -48,14 +57,17 @@
     {#if description}<span class="sc-settings-row-description">{description}</span>{/if}
   </div>
   <div class="sc-settings-row-control">
-    {@render children()}
+    <SettingsChangeScope>{@render children()}</SettingsChangeScope>
     {#if changed && onreset}
       <button
         type="button"
         class="sc-settings-row-reset btn-ghost"
         aria-label={t("ui.resetSetting", { setting: label })}
         title={t("ui.reset")}
-        onclick={() => onreset?.()}
+        onclick={() => {
+          onreset?.();
+          saved?.mark();
+        }}
       ><Icon svg={ICONS.reset} /></button>
     {/if}
   </div>

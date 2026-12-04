@@ -9,6 +9,7 @@
     Select,
     SettingsLayout,
     SettingsRow,
+    SettingsChangeScope,
     groupSections,
     type SelectOption,
     type SettingsCategory,
@@ -250,7 +251,7 @@
 {/snippet}
 
 {#snippet performanceSection()}
-  <PerformanceEditor />
+  <SettingsChangeScope><PerformanceEditor /></SettingsChangeScope>
 {/snippet}
 
 {#snippet profileSection()}

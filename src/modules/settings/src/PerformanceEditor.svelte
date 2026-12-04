@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { getContext } from "svelte";
+  import { getAppContext, Select, SETTINGS_CHANGE_KEY } from "@shadowcat/ui-kit";
   import type { PerformancePreset, PerformanceSettings } from "@shadowcat/core";
 
   const { t, performance } = getAppContext();
+  // Present inside the settings page's change scope; the reset button raises no change event, so it reports itself.
+  const markChanged = getContext<(() => void) | undefined>(SETTINGS_CHANGE_KEY);
 
   /** The named presets offered as radios; `"custom"` is not choosable directly (it appears as
    * a badge once any field diverges — see `PerformanceController.set`). */
@@ -121,7 +124,10 @@
   <label><input type="checkbox" data-testid="perf-idle-skip" checked={performance.current.idleSkip} onchange={toggle("idleSkip")} /> {t("performance.idleSkip")}</label>
   <label><input type="checkbox" data-testid="perf-reduced-motion" checked={performance.current.reducedMotion} onchange={toggle("reducedMotion")} /> {t("performance.reducedMotion")}</label>
   <label><input type="checkbox" data-testid="perf-show-stats" checked={performance.showStats} onchange={(e) => performance.setShowStats((e.currentTarget as HTMLInputElement).checked)} /> {t("performance.showStats")}</label>
-  <button type="button" data-testid="perf-reset" onclick={() => performance.setPreset("auto")}>{t("performance.reset")}</button>
+  <button type="button" data-testid="perf-reset" onclick={() => {
+    performance.setPreset("auto");
+    markChanged?.();
+  }}>{t("performance.reset")}</button>
 </fieldset>
 
 <style lang="scss">

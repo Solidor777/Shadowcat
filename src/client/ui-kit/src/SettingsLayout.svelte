@@ -2,9 +2,10 @@
   import { setContext, untrack } from "svelte";
   import { createArrowGroup } from "./arrowGroup";
   import { deviceClass } from "./deviceClass.svelte";
+  import SavedNote from "./SavedNote.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import { t } from "./i18n.svelte";
-  import { SETTINGS_FILTER_KEY, type SettingsCategory, type SettingsFilter } from "./settingsCategories";
+  import { SETTINGS_FILTER_KEY, SETTINGS_SAVED_KEY, type SettingsCategory, type SettingsFilter, type SettingsSaved } from "./settingsCategories";
 
   let {
     title,
@@ -38,6 +39,14 @@
   const filter: SettingsFilter = $state({ query: "" });
   setContext(SETTINGS_FILTER_KEY, filter);
 
+  /** Whether a setting applied at once since the open page was shown; drives the "Saved" note. */
+  let saved = $state(false);
+  setContext<SettingsSaved>(SETTINGS_SAVED_KEY, {
+    mark() {
+      saved = true;
+    },
+  });
+
   /** The text typed in the category search. */
   let categoryQuery = $state("");
   /** The id of the open page. */
@@ -61,6 +70,14 @@
   // The one Tab stop: the open page, or "All settings" while the open page is filtered out of the list.
   const stopId = $derived(pages.some((page) => page.id === active.id) ? active.id : ALL_ID);
   const tabs = $derived(deviceClass() !== "pc");
+
+  // The note describes the page it was raised on, so opening another page clears it.
+  $effect(() => {
+    void activeId;
+    untrack(() => {
+      saved = false;
+    });
+  });
 
   // Only `requestedCategory` triggers the effect: a category list that changes while the request
   // is still waiting must not re-run it.
@@ -150,7 +167,10 @@
       placeholder={t("ui.settingsSearch")}
       bind:value={filter.query}
     />
-    <h3 class="sc-settings-page-title">{active.label}</h3>
+    <div class="sc-settings-page-head">
+      <h3 class="sc-settings-page-title">{active.label}</h3>
+      <SavedNote shown={saved} label={t("ui.saved")} />
+    </div>
     {#if active.description}<p class="sc-settings-page-description">{active.description}</p>{/if}
     <!-- Keyed by id, not object: the category and section objects are rebuilt on a locale, role or
          contribution change, and a rebuilt section must keep its mounted state. -->
@@ -236,6 +256,11 @@
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
+  }
+  .sc-settings-page-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap-group);
   }
   .sc-settings-page-title {
     margin: 0;
