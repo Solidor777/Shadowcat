@@ -747,5 +747,5 @@ test("Tab moves group to group", async ({ page, account }) => {
   }
   expect(stops, "Tab never left the page within the limit").toBeLessThan(limit);
   // The three skip links count as stops; each control group is one stop.
-  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(15);
+  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(16);
 });

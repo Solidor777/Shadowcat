@@ -1362,14 +1362,27 @@ describe("Composer — emote over the sender's token", () => {
 });
 
 describe("Composer toolbar arrow keys", () => {
-  it("makes the pickers, link, layout, emoji and Send buttons one Tab stop, and leaves the input out of it", async () => {
+  it("makes the pickers, link, layout and emoji buttons one Tab stop, and leaves the input and Send as their own stops", async () => {
     renderComposer();
     const speak = speakAsPicker();
-    const stops = [speak, screen.getByTestId("doc-link-trigger"), screen.getByTestId("layout-trigger"), screen.getByTestId("emoji-trigger"), screen.getByText("chat.composer.send")];
-    expect(stops.filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+    const tools = [speak, screen.getByTestId("doc-link-trigger"), screen.getByTestId("layout-trigger"), screen.getByTestId("emoji-trigger")];
+    expect(tools.filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
     expect(document.getElementById("chat-composer-input")!.hasAttribute("tabindex")).toBe(false);
+    expect(screen.getByText("chat.composer.send").hasAttribute("tabindex")).toBe(false);
     speak.focus();
     await fireEvent.keyDown(speak, { key: "ArrowRight" });
     expect(document.activeElement).toBe(rollPicker());
+  });
+
+  it("keeps the tool group ahead of the input and Send in page order, so arrows never cross the input", async () => {
+    renderComposer();
+    const input = document.getElementById("chat-composer-input")!;
+    const emoji = screen.getByTestId("emoji-trigger");
+    const send = screen.getByText("chat.composer.send");
+    expect(emoji.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(input.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    emoji.focus();
+    await fireEvent.keyDown(emoji, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(speakAsPicker());
   });
 });
