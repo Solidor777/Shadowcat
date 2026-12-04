@@ -12,11 +12,12 @@ import {
   DEFAULT_CONE_ANGLE_DEGREES,
   parseColor,
   regionShapeOutline,
+  WALL_COLOR,
   type SceneTool,
   type Point,
   type ShapeNodeSpec,
 } from "@shadowcat/render";
-import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
+import { NotConnectedError, RequestTimeoutError, PathfindError, noticeOncePerGesture, buildTokenDoc, buildTokenFromActor, buildSceneEntityDoc, EMPTY_FOOTPRINTS, buildRegionDoc, reanchorRegion, buildRegionFromTemplate, setRegionVisibility, buildLightDoc, DEFAULT_LIGHT_EMISSION, buildUpdate, ownerFloorApplies, resolveViewedScene, sceneShowsWalls, isDoorWall, bandContains, type SceneEngine, type ReadableDocuments, type AssetResolver, type WireDocument, type TemplateRegionRefusal, type WireOperation, type PathResult, type MoveStream, type FootprintLookup, type LightEmission, type LightEngine, type RegionTrigger, type PortalTarget, type PortalOption, type RegionEngine, type RegionAnchor, type RegionShape, type CompoundShapePart, type CombatApi, type CombatEngine, type TokenEngine, type SceneToolMeta, type DoorState, type NotificationLevel, type WallEngine, type AmbientLightMode, type AmbientLightOverride, type RegionOcclusion } from "@shadowcat/core";
 import type { SceneInteraction, ActorSelection, TokenSelection, ShareRulerPreference, TFunc, AppContext } from "@shadowcat/ui-kit";
 import type { WorldRole } from "@shadowcat/types";
 import { RulerSharer } from "./ruler-share";
@@ -1141,15 +1142,13 @@ function hasExtent(mode: DrawMode, a: Point, b: Point, freehand: number[]): bool
   return Math.hypot(b.x - a.x, b.y - a.y) >= 1;
 }
 
-/** Wall preview/segment color (matches the WallView render color). */
-const WALL_COLOR = 0xe0a23b;
-
 /** Drag to draw a wall segment (snapped endpoints); release persists a `wall` doc
  * (`blocksSight`+`blocksMove`+`blocksLight`, all three). The server's collision check reads the
  * same `seg`. The tool rail hides this tool from non-GMs (`ToolRail`'s `visibleTools`
  * filter) — that is a UI-only visibility gate, not a permission this factory itself checks or
- * enforces. A click (a gesture with no extent) on an existing wall of the scene, plain or door,
- * picks it into `controller.editingEntity` for the rail's wall editor; the tool draws every wall
+ * enforces. A click (a gesture with no extent) on an existing wall of the scene's viewed level,
+ * plain or door, picks it into `controller.editingEntity` for the rail's wall editor, and a click
+ * that hits no wall clears that selection; the tool draws every wall
  * (`revealsWalls`), so this picks walls the scene hides from players without changing the scene's
  * setting or sending anything. A drag, even one that starts on a wall, draws a new wall. No active
  * scene → unhandled.
@@ -1182,9 +1181,14 @@ export function makeWallTool(ctx: ToolContext, controller: ToolController): Scen
       const scene = activeScene(ctx);
       const b = ctx.scene.snap(p);
       if (scene && Math.hypot(b.x - anchor.x, b.y - anchor.y) < 1) {
-        const walls = ctx.documents.query("wall").filter((w) => w.parent_id === scene.id);
+        // Only the viewed level's walls are drawn (the wall layer scopes by `bandContains` at the
+        // level's `bottom`), so only those are pickable; a click that hits none clears the selection.
+        const level = ctx.viewedLevelBand?.() ?? null;
+        const walls = ctx.documents
+          .query("wall")
+          .filter((w) => w.parent_id === scene.id && (level === null || bandContains((w.engine as WallEngine | undefined)?.elevation ?? null, level.bottom)));
         const hit = topWallAt(walls, p);
-        if (hit) controller.editingEntity = { kind: "wall", id: hit };
+        controller.editingEntity = hit ? { kind: "wall", id: hit } : null;
       } else if (scene) {
         ctx.dispatchIntent([
           {

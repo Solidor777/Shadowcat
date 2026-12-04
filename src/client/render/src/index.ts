@@ -8,7 +8,7 @@ export type { TokenBarsHost, TokenOwnerRingHost } from "./token-view";
 export { defaultTokenTextureKey } from "./default-token-art";
 export { DrawingView, drawingShapeSpec } from "./drawing-view";
 export { TemplateView, templateShapeSpec } from "./template-view";
-export { WallView } from "./wall-view";
+export { WallView, WALL_COLOR } from "./wall-view";
 export { RegionView, regionShapeSpec, regionShapeOutline } from "./region-view";
 export { LightView } from "./light-view";
 export { PingView, type PingRing } from "./ping-view";

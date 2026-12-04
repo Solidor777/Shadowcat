@@ -5,8 +5,9 @@ import type { ShapeNodeSpec } from "./types";
 import { sceneScopedDocs } from "./scene-scope";
 
 /** Walls render as a stroked amber segment (the theme's warning amber, distinct from the danger
- * red) over a dark edge stroke that keeps the line legible on any map art. */
-const WALL_COLOR = 0xe0a23b;
+ * red) over a dark edge stroke that keeps the line legible on any map art. The wall tool's preview
+ * stroke reads the same constant, so a wall being drawn matches the wall it becomes. */
+export const WALL_COLOR = 0xe0a23b;
 /** Colour of the edge stroke drawn under a wall line (the theme's slate-950). */
 const WALL_EDGE_COLOR = 0x16161f;
 /** Width of a wall line, in scene units. */
