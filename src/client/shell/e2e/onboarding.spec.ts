@@ -138,6 +138,11 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
 
+  // On the expanded layout the offer starts right of the tool rail, so no tool sits under it.
+  const railBox = await page.locator(".toolrail").boundingBox();
+  const wideOffer = await offer.boundingBox();
+  expect(wideOffer?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0));
+
   // On a narrow screen the offer sits under the top bar, clear of the panel switcher tabs along the
   // bottom and of the chat composer, which the compact layout draws mid-screen.
   await page.setViewportSize({ width: 700, height: 900 });
