@@ -380,6 +380,8 @@ export class RenderEngine implements SceneToolHost {
   private visionSeen = false;
   /** The scene id the camera was last auto-fitted to, so each viewed scene fits once. */
   private fittedScene: string | null = null;
+  /** The background asset id of the viewed scene when {@link fittedScene} was fitted; a change refits. */
+  private fittedBackground: string | null = null;
   /** The last derived visibility, re-rendered when the GM fog preview toggles. */
   private lastInput: VisibilityInput = { mode: "all", visible: [], explored: [], perceived: [] };
   /** Ids of tokens the latest applied `vision` frame reports as perceived ONLY through a
@@ -1921,7 +1923,7 @@ export class RenderEngine implements SceneToolHost {
     this.applyCamera();
   }
 
-  /** Fits the camera once per viewed scene, on the first ticker frame that has a viewport, the
+  /** Fits the camera once per viewed scene and per change of its background picture, on the first ticker frame that has a viewport, the
    * scene document and (when a vision channel is wired and {@link RenderEngineOpts.fitWaitsForVision}
    * is not `false`) a received vision frame.
    * @example
@@ -1932,11 +1934,16 @@ export class RenderEngine implements SceneToolHost {
    */
   private fitOnFirstFrame(): void {
     const scene = this.viewedScene();
-    if (scene === null || scene === this.fittedScene) return;
+    if (scene === null) return;
+    const doc = this.opts.store.get(scene);
+    const background = (doc?.engine as SceneEngine | undefined)?.background ?? null;
+    // A changed background picture reframes the view, like a scene switch does.
+    if (scene === this.fittedScene && background === this.fittedBackground) return;
     if (this.viewport.width <= 0 || this.viewport.height <= 0) return;
     if (this.opts.subscribeScene && this.opts.fitWaitsForVision !== false && !this.visionSeen) return;
-    if (!this.opts.store.get(scene)) return;
+    if (!doc) return;
     this.fittedScene = scene;
+    this.fittedBackground = background;
     this.fitToVisible();
   }
 

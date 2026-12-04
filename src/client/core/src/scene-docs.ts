@@ -678,6 +678,39 @@ function resolveBounds(b: SceneDimensions | null | undefined): SceneDimensions {
   return DEFAULT_SCENE_BOUNDS;
 }
 
+/** The grid facts {@link boundsForPicture} reads. */
+export interface PictureGrid {
+  /** The grid kind: `"hex"` or anything else (square). */
+  kind: string;
+  /** The cell size in pixels (> 0). */
+  size: number;
+}
+
+/** Scene bounds, in grid cells, that cover a background picture of the given pixel size.
+ * Square grid: `ceil(px / size)` per axis, so the picture never extends past the bounds and the
+ * bounds stay whole cells. Hex grid (pointy, axial pitch as in `Grid.authoredOutline`): the rows
+ * span `1.5 * size` each plus a `0.5 * size` end cap, and every row after the first shifts right by
+ * half a cell, so the columns shed `(rows - 1) / 2` of the width; both counts are at least 1.
+ * @param widthPx The picture's pixel width (finite, > 0).
+ * @param heightPx The picture's pixel height (finite, > 0).
+ * @param grid The scene's grid; `size` is the cell size in pixels (> 0).
+ * @returns The bounds in whole grid cells.
+ * @example
+ * ```ts
+ * boundsForPicture(1400, 1050, { kind: "square", size: 100 }); // { width: 14, height: 11 }
+ * ```
+ */
+export function boundsForPicture(widthPx: number, heightPx: number, grid: PictureGrid): SceneDimensions {
+  const s = grid.size;
+  if (grid.kind === "hex") {
+    const colPitch = Math.sqrt(3) * s;
+    const rows = Math.max(1, Math.ceil((heightPx - 0.5 * s) / (1.5 * s)));
+    const cols = Math.max(1, Math.ceil(widthPx / colPitch - (rows - 1) / 2));
+    return { width: cols, height: rows };
+  }
+  return { width: Math.ceil(widthPx / s), height: Math.ceil(heightPx / s) };
+}
+
 /** Fail-closed padding resolve, the client twin of the server's `sanitize_padding_cells`: a margin
  * that is absent, non-finite or negative is `0` (no margin), never a larger envelope.
  * Internal helper — not exported from the package.

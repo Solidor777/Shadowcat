@@ -250,6 +250,47 @@ describe("SceneBrowserPanel", () => {
     expect(op.changes[0].new).toBe("asset-1");
   });
 
+  it("picking a picture of known size writes the scene bounds in cells and removes a stale offset and scale in the same update", async () => {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [
+      { op: "create", doc: buildSceneDoc("w1", { grid: { kind: "square", size: 50, distance: null }, bounds: { width: 20, height: 20 }, backgroundOffset: { x: 5, y: 7 }, backgroundScale: 2 }, "sA") },
+    ] });
+    const { listAssets } = await import("@shadowcat/core");
+    vi.mocked(listAssets).mockResolvedValue([
+      { id: "asset-1", world_id: "w1", original_name: "bg.png", content_type: "image/png", width: 1400, height: 1050 } as never,
+    ]);
+    const sent: unknown[] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 0, "background");
+    await vi.waitFor(() => expect(utils.getAllByRole("button", { name: "bg.png" }).length).toBeGreaterThan(0));
+    await fireEvent.click(utils.getAllByRole("button", { name: "bg.png" })[0]);
+
+    const ops = sent[0] as { changes: { path: string; old: unknown; new: unknown }[] }[];
+    expect(ops).toHaveLength(1);
+    expect(ops[0].changes).toEqual([
+      { path: "/engine/background", old: null, new: "asset-1" },
+      { path: "/engine/bounds", old: { width: 20, height: 20 }, new: { width: 28, height: 21 } },
+      { path: "/engine/backgroundOffset", old: { x: 5, y: 7 }, new: null, remove: true },
+      { path: "/engine/backgroundScale", old: 2, new: null, remove: true },
+    ]);
+  });
+
+  it("a picture with no known pixel size changes only the background", async () => {
+    const store = seed();
+    const { listAssets } = await import("@shadowcat/core");
+    vi.mocked(listAssets).mockResolvedValue([
+      { id: "asset-1", world_id: "w1", original_name: "bg.png", content_type: "image/png", width: null, height: null } as never,
+    ]);
+    const sent: unknown[] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops) });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 0, "background");
+    await vi.waitFor(() => expect(utils.getAllByRole("button", { name: "bg.png" }).length).toBeGreaterThan(0));
+    await fireEvent.click(utils.getAllByRole("button", { name: "bg.png" })[0]);
+    expect((sent[0] as { changes: unknown[] }[])[0].changes).toHaveLength(1);
+  });
+
   it("picking an asset on a scene that already has a background dispatches with old equal to the existing value", async () => {
     const store = seed();
     const { listAssets } = await import("@shadowcat/core");

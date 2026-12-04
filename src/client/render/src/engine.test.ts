@@ -2488,6 +2488,25 @@ describe("fit to the visible map", () => {
     expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
   });
 
+  it("refits when the viewed scene's background picture changes, and not on other changes", () => {
+    const { backend, engine, frame } = makeFitEngine();
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const fitted = { ...backend.camera! };
+    engine.camera.panBy(40, 0);
+    engine.applyCamera();
+    const store = (engine as unknown as { opts: { store: DocumentStore } }).opts.store;
+    store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: null, new: true }] }] });
+    backend.runTicker(16);
+    expect(backend.camera!.x).toBe(fitted.x + 40);
+    store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [
+      { path: "/engine/background", old: null, new: "asset-1" },
+      { path: "/engine/bounds", old: null, new: { width: 14, height: 11 } },
+    ] }] });
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 0, y: 0, w: 1400, h: 1100 }, view));
+  });
+
   it("does not refit on a later frame, and fitToVisible refits", () => {
     const { backend, engine, frame } = makeFitEngine();
     frame({ mode: "all" });

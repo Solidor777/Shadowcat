@@ -1,7 +1,7 @@
 import { test, expect, describe, it } from "vitest";
 import { buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, setNameHidden, buildFactionRegistryDoc, buildConditionRegistryDoc, buildItemDoc, ITEM_DOC_TYPE, deterministicId, type TokenEngine, type ActorEngine, type Faction, type Condition, type SceneEngine, type SceneDimensions, type TokenVisual, type FaceVisual, type AnimatedSource } from "./scene-docs";
 import {
-  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS,
+  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture,
   type WireDocument, type WorldSettingsEngine,
 } from "./scene-docs";
 import { buildLightGradationDoc, resolveGradation, DEFAULT_GRADATION, buildVisionModesDoc, resolveVisionModes, SEED_VISION_MODES, buildLightDoc, type LightEngine } from "./scene-docs";
@@ -28,6 +28,24 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
   return s;
 }
+
+describe("boundsForPicture", () => {
+  it("a square grid rounds each axis up to whole cells so the picture fits inside", () => {
+    expect(boundsForPicture(1400, 1050, { kind: "square", size: 100 })).toEqual({ width: 14, height: 11 });
+    expect(boundsForPicture(1400, 1000, { kind: "square", size: 100 })).toEqual({ width: 14, height: 10 });
+    expect(boundsForPicture(10, 10, { kind: "square", size: 70 })).toEqual({ width: 1, height: 1 });
+  });
+
+  it("a hex grid covers the picture by the pointy axial pitch, at least one cell per axis", () => {
+    const s = 50;
+    const b = boundsForPicture(1000, 800, { kind: "hex", size: s });
+    expect(b.height).toBe(Math.ceil((800 - 0.5 * s) / (1.5 * s)));
+    // The extent `Grid.authoredOutline` spans: sqrt(3)*s*(w + (h - 1) / 2) wide, 1.5*s*h + 0.5*s tall.
+    expect(Math.sqrt(3) * s * (b.width + (b.height - 1) / 2)).toBeGreaterThanOrEqual(1000);
+    expect(1.5 * s * b.height + 0.5 * s).toBeGreaterThanOrEqual(800);
+    expect(boundsForPicture(1, 1, { kind: "hex", size: s })).toEqual({ width: 1, height: 1 });
+  });
+});
 
 describe("resolveSceneSettings", () => {
   it("falls back to built-in defaults when no world-settings doc and no scene overrides", () => {
