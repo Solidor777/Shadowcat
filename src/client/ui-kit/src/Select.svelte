@@ -1,17 +1,5 @@
-<script module lang="ts">
-  /** One choice of a `Select`. */
-  export interface SelectOption {
-    /** The value reported through `onchange` when this option is picked. */
-    value: string;
-    /** Translated text shown for the option. */
-    label: string;
-  }
-
-  /** Longest list drawn as an app-styled listbox; a longer list falls back to the native select, whose own scrolling and search suit it. */
-  export const SELECT_MENU_MAX_OPTIONS = 12;
-</script>
-
 <script lang="ts">
+  import { SELECT_MENU_MAX_OPTIONS, type SelectOption } from "./selectOptions";
   import { tick } from "svelte";
   import Popover from "./Popover.svelte";
 

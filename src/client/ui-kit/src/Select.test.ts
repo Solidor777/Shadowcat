@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen, waitFor } from "@testing-library/svelte";
-import Select, { SELECT_MENU_MAX_OPTIONS } from "./Select.svelte";
+import Select from "./Select.svelte";
+import { SELECT_MENU_MAX_OPTIONS } from "./selectOptions";
 
 afterEach(cleanup);
 

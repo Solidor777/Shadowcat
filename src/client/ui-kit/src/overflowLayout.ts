@@ -1,4 +1,4 @@
-/** How an {@link OverflowBar} shows its items at a given width. */
+/** How an `OverflowBar` shows its items at a given width. */
 export interface OverflowLayout {
   /** `full`: every item with its label; `icons`: every item as an icon alone; `overflow`: a prefix as icons plus a More button. */
   mode: "full" | "icons" | "overflow";
