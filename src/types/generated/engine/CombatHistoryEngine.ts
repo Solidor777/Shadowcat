@@ -32,6 +32,6 @@ cursor: number,
 /**
  * How many of the oldest records retention has evicted over the combat's life. `0` means
  * `records[0]` is the combat's first record, so round 1 is complete exactly when this is `0`.
- * Absent from a body stored before the field existed, which reads as `0`.
+ * A body without the key reads as `0`.
  */
 dropped: number, };

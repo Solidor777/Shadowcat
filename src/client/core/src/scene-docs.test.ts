@@ -824,7 +824,7 @@ describe("combat document builders", () => {
     expect(d.doc_type).toBe(COMBAT_HISTORY_DOC_TYPE);
     expect(d.parent_id).toBe("combat-1");
     expect(d.permissions.default).toBe("none");
-    expect(d.engine).toEqual({ records: [], cursor: 0 });
+    expect(d.engine).toEqual({ records: [], cursor: 0, dropped: 0 });
   });
 });
 

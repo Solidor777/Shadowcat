@@ -79,24 +79,21 @@
       width: fit-content;
     }
   }
-  /* Narrow screens: the compact layout puts the chat composer and the tool rail in the middle of the
-     screen, so the toast sits at the bottom above the status bar row, where the stage is empty. It
-     spans the width so its three buttons wrap inside the viewport. */
+  /* Narrow screens: the compact layout stacks the panel switcher bar, the tool strip (whose height
+     depends on the tools shown) and the status bar row along the bottom, with the chat composer and
+     tool rail mid-screen. A toast anchored to the bottom would cover the switcher tabs, so it sits
+     just under the top bar, over the panel area's top edge, which holds no tab or action control.
+     It spans the width so its three buttons wrap inside the viewport. */
   @media (max-width: 48rem) {
     .offer {
-      top: auto;
-      bottom: calc(var(--statusbar-height) + var(--space-2));
+      top: calc(var(--topbar-height) + var(--space-2));
+      bottom: auto;
       transform: none;
       margin-inline: 0;
       right: var(--space-3);
       left: var(--space-3);
       width: auto;
       max-width: none;
-    }
-  }
-  @media (max-width: 48rem) and (pointer: coarse) {
-    .offer {
-      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
     }
   }
 </style>

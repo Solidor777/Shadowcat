@@ -160,6 +160,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
       );
       expect(overflow, `rows wider than the panel at ${width}px`).toBe(0);
     }
+    await gm.setViewportSize(VIEWPORT);
     // The "your turn" notice is a toast that auto-dismisses after 5 s and fires the moment the clock
     // lands on the player's own row — which may be the very first turn — so its latch is installed
     // BEFORE Start and read once the advance loop below has landed there. A polled visibility
@@ -226,7 +227,11 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(player.getByTestId(npcRowTestId!)).toHaveCount(1, { timeout: 15_000 });
 
     // Rewind — the previous row is current again on both browsers.
+    // The round readout changes in the same command as the current row, and rewinding from a round's
+    // first turn also steps the round back, so the round is read only once the current row has moved.
+    const currentBeforeRewind = await gm.locator('[aria-current="true"]').getAttribute("data-testid");
     await gm.getByTestId("combat-tracker:rewind").click();
+    await expect(gm.locator('[aria-current="true"]')).not.toHaveAttribute("data-testid", currentBeforeRewind!, { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -242,16 +247,23 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
 
     // The row menu: the GM's "…" button opens the four entries; Clear initiative empties that row's
-    // initiative (its dice button returns); Remove asks first, and cancelling keeps the row.
-    const menuRow = gm.getByTestId(npcRowTestId!);
+    // initiative (its dice button returns); Remove asks first, and cancelling keeps the row. The row
+    // is one that does not hold the turn: the turn-holder's Remove is disabled, and which row holds
+    // the turn follows the random initiative.
+    const menuRowTestId = await gm
+      .locator('[data-testid^="combat-tracker:row-"]:not([aria-current="true"])')
+      .first()
+      .getAttribute("data-testid");
+    expect(menuRowTestId).toBeTruthy();
+    const menuRow = gm.getByTestId(menuRowTestId!);
     await menuRow.getByRole("button", { name: "Combatant actions" }).click();
     await expect(gm.getByTestId("context-menu").getByRole("menuitem")).toHaveCount(4);
     await gm.getByTestId("context-menu-item-clear").click();
-    await expect(menuRow.getByTestId(npcRowTestId!.replace("combat-tracker:row-", "combat-tracker:roll-"))).toBeVisible({ timeout: 15_000 });
+    await expect(menuRow.getByTestId(menuRowTestId!.replace("combat-tracker:row-", "combat-tracker:roll-"))).toBeVisible({ timeout: 15_000 });
     await menuRow.getByRole("button", { name: "Combatant actions" }).click();
     await gm.getByTestId("context-menu-item-remove").click();
     await gm.getByTestId("confirm-dialog-cancel").click();
-    await expect(gm.getByTestId(npcRowTestId!)).toHaveCount(1);
+    await expect(gm.getByTestId(menuRowTestId!)).toHaveCount(1);
 
     // End combat asks for confirmation, then the tracker shows the empty state and the combat is
     // gone for the player.

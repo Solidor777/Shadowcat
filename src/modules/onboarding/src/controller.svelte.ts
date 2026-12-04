@@ -147,8 +147,8 @@ export class TourController {
       return;
     }
     const env = this.#env;
-    if (env === null || this.#offered || this.active !== null) return;
     this.#deciding = false;
+    if (env === null || this.#offered || this.active !== null) return;
     const [first] = offerableTours(env.tours(), env.viewer(), this.deps.progress, env.resolve);
     if (first === undefined) return;
     this.#offered = true;
@@ -217,6 +217,7 @@ export class TourController {
     const [stepIndex] = shown;
     if (stepIndex === undefined) return false;
     this.#revealStep(tour, stepIndex, this.#env);
+    this.#deciding = false;
     this.offer = null;
     this.active = { tour, stepIndex, shown };
     return true;
@@ -255,6 +256,7 @@ export class TourController {
   dismissOffer(): void {
     const offered = this.offer;
     if (offered !== null && this.#env !== null) this.deps.progress.markDone(offered, this.#env.viewer().world);
+    this.#deciding = false;
     this.offer = null;
     this.howTo = true;
   }
@@ -272,6 +274,7 @@ export class TourController {
       const world = this.#env.viewer().world;
       for (const tour of this.#env.tours()) this.deps.progress.markDone(tour, world);
     }
+    this.#deciding = false;
     this.offer = null;
     this.howTo = true;
   }

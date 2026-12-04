@@ -522,8 +522,8 @@ fn combat_history_records_are_capped_and_cursor_in_range() {
     assert!(h.validate().is_ok());
 }
 
-/// A history body stored before `dropped` existed has no such key: it still parses and reads as
-/// `0`, and a stored `dropped` round-trips.
+/// A history body without a `dropped` key still parses and reads as `0`, and a stored `dropped`
+/// round-trips.
 #[test]
 fn a_stored_history_without_dropped_loads_as_zero() {
     let old: CombatHistoryEngine =

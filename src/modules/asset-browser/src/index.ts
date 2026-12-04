@@ -2,7 +2,8 @@ import { PANEL_CONTRACT, SETTINGS_SECTION_CONTRACT, type Module } from "@shadowc
 import { registerSetting } from "@shadowcat/module-settings";
 import AssetBrowserPanel from "./AssetBrowserPanel.svelte";
 import AssetPickOverlay from "./AssetPickOverlay.svelte";
-import { assetLayoutPreference, type LayoutChoice } from "./layoutPreference.svelte";
+import type { LayoutChoice } from "@shadowcat/ui-kit";
+import { assetLayoutPreference } from "./layoutPreference.svelte";
 
 export {
   folderChildren,

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Inspector section for the selected token: every per-token control the Actors panel used to
-  // stack above its list, in the same order, then the speak-as control, then (GM only) the actor
-  // editors and the delete button. The Inspector panel mounts it for a single selected token.
+  // Inspector section for the selected token: the per-token controls (owner, rotation, quick
+  // edit, light, vision, movement, disposition, identity, emission, bars, visual and the owner
+  // ring), then the speak-as control, then (GM only) the actor editors and the delete button. The Inspector panel mounts it for a single selected token.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, confirmDialog, Icon, ICONS } from "@shadowcat/ui-kit";
   import { actorDisplayName, buildUpdate, ownerFloorApplies, resolveTokenActor, type TokenEngine, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";

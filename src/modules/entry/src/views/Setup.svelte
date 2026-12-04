@@ -2,7 +2,8 @@
   import { setup } from "../entryApi";
   import { t, PasswordField, disabledReason } from "@shadowcat/ui-kit";
 
-  /** Shortest admin password the server accepts; the server stays the authority and this only drives the form's own messages. */
+  /** Shortest admin password the server accepts; the server stays the authority and this only drives the form's own messages.
+   * Same value as the server's `MIN_ADMIN_PASSWORD_LEN`; change them together. */
   const MIN_ADMIN_PASSWORD_LENGTH = 12;
 
   let {

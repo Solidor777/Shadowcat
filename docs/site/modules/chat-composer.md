@@ -25,20 +25,22 @@ claiming the same singleton contract.
 
 ## Layout and pickers
 
-The pickers (speak as, roll visibility, link, image) sit in a thin row. The input and Send share one line.
-Speak as lists the current user's username first, then the actors they may speak as. The roll picker offers
+The composer is two groups. The picker group holds Speak as, the roll picker, Link, Image (when the world allows inline images)
+and the layout button, in that order. The input group holds the emoji button, the input and Send, in that order; when
+the row is too narrow for all three, the input and Send wrap to a second line below the emoji button. Speak as lists the current user's username first, then the actors they may speak as. The roll picker offers
 Public (default), Blind and Self; it keeps its value across sends. On send, a message that starts with
 `/roll` or `/r` and no audience command of its own gets `/blindroll` or `/selfroll` in place of that
 command; a typed `/blindroll`, `/selfroll` or other audience command wins over the picker.
 
-The layout button at the end of the picker row opens a menu for the `chat-composer.layout` setting
-(per device, stored in `localStorage`). Auto draws the pickers, the input and Send in one row when the
-composer is at least `COMPOSER_HORIZONTAL_MIN_PX` (560) wide, and stacks the pickers above the input row
+The layout button at the end of the picker group opens a menu for the `chat-composer.layout` setting
+(per device, stored in `localStorage` under `shadowcat.chatComposerLayout`). The menu and the setting row share one
+list of choices and one set of label keys (`COMPOSER_LAYOUT_LABEL_KEYS`). Auto draws the picker group and the input group in one
+row when the composer is at least `COMPOSER_HORIZONTAL_MIN_PX` (560) wide, and stacks the picker group above the input group
 when it is narrower. Vertical and Horizontal force a shape.
 
 ## Emoji
 
-The smiley button at the end of the input row opens a flyout of about 120 emoji in a scrolling grid
+The smiley button at the start of the input group, left of the input, opens a flyout of about 120 emoji in a scrolling grid
 (44px cells; the row length follows the flyout width; arrow keys move between emoji). Picking an emoji
 with text in the box inserts it at the caret. With an empty box it sends the emoji as a message of its own.
 
@@ -72,7 +74,11 @@ viewer cannot see it. An explicit label (`[[doc:<id>|Label]]`) is kept as writte
 ## Public API
 
 - `@shadowcat/module-chat-composer` exports `EmoteOverTokenPreference` and `EMOTE_OVER_TOKEN_STORAGE_KEY`
-  (the per-device toggle, in `localStorage`).
+  (the per-device toggle, in `localStorage`), `ComposerLayoutPreference` (its choice is read from `.value`),
+  `COMPOSER_LAYOUT_STORAGE_KEY`, `COMPOSER_LAYOUT_LABEL_KEYS`, `COMPOSER_HORIZONTAL_MIN_PX` and `resolveComposerLayout`.
+- `@shadowcat/ui-kit` exports `StoredPreference`, `choiceCodec` and `flagCodec` (a per-device preference kept in
+  `localStorage`), and `LAYOUT_CHOICES` with the `LayoutChoice` type (`"auto"`, `"vertical"`, `"horizontal"`), which the
+  composer and the asset browser share.
 - `@shadowcat/ui-kit` exports `isEmojiOnly(text)`: `true` when the trimmed text is one to three emoji grapheme
   clusters and nothing else. `ICONS.smiley` is the new smiley icon.
 

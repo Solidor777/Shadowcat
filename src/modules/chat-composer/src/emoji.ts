@@ -22,8 +22,8 @@ export function emoteByteLength(s: string): number {
 }
 
 /**
- * The emoji the picker offers, in display order: the ten glyphs the tool rail's emote palette
- * used to offer, then common smileys, hands, hearts and game objects. Each entry is one Unicode
+ * The emoji the picker offers, in display order: the ten quick-reaction
+ * glyphs, then common smileys, hands, hearts and game objects. Each entry is one Unicode
  * emoji sequence (drawn by the platform font, so no image set and no image licence), and fits the
  * emote byte bound.
  */
