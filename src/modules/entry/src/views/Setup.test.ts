@@ -22,7 +22,7 @@ test("the password and confirm fields each offer a show/hide toggle", () => {
   expect(screen.getAllByRole("button", { name: "Show password" })).toHaveLength(2);
 });
 
-test("focusing the token input scrolls the submit button into view", async () => {
+test("focusing a field scrolls that field to the top of the view, above an on-screen keyboard", async () => {
   Element.prototype.scrollIntoView = vi.fn();
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -30,9 +30,13 @@ test("focusing the token input scrolls the submit button into view", async () =>
     return 0;
   });
   render(Setup, { props: { onDone: vi.fn() } });
-  await fireEvent.focusIn(screen.getByLabelText(/Setup token/));
-  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-  expect(scroll.mock.contexts[0]).toBe(screen.getByRole("button", { name: "Create admin" }));
+  const token = screen.getByLabelText(/Setup token/);
+  await fireEvent.focusIn(token);
+  expect(scroll).toHaveBeenCalledWith({ block: "start" });
+  expect(scroll.mock.contexts[0]).toBe(token);
+  const confirm = screen.getByLabelText("Confirm password");
+  await fireEvent.focusIn(confirm);
+  expect(scroll.mock.contexts[1]).toBe(confirm);
 });
 test("a confirm field exists and a mismatch shows the message under it and disables Create admin", async () => {
   render(Setup, { props: { onDone: vi.fn() } });

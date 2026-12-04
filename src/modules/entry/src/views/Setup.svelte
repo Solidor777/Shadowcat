@@ -44,22 +44,31 @@
   /** Element id of the message under Confirm password. */
   const confirmMessageId = "setup-confirm-message";
   let busy = $state(false);
-  /** The submit button, scrolled into view when a field gains focus. */
-  let submitButton: HTMLButtonElement | undefined = $state();
+  /** Whether a field of the form has had focus; the on-screen keyboard is then assumed to have been up. It never resets: collapsing the trailing room on blur would move the submit button during the press that blurs the field. */
+  let typing = $state(false);
 
   /**
-   * Scroll the submit button into view after a field gains focus, because an on-screen keyboard
-   * can leave it below the visible area and focusing a field alone does not scroll to it. Runs
-   * on the next animation frame so the keyboard has resized the viewport first.
+   * Scroll a field that gained focus to the top of the view, so it sits above an on-screen
+   * keyboard, which covers the lower part of the screen and does not move a focused field up by
+   * itself. Runs on the next animation frame so the keyboard has resized the viewport first.
+   * The submit button, a short way below the last field, stays inside the same band. Only text
+   * inputs scroll; a button that takes focus on press must not move under the tap.
+   * @param event The form's focusin event.
    * @example
    * ```
    * // module-private; bound to the form's focusin event
-   * revealSubmit();
+   * declare const event: FocusEvent;
+   * revealField(event);
    * ```
    */
-  function revealSubmit(): void {
-    requestAnimationFrame(() => submitButton?.scrollIntoView({ block: "nearest" }));
+  function revealField(event: FocusEvent): void {
+    const field = event.target;
+    // A button takes focus on press; scrolling then would move it out from under the tap.
+    if (!(field instanceof HTMLInputElement)) return;
+    typing = true;
+    requestAnimationFrame(() => field.scrollIntoView({ block: "start" }));
   }
+
 
   /**
    * Handle the setup form submit: bootstrap the first admin account, then
@@ -87,9 +96,9 @@
   }
 </script>
 
-<main class="entry">
+<main class="entry" class:typing>
   <h1>{t("setup.title")}</h1>
-  <form onsubmit={submit} onfocusin={revealSubmit}>
+  <form onsubmit={submit} onfocusin={revealField}>
     <label
       >{t("common.username")}
       <input
@@ -120,7 +129,6 @@
       type="submit"
       class="btn-primary"
       disabled={busy}
-      bind:this={submitButton}
       use:disabledReason={{ disabled: submitReason !== "", reason: submitReason }}
     >{t("setup.submit")}</button>
   </form>
@@ -138,6 +146,14 @@
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
+  }
+  /* Once a field has had focus on a touch screen the page gains a keyboard-height of trailing room, so
+   * revealField can scroll the focused field to the top even when the card is shorter than the
+   * view plus the keyboard. */
+  @media (pointer: coarse) {
+    .entry.typing {
+      margin-bottom: 50dvh;
+    }
   }
   form {
     display: grid;
