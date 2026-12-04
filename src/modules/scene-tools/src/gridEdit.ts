@@ -1,7 +1,7 @@
 // Pure helpers for the grid edit mode: the draft the keys and buttons move, the diff against the
 // stored scene, the key table and the hold-to-repeat timer. Nothing here touches the DOM or a
 // document, so the controller, the keybindings and the options panel share one definition.
-import { boundsForPicture, type SceneDimensions } from "@shadowcat/core";
+import { drawnPictureBounds, type SceneDimensions } from "@shadowcat/core";
 
 /** The values the grid edit mode changes before they are kept: the cell size, the map picture's
  * offset under the fixed grid, and its scale. */
@@ -165,13 +165,9 @@ export function gridDraftChanges(stored: GridStored, draft: GridDraft, picture: 
   }
   if (draft.scale !== start.scale) changes.push({ path: "/engine/backgroundScale", old: stored.backgroundScale ?? null, value: draft.scale });
   if (picture && changes.length > 0) {
-    const reachX = draft.offsetX + picture.width * draft.scale;
-    const reachY = draft.offsetY + picture.height * draft.scale;
-    if (reachX > 0 && reachY > 0) {
-      const bounds = boundsForPicture(reachX, reachY, { kind: stored.kind ?? "square", size: draft.size });
-      if (bounds.width !== stored.bounds?.width || bounds.height !== stored.bounds?.height) {
-        changes.push({ path: "/engine/bounds", old: stored.bounds ?? null, value: bounds });
-      }
+    const bounds = drawnPictureBounds(picture.width, picture.height, draft, { kind: stored.kind ?? "square", size: draft.size });
+    if (bounds && (bounds.width !== stored.bounds?.width || bounds.height !== stored.bounds?.height)) {
+      changes.push({ path: "/engine/bounds", old: stored.bounds ?? null, value: bounds });
     }
   }
   return changes;

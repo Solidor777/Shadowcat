@@ -716,6 +716,38 @@ export function boundsForPicture(widthPx: number, heightPx: number, grid: Pictur
   return { width: Math.ceil(widthPx / s), height: Math.ceil(heightPx / s) };
 }
 
+/** Where a background picture is drawn: its offset from the scene origin and its scale. */
+export interface PicturePlacement {
+  /** The picture's left edge, in scene pixels. */
+  offsetX: number;
+  /** The picture's top edge, in scene pixels. */
+  offsetY: number;
+  /** The picture's scale; `1` draws its pixels one to one. */
+  scale: number;
+}
+
+/** Scene bounds, in grid cells, that cover a background picture as it is drawn: its pixel size times
+ * its scale, from the scene origin to its far edge including its offset. The one definition of the
+ * drawn picture's reach; the settings panel's grid edit and the grid tool's Keep both size bounds
+ * with it.
+ * @param widthPx The picture's pixel width (finite, > 0).
+ * @param heightPx The picture's pixel height (finite, > 0).
+ * @param placement Where the picture is drawn.
+ * @param grid The grid the bounds are counted in.
+ * @returns The bounds in whole grid cells, or `null` when the picture's far edge is not right of and
+ * below the origin (nothing of it to cover).
+ * @example
+ * ```ts
+ * drawnPictureBounds(1400, 1050, { offsetX: 0, offsetY: 0, scale: 2 }, { kind: "square", size: 100 }); // { width: 28, height: 21 }
+ * ```
+ */
+export function drawnPictureBounds(widthPx: number, heightPx: number, placement: PicturePlacement, grid: PictureGrid): SceneDimensions | null {
+  const reachX = placement.offsetX + widthPx * placement.scale;
+  const reachY = placement.offsetY + heightPx * placement.scale;
+  if (!(reachX > 0 && reachY > 0)) return null;
+  return boundsForPicture(reachX, reachY, grid);
+}
+
 /** The edit that makes a scene's `engine.bounds` cover a background picture on the scene's grid, with
  * the stored bounds as the OCC pre-image. Every write that picks a picture or changes the grid under
  * one builds this edit, so the map and the picture stay the same size.

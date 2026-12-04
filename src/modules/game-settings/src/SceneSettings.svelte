@@ -2,7 +2,7 @@
   import { getContext } from "svelte";
   import { getAppContext, confirmDialog, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
-    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, boundsEditForPicture, listAssets,
+    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets,
     type FieldEdit, type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
   } from "@shadowcat/core";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
@@ -48,8 +48,9 @@
 
   /**
    * Writes the grid's kind or cell size. While the scene has a background picture, the same update
-   * rewrites `engine.bounds` to cover that picture on the NEW grid (`boundsEditForPicture`), so the map
-   * keeps the picture's size. The picture's pixel size comes from the asset list; a picture of unknown
+   * rewrites `engine.bounds` to cover that picture on the NEW grid (`drawnPictureBounds`: the picture's pixel size times the stored
+   * background scale, plus the stored offset, as the grid tool's Keep sizes it), so the map keeps the
+   * picture's size. The picture's pixel size comes from the asset list; a picture of unknown
    * size, or a failed lookup, leaves the bounds alone and the grid edit still applies. The grid and the
    * stored pre-images are read after the lookup, so an edit that landed while it ran is the base of
    * this one.
@@ -67,7 +68,16 @@
     const picture = background ? await listAssets(ctx.world).then((all) => all.find((a) => a.id === background), () => undefined) : undefined;
     const grid = { kind: ssys.grid?.kind ?? "square", size: ssys.grid?.size ?? 100 };
     const edits: FieldEdit[] = [{ path: `/engine/grid/${field}`, old: grid[field], value }];
-    if (picture?.width && picture.height) edits.push(boundsEditForPicture(ssys, picture.width, picture.height, { ...grid, [field]: value }));
+    const bounds =
+      picture?.width && picture.height
+        ? drawnPictureBounds(
+            picture.width,
+            picture.height,
+            { offsetX: ssys.backgroundOffset?.x ?? 0, offsetY: ssys.backgroundOffset?.y ?? 0, scale: ssys.backgroundScale ?? 1 },
+            { ...grid, [field]: value },
+          )
+        : null;
+    if (bounds) edits.push({ path: "/engine/bounds", old: ssys.bounds ?? null, value: bounds });
     ctx.dispatchIntent([buildUpdate(scene.id, edits)]);
     saved?.mark();
   }

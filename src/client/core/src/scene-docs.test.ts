@@ -1,7 +1,7 @@
 import { test, expect, describe, it } from "vitest";
 import { buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, setNameHidden, buildFactionRegistryDoc, buildConditionRegistryDoc, buildItemDoc, ITEM_DOC_TYPE, deterministicId, type TokenEngine, type ActorEngine, type Faction, type Condition, type SceneEngine, type SceneDimensions, type TokenVisual, type FaceVisual, type AnimatedSource } from "./scene-docs";
 import {
-  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture, boundsEditForPicture,
+  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture, boundsEditForPicture, drawnPictureBounds,
   type WireDocument, type WorldSettingsEngine,
 } from "./scene-docs";
 import { buildLightGradationDoc, resolveGradation, DEFAULT_GRADATION, buildVisionModesDoc, resolveVisionModes, SEED_VISION_MODES, buildLightDoc, type LightEngine } from "./scene-docs";
@@ -28,6 +28,17 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create", doc })) });
   return s;
 }
+
+describe("drawnPictureBounds", () => {
+  const grid = { kind: "square", size: 100 };
+  it("covers the picture's pixel size times its scale plus its offset", () => {
+    expect(drawnPictureBounds(1400, 1050, { offsetX: 0, offsetY: 0, scale: 1 }, grid)).toEqual({ width: 14, height: 11 });
+    expect(drawnPictureBounds(1400, 1050, { offsetX: 10, offsetY: 0, scale: 2 }, grid)).toEqual({ width: 29, height: 21 });
+  });
+  it("is null when the picture's far edge is not right of and below the origin", () => {
+    expect(drawnPictureBounds(100, 100, { offsetX: -100, offsetY: 0, scale: 1 }, grid)).toBeNull();
+  });
+});
 
 describe("boundsForPicture", () => {
   it("a square grid rounds each axis up to whole cells so the picture fits inside", () => {

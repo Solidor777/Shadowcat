@@ -47,6 +47,19 @@ describe("SceneSettings grid edits under a background picture", () => {
     ]);
   });
 
+  it("under a stored background scale and offset the cell size rewrites the bounds to the picture as drawn", async () => {
+    vi.mocked(listAssets).mockResolvedValueOnce([picture]);
+    const dispatchIntent = renderCategory({ background: "a1", backgroundScale: 2, backgroundOffset: { x: 10, y: 0 }, bounds: { width: 28, height: 21 } });
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [
+        { path: "/engine/grid/size", old: 100, new: 70 },
+        { path: "/engine/bounds", old: { width: 28, height: 21 }, new: { width: 41, height: 30 } },
+      ] },
+    ]);
+  });
+
   it("changing the grid kind to hex rewrites the bounds with the hex reach of the picture", async () => {
     vi.mocked(listAssets).mockResolvedValueOnce([picture]);
     const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
