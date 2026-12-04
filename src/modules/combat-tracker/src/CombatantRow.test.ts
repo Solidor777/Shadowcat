@@ -3,7 +3,7 @@ import { tick } from "svelte";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { ContextMenuRequest } from "@shadowcat/ui-kit";
-import { DocumentStore, buildCombatantDoc, buildChannelRegistryDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, buildConditionRegistryDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
+import { DocumentStore, buildFactionRegistryDoc, buildCombatantDoc, buildChannelRegistryDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, buildConditionRegistryDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
 import CombatantRow from "./CombatantRow.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import { rowsFor, type Row } from "./model";
@@ -328,14 +328,94 @@ describe("CombatantRow", () => {
     expect(portrait.querySelector("svg")).not.toBeNull();
   });
 
-  it("shows a dice button for an empty initiative that rolls, and the number box once set", () => {
+  it("shows the number box with a dice button beside it for an empty initiative, and the box alone once set", () => {
     const empty = renderRow(actorRow("a"));
-    expect(empty.queryByLabelText("combatTracker.initiative")).toBeNull();
+    expect((empty.getByLabelText("combatTracker.initiative") as HTMLInputElement).value).toBe("");
     expect(empty.getByTestId("combat-tracker:roll-a").querySelector("svg")).not.toBeNull();
     cleanup();
     const set = renderRow(actorRow("a", { initiative: 14 }));
     expect((set.getByLabelText("combatTracker.initiative") as HTMLInputElement).value).toBe("14");
     expect(set.queryByTestId("combat-tracker:roll-a")).toBeNull();
+  });
+
+  it("typing into an empty initiative box sets it, and the dice button still rolls", async () => {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildChannelRegistryDoc("w1", { general: { name: "General" } }) }] });
+    const combat = fakeCombatApi(store);
+    const { getByLabelText, getByTestId } = render(CombatantRow, {
+      props: { row: actorRow("a"), combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+      context: setAppContextForTest({ store, documents: store, combat }),
+    });
+    await fireEvent.change(getByLabelText("combatTracker.initiative"), { target: { value: "17" } });
+    expect(combat.calls.setInitiative).toEqual([["a", 17, undefined]]);
+    await fireEvent.click(getByTestId("combat-tracker:roll-a"));
+    expect(combat.calls.roll).toEqual([["combat-1", "general", [{ combatant_id: "a", notation: "1d20" }]]]);
+  });
+
+  it("a roller who may not edit gets the dice button alone for an empty initiative", () => {
+    const view = renderRow(actorRow("a"), { can: { edit: false, resource: () => false } });
+    expect(view.queryByLabelText("combatTracker.initiative")).toBeNull();
+    expect(view.getByTestId("combat-tracker:roll-a")).toBeTruthy();
+  });
+
+  it("the resource steppers apply a delta of minus one and plus one, and the box still sets", async () => {
+    const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
+    const row = actorRow("a", { view: { id: "a", resources: { hp: { binding: "tracked", current: 5, max: 10, error: null } }, movementCells: null } });
+    const { getByLabelText, combat } = renderRow(row, { registry: [["hp", tracked]] });
+    await fireEvent.click(getByLabelText("combatTracker.resourceDecrease"));
+    await fireEvent.click(getByLabelText("combatTracker.resourceIncrease"));
+    expect(combat.calls.modifyResource).toEqual([
+      ["combat-1", "a", "hp", { kind: "delta", amount: -1 }],
+      ["combat-1", "a", "hp", { kind: "delta", amount: 1 }],
+    ]);
+  });
+
+  it("a read-only mirror resource and a viewer without resource rights get no steppers", () => {
+    const mirror: Resource = { name: "Morale", order: 0, binding: { kind: "mirror", value: 3 } };
+    const tracked: Resource = { name: "HP", order: 0, binding: { kind: "tracked", max: 10, recover: { turn_start: 0, turn_end: 0, round_start: 0, round_end: 0 } } };
+    const view = (key: string, binding: "mirror" | "tracked") => ({ id: "a", resources: { [key]: { binding, current: 3, max: null, error: null } }, movementCells: null });
+    expect(renderRow(actorRow("a", { view: view("m", "mirror") }), { registry: [["m", mirror]] }).queryByLabelText("combatTracker.resourceDecrease")).toBeNull();
+    cleanup();
+    expect(renderRow(actorRow("a", { view: view("hp", "tracked") }), { registry: [["hp", tracked]], can: { resource: () => false } }).queryByLabelText("combatTracker.resourceDecrease")).toBeNull();
+  });
+
+  it("Remove on the current turn is disabled with the explanation as its reason, and not on another row", () => {
+    const onMenu = vi.fn();
+    const { getByLabelText } = renderRow(actorRow("a"), { isTurn: true, onMenu });
+    getByLabelText("combatTracker.rowActions").click();
+    const remove = onMenu.mock.calls[0][0].items.find((i: { id: string }) => i.id === "remove");
+    expect(remove.disabled).toBe(true);
+    expect(remove.reason).toBe("combatTracker.removeTurnHint");
+    cleanup();
+    const other = vi.fn();
+    renderRow(actorRow("b"), { isTurn: false, onMenu: other }).getByLabelText("combatTracker.rowActions").click();
+    const free = other.mock.calls[0][0].items.find((i: { id: string }) => i.id === "remove");
+    expect(free.disabled).toBe(false);
+    expect(free.reason).toBeUndefined();
+  });
+
+  it("draws the ring in each stance: friendly and hostile from a token override, neutral from none, and the faction stance when no override is set", async () => {
+    const mk = (overrideStance: "friendly" | "hostile" | null, faction: string | null, registry: boolean) => {
+      const store = new DocumentStore();
+      const actorEngine = { displayName: "Wolf", visual: { kind: "image", asset: "wolf.png" }, size: { w: 1, h: 1 }, shape: "square", faction, conditions: [], prototype: false, vision: null, aura: null, sound: null, vfx: null, light: null, movement: [] } as unknown as ActorEngine;
+      const tokenEngine = { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: null, actor_id: "actor-1", overrides: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null, aura: null, sound: null, vfx: null, disposition: overrideStance }, face: null, elevation: null, lock_rotation: false, identity_hidden: false } as unknown as TokenEngine;
+      const docs = [buildActorDoc("w1", "Wolf", actorEngine, "actor-1"), buildTokenDoc("w1", "scene-1", tokenEngine, "token-1")];
+      if (registry) docs.push(buildFactionRegistryDoc("w1", { orcs: { name: "Orcs", color: "#aa0000", stance: "hostile", movement: [] } }));
+      store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
+      const row = actorRow("a");
+      row.art = { tokenId: "token-1" };
+      const view = render(CombatantRow, {
+        props: { row, combatId: "combat-1", registry: [], isTurn: false, can: FULL_CAN, busy: false, run: async (fn: () => Promise<void>) => fn(), notation: "1d20", onDragStart: () => {}, index: 0, onMenu: () => {} },
+        context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store) }),
+      });
+      const cls = (view.getByTestId("combat-tracker:row-a").querySelector(".portrait") as HTMLElement).className;
+      cleanup();
+      return cls;
+    };
+    expect(mk("friendly", null, false)).toContain("ring-friendly");
+    expect(mk("hostile", null, false)).toContain("ring-hostile");
+    expect(mk(null, null, false)).toContain("ring-neutral");
+    expect(mk(null, "orcs", true)).toContain("ring-hostile");
   });
 
   it("right-click and the menu button open the same entries", async () => {

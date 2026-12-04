@@ -103,7 +103,12 @@
       row,
       { gm: can.edit, owner: mayRoll, isTurn },
       { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove() },
-    ).map((item): ContextMenuItem => (item.id === "update" ? item : { ...item, disabled: item.disabled || busy })),
+    ).map((item): ContextMenuItem => {
+      if (item.id === "update") return item;
+      // The turn-holder's Remove explains itself; every other busy-disabled entry has no reason to give.
+      const reason = item.id === "remove" && isTurn ? ctx.t("combatTracker.removeTurnHint") : undefined;
+      return { ...item, disabled: item.disabled || busy, reason };
+    }),
   );
 
   // One trigger per row: its long-press timer must survive re-renders.
@@ -289,6 +294,20 @@
   }
 
   /**
+   * Applies a relative change to one of this row's resources.
+   * @param key The resource-registry key being adjusted.
+   * @param amount The signed delta to apply.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from a resource's +/− buttons
+   * resourceDelta("movement", -1);
+   * ```
+   */
+  function resourceDelta(key: string, amount: number): void {
+    void run(() => ctx.combat.modifyResource(combatId, row.doc.id, key, { kind: "delta", amount }));
+  }
+
+  /**
    * Sets one of this row's resources to an absolute value.
    * @param key The resource-registry key being set.
    * @param value The new absolute value.
@@ -355,20 +374,23 @@
         {:else if view?.error}
           <Icon svg={ICONS.warning} label={ctx.t("combatTracker.resourceError")} />
         {:else if resource.binding.kind === "tracked" && mayEditResource}
+          <button type="button" class="step btn-ghost" disabled={busy} aria-label={ctx.t("combatTracker.resourceDecrease")} title={ctx.t("combatTracker.resourceDecrease")} onclick={() => resourceDelta(key, -1)}><Icon svg={ICONS.minus} /></button>
           <input type="number" class="box" aria-label={resource.name} disabled={frozen} value={view?.current ?? ""} onchange={(e) => resourceSet(key, Number((e.currentTarget as HTMLInputElement).value))} />
+          <button type="button" class="step btn-ghost" disabled={busy} aria-label={ctx.t("combatTracker.resourceIncrease")} title={ctx.t("combatTracker.resourceIncrease")} onclick={() => resourceDelta(key, 1)}><Icon svg={ICONS.plus} /></button>
         {:else}
           <span class="box">{formatResource(view)}</span>
         {/if}
       </span>
     {/if}
 
-    {#if engine.initiative === null && mayRoll}
-      <button type="button" class="box roll btn-ghost" data-testid={"combat-tracker:roll-" + row.doc.id} aria-label={ctx.t("combatTracker.roll")} title={ctx.t("combatTracker.roll")} disabled={busy} onclick={rollOne}><Icon svg={ICONS.dice} /></button>
-    {:else if can.edit || mayEditResource}
+    {#if can.edit || mayEditResource}
       <input type="number" class="box" aria-label={ctx.t("combatTracker.initiative")} disabled={frozen} value={engine.initiative ?? ""}
         onchange={(e) => setInitiative((e.currentTarget as HTMLInputElement).value)} />
-    {:else}
+    {:else if !(engine.initiative === null && mayRoll)}
       <span class="box">{engine.initiative ?? ""}</span>
+    {/if}
+    {#if engine.initiative === null && mayRoll}
+      <button type="button" class="roll btn-ghost" data-testid={"combat-tracker:roll-" + row.doc.id} aria-label={ctx.t("combatTracker.roll")} title={ctx.t("combatTracker.roll")} disabled={busy} onclick={rollOne}><Icon svg={ICONS.dice} /></button>
     {/if}
     {#if engine.tiebreak}
       <sub>{engine.tiebreak}</sub>
@@ -471,9 +493,17 @@
       color: var(--accent);
     }
 
-    // A coarse pointer gets a square touch target on each icon toggle.
+    // The resource steppers sit tight against the box; a fine pointer keeps them narrow.
+    .step {
+      min-width: 0;
+      padding-inline: var(--space-1);
+    }
+
+    // A coarse pointer gets a square touch target on each icon toggle, stepper and the roll button.
     @media (pointer: coarse) {
-      .toggle {
+      .toggle,
+      .step,
+      .roll {
         min-width: var(--input-height-coarse);
       }
     }

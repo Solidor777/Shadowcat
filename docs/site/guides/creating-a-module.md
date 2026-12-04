@@ -362,7 +362,7 @@ under a different theme.
 
 ## Row menus
 
-A row that offers actions builds one list of `ContextMenuItem` entries (each may carry an `icon` name from the ui-kit `ICONS` set and a `danger` flag). The same list opens from three gestures: right-click and long press through `createContextMenuTrigger` spread on the row, and a click on `RowMenuButton`, the "…" button placed in the row. Both report a `ContextMenuRequest` to one `onOpen` callback that stores it, and the row renders `ContextMenu` from that state.
+A row that offers actions builds one list of `ContextMenuItem` entries (each may carry an `icon` name from the ui-kit `ICONS` set and a `danger` flag, and a `reason`: the translated line that explains a `disabled` entry. An entry with a reason stays focusable, shows the line as its title on hover and in a bubble on a tap or Enter, and does not close the menu). The same list opens from three gestures: right-click and long press through `createContextMenuTrigger` spread on the row, and a click on `RowMenuButton`, the "…" button placed in the row. Both report a `ContextMenuRequest` to one `onOpen` callback that stores it, and the row renders `ContextMenu` from that state.
 
 ## Popovers and overflow bars
 

@@ -170,4 +170,41 @@ describe("ContextMenu", () => {
     expect(menu.style.left).toBe("40px");
     expect(menu.style.top).toBe("50px");
   });
+
+  it("a disabled item with a reason stays focusable, carries the reason as its title, and shows it on a tap without closing or running", async () => {
+    const action = vi.fn();
+    const onClose = vi.fn();
+    const list: ContextMenuItem[] = [
+      { id: "open", labelKey: "notes.open", action: vi.fn() },
+      { id: "locked", labelKey: "notes.delete", action, disabled: true, reason: "Not while it is your turn" },
+    ];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose } });
+    const locked = screen.getByTestId("context-menu-item-locked") as HTMLButtonElement;
+
+    expect(locked.disabled).toBe(false);
+    expect(locked.getAttribute("aria-disabled")).toBe("true");
+    expect(locked.getAttribute("title")).toBe("Not while it is your turn");
+    locked.focus();
+    expect(document.activeElement).toBe(locked);
+
+    await fireEvent.click(locked);
+
+    expect(screen.getByRole("status").textContent).toBe("Not while it is your turn");
+    expect(action).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("an enabled item with a reason runs normally and shows no bubble", async () => {
+    const action = vi.fn();
+    const list: ContextMenuItem[] = [{ id: "go", labelKey: "notes.open", action, reason: "unused while enabled" }];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+    const item = screen.getByTestId("context-menu-item-go");
+
+    expect(item.getAttribute("aria-disabled")).toBeNull();
+    expect(item.getAttribute("title")).toBeNull();
+    await fireEvent.click(item);
+
+    expect(action).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

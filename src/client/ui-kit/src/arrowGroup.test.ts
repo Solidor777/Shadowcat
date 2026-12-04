@@ -59,6 +59,22 @@ test("End goes to the last item and ArrowRight there wraps to the first", () => 
   expect(document.activeElement).toBe(b[0]);
 });
 
+test("Home and End on a native select are left to the select", () => {
+  host = document.createElement("div");
+  host.innerHTML = "<button>a</button><select><option>x</option><option>y</option></select><button>c</button>";
+  document.body.appendChild(host);
+  const items = [...host.querySelectorAll<HTMLElement>("button, select")];
+  createArrowGroup({ getItems: () => items, orientation: "horizontal" }).attach(host);
+  const select = items[1]!;
+  select.focus();
+  for (const key of ["Home", "End"]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    select.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(select);
+  }
+});
+
 test("a disabled middle item is skipped", () => {
   const b = mount(true);
   b[0]!.focus();

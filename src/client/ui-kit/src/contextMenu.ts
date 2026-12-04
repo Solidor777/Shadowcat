@@ -19,6 +19,11 @@ export interface ContextMenuItem {
   disabled?: boolean;
   /** A name in the ui-kit `ICONS` set, drawn before the label. */
   icon?: string;
+  /** The translated line explaining why the item is `disabled`. When set on a disabled item, the item
+   * stays focusable with `aria-disabled`, carries the line as its `title` (hover), and shows it in a
+   * bubble on a tap or Enter; choosing it neither closes the menu nor runs the action. Ignored while
+   * the item is enabled. */
+  reason?: string;
   /** Draws the item in the danger text colour, for a destructive action. */
   danger?: boolean;
   /** Makes the item a toggle: `true` draws a check mark before the label, `false` leaves its
