@@ -12,8 +12,8 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A dismissible toast pinned just above the status bar, spanning the width on a narrow screen and
-     centred in the viewport on a touch screen. It never takes focus or blocks input:
+<!-- A dismissible card pinned just above the notice stack (which sits above the status bar), spanning
+     the width under the notice stack on a narrow screen. It never takes focus or blocks input:
      the only ways it goes away are its three buttons. -->
 <section class="offer" data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
@@ -35,10 +35,12 @@
     position: fixed;
     // Starts right of the tool rail column (`--toolrail-width`, the width `Layout`'s `.layout` grid gives its first column), so the toast never covers a tool; the narrow rule below spans the width because the compact layout has no side rail.
     left: calc(var(--toolrail-width) + var(--space-3));
-    bottom: calc(var(--statusbar-height) + var(--space-2));
+    // Sits above the notice stack, which `NotificationHost` anchors to the same corner and
+    // publishes the room it takes in `--notify-stack-extent`, so a notice and this card never overlap.
+    bottom: calc(var(--statusbar-height) + var(--space-2) + var(--notify-stack-extent, 0px));
     // The status bar row grows to the touch height on a coarse pointer (see the Layout grid rows).
     @media (pointer: coarse) {
-      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
+      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2) + var(--notify-stack-extent, 0px));
     }
     max-width: min(24rem, calc(100vw - calc(var(--toolrail-width) + var(--space-3)) - var(--space-3)));
     z-index: var(--z-popover);
@@ -65,35 +67,19 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* Touch screens: the toast is centred in the viewport both ways, which keeps it off the chat
-     composer and the lower tool rail and usually clear of the toast host under the top bar. Equal left
-     and right insets with auto side margins centre it horizontally at its max-width; the translate
-     centres it vertically about `top: 50%`. */
-  @media (pointer: coarse) {
-    .offer {
-      top: 50%;
-      bottom: auto;
-      transform: translateY(-50%);
-      left: var(--space-2);
-      right: var(--space-2);
-      margin-inline: auto;
-      width: fit-content;
-    }
-  }
   /* Narrow screens: the compact layout stacks the panel switcher bar, the tool strip (whose height
-     depends on the tools shown) and the status bar row along the bottom, with the chat composer and
-     tool rail mid-screen. A toast anchored to the bottom would cover the switcher tabs, so it sits
-     just under the top bar, over the panel area's top edge, which holds no tab or action control.
-     It spans the width so its three buttons wrap inside the viewport. */
-  @media (max-width: 48rem) {
+     depends on the tools shown) and the status bar row along the bottom. A card anchored to the bottom
+     would cover the switcher tabs, so it sits just under the top bar, over the panel area's top edge,
+     which holds no tab or action control, below the notice stack (`NotificationHost` sits there on a
+     narrow screen too). It spans the width so its three buttons wrap inside the viewport. The
+     condition is the complement of `sizeClass`'s `(min-width: 48rem)` query, so the card and the
+     layout switch at the same width. */
+  @media not all and (min-width: 48rem) {
     .offer {
-      top: calc(var(--topbar-height) + var(--space-2));
+      top: calc(var(--topbar-height) + var(--space-2) + var(--notify-stack-extent, 0px));
       bottom: auto;
-      transform: none;
-      margin-inline: 0;
       right: var(--space-3);
       left: var(--space-3);
-      width: auto;
       max-width: none;
     }
   }

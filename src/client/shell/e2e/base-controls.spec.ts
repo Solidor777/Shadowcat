@@ -563,10 +563,12 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
     await mainButton(page, "Back up now").click();
     const bar = page.locator(".sc-notify-progress-indeterminate");
     await expect(bar).toBeVisible();
-    // The toast host starts below the top bar, so a toast never covers the bar's right-hand controls.
-    const topBarBox = await page.locator("header.topbar").boundingBox();
+    // The toast host sits bottom-left: right of the tool rail and above the status bar, clear of the top bar and of every panel's top-edge chrome.
+    const railBox = await page.locator(".toolrail").boundingBox();
+    const statusBox = await page.locator("footer.statusbar").boundingBox();
     const hostBox = await page.locator(".sc-notify-host").boundingBox();
-    expect(hostBox?.y ?? 0).toBeGreaterThanOrEqual((topBarBox?.y ?? 0) + (topBarBox?.height ?? 0));
+    expect(hostBox?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0));
+    expect((hostBox?.y ?? 0) + (hostBox?.height ?? 0)).toBeLessThanOrEqual(statusBox?.y ?? 0);
     const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
     expect(await animationName()).toContain("sc-notify-slide");
     await page.getByLabel("Reduce motion").check();

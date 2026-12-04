@@ -16,6 +16,18 @@
 
   const items = $derived(activeNotifications());
 
+  /** The rendered height of the stack, in px; `0` while no notice shows. */
+  let stackHeight = $state(0);
+
+  // Publishes the room the stack takes as `--notify-stack-extent` on the root, so the tour cards
+  // (which sit beside the stack, outside this component) stack with it instead of on top of it.
+  // Implicit coupling: `TourOffer` and `TourHint` read this property.
+  $effect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--notify-stack-extent", stackHeight > 0 ? `calc(${stackHeight}px + var(--space-2))` : "0px");
+    return () => root.style.removeProperty("--notify-stack-extent");
+  });
+
   // Tracks which ids already have an auto-dismiss timer scheduled, so a re-render (a sibling
   // notification pushed/dismissed) never re-schedules the same `info` item's timer.
   const scheduled = new Set<string>();
@@ -34,7 +46,7 @@
   });
 </script>
 
-<div class="sc-notify-host" aria-live="polite">
+<div class="sc-notify-host" aria-live="polite" bind:clientHeight={stackHeight}>
   {#each items as n (n.id)}
     <div class="sc-notify sc-notify-{n.level} sc-enter-drop" role="status">
       {#if !n.progress}
@@ -118,10 +130,11 @@
     max-width: min(24rem, calc(100vw - var(--toolrail-width) - var(--space-3) * 2));
     pointer-events: none;
   }
-  // Compact layout (the same `48rem` bound as the Layout's compact mode): the bottom edge holds
-  // the tool strip and the panel switcher, so the stack moves under the top bar, over the panel
-  // area's top edge, spanning the width.
-  @media (max-width: 48rem) {
+  // Compact layout: the bottom edge holds the tool strip and the panel switcher, so the stack moves
+  // under the top bar, over the panel area's top edge, spanning the width. The condition is the
+  // complement of `sizeClass`'s `(min-width: 48rem)` query, so the host and the layout switch at the
+  // same width (at exactly 48rem both are expanded).
+  @media not all and (min-width: 48rem) {
     .sc-notify-host {
       top: calc(var(--topbar-height) + var(--space-2));
       bottom: auto;

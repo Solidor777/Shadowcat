@@ -60,20 +60,25 @@ describe("TourOffer", () => {
 });
 
 describe("TourOffer placement", () => {
-  it("on a touch screen the offer is centred in the viewport, clear of the top toasts and the bottom rail", () => {
-    const touch = /@media \(pointer: coarse\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(touch).toMatch(/top:\s*50%/);
-    expect(touch).toMatch(/transform:\s*translateY\(-50%\)/);
-    expect(touch).toMatch(/bottom:\s*auto/);
-    expect(touch).toMatch(/margin-inline:\s*auto/);
+  it("the offer sits above the notice stack and never centres in the viewport", () => {
+    expect(offerSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
+    expect(offerSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
+    expect(offerSource).not.toMatch(/top:\s*50%/);
   });
 
-  it("on a narrow screen the offer spans the width under the top bar, clear of the bottom switcher tabs and the mid-screen composer", () => {
-    const narrow = /@media \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
+  it("on a narrow screen the offer spans the width under the top bar and under the notice stack, clear of the bottom switcher tabs and the mid-screen composer", () => {
+    const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
+    expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
     expect(narrow).toMatch(/bottom:\s*auto/);
-    expect(narrow).toMatch(/transform:\s*none/);
-    expect(narrow).toMatch(/width:\s*auto/);
+    expect(narrow).toMatch(/max-width:\s*none/);
+  });
+
+  it("the hint sits above the notice stack, except on a narrow screen where the stack is at the top", () => {
+    expect(hintSource).toMatch(/--stack-offset:\s*var\(--notify-stack-extent, 0px\)/);
+    expect(hintSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)[^;]*var\(--stack-offset\)\)/);
+    expect(hintSource).toMatch(/bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--stack-offset\)\)/);
+    const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.hint \{([^}]*)\}/.exec(hintSource)?.[1] ?? "";
+    expect(narrow).toMatch(/--stack-offset:\s*0px/);
   });
 });
 

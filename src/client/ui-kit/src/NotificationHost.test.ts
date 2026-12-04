@@ -64,9 +64,18 @@ test("the host stacks at the bottom-left, off every panel's top-edge chrome and 
 });
 
 test("on a narrow screen the host moves under the top bar, clear of the bottom tool strip", () => {
-  const narrow = /@media \(max-width: 48rem\) \{\s*\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
+  const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
   expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
   expect(narrow).toMatch(/bottom:\s*auto/);
+});
+
+test("the host publishes the room its stack takes as --notify-stack-extent, and clears it when it unmounts", async () => {
+  const root = document.documentElement;
+  const { unmount } = render(NotificationHost);
+  await tick();
+  expect(root.style.getPropertyValue("--notify-stack-extent")).toBe("0px");
+  unmount();
+  expect(root.style.getPropertyValue("--notify-stack-extent")).toBe("");
 });
 
 test("renders one entry per active notification, showing its message text", () => {
