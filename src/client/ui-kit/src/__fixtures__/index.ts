@@ -5,4 +5,5 @@
 export { setAppContextForTest } from "./appContextTest";
 export { fakeSceneHost } from "./fakeSceneHost";
 export { default as Probe } from "./Probe.svelte";
-export { pickOption, selectedLabel } from "./selectFixture";
+export { pickOption, readOptions, selectedLabel } from "./selectFixture";
+export type { DropdownReading, OptionValueChoice } from "./selectFixture";

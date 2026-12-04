@@ -1,4 +1,5 @@
-import { test, expect, openPanel, login, chooseOption } from "./fixtures";
+import { test, expect, openPanel, login } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 
@@ -135,7 +136,7 @@ test("deleting the token a region follows lists the region as dormant, and the l
   await activateTool(page, "select");
   await clickScene(page, REGION_INSIDE);
   await expect(page.getByTestId("region-editor")).toBeVisible();
-  await chooseOption(page.getByTestId("region-follow-token"), "Fallen");
+  await pickDropdown(page.getByTestId("region-follow-token"), { label: "Fallen" });
   await expect(page.getByTestId("region-follow-rotation")).toBeVisible();
 
   // With its carrier present the region is not dormant.

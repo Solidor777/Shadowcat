@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildResourceRegistryDoc, type Resource, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -101,7 +100,7 @@ describe("ResourceRegistryEditor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 3, binding: { kind: "mirror", value: 7 } } })), dispatchIntent, t }) });
     const kind = screen.getByLabelText("Kind for resource gold");
     expect(kind.getAttribute("aria-haspopup")).toBe("listbox");
-    await pickOption(kind, "tracked");
+    await pickOption(kind, { value: "tracked" });
     expect(dispatchIntent).toHaveBeenCalledTimes(1);
     expect(dispatchIntent).toHaveBeenCalledWith([
       {

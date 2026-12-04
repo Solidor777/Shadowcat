@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildChatSettingsDoc, type ChatSettingsEngine, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -128,7 +127,7 @@ describe("chat settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
-    await pickOption(sel, "true");
+    await pickOption(sel, { value: "true" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: null, new: true }] },
@@ -141,7 +140,7 @@ describe("chat settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
-    await pickOption(sel, "false");
+    await pickOption(sel, { value: "false" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: null, new: false }] },
@@ -154,7 +153,7 @@ describe("chat settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
-    await pickOption(sel, "");
+    await pickOption(sel, { value: "" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "chat1", changes: [{ path: "/engine/link_previews", old: false, new: null }] },

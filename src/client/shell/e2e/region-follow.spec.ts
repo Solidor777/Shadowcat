@@ -1,4 +1,5 @@
-import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, chooseOption } from "./fixtures";
+import { test, expect, mainButton, openPanel, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 
@@ -156,7 +157,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -200,7 +201,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await expect(bearer).toHaveCount(1);
     await bearer.getByTestId("actor-open").click();
     const bearerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(bearerSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(bearerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await bearerSheet.getByLabel("Carried light").check();
     await expect(bearerSheet.getByLabel("Carried light")).toBeChecked();
     await closeActorSheet(bearerSheet);
@@ -238,7 +239,7 @@ test("a fog region attached to a token travels with it and stops cutting the lit
     await clickAt(gm, FOG_INSIDE);
     await openPanel(gm, "scene-tools:inspector");
     await expect(gm.getByTestId("region-editor")).toBeVisible();
-    await chooseOption(gm.getByTestId("region-follow-token"), "Bearer");
+    await pickDropdown(gm.getByTestId("region-follow-token"), { label: "Bearer" });
     await expect(gm.getByTestId("region-follow-rotation")).toBeVisible();
     // The inspector covers the stage's right half on this viewport; minimize it before the drag.
     await gm.getByTestId("launcher-trigger").click();

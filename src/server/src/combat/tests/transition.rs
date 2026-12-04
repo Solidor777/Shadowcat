@@ -1002,6 +1002,30 @@ fn end_expires_cleanup_effects_then_deletes_the_combat() {
     );
 }
 
+/// Ending a running combat, which is the cleanup the tracker's Delete encounter runs for a started
+/// combat, leaves its anchored effect inactive on the host and the combat gone once the ops apply.
+#[test]
+fn ending_a_running_combat_clears_its_effects_and_removes_it() {
+    let combat = crate::test_ids::test_uuid(1);
+    let a = actor_combatant(10, combat, 0xA, None, false, 0.0);
+    let host = actor_with_effect(0xA, None, 3, ExpiryPoint::TurnEnd, DurationUnit::Rounds);
+    let snap = snapshot(
+        combat_engine(vec![a.doc.id], Some(a.doc.id), 2, true),
+        vec![a],
+        vec![host],
+    );
+    let docs = apply(&snap, &end(&snap, WORLD, Uuid::nil(), 0).unwrap());
+    let effect: crate::data::engine::combat::EffectEngine = serde_json::from_value(
+        docs[&crate::test_ids::test_uuid(0xA)].embedded["effect"][0]
+            .engine
+            .clone()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(!effect.active, "the combat-end effect is cleared");
+    assert!(!docs.contains_key(&combat), "the combat is removed");
+}
+
 #[test]
 fn pause_only_clears_active() {
     let combat = crate::test_ids::test_uuid(1);

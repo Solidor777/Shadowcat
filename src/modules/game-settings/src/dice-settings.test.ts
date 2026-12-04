@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildDiceSettingsDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 vi.mock("@shadowcat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/core")>();
@@ -29,7 +28,7 @@ describe("dice settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.dice.mode");
-    await pickOption(sel, "success_count");
+    await pickOption(sel, { value: "success_count" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/mode", old: "total", new: "success_count" }] },
@@ -42,7 +41,7 @@ describe("dice settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
     const sel = screen.getByLabelText("gameSettings.dice.direction");
-    await pickOption(sel, "low_wins");
+    await pickOption(sel, { value: "low_wins" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/direction", old: "high_wins", new: "low_wins" }] },
@@ -101,7 +100,7 @@ describe("dice settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
     const sel = await screen.findByLabelText("gameSettings.dice.sound");
-    await pickOption(sel, "snd-1");
+    await pickOption(sel, { value: "snd-1" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/sound", old: null, new: "snd-1" }] },
@@ -115,7 +114,7 @@ describe("dice settings editor", () => {
 
     const sel = await screen.findByLabelText("gameSettings.dice.sound");
     expect((await readOptions(sel)).selected).toBe("snd-1");
-    await pickOption(sel, "");
+    await pickOption(sel, { value: "" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/sound", old: "snd-1", new: null }] },
