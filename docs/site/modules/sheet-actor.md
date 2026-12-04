@@ -16,6 +16,32 @@ takes over by registering higher (see
 |---|---|---|---|
 | `sheet-actor:sheet` | `shadowcat.sheet:actor` | `ActorSheet` | sheet priority 0 |
 
+## Actor sheet sections
+
+`ActorSheet` offers a slot for sections that other modules contribute. A module
+contributes under `ACTOR_SHEET_SECTION_CONTRACT` (`shadowcat.actor-sheet-section`,
+multi) and the sheet renders every contribution for the actor it shows, below the
+effects list and above the `system` tree, sorted by ascending `order` (default 0).
+The component receives `{ docId, systemPrefix }`, the same write-site props the
+sheet gets: `docId` is the actor (or the token carrying an instanced copy) and
+`systemPrefix` is `/system` or `/embedded/actor/0/system`. The actor's `/engine` and
+`/name` bands sit beside `systemPrefix`, so strip the trailing `/system` to reach them.
+A section draws its own heading, applies its own role gating, reads the optimistic
+store and writes with the raw stored value as `old`. The slot needs no `requires`
+entry: a module that contributes while no actor sheet is active simply has nothing
+to render it.
+
+```ts
+ctx.contributions.contribute({
+  id: "my-module:actor-notes",
+  contract: ACTOR_SHEET_SECTION_CONTRACT,
+  order: 10,
+  component: MyActorNotes, // receives { docId, systemPrefix }
+});
+```
+
+The [actors](/modules/actors) module contributes the token-option editors this way.
+
 ## Default size
 
 A sheet contribution declares its window's starting size per device class in
@@ -47,7 +73,7 @@ ctx.contributions.contribute({
 
 ## Contracts & seams
 
-- **Provides** `shadowcat.sheet:actor` (multi).
+- **Provides** `shadowcat.sheet:actor` (multi) and `shadowcat.actor-sheet-section` (multi).
 - Reads the **optimistic** store; `systemPrefix` handles both top-level actors
   (`/system`) and instanced-token embedded copies
   (`/embedded/actor/0/system`); inventory opens embedded items via

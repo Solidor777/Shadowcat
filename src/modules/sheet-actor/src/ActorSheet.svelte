@@ -1,7 +1,8 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select } from "@shadowcat/ui-kit";
-  import { getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
+  import { ACTOR_SHEET_SECTION_CONTRACT, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
   // as real controls + the opaque `system` body as a tree editor + the embedded-items
@@ -59,6 +60,25 @@
   const visionModes = $derived.by((): VisionMode[] => {
     subscribe();
     return Object.values(resolveVisionModes(ctx.documents));
+  });
+
+  /** The props an actor-sheet section component receives: the sheet's own write-site props. */
+  interface SectionProps {
+    /** The document the sheet edits. */
+    docId: string;
+    /** The sheet's write root for the opaque `system` tree. */
+    systemPrefix: string;
+  }
+
+  // Contributed sections (`ACTOR_SHEET_SECTION_CONTRACT`) in ascending `order`; the registry is not
+  // a Svelte rune, so it gets its own subscriber bridge.
+  const subscribeContributions = createSubscriber((update) => ctx.contributions.subscribe(update));
+  const sections = $derived.by(() => {
+    subscribeContributions();
+    return ctx.contributions
+      .entriesFor(ACTOR_SHEET_SECTION_CONTRACT)
+      .map((e) => e.contribution)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   });
 
   // Inventory: only embedded items directly under an actor doc (systemPrefix "/system")
@@ -216,6 +236,11 @@
     {/if}
 
     <EffectsList host={doc} heading={t("sheetActor.effects")} />
+
+    {#each sections as section (section.id)}
+      {@const SectionComponent = section.component as Component<SectionProps>}
+      <SectionComponent {docId} {systemPrefix} />
+    {/each}
 
     <details>
       <summary>{t("sheetActor.system")}</summary>

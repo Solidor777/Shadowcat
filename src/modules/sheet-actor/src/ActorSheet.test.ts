@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
-import { ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
+import { ACTOR_SHEET_SECTION_CONTRACT, ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ActorSheet from "./ActorSheet.svelte";
+import SectionProbe from "./SectionProbe.svelte";
 import { sheetActor } from "./index";
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
@@ -51,6 +52,32 @@ describe("module-sheet-actor registration", () => {
     const entry = contributions.entriesFor(sheetContract("actor"))[0];
     expect(entry?.contribution.sheet?.priority).toBe(0);
     expect(entry?.module).toBe("sheet-actor");
+  });
+});
+
+describe("ActorSheet contributed sections", () => {
+  const fields = { name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } };
+
+  it("provides the actor-sheet-section contract", () => {
+    expect(sheetActor.manifest.provides).toContainEqual({ contract: ACTOR_SHEET_SECTION_CONTRACT, cardinality: "multi" });
+  });
+
+  it("renders every contributed section with the sheet's docId and systemPrefix, in order", () => {
+    const contributions = new ContributionRegistry();
+    contributions.contribute({ id: "late", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 2, component: SectionProbe }, { module: "m2" });
+    contributions.contribute({ id: "early", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 1, component: SectionProbe }, { module: "m1" });
+    const context = setAppContextForTest({ documents: storeWith(fields), contributions, canEdit: () => true });
+    const { getAllByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(getAllByTestId("section-probe").map((n) => n.textContent)).toEqual(["a1|/system", "a1|/system"]);
+  });
+
+  it("renders a section contributed after the sheet opened", async () => {
+    const contributions = new ContributionRegistry();
+    const context = setAppContextForTest({ documents: storeWith(fields), contributions, canEdit: () => true });
+    const { findByTestId, queryByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(queryByTestId("section-probe")).toBeNull();
+    contributions.contribute({ id: "s", contract: ACTOR_SHEET_SECTION_CONTRACT, component: SectionProbe }, { module: "m" });
+    expect((await findByTestId("section-probe")).textContent).toBe("a1|/system");
   });
 });
 

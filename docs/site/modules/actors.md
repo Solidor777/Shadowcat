@@ -13,11 +13,13 @@ shown in the inspector.
 |---|---|---|---|
 | `actors:panel` | `shadowcat.panel` | `ActorsPanel` | order 2, icon `actors`, labelKey `actors.tab`, launcher-closed |
 | `actors:inspector-token` | `shadowcat.inspector-section` | `TokenInspectorSection` | appliesTo `token`, labelKey `actors.tokenInspectorLabel` |
+| `actors:sheet-section` | `shadowcat.actor-sheet-section` | `ActorSheetSection` | order 0; GM-only token-option editors (facing vision, nameplate, bars, visual) for the sheet's actor |
 | `actors:tour` | `shadowcat.tour` | none | tour `actors.intro`, manual (replay only; anchors `actors.panel`, `actors.search`, `actors.list`, `actors.quick-edit`) |
 
 ## Components
 
 - `ActorsPanel.svelte` — list + live search + create.
+- `ActorSheetSection.svelte` — the actors module's section of the actor sheet; `ActorOptionsEditor.svelte` holds the editors and their writes, shared with `TokenActorEditor.svelte` (the inspector's copy for a linked token's actor).
 - `ActorRow.svelte` — one list row; the portrait selects the actor for
   placement, the name opens the sheet, and the "…" button, right-click and long
   press open the same menu (Locate on scene, Hide name for a GM, Default for a

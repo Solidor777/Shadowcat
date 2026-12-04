@@ -298,6 +298,14 @@ export interface InspectorSectionMeta {
  * `inspectorSection.appliesTo`. */
 export const INSPECTOR_SECTION_CONTRACT = "shadowcat.inspector-section";
 
+/** Contract id modules contribute an actor-sheet section under (`shadowcat.actor-sheet-section`,
+ * multi). The actor sheet (`sheet-actor`) renders every contribution below its own fields, in
+ * ascending `Contribution.order`; each section component receives `{ docId: string; systemPrefix: string }`,
+ * the same write-site props the sheet itself gets (`systemPrefix` ends in `/system`; the actor's
+ * `/engine` and `/name` bands sit beside it). A section draws its own heading and its own
+ * role gating. */
+export const ACTOR_SHEET_SECTION_CONTRACT = "shadowcat.actor-sheet-section";
+
 /** One piece of UI a module contributes into a named surface contract. */
 export interface Contribution {
   /** An id the contributing module/host is responsible for keeping unique across whatever
