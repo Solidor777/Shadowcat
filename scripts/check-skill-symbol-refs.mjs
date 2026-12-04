@@ -1554,7 +1554,7 @@ export const ACKNOWLEDGED_NON_SYMBOLS = new Set([
   "EXAMPLE",
   // Web-platform API names: a DOM property, event handler or global this repo calls but does not
   // declare.
-  "innerHTML", "onscroll", "onclick", "appendChild", "queueMicrotask", "encodeURIComponent",
+  "innerHTML", "onscroll", "appendChild", "queueMicrotask", "encodeURIComponent",
   "getBoundingClientRect", "isComposing",
   // A PixiJS `AnimatedSprite` property this repo SETS but does not declare.
   "autoUpdate",
@@ -1565,7 +1565,7 @@ export const ACKNOWLEDGED_NON_SYMBOLS = new Set([
   "onWillDrop", "onDidAddPanel", "addPanel",
   // Test-framework API: a Vitest matcher and a Playwright locator method, named while describing
   // what a test can and cannot observe.
-  "toBe", "boundingBox",
+  "toBe",
   // JSON-Schema keywords cited beside each other while describing what a validator accepts:
   // `enum` is a validation keyword, `anyOf`/`oneOf` are combinators. The schema vocabulary is the
   // standard's, not a declaration in this tree.
@@ -1622,7 +1622,7 @@ export const ACKNOWLEDGED_EXTERNAL_PREFIX = new Set([
   // Third-party UI libraries this repo depends on but does not declare (the dockview panel
   // library, TypeDoc's own internals).
   "DockviewComponent", "PopoutWindowService", "AsapEvent", "DockviewApi", "PanelApiImpl",
-  "Overlay", "Options", "Vec2",
+  "Overlay", "Options",
   // `serde_json::Number`'s own PRIVATE variant names, cited while describing serde_json's internal
   // representation split.
   "PosInt", "NegInt", "Float",
