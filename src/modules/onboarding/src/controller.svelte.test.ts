@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TourController } from "./controller.svelte";
 import { TourProgress } from "./progress";
-import { makeController, memorySettings, threeStepTour, tour } from "./__fixtures__/harness";
+import { makeController, memorySettings, mountedAnchors, threeStepTour, tour } from "./__fixtures__/harness";
 
 describe("TourController.evaluate", () => {
   it("offers the first eligible tour", async () => {
@@ -277,5 +277,34 @@ describe("TourController.busy", () => {
     const { controller } = makeController({ tours: [tour()], mounted: ["example.a"], serverEnabled: false });
     await controller.evaluate();
     expect(controller.busy()).toBe(false);
+  });
+
+  it("is false after a tour that started while the server switch was being read has ended", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<boolean>((resolve) => (release = () => resolve(true)));
+    const controller = new TourController({ progress: new TourProgress(memorySettings(), () => {}), serverEnabled: () => gate });
+    controller.attach({ tours: () => [tour()], viewer: () => ({ world: "w1", role: "gm", serverRole: "user" }), resolve: mountedAnchors(["example.a"]), reveal: () => {} });
+    const pending = controller.evaluate();
+    controller.start(tour());
+    release();
+    await pending;
+    controller.end();
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is false once a tour started before the first decision has ended", () => {
+    const { controller } = makeController({ tours: [], mounted: ["example.a"] });
+    controller.start(tour());
+    controller.end();
+    expect(controller.busy()).toBe(false);
+  });
+
+  it("is false once Turn off tours or Not now answers before the first decision", () => {
+    const off = makeController({ tours: [tour()], mounted: ["example.a"] });
+    off.controller.disableForever();
+    expect(off.controller.busy()).toBe(false);
+    const later = makeController({ tours: [tour()], mounted: ["example.a"] });
+    later.controller.dismissOffer();
+    expect(later.controller.busy()).toBe(false);
   });
 });

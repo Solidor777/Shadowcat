@@ -159,6 +159,16 @@ describe("OnboardingHost reports tour activity to the app context", () => {
     await waitFor(() => expect(seam.busy()).toBe(false));
   });
 
+  it("is idle once the host is torn down while the offer is up", async () => {
+    mountAnchor("example.a");
+    const seam = new ToursBridge();
+    const first = session([tour()], memorySettings(), seam);
+    await waitFor(() => expect(first.view.getByTestId("tour-offer")).toBeTruthy());
+    expect(seam.busy()).toBe(true);
+    first.view.unmount();
+    expect(seam.busy()).toBe(false);
+  });
+
   it("is idle when the user answers Not now", async () => {
     mountAnchor("example.a");
     const seam = new ToursBridge();
