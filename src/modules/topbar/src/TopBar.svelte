@@ -60,7 +60,7 @@
     if (isGm) {
       items.push({
         id: "pause",
-        icon: paused ? ICONS.play : ICONS.pause,
+        icon: paused ? ICONS.play : ICONS.pausePlain,
         label: paused ? t("topbar.pause.resume") : t("topbar.pause.pause"),
         pressed: paused,
         onclick: () => void pauseControls?.togglePause(),
