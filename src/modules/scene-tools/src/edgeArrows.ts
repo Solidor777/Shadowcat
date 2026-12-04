@@ -69,8 +69,10 @@ export function edgeArrows(boxes: readonly EdgeArrowBox[], transform: CameraTran
     if (!outside) continue;
     const dx = sx - cx;
     const dy = sy - cy;
-    // Scale the direction until it touches the nearer of the two inset edges.
-    const t = Math.min(reachX / Math.abs(dx), reachY / Math.abs(dy));
+    // Scale the direction until it touches the nearer of the two inset edges. A zero component
+    // never limits the scale, and at a zero-size viewport both reaches are 0, which puts the arrow
+    // at the centre (0 / 0 would be NaN).
+    const t = Math.min(dx === 0 ? Infinity : reachX / Math.abs(dx), dy === 0 ? Infinity : reachY / Math.abs(dy));
     out.push({ id: box.id, angle: Math.atan2(dy, dx), x: cx + dx * t, y: cy + dy * t });
   }
   return out;

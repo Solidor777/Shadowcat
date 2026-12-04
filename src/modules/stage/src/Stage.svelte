@@ -91,7 +91,8 @@
   const viewCaptionId = $props.id();
 
   let host: HTMLDivElement;
-  let canvas: HTMLCanvasElement;
+  /** The stage canvas, replaced whenever the antialias budget re-keys it. */
+  let canvas = $state() as HTMLCanvasElement;
   /** Live engine handle for the GM vision control and the theme-swap recolor
    * (set after async init; `$state` so the recolor effect below observes it). */
   let engineRef = $state<RenderEngine | null>(null);
@@ -215,7 +216,8 @@
     const controller = new AbortController();
 
     void (async () => {
-      const backend = await createBackend(canvas, { antialias });
+      // Untracked: the canvas rebinds on the same antialias flip that already re-runs this effect.
+      const backend = await createBackend(untrack(() => canvas), { antialias });
       if (disposed) { backend.destroy(); return; } // teardown raced the async init
       engine = new RenderEngine({
         store: documents,
@@ -233,9 +235,11 @@
         nameplateFallbackLabel: () => ctx.t("token.nameplateFallback"),
         selectedTokens: () => ctx.tokenSelection.ids,
         ghostOtherLevels: () => ghostOtherLevels,
+        ownedTokenIds: () => ownedTokenIds(documents, ctx.selfId, ctx.viewedSceneId),
+        // A GM is never fogged, so its first fit cannot wait on a vision frame.
+        fitWaitsForVision: role !== "gm",
         // A token's facing is shown only to the GM and the token's owner, so another creature's
         // facing never reaches a player's canvas.
-        ownedTokenIds: () => ownedTokenIds(documents, ctx.selfId, ctx.viewedSceneId),
         facingWedgeVisible: (doc) => facingWedgeVisibleTo(role, ctx.selfId, doc, documents),
         // The "mine" ring marks a player's own tokens; a GM owns everything, so it would mark every token.
         ownerRing: {
@@ -832,6 +836,10 @@
     :global(:root:not([data-reduced-motion])) .stage-spinner {
       animation: sc-stage-spin 0.8s linear infinite;
       transition: opacity var(--motion-out) ease-out;
+    }
+    /* Hidden: the ring holds its pose while it fades, then costs no animation frames. */
+    :global(:root:not([data-reduced-motion])) .stage-spinner[data-state="done"] {
+      animation-play-state: paused;
     }
   }
   /* A column: an overlay that flows (the pause banner) takes the top, and the GM control row sits

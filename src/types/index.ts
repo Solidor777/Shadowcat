@@ -105,6 +105,7 @@ export type { AssetFolderEngine } from "./generated/engine/AssetFolderEngine";
 export type { TableFolderEngine } from "./generated/engine/TableFolderEngine";
 export type { TokenOverrides } from "./generated/engine/TokenOverrides";
 export type { TokenVisual } from "./generated/engine/TokenVisual";
+export type { OwnerTokenControls } from "./generated/engine/OwnerTokenControls";
 export type { RenderVisual } from "./generated/engine/RenderVisual";
 export type { AnimatedSource } from "./generated/engine/AnimatedSource";
 export type { GeneratedCrop } from "./generated/engine/GeneratedCrop";

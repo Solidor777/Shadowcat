@@ -135,6 +135,10 @@ export interface RenderEngineOpts {
   gridColor?: number;
   /** Injected SceneDerived subscribe (from WorldSession via AppContext). */
   subscribeScene?: SubscribeScene;
+  /** Whether the first camera fit of a viewed scene waits for a `vision` frame (default `true`).
+   * A fogged viewer waits so it never fits to the pre-frame unfogged default; a host whose viewer
+   * is never fogged (the GM) passes `false` so the fit cannot wait on a frame that does not come. */
+  fitWaitsForVision?: boolean;
   /** Called when a derived frame is applied (host observability hook); carries the applied
    * visibility so the host can surface the fog mode. */
   onDerivedApplied?: (input: VisibilityInput) => void;
@@ -369,8 +373,10 @@ export class RenderEngine implements SceneToolHost {
   /** Highest computed_at_seq applied to the mask; guards against regressing to an
    * older derived frame (latest-wins). */
   private lastAppliedSeq = -1;
-  /** Whether a `vision` frame has been received (applied or still watermark-deferred); a fogged
-   * viewer's fit waits for the first one so it never fits to the pre-frame `mode:"all"` default. */
+  /** Whether `lastInput` is the vision of the viewed scene: a `vision` frame has been received
+   * (applied or still watermark-deferred), or a scene switch re-filtered a cached unfogged payload.
+   * A fogged viewer's fit waits for it so it never fits to the pre-frame `mode:"all"` default or to
+   * the previous scene's fog. {@link reapplyViewedScene} resets it. */
   private visionSeen = false;
   /** The scene id the camera was last auto-fitted to, so each viewed scene fits once. */
   private fittedScene: string | null = null;
@@ -564,7 +570,7 @@ export class RenderEngine implements SceneToolHost {
       fallbackLabel: () => opts.nameplateFallbackLabel?.() ?? "",
     }, opts.ownerRing);
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
-    if (opts.defaultTokenArtSvg !== undefined) this.backend.setDefaultTokenArt(opts.defaultTokenArtSvg);
+    if (opts.defaultTokenArtSvg !== undefined) this.backend.setDefaultTokenArt?.(opts.defaultTokenArtSvg);
     if (opts.mutedColor !== undefined) this.tokens.setDefaultArtColor(opts.mutedColor);
     this.vfxView = new VfxView(
       opts.store,
@@ -637,9 +643,9 @@ export class RenderEngine implements SceneToolHost {
       this.flushPendingDerived();
     });
     this.backend.startTicker((dt) => {
+      this.fitOnFirstFrame();
       // Camera tween first, so a tracked token's pan reads the position the token animator
       // advanced on the PREVIOUS tick and then both land in this frame's render together.
-      this.fitOnFirstFrame();
       if (this.camera.tick(dt, this.viewport)) this.applyCamera();
       this.tokens.tick(dt);
       // After the token tween so an anchored region reads this frame's carrier transform.
@@ -1025,6 +1031,10 @@ export class RenderEngine implements SceneToolHost {
       this.lastInput = this.toVisibility(this.lastRawPayload);
       this.perceived = new Set(this.lastInput.perceived);
     }
+    // A fogged viewer's fit waits for the new scene's own frame (the server recomputes vision when
+    // the active scene changes). An unfogged payload (`mode:"all"`) is already complete for any
+    // scene, and a GM roaming to another scene receives no new frame, so that fit must not wait.
+    this.visionSeen = this.lastRawPayload !== undefined && this.lastInput.mode === "all";
     this.reconciler.reconcile();
     this.tokens.reconcile();
     this.vfxView.reconcile();
@@ -1912,7 +1922,8 @@ export class RenderEngine implements SceneToolHost {
   }
 
   /** Fits the camera once per viewed scene, on the first ticker frame that has a viewport, the
-   * scene document and (when a vision channel is wired) a received vision frame.
+   * scene document and (when a vision channel is wired and {@link RenderEngineOpts.fitWaitsForVision}
+   * is not `false`) a received vision frame.
    * @example
    * ```
    * // private method; not part of the public API
@@ -1923,7 +1934,7 @@ export class RenderEngine implements SceneToolHost {
     const scene = this.viewedScene();
     if (scene === null || scene === this.fittedScene) return;
     if (this.viewport.width <= 0 || this.viewport.height <= 0) return;
-    if (this.opts.subscribeScene && !this.visionSeen) return;
+    if (this.opts.subscribeScene && this.opts.fitWaitsForVision !== false && !this.visionSeen) return;
     if (!this.opts.store.get(scene)) return;
     this.fittedScene = scene;
     this.fitToVisible();

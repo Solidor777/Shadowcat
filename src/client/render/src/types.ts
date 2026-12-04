@@ -267,7 +267,8 @@ export interface GeneratedTokenVisual {
   };
   /** The built-in default token image, drawn centred over a frame-only composition, or
    * absent for none. The backend draws the SVG the host supplies through
-   * `RenderEngineOpts.defaultTokenArtSvg` for the key. */
+   * `RenderEngineOpts.defaultTokenArtSvg` for the key, when the backend implements
+   * `DisplayBackend.setDefaultTokenArt`; a backend without it draws no image. */
   defaultArt?: DefaultTokenArt;
 }
 

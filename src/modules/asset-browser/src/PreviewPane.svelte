@@ -84,7 +84,7 @@
    * (replacing any existing pairing; the server validates the sidecar names this image).
    * @example
    * ```
-   * // private function; wired to the Pair sheet button below
+   * // private function; wired to the sprites button below
    * pairSheet();
    * ```
    */

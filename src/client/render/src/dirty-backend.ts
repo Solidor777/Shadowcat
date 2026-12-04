@@ -35,7 +35,9 @@ export function wrapDirtyTracking(backend: DisplayBackend, onDirty: () => void):
     ensureLayers: (orderedIds) => backend.ensureLayers(orderedIds),
     setBackground: (spec) => { onDirty(); backend.setBackground(spec); },
     setClearColor: (color) => { onDirty(); backend.setClearColor(color); },
-    setDefaultTokenArt: (svg) => { onDirty(); backend.setDefaultTokenArt(svg); },
+    setDefaultTokenArt: backend.setDefaultTokenArt
+      ? (svg) => { onDirty(); backend.setDefaultTokenArt!(svg); }
+      : undefined,
     drawGrid: (lines, color, alpha) => { onDirty(); backend.drawGrid(lines, color, alpha); },
     drawBoundsOutline: (lines, color) => { onDirty(); backend.drawBoundsOutline(lines, color); },
     setVisibility: (input) => { onDirty(); backend.setVisibility(input); },

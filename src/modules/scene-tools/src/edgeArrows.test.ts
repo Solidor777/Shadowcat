@@ -30,4 +30,12 @@ describe("edgeArrows", () => {
     expect(arrow.angle).toBeCloseTo(Math.PI);
     expect(arrow.x).toBeCloseTo(22);
   });
+
+  it("never yields NaN at a zero-size viewport", () => {
+    const arrows = edgeArrows([box(-100, 0, "a"), box(0, -100, "b"), box(-100, -100, "c")], identity, { w: 0, h: 0 });
+    expect(arrows).toHaveLength(3);
+    for (const arrow of arrows) {
+      expect(Number.isNaN(arrow.x) || Number.isNaN(arrow.y) || Number.isNaN(arrow.angle)).toBe(false);
+    }
+  });
 });

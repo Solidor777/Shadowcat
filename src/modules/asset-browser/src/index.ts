@@ -16,8 +16,8 @@ export { UploadQueue } from "./uploadQueueModel.svelte";
 /** GM asset browser (folder tree / filter bar / thumbnail grid / preview
  * pane, uploads, bulk operations, and the pick-mode overlay). Requires the
  * panel-manager's contract and the settings-section contract (its layout choice shows in the
- * settings dialog as well as in the browser's Filters popover); contributes the browser panel at order 1
- * (after chat's order 0), launcher-closed and GM-only. */
+ * settings dialog as well as in the browser's Filters popover); contributes the browser panel at order 6
+ * in the content group, GM-only. */
 export const assetBrowser: Module = {
   manifest: {
     id: "asset-browser",

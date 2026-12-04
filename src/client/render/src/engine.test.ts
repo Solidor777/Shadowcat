@@ -52,6 +52,14 @@ test("defaultTokenArtSvg reaches the backend, and is absent when not given", () 
   expect(without.defaultTokenArtSvg).toBeNull();
 });
 
+test("a backend without setDefaultTokenArt still constructs and starts when art is given", () => {
+  const backend = new MockBackend();
+  Reflect.set(backend, "setDefaultTokenArt", undefined);
+  const engine = new RenderEngine({ store: new DocumentStore(), assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, defaultTokenArtSvg: "<svg></svg>" });
+  expect(() => engine.start()).not.toThrow();
+  expect(backend.defaultTokenArtSvg).toBeNull();
+});
+
 test("a store change triggers a re-reconcile", () => {
   const { store, backend, engine } = makeEngine();
   engine.start();
@@ -2491,6 +2499,70 @@ describe("fit to the visible map", () => {
     expect(backend.camera!.x).toBe(fitted.x + 40);
     engine.fitToVisible();
     expect(backend.camera).toEqual(fitted);
+  });
+
+  /** An engine over scenes `sA` and `sB` whose viewed scene the returned `view` setter switches. */
+  function makeSwitchEngine() {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [
+      { op: "create", doc: buildSceneDoc("w1", {}, "sA") },
+      { op: "create", doc: buildSceneDoc("w1", {}, "sB") },
+    ] });
+    const backend = new MockBackend();
+    let viewed = "sA";
+    let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      viewedSceneId: () => viewed,
+      subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    return {
+      backend,
+      frame: (payload: unknown, computedAtSeq: number) => onUpdate({ payload, computedAtSeq }),
+      switchTo: (id: string) => { viewed = id; engine.reapplyViewedScene(); },
+    };
+  }
+
+  it("a fogged viewer's later scene waits for its own vision frame instead of fitting the previous scene's fog", () => {
+    const { backend, frame, switchTo } = makeSwitchEngine();
+    frame({ mode: "masked", polygons: [{ scene: "sA", points: [100, 100, 500, 100, 500, 300, 100, 300] }] }, 1);
+    backend.runTicker(16);
+    const fittedA = { ...backend.camera! };
+    switchTo("sB");
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fittedA); // no fit yet: sB has no frame of its own
+    frame({ mode: "masked", polygons: [{ scene: "sB", points: [200, 200, 600, 200, 600, 400, 200, 400] }] }, 2);
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 200, y: 200, w: 400, h: 200 }, view));
+  });
+
+  it("fitWaitsForVision: false fits at once without any vision frame", () => {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      fitWaitsForVision: false,
+      subscribeScene: () => ({ unsubscribe: () => {} }),
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
+  });
+
+  it("a GM's later scene fits at once from the cached unfogged frame, with no new frame", () => {
+    const { backend, frame, switchTo } = makeSwitchEngine();
+    frame({ mode: "all" }, 1);
+    backend.runTicker(16);
+    backend.camera = { x: 5, y: 5, scale: 2 }; // marks the camera as moved off the sA fit
+    switchTo("sB");
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
   });
 });
 

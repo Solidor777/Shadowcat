@@ -1665,6 +1665,33 @@ describe("PixiBackend failed token picture", () => {
     backend.setToken("t1", { ...failing, visual: { kind: "image", url: "/api/assets/found" } });
     expect(node.generated).toBeNull();
   });
+
+  test("an animated picture whose frames fail to load draws the fallback", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", { ...failing, visual: { kind: "animated", source: { type: "frames", urls: ["/api/assets/missing"] }, fps: 4, loop: true } });
+    const node = nodeOf(backend, "t1");
+    expect(node.generated).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+
+  test("a generated frame around a failed picture is replaced by the fallback frame", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    const authored: TokenNodeSpec["visual"] = { kind: "generated", crop: "square", background: { color: 0x112233 }, art: { kind: "image", url: "/api/assets/missing" } };
+    backend.setToken("t1", { ...failing, visual: authored });
+    const node = nodeOf(backend, "t1");
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x112233);
+    expect(node.generated!.glyph).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
 });
 
 describe("PixiBackend mine ring", () => {
