@@ -45,6 +45,24 @@ describe("ProfileEditor", () => {
     );
   });
 
+  it("shows a saved note after a successful save and drops it on the next edit", async () => {
+    setup();
+    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+    await fireEvent.click(screen.getByText("settings.profile.save"));
+    expect(await screen.findByText("settings.profile.saved")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("settings.profile.pronouns"), { target: { value: "x" } });
+    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+  });
+
+  it("shows no saved note when the save is refused", async () => {
+    const { updateProfile } = await import("@shadowcat/core");
+    vi.mocked(updateProfile).mockRejectedValueOnce(new Error("bad colour"));
+    setup();
+    await fireEvent.click(screen.getByText("settings.profile.save"));
+    await screen.findByRole("alert");
+    expect(screen.queryByText("settings.profile.saved")).toBeNull();
+  });
+
   it("starts from the stored profile and clears the colour with the clear button", async () => {
     const { updateProfile } = await import("@shadowcat/core");
     setup({ colour: "#112233", pronouns: "she/her", avatar: null });

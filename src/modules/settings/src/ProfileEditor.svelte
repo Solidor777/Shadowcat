@@ -26,6 +26,8 @@
   const pronouns = $derived(pronounsDraft === undefined ? (stored.pronouns ?? "") : pronounsDraft);
 
   let busy = $state(false);
+  /** True from a successful colour-and-pronouns save until the next edit or save attempt; drives the "Saved" note. */
+  let saved = $state(false);
   let error = $state<string | null>(null);
 
   /**
@@ -56,6 +58,7 @@
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     error = null;
+    saved = false;
     const trimmed = pronouns.trim();
     busy = true;
     try {
@@ -69,6 +72,7 @@
     colourDraft = undefined;
     pronounsDraft = undefined;
     busy = false;
+    saved = true;
   }
 
   /**
@@ -148,11 +152,17 @@
         <input
           type="color"
           value={colour ?? PICKER_PLACEHOLDER}
-          oninput={(e) => (colourDraft = e.currentTarget.value)}
+          oninput={(e) => {
+            colourDraft = e.currentTarget.value;
+            saved = false;
+          }}
           onchange={(e) => (colourDraft = e.currentTarget.value)}
         />
       </label>
-      <button type="button" disabled={colour === null} onclick={() => (colourDraft = null)}>
+      <button type="button" disabled={colour === null} onclick={() => {
+          colourDraft = null;
+          saved = false;
+        }}>
         {t("settings.profile.colourClear")}
       </button>
     </div>
@@ -162,10 +172,17 @@
         type="text"
         maxlength={MAX_PRONOUNS_CHARS}
         value={pronouns}
-        oninput={(e) => (pronounsDraft = e.currentTarget.value)}
+        oninput={(e) => {
+          pronounsDraft = e.currentTarget.value;
+          saved = false;
+        }}
       />
     </label>
-    <button type="submit" class="btn-primary" disabled={busy}>{t("settings.profile.save")}</button>
+    <div class="save-row">
+      <button type="submit" class="btn-primary" disabled={busy}>{t("settings.profile.save")}</button>
+      <!-- The live region stays in the DOM so a screen reader announces the text when it appears. -->
+      <span class="saved" role="status">{saved ? t("settings.profile.saved") : ""}</span>
+    </div>
   </form>
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -193,6 +210,14 @@
     height: 4rem;
     border-radius: 999px;
     object-fit: cover;
+  }
+  .save-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .saved {
+    color: var(--success);
   }
   .error {
     color: var(--danger);

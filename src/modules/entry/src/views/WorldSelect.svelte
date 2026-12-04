@@ -195,10 +195,10 @@
     </label>
     <button type="submit" class="btn-primary">{t("worlds.create")}</button>
   </form>
-  <form onsubmit={redeem}>
+  <form class="redeem" onsubmit={redeem}>
     <label class="field">
       {t("worlds.redeemCode")}
-      <input bind:value={inviteCode} autocomplete="off" />
+      <input class="code" bind:value={inviteCode} autocomplete="off" />
     </label>
     <button type="submit">{t("worlds.redeem")}</button>
   </form>
@@ -268,6 +268,13 @@
     flex-wrap: wrap;
     gap: var(--gap-group);
     align-items: end;
+  }
+  /* The invite code is long: its field takes a full row and the button wraps below, so the pasted code stays checkable. */
+  .redeem .field {
+    flex-basis: 100%;
+  }
+  .code {
+    font-family: var(--font-mono);
   }
   .field {
     flex: 1;

@@ -46,6 +46,21 @@ test("the audio container selector appears only once a queued file is audio", as
   );
 });
 
+test("the upload result row follows the upload control and precedes the listing", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  vi.spyOn(api, "startChunkedUpload").mockResolvedValue({ id: "a1" } as never);
+  render(AssetBrowser, {
+    props: { mode: "manage" },
+    context: setAppContextForTest(),
+  });
+  const empty = await screen.findByTestId("asset-browser-empty");
+  const input = screen.getByTestId("asset-upload-input");
+  await fireEvent.change(input, { target: { files: [new File([new Uint8Array([1])], "a.png", { type: "image/png" })] } });
+  const queue = await screen.findByTestId("upload-queue");
+  expect(input.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(queue.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("renders the empty state when the world has no assets", async () => {
   vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
   render(AssetBrowser, {

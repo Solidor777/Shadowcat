@@ -47,6 +47,24 @@ test("upload an image, see the thumbnail, replace it, then delete it", async ({
   await expect(page.getByTestId("asset-tile")).toHaveCount(0);
 });
 
+test("the upload result row sits above the grid, beside the upload control", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Upload Row World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await openPanel(page, "asset-browser:panel");
+  await page
+    .getByTestId("asset-upload-input")
+    .setInputFiles({ name: "row.png", mimeType: "image/png", buffer: PNG_1X1 });
+  const entry = page.getByTestId("upload-entry");
+  await expect(entry).toHaveAttribute("data-status", "done");
+  const tile = await page.getByTestId("asset-tile").boundingBox();
+  const row = await entry.boundingBox();
+  const control = await page.getByTestId("asset-upload-input").locator("xpath=ancestor::label").boundingBox();
+  expect(row && tile && control).toBeTruthy();
+  expect(row!.y).toBeLessThan(tile!.y);
+  expect(row!.y - (control!.y + control!.height)).toBeLessThan(120);
+});
+
 test("a multi-chunk upload lands, takes a tag, and is found by the tag filter", async ({
   page,
   account,

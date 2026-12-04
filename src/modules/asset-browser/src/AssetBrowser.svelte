@@ -413,6 +413,7 @@
       />
     </label>
   {/if}
+  <UploadQueue queue={uploads} />
 {/snippet}
 
 {#snippet folders(variant: "tree" | "dropdown")}
@@ -497,7 +498,6 @@
           onClearSearch={filter.query !== "" || countActiveFilters(filter) > 0 ? clearSearch : undefined}
         />
       {/if}
-      <UploadQueue queue={uploads} />
       {#if mutable && selected.length > 1}
         <BulkBar {selected} onChanged={() => void reload()} />
       {/if}
