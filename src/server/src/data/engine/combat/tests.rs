@@ -243,6 +243,7 @@ fn combat_history_validates_every_captured_band() {
                 path: "/embedded/effect/0".into(),
                 engine,
             }],
+            round_start: true,
         }],
         cursor: 0,
         dropped: 0,
@@ -501,6 +502,7 @@ fn combat_history_records_are_capped_and_cursor_in_range() {
         turn: crate::test_ids::test_uuid(1),
         combatants: vec![],
         effects: vec![],
+        round_start: false,
     };
     let h = CombatHistoryEngine {
         records: (0..MAX_TURN_HISTORY as u32 + 1).map(rec).collect(),
@@ -520,6 +522,23 @@ fn combat_history_records_are_capped_and_cursor_in_range() {
         dropped: 0,
     };
     assert!(h.validate().is_ok());
+}
+
+/// A stored record without `round_start` reads as `false` (its start is unknown) and the mark
+/// round-trips.
+#[test]
+fn a_stored_record_without_round_start_loads_as_false() {
+    let body = json!({ "round": 1, "turn": crate::test_ids::test_uuid(1), "combatants": [], "effects": [] });
+    let old: TurnRecord = serde_json::from_value(body.clone()).unwrap();
+    assert!(!old.round_start);
+    let mut marked = body;
+    marked["round_start"] = json!(true);
+    let kept: TurnRecord = serde_json::from_value(marked).unwrap();
+    assert!(kept.round_start);
+    assert_eq!(
+        serde_json::to_value(&kept).unwrap()["round_start"],
+        json!(true)
+    );
 }
 
 /// A history body without a `dropped` key still parses and reads as `0`, and a stored `dropped`

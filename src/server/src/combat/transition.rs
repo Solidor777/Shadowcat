@@ -1901,10 +1901,11 @@ pub fn rewind(snap: &CombatSnapshot, now: i64) -> Result<Vec<Operation>, CombatE
 ///
 /// A run that starts at record 0 may have lost its true first turn, because the
 /// retention bounds drop the oldest records first. Such a run counts as complete
-/// exactly when `CombatHistoryEngine::dropped` is `0` (nothing was ever evicted,
-/// so record 0 is the combat's first record); otherwise `RewindUnreachable`,
-/// rather than landing the clock mid-round. A run that a record of another round
-/// precedes is complete by construction.
+/// when record 0 carries `TurnRecord::round_start`, or when
+/// `CombatHistoryEngine::dropped` is `0` (nothing was ever evicted, so record 0
+/// is the combat's first record; this covers stored records without the mark);
+/// otherwise `RewindUnreachable`, rather than landing the clock mid-round. A run
+/// that a record of another round precedes is complete by construction.
 /// `RewindUnreachable` also when the clock is on the first turn of a retained
 /// round above 1 (the previous round is gone); `Unrewindable` on the first turn
 /// of round 1 (or with no history), as for `rewind`.
@@ -1945,7 +1946,10 @@ fn round_first_turn(
     let first = (start..=end)
         .find(|&i| !record_auto_resolves(&records[i], turn_control))
         .unwrap_or(end);
-    if start == 0 && snap.history.as_ref().is_some_and(|(_, h)| h.dropped > 0) {
+    if start == 0
+        && !records[0].round_start
+        && snap.history.as_ref().is_some_and(|(_, h)| h.dropped > 0)
+    {
         return Err(CombatError::RewindUnreachable);
     }
     Ok((start, first))

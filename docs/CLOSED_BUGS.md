@@ -1015,3 +1015,7 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   the panel switcher bar and the tool strip, so it covered the Chat tab (measured: offer y 705-807,
   switcher bar y 762-815). Fixed: the narrow rule anchors the offer under the top bar. A test and the
   onboarding spec pin it.
+
+## Combat — Previous round refused after history has dropped records
+
+- [Low, FIXED] Once retention had dropped any record, a Previous round that would land on the oldest retained record was always refused, because nothing recorded where a round started. Fixed: each `TurnRecord` carries `round_start`, so Previous round reaches the oldest kept round and is refused only when that round's start was dropped; stored records without the mark keep the old rule.

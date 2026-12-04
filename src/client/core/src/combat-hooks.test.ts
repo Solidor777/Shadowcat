@@ -81,7 +81,7 @@ function transition(
 /** A turn record naming only the clock half (`round`/`turn`); the captured bands are inert
  * for the derivation, which never reads them. */
 function record(round: number, turn: string): TurnRecord {
-  return { round, turn, combatants: [], effects: [] };
+  return { round, turn, combatants: [], effects: [], round_start: false };
 }
 
 /** A `combat-history` document for `combatId` holding `records` with `cursor` at the newest. */

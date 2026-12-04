@@ -182,6 +182,8 @@ fn capture(post: &CombatSnapshot) -> TurnRecord {
             .expect("append_record only runs once a transition has set the entering turn"),
         combatants: post.combatants.iter().map(capture_combatant).collect(),
         effects,
+        // Stamped by `bounded_push`, which sees the records this one follows.
+        round_start: false,
     }
 }
 
@@ -235,12 +237,14 @@ fn evict_to_fit(records: &mut Vec<TurnRecord>) -> usize {
 /// Pushes `record` onto `engine.records` and applies BOTH retention bounds — the
 /// `MAX_TURN_HISTORY` count cap and `evict_to_fit`'s serialized-byte cap —
 /// then sets the cursor to the newest record and adds every evicted record to
-/// `CombatHistoryEngine::dropped`. Neither bound
+/// `CombatHistoryEngine::dropped`. `record.round_start` is set here: true when the newest
+/// retained record before it belongs to another round, or there is none. Neither bound
 /// implies the other: a count cap does not bound serialized size (which is
 /// what `validate_system_size` refuses on), and the byte cap alone would let
 /// a combat with tiny records retain an unbounded number of them.
-fn bounded_push(engine: &mut CombatHistoryEngine, record: TurnRecord) {
+fn bounded_push(engine: &mut CombatHistoryEngine, mut record: TurnRecord) {
     let records = &mut engine.records;
+    record.round_start = records.last().is_none_or(|prev| prev.round != record.round);
     records.push(record);
     let mut dropped = 0;
     if records.len() > MAX_TURN_HISTORY {

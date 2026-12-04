@@ -17,6 +17,7 @@ import type { EffectSnapshot } from "./EffectSnapshot";
  *     turn,
  *     combatants: Vec::new(),
  *     effects: Vec::new(),
+ *     round_start: true,
  * };
  * assert_eq!(record.turn, turn);
  * assert!(record.combatants.is_empty());
@@ -38,4 +39,11 @@ combatants: Array<CapturedCombatant>,
 /**
  * Anchored effects.
  */
-effects: Array<EffectSnapshot>, };
+effects: Array<EffectSnapshot>, 
+/**
+ * Whether this record is the first one of its round: no earlier record of the same round
+ * existed when it was captured. Survives retention, so the oldest kept record proves it opens
+ * its round even after older records were evicted. A record stored without the key reads as
+ * `false` (its start is unknown).
+ */
+round_start: boolean, };

@@ -115,9 +115,3 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   the label pass; not label related and not reproduced since. The crowding probe opened one panel per
   fresh page, so it does not exercise this path.
 
-## Combat — Previous round is refused after history has dropped records
-
-- [Low, CONFIRMED — owner call] `CombatHistoryEngine.dropped` counts records the retention cap has
-  removed. Once it is above zero, a Previous round that would land on the oldest retained record is
-  always refused (`RewindUnreachable`), because no per-record round-start mark exists to prove the
-  run starts there. The two ways out: accept the refusal, or store a round-start mark on each record.

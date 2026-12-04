@@ -1228,6 +1228,7 @@ pub struct CapturedCombatant {
 ///     turn,
 ///     combatants: Vec::new(),
 ///     effects: Vec::new(),
+///     round_start: true,
 /// };
 /// assert_eq!(record.turn, turn);
 /// assert!(record.combatants.is_empty());
@@ -1244,6 +1245,12 @@ pub struct TurnRecord {
     pub combatants: Vec<CapturedCombatant>,
     /// Anchored effects.
     pub effects: Vec<EffectSnapshot>,
+    /// Whether this record is the first one of its round: no earlier record of the same round
+    /// existed when it was captured. Survives retention, so the oldest kept record proves it opens
+    /// its round even after older records were evicted. A record stored without the key reads as
+    /// `false` (its start is unknown).
+    #[serde(default)]
+    pub round_start: bool,
 }
 
 /// The engine body of a `combat-history` document: the per-turn snapshots of
