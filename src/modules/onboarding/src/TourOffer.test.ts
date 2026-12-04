@@ -67,10 +67,10 @@ describe("TourOffer placement", () => {
     expect(touch).toMatch(/margin-inline:\s*auto/);
   });
 
-  it("on a narrow screen the offer spans the width above the status bar, clear of the mid-screen composer", () => {
+  it("on a narrow screen the offer spans the width under the top bar, clear of the bottom switcher tabs and the mid-screen composer", () => {
     const narrow = /@media \(max-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(narrow).toMatch(/top:\s*auto/);
-    expect(narrow).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)/);
+    expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
+    expect(narrow).toMatch(/bottom:\s*auto/);
     expect(narrow).toMatch(/transform:\s*none/);
     expect(narrow).toMatch(/width:\s*auto/);
   });

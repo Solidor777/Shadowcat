@@ -138,8 +138,8 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
 
-  // On a narrow screen the offer sits at the bottom above the status bar row, clear of the chat
-  // composer, which the compact layout draws mid-screen.
+  // On a narrow screen the offer sits under the top bar, clear of the panel switcher tabs along the
+  // bottom and of the chat composer, which the compact layout draws mid-screen.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator(".layout.compact")).toBeVisible();
   // The compact view opens on the first panel in its order (the tool options), so the chat tab is
