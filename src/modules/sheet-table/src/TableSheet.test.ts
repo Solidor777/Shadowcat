@@ -1,37 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import { DocumentStore, buildTableDoc, buildChannelRegistryDoc, type WireDocument, type TableEngine, type WireOperation, type WireSearchHit } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TableSheet from "./TableSheet.svelte";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
 
 function engine(rows: TableEngine["rows"] = []): TableEngine {
   return { draw: { kind: "weighted" }, rows, description: "" };
@@ -99,7 +70,7 @@ describe("TableSheet header", () => {
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
     const { getByTestId, queryByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     expect(queryByTestId("table-notation")).toBeNull();
-    await pickOption(getByTestId("table-draw-rule"), "formula");
+    await pickOption(getByTestId("table-draw-rule"), { value: "formula" });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
       changes: [
@@ -120,7 +91,7 @@ describe("TableSheet header", () => {
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
-    await pickOption(getByTestId("table-draw-rule"), "formula");
+    await pickOption(getByTestId("table-draw-rule"), { value: "formula" });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
       changes: [
@@ -159,7 +130,7 @@ describe("TableSheet header", () => {
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
-    await pickOption(getByTestId("table-draw-rule"), "weighted");
+    await pickOption(getByTestId("table-draw-rule"), { value: "weighted" });
     expect(calls).toEqual([[{
       op: "update", doc_id: "t1",
       changes: [
@@ -342,7 +313,7 @@ describe("TableSheet entries", () => {
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
-    await pickOption(getByTestId("entry-kind"), "doc");
+    await pickOption(getByTestId("entry-kind"), { value: "doc" });
     expect(getByTestId("entry-label")).toBeTruthy();
     expect(getByTestId("entry-pick-doc")).toBeTruthy();
   });
@@ -354,7 +325,7 @@ describe("TableSheet entries", () => {
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
-    await pickOption(getByTestId("entry-kind"), "image");
+    await pickOption(getByTestId("entry-kind"), { value: "image" });
     expect(getByTestId("entry-pick-image")).toBeTruthy();
     expect(getByTestId("entry-alt")).toBeTruthy();
   });
@@ -366,7 +337,7 @@ describe("TableSheet entries", () => {
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({ documents, dispatchIntent: confirmingDispatch(documents, calls), canEdit: () => true });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
-    await pickOption(getByTestId("entry-kind"), "draw");
+    await pickOption(getByTestId("entry-kind"), { value: "draw" });
     expect(getByTestId("entry-pick-table")).toBeTruthy();
     expect(getByTestId("entry-count")).toBeTruthy();
   });

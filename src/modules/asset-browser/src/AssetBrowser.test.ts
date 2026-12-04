@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/svelte";
 import { test, expect, vi, beforeEach } from "vitest";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import AssetBrowser from "./AssetBrowser.svelte";
 import gridSource from "./AssetGrid.svelte?raw";
@@ -8,42 +8,6 @@ import listSource from "./AssetList.svelte?raw";
 import browserSource from "./AssetBrowser.svelte?raw";
 import { buildFolderDoc } from "./folderOps";
 import { assetLayoutPreference } from "./layoutPreference.svelte";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
- * @param trigger - The dropdown's trigger button.
- * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
- * @example
- * ```
- * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function readOptions(
-  trigger: HTMLElement,
-): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
-  const options = await openOptions(trigger);
-  const result = {
-    values: options.map((o) => o.dataset.value ?? ""),
-    labels: options.map((o) => o.textContent?.trim() ?? ""),
-    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
-  };
-  await fireEvent.click(trigger);
-  return result;
-}
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -347,8 +311,7 @@ test("changing kind inside the Filters popover filters the grid", async () => {
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   await screen.findByTestId("asset-browser-empty");
   await fireEvent.click(screen.getByTestId("filter-toggle"));
-  const kindOptions = await openOptions(screen.getByTestId("filter-kind"));
-  await fireEvent.click(kindOptions.find((o) => o.dataset.value === "audio") as HTMLElement);
+  await pickOption(screen.getByTestId("filter-kind"), { value: "audio" });
   await waitFor(() => expect(q).toHaveBeenLastCalledWith("w1", expect.objectContaining({ kind: "audio" })));
   expect(screen.getByTestId("filter-count").textContent).toBe("1");
 });

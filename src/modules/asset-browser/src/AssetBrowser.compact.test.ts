@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { test, expect, vi, beforeEach, afterEach } from "vitest";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import * as api from "@shadowcat/core";
 import AssetBrowser from "./AssetBrowser.svelte";
 import { assetLayoutPreference } from "./layoutPreference.svelte";
@@ -56,9 +56,7 @@ test("the Filters layout setting forces a layout whatever the size", async () =>
   mount();
   await screen.findByTestId("folder-node-all");
   await fireEvent.click(screen.getByTestId("filter-toggle"));
-  await fireEvent.click(screen.getByTestId("filter-layout"));
-  const vertical = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')).find((o) => o.dataset.value === "vertical");
-  await fireEvent.click(vertical as HTMLElement);
+  await pickOption(screen.getByTestId("filter-layout"), { value: "vertical" });
   await waitFor(() => expect(screen.getByTestId("asset-browser").classList.contains("vertical")).toBe(true));
   expect(screen.getByTestId("folder-dropdown")).toBeTruthy();
   expect(assetLayoutPreference.value).toBe("vertical");

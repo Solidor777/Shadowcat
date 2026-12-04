@@ -8,37 +8,8 @@ import {
   type WireDocument,
   type WireOperation,
 } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import PlaylistSheet from "./PlaylistSheet.svelte";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
 
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
   return { tracks, mode: "sequential", channel: "music", fadeMs: 0 };
@@ -96,7 +67,7 @@ describe("PlaylistSheet", () => {
     });
     expect(getByTestId("playlist-mode").getAttribute("aria-haspopup")).toBe("listbox");
     expect(getByTestId("playlist-channel").getAttribute("aria-haspopup")).toBe("listbox");
-    await pickOption(getByTestId("playlist-mode"), "shuffle");
+    await pickOption(getByTestId("playlist-mode"), { value: "shuffle" });
     expect(calls).toEqual([
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/mode", old: "sequential", new: "shuffle" }] }],
     ]);
@@ -220,7 +191,7 @@ describe("PlaylistSheet", () => {
     });
     // The trigger exists only in soundboard mode.
     expect(queryAllByTestId("track-trigger")).toHaveLength(0);
-    await pickOption(getByTestId("playlist-mode"), "soundboard");
+    await pickOption(getByTestId("playlist-mode"), { value: "soundboard" });
     await fireEvent.click(getAllByTestId("track-trigger")[0]);
     expect(transport).toHaveBeenCalledWith({
       type: "play",

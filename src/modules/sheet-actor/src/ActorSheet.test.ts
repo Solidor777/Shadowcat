@@ -1,38 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
 import { ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ActorSheet from "./ActorSheet.svelte";
 import { sheetActor } from "./index";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -103,7 +74,7 @@ describe("ActorSheet edits", () => {
     const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect(getByLabelText("sheetActor.faction").getAttribute("aria-haspopup")).toBe("listbox");
     expect(getByLabelText("sheetActor.shape").getAttribute("aria-haspopup")).toBe("listbox");
-    await pickOption(getByLabelText("sheetActor.shape"), "circle");
+    await pickOption(getByLabelText("sheetActor.shape"), { value: "circle" });
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/engine/shape", old: "square", new: "circle" }] }]]);
   });
 
@@ -115,7 +86,7 @@ describe("ActorSheet edits", () => {
       props: { docId: "a1", systemPrefix: "/system" },
       context: setAppContextForTest({ role: "gm", documents: storeWith(fields), dispatchIntent: (ops) => calls.push(ops), canEdit: () => true, members }),
     });
-    await pickOption(gm.getByLabelText("sheetActor.owner"), "u2");
+    await pickOption(gm.getByLabelText("sheetActor.owner"), { value: "u2" });
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/owner", old: null, new: "u2" }] }]]);
     gm.unmount();
 

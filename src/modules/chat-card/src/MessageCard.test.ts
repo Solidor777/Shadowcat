@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { SpeakAs, SpeakAsToken, confirmDialog } from "@shadowcat/ui-kit";
 import {
   CHAT_CARD_EXTENSION_CONTRACT,
@@ -15,57 +15,6 @@ import {
 } from "@shadowcat/core";
 import MessageCard from "./MessageCard.svelte";
 import ExtensionProbe from "./__fixtures__/ExtensionProbe.svelte";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
-
-/**
- * Reads the option values, labels and chosen value of the app dropdown behind `trigger`, leaving it closed.
- * @param trigger - The dropdown's trigger button.
- * @returns The option values and labels in display order, and the chosen value (null when none is chosen).
- * @example
- * ```
- * const { values, selected } = await readOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function readOptions(
-  trigger: HTMLElement,
-): Promise<{ values: string[]; labels: string[]; selected: string | null }> {
-  const options = await openOptions(trigger);
-  const result = {
-    values: options.map((o) => o.dataset.value ?? ""),
-    labels: options.map((o) => o.textContent?.trim() ?? ""),
-    selected: options.find((o) => o.getAttribute("aria-selected") === "true")?.dataset.value ?? null,
-  };
-  await fireEvent.click(trigger);
-  return result;
-}
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
@@ -1193,7 +1142,7 @@ describe("MessageCard — revise audience", () => {
       }),
     });
     await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
-    await pickOption(screen.getByLabelText("chat.revise.audience"), "whisper");
+    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "whisper" });
     expect(screen.queryByLabelText("Author")).toBeNull();
     await fireEvent.click(screen.getByLabelText("Friend"));
     await fireEvent.click(screen.getByText("chat.revise.apply"));
@@ -1215,7 +1164,7 @@ describe("MessageCard — revise audience", () => {
     });
     await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
     expect((await readOptions(screen.getByLabelText("chat.revise.audience"))).selected).toBe("gm_only");
-    await pickOption(screen.getByLabelText("chat.revise.audience"), "public");
+    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "public" });
     await fireEvent.click(screen.getByText("chat.revise.apply"));
     expect(reviseAudience).toHaveBeenCalledWith("m1", { kind: "public" });
   });

@@ -1,37 +1,8 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { test, expect, vi } from "vitest";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import FilterBar from "./FilterBar.svelte";
 import type { FilterState } from "./filterState";
-
-/**
- * Opens the app dropdown behind `trigger` and returns its option elements.
- * @param trigger - The dropdown's trigger button.
- * @returns The option elements in display order.
- * @example
- * ```
- * const options = await openOptions(screen.getByTestId("filter-kind"));
- * ```
- */
-async function openOptions(trigger: HTMLElement): Promise<HTMLElement[]> {
-  await fireEvent.click(trigger);
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
-}
-
-/**
- * Opens the app dropdown behind `trigger` and clicks the option holding `value`.
- * @param trigger - The dropdown's trigger button.
- * @param value - The option's value.
- * @example
- * ```
- * await pickOption(screen.getByTestId("filter-kind"), "image");
- * ```
- */
-async function pickOption(trigger: HTMLElement, value: string): Promise<void> {
-  const option = (await openOptions(trigger)).find((o) => o.dataset.value === value);
-  if (!option) throw new Error(`no option with value "${value}"`);
-  await fireEvent.click(option);
-}
 
 /** Opens the Filters popover, which holds every control but the search field. */
 async function openFilters(): Promise<void> {
@@ -141,9 +112,9 @@ test("kind and sort selects emit their values", async () => {
   const onChange = vi.fn();
   render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });
   await openFilters();
-  await pickOption(screen.getByTestId("filter-kind"), "image");
+  await pickOption(screen.getByTestId("filter-kind"), { value: "image" });
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: "image" }));
-  await pickOption(screen.getByTestId("filter-sort"), "size");
+  await pickOption(screen.getByTestId("filter-sort"), { value: "size" });
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ sort: "size" }));
 });
 
@@ -179,6 +150,6 @@ test("the layout select reports the chosen layout", async () => {
   await openFilters();
   const trigger = screen.getByTestId("filter-layout");
   expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
-  await pickOption(trigger, "horizontal");
+  await pickOption(trigger, { value: "horizontal" });
   expect(onLayoutChange).toHaveBeenCalledWith("horizontal");
 });
