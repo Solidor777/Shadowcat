@@ -563,12 +563,12 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
     await mainButton(page, "Back up now").click();
     const bar = page.locator(".sc-notify-progress-indeterminate");
     await expect(bar).toBeVisible();
-    // The toast host sits bottom-left: right of the tool rail and above the status bar, clear of the top bar and of every panel's top-edge chrome.
+    // The toast host sits top-left: right of the tool rail and under the top bar.
     const railBox = await page.locator(".toolrail").boundingBox();
-    const statusBox = await page.locator("footer.statusbar").boundingBox();
+    const topbarBox = await page.locator("header").first().boundingBox();
     const hostBox = await page.locator(".sc-notify-host").boundingBox();
     expect(hostBox?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0));
-    expect((hostBox?.y ?? 0) + (hostBox?.height ?? 0)).toBeLessThanOrEqual(statusBox?.y ?? 0);
+    expect(hostBox?.y ?? 0).toBeGreaterThanOrEqual((topbarBox?.y ?? 0) + (topbarBox?.height ?? 0));
     const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
     expect(await animationName()).toContain("sc-notify-slide");
     await page.getByLabel("Reduce motion").check();
@@ -577,6 +577,54 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
   } finally {
     release();
   }
+});
+
+test.describe("on a portrait tablet", () => {
+  test.use({ viewport: { width: 834, height: 1194 } });
+
+  test("a visible notice covers no control of a docked panel, on any of its tabs", async ({ page, account }) => {
+    await enterFreshWorld(page, "Notice Cover World", account);
+    // Hold the backup response so the progress notice stays on screen while it is measured.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/admin/backup", async (route) => {
+      await held;
+      await route.continue();
+    });
+    try {
+      await page.getByTestId("topbar-settings").click();
+      await mainButton(page, "Back up now").click();
+      await expect(page.locator(".sc-notify")).toBeVisible();
+      const covered = (): Promise<string[]> =>
+        page.evaluate(() => {
+          const notices = [...document.querySelectorAll(".sc-notify")].map((n) => n.getBoundingClientRect());
+          const hits: string[] = [];
+          const controls = document.querySelectorAll(".dv-groupview button, .dv-groupview input, .dv-groupview select, .dv-groupview textarea, .dv-groupview summary, .dv-groupview a[href], .dv-groupview [role='tab'], .dv-groupview [role='combobox']");
+          for (const el of controls) {
+            const box = el.getBoundingClientRect();
+            if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+            // A control scrolled out of its group's box is clipped away, so nothing of it is under the notice.
+            const group = el.closest(".dv-groupview")!.getBoundingClientRect();
+            if (box.bottom <= group.top || box.top >= group.bottom) continue;
+            for (const n of notices) {
+              if (Math.min(box.right, n.right) - Math.max(box.left, n.left) > 0.5 && Math.min(box.bottom, n.bottom) - Math.max(box.top, n.top) > 0.5) {
+                hits.push((el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim().slice(0, 40));
+              }
+            }
+          }
+          return hits;
+        });
+      // The settings panel's own tab, then the chat tab that docks beside it.
+      expect(await covered()).toEqual([]);
+      await page.getByRole("tab", { name: "Chat", exact: true }).first().click();
+      await expect(page.locator("#chat-composer-input")).toBeVisible();
+      expect(await covered()).toEqual([]);
+    } finally {
+      release();
+    }
+  });
 });
 
 test.describe("on a coarse pointer", () => {

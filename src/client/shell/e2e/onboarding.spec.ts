@@ -47,21 +47,60 @@ async function createAndEnterWorld(page: Page, worldName: string): Promise<void>
  * @param browser The browser to mint the admin's context from.
  * @param baseURL The onboarding server's origin.
  * @param label A short label woven into the account name.
+ * @param admin Whether the account is an administrator.
  * @returns The new account's username.
  */
-async function mintAccount(browser: Browser, baseURL: string | undefined, label: string): Promise<string> {
+async function mintAccount(browser: Browser, baseURL: string | undefined, label: string, admin = false): Promise<string> {
   const username = `${label}-${Date.now().toString(36)}`;
   const ctx = await newE2EContext(browser, { baseURL, viewport: VIEWPORT });
   try {
-    const admin = await ctx.newPage();
-    await login(admin, ADMIN_NAME, ADMIN_PASSWORD);
-    await createAndEnterWorld(admin, `Mint World ${username}`);
-    await openPanel(admin, "settings:panel");
-    await createAccount(admin, username, MEMBER_PASSWORD);
+    const page = await ctx.newPage();
+    await login(page, ADMIN_NAME, ADMIN_PASSWORD);
+    await createAndEnterWorld(page, `Mint World ${username}`);
+    await openPanel(page, "settings:panel");
+    await createAccount(page, username, MEMBER_PASSWORD, { admin });
   } finally {
     await ctx.close();
   }
   return username;
+}
+
+/** Whether two page boxes share any area.
+ * @param a The first box.
+ * @param b The second box.
+ * @returns True when the boxes overlap by more than a rounding sliver.
+ * @example
+ * ```ts
+ * intersects({ x: 0, y: 0, width: 10, height: 10 }, { x: 5, y: 5, width: 10, height: 10 }); // true
+ * ```
+ */
+function intersects(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x + a.width > b.x + 0.5 && b.x + b.width > a.x + 0.5 && a.y + a.height > b.y + 0.5 && b.y + b.height > a.y + 0.5;
+}
+
+/** Asserts that a tour card shares no area with any visible notice.
+ * @param page The page to measure.
+ * @param testId The tour card's test id.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * await expectClearOfNotices(page, "tour-offer");
+ * ```
+ */
+async function expectClearOfNotices(page: Page, testId: string): Promise<void> {
+  const card = await page.getByTestId(testId).boundingBox();
+  expect(card, `${testId} is on screen`).not.toBeNull();
+  const notices = page.locator(".sc-notify");
+  const count = await notices.count();
+  expect(count, "a notice is on screen").toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    const box = await notices.nth(i).boundingBox();
+    expect(box).not.toBeNull();
+    expect(intersects(card!, box!), `${testId} overlaps notice ${i} at ${JSON.stringify({ card, box })}`).toBe(false);
+  }
 }
 
 test("setup creates the first admin, the Welcome screen follows, and the first world offers a tour that Turn off tours silences", async ({
@@ -328,5 +367,46 @@ test("an invited player is offered a tour and replays the chat tour from setting
     await expect(player.getByTestId("tour-overlay")).toHaveCount(0);
   } finally {
     await playerCtx.close();
+  }
+});
+
+test("the tour offer and hint never overlap a visible notice, on the wide and the narrow layout", async ({ page, browser }) => {
+  test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+  const baseURL = test.info().project.use.baseURL;
+  const gmName = await mintAccount(browser, baseURL, "stackgm", true);
+  await login(page, gmName, MEMBER_PASSWORD);
+  await createAndEnterWorld(page, `Stack World ${Date.now().toString(36)}`);
+  const offer = page.getByTestId("tour-offer");
+  await expect(offer).toBeVisible({ timeout: 15_000 });
+
+  // Hold the backup response so the progress notice stays on screen while the cards are measured.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/admin/backup", async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await openPanel(page, "settings:panel");
+    await mainButton(page, "Back up now").click();
+    await expect(page.locator(".sc-notify")).toBeVisible();
+
+    await expectClearOfNotices(page, "tour-offer");
+    await page.setViewportSize({ width: 700, height: 900 });
+    await expect(page.locator(".layout.compact")).toBeVisible();
+    await expectClearOfNotices(page, "tour-offer");
+    await page.setViewportSize(VIEWPORT);
+
+    // The offer answered, the hint takes its place and follows the same rule.
+    await page.getByTestId("tour-offer-later").click();
+    await expect(page.getByTestId("tour-hint")).toBeVisible();
+    await expectClearOfNotices(page, "tour-hint");
+    await page.setViewportSize({ width: 700, height: 900 });
+    await expect(page.locator(".layout.compact")).toBeVisible();
+    await expectClearOfNotices(page, "tour-hint");
+  } finally {
+    release();
   }
 });

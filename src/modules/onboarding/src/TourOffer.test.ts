@@ -60,9 +60,9 @@ describe("TourOffer", () => {
 });
 
 describe("TourOffer placement", () => {
-  it("the offer sits above the notice stack and never centres in the viewport", () => {
-    expect(offerSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
-    expect(offerSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
+  it("the offer sits above the status bar, away from the top notice stack, and never centres in the viewport", () => {
+    expect(offerSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\) \+ var\(--space-2\)\);/);
+    expect(offerSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--space-2\)\);/);
     expect(offerSource).not.toMatch(/top:\s*50%/);
   });
 
@@ -73,12 +73,10 @@ describe("TourOffer placement", () => {
     expect(narrow).toMatch(/max-width:\s*none/);
   });
 
-  it("the hint sits above the notice stack, except on a narrow screen where the stack is at the top", () => {
-    expect(hintSource).toMatch(/--stack-offset:\s*var\(--notify-stack-extent, 0px\)/);
-    expect(hintSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)[^;]*var\(--stack-offset\)\)/);
-    expect(hintSource).toMatch(/bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--stack-offset\)\)/);
-    const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.hint \{([^}]*)\}/.exec(hintSource)?.[1] ?? "";
-    expect(narrow).toMatch(/--stack-offset:\s*0px/);
+  it("the hint sits above the status bar, away from the top notice stack", () => {
+    expect(hintSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\) \+ var\(--space-2\)\);/);
+    expect(hintSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--space-2\)\);/);
+    expect(hintSource).not.toMatch(/notify-stack-extent/);
   });
 });
 

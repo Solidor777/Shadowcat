@@ -113,16 +113,12 @@
 <style lang="scss">
   .sc-notify-host {
     position: fixed;
-    // Bottom-left, right of the tool rail column and above the status bar row. Every panel's
-    // chrome (header, tabs, close button) sits on its top edge, and docked panels sit in the
-    // right column, so a bottom-left stack never covers a panel's controls or the top bar's
-    // right-hand controls. The status bar row grows to the touch height on a coarse pointer (see
-    // the Layout grid rows), so the offset follows it.
+    // Top-left, under the top bar and right of the tool rail column, over the stage's top-left
+    // corner. Panels dock full width along the bottom on a portrait tablet and in the right column
+    // elsewhere, so a bottom-left stack covers panel controls (the chat composer, a settings
+    // panel's buttons); the stage corner holds none.
+    top: calc(var(--topbar-height) + var(--space-2));
     left: calc(var(--toolrail-width) + var(--space-3));
-    bottom: calc(var(--statusbar-height) + var(--space-2));
-    @media (pointer: coarse) {
-      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
-    }
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
@@ -130,14 +126,11 @@
     max-width: min(24rem, calc(100vw - var(--toolrail-width) - var(--space-3) * 2));
     pointer-events: none;
   }
-  // Compact layout: the bottom edge holds the tool strip and the panel switcher, so the stack moves
-  // under the top bar, over the panel area's top edge, spanning the width. The condition is the
-  // complement of `sizeClass`'s `(min-width: 48rem)` query, so the host and the layout switch at the
-  // same width (at exactly 48rem both are expanded).
+  // Compact layout: no tool rail column, so the stack spans the width under the top bar. The
+  // condition is the complement of `sizeClass`'s `(min-width: 48rem)` query, so the host and the
+  // layout switch at the same width (at exactly 48rem both are expanded).
   @media not all and (min-width: 48rem) {
     .sc-notify-host {
-      top: calc(var(--topbar-height) + var(--space-2));
-      bottom: auto;
       left: var(--space-3);
       right: var(--space-3);
       max-width: none;

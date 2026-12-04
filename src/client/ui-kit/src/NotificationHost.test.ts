@@ -55,18 +55,19 @@ test("an identical push restarts the auto-dismiss timer", async () => {
   }
 });
 
-test("the host stacks at the bottom-left, off every panel's top-edge chrome and the top bar", () => {
+test("the host stacks at the top-left, under the top bar and right of the tool rail", () => {
   const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
+  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
   expect(rule).toMatch(/left:\s*calc\(var\(--toolrail-width\)/);
-  expect(rule).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)/);
-  expect(rule).not.toMatch(/\btop:/);
+  expect(rule).not.toMatch(/\bbottom:/);
   expect(rule).not.toMatch(/\bright:/);
 });
 
-test("on a narrow screen the host moves under the top bar, clear of the bottom tool strip", () => {
+test("on a narrow screen the host spans the width under the top bar", () => {
   const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
-  expect(narrow).toMatch(/bottom:\s*auto/);
+  expect(narrow).toMatch(/left:\s*var\(--space-3\)/);
+  expect(narrow).toMatch(/right:\s*var\(--space-3\)/);
+  expect(narrow).not.toMatch(/\btop:/);
 });
 
 test("the host publishes the room its stack takes as --notify-stack-extent, and clears it when it unmounts", async () => {
