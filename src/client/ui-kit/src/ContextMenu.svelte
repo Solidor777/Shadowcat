@@ -2,6 +2,7 @@
   import { createMenuKeyboard } from "./MenuKeyboard";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { disabledReason } from "./disabledReason";
   import { ICONS, type IconName } from "./icons";
   import type { ContextMenuItem } from "./contextMenu";
 
@@ -124,7 +125,10 @@
       class="sc-context-item btn-ghost"
       class:danger={item.danger}
       data-testid={"context-menu-item-" + item.id}
-      disabled={item.disabled}
+      disabled={item.disabled && !item.reason}
+      aria-disabled={item.disabled && item.reason ? "true" : undefined}
+      title={item.disabled ? item.reason : undefined}
+      use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
       bind:this={itemEls[i]}
       onclick={() => choose(item)}
       onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledEls().indexOf(itemEls[i] as HTMLButtonElement))}
@@ -171,7 +175,8 @@
     &.danger {
       color: var(--danger);
     }
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
       opacity: 0.5;
       cursor: default;
     }
