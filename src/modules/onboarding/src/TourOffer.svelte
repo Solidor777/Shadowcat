@@ -12,9 +12,9 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A dismissible card pinned just above the notice stack (which sits above the status bar), spanning
-     the width under the notice stack on a narrow screen. It never takes focus or blocks input:
-     the only ways it goes away are its three buttons. -->
+<!-- A dismissible card pinned at the stage's top-left, below the notice stack and the floor-button row,
+     spanning the width on a narrow screen. It never takes focus or blocks input: the only ways it
+     goes away are its three buttons. -->
 <section class="offer" data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
   <div class="actions">
@@ -35,13 +35,10 @@
     position: fixed;
     // Starts right of the tool rail column (`--toolrail-width`, the width `Layout`'s `.layout` grid gives its first column), so the toast never covers a tool; the narrow rule below spans the width because the compact layout has no side rail.
     left: calc(var(--toolrail-width) + var(--space-3));
-    // The notice stack sits at the top (`NotificationHost`), so this card, anchored at the bottom, never meets it.
-    bottom: calc(var(--statusbar-height) + var(--space-2));
-    // The status bar row grows to the touch height on a coarse pointer (see the Layout grid rows).
-    @media (pointer: coarse) {
-      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
-    }
-    max-width: min(24rem, calc(100vw - calc(var(--toolrail-width) + var(--space-3)) - var(--space-3)));
+    // Below the floor-button row and the notice stack: `NotificationHost` publishes the stack's room in `--notify-stack-extent`. Docked panels fill the bottom and the right of the screen, so a card anywhere else on the stage's edge covers a panel control on some screen.
+    top: calc(var(--topbar-height) + var(--stage-level-row) + var(--notify-stack-extent, 0px));
+    // Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a portrait tablet.
+    max-width: min(18rem, calc(100vw - calc(var(--toolrail-width) + var(--space-3)) - var(--space-3)));
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
@@ -66,17 +63,11 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-1);
   }
-  /* Narrow screens: the compact layout stacks the panel switcher bar, the tool strip (whose height
-     depends on the tools shown) and the status bar row along the bottom. A card anchored to the bottom
-     would cover the switcher tabs, so it sits just under the top bar, over the panel area's top edge,
-     which holds no tab or action control, below the notice stack (`NotificationHost` sits there too, and
-     publishes the room it takes in `--notify-stack-extent`). It spans the width so its three buttons wrap inside the viewport. The
-     condition is the complement of `sizeClass`'s `(min-width: 48rem)` query, so the card and the
-     layout switch at the same width. */
+  /* Narrow screens: the compact layout has no tool rail column, so the card spans the width so its three
+     buttons wrap inside the viewport. The condition is the complement of `sizeClass`'s
+     `(min-width: 48rem)` query, so the card and the layout switch at the same width. */
   @media not all and (min-width: 48rem) {
     .offer {
-      top: calc(var(--topbar-height) + var(--space-2) + var(--notify-stack-extent, 0px));
-      bottom: auto;
       right: var(--space-3);
       left: var(--space-3);
       max-width: none;

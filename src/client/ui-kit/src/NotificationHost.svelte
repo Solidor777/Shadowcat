@@ -20,8 +20,8 @@
   let stackHeight = $state(0);
 
   // Publishes the room the stack takes as `--notify-stack-extent` on the root, so the tour cards
-  // (which sit beside the stack, outside this component) stack with it instead of on top of it.
-  // Implicit coupling: `TourOffer` and `TourHint` read this property.
+  // (which sit beside the stack, outside this component) start below it instead of on top of it.
+  // Implicit coupling: `TourOffer` and `TourHint` both read this property.
   $effect(() => {
     const root = document.documentElement;
     root.style.setProperty("--notify-stack-extent", stackHeight > 0 ? `calc(${stackHeight}px + var(--space-2))` : "0px");
@@ -113,11 +113,12 @@
 <style lang="scss">
   .sc-notify-host {
     position: fixed;
-    // Top-left, under the top bar and right of the tool rail column, over the stage's top-left
-    // corner. Panels dock full width along the bottom on a portrait tablet and in the right column
-    // elsewhere, so a bottom-left stack covers panel controls (the chat composer, a settings
-    // panel's buttons); the stage corner holds none.
-    top: calc(var(--topbar-height) + var(--space-2));
+    // Top-left of the stage, right of the tool rail column and below the stage's floor-button row
+    // (`--stage-level-row`, the stage's `LevelSwitcher`). Panels dock full width along the bottom on
+    // a portrait tablet and in the right column elsewhere, so a bottom-left stack covers panel
+    // controls (the chat composer, a settings panel's buttons); the floor buttons and the GM's view
+    // controls share the stage's top row, which the stack stays under.
+    top: calc(var(--topbar-height) + var(--stage-level-row));
     left: calc(var(--toolrail-width) + var(--space-3));
     z-index: var(--z-popover);
     display: flex;
@@ -126,7 +127,7 @@
     max-width: min(24rem, calc(100vw - var(--toolrail-width) - var(--space-3) * 2));
     pointer-events: none;
   }
-  // Compact layout: no tool rail column, so the stack spans the width under the top bar. The
+  // Compact layout: no tool rail column, so the stack spans the width under the floor-button row. The
   // condition is the complement of `sizeClass`'s `(min-width: 48rem)` query, so the host and the
   // layout switch at the same width (at exactly 48rem both are expanded).
   @media not all and (min-width: 48rem) {

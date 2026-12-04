@@ -12,7 +12,7 @@
   const { t } = getAppContext();
 </script>
 
-<!-- Tells the user how to start a tour later. It follows every answer to the offer, takes no
+<!-- Pinned like the tour offer. Tells the user how to start a tour later. It follows every answer to the offer, takes no
      focus, and goes away only through its button. -->
 <section class="hint" data-testid="tour-hint" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.hint.message")}</p>
@@ -26,13 +26,10 @@
     position: fixed;
     // Starts right of the tool rail column (`--toolrail-width`, the width `Layout`'s `.layout` grid gives its first column), so the toast never covers a tool; the narrow rule below spans the width because the compact layout has no side rail.
     left: calc(var(--toolrail-width) + var(--space-3));
-    // The notice stack sits at the top (`NotificationHost`), so this card, anchored at the bottom, never meets it.
-    bottom: calc(var(--statusbar-height) + var(--space-2));
-    // The status bar row grows to the touch height on a coarse pointer (see the Layout grid rows).
-    @media (pointer: coarse) {
-      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
-    }
-    max-width: min(24rem, calc(100vw - calc(var(--toolrail-width) + var(--space-3)) - var(--space-3)));
+    // Below the floor-button row and the notice stack: `NotificationHost` publishes the stack's room in `--notify-stack-extent`. Docked panels fill the bottom and the right of the screen, so a card anywhere else on the stage's edge covers a panel control on some screen.
+    top: calc(var(--topbar-height) + var(--stage-level-row) + var(--notify-stack-extent, 0px));
+    // Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a portrait tablet.
+    max-width: min(18rem, calc(100vw - calc(var(--toolrail-width) + var(--space-3)) - var(--space-3)));
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;

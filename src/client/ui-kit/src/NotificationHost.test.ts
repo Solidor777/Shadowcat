@@ -55,9 +55,9 @@ test("an identical push restarts the auto-dismiss timer", async () => {
   }
 });
 
-test("the host stacks at the top-left, under the top bar and right of the tool rail", () => {
+test("the host stacks at the top-left, under the top bar and the floor-button row and right of the tool rail", () => {
   const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
+  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\) \+ var\(--stage-level-row\)\)/);
   expect(rule).toMatch(/left:\s*calc\(var\(--toolrail-width\)/);
   expect(rule).not.toMatch(/\bbottom:/);
   expect(rule).not.toMatch(/\bright:/);

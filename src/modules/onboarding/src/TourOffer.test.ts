@@ -60,23 +60,21 @@ describe("TourOffer", () => {
 });
 
 describe("TourOffer placement", () => {
-  it("the offer sits above the status bar, away from the top notice stack, and never centres in the viewport", () => {
-    expect(offerSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\) \+ var\(--space-2\)\);/);
-    expect(offerSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--space-2\)\);/);
+  it("the offer sits below the floor-button row and the notice stack, and never centres in the viewport", () => {
+    expect(offerSource).toMatch(/top:\s*calc\(var\(--topbar-height\) \+ var\(--stage-level-row\) \+ var\(--notify-stack-extent, 0px\)\);/);
+    expect(offerSource).not.toMatch(/bottom:/);
     expect(offerSource).not.toMatch(/top:\s*50%/);
   });
 
-  it("on a narrow screen the offer spans the width under the top bar and under the notice stack, clear of the bottom switcher tabs and the mid-screen composer", () => {
+  it("on a narrow screen the offer spans the width and keeps its place under the notice stack", () => {
     const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.offer \{([^}]*)\}/.exec(offerSource)?.[1] ?? "";
-    expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)[^;]*var\(--notify-stack-extent, 0px\)\)/);
-    expect(narrow).toMatch(/bottom:\s*auto/);
+    expect(narrow).not.toMatch(/top:/);
     expect(narrow).toMatch(/max-width:\s*none/);
   });
 
-  it("the hint sits above the status bar, away from the top notice stack", () => {
-    expect(hintSource).toMatch(/bottom:\s*calc\(var\(--statusbar-height\) \+ var\(--space-2\)\);/);
-    expect(hintSource).toMatch(/@media \(pointer: coarse\) \{\s*bottom:\s*calc\(max\(var\(--statusbar-height\)[^;]*var\(--space-2\)\);/);
-    expect(hintSource).not.toMatch(/notify-stack-extent/);
+  it("the hint sits below the floor-button row and the notice stack", () => {
+    expect(hintSource).toMatch(/top:\s*calc\(var\(--topbar-height\) \+ var\(--stage-level-row\) \+ var\(--notify-stack-extent, 0px\)\);/);
+    expect(hintSource).not.toMatch(/bottom:/);
   });
 });
 
@@ -84,7 +82,7 @@ describe("tour toast placement against the tool rail", () => {
   it("the offer and the hint both start right of --toolrail-width and carry no copy of the rail's width formula", () => {
     for (const source of [offerSource, hintSource]) {
       expect(source).toMatch(/left:\s*calc\(var\(--toolrail-width\)\s*\+\s*var\(--space-3\)\)/);
-      expect(source).toMatch(/max-width:\s*min\(24rem,\s*calc\(100vw - calc\(var\(--toolrail-width\)/);
+      expect(source).toMatch(/max-width:\s*min\(18rem,\s*calc\(100vw - calc\(var\(--toolrail-width\)/);
       expect(source).not.toMatch(/--space-1\) \* 2/);
     }
   });

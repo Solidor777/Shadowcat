@@ -871,13 +871,13 @@
     display: flex;
     flex-direction: column;
     pointer-events: none;
-    /* The vertical space the level buttons (absolute, top-left, painted after this host) occupy:
-     * their top offset, their touch-size height and a gap. An in-flow overlay such as the pause
-     * banner starts below it (margin-top: var(--stage-level-inset)) so the buttons never cover it. */
+    /* The vertical space the level buttons (absolute, top-left, painted after this host) occupy,
+     * `--stage-level-row`. An in-flow overlay such as the pause banner starts below it
+     * (margin-top: var(--stage-level-inset)) so the buttons never cover it. */
     --stage-level-inset: 0px;
   }
   .stage-overlays.has-levels {
-    --stage-level-inset: calc(var(--space-2) + var(--input-height-coarse) + var(--space-2));
+    --stage-level-inset: var(--stage-level-row);
   }
   canvas {
     display: block;

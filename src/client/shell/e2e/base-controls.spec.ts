@@ -1,5 +1,6 @@
 import { test, expect, mainButton, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
+import { COVER_PROFILES, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
 
 /** The computed styles the shared button layer decides, read off the `#probe` element. */
 interface ProbeStyle {
@@ -579,53 +580,24 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
   }
 });
 
-test.describe("on a portrait tablet", () => {
-  test.use({ viewport: { width: 834, height: 1194 } });
+for (const profile of COVER_PROFILES) {
+  test.describe(`on the ${profile} profile`, () => {
+    test.use(profileOptions(profile));
 
-  test("a visible notice covers no control of a docked panel, on any of its tabs", async ({ page, account }) => {
-    await enterFreshWorld(page, "Notice Cover World", account);
-    // Hold the backup response so the progress notice stays on screen while it is measured.
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
+    test("a visible notice covers no control of the page, on a scene with floors, on each panel tab", async ({ page, account }) => {
+      await enterFreshWorld(page, `Notice Cover ${profile} ${Date.now().toString(36)}`, account);
+      await addTwoFloors(page);
+      await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
+      await withHeldNotice(page, async () => {
+        // The settings panel's own tab, then the chat tab that docks beside it.
+        expect(await coveredControls(page, [".sc-notify"])).toEqual([]);
+        await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });
+        await expect(page.locator("#chat-composer-input")).toBeVisible({ timeout: 10_000 });
+        expect(await coveredControls(page, [".sc-notify"])).toEqual([]);
+      });
     });
-    await page.route("**/api/admin/backup", async (route) => {
-      await held;
-      await route.continue();
-    });
-    try {
-      await page.getByTestId("topbar-settings").click();
-      await mainButton(page, "Back up now").click();
-      await expect(page.locator(".sc-notify")).toBeVisible();
-      const covered = (): Promise<string[]> =>
-        page.evaluate(() => {
-          const notices = [...document.querySelectorAll(".sc-notify")].map((n) => n.getBoundingClientRect());
-          const hits: string[] = [];
-          const controls = document.querySelectorAll(".dv-groupview button, .dv-groupview input, .dv-groupview select, .dv-groupview textarea, .dv-groupview summary, .dv-groupview a[href], .dv-groupview [role='tab'], .dv-groupview [role='combobox']");
-          for (const el of controls) {
-            const box = el.getBoundingClientRect();
-            if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
-            // A control scrolled out of its group's box is clipped away, so nothing of it is under the notice.
-            const group = el.closest(".dv-groupview")!.getBoundingClientRect();
-            if (box.bottom <= group.top || box.top >= group.bottom) continue;
-            for (const n of notices) {
-              if (Math.min(box.right, n.right) - Math.max(box.left, n.left) > 0.5 && Math.min(box.bottom, n.bottom) - Math.max(box.top, n.top) > 0.5) {
-                hits.push((el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim().slice(0, 40));
-              }
-            }
-          }
-          return hits;
-        });
-      // The settings panel's own tab, then the chat tab that docks beside it.
-      expect(await covered()).toEqual([]);
-      await page.getByRole("tab", { name: "Chat", exact: true }).first().click();
-      await expect(page.locator("#chat-composer-input")).toBeVisible();
-      expect(await covered()).toEqual([]);
-    } finally {
-      release();
-    }
   });
-});
+}
 
 test.describe("on a coarse pointer", () => {
   test.use({ hasTouch: true, isMobile: true });

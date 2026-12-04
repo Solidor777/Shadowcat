@@ -1,6 +1,7 @@
 import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
+import { COVER_PROFILES, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
 // tour offers are on (every other e2e server runs with them off). The tests run in order on one
@@ -410,3 +411,32 @@ test("the tour offer and hint never overlap a visible notice, on the wide and th
     release();
   }
 });
+
+const CARDS = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']"];
+
+for (const profile of COVER_PROFILES) {
+  test.describe(`on the ${profile} profile`, () => {
+    test.use(profileOptions(profile));
+
+    test("the tour offer, the hint and a notice cover no control of the page, on a scene with floors", async ({ page, browser }) => {
+      test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+      const baseURL = test.info().project.use.baseURL;
+      const gmName = await mintAccount(browser, baseURL, "coverg", true);
+      await login(page, gmName, MEMBER_PASSWORD);
+      await createAndEnterWorld(page, `Cover World ${Date.now().toString(36)}`);
+      await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+      await addTwoFloors(page);
+      await openPanel(page, "settings:panel");
+      expect(await coveredControls(page, CARDS), "the offer alone").toEqual([]);
+      await withHeldNotice(page, async () => {
+        expect(await coveredControls(page, CARDS), "the offer with a notice").toEqual([]);
+        await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });
+        await expect(page.locator("#chat-composer-input")).toBeVisible({ timeout: 10_000 });
+        expect(await coveredControls(page, CARDS), "the offer with a notice, on the chat tab").toEqual([]);
+        await page.getByTestId("tour-offer-later").click({ timeout: 10_000 });
+        await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
+        expect(await coveredControls(page, CARDS), "the hint with a notice").toEqual([]);
+      });
+    });
+  });
+}
