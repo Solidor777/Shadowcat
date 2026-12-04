@@ -18,7 +18,6 @@
     onOpen,
     getMenuItems,
     onMenu,
-    canOpen,
   }: {
     /** The actor this row shows. */
     actor: ActorSummary;
@@ -28,9 +27,6 @@
     getMenuItems: () => ContextMenuItem[];
     /** Receives the request to open; the host renders `ContextMenu` from it. */
     onMenu: (request: ContextMenuRequest) => void;
-    /** Consulted when a right-click or long press fires; `false` suppresses the menu. A host
-     * whose rows are drag sources passes a guard that is `false` while a drag runs. */
-    canOpen?: () => boolean;
   } = $props();
 
   /** The actor engine fields this row reads. */
@@ -56,7 +52,6 @@
   const trigger = createContextMenuTrigger({
     getItems: () => getMenuItems(),
     onOpen: (request) => onMenu(request),
-    canOpen: () => (canOpen ? canOpen() : true),
   });
 </script>
 
