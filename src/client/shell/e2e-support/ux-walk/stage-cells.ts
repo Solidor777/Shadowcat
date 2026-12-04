@@ -214,8 +214,10 @@ export function watchHost(page: Page, attributes: readonly string[]): ChangeWatc
 }
 
 /**
- * Watches the stage canvas's pixels, for a change the stage host reports in no attribute. A hover
- * preview or an unrelated repaint also passes it, so it is a weak signal.
+ * Watches the stage canvas's drawn pixels, for a change the stage host reports in no attribute. A
+ * hover preview or an unrelated repaint also passes it, so it is a weak signal. The pixels come
+ * from the canvas's drawing buffer (`toDataURL`), not a page screenshot: Playwright WebKit on
+ * Windows stops capturing a WebGL canvas after the canvas is resized, while the buffer stays correct.
  * @param page The page.
  * @returns The watcher.
  * @example
@@ -227,15 +229,14 @@ export function watchHost(page: Page, attributes: readonly string[]): ChangeWatc
  */
 export function watchPixels(page: Page): ChangeWatch {
   const canvas = page.getByTestId("stage-canvas");
-  let armed: Buffer | null = null;
+  const read = (): Promise<string> => canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+  let armed: string | null = null;
   return {
     arm: async () => {
-      armed = await canvas.screenshot();
+      armed = await read();
     },
     changed: async () => {
-      await expect
-        .poll(async () => armed !== null && !(await canvas.screenshot()).equals(armed), { message: "the stage canvas did not repaint" })
-        .toBe(true);
+      await expect.poll(async () => armed !== null && (await read()) !== armed, { message: "the stage canvas did not repaint" }).toBe(true);
     },
   };
 }
