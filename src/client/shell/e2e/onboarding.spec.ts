@@ -292,9 +292,9 @@ test("an invited player is offered a tour and replays the chat tour from setting
   await login(gm, gmName, MEMBER_PASSWORD);
   await createAndEnterWorld(gm, worldName);
   await openPanel(gm, "settings:panel");
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, { baseURL, viewport: VIEWPORT });

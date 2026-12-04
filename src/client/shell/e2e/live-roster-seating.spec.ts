@@ -37,9 +37,9 @@ test("a member who redeems an invite appears in a connected GM's roster without 
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // Not seated yet: the GM's roster has no badge for the player.

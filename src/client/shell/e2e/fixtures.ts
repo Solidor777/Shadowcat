@@ -99,7 +99,7 @@ export async function login(
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * await chooseOption(page.getByLabel("World role"), "player");
+ * await chooseOption(page.getByLabel("Role", { exact: true }), "player");
  * ```
  */
 export async function chooseOption(control: Locator, label: string): Promise<void> {
@@ -191,7 +191,7 @@ const ACCOUNT_CREATED_TIMEOUT_MS = 60_000;
  * @param username - The account name to create.
  * @param password - The new account's password.
  * @param opts - Creation options.
- * @param opts.admin - Whether to tick "Server administrator".
+ * @param opts.admin - Whether to tick "Administrator".
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
@@ -203,13 +203,13 @@ export async function createAccount(
   username: string,
   password: string,
   opts: {
-    /** Whether to tick "Server administrator" on the creation form. */
+    /** Whether to tick "Administrator" on the creation form. */
     admin?: boolean;
   } = {},
 ): Promise<void> {
-  await page.getByLabel("Account name").fill(username);
+  await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  if (opts.admin === true) await page.getByLabel("Server administrator").check();
+  if (opts.admin === true) await page.getByLabel("Administrator", { exact: true }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   // The result shows in the form and again, visually hidden, in the live region; the form line is the one a user sees.
   await expect(page.getByText(`Created account ${username}.`).and(page.locator(":not([aria-live])"))).toBeVisible({

@@ -63,6 +63,15 @@ describe("chat settings editor", () => {
   });
 
   it.each([
+    "gameSettings.chat.blindVisibleToPlayersHint",
+    "gameSettings.chat.blindVisibleToActorOwnerHint",
+  ])("shows the explanation %s under its shortened label", (hintKey) => {
+    const chat = buildChatSettingsDoc("w1", chatEngine(), "chat1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat) }) });
+    expect(screen.getByText(hintKey)).toBeTruthy();
+  });
+
+  it.each([
     ["blind_visible_to_players", "gameSettings.chat.blindVisibleToPlayers"],
     ["blind_visible_to_actor_owner", "gameSettings.chat.blindVisibleToActorOwner"],
   ] as const)("toggling %s dispatches an update carrying the stored (null) pre-image", async (field, label) => {

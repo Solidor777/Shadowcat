@@ -29,9 +29,9 @@ test("note permissions: a per-user override and the default role each reveal a n
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL });

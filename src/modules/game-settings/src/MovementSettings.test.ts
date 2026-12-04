@@ -33,6 +33,11 @@ describe("MovementSettings", () => {
     expect(screen.getByText("gameSettings.animEasing")).toBeTruthy();
   });
 
+  it("explains that walls still block under the restriction row", () => {
+    renderCategory();
+    expect(screen.getByText("gameSettings.movementRestrictionHint")).toBeTruthy();
+  });
+
   it("draws no source line and no reset arrow while every value is its default", () => {
     renderCategory();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();

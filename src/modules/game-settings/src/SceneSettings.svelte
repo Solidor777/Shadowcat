@@ -145,16 +145,16 @@
 
 <!-- One inherit row: an empty value means "not overridden"; its reset arrow writes null so the field
      falls back to the world default (resolveSceneSettings reads each field with ??). -->
-{#snippet inheritRow(labelKey: string, path: string, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown)}
-  <SettingsRow label={ctx.t(labelKey)} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
+{#snippet inheritRow(labelKey: string, path: string, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown, hintKey?: string)}
+  <SettingsRow label={ctx.t(labelKey)} description={hintKey ? ctx.t(hintKey) : undefined} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
     <Select label={ctx.t(labelKey)} {options} value={shown} onchange={(picked) => setScene(path, current ?? null, picked === "" ? null : parse(picked))} />
   </SettingsRow>
 {/snippet}
 {#snippet boolRow(labelKey: string, path: string, current: boolean | null | undefined)}
   {@render inheritRow(labelKey, path, current, ON_OFF, current == null ? "" : current ? "true" : "false", (picked) => picked === "true")}
 {/snippet}
-{#snippet enumRow(labelKey: string, path: string, current: string | null | undefined, options: SelectOption[])}
-  {@render inheritRow(labelKey, path, current, [INHERIT, ...options], current ?? "", (picked) => picked)}
+{#snippet enumRow(labelKey: string, path: string, current: string | null | undefined, options: SelectOption[], hintKey?: string)}
+  {@render inheritRow(labelKey, path, current, [INHERIT, ...options], current ?? "", (picked) => picked, hintKey)}
 {/snippet}
 
 {#if scenes.length > 1}
@@ -168,7 +168,7 @@
   </SettingsRow>
 {/if}
 
-{@render enumRow("gameSettings.scene.movementRestriction", "/engine/vision/movementRestriction", ssys.vision?.movementRestriction, MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) })))}
+{@render enumRow("gameSettings.scene.movementRestriction", "/engine/vision/movementRestriction", ssys.vision?.movementRestriction, MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) })), "gameSettings.movementRestrictionHint")}
 {@render enumRow("gameSettings.scene.movementModel", "/engine/vision/movementModel", ssys.vision?.movementModel, MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) })))}
 {@render enumRow("gameSettings.scene.fogPooling", "/engine/vision/fogPooling", ssys.vision?.fogPooling, FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") })))}
 {@render boolRow("gameSettings.scene.autoRotateTokens", "/engine/vision/autoRotateTokens", ssys.vision?.autoRotateTokens)}

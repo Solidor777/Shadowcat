@@ -69,9 +69,9 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {
@@ -98,7 +98,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     // Unrestricted movement removes the visibility mask: the player's token carries no sense, so
     // under the default restriction no drag could ever move it and the resume step would prove nothing.
     await togglePanel(gm, "game-settings:panel");
-    await pickDropdown(gm.getByLabel("Movement restriction", { exact: true }), "unrestricted");
+    await pickDropdown(gm.getByLabel("Restriction", { exact: true }).first(), "unrestricted");
     await togglePanel(gm, "game-settings:panel");
 
     await togglePanel(gm, "asset-browser:panel");
@@ -248,9 +248,9 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL, viewport: tablet });

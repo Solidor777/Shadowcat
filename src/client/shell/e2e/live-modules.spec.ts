@@ -51,9 +51,9 @@ test("live modules: enabling and disabling a module changes a seated player's cl
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL });

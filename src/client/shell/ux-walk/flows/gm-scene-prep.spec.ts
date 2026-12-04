@@ -48,7 +48,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     dependsOn: ["create-scene"],
   });
 
-  const gridSize = page.getByLabel("Grid cell size (pixels)");
+  const gridSize = page.getByLabel("Cell size (px)", { exact: true });
   await session.step("open-scene-config", (io) => rowAction(io, "Configure"), gridSize, {
     dependsOn: ["create-scene"],
   });

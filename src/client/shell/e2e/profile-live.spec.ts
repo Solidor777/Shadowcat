@@ -33,9 +33,9 @@ test("profile: a player's pronouns and avatar show live on the GM's roster", asy
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, { baseURL: test.info().project.use.baseURL });
@@ -58,12 +58,12 @@ test("profile: a player's pronouns and avatar show live on the GM's roster", asy
 
     // Pronouns reach the GM's badge.
     await profile.getByLabel("Pronouns").fill("she/her");
-    await profile.getByRole("button", { name: "Save profile" }).click();
+    await profile.getByRole("button", { name: "Save", exact: true }).click();
     await expect(badge).toHaveAttribute("title", `${playerName} (she/her)`, { timeout: 15_000 });
 
     // A changed value replaces the old one.
     await profile.getByLabel("Pronouns").fill("they/them");
-    await profile.getByRole("button", { name: "Save profile" }).click();
+    await profile.getByRole("button", { name: "Save", exact: true }).click();
     await expect(badge).toHaveAttribute("title", `${playerName} (they/them)`, { timeout: 15_000 });
 
     // An uploaded avatar replaces the initial glyph on the GM's badge.

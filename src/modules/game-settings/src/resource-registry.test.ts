@@ -119,7 +119,7 @@ describe("ResourceRegistryEditor", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } })), dispatchIntent, t }) });
     const key = screen.getByLabelText("Key") as HTMLInputElement;
-    const add = screen.getByRole("button", { name: "Add resource" });
+    const add = screen.getByRole("button", { name: "Add" });
 
     await fireEvent.change(key, { target: { value: "Bad Key!" } });
     await fireEvent.click(add);

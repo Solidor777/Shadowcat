@@ -72,9 +72,9 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {
@@ -111,7 +111,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
     // Turn the world's facing-vision switch on.
     await togglePanel(gm, "game-settings:panel");
-    await gm.getByLabel("Facing-limited vision", { exact: true }).check();
+    await gm.getByRole("checkbox", { name: "Facing vision", exact: true }).check();
     await togglePanel(gm, "game-settings:panel");
 
     // A linked, player-owned actor with a 90-degree forward arc and no all-round awareness.

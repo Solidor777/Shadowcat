@@ -26,6 +26,7 @@
 
 <SettingsRow
   label={ctx.t("gameSettings.movementRestriction")}
+  description={ctx.t("gameSettings.movementRestrictionHint")}
   changed={changed("scene.movementRestriction")}
   onreset={() => resetToSystem("scene.movementRestriction", wsys.scene?.movementRestriction)}
 >

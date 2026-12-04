@@ -133,7 +133,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   await expect(page.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId("combat-tracker:add-selected").click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByText("Round 1", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Round 1")).toBeVisible({ timeout: 15_000 });
 
   // Chat (`SendMessage` request id).
   const line = `lan hello ${Date.now().toString(36)}`;
@@ -165,8 +165,8 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
 
   // Custom theme (`ThemeEditor` id): saving persists a `custom:<id>` active theme.
   await page.getByTestId("topbar-settings").click();
-  await page.getByRole("button", { name: "New custom theme" }).click();
-  await page.getByLabel("Theme name").fill("Lan Theme");
+  await page.getByRole("button", { name: "New theme", exact: true }).click();
+  await page.locator(".theme-editor").getByLabel("Name", { exact: true }).fill("Lan Theme");
   const persisted = page.waitForResponse((r) => {
     if (!/\/api\/me\/ui-state$/.test(r.url()) || r.request().method() !== "PUT" || !r.ok()) return false;
     try {
@@ -176,7 +176,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
       return false;
     }
   });
-  await page.getByRole("button", { name: "Save theme" }).click();
+  await page.locator(".theme-editor").getByRole("button", { name: "Save", exact: true }).click();
   await persisted;
 
   // Microphone ducking source: the platform withholds its media-device API, so enabling it
@@ -184,9 +184,9 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   // The engine's `AudioContext` must be unlocked before the toggle can reach the source; a denial
   // reverts the checkbox, so the toggle is clicked, not `check()`ed.
   await page.getByTestId("audio-unlock").click();
-  await page.getByLabel("Duck when I speak").click();
+  await page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "secure connection" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByLabel("Duck when I speak")).not.toBeChecked();
+  await expect(page.getByRole("group", { name: "Microphone" }).getByLabel("Enable", { exact: true })).not.toBeChecked();
 
   // Pop-out (`dockview` window key) opens a popup window carrying the same stripped APIs.
   const popupEvent = page.context().waitForEvent("page");
@@ -222,9 +222,9 @@ test("a player session without secure-context APIs joins by invite, chats and sh
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // Copy goes through `copyText`: either the clipboard holds the code (read back by pasting into a
@@ -246,7 +246,7 @@ test("a player session without secure-context APIs joins by invite, chats and sh
     await gm.evaluate(() => document.getElementById("paste-probe")?.remove());
     test.info().annotations.push({ type: "copy-path", description: "clipboard written" });
   } else {
-    await expect(gm.getByLabel("Invite code")).toHaveValue(code);
+    await expect(gm.getByLabel("Code", { exact: true })).toHaveValue(code);
     test.info().annotations.push({ type: "copy-path", description: "fallback field shown" });
   }
 

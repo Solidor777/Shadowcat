@@ -38,9 +38,9 @@ test("a late joiner sees who is online, and a profile change reaches another mem
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await chooseOption(gm.getByLabel("Role", { exact: true }), "player");
   await mainButton(gm, "Create invite").click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await browser.newContext({
@@ -61,8 +61,8 @@ test("a late joiner sees who is online, and a profile change reaches another mem
 
     // The GM saves a colour from the settings panel it already has open; the player's badge for
     // the GM takes it with no reconnect.
-    await gm.getByLabel("Colour").fill("#336699");
-    await gm.getByRole("button", { name: "Save profile" }).click();
+    await gm.locator(".profile").getByLabel("Color", { exact: true }).fill("#336699");
+    await gm.locator(".profile").getByRole("button", { name: "Save", exact: true }).click();
     await expect(badge(player, account.username)).toHaveCSS("background-color", "rgb(51, 102, 153)", {
       timeout: 15_000,
     });

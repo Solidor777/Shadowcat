@@ -36,8 +36,8 @@ test("holding the bound push-to-duck key drops the audio panel's duck gain, rele
   await page.getByTestId("audio-unlock").click();
 
   await page.getByTestId("topbar-settings").click();
-  await expect(page.getByLabel("Enable voice ducking")).toBeChecked();
-  await page.getByLabel("Enable push-to-duck key").check();
+  await expect(page.locator(".ducking-settings > label").getByRole("checkbox")).toBeChecked();
+  await page.getByRole("group", { name: "Push-to-duck" }).getByLabel("Enable", { exact: true }).check();
 
   // The binding is rebindable from the keyboard-shortcuts section; its default is Backquote.
   await expect(page.getByRole("button", { name: "Change shortcut for Push-to-duck" })).toBeVisible();

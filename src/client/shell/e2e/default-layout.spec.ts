@@ -252,9 +252,9 @@ test("a player's first layout has the Options tab above chat and no Inspector ta
   await enterFreshWorld(page, "Options Layout Player World", account);
   await openPanel(page, "settings:panel");
   await createAccount(page, playerName, playerPassword);
-  await chooseOption(page.getByLabel("World role"), "player");
+  await chooseOption(page.getByLabel("Role", { exact: true }), "player");
   await page.getByRole("button", { name: "Create invite" }).first().click();
-  const code = await page.getByLabel("Invite code").inputValue();
+  const code = await page.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {

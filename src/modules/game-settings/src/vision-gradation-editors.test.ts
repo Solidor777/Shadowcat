@@ -69,7 +69,7 @@ describe("gradation band editor", () => {
     ]);
     // World defaults, gradation, vision modes, dice, chat, audio and scene all render as sections.
     expect(container.querySelectorAll(".sc-settings-section").length).toBeGreaterThanOrEqual(6);
-    expect(container.querySelector('[aria-haspopup="listbox"][aria-label="Movement restriction"]')).not.toBeNull();
+    expect(container.querySelector('[aria-haspopup="listbox"][aria-label="Restriction"]')).not.toBeNull();
     expect(container.querySelectorAll("button").length).toBeGreaterThan(3);
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });
@@ -103,7 +103,7 @@ describe("gradation band editor", () => {
   it("a threshold edit still writes the indexed pointer with the raw stored value as old", async () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1")]);
-    await fireEvent.change(screen.getByLabelText("Minimum illumination for band dark"), { target: { value: "0.1" } });
+    await fireEvent.change(screen.getByLabelText("Floor for band dark"), { target: { value: "0.1" } });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "lg1", changes: [{ path: "/engine/bands/2/minIllumination", old: 0, new: 0.1 }] },
     ]);
@@ -141,7 +141,7 @@ describe("vision-mode editor", () => {
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/tremorsense/perceives", old: "creatures", new: "terrain" }] },
     ]);
 
-    await fireEvent.click(screen.getByLabelText("Requires line of sight for vision mode tremorsense"));
+    await fireEvent.click(screen.getByLabelText("Sight line for vision mode tremorsense"));
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/tremorsense/requiresLos", old: false, new: true }] },
     ]);
@@ -272,11 +272,11 @@ describe("vision-mode editor", () => {
     const expected = (id: string) => ({
       id, name: id, illuminationFloor: "dark", defaultRange: 12, perceives: "terrain", requiresLos: true, renderHint: null,
     });
-    await fireEvent.click(screen.getByLabelText("Add vision mode"));
+    await fireEvent.click(screen.getByLabelText("Add mode"));
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/custom-1", old: null, new: expected("custom-1") }] },
     ]);
-    await fireEvent.click(screen.getByLabelText("Add vision mode"));
+    await fireEvent.click(screen.getByLabelText("Add mode"));
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/custom-2", old: null, new: expected("custom-2") }] },
     ]);
@@ -307,7 +307,7 @@ describe("vision-mode editor", () => {
       id: "normal", name: "Normal", illuminationFloor: "dim", defaultRange: 0, renderHint: null,
     } as unknown as VisionModesEngine["modes"][string];
     renderPanel(vi.fn(), [buildVisionModesDoc("w1", { modes: { normal: legacy } }, "vm1")]);
-    expect((screen.getByLabelText("Requires line of sight for vision mode normal") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Sight line for vision mode normal") as HTMLInputElement).checked).toBe(true);
     expect((await readOptions(screen.getByLabelText("Perceives for vision mode normal"))).selected).toBe("terrain");
   });
 });
