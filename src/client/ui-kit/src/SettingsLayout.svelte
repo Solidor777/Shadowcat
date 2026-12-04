@@ -13,6 +13,7 @@
     categories,
     requestedCategory = null,
     onCategoryShown,
+    saved = $bindable(false),
   }: {
     /** The translated window title, drawn as the top heading. */
     title: string;
@@ -30,6 +31,9 @@
     requestedCategory?: string | null;
     /** Called after a `requestedCategory` was handled, so the requester can clear it. */
     onCategoryShown?: () => void;
+    /** Whether the "Saved" note shows. Bind it to raise the note from code outside the layout (a panel's own
+     * apply function); code inside the layout reports through `SETTINGS_SAVED_KEY`. */
+    saved?: boolean;
   } = $props();
 
   /** The id of the built-in page that holds every section. */
@@ -39,8 +43,6 @@
   const filter: SettingsFilter = $state({ query: "" });
   setContext(SETTINGS_FILTER_KEY, filter);
 
-  /** Whether a setting applied at once since the open page was shown; drives the "Saved" note. */
-  let saved = $state(false);
   setContext<SettingsSaved>(SETTINGS_SAVED_KEY, {
     mark() {
       saved = true;

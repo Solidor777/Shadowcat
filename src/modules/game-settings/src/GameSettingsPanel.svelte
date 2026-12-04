@@ -38,6 +38,9 @@
   // world creation and world join, so no client-side create path exists here.
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
 
+  /** Whether the layout shows its "Saved" note; set by `set` once a write is dispatched. */
+  let saved = $state(false);
+
   let soundAssets = $state<Asset[]>([]);
 
   /**
@@ -172,6 +175,7 @@
    */
   function set(docId: string, path: string, old: unknown, value: unknown): void {
     ctx.dispatchIntent([buildUpdate(docId, [{ path, old, value }])]);
+    saved = true;
   }
 
   /**
@@ -364,4 +368,5 @@
   {categories}
   {requestedCategory}
   onCategoryShown={() => ctx.settingsNav.consume(PANEL_ID)}
+  bind:saved
 />

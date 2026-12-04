@@ -9,7 +9,6 @@
     Select,
     SettingsLayout,
     SettingsRow,
-    SettingsChangeScope,
     groupSections,
     type SelectOption,
     type SettingsCategory,
@@ -126,6 +125,9 @@
     { id: "modules", label: t("settings.group.modules") },
   ]);
 
+  /** Whether the layout shows its "Saved" note; set when a language, theme or theme deletion applies. */
+  let saved = $state(false);
+
   /** Which theme the editor is open on, when it is open. */
   interface EditingTarget {
     /** The custom theme id being edited, or `null` for a new theme. Read
@@ -172,6 +174,7 @@
     );
     if (!confirmed) return;
     theme.deleteCustom(id);
+    saved = true;
   }
 
   /**
@@ -207,13 +210,16 @@
 </script>
 
 <section class="panel" data-tour="settings.panel">
-  <SettingsLayout title={t("settings.title")} {groups} {categories} />
+  <SettingsLayout title={t("settings.title")} {groups} {categories} bind:saved />
 </section>
 
 {#snippet languageSection()}
   <SettingsRow label={t("settings.language")}>
     <span data-tour="settings.language">
-      <Select options={languageOptions} value={locale()} onchange={(next) => i18n.setLocale(next)} label={t("settings.language")} />
+      <Select options={languageOptions} value={locale()} onchange={(next) => {
+        i18n.setLocale(next);
+        saved = true;
+      }} label={t("settings.language")} />
     </span>
   </SettingsRow>
 {/snippet}
@@ -228,7 +234,10 @@
 
 {#snippet themeSection()}
   <SettingsRow label={t("settings.theme.label")}>
-    <Select options={themeOptions} value={theme.active} onchange={(next) => theme.setActive(next)} label={t("settings.theme.label")} />
+    <Select options={themeOptions} value={theme.active} onchange={(next) => {
+        theme.setActive(next);
+        saved = true;
+      }} label={t("settings.theme.label")} />
   </SettingsRow>
   <div class="custom-themes">
     {#each Object.entries(theme.customThemes) as [id, custom] (id)}
@@ -251,7 +260,7 @@
 {/snippet}
 
 {#snippet performanceSection()}
-  <SettingsChangeScope><PerformanceEditor /></SettingsChangeScope>
+  <PerformanceEditor />
 {/snippet}
 
 {#snippet profileSection()}

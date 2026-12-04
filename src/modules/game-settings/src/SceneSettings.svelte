@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, Select, SettingsRow, type SelectOption } from "@shadowcat/ui-kit";
+  import { getContext } from "svelte";
+  import { getAppContext, confirmDialog, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
     DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate,
     type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
@@ -23,6 +24,8 @@
   }
   const { scenes, scene, ssys, onpick }: Props = $props();
   const ctx = getAppContext();
+  // Present inside a `SettingsLayout`; a dispatched write shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   const INHERIT: SelectOption = { value: "", label: ctx.t("gameSettings.inherit") };
 
@@ -40,6 +43,7 @@
    */
   function setScene(path: string, old: unknown, value: unknown): void {
     ctx.dispatchIntent([buildUpdate(scene.id, [{ path, old, value }])]);
+    saved?.mark();
   }
 
   /**

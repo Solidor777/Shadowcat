@@ -1,7 +1,6 @@
 <script lang="ts">
   import { getContext, type Snippet } from "svelte";
   import Icon from "./Icon.svelte";
-  import SettingsChangeScope from "./SettingsChangeScope.svelte";
   import { ICONS } from "./icons";
   import { t } from "./i18n.svelte";
   import {
@@ -57,7 +56,7 @@
     {#if description}<span class="sc-settings-row-description">{description}</span>{/if}
   </div>
   <div class="sc-settings-row-control">
-    <SettingsChangeScope>{@render children()}</SettingsChangeScope>
+    {@render children()}
     {#if changed && onreset}
       <button
         type="button"

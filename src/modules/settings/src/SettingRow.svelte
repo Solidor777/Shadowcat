@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getContext } from "svelte";
+  import { getAppContext, Select, SettingsRow, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
   import type { SettingField } from "./registerSetting";
 
   let {
@@ -13,6 +14,8 @@
   } = $props();
 
   const { t } = getAppContext();
+  // Present inside a `SettingsLayout`; a write shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
   /** The id tying the row label to a toggle or text input. */
   const controlId = $props.id();
 
@@ -36,6 +39,7 @@
       onchange={(e) => {
         field.set(e.currentTarget.checked);
         revision += 1;
+        saved?.mark();
       }}
     />
   {:else if field.kind === "select"}
@@ -46,6 +50,7 @@
       onchange={(next) => {
         field.set(next);
         revision += 1;
+        saved?.mark();
       }}
     />
   {:else}
@@ -58,6 +63,7 @@
       onchange={(e) => {
         field.set(e.currentTarget.value);
         revision += 1;
+        saved?.mark();
       }}
     />
   {/if}

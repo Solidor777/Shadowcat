@@ -1,11 +1,11 @@
 <script lang="ts">
   import { getContext } from "svelte";
-  import { getAppContext, Select, SETTINGS_CHANGE_KEY } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
   import type { PerformancePreset, PerformanceSettings } from "@shadowcat/core";
 
   const { t, performance } = getAppContext();
-  // Present inside the settings page's change scope; the reset button raises no change event, so it reports itself.
-  const markChanged = getContext<(() => void) | undefined>(SETTINGS_CHANGE_KEY);
+  // Present inside a `SettingsLayout`; each handler that applies a value shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   /** The named presets offered as radios; `"custom"` is not choosable directly (it appears as
    * a badge once any field diverges — see `PerformanceController.set`). */
@@ -28,6 +28,7 @@
    */
   function setFpsCap(raw: string): void {
     performance.set({ fpsCap: raw === "uncapped" ? "uncapped" : (Number(raw) as 30 | 60 | 120) });
+    saved?.mark();
   }
 
   /** Applies the render-scale range input's value (already bounded 0.5–1 by the input itself).
@@ -40,6 +41,7 @@
    */
   function setRenderScale(e: Event): void {
     performance.set({ renderScale: Number((e.currentTarget as HTMLInputElement).value) });
+    saved?.mark();
   }
 
   /** Applies the lighting-quality select's value.
@@ -52,6 +54,7 @@
    */
   function setLighting(raw: string): void {
     performance.set({ lighting: raw as PerformanceSettings["lighting"] });
+    saved?.mark();
   }
 
   /** Builds the change handler for one boolean budget checkbox.
@@ -64,7 +67,10 @@
    * ```
    */
   function toggle(key: BooleanKey) {
-    return (e: Event) => performance.set({ [key]: (e.currentTarget as HTMLInputElement).checked });
+    return (e: Event) => {
+      performance.set({ [key]: (e.currentTarget as HTMLInputElement).checked });
+      saved?.mark();
+    };
   }
 </script>
 
@@ -78,7 +84,10 @@
           name="perf-preset"
           data-testid={`perf-preset-${p}`}
           checked={performance.preset === p}
-          onchange={() => performance.setPreset(p)}
+          onchange={() => {
+            performance.setPreset(p);
+            saved?.mark();
+          }}
         />
         {t(`performance.preset.${p}`)}
       </label>
@@ -123,10 +132,13 @@
   <label><input type="checkbox" data-testid="perf-spatial-audio" checked={performance.current.spatialAudio} onchange={toggle("spatialAudio")} /> {t("performance.spatialAudio")}</label>
   <label><input type="checkbox" data-testid="perf-idle-skip" checked={performance.current.idleSkip} onchange={toggle("idleSkip")} /> {t("performance.idleSkip")}</label>
   <label><input type="checkbox" data-testid="perf-reduced-motion" checked={performance.current.reducedMotion} onchange={toggle("reducedMotion")} /> {t("performance.reducedMotion")}</label>
-  <label><input type="checkbox" data-testid="perf-show-stats" checked={performance.showStats} onchange={(e) => performance.setShowStats((e.currentTarget as HTMLInputElement).checked)} /> {t("performance.showStats")}</label>
+  <label><input type="checkbox" data-testid="perf-show-stats" checked={performance.showStats} onchange={(e) => {
+    performance.setShowStats((e.currentTarget as HTMLInputElement).checked);
+    saved?.mark();
+  }} /> {t("performance.showStats")}</label>
   <button type="button" data-testid="perf-reset" onclick={() => {
     performance.setPreset("auto");
-    markChanged?.();
+    saved?.mark();
   }}>{t("performance.reset")}</button>
 </fieldset>
 

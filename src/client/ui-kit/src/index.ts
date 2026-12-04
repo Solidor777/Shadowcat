@@ -29,13 +29,13 @@ export { default as EmptyState } from "./EmptyState.svelte";
 export { default as LiveRegion } from "./LiveRegion.svelte";
 export { default as SettingsRow } from "./SettingsRow.svelte";
 export { default as SettingsLayout } from "./SettingsLayout.svelte";
-export { default as SettingsChangeScope } from "./SettingsChangeScope.svelte";
 export { default as SavedNote } from "./SavedNote.svelte";
-export { groupSections, SETTINGS_FILTER_KEY, SETTINGS_CHANGE_KEY } from "./settingsCategories";
+export { groupSections, SETTINGS_FILTER_KEY, SETTINGS_SAVED_KEY } from "./settingsCategories";
 export type {
   SettingsCategory,
   SettingsCategorySection,
   SettingsFilter,
+  SettingsSaved,
   SettingsSectionEntry,
 } from "./settingsCategories";
 export { disabledReason } from "./disabledReason";

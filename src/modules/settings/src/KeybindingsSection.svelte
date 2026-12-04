@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { getContext, onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { describeCombo, isModifierOnly, normalizeCombo, type ModuleContext } from "@shadowcat/core";
-  import { ESCAPE_PRIORITY, escapeCoordinator, getAppContext } from "@shadowcat/ui-kit";
+  import { ESCAPE_PRIORITY, escapeCoordinator, getAppContext, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
 
   let {
     keybindings,
@@ -12,6 +12,8 @@
   } = $props();
 
   const { t } = getAppContext();
+  // Present inside a `SettingsLayout`; a rebind or clear shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   // Bridges the controller's subscribe/snapshot to Svelte's reactivity, the same pattern
   // `Settings.svelte` uses for the contribution registry.
@@ -77,6 +79,7 @@
       e.preventDefault();
       e.stopPropagation();
       keybindings.rebind(moduleId, bindingId, normalizeCombo(e));
+      saved?.mark();
       cancelCapture();
     };
     window.addEventListener("keydown", onKeydown, true);
@@ -119,7 +122,10 @@
             type="button"
             aria-label={t("settings.keybindings.clear", { name })}
             disabled={binding.combo === null}
-            onclick={() => keybindings.rebind(binding.moduleId, binding.bindingId, null)}
+            onclick={() => {
+              keybindings.rebind(binding.moduleId, binding.bindingId, null);
+              saved?.mark();
+            }}
           >
             {t("settings.keybindings.clearButton")}
           </button>

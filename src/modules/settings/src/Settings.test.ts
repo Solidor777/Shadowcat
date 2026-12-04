@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { ContributionRegistry, SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
+import { ContributionRegistry, HookBus, KeybindingsController, SETTINGS_SECTION_CONTRACT, silentLogger } from "@shadowcat/core";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, theme, confirmDialog, i18n } from "@shadowcat/ui-kit";
 import Settings from "./Settings.svelte";
 import SectionProbe from "./__fixtures__/SectionProbe.svelte";
+import KeybindingsSection from "./KeybindingsSection.svelte";
 import { registerSetting } from "./registerSetting";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
@@ -67,6 +68,64 @@ describe("Settings saved note", () => {
     render(Settings, { context: setAppContextForTest({ role: "player" }) });
     await fireEvent.click(screen.getByTestId("perf-vfx"));
     expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved");
+  });
+});
+
+describe("Settings saved note for button actions", () => {
+  afterEach(() => {
+    for (const id of Object.keys(theme.customThemes)) theme.deleteCustom(id);
+  });
+
+  /** Renders Settings with the keybindings section contributed over a real controller holding one binding. */
+  function renderWithKeybinding(): KeybindingsController {
+    const controller = new KeybindingsController(new HookBus(silentLogger), new EventTarget());
+    controller.register("example", "ping", { defaultCombo: "KeyK", labelKey: "example.ping", action: () => {} });
+    const keybindings = {
+      register: () => ({ dispose() {}, conflictsWith: null }),
+      rebind: (m: string, b: string, c: string | null) => controller.rebind(m, b, c),
+      bindingsFor: (m: string) => controller.bindingsFor(m),
+      allBindings: () => controller.allBindings(),
+      subscribe: (l: () => void) => controller.subscribe(l),
+    };
+    const contributions = new ContributionRegistry();
+    contributions.contribute({
+      id: "settings:keybindings",
+      contract: SETTINGS_SECTION_CONTRACT,
+      component: KeybindingsSection,
+      props: { keybindings },
+      settingsSection: { labelKey: "settings.keybindings.title", category: "keys" },
+    });
+    render(Settings, { context: setAppContextForTest({ role: "player", contributions }) });
+    return controller;
+  }
+
+  it("shows Saved after a key is rebound", async () => {
+    const controller = renderWithKeybinding();
+    await fireEvent.click(screen.getByRole("button", { name: "settings.keybindings.rebind" }));
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).not.toContain("Saved");
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved"));
+    controller.dispose();
+  });
+
+  it("shows Saved after a key binding is cleared", async () => {
+    const controller = renderWithKeybinding();
+    await fireEvent.click(screen.getByRole("button", { name: "settings.keybindings.clear" }));
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved");
+    controller.dispose();
+  });
+
+  it("shows Saved after a custom theme is deleted, and not when the delete is declined", async () => {
+    theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
+    render(Settings, { context: setAppContextForTest({ role: "player" }) });
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.theme.editor.delete" }));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).not.toContain("Saved");
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.theme.editor.delete" }));
+    await vi.waitFor(() => expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved"));
   });
 });
 

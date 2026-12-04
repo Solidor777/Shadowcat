@@ -1,13 +1,10 @@
 <script lang="ts">
   import SettingsLayout from "../SettingsLayout.svelte";
-  import SettingsRow from "../SettingsRow.svelte";
-  import Select from "../Select.svelte";
+  import SettingsSavedControls from "./SettingsSavedControls.svelte";
   import type { SettingsCategory } from "../settingsCategories";
 
-  /** A row's value, changed through its `Select`. */
-  let choice = $state("a");
-  /** The number of times the row's reset button ran. */
-  let resets = $state(0);
+  /** Whether the layout shows its note; bound so code outside the layout can raise it. */
+  let saved = $state(false);
 
   const groups = [{ id: "core", label: "Core" }];
   const categories: SettingsCategory[] = [
@@ -19,30 +16,21 @@
       sections: [{ id: "rows", label: "Rows", render: rowsBody }],
     },
     {
-      id: "drafts",
-      label: "Drafts",
+      id: "other",
+      label: "Other",
       description: "",
       group: "core",
-      sections: [{ id: "form", label: "Form", render: formBody }],
+      sections: [{ id: "empty", label: "Empty", render: otherBody }],
     },
   ];
 </script>
 
 {#snippet rowsBody()}
-  <SettingsRow label="Toggle"><input type="checkbox" aria-label="Toggle" /></SettingsRow>
-  <SettingsRow label="Choice">
-    <Select
-      label="Choice"
-      value={choice}
-      options={[{ value: "a", label: "Option A" }, { value: "b", label: "Option B" }]}
-      onchange={(next) => (choice = next)}
-    />
-  </SettingsRow>
-  <SettingsRow label="Resettable" changed onreset={() => resets++}><span>{resets}</span></SettingsRow>
+  <SettingsSavedControls />
 {/snippet}
-{#snippet formBody()}
-  <!-- A form with its own Save button: editing a field applies nothing yet. -->
-  <input type="text" aria-label="Draft" />
+{#snippet otherBody()}
+  <p>Nothing here.</p>
 {/snippet}
 
-<SettingsLayout title="Settings" {groups} {categories} />
+<button type="button" onclick={() => (saved = true)}>Apply outside</button>
+<SettingsLayout title="Settings" {groups} {categories} bind:saved />

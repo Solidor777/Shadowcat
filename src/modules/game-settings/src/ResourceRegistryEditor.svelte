@@ -1,10 +1,13 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getContext } from "svelte";
+  import { getAppContext, Select, SettingsRow, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
   import { coerceFormula } from "@shadowcat/formula";
   import { buildUpdate, type WireDocument, type ResourceRegistryEngine, type Resource, type ResourceBinding } from "@shadowcat/core";
 
   const ctx = getAppContext();
+  // Present inside a `SettingsLayout`; a dispatched write shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
   const registry = $derived.by((): WireDocument | undefined => {
@@ -33,6 +36,7 @@
   function writeField(key: string, path: string, old: unknown, value: unknown): void {
     if (!registry) return;
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/resources/${key}${path}`, old, value }])]);
+    saved?.mark();
   }
 
   /** Coerces a formula-bearing input's text and writes it, or surfaces the inline error for
@@ -106,6 +110,7 @@
     const order = Object.keys(eng.resources).length;
     const entry: Resource = { name: key, order, binding: { kind: "mirror", value: 0 } };
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/resources/${key}`, old: null, value: entry }])]);
+    saved?.mark();
     newKey = "";
   }
 
@@ -125,6 +130,7 @@
     const next = { ...eng.resources };
     delete next[key];
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: "/engine/resources", old: eng.resources, value: next }])]);
+    saved?.mark();
   }
 </script>
 

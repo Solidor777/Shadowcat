@@ -126,18 +126,18 @@ describe("SettingsLayout arrow keys", () => {
 });
 
 describe("SettingsLayout saved note", () => {
-  it("shows no note before anything changes", () => {
+  it("shows no note before anything is applied", () => {
     render(SavedHarness);
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
-  it("shows Saved after a native control in a row changes", async () => {
+  it("shows Saved after a native control reports its change applied", async () => {
     render(SavedHarness);
     await fireEvent.click(screen.getByLabelText("Toggle"));
     expect(screen.getByRole("status").textContent).toBe("Saved");
   });
 
-  it("shows Saved after a Select in a row picks an option", async () => {
+  it("shows Saved after a Select reports its pick applied", async () => {
     render(SavedHarness);
     await fireEvent.click(screen.getByRole("button", { name: /Choice/ }));
     await fireEvent.click(screen.getByRole("option", { name: "Option B" }));
@@ -150,17 +150,22 @@ describe("SettingsLayout saved note", () => {
     expect(screen.getByRole("status").textContent).toBe("Saved");
   });
 
-  it("clears when another page opens", async () => {
-    const { container } = render(SavedHarness);
-    await fireEvent.click(screen.getByLabelText("Toggle"));
-    await fireEvent.click(container.querySelector("[data-category='drafts']")!);
+  it("shows Saved when code outside the layout raises the bound note", async () => {
+    render(SavedHarness);
+    await fireEvent.click(screen.getByRole("button", { name: "Apply outside" }));
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("shows nothing for a change inside a row that applies nothing", async () => {
+    render(SavedHarness);
+    await fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "x" } });
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
-  it("shows nothing for a change outside a row or change scope", async () => {
+  it("clears when another page opens", async () => {
     const { container } = render(SavedHarness);
-    await fireEvent.click(container.querySelector("[data-category='drafts']")!);
-    await fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "x" } });
+    await fireEvent.click(screen.getByLabelText("Toggle"));
+    await fireEvent.click(container.querySelector("[data-category='other']")!);
     expect(screen.getByRole("status").textContent).toBe("");
   });
 });

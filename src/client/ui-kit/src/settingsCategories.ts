@@ -22,12 +22,9 @@ export interface SettingsSectionState {
   readonly matched: boolean;
 }
 
-/** The context key under which `SettingsLayout` publishes its "Saved" sink; `SettingsChangeScope` reads it. */
+/** The context key under which `SettingsLayout` publishes its "Saved" sink. A component that applies a
+ * setting reads it and calls `SettingsSaved.mark` once the value is applied; nothing else raises the note. */
 export const SETTINGS_SAVED_KEY = "shadowcat.settings-saved";
-
-/** The context key under which `SettingsChangeScope` publishes a `() => void` that reports one applied
- * change; `Select` reads it because a `Select` raises no native change event. */
-export const SETTINGS_CHANGE_KEY = "shadowcat.settings-change";
 
 /** The sink `SettingsLayout` shares through `SETTINGS_SAVED_KEY`. */
 export interface SettingsSaved {
