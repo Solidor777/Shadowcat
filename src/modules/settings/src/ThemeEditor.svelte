@@ -31,7 +31,7 @@
    * every curated token to it in every built-in. */
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-  const existing = themeId !== null ? theme.customThemes[themeId] : undefined;
+  const existing = untrack(() => (themeId !== null ? theme.customThemes[themeId] : undefined));
 
   let name = $state(existing?.label ?? "");
   let base = $state(
