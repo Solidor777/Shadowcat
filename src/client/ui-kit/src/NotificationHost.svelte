@@ -101,16 +101,34 @@
 <style lang="scss">
   .sc-notify-host {
     position: fixed;
-    // Below the layout's `--topbar-height` top bar row (see the Layout grid rows in core-ui), so a toast never
-    // covers the top bar's right-hand controls.
-    top: calc(var(--topbar-height) + var(--space-2));
-    right: var(--space-4);
+    // Bottom-left, right of the tool rail column and above the status bar row. Every panel's
+    // chrome (header, tabs, close button) sits on its top edge, and docked panels sit in the
+    // right column, so a bottom-left stack never covers a panel's controls or the top bar's
+    // right-hand controls. The status bar row grows to the touch height on a coarse pointer (see
+    // the Layout grid rows), so the offset follows it.
+    left: calc(var(--toolrail-width) + var(--space-3));
+    bottom: calc(var(--statusbar-height) + var(--space-2));
+    @media (pointer: coarse) {
+      bottom: calc(max(var(--statusbar-height), var(--input-height-coarse)) + var(--space-2));
+    }
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
     gap: var(--gap-row);
-    max-width: 24rem;
+    max-width: min(24rem, calc(100vw - var(--toolrail-width) - var(--space-3) * 2));
     pointer-events: none;
+  }
+  // Compact layout (the same `48rem` bound as the Layout's compact mode): the bottom edge holds
+  // the tool strip and the panel switcher, so the stack moves under the top bar, over the panel
+  // area's top edge, spanning the width.
+  @media (max-width: 48rem) {
+    .sc-notify-host {
+      top: calc(var(--topbar-height) + var(--space-2));
+      bottom: auto;
+      left: var(--space-3);
+      right: var(--space-3);
+      max-width: none;
+    }
   }
   .sc-notify {
     display: flex;

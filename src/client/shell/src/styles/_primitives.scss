@@ -48,7 +48,7 @@
   // reads shell's :root custom properties this way (--space-*, --accent, etc.)
   // without a Sass `@use` dependency, so this follows the same convention.
   --input-height-coarse: 44px;
-  --statusbar-height: 2rem; // the layout's status bar row; the tour offer sits above it
+  --statusbar-height: 2rem; // the layout's status bar row; the tour offer and the toast host sit above it
   --topbar-height: 2.5rem; // the layout's top bar row; the toast host sits below it
   // The layout's tool rail column: one touch target plus its padding and right border. The layout grid and the tour toasts read it, so a toast always starts right of the rail.
   --toolrail-width: calc(var(--input-height-coarse) + var(--space-1) * 2 + 1px);

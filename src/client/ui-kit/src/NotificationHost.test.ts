@@ -55,9 +55,18 @@ test("an identical push restarts the auto-dismiss timer", async () => {
   }
 });
 
-test("the host is anchored below the top bar, clear of its right-hand controls", () => {
+test("the host stacks at the bottom-left, off every panel's top-edge chrome and the top bar", () => {
   const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
+  expect(rule).toMatch(/left:\s*calc\(var\(--toolrail-width\)/);
+  expect(rule).toMatch(/bottom:\s*calc\(var\(--statusbar-height\)/);
+  expect(rule).not.toMatch(/\btop:/);
+  expect(rule).not.toMatch(/\bright:/);
+});
+
+test("on a narrow screen the host moves under the top bar, clear of the bottom tool strip", () => {
+  const narrow = /@media \(max-width: 48rem\) \{\s*\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
+  expect(narrow).toMatch(/top:\s*calc\(var\(--topbar-height\)/);
+  expect(narrow).toMatch(/bottom:\s*auto/);
 });
 
 test("renders one entry per active notification, showing its message text", () => {
