@@ -149,9 +149,16 @@ test("editing the selected light's radius from the rail redraws its reach rings 
 
 test("tool swap stops the rings following the store", () => {
   const { tool, docs, previews } = setup();
-  tool.onPointerDown({ x: 50, y: 50 }, ev); // places a light and selects it
+  const light = buildLightDoc("w1", "scene-1", { x: 50, y: 50, elevation: null, emission: { color: "#fff", intensity: 1, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true, rotation: 0, followTokenRotation: false } }, "light-1");
+  docs.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: light }] });
+  tool.onPointerDown({ x: 50, y: 50 }, ev); // selects the stored light and starts following the store
+  tool.onPointerUp({ x: 50, y: 50 }, ev);
+  // Control: while the tool is active, an edit to the selected light redraws its rings.
+  const beforeEdit = previews();
+  docs.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "light-1", changes: [{ path: "/engine/emission/brightRadius", old: 2, new: 3 }] }] });
+  expect(previews()).toBeGreaterThan(beforeEdit);
   tool.onDeactivate?.();
   const drawn = previews();
-  docs.applyCommand({ seq: 5, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildLightDoc("w1", "scene-1", { x: 9, y: 9, elevation: null, emission: { color: "#fff", intensity: 1, brightRadius: 1, dimRadius: 2, falloff: null, enabled: true, rotation: 0, followTokenRotation: false } }, "light-9") }] });
+  docs.applyCommand({ seq: 4, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "light-1", changes: [{ path: "/engine/emission/brightRadius", old: 3, new: 4 }] }] });
   expect(previews()).toBe(drawn);
 });
