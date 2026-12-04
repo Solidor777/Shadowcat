@@ -5,6 +5,7 @@ import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument 
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 import { readOptions } from "./select-helpers";
 import enSource from "../../../client/ui-kit/src/locales/en.ts?raw";
+import { en } from "../../../client/ui-kit/src/locales/en";
 
 // The dice-sound picker lists assets in an effect, which would hit the network in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -32,6 +33,13 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
   s.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: docs.map((doc) => ({ op: "create" as const, doc })) });
   return s;
 }
+
+describe("GameSettingsPanel heading", () => {
+  it("the in-panel heading reads World Settings, the same as the tab", () => {
+    expect(en["gameSettings.title"]).toBe("World Settings");
+    expect(en["gameSettings.title"]).toBe(en["gameSettings.tab"]);
+  });
+});
 
 describe("GameSettingsPanel choice labels", () => {
   it("every movement, grid, light, diagonal and easing choice shows a plain label, never its stored value", async () => {
