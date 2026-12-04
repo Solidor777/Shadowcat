@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, buildResourceRegistryDoc, type CombatDefaults, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -35,7 +34,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ enforcement: "warn" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
-    await pickOption(sel, "spaces");
+    await pickOption(sel, { value: "spaces" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { enforcement: "warn" }, new: { enforcement: "warn", interpretation: "spaces" } }] },
     ]);
@@ -45,7 +44,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ interpretation: "spaces" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { interpretation: "spaces" }, new: null }] },
     ]);
@@ -55,11 +54,11 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ movementResource: "gold" })), dispatchIntent }) });
     const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
-    await pickOption(sel, "__none");
+    await pickOption(sel, { value: "__none" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: { movementResource: null } }] },
     ]);
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: null }] },
     ]);
@@ -71,7 +70,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.expiryNotice" })).toBeTruthy();
     const sel = screen.getByLabelText("gameSettings.combat.scene.expiryNotice");
     expect((await readOptions(sel)).selected).toBe("gm_only");
-    await pickOption(sel, "__inherit");
+    await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { expiryNotice: "gm_only" }, new: null }] },
     ]);

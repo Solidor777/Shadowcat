@@ -1,4 +1,4 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
@@ -69,7 +69,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -122,7 +122,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
     await expect(row).toHaveCount(1);
     await row.getByTestId("actor-open").click();
     const moverSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await chooseOption(moverSheet.getByLabel("Owner", { exact: true }), playerName);
+    await pickDropdown(moverSheet.getByLabel("Owner", { exact: true }), { label: playerName });
     await closeActorSheet(moverSheet);
     await row.getByRole("button", { name: "Select Mover" }).click();
     await gm.getByTestId("tool-place").click();
@@ -248,7 +248,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);

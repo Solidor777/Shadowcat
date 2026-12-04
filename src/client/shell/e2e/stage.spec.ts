@@ -1,4 +1,5 @@
-import { test, expect, login, chooseOption } from "./fixtures";
+import { test, expect, login } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import { activateTool, clickScene, dragScenePath, sceneCenter, sceneToCanvas } from "./stage-gestures";
 
 // A 1×1 PNG used as token art.
@@ -163,7 +164,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   // "Name" label text — an unscoped locator would be ambiguous.
   const actorsPanel = page.locator(".actors");
   await actorsPanel.getByPlaceholder("Name", { exact: true }).fill("Wisp");
-  await chooseOption(actorsPanel.getByLabel("Visual"), "Animated");
+  await pickDropdown(actorsPanel.getByLabel("Visual"), { label: "Animated" });
   // Ordered multi-pick through the modal: both frames, in upload order.
   await actorsPanel.getByTestId("visual-pick-frames").click();
   const pickDialog = page.getByTestId("asset-pick-dialog");
@@ -340,12 +341,12 @@ test("GM vision dropdown: see-all / preview-fog drive the fog in real GL", async
   await expect(host).toHaveAttribute("data-gm-view", "all");
 
   // "Preview fog" → the player view (full fog) renders in real GL; the effective mode flips to masked.
-  await chooseOption(page.getByTestId("gm-view-select"), "Preview fog");
+  await pickDropdown(page.getByTestId("gm-view-select"), { label: "Preview fog" });
   await expect(host).toHaveAttribute("data-gm-view", "fog");
   await expect(host).toHaveAttribute("data-vision-mode", "masked");
 
   // Back to "See all" → no fog restored.
-  await chooseOption(page.getByTestId("gm-view-select"), "See all");
+  await pickDropdown(page.getByTestId("gm-view-select"), { label: "See all" });
   await expect(host).toHaveAttribute("data-gm-view", "all");
   await expect(host).toHaveAttribute("data-vision-mode", "all");
 });

@@ -1,4 +1,5 @@
-import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel, chooseOption } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 import { latchAttributeValues } from "./transient-latch";
 
@@ -27,7 +28,7 @@ test("a roll tumbles and settles to the server's result on both the GM and playe
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await chooseOption(gm.getByLabel("World role"), "player");
+  await pickDropdown(gm.getByLabel("World role"), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Invite code").inputValue();
   expect(code.length).toBeGreaterThan(0);

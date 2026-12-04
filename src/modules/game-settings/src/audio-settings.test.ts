@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption } from "./select-helpers";
 
 // Suppress listAssets fetch: GameSettingsPanel's dice-sound-picker $effect calls listAssets
 // unconditionally on mount, which hits /api/... in jsdom (EmissionEditor.test.ts precedent).
@@ -27,7 +26,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), "false");
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -42,7 +41,7 @@ describe("world audio overlay editor", () => {
       },
     ]);
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.occlusion"), "none");
+    await pickOption(screen.getByLabelText("gameSettings.audio.occlusion"), { value: "none" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -78,7 +77,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: false, occlusion: null, throughWallGain: 0.5 } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), "");
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -99,7 +98,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", {}, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), "false");
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",

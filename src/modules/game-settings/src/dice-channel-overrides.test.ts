@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildDiceSettingsDoc, buildChannelRegistryDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -78,7 +77,7 @@ describe("per-channel dice-settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
     const sel = screen.getByLabelText("Custom settings for channel general");
-    await pickOption(sel, "override");
+    await pickOption(sel, { value: "override" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "dice1", changes: [{ path: "/engine/channel_overrides/general", old: null, new: { mode: "total", direction: "high_wins" } }] },
@@ -96,7 +95,7 @@ describe("per-channel dice-settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
     const modeSel = screen.getByLabelText("Mode for channel general");
-    await pickOption(modeSel, "success_count");
+    await pickOption(modeSel, { value: "success_count" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -121,7 +120,7 @@ describe("per-channel dice-settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
     const dirSel = screen.getByLabelText("Direction for channel general");
-    await pickOption(dirSel, "low_wins");
+    await pickOption(dirSel, { value: "low_wins" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -146,7 +145,7 @@ describe("per-channel dice-settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
     const sel = screen.getByLabelText("Custom settings for channel general");
-    await pickOption(sel, "");
+    await pickOption(sel, { value: "" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
       {

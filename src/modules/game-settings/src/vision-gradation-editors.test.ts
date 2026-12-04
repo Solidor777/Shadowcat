@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import {
   DocumentStore,
@@ -18,7 +18,6 @@ import {
   type WireOperation,
 } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
-import { pickOption, readOptions } from "./select-helpers";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.
@@ -126,7 +125,7 @@ describe("vision-mode editor", () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1")]);
 
-    await pickOption(screen.getByLabelText("Illumination floor for vision mode darkvision"), "dim");
+    await pickOption(screen.getByLabelText("Illumination floor for vision mode darkvision"), { value: "dim" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/illuminationFloor", old: "dark", new: "dim" }] },
     ]);
@@ -136,7 +135,7 @@ describe("vision-mode editor", () => {
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/defaultRange", old: 12, new: 24 }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Perceives for vision mode tremorsense"), "terrain");
+    await pickOption(screen.getByLabelText("Perceives for vision mode tremorsense"), { value: "terrain" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/tremorsense/perceives", old: "creatures", new: "terrain" }] },
     ]);
@@ -156,17 +155,17 @@ describe("vision-mode editor", () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildVisionModesDoc("w1", undefined, "vm1")]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), "colorWash");
+    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), { value: "colorWash" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: null, new: { kind: "colorWash", color: "#808080", opacity: 0.25 } }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), "outline");
+    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), { value: "outline" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: null, new: { kind: "outline", color: "#ffffff" } }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), "");
+    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), { value: "" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/renderHint", old: { kind: "desaturate" }, new: null }] },
     ]);
@@ -226,7 +225,7 @@ describe("vision-mode editor", () => {
     expect(dispatchIntent).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("not valid JSON");
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), "custom");
+    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), { value: "custom" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/renderHint", old: { kind: "desaturate" }, new: { kind: "custom", treatment: "blood-sense", params: null } }] },
     ]);

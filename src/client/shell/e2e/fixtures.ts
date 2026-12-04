@@ -91,27 +91,6 @@ export async function login(
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** Chooses an option of an app dropdown (a `Select`) by its visible label: opens the listbox
- * and clicks the option. A native select (a list past the dropdown's option cap) gets
- * `selectOption` by label instead.
- * @param control The dropdown's trigger button, or the native select it fell back to.
- * @param label The visible text of the option to choose.
- * @example
- * ```
- * declare const page: import("@playwright/test").Page;
- * await chooseOption(page.getByLabel("World role"), "player");
- * ```
- */
-export async function chooseOption(control: Locator, label: string): Promise<void> {
-  const tag = await control.evaluate((el) => el.tagName);
-  if (tag === "SELECT") {
-    await control.selectOption({ label });
-    return;
-  }
-  await control.click();
-  await control.page().getByRole("option", { name: label, exact: true }).click();
-}
-
 /** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a
  * background tab. Covers the layout settling after a panel opens, not a product wait. */
 const OPEN_PANEL_SETTLE_MS = 1_500;
