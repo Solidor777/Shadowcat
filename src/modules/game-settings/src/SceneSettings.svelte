@@ -50,7 +50,9 @@
    * Writes the grid's kind or cell size. While the scene has a background picture, the same update
    * rewrites `engine.bounds` to cover that picture on the NEW grid (`boundsEditForPicture`), so the map
    * keeps the picture's size. The picture's pixel size comes from the asset list; a picture of unknown
-   * size leaves the bounds alone.
+   * size, or a failed lookup, leaves the bounds alone and the grid edit still applies. The grid and the
+   * stored pre-images are read after the lookup, so an edit that landed while it ran is the base of
+   * this one.
    * @param field Which grid field this edit changes.
    * @param value The new value for `field`.
    * @returns Resolves once the update is dispatched.
@@ -61,13 +63,11 @@
    * ```
    */
   async function setGrid(field: "kind" | "size", value: string | number): Promise<void> {
+    const background = ssys.background;
+    const picture = background ? await listAssets(ctx.world).then((all) => all.find((a) => a.id === background), () => undefined) : undefined;
     const grid = { kind: ssys.grid?.kind ?? "square", size: ssys.grid?.size ?? 100 };
     const edits: FieldEdit[] = [{ path: `/engine/grid/${field}`, old: grid[field], value }];
-    const background = ssys.background;
-    if (background) {
-      const picture = (await listAssets(ctx.world)).find((a) => a.id === background);
-      if (picture?.width && picture.height) edits.push(boundsEditForPicture(ssys, picture.width, picture.height, { ...grid, [field]: value }));
-    }
+    if (picture?.width && picture.height) edits.push(boundsEditForPicture(ssys, picture.width, picture.height, { ...grid, [field]: value }));
     ctx.dispatchIntent([buildUpdate(scene.id, edits)]);
     saved?.mark();
   }

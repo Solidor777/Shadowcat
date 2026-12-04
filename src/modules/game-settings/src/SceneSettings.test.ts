@@ -57,6 +57,38 @@ describe("SceneSettings grid edits under a background picture", () => {
     expect(changes[1]).toEqual({ path: "/engine/bounds", old: { width: 14, height: 11 }, new: boundsForPicture(1400, 1050, { kind: "hex", size: 100 }) });
   });
 
+  it("a failed picture lookup still applies the grid edit and leaves the bounds alone", async () => {
+    vi.mocked(listAssets).mockRejectedValueOnce(new Error("list failed: 500"));
+    const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: 70 }] },
+    ]);
+  });
+
+  it("an edit that lands while the picture lookup runs is the base of the pending edit's pre-image", async () => {
+    let resolveLookup: (v: (typeof picture)[]) => void = () => undefined;
+    vi.mocked(listAssets).mockReturnValueOnce(new Promise((r) => (resolveLookup = r)));
+    const dispatchIntent = vi.fn();
+    const scene = buildSceneDoc("w1", { background: "a1", bounds: { width: 14, height: 11 } }, "s1");
+    const documents = new DocumentStore();
+    documents.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", undefined, "ws1") }, { op: "create", doc: scene }] });
+    const context = setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent });
+    const view = render(SceneSettings, { context, props: { scenes: [scene], scene, ssys: scene.engine as SceneEngine, onpick: vi.fn() } });
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "80" } });
+    const landed = buildSceneDoc("w1", { background: "a1", bounds: { width: 20, height: 15 }, grid: { kind: "square", size: 70 } }, "s1");
+    await view.rerender({ scenes: [landed], scene: landed, ssys: landed.engine as SceneEngine, onpick: vi.fn() });
+    resolveLookup([picture]);
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [
+        { path: "/engine/grid/size", old: 70, new: 80 },
+        { path: "/engine/bounds", old: { width: 20, height: 15 }, new: { width: 18, height: 14 } },
+      ] },
+    ]);
+  });
+
   it("a scene with no background writes only the grid field", async () => {
     const dispatchIntent = renderCategory();
     await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
