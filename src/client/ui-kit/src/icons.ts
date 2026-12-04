@@ -31,6 +31,7 @@ import toolOptions from "@phosphor-icons/core/assets/regular/sliders-horizontal.
 import inspector from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import tool from "@phosphor-icons/core/assets/regular/wrench.svg?raw";
 import pause from "@phosphor-icons/core/assets/regular/pause-circle.svg?raw";
+import pausePlain from "@phosphor-icons/core/assets/regular/pause.svg?raw";
 import audio from "@phosphor-icons/core/assets/regular/speaker-high.svg?raw";
 import actors from "@phosphor-icons/core/assets/regular/users.svg?raw";
 import assetBrowser from "@phosphor-icons/core/assets/regular/image.svg?raw";
@@ -154,6 +155,8 @@ export const ICONS = {
   tool,
   /** A paused session. */
   pause,
+  /** Pause playback or the session, drawn bare to match `play`. */
+  pausePlain,
   /** Audio, such as an audio channel that is playing and an audio asset tile. */
   audio,
   /** The actors panel. */

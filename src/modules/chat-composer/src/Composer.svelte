@@ -290,14 +290,16 @@
     observer.observe(root);
     return () => observer.disconnect();
   });
-  // The pickers, link, image, layout, emoji and Send buttons are one Tab stop with arrow-key movement;
-  // the text input stays its own stop. Buttons inside the layout menu, the emoji grid and the select
+  // The pickers, link, image, layout and emoji buttons are one Tab stop with arrow-key movement; the
+  // text input and Send (the `btn-primary` button) each stay their own stop. The emoji button sits
+  // directly after the layout button in page order and before the input, so the group is contiguous
+  // and an arrow never jumps over the input. Buttons inside the layout menu, the emoji grid and the select
   // listboxes belong to those flyouts, so they are not items.
   $effect(() => {
     const host = root;
     if (!host) return;
     return createArrowGroup({
-      getItems: () => [...host.querySelectorAll<HTMLElement>("button, select")].filter((el) => el.closest(".layout-menu, .emoji-grid, .sc-select__list") === null),
+      getItems: () => [...host.querySelectorAll<HTMLElement>("button, select")].filter((el) => !el.classList.contains("btn-primary") && el.closest(".layout-menu, .emoji-grid, .sc-select__list") === null),
       orientation: "horizontal",
     }).attach(host);
   });
@@ -680,6 +682,7 @@
   </div>
   <div class="composer-line">
     <label class="visually-hidden" for="chat-composer-input">{placeholder}</label>
+    <EmojiPicker onPick={pickEmoji} label={t("chat.composer.emoji")} />
     <textarea
       id="chat-composer-input"
       data-tour="chat-composer.input"
@@ -690,7 +693,6 @@
       oninput={onInput}
       rows="1"
     ></textarea>
-    <EmojiPicker onPick={pickEmoji} label={t("chat.composer.emoji")} />
     <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} use:disabledReason={{ disabled: !canSend, reason: t("chat.composer.sendDisabled") }} disabled={sending}>{t("chat.composer.send")}</button>
   </div>
 </div>

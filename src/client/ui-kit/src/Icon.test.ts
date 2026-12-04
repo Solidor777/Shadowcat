@@ -39,3 +39,8 @@ test("every curated icon is one plain svg file that inherits currentColor", () =
     expect(svg, name).not.toContain("<script");
   }
 });
+
+test("the plain pause icon is its own key, distinct from the circled pause", () => {
+  expect(ICONS.pausePlain).toBeTruthy();
+  expect(ICONS.pausePlain).not.toBe(ICONS.pause);
+});

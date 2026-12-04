@@ -1,7 +1,7 @@
 import { test, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { promptDialog, type PromptOptions } from "@shadowcat/ui-kit";
+import { promptDialog, ICONS, type PromptOptions } from "@shadowcat/ui-kit";
 import { DocumentStore, buildWorldSettingsDoc, type KeybindingOptions, type WireOperation } from "@shadowcat/core";
 import TopBar from "./TopBar.svelte";
 import SessionPauseBanner from "./SessionPauseBanner.svelte";
@@ -125,4 +125,18 @@ test("the GM registers the pause keybinding on mount and disposes it on unmount;
   const playerRegister = vi.fn((_id: string, _opts: KeybindingOptions) => ({ dispose, conflictsWith: null }));
   render(TopBar, { props: { registerKeybinding: playerRegister }, context: setAppContextForTest({ role: "player", documents: storeWith(undefined) }) });
   expect(playerRegister).not.toHaveBeenCalled();
+});
+
+test("the pause button draws a plain pause while running and a plain play while paused", () => {
+  /** Normalises an icon's markup the way the DOM serialises it. */
+  const markup = (svg: string): string => {
+    const probe = document.createElement("span");
+    probe.innerHTML = svg;
+    return probe.innerHTML;
+  };
+  const running = render(TopBar, { context: setAppContextForTest({ role: "gm", documents: storeWith({ paused: false, pauseAudio: false }) }) });
+  expect(screen.getByTestId("topbar-pause-toggle").querySelector(".icon")!.innerHTML).toBe(markup(ICONS.pausePlain));
+  running.unmount();
+  render(TopBar, { context: setAppContextForTest({ role: "gm", documents: storeWith({ paused: true, pauseAudio: false }) }) });
+  expect(screen.getByTestId("topbar-pause-toggle").querySelector(".icon")!.innerHTML).toBe(markup(ICONS.play));
 });

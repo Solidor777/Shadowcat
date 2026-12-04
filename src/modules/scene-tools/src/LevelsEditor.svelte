@@ -111,13 +111,14 @@
 </script>
 
 <section class="levels-editor" data-testid="levels-editor" aria-label={t("levels.editorTitle")}>
-  {#each levels as level (level.id)}
+  {#each levels as level, index (level.id)}
     <div class="level-row" data-testid="level-row" data-level-id={level.id}>
       <input
         class="level-field"
         type="text"
         data-testid="level-name"
         aria-label={t("levels.name")}
+        placeholder={t("levels.fallbackName", { n: index + 1 })}
         value={level.name}
         oninput={(e) => editLevel(level.id, "name", e.currentTarget.value)}
       />

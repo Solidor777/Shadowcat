@@ -123,6 +123,8 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
     if (from < 0) return;
     const horizontal = opts.orientation !== "vertical";
     const vertical = opts.orientation !== "horizontal";
+    // A native select uses Home and End to pick its first and last option.
+    if ((event.key === "Home" || event.key === "End") && event.target instanceof HTMLSelectElement) return;
     let target = -1;
     switch (event.key) {
       case "ArrowRight":

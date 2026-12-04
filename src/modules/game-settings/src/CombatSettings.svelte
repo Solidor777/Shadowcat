@@ -275,7 +275,7 @@
       <tr>
         <td>{r.path}</td>
         <td data-testid={"gameSettings:combat-effective-" + r.path}>{JSON.stringify(r.value)}</td>
-        <td>{ctx.t("gameSettings.source." + r.source)}</td>
+        <td>{r.source === "engine" ? "" : ctx.t("gameSettings.source." + r.source)}</td>
       </tr>
     {/each}
   </tbody>
