@@ -74,6 +74,17 @@
     return ctx.viewedSceneId === null;
   });
 
+  // A viewed scene with no background picture and no token on the viewed level draws as a bare grid;
+  // the stage names that state instead. Reads go through `subscribe()` for the same reason as above.
+  const emptyScene = $derived.by((): boolean => {
+    subscribe();
+    const vsid = ctx.viewedSceneId;
+    if (vsid === null) return false;
+    const background = (documents.get(vsid)?.engine as SceneEngine | undefined)?.background;
+    if (typeof background === "string" && background !== "") return false;
+    return sceneScopedDocs(documents, "token", () => vsid, () => ctx.viewedLevel).length === 0;
+  });
+
   /** Per-world-session cache of asset metadata for VFX resolution (never bytes). Module
    * scope, so it survives an `$effect` re-run and warms are never re-fetched needlessly. */
   const vfxAssetCache = new AssetMetaCache();
@@ -797,6 +808,16 @@
         </button>
       {/if}
     </div>
+  {:else if emptyScene}
+    <div class="stage-empty" role="status" data-testid="stage-empty-scene">
+      <p>{t("stage.emptyScene")}</p>
+      <p class="stage-empty-hint">{role === "gm" ? t("stage.emptySceneHintGm") : t("stage.emptySceneHintPlayer")}</p>
+      {#if role === "gm"}
+        <button type="button" class="btn-primary" onclick={() => ctx.panels.open("scene-browser:panel")}>
+          {t("stage.openScenes")}
+        </button>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -907,6 +928,9 @@
   }
   .stage-empty p {
     margin: 0;
+  }
+  .stage-empty-hint {
+    font-size: var(--font-size-sm);
   }
   .stage-empty button {
     pointer-events: auto;

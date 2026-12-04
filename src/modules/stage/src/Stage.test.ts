@@ -1643,10 +1643,36 @@ test("an empty world shows the no-active-scene block, with an Open Scenes button
 test("a world with a viewed scene shows no no-active-scene block", async () => {
   const view = render(Stage, {
     props: { createBackend: async () => fakeBackend() },
-    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 } }), subscribeScene: () => ({ unsubscribe() {} }) }),
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 }, background: "asset-1" }), subscribeScene: () => ({ unsubscribe() {} }) }),
   });
   expect(view.queryByText("stage.noActiveScene")).toBeNull();
   expect(view.queryByText("stage.openScenes")).toBeNull();
+});
+
+test("a viewed scene with no background and no token shows the empty-scene block; a background or a token hides it", async () => {
+  const empty = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 } }), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(empty.getByText("stage.emptyScene")).not.toBeNull();
+  expect(empty.getByText("stage.emptySceneHintGm")).not.toBeNull();
+  expect(empty.getByText("stage.openScenes")).not.toBeNull();
+  expect(empty.queryByText("stage.noActiveScene")).toBeNull();
+  empty.unmount();
+
+  const player = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "player", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 } }), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(player.getByText("stage.emptySceneHintPlayer")).not.toBeNull();
+  expect(player.queryByText("stage.openScenes")).toBeNull();
+  player.unmount();
+
+  const withBackground = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", documents: sceneDocs({ grid: { kind: "square", size: 100 }, background: "asset-1" }), subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(withBackground.queryByText("stage.emptyScene")).toBeNull();
 });
 
 test("the GM view controls sit in one named group holding both the ghost toggle and the vision select", async () => {
