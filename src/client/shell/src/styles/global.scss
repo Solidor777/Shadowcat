@@ -222,7 +222,7 @@ button:where(:active:not(:disabled)) {
 }
 
 // :where() keeps the field look at (0,0,1), so a component's own scoped field rules win.
-// Choice, slider, color and file inputs keep their native box and are styled below.
+// Choice, slider, color and file inputs are styled separately below.
 input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])),
 select,
 textarea {
@@ -268,14 +268,59 @@ textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-input:where([type="checkbox"], [type="radio"], [type="range"]) {
+input[type="range"] {
   accent-color: var(--accent);
 }
-// A choice box is a fixed 1.25rem square that never shrinks inside a flex row.
+// A checkbox or radio draws its own box so the edge uses the field-edge token (the native box
+// ignores it). It is a fixed 1.25rem square that never shrinks inside a flex row. The ::before
+// glyph (a tick for a checkbox, a dot for a radio) is scaled to zero until the control is
+// checked and drawn in --on-accent over the --accent fill. The keyboard focus ring comes from
+// the shared input:focus-visible rule.
 input:where([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  margin: 0;
   width: 1.25rem;
   height: 1.25rem;
   flex: none;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-1);
+  &::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--on-accent);
+    // Standard check-mark outline in a 0-100% box.
+    clip-path: polygon(14% 44%, 0 59%, 50% 100%, 100% 17%, 84% 0, 43% 62%);
+    transform: scale(0);
+  }
+  &:checked {
+    background: var(--accent);
+    &::before {
+      transform: scale(1);
+    }
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+input[type="radio"] {
+  border-radius: 50%;
+  &::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    clip-path: none;
+    border-radius: 50%;
+  }
+}
+// Forced-colors mode drops author backgrounds, so the native box returns.
+@media (forced-colors: active) {
+  input:where([type="checkbox"], [type="radio"]) {
+    appearance: auto;
+  }
 }
 // A label wrapping a choice box lays box and text on one line; :where() keeps this at zero
 // specificity so a component's own label layout wins. On a coarse pointer the label is the
