@@ -194,9 +194,9 @@ fn capture(post: &CombatSnapshot) -> TurnRecord {
 const HISTORY_BYTE_BUDGET: usize = MAX_SYSTEM_BYTES / 10 * 9;
 
 /// Bytes a `CombatHistoryEngine` serialization adds around its records:
-/// `{"records":[` (12) + `],"cursor":` (11) + at most ten digits of a `u32`
-/// cursor + `,"dropped":` (11) + at most ten digits of a `u32` dropped count
-/// + `}` (1) = 55, plus one comma per record after the first.
+/// `{"records":[` (12), `],"cursor":` (11), at most ten digits of a `u32`
+/// cursor, `,"dropped":` (11), at most ten digits of a `u32` dropped count,
+/// and `}` (1) total 55, plus one comma per record after the first.
 /// Deliberately an OVER-estimate of the two counters' width, since undercounting
 /// the envelope is what lets the evicted result still breach the cap.
 const HISTORY_ENVELOPE_BYTES: usize = 55;
