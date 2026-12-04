@@ -1,3 +1,5 @@
+import { StoredPreference, choiceCodec, type PreferenceStorage } from "@shadowcat/ui-kit";
+
 /** The `localStorage` key holding the per-device tool-name choice (a display preference, not a world
  * policy, like the chat-bubbles toggle). */
 export const TOOL_LABELS_STORAGE_KEY = "shadowcat.toolLabels";
@@ -14,10 +16,7 @@ export type ToolLabels = (typeof TOOL_LABELS)[number];
  * redraws at once; persisted to `localStorage`. A missing, unreadable or unwritable store leaves the
  * default (`"names"`) in effect for the session.
  */
-export class ToolLabelsPreference {
-  /** Backing store for {@link ToolLabelsPreference.labels}. */
-  #labels = $state<ToolLabels>("names");
-
+export class ToolLabelsPreference extends StoredPreference<ToolLabels> {
   /**
    * Reads the persisted value from `storage`.
    * @param storage The store to read and write; defaults to `localStorage` (injectable for tests).
@@ -28,32 +27,14 @@ export class ToolLabelsPreference {
    * const pref = new ToolLabelsPreference(localStorage);
    * ```
    */
-  constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
-    try {
-      const stored = this.storage?.getItem(TOOL_LABELS_STORAGE_KEY);
-      this.#labels = TOOL_LABELS.find((l) => l === stored) ?? "names";
-    } catch {
-      // An unreadable store keeps the default.
-    }
+  constructor(storage?: PreferenceStorage | null) {
+    super(TOOL_LABELS_STORAGE_KEY, "names", choiceCodec(TOOL_LABELS), storage);
   }
 
   /** The chosen way to name the icons.
    * @returns The current choice; `"names"` by default. */
   get labels(): ToolLabels {
-    return this.#labels;
-  }
-
-  /** Choose how icons are named and persist the choice.
-   * @param value The new choice.
-   * @example pref.set("hold");
-   */
-  set(value: ToolLabels): void {
-    this.#labels = value;
-    try {
-      this.storage?.setItem(TOOL_LABELS_STORAGE_KEY, value);
-    } catch {
-      // An unwritable store keeps the choice for this session only.
-    }
+    return this.value;
   }
 }
 

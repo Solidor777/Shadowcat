@@ -3,10 +3,11 @@ import { registerSetting } from "@shadowcat/module-settings";
 import Composer from "./Composer.svelte";
 import { diceTour } from "./tour";
 import { emoteOverTokenPreference } from "./emotePreference.svelte";
-import { COMPOSER_LAYOUTS, composerLayoutPreference, type ComposerLayout } from "./layout.svelte";
+import { LAYOUT_CHOICES, type LayoutChoice } from "@shadowcat/ui-kit";
+import { COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference } from "./layout.svelte";
 
 export { EMOTE_OVER_TOKEN_STORAGE_KEY, EmoteOverTokenPreference } from "./emotePreference.svelte";
-export { COMPOSER_HORIZONTAL_MIN_PX, COMPOSER_LAYOUT_STORAGE_KEY, COMPOSER_LAYOUTS, ComposerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
+export { COMPOSER_HORIZONTAL_MIN_PX, COMPOSER_LAYOUT_LABEL_KEYS, COMPOSER_LAYOUT_STORAGE_KEY, ComposerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
 
 /** Default composer for the singleton chat.composer surface: an auto-growing
  * textarea that sends via ctx.chat.send. Fills chat's declared singleton slot;
@@ -28,9 +29,9 @@ export const chatComposer: Module = {
       category: "appearance",
       field: {
         kind: "select",
-        get: () => composerLayoutPreference.layout,
-        set: (value) => composerLayoutPreference.set(value as ComposerLayout),
-        options: COMPOSER_LAYOUTS.map((value) => ({ value, labelKey: `chatComposer.layout${value[0].toUpperCase()}${value.slice(1)}` })),
+        get: () => composerLayoutPreference.value,
+        set: (value) => composerLayoutPreference.set(value as LayoutChoice),
+        options: LAYOUT_CHOICES.map((value) => ({ value, labelKey: COMPOSER_LAYOUT_LABEL_KEYS[value] })),
       },
     });
     registerSetting(ctx, {

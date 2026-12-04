@@ -1,3 +1,5 @@
+import { LAYOUT_CHOICES, StoredPreference, choiceCodec, type LayoutChoice, type PreferenceStorage } from "@shadowcat/ui-kit";
+
 /** The `localStorage` key holding this device's asset browser layout choice. A layout suits the
  * screen it is chosen on, so the choice is per device rather than per account. */
 export const ASSET_LAYOUT_STORAGE_KEY = "shadowcat.assetBrowserLayout";
@@ -10,14 +12,8 @@ export const ASSET_HORIZONTAL_MIN_PX = 600;
  * keeps the controls above the listing. */
 export const ASSET_HORIZONTAL_MIN_RATIO = 1.25;
 
-/** The layout choices: `"auto"` picks from the panel's shape, the others force one arrangement. */
-export type LayoutChoice = "auto" | "vertical" | "horizontal";
-
 /** A drawn arrangement: controls, folders and listing stacked, or a side column beside the listing. */
 export type ResolvedLayout = "vertical" | "horizontal";
-
-/** The stored values a `LayoutChoice` can take, for validating what storage returns. */
-const CHOICES: readonly string[] = ["auto", "vertical", "horizontal"];
 
 /**
  * Resolves a layout choice against the browser's measured box.
@@ -43,10 +39,7 @@ export function resolveLayout(choice: LayoutChoice, width: number, height: numbe
  * settings row follow a change at once; persisted to `localStorage`. A missing, unreadable or
  * unwritable store, or a stored value that is not a choice, leaves `"auto"` in effect.
  */
-export class AssetLayoutPreference {
-  /** Backing store for {@link AssetLayoutPreference.value}. */
-  #value = $state<LayoutChoice>("auto");
-
+export class AssetLayoutPreference extends StoredPreference<LayoutChoice> {
   /**
    * Reads the persisted choice from `storage`.
    * @param storage - The store to read and write; defaults to `localStorage` (injectable for tests).
@@ -57,38 +50,8 @@ export class AssetLayoutPreference {
    * const pref = new AssetLayoutPreference(localStorage);
    * ```
    */
-  constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
-    try {
-      const stored = this.storage?.getItem(ASSET_LAYOUT_STORAGE_KEY);
-      if (stored && CHOICES.includes(stored)) this.#value = stored as LayoutChoice;
-    } catch {
-      // An unreadable store keeps the default.
-    }
-  }
-
-  /** The chosen layout.
-   * @returns The current choice; `"auto"` by default. */
-  get value(): LayoutChoice {
-    return this.#value;
-  }
-
-  /**
-   * Switches the layout and persists the choice.
-   * @param choice - The new choice.
-   * @example
-   * ```ts
-   * import { AssetLayoutPreference } from "./layoutPreference.svelte";
-   *
-   * new AssetLayoutPreference().set("vertical");
-   * ```
-   */
-  set(choice: LayoutChoice): void {
-    this.#value = choice;
-    try {
-      this.storage?.setItem(ASSET_LAYOUT_STORAGE_KEY, choice);
-    } catch {
-      // An unwritable store keeps the choice for this session only.
-    }
+  constructor(storage?: PreferenceStorage | null) {
+    super(ASSET_LAYOUT_STORAGE_KEY, "auto", choiceCodec(LAYOUT_CHOICES), storage);
   }
 }
 

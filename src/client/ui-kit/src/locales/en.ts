@@ -416,8 +416,6 @@ export const en: Messages = {
   "actors.deleteCancel": "Cancel",
   "actors.rowActions": "Actions",
   "actors.selectActor": "Select {name}",
-  "actors.menuHideName": "Hide name",
-  "actors.menuShowName": "Show name",
   "actors.defaultActor": "Default",
   "actors.speakAs": "Speak as",
   "actors.mineRing": "Mine ring",

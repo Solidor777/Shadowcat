@@ -28,6 +28,7 @@
     return () => {
       unsubscribe();
       detach();
+      ctx.tours.report(false);
     };
   });
 </script>

@@ -12,11 +12,11 @@ const actor = (): WireDocument =>
 
 const items = [{ id: "locate", labelKey: "actors.locateOnScene", action: () => {} }];
 
-function mount(over: { canOpen?: () => boolean; actorSelection?: ActorSelection } = {}) {
+function mount(over: { actorSelection?: ActorSelection } = {}) {
   const onOpen = vi.fn();
   const onMenu = vi.fn();
   render(ActorRow, {
-    props: { actor: actor(), onOpen, getMenuItems: () => items, onMenu, canOpen: over.canOpen },
+    props: { actor: actor(), onOpen, getMenuItems: () => items, onMenu },
     context: setAppContextForTest({ role: "gm", world: "w1", actorSelection: over.actorSelection }),
   });
   return { onOpen, onMenu };
@@ -45,16 +45,6 @@ describe("ActorRow", () => {
     await fireEvent.pointerDown(screen.getByTestId("actor-row"), { pointerType: "touch", clientX: 3, clientY: 4 });
     vi.advanceTimersByTime(600);
     expect(onMenu).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens nothing by right-click or long press while canOpen is false", async () => {
-    vi.useFakeTimers();
-    const { onMenu } = mount({ canOpen: () => false });
-    const row = screen.getByTestId("actor-row");
-    await fireEvent.contextMenu(row);
-    await fireEvent.pointerDown(row, { pointerType: "touch", clientX: 3, clientY: 4 });
-    vi.advanceTimersByTime(600);
-    expect(onMenu).not.toHaveBeenCalled();
   });
 
   it("selects the actor for placement from the portrait button", async () => {

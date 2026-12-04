@@ -326,9 +326,9 @@
               onchange={(e) => commitModeName(mode.id, (e.currentTarget as HTMLInputElement).value)}
             />
           </SettingsRow>
-          <!-- `?? "terrain"`: a mode entry stored before the descriptor gained `perceives`
+          <!-- `?? "terrain"`: a mode entry that lacks `perceives`
                reads `undefined` at runtime (the generated TS type declares the field
-               non-optional, so the legacy shape is invisible to the compiler) while the
+               non-optional, so a missing field is invisible to the compiler) while the
                server resolves it as the `terrain` serde default — display THAT. The write's
                `old` still passes the raw stored value (`set` coalesces absent to null). -->
           <SettingsRow label={ctx.t("gameSettings.visionModePerceives")}>
@@ -339,9 +339,9 @@
               onchange={(picked) => set(vmDoc.id, `/engine/modes/${mode.id}/perceives`, mode.perceives, picked)}
             />
           </SettingsRow>
-          <!-- `?? true`: same legacy-entry read as `perceives` above — the server resolves an
+          <!-- `?? true`: same missing-field read as `perceives` above — the server resolves an
                absent `requiresLos` as `true`, so the checkbox must display checked, not
-               blank, for a mode entry that predates the field. -->
+               blank, for a mode entry that lacks the field. -->
           <SettingsRow label={ctx.t("gameSettings.visionModeRequiresLos")}>
             <input
               type="checkbox"
