@@ -1,7 +1,7 @@
 import { test, expect, describe, it } from "vitest";
 import { buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, setNameHidden, buildFactionRegistryDoc, buildConditionRegistryDoc, buildItemDoc, ITEM_DOC_TYPE, deterministicId, type TokenEngine, type ActorEngine, type Faction, type Condition, type SceneEngine, type SceneDimensions, type TokenVisual, type FaceVisual, type AnimatedSource } from "./scene-docs";
 import {
-  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture,
+  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture, boundsEditForPicture,
   type WireDocument, type WorldSettingsEngine,
 } from "./scene-docs";
 import { buildLightGradationDoc, resolveGradation, DEFAULT_GRADATION, buildVisionModesDoc, resolveVisionModes, SEED_VISION_MODES, buildLightDoc, type LightEngine } from "./scene-docs";
@@ -36,14 +36,20 @@ describe("boundsForPicture", () => {
     expect(boundsForPicture(10, 10, { kind: "square", size: 70 })).toEqual({ width: 1, height: 1 });
   });
 
-  it("a hex grid covers the picture by the pointy axial pitch, at least one cell per axis", () => {
+  it("a hex grid reaches the picture's right and bottom edges, at least one cell per axis", () => {
     const s = 50;
-    const b = boundsForPicture(1000, 800, { kind: "hex", size: s });
-    expect(b.height).toBe(Math.ceil((800 - 0.5 * s) / (1.5 * s)));
-    // The extent `Grid.authoredOutline` spans: sqrt(3)*s*(w + (h - 1) / 2) wide, 1.5*s*h + 0.5*s tall.
-    expect(Math.sqrt(3) * s * (b.width + (b.height - 1) / 2)).toBeGreaterThanOrEqual(1000);
-    expect(1.5 * s * b.height + 0.5 * s).toBeGreaterThanOrEqual(800);
+    const b = boundsForPicture(1000, 775, { kind: "hex", size: s });
+    // The outline's absolute edges (`Grid.authoredOutline`; render's grid test pins these to it).
+    expect(1.5 * s * b.height - 0.5 * s).toBeGreaterThanOrEqual(775);
+    expect(Math.sqrt(3) * s * (b.width + (b.height - 1) / 2 - 0.5)).toBeGreaterThanOrEqual(1000);
     expect(boundsForPicture(1, 1, { kind: "hex", size: s })).toEqual({ width: 1, height: 1 });
+  });
+
+  it("boundsEditForPicture sizes against the given grid and carries the stored bounds as the pre-image", () => {
+    const scene = buildSceneDoc("w1", { bounds: { width: 5, height: 6 } }, "s1");
+    const eng = scene.engine as SceneEngine;
+    expect(boundsEditForPicture(eng, 1400, 1000, { kind: "square", size: 70 })).toEqual({ path: "/engine/bounds", old: { width: 5, height: 6 }, value: { width: 20, height: 15 } });
+    expect(boundsEditForPicture(eng, 1400, 1000)).toEqual({ path: "/engine/bounds", old: { width: 5, height: 6 }, value: boundsForPicture(1400, 1000, eng.grid) });
   });
 });
 

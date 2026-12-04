@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "vitest";
+import { boundsForPicture } from "@shadowcat/core";
 import { Grid, type DiagonalRule, type GridSpec } from "./index";
 
 /** Convenience factory so tests can pass a partial spec without repeating defaults. */
@@ -55,6 +56,31 @@ test("hex authoredOutline spans cell (0,0) to cell (w-1,h-1) plus the pointy-top
   expect(top.y1).toBeCloseTo(-size);
   expect(top.x2).toBeCloseTo(size * (s3 * 3 + (s3 / 2) * 2) + (size * s3) / 2);
   expect(bottom.y1).toBeCloseTo(size * 1.5 * 2 + size);
+});
+
+// `boundsForPicture` (core) restates the outline's reach in closed form; this pins the two together
+// through the real `authoredOutline`: the bounds' outline covers the picture drawn from (0, 0), and
+// one column fewer does not.
+test("boundsForPicture's bounds, drawn by authoredOutline, cover the picture and are minimal in columns", () => {
+  for (const kind of ["square", "hex"] as const) {
+    for (const size of [37, 50, 100]) {
+      for (const [w, h] of [[1000, 775], [1400, 1050], [1000, 820], [333, 201], [1, 1]]) {
+        const grid = new Grid({ kind, size });
+        const bounds = boundsForPicture(w, h, { kind, size });
+        const edges = grid.authoredOutline(bounds.width, bounds.height);
+        const xs = edges.flatMap((e) => [e.x1, e.x2]);
+        const ys = edges.flatMap((e) => [e.y1, e.y2]);
+        expect(Math.min(...xs), `${kind} ${size} ${w}x${h} left`).toBeLessThanOrEqual(0);
+        expect(Math.min(...ys), `${kind} ${size} ${w}x${h} top`).toBeLessThanOrEqual(0);
+        expect(Math.max(...xs), `${kind} ${size} ${w}x${h} right`).toBeGreaterThanOrEqual(w);
+        expect(Math.max(...ys), `${kind} ${size} ${w}x${h} bottom`).toBeGreaterThanOrEqual(h);
+        if (bounds.width > 1) {
+          const fewer = grid.authoredOutline(bounds.width - 1, bounds.height).flatMap((e) => [e.x1, e.x2]);
+          expect(Math.max(...fewer), `${kind} ${size} ${w}x${h} minimal`).toBeLessThan(w);
+        }
+      }
+    }
+  }
 });
 
 test("hex snap round-trips: a snapped point snaps to itself", () => {

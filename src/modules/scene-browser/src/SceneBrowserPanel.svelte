@@ -12,7 +12,7 @@
     type ContextMenuRequest,
     type ContextMenuTrigger,
   } from "@shadowcat/ui-kit";
-  import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, boundsForPicture, type WireDocument, type WorldSettingsEngine, type SceneEngine } from "@shadowcat/core";
+  import { buildSceneDoc, queryScenesInCreationOrder, listAssets, buildUpdate, boundsEditForPicture, type WireDocument, type WorldSettingsEngine, type SceneEngine } from "@shadowcat/core";
   import type { Asset } from "@shadowcat/types";
 
   /** The gesture handlers one scene row carries: the context-menu trigger plus the row's click (view) and double-click (activate). */
@@ -197,8 +197,8 @@
   /**
    * Sets (or clears, when `assetId` is `null`) a scene's `engine.background`, OCC-dispatched with
    * the RAW current stored value (via `bgOf`) as `old` — mirrors `activate()`'s convention.
-   * A picked picture of known pixel size also rewrites `engine.bounds` to `boundsForPicture` of that
-   * size on the scene's grid and removes `backgroundOffset` / `backgroundScale` (both are tuned to
+   * A picked picture of known pixel size also rewrites `engine.bounds` to cover that picture on the scene's grid
+   * (`boundsEditForPicture`) and removes `backgroundOffset` / `backgroundScale` (both are tuned to
    * the previous picture, and a leftover offset or scale would push the new one past the bounds),
    * all in the same update so the scene never shows the new picture under the old bounds.
    * @param scene The scene document to update.
@@ -216,7 +216,7 @@
     const picked = assetId === null ? undefined : assetList.find((a) => a.id === assetId);
     if (picked && picked.width && picked.height) {
       const eng = scene.engine as SceneEngine;
-      changes.push({ path: "/engine/bounds", old: eng.bounds ?? null, value: boundsForPicture(picked.width, picked.height, eng.grid) });
+      changes.push(boundsEditForPicture(eng, picked.width, picked.height));
       if (eng.backgroundOffset != null) changes.push({ path: "/engine/backgroundOffset", old: eng.backgroundOffset, remove: true });
       if (eng.backgroundScale != null) changes.push({ path: "/engine/backgroundScale", old: eng.backgroundScale, remove: true });
     }

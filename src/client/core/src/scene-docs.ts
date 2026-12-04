@@ -6,6 +6,7 @@
 export type { WireDocument } from "./wire";
 import { randomUuid } from "./uuid";
 import type { WireDocument, WireOperation } from "./wire";
+import type { FieldEdit } from "./update-op";
 import { DEFAULT_CONE_ANGLE_DEGREES, isDrawableConeAngle, conePoints, linePoints, squarePoints } from "./geometry";
 import type { ReadableDocuments } from "./store";
 import type { FootprintExtent } from "./footprints";
@@ -686,11 +687,15 @@ export interface PictureGrid {
   size: number;
 }
 
-/** Scene bounds, in grid cells, that cover a background picture of the given pixel size.
+/** Scene bounds, in grid cells, that cover a background picture of the given pixel size. The
+ * picture is drawn from the scene origin (0, 0) at scale 1, so the bounds must reach its right and
+ * bottom edges.
  * Square grid: `ceil(px / size)` per axis, so the picture never extends past the bounds and the
- * bounds stay whole cells. Hex grid (pointy, axial pitch as in `Grid.authoredOutline`): the rows
- * span `1.5 * size` each plus a `0.5 * size` end cap, and every row after the first shifts right by
- * half a cell, so the columns shed `(rows - 1) / 2` of the width; both counts are at least 1.
+ * bounds stay whole cells. Hex grid (pointy): `Grid.authoredOutline` runs from `(-sqrt(3) / 2 * size,
+ * -size)` to the far cell's centre plus those half extents, so its bottom edge sits at
+ * `1.5 * size * rows - 0.5 * size` and its right edge at `sqrt(3) * size * (cols + (rows - 1) / 2 - 0.5)`
+ * (every row after the first shifts right by half a cell); both counts are at least 1. A render
+ * test pins this reach to `Grid.authoredOutline` itself.
  * @param widthPx The picture's pixel width (finite, > 0).
  * @param heightPx The picture's pixel height (finite, > 0).
  * @param grid The scene's grid; `size` is the cell size in pixels (> 0).
@@ -704,11 +709,33 @@ export function boundsForPicture(widthPx: number, heightPx: number, grid: Pictur
   const s = grid.size;
   if (grid.kind === "hex") {
     const colPitch = Math.sqrt(3) * s;
-    const rows = Math.max(1, Math.ceil((heightPx - 0.5 * s) / (1.5 * s)));
-    const cols = Math.max(1, Math.ceil(widthPx / colPitch - (rows - 1) / 2));
+    const rows = Math.max(1, Math.ceil((heightPx + 0.5 * s) / (1.5 * s)));
+    const cols = Math.max(1, Math.ceil(widthPx / colPitch + 0.5 - (rows - 1) / 2));
     return { width: cols, height: rows };
   }
   return { width: Math.ceil(widthPx / s), height: Math.ceil(heightPx / s) };
+}
+
+/** The edit that makes a scene's `engine.bounds` cover a background picture on the scene's grid, with
+ * the stored bounds as the OCC pre-image. Every write that picks a picture or changes the grid under
+ * one builds this edit, so the map and the picture stay the same size.
+ * @param engine The scene's current engine body (its `grid` is used unless `grid` is given).
+ * @param widthPx The picture's pixel width (finite, > 0).
+ * @param heightPx The picture's pixel height (finite, > 0).
+ * @param grid The grid to size against; defaults to `engine.grid`. Pass the NEW grid when the same
+ * update changes the cell size or kind.
+ * @returns A `FieldEdit` for `/engine/bounds`, ready for `buildUpdate`.
+ * @example
+ * ```ts
+ * import { boundsEditForPicture, type SceneEngine } from "@shadowcat/core";
+ *
+ * declare const engine: SceneEngine;
+ * const edit = boundsEditForPicture(engine, 1400, 1050, { kind: "square", size: 70 });
+ * edit.path; // "/engine/bounds"
+ * ```
+ */
+export function boundsEditForPicture(engine: SceneEngine, widthPx: number, heightPx: number, grid: PictureGrid = engine.grid): FieldEdit {
+  return { path: "/engine/bounds", old: engine.bounds ?? null, value: boundsForPicture(widthPx, heightPx, grid) };
 }
 
 /** Fail-closed padding resolve, the client twin of the server's `sanitize_padding_cells`: a margin

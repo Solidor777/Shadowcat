@@ -2,8 +2,8 @@
   import { getContext } from "svelte";
   import { getAppContext, confirmDialog, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
-    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate,
-    type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
+    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, boundsEditForPicture, listAssets,
+    type FieldEdit, type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
   } from "@shadowcat/core";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
   import {
@@ -43,6 +43,32 @@
    */
   function setScene(path: string, old: unknown, value: unknown): void {
     ctx.dispatchIntent([buildUpdate(scene.id, [{ path, old, value }])]);
+    saved?.mark();
+  }
+
+  /**
+   * Writes the grid's kind or cell size. While the scene has a background picture, the same update
+   * rewrites `engine.bounds` to cover that picture on the NEW grid (`boundsEditForPicture`), so the map
+   * keeps the picture's size. The picture's pixel size comes from the asset list; a picture of unknown
+   * size leaves the bounds alone.
+   * @param field Which grid field this edit changes.
+   * @param value The new value for `field`.
+   * @returns Resolves once the update is dispatched.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * await setGrid("size", 70);
+   * ```
+   */
+  async function setGrid(field: "kind" | "size", value: string | number): Promise<void> {
+    const grid = { kind: ssys.grid?.kind ?? "square", size: ssys.grid?.size ?? 100 };
+    const edits: FieldEdit[] = [{ path: `/engine/grid/${field}`, old: grid[field], value }];
+    const background = ssys.background;
+    if (background) {
+      const picture = (await listAssets(ctx.world)).find((a) => a.id === background);
+      if (picture?.width && picture.height) edits.push(boundsEditForPicture(ssys, picture.width, picture.height, { ...grid, [field]: value }));
+    }
+    ctx.dispatchIntent([buildUpdate(scene.id, edits)]);
     saved?.mark();
   }
 
@@ -234,7 +260,7 @@
     label={ctx.t("gameSettings.scene.gridKind")}
     options={GRID_KIND.map((k) => ({ value: k, label: ctx.t(GRID_KIND_LABEL[k]) }))}
     value={ssys.grid?.kind ?? "square"}
-    onchange={(picked) => setScene("/engine/grid/kind", ssys.grid?.kind ?? "square", picked)}
+    onchange={(picked) => void setGrid("kind", picked)}
   />
 </SettingsRow>
 <SettingsRow label={ctx.t("gameSettings.scene.gridSize")}>
@@ -242,7 +268,7 @@
     type="number" min="1" step="1"
     aria-label={ctx.t("gameSettings.scene.gridSize")}
     value={ssys.grid?.size ?? 100}
-    onchange={(e) => setScene("/engine/grid/size", ssys.grid?.size ?? 100, Number((e.currentTarget as HTMLInputElement).value))}
+    onchange={(e) => void setGrid("size", Number((e.currentTarget as HTMLInputElement).value))}
   />
 </SettingsRow>
 <!-- The picture moves under the fixed grid: offset and scale shift only the background. -->

@@ -1,9 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, type SceneEngine } from "@shadowcat/core";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
+import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, listAssets, boundsForPicture, type SceneEngine } from "@shadowcat/core";
 import { SceneInteractionBridge } from "@shadowcat/ui-kit";
 import SceneSettings from "./SceneSettings.svelte";
+
+// The grid edits read the background picture's pixel size from the asset list.
+vi.mock("@shadowcat/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/core")>();
+  return { ...actual, listAssets: vi.fn().mockResolvedValue([]) };
+});
 
 /** Renders the category over one scene.
  * @returns The `dispatchIntent` spy.
@@ -24,6 +30,41 @@ function renderCategory(engine: Partial<SceneEngine> = {}) {
   });
   return dispatchIntent;
 }
+
+describe("SceneSettings grid edits under a background picture", () => {
+  const picture = { id: "a1", width: 1400, height: 1050 } as unknown as Awaited<ReturnType<typeof listAssets>>[number];
+
+  it("changing the cell size rewrites the bounds to cover the picture on the new size, in the same update", async () => {
+    vi.mocked(listAssets).mockResolvedValueOnce([picture]);
+    const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [
+        { path: "/engine/grid/size", old: 100, new: 70 },
+        { path: "/engine/bounds", old: { width: 14, height: 11 }, new: { width: 20, height: 15 } },
+      ] },
+    ]);
+  });
+
+  it("changing the grid kind to hex rewrites the bounds with the hex reach of the picture", async () => {
+    vi.mocked(listAssets).mockResolvedValueOnce([picture]);
+    const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
+    await pickOption(screen.getByLabelText("gameSettings.scene.gridKind"), { value: "hex" });
+    await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
+    const changes = dispatchIntent.mock.calls[0][0][0].changes;
+    expect(changes[0]).toEqual({ path: "/engine/grid/kind", old: "square", new: "hex" });
+    expect(changes[1]).toEqual({ path: "/engine/bounds", old: { width: 14, height: 11 }, new: boundsForPicture(1400, 1050, { kind: "hex", size: 100 }) });
+  });
+
+  it("a scene with no background writes only the grid field", async () => {
+    const dispatchIntent = renderCategory();
+    await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "70" } });
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "s1", changes: [{ path: "/engine/grid/size", old: 100, new: 70 }] },
+    ]);
+  });
+});
 
 describe("SceneSettings", () => {
   it("draws settings rows with no reset arrow or source line while the scene overrides nothing", () => {
