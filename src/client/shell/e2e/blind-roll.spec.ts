@@ -59,8 +59,7 @@ test("a blind roll shows the roller only a 'rolled blind' card and the GM the fu
 
     // The player picks Blind in the composer's roll picker (Public until then), types a roll and sends.
     await expect(player.getByTestId("roll-mode")).toHaveText("Public");
-    await player.getByTestId("roll-mode").click();
-    await player.getByRole("option", { name: "Blind" }).click();
+    await pickDropdown(player.getByTestId("roll-mode"), { label: "Blind" });
     await expect(player.getByTestId("roll-mode")).toHaveText("Blind");
     await player.locator("#chat-composer-input").fill("/r 1d20");
     await player.locator("#chat-composer-input").press("Enter");

@@ -750,8 +750,8 @@
     max-width: 9em;
   }
   textarea {
-    // The 12em basis keeps the field readable: when the row cannot hold it beside the emoji and Send
-    // buttons, those two wrap to a second line. min-width 0 lets it shrink below its intrinsic width.
+    // The 12em basis keeps the field readable: when the row cannot hold the emoji button, this field
+    // and Send, the field and Send wrap to a second line below the emoji button. min-width 0 lets it shrink below its intrinsic width.
     flex: 1 1 12em;
     min-width: 0;
     resize: none;
