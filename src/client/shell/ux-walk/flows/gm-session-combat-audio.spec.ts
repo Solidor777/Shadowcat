@@ -102,14 +102,17 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
   }
 
   const end = page.getByTestId("combat-tracker:end");
-  await session.step("end-combat", (io) => io.tap(end), page.getByTestId("combat-tracker:end").getByText("Really end?"), {
+  const endDialog = page.getByRole("alertdialog", { name: "End combat?", exact: true });
+  await session.step("end-combat", (io) => io.tap(end), endDialog, {
     dependsOn: ["begin-combat"],
   });
-  // The product disarms the first tap after its confirm window, so this tap must land inside it;
-  // no wait is added.
-  await session.step("confirm-end-combat", (io) => io.tap(end), page.getByText("No combat running on this scene."), {
-    dependsOn: ["end-combat"],
-  });
+  // End combat asks in a dialog; the dialog's confirm button ends the combat.
+  await session.step(
+    "confirm-end-combat",
+    (io) => io.tap(endDialog.getByRole("button", { name: "End combat", exact: true })),
+    page.getByText("No combat running on this scene."),
+    { dependsOn: ["end-combat"] },
+  );
 
   const audioPanel = page.getByTestId("audio-panel");
   const audioDeps = (await audioPanel.isVisible()) ? [] : ["open-audio"];

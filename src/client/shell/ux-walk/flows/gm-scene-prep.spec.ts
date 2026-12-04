@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { WalkInput } from "../../e2e-support/ux-walk/input";
 import { SEED_ACCOUNTS, SEED_NAMES, seedWorld } from "../../e2e-support/ux-walk/seed-world";
-import { cellPoint, dragCells, isPressed, watchHost, watchPixels } from "../../e2e-support/ux-walk/stage-cells";
+import { cellPoint, dragCells, isPressed, viewCentreCell, watchHost, watchPixels } from "../../e2e-support/ux-walk/stage-cells";
 import { enterWorldSteps, openPanelSteps, showPanelSteps, tapRowAction } from "../../e2e-support/ux-walk/steps";
 import { test } from "../../e2e-support/ux-walk/walk-fixture";
 
@@ -14,6 +14,12 @@ const GRID_TARGET_PX = 70;
 
 /** The grid cell size a scene has until it is set, in pixels; used when the settings field cannot be read. */
 const DEFAULT_GRID_PX = 100;
+
+/** The column of the cell, in the cell numbers the flow's steps use, that sits at the camera's centre. */
+const CELL_ORIGIN_COL = 8;
+
+/** The row of the cell, in the cell numbers the flow's steps use, that sits at the camera's centre. */
+const CELL_ORIGIN_ROW = 6;
 
 /** The bright radius, in cells, the walk gives the light. */
 const LIGHT_BRIGHT_CELLS = 4;
@@ -89,6 +95,10 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     session.note(`set-grid-size did not complete; later cells are converted at the grid size in effect, ${gridPx} px`);
   }
 
+  // The scene's map is larger than the view, so the cells below are laid out around the cell the camera is centred on, where a user would draw.
+  const centre = await viewCentreCell(session, gridPx);
+  const at = (col: number, row: number): { col: number; row: number } => ({ col: centre.col + col - CELL_ORIGIN_COL, row: centre.row + row - CELL_ORIGIN_ROW });
+
   const wallTool = page.getByTestId("tool-wall");
   await session.step("choose-wall-tool", (io) => io.tap(wallTool), isPressed(wallTool));
   const walls = watchHost(page, ["data-wall-count"]);
@@ -96,7 +106,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "draw-wall-1",
     async (io) => {
       await walls.arm();
-      await dragCells(session, io, gridPx, { col: 2, row: 2 }, { col: 8, row: 2 });
+      await dragCells(session, io, gridPx, at(2, 2), at(8, 2));
     },
     walls.changed,
     { dependsOn: ["choose-wall-tool", "view-scene"] },
@@ -105,7 +115,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "draw-wall-2",
     async (io) => {
       await walls.arm();
-      await dragCells(session, io, gridPx, { col: 8, row: 2 }, { col: 8, row: 9 });
+      await dragCells(session, io, gridPx, at(8, 2), at(8, 9));
     },
     walls.changed,
     { dependsOn: ["choose-wall-tool", "view-scene"] },
@@ -127,7 +137,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "draw-region",
     async (io) => {
       await regions.arm();
-      await dragCells(session, io, gridPx, { col: 10, row: 3 }, { col: 13, row: 6 });
+      await dragCells(session, io, gridPx, at(10, 3), at(13, 6));
     },
     regions.changed,
     { dependsOn: ["choose-region-tool", "view-scene"] },
@@ -143,7 +153,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
   await session.step(
     "place-light",
     async (io) => {
-      await io.tapAt(await cellPoint(session, gridPx, { col: 5, row: 5 }), "cell (5,5)");
+      await io.tapAt(await cellPoint(session, gridPx, at(5, 5)), "cell (5,5)");
     },
     page.getByTestId("light-editor"),
     { dependsOn: ["choose-light-tool", "view-scene", ...inspectorDeps] },
@@ -188,7 +198,7 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "place-actor",
     async (io) => {
       await tokens.arm();
-      await io.tapAt(await cellPoint(session, gridPx, { col: 12, row: 8 }), "cell (12,8)");
+      await io.tapAt(await cellPoint(session, gridPx, at(12, 8)), "cell (12,8)");
     },
     tokens.changed,
     { dependsOn: ["select-actor", "choose-place-tool", "view-scene"] },
@@ -204,22 +214,21 @@ test("gm-scene-prep", async ({ openWalk, walkServer }) => {
     "place-token-art",
     async (io) => {
       await artTokens.arm();
-      await io.tapAt(await cellPoint(session, gridPx, { col: 6, row: 8 }), "cell (6,8)");
+      await io.tapAt(await cellPoint(session, gridPx, at(6, 8)), "cell (6,8)");
     },
     artTokens.changed,
     { dependsOn: ["pick-token-art", "view-scene"] },
   );
 
   const selectTool = page.getByTestId("tool-select");
-  // The select tool is the active tool from the start; tapping it again would turn it off, so the step only checks it.
-  await session.step("choose-select-tool", async () => {}, isPressed(selectTool), { dependsOn: ["place-actor"] });
+  await session.step("choose-select-tool", (io) => io.tap(selectTool), isPressed(selectTool), { dependsOn: ["place-actor"] });
   session.note("select-placed-token: the stage host reports no selection attribute, so the only feedback is a canvas repaint, a weak signal");
   const selection = watchPixels(page);
   await session.step(
     "select-placed-token",
     async (io) => {
       await selection.arm();
-      await io.tapAt(await cellPoint(session, gridPx, { col: 12, row: 8 }), "cell (12,8)");
+      await io.tapAt(await cellPoint(session, gridPx, at(12, 8)), "cell (12,8)");
     },
     selection.changed,
     { dependsOn: ["place-actor", "choose-select-tool"] },

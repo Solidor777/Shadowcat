@@ -92,6 +92,24 @@ export async function cellPoint(session: WalkSession, gridPx: number, cell: Cell
 }
 
 /**
+ * Reads the grid cell the stage camera is centred on. The camera fits the whole map on load, so a
+ * flow that draws where a user looks anchors its cells here rather than at the map's origin, which
+ * lies outside the visible area on a large map.
+ * @param session The walk session.
+ * @param gridPx The grid cell size in effect, in pixels.
+ * @returns The cell at the camera's centre.
+ * @example
+ * ```ts
+ * declare const session: import("./session").WalkSession;
+ * const centre = await viewCentreCell(session, 70);
+ * ```
+ */
+export async function viewCentreCell(session: WalkSession, gridPx: number): Promise<Cell> {
+  const [x, y] = ((await stageHost(session.page).getAttribute("data-camera-center")) ?? "0,0").split(",").map(Number);
+  return { col: Math.floor(x / gridPx), row: Math.floor(y / gridPx) };
+}
+
+/**
  * Proves a viewport point is on the stage canvas: the topmost element there is the canvas. A point
  * outside the viewport, or covered by a panel, toast or window, is not reachable, so the step is
  * recorded blocked rather than aimed elsewhere.

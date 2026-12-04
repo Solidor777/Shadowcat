@@ -67,7 +67,8 @@ test("rest-settings-keys", async ({ openWalk, walkServer }) => {
   const gameDeps = (await gamePanel.isVisible()) ? [] : ["open-game-settings"];
   await openPanelSteps(session, "game-settings:panel", "open-game-settings", gamePanel);
   session.note("open-combat-settings: no such control; the combat rules are a fieldset inside the game settings panel");
-  const cleanup = gamePanel.getByRole("button", { name: "Effect cleanup", exact: true });
+  // The panel lists Effect cleanup twice, in the combat rules group and in the overrides group; the world setting is the combat rules one.
+  const cleanup = gamePanel.getByRole("group").filter({ hasText: "Combat rules" }).getByRole("button", { name: "Effect cleanup", exact: true });
   await session.step(
     "toggle-a-setting",
     (io) => io.choose(cleanup, "On"),

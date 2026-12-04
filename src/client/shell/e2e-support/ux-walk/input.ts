@@ -4,8 +4,8 @@ import type { Box, ElementParts, Size, ViewportPoint } from "./geometry";
 import type { WalkProfile } from "./profiles";
 import type { InputKind } from "./records";
 
-/** The most wheel steps aiming spends bringing one control into view. */
-const MAX_AIM_WHEELS = 10;
+/** The most wheel steps aiming spends bringing one control into view; at 400 px a step it reaches 16000 px down a scroller, enough for a settings page that stacks every section. */
+const MAX_AIM_WHEELS = 40;
 
 /** How long a long press holds, in milliseconds. */
 const LONG_PRESS_MS = 800;
