@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { getAppContext, TagChips, Icon, ICONS, Popover, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, TagChips, Icon, ICONS, Popover, Select, type LayoutChoice } from "@shadowcat/ui-kit";
   import { countActiveFilters, type FilterState } from "./filterState";
   import type { ViewMode } from "./favorites";
-  import type { LayoutChoice } from "./layoutPreference.svelte";
 
   let {
     filter,

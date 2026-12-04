@@ -72,6 +72,8 @@ export { SpeakAsToken } from "./speakAsToken.svelte";
 export { SnapModePreference } from "./snapModePreference.svelte";
 export { StageView } from "./stageView.svelte";
 export { ShareRulerPreference, shareRulerStorageKey } from "./shareRulerPreference.svelte";
+export { StoredPreference, choiceCodec, flagCodec, LAYOUT_CHOICES } from "./storedPreference.svelte";
+export type { PreferenceCodec, PreferenceStorage, LayoutChoice } from "./storedPreference.svelte";
 export type { ShareRulerStorage } from "./shareRulerPreference.svelte";
 export { sizeClass, isCompactViewport } from "./sizeClass.svelte";
 export type { SizeClass } from "./sizeClass.svelte";

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS, Popover, Select, disabledReason, effectiveTokenFor, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
-  import { COMPOSER_LAYOUTS, composerLayoutPreference, resolveComposerLayout, type ComposerLayout } from "./layout.svelte";
+  import { COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import { EMOTE_MAX_BYTES, emoteByteLength, isEmojiOnly } from "./emoji";
   import { emoteOverTokenPreference } from "./emotePreference.svelte";
@@ -281,7 +281,7 @@
   // from a ResizeObserver on the composer root, whose own width does not depend on the shape.
   let root = $state<HTMLDivElement | undefined>(undefined);
   let width = $state(0);
-  const horizontal = $derived(resolveComposerLayout(composerLayoutPreference.layout, width) === "horizontal");
+  const horizontal = $derived(resolveComposerLayout(composerLayoutPreference.value, width) === "horizontal");
   $effect(() => {
     if (!root) return;
     const observer = new ResizeObserver((entries) => {
@@ -305,11 +305,6 @@
   });
   let layoutOpen = $state(false);
   let layoutButton = $state<HTMLButtonElement | null>(null);
-  const LAYOUT_LABEL_KEYS: Record<ComposerLayout, string> = {
-    auto: "chatComposer.layoutAuto",
-    vertical: "chatComposer.layoutVertical",
-    horizontal: "chatComposer.layoutHorizontal",
-  };
 
   /** Chooses a layout and closes the menu.
    * @param layout The picked layout.
@@ -319,7 +314,7 @@
    * chooseLayout("vertical");
    * ```
    */
-  function chooseLayout(layout: ComposerLayout): void {
+  function chooseLayout(layout: LayoutChoice): void {
     composerLayoutPreference.set(layout);
     layoutOpen = false;
     layoutButton?.focus();
@@ -674,8 +669,8 @@
     ><Icon svg={ICONS.layout} /></button>
     <Popover anchor={layoutButton} open={layoutOpen} onClose={() => (layoutOpen = false)} placement="above" label={t("chatComposer.layout")}>
       <div class="layout-menu" role="menu">
-        {#each COMPOSER_LAYOUTS as layout (layout)}
-          <button type="button" role="menuitemradio" aria-checked={composerLayoutPreference.layout === layout} onclick={() => chooseLayout(layout)}>{t(LAYOUT_LABEL_KEYS[layout])}</button>
+        {#each LAYOUT_CHOICES as layout (layout)}
+          <button type="button" role="menuitemradio" aria-checked={composerLayoutPreference.value === layout} onclick={() => chooseLayout(layout)}>{t(COMPOSER_LAYOUT_LABEL_KEYS[layout])}</button>
         {/each}
       </div>
     </Popover>
