@@ -20,7 +20,7 @@
 
 {#if levels.length > 0}
   <div class="level-switcher" data-testid="level-switcher" role="group" aria-label={t("levels.switcher")}>
-    {#each levels as level (level.id)}
+    {#each levels as level, index (level.id)}
       <button
         type="button"
         class="level-button"
@@ -28,7 +28,7 @@
         aria-pressed={level.id === active}
         onclick={() => onSelect(level.id)}
       >
-        {level.name}
+        {level.name || t("levels.fallbackName", { n: index + 1 })}
       </button>
     {/each}
   </div>

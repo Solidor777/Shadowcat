@@ -8,6 +8,12 @@ import type { SceneLevel } from "@shadowcat/core";
 const levels: SceneLevel[] = [{ id: "l1", name: "Ground", bottom: 0, top: 10, background: null }];
 
 describe("LevelsEditor", () => {
+  it("a row's name field hints Level N from its position, so an empty name reads as the switcher shows it", () => {
+    const context = setAppContextForTest({ t: (key, params) => (params ? `${key}:${params.n}` : key) });
+    const { container } = render(LevelsEditor, { props: { levels, onCommit: vi.fn() }, context });
+    expect(container.querySelector<HTMLInputElement>('[data-testid="level-name"]')!.placeholder).toBe("levels.fallbackName:1");
+  });
+
   it("adding a level commits the whole array including a new row", async () => {
     const onCommit = vi.fn();
     const context = setAppContextForTest();

@@ -1343,6 +1343,7 @@ export const en: Messages = {
   "levels.addLevel": "Add level",
   "levels.removeLevel": "Remove",
   "levels.name": "Level name",
+  "levels.fallbackName": "Level {n}",
   "levels.bottom": "Bottom",
   "levels.top": "Top",
   "levels.background": "Background",
