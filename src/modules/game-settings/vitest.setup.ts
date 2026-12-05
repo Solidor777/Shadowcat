@@ -12,3 +12,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 if (typeof HTMLCanvasElement !== "undefined") {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
 }
+
+// jsdom has no layout and lacks scrollIntoView, which a landed SettingsSection calls. Real
+// scrolling is covered by Playwright.
+if (typeof Element !== "undefined" && typeof Element.prototype.scrollIntoView === "undefined") {
+  Element.prototype.scrollIntoView = (): void => {};
+}
