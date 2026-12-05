@@ -26,6 +26,7 @@
       danger={request.danger}
       initialValue={request.initialValue}
       placeholder={request.placeholder}
+      label={request.label}
       validate={request.validate}
       onConfirm={(value) => request.settle(value)}
       onCancel={() => request.settle(null)}

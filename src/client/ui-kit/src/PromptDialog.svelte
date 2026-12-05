@@ -11,6 +11,7 @@
     danger = false,
     initialValue = "",
     placeholder = "",
+    label = "",
     validate,
     onConfirm,
     onCancel,
@@ -29,6 +30,8 @@
     initialValue?: string;
     /** The text field's placeholder. */
     placeholder?: string;
+    /** The text field's visible label; no label is rendered when empty. */
+    label?: string;
     /** Returns an error message for an invalid value, or `null` when valid. */
     validate?: (value: string) => string | null;
     /** Called with the entered text when the user submits (primary button or Enter). */
@@ -41,6 +44,7 @@
   const titleId = `sc-dialog-title-${uid}`;
   const messageId = `sc-dialog-message-${uid}`;
   const errorId = `sc-dialog-error-${uid}`;
+  const inputId = `sc-dialog-input-${uid}`;
 
   // The prop seeds the field once; later edits belong to the user, so the read is untracked.
   let value = $state(untrack(() => initialValue));
@@ -106,7 +110,11 @@
         submit();
       }}
     >
+      {#if label !== ""}
+        <label for={inputId}>{label}</label>
+      {/if}
       <input
+        id={inputId}
         type="text"
         data-testid="prompt-dialog-input"
         {placeholder}
@@ -162,6 +170,9 @@
   }
   input {
     min-height: 44px;
+  }
+  label {
+    font-weight: 600;
   }
   .error {
     color: var(--danger);

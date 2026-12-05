@@ -30,6 +30,8 @@ export interface PromptRequest extends DialogRequestBase {
   initialValue: string;
   /** The text input's placeholder; empty for none. */
   placeholder: string;
+  /** The text input's visible label; empty for none. */
+  label: string;
   /** Returns an error message for an invalid value, or `null` when valid. */
   validate: ((value: string) => string | null) | undefined;
   /** Resolves the promise with the entered text, or `null` for Escape or Cancel. */

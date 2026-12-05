@@ -8,6 +8,8 @@ export interface PromptOptions extends ConfirmOptions {
   initialValue?: string;
   /** The text field's placeholder. */
   placeholder?: string;
+  /** Translation key of a visible label for the text field; no label is rendered when absent. */
+  labelKey?: string;
   /** Returns an already-translated error message for an invalid value, or `null` when valid. A
    * non-null result disables submission and is shown under the field. */
   validate?: (value: string) => string | null;
@@ -35,6 +37,7 @@ export function promptDialog(ctx: Pick<AppContext, "t">, opts: PromptOptions): P
       danger: opts.danger ?? false,
       initialValue: opts.initialValue ?? "",
       placeholder: opts.placeholder ?? "",
+      label: opts.labelKey ? ctx.t(opts.labelKey) : "",
       validate: opts.validate,
       settle: (value) => {
         dialogQueue.close(id);

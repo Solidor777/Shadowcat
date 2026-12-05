@@ -98,6 +98,7 @@
     const text = await promptDialog(ctx, {
       titleKey: "topbar.pause.promptTitle",
       messageKey: "topbar.pause.promptMessage",
+      labelKey: "topbar.pause.promptLabel",
       placeholder: ctx.t("topbar.pause.promptPlaceholder"),
       confirmLabelKey: "topbar.pause.promptConfirm",
       cancelLabelKey: "topbar.pause.promptCancel",

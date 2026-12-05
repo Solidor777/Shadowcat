@@ -41,6 +41,20 @@ describe("promptDialog", () => {
     expect(input().placeholder).toBe("type here");
   });
 
+  it("a label key renders a visible label bound to the field", async () => {
+    render(DialogHost);
+    void promptDialog(ctx, { ...opts, labelKey: "x.label" });
+    await screen.findByTestId("prompt-dialog");
+    expect(screen.getByLabelText("x.label")).toBe(input());
+  });
+
+  it("no label key renders no label element", async () => {
+    render(DialogHost);
+    void promptDialog(ctx, opts);
+    await screen.findByTestId("prompt-dialog");
+    expect(screen.getByRole("dialog").querySelector("label")).toBeNull();
+  });
+
   it("Enter submits the entered text", async () => {
     render(DialogHost);
     const result = promptDialog(ctx, opts);
