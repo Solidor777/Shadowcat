@@ -27,6 +27,28 @@ test("the invite prompt sits at the screen's centre, not in the top-left card st
   expect([card?.style.left, card?.style.top]).toEqual(["500px", "400px"]);
 });
 
+test("the invite prompt sits just below the stage's Open Scenes button so it never covers it", () => {
+  window.innerWidth = 1000;
+  window.innerHeight = 800;
+  const button = document.createElement("button");
+  button.setAttribute("data-tour", "stage.open-scenes");
+  const box = { left: 400, top: 300, width: 100, height: 40 };
+  button.getBoundingClientRect = () => ({ ...box, right: 500, bottom: 340, x: 400, y: 300 }) as DOMRect;
+  document.body.append(button);
+  try {
+    const { container } = render(InvitePrompt, {
+      props: { oncreate: () => {}, onlater: () => {} },
+      context: setAppContextForTest({}),
+    });
+    const card = container.querySelector<HTMLElement>("[data-testid='invite-prompt']");
+    // The 0x0 card is centred under the button (x 450) and starts below its bottom edge (340) plus the default gap.
+    expect(card?.style.left).toBe("450px");
+    expect(Number.parseFloat(card?.style.top ?? "0")).toBeGreaterThanOrEqual(340);
+  } finally {
+    button.remove();
+  }
+});
+
 test("the invite prompt's title takes the shared panel title class", () => {
   const { container } = render(InvitePrompt, {
     props: { oncreate: () => {}, onlater: () => {} },

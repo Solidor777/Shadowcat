@@ -803,7 +803,7 @@
     <div class="stage-empty" role="status">
       <p>{t("stage.noActiveScene")}</p>
       {#if role === "gm"}
-        <button type="button" class="btn-primary" onclick={() => ctx.panels.open("scene-browser:panel")}>
+        <button type="button" class="btn-primary" data-tour="stage.open-scenes" onclick={() => ctx.panels.open("scene-browser:panel")}>
           {t("stage.openScenes")}
         </button>
       {/if}
@@ -813,7 +813,7 @@
       <p>{t("stage.emptyScene")}</p>
       <p class="stage-empty-hint">{role === "gm" ? t("stage.emptySceneHintGm") : t("stage.emptySceneHintPlayer")}</p>
       {#if role === "gm"}
-        <button type="button" class="btn-primary" onclick={() => ctx.panels.open("scene-browser:panel")}>
+        <button type="button" class="btn-primary" data-tour="stage.open-scenes" onclick={() => ctx.panels.open("scene-browser:panel")}>
           {t("stage.openScenes")}
         </button>
       {/if}

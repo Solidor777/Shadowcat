@@ -13,11 +13,12 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A card at the screen's centre, apart from the top-left stack of notices and tour cards. It shows only while
-     no other first-run card is up (see `ToursApi.busy`). Nothing moves it out of the way: the two buttons dismiss it. -->
+<!-- A card at the stage centre, apart from the top-left stack of notices and tour cards. It sits just below the stage's
+     Open Scenes button (the `stage.open-scenes` anchor) so it never covers it, and at the screen centre while that button
+     is absent. It shows only while no other first-run card is up (see `ToursApi.busy`). The two buttons dismiss it. -->
 <section
   class="invite-prompt"
-  use:placedCard={{ placement: { screen: "centre" } }}
+  use:placedCard={{ placement: { screen: "centre", element: { id: "stage.open-scenes", spot: "bottom-middle" } } }}
   data-testid="invite-prompt"
   aria-label={t("topbar.invitePrompt.title")}
 >

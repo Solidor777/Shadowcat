@@ -6,8 +6,8 @@ import { walkProfile, type WalkProfileId, type WalkViewport } from "../e2e-suppo
  * dock along the bottom, and a landscape tablet with a coarse pointer. */
 export const COVER_PROFILES: readonly WalkProfileId[] = ["desktop-1920", "ipad-portrait", "android-tablet"];
 
-/** The CSS selectors of the cards the cover checks measure: notices, the tour offer and the tour hint. */
-export const CARDS: string[] = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']"];
+/** The CSS selectors of the cards the cover checks measure: notices, the tour offer, the tour hint and the invite prompt. */
+export const CARDS: string[] = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']", "[data-testid='invite-prompt']"];
 
 /** The context options of a device profile that a browser test emulates. */
 export interface ProfileOptions {

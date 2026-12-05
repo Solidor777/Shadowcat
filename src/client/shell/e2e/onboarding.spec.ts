@@ -436,12 +436,15 @@ for (const profile of COVER_PROFILES) {
         await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
         expect(await coveredControls(page, CARDS), "the hint with a notice").toEqual([]);
         await page.getByTestId("tour-hint-dismiss").click({ timeout: 10_000 });
+        // The levels editor was only needed to make the floors; its docked options panel would lie under the invite card.
+        await page.getByRole("region", { name: "scene-tools:options" }).getByRole("button", { name: "Close", exact: true }).click({ timeout: 10_000 });
         // The invite card shows once the settings panel is out of the way: bring it forward, then minimize it.
         await openPanel(page, "settings:panel");
         await page.getByTestId("launcher-trigger").click({ timeout: 10_000 });
         await page.getByTestId("launcher-item-settings:panel").click({ timeout: 10_000 });
         await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
         await expectClearOfNotices(page, "invite-prompt");
+        expect(await coveredControls(page, CARDS), "the invite card").toEqual([]);
       });
     });
   });
@@ -473,6 +476,7 @@ for (const phone of PHONES) {
       expect(await coveredControls(page, CARDS), "the hint").toEqual([]);
       await page.getByTestId("tour-hint-dismiss").tap({ timeout: 10_000 });
       await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
+      expect(await coveredControls(page, CARDS), "the invite card").toEqual([]);
     });
   });
 }
