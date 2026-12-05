@@ -25,7 +25,7 @@ function entryMaxWidth(source: string): string | undefined {
 test("renders inside the shared entry card at the shared column width", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([]);
   const { container } = render(WorldSelect, { props: { onEnter: vi.fn() } });
-  await waitFor(() => expect(screen.getByText("No worlds yet.")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/^No worlds yet\./)).toBeTruthy());
   expect(container.querySelector("main.entry")).toBeTruthy();
   expect(entryMaxWidth(worldSelectSource)).toBe(entryMaxWidth(loginSource));
   expect(entryMaxWidth(worldSelectSource)).toBe(entryMaxWidth(setupSource));
@@ -187,4 +187,84 @@ test("the create and invite fields carry visible labels instead of placeholders"
     expect(input.labels?.[0].textContent?.trim()).toBe(text);
     expect(input.placeholder).toBe("");
   }
+});
+
+test("the empty list points at the invite field", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  expect(
+    await screen.findByText("No worlds yet. Paste the invite code from your GM below to join one."),
+  ).toBeTruthy();
+});
+
+test("Create world disables and reads Creating... while the request runs", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  let finish: (w: { id: string; name: string; role: "gm" }) => void = () => {};
+  vi.spyOn(api, "createWorld").mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const onEnter = vi.fn();
+  render(WorldSelect, { props: { onEnter } });
+  await fireEvent.input(screen.getByLabelText("New world name"), { target: { value: "Gamma" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Create world" }));
+
+  const pending = await screen.findByRole("button", { name: "Creating..." });
+  expect((pending as HTMLButtonElement).disabled).toBe(true);
+  finish({ id: "w3", name: "Gamma", role: "gm" });
+  await waitFor(() => expect(onEnter).toHaveBeenCalledWith("w3"));
+});
+
+test("Join disables and reads Joining... while the request runs, then names the world and role", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  let finish: (w: { id: string; name: string; role: "player" }) => void = () => {};
+  vi.spyOn(api, "acceptInvite").mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const onEnter = vi.fn();
+  render(WorldSelect, { props: { onEnter } });
+  await fireEvent.input(screen.getByLabelText("Invite code"), { target: { value: "code-abc" } });
+  await fireEvent.click(screen.getByText("Join with an invite code"));
+
+  const pending = await screen.findByRole("button", { name: "Joining..." });
+  expect((pending as HTMLButtonElement).disabled).toBe(true);
+  finish({ id: "w9", name: "Invited", role: "player" });
+  await waitFor(() => expect(onEnter).toHaveBeenCalledWith("w9"));
+  expect(screen.getByRole("status").textContent).toBe("Joined Invited as player.");
+});
+
+test("a failed invite restores the Join button", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  vi.spyOn(api, "acceptInvite").mockResolvedValue(null);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await fireEvent.input(screen.getByLabelText("Invite code"), { target: { value: "bad" } });
+  await fireEvent.click(screen.getByText("Join with an invite code"));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: "Join with an invite code" })).toBeTruthy();
+});
+
+test("entering a world shows a status line naming the world and role and disables the enter buttons", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([
+    { id: "w1", name: "Alpha", role: "gm" },
+    { id: "w2", name: "Beta", role: "player" },
+  ]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await fireEvent.click(await screen.findByRole("button", { name: /Beta/ }));
+  expect(screen.getByRole("status").textContent).toBe("Entering Beta as player...");
+  expect((screen.getByRole("button", { name: /Alpha/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("each world row carries a decorative chevron that leaves the accessible name unchanged", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w2", name: "Beta", role: "player" }]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  const row = await screen.findByRole("button", { name: "Beta (player)" });
+  const chevron = row.querySelector(".chevron");
+  expect(chevron?.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("Delete sits a full spacing step away from the enter button", () => {
+  expect(ruleBody("li .row")).toMatch(/gap:\s*var\(--space-4\);/);
 });

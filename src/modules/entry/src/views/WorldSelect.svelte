@@ -17,6 +17,31 @@
   let confirmingDelete = $state<string | null>(null);
   let deleteName = $state("");
   let deleting = $state(false);
+  /** True while the create-world request is in flight; disables the submit button and relabels it. */
+  let creating = $state(false);
+  /** True while the invite-redemption request is in flight; disables the submit button and relabels it. */
+  let joining = $state(false);
+  /** One-line progress notice naming the world and role being entered or joined; empty when idle. */
+  let status = $state("");
+  /** True once an enter was requested; the shell navigates away, so the enter buttons stay disabled. */
+  let entering = $state(false);
+
+  /**
+   * Enter `world`: show a one-line notice naming the world and role, disable the
+   * enter buttons so a second tap cannot fire a second navigation, and hand off to `onEnter`.
+   * @param world The world picked from the list.
+   * @example
+   * ```
+   * // module-private; not part of the public API — bound to the row's enter button
+   * declare const world: WorldEntry;
+   * enter(world);
+   * ```
+   */
+  function enter(world: WorldEntry) {
+    entering = true;
+    status = t("worlds.entering", { name: world.name, role: world.role });
+    onEnter(world.id);
+  }
 
   /**
    * Toggle `id`'s type-the-exact-name delete-confirmation row: disarms it if
@@ -103,8 +128,9 @@
    */
   async function create(e: SubmitEvent) {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim() || creating) return;
     error = "";
+    creating = true;
     try {
       const w = await createWorld(newName.trim());
       newName = "";
@@ -112,6 +138,8 @@
       onEnter(w.id);
     } catch {
       error = t("worlds.errorCreate");
+    } finally {
+      creating = false;
     }
   }
 
@@ -138,16 +166,22 @@
    */
   async function redeem(e: SubmitEvent) {
     e.preventDefault();
-    if (!inviteCode.trim()) return;
+    if (!inviteCode.trim() || joining) return;
     error = "";
-    const world = await acceptInvite(inviteCode.trim());
-    if (!world) {
-      error = t("worlds.errorRedeem");
-      return;
+    joining = true;
+    try {
+      const world = await acceptInvite(inviteCode.trim());
+      if (!world) {
+        error = t("worlds.errorRedeem");
+        return;
+      }
+      status = t("worlds.joined", { name: world.name, role: world.role });
+      inviteCode = "";
+      await refresh();
+      onEnter(world.id);
+    } finally {
+      joining = false;
     }
-    inviteCode = "";
-    await refresh();
-    onEnter(world.id);
   }
 </script>
 
@@ -157,8 +191,9 @@
     {#each worlds as world (world.id)}
       <li>
         <div class="row">
-          <button class="enter" onclick={() => onEnter(world.id)}>
-            {world.name} <small>({world.role})</small>
+          <button class="enter" disabled={entering} onclick={() => enter(world)}>
+            <span class="label">{world.name} <small>({world.role})</small></span>
+            <span class="chevron" aria-hidden="true">›</span>
           </button>
           {#if world.role === "gm"}
             <button class="btn-danger" onclick={() => armDelete(world.id)}>
@@ -188,19 +223,24 @@
     {#if worlds.length === 0}<li class="empty">{t("worlds.empty")}</li>{/if}
   </ul>
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if status}<p role="status">{status}</p>{/if}
   <form onsubmit={create}>
     <label class="field">
       {t("worlds.newName")}
       <input bind:value={newName} />
     </label>
-    <button type="submit" class="btn-primary">{t("worlds.create")}</button>
+    <button type="submit" class="btn-primary" disabled={creating}>
+      {creating ? t("worlds.creating") : t("worlds.create")}
+    </button>
   </form>
   <form class="redeem" onsubmit={redeem}>
     <label class="field">
       {t("worlds.redeemCode")}
       <input class="code" bind:value={inviteCode} autocomplete="off" />
     </label>
-    <button type="submit">{t("worlds.redeem")}</button>
+    <button type="submit" disabled={joining}>
+      {joining ? t("worlds.joining") : t("worlds.redeem")}
+    </button>
   </form>
 </main>
 
@@ -224,9 +264,10 @@
     display: grid;
     gap: var(--gap-row);
   }
+  /* A full spacing step between the enter and Delete buttons keeps a miss-tap off the destructive one. */
   li .row {
     display: flex;
-    gap: var(--gap-group);
+    gap: var(--space-4);
     align-items: stretch;
   }
   li .row .enter {
@@ -234,6 +275,14 @@
     min-width: 0;
     overflow-wrap: anywhere;
     text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-group);
+  }
+  li .row .enter .chevron {
+    flex: none;
+    color: var(--text-muted);
   }
   .confirm-delete {
     display: flex;
