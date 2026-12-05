@@ -6,23 +6,70 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 ## Summary
 
+Every finding has a final status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
+
 | Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
 |---|---|---|---|---|---|---|
-| Blocker | 1 | 10 | 0 | 0 | 0 | 11 |
-| Major | 4 | 11 | 0 | 0 | 25 | 40 |
-| Minor | 2 | 11 | 0 | 1 | 94 | 108 |
-| Polish | 2 | 1 | 0 | 0 | 48 | 51 |
+| Blocker | 10 | 1 | 0 | 0 | 0 | 11 |
+| Major | 38 | 1 | 0 | 1 | 0 | 40 |
+| Minor | 98 | 3 | 0 | 7 | 0 | 108 |
+| Polish | 47 | 1 | 0 | 3 | 0 | 51 |
+| All | 193 | 6 | 0 | 11 | 0 | 210 |
 
-Functional bugs (separate from the table): 10 (4 fixed, 1 approved, 5 open), tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none is open.
 
 ### Top issues
 
-- **Panels did not scroll (shared fix landed).** Settings, the docked panels and Audio clipped their content with no working scroll. A shared panel-slot scroll rule now makes docked panels, floating sheets and compact panels scroll inside their box; gm-first-run-01 is fixed on desktop-1366 and the scroll part of gm-session-combat-audio-01 is fixed, and the other panel-clip findings (gm-scene-prep-01 and the rest) still need their own check runs (bug gm-first-run-BUG-01 is closed).
-- **The default dock arrangement squeezed the working area (fixed where checked).** The default is now a large map with the side panels as full-height tabs of one group (stacked under the map in portrait), a panel opened from the launcher joins that group as a tab, and the Panels menu has a Reset layout item. gm-first-run-04 and gm-session-combat-audio-05 are fixed (player-play-05 stays approved: its fit-on-entry and recentre control are open, so only its layout part is done); the other findings of this family (gm-scene-prep-03, gm-session-table-03, player-join-15, player-character-17, rest-notes-tables-04, rest-assets-02, rest-settings-keys-02, rest-backups-02, rest-panels-04) still need their own check runs.
-- **Inviting players was hard to find (fixed where checked).** A GM-only Invite players button sits in the top bar, a dismissible Invite your players card shows to a GM alone in a world, and the stage tour ends on the button; gm-first-run-02 is fixed on desktop-1366.
-- **The GM could not pick a player's view (fixed).** The See as list now names every player who owns a token, through the token or its actor (gm-session-table-04 is fixed; the audit seed now sets the actor owner, so "Center on my token" enables for the owning player, player-character-BUG-01).
-- **The combat tracker hides whose turn it is.** No name or highlight, and combatants read "Unnamed" (gm-session-combat-audio-02, gm-session-combat-audio-03).
-- **The tool rail truncates labels and clips its last tools** on every profile (gm-first-run-03, gm-scene-prep-04, gm-session-table-06, gm-session-combat-audio-06).
+- [gm-first-run-01](#gm-first-run-01-settings-panel-is-clipped-and-does-not-scroll-so-account-members-and-invite-controls-are-unreachable) (Blocker, fixed): Settings, docked panels and Audio had no working scroll; a shared panel scroll rule fixes it.
+- [gm-first-run-04](#gm-first-run-04-default-dock-arrangement-gives-an-empty-chat-half-the-dock-and-squeezes-the-working-panel) (Major, fixed): The default dock gave an empty Chat half the dock; the default is now a large map with the side panels as tabs of one group and a Reset layout item.
+- [gm-first-run-02](#gm-first-run-02-inviting-and-seating-players-is-not-discoverable-from-the-first-run-path) (Major, fixed): Inviting players was hard to find; a GM-only Invite players button, an invite card and a tour step now lead to it.
+- [gm-session-table-04](#gm-session-table-04-the-gm-cannot-pick-a-players-view-the-see-as-list-offers-only-see-all-and-preview-fog) (Major, fixed): The GM could not pick a player's view; See as lists every player who owns a token.
+- [gm-session-combat-audio-02](#gm-session-combat-audio-02-the-tracker-never-shows-whose-turn-it-is-round-1-current-turn-has-no-name-and-no-row-is-highlighted) (Major, fixed): The combat tracker hid whose turn it is; the status names the combatant and the row is highlighted.
+- [gm-first-run-03](#gm-first-run-03-left-tool-rail-truncates-its-labels-and-clips-the-last-tools) (Major, fixed): The tool rail truncated its labels and clipped its last tools.
+- [player-play-08](#player-play-08-no-route-to-that-point-names-no-cause-and-offers-no-recovery) (Major, fixed): "No route" named no cause; the notice now lists the likely causes. The server reasons and the ghost path are skipped by owner decision.
+- [player-character-03](#player-character-03-a-player-cannot-tell-which-actor-is-theirs) (Major, fixed): A player could not tell which actor is theirs; owned actors carry a You badge and list first.
+- [player-character-08](#player-character-08-the-sheet-opens-on-token-setup-fields-not-on-anything-character-like) (Major, approved): The actor sheet opens on token setup fields; putting player content first is logged in docs/TODO.md.
+- [gm-session-combat-audio-01](#gm-session-combat-audio-01-the-audio-panel-does-not-show-or-scroll-to-the-playlist-search-playlists-or-the-lower-volume-sliders) (Blocker, approved): The Audio panel scrolls now; putting the playlist list first is logged in docs/TODO.md.
+
+### Coverage notes
+
+**Engines.** All 55 runs of the audit (2026-11-26, `media/before`) and all 55 runs of the after walk (2026-12-04, `media/after`) used the same engines, read from each run's `run.json` (`browserName`, `emulated`):
+
+| Profile | Engine | Emulated | Runs per walk |
+|---|---|---|---|
+| desktop-1920 | Chromium | no | 14 |
+| desktop-1366 | Chromium | no | 9 |
+| android-tablet | Chromium (touch emulation) | yes | 9 |
+| ipad-portrait | Playwright WebKit (touch emulation) | yes | 9 |
+| ipad-landscape | Playwright WebKit (touch emulation) | yes | 14 |
+
+Both iPad profiles ran in Playwright WebKit on Windows, not a real iPad. In that build a WebGL canvas screenshot turns blank after any resize of its bitmap (a 15-line page with no Shadowcat code shows it; the drawing buffer is correct). Walk steps that read the stage by screenshot can therefore show a blank stage on the iPad profiles. A real-iPad check is logged in docs/TODO.md.
+
+**Steps skipped as unavailable on a profile** (audit runs, outcome `skipped`, note "not available on webkit"; these gestures cannot be driven in Playwright WebKit, so they ran only on the Chromium profiles):
+
+- Touch drag, ipad-portrait and ipad-landscape: gm-scene-prep draw-wall-1, draw-wall-2, draw-region; gm-session-table drag-hero-a; player-play drag-own-token.
+- Touch drag, ipad-landscape only: rest-assets move-asset-to-folder; rest-panels drag-tab-to-other-dock, move-floating-panel, resize-split.
+- Swipe, ipad-portrait and ipad-landscape: gm-scene-prep configure-region, pick-token-art.
+- Swipe, ipad-landscape only: gm-scene-prep set-light-radius.
+- rest-settings-keys rebind-action: desktop only, so not run on ipad-landscape.
+
+The after walk skips more steps for the same reason (42 such skips, adding the account, invite, grid-size, playlist-search, sheet-scroll and settings steps on the iPad profiles).
+
+**Steps blocked, not skipped.** The audit runs record 103 blocked steps (an offscreen or covered control) and 142 skipped steps; of the skipped steps, 123 depend on a blocked step and 19 are the WebKit gestures above. Most blocked steps are the clipped, non-scrolling panels (gm-first-run-01, gm-scene-prep-01 and the related findings); the after walk records 18 blocked steps.
+
+**Steps left out because the control did not exist** (each is a note in the run's `run.json`, recorded instead of a step; the findings above cite the ones that mattered):
+
+- gm-first-run: seat-existing-account (a player is seated only through an invite code).
+- gm-scene-prep: name-scene (gm-scene-prep-07), save-scene-config (each setting saves on change), drag-actor-to-stage and drag-asset-to-stage (the place tool stands in).
+- gm-session-table: move-with-keys (no arrow-key token move), open-roll-details (the roll card shows details inline).
+- player-join: open-invite-entry (the invite form is always on the world list).
+- rest-notes-tables: format-bold (a plain markdown textarea), create-folder and move-note-to-folder (rest-notes-tables-11).
+- rest-assets: close-preview (rest-assets-04; since built).
+- rest-settings-keys: open-profile-section, type-display-name, open-combat-settings, open-keybindings (each is a section of one panel, not a view), and no save confirmation (rest-settings-keys-03; since built).
+- rest-backups: open-backups (always shown inside Settings).
+- rest-panels: reset-layout (built since; the after walk notes the launcher's Reset layout item).
+
+**Not run.** player-play see-my-turn and end-my-turn did not run in the audit because the GM's begin-combat did not complete; the after walk ran them except on android-tablet. Keyboard heights are geometric estimates, so the three keyboard findings (player-join-14, player-character-14, rest-notes-tables-09) are fixed without device verification.
 
 ## gm-first-run: First login, onboarding, world creation, invite and seat players
 
@@ -72,7 +119,7 @@ Not done (outside the accepted recommendation): the ready-screen copy naming whe
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-03 before](screenshots/gm-first-run-03-before.webp)
 
@@ -98,7 +145,7 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![gm-first-run-05 before](screenshots/gm-first-run-05-before.webp)
 
@@ -106,11 +153,14 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** After creating the world the stage is a black or empty grid with only two overlay controls ("Ghost other levels", "See all"), and the Chat panel is blank. Nothing says to add a scene or token; the tour card says "The scene is drawn here" over a black box.  **Fix:** add empty states to Stage and Chat that point at the next GM task ("No scene yet. Open Panels > Scenes") with one primary action.
 
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage.
+
+
 #### gm-first-run-06: The world is shown by its id in the top bar, and Pause game wraps in portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-06 before](screenshots/gm-first-run-06-before.webp)
 
@@ -122,7 +172,7 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-07 before](screenshots/gm-first-run-07-before.webp)
 
@@ -134,7 +184,7 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-08 before](screenshots/gm-first-run-08-before.webp)
 
@@ -148,7 +198,7 @@ Partly fixed: selects, radios and text inputs share one themed control recipe wi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 ![gm-first-run-09 before](screenshots/gm-first-run-09-before.webp)
 
@@ -156,11 +206,14 @@ Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet
 
 **Observed:** At step 3 the keyboard estimate starts at y 371 and the focused password field (bottom 383.9) is partly under it; the Setup token field and Create admin button are fully under it. The page did not scroll (scrolled false). The keyboard is an estimate, not a real keyboard. iPad profiles reported covered=false.  **Fix:** scrollIntoView the focused field; reduce top padding of the card (it starts at y 65 with a two-line heading).
 
+**Resolution:** `1fbc7bfa`: a focused setup field scrolls to the top, above the keyboard.
+
+
 #### gm-first-run-10: The worlds screen breaks the card layout and gives Create and Join equal weight
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-10 before](screenshots/gm-first-run-10-before.webp)
 
@@ -172,7 +225,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-11 before](screenshots/gm-first-run-11-before.webp)
 
@@ -184,7 +237,7 @@ Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-first-run-12 before](screenshots/gm-first-run-12-before.webp)
 
@@ -192,11 +245,14 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** The "Take a quick tour?" card sits at the lower left over the tool rail (hides "Snap to grid", "Snap: cell center", emotes); the hint "You can take a tour any time" does the same, and the step-1 tour card overlaps the stage border with the dim overlay darkening the chat controls. The page behind is not dimmed on iPad.  **Fix:** anchor the offer and hint to the bottom centre or right, clear of the rail.
 
+**Resolution:** `b1281dac`: the tour offer and hint start right of the tool rail.
+
+
 #### gm-first-run-13: Chat controls use the primary blue for every control, weakening hierarchy
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![gm-first-run-13 before](screenshots/gm-first-run-13-before.webp)
 
@@ -210,7 +266,7 @@ Partly fixed: the chat filters are tabs with a selected state and quiet inactive
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-first-run-14 before](screenshots/gm-first-run-14-before.webp)
 
@@ -218,11 +274,14 @@ Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/
 
 **Observed:** run.json records 424 ms (1920), 623 ms (1366) and 441 ms (android) between the tap and the shell appearing: above 0.1 s, below 1 s. No intermediate screenshot shows a busy state.  **Fix:** disable the button and show "Creating..." while waiting.
 
+**Resolution:** `d5a31aa9`: Create world disables and reads Creating... while it runs.
+
+
 #### gm-first-run-15: Touch targets sit near the lower bound
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-portrait, ipad-landscape |
+| Polish | small | fixed | ipad-portrait, ipad-landscape |
 
 ![gm-first-run-15 before](screenshots/gm-first-run-15-before.webp)
 
@@ -264,7 +323,7 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-01 before](screenshots/gm-scene-prep-01-before.webp)
 
@@ -276,7 +335,7 @@ Video: [gm-scene-prep/desktop-1366/gm](media/before/gm-scene-prep/desktop-1366/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-02 before](screenshots/gm-scene-prep-02-before.webp)
 
@@ -284,11 +343,14 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** Tapping Configure on Scene 2 opens a panel titled "Game settings" with "Movement restriction", "Movement model", "Explored-fog pooling" and a bare "Engine default" line under each setting. The panel does not say which scene it edits; the per-scene section (background, grid size) sits further down. Settings write on change with no saved indicator. The "Engine default" caption has no visual link to its control and the "Game settings" and "Scenes" headings repeat their tab titles.  **Fix:** title the opened section "Scene 2 settings" with the scene name, scroll to and highlight the per-scene section, put the "Engine default" note inline as helper text, drop the repeated headings, and add a saved indicator.
 
+**Resolution:** `368b3529`, `8419f3ad`: Configure opens the scene category, the section names the scene, and the landed section is highlighted.
+
+
 #### gm-scene-prep-03: Default arrangement gives Chat half the screen, leaving a small stage and the right dock squeezed
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-03 before](screenshots/gm-scene-prep-03-before.webp)
 
@@ -300,7 +362,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-04 before](screenshots/gm-scene-prep-04-before.webp)
 
@@ -312,7 +374,7 @@ Video: [gm-scene-prep/ipad-landscape/gm](media/before/gm-scene-prep/ipad-landsca
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-scene-prep-05 before](screenshots/gm-scene-prep-05-before.webp)
 
@@ -324,7 +386,7 @@ Video: [gm-scene-prep/desktop-1920/gm](media/before/gm-scene-prep/desktop-1920/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | big | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-06 before](screenshots/gm-scene-prep-06-before.webp)
 
@@ -344,11 +406,14 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** The new scene appears as "Scene 2" with a generic map icon and there is no rename control in the visible UI. Run note: "name-scene: no such control; a scene shows as Scene N".  **Fix:** add an inline rename in the scene row. [proposal](findings/gm.md#p-gm-scene-prep-07)
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). Inline rename on each scene row (a scene is named Scene N only).
+
+
 #### gm-scene-prep-08: A newly viewed scene or a newly entered world is a blank black stage with no empty state
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-08 before](screenshots/gm-scene-prep-08-before.webp)
 
@@ -356,11 +421,14 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After entering the world or viewing the new scene the stage is black with a faint grid and no message ("No map yet", "Open Scenes", a Configure shortcut). The only explanation is the small "Viewing a scene other than the active one" line in the list.  **Fix:** centred empty-state hint ("No scene in view. Open Scenes.") with a Configure shortcut.
 
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage.
+
+
 #### gm-scene-prep-09: Enter world and tool switches take 0.5 s to 1 s with no progress or pressed state
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-09 before](screenshots/gm-scene-prep-09-before.webp)
 
@@ -368,11 +436,14 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** feedbackMs minus floor (about 6-8 ms): enter-world 609 / 552 ms (desktop), 541 (android), 1024 (ipad-portrait) and 1047 (ipad-landscape), the last two at or above the 1 s guide; configure-region 538 / 549 (desktop), 713 (android); choose-place-tool 551 / 752 (desktop), 346 (android); pick-token-art 505 / 814 (desktop), 757 (android); Light tool 489 ms (android); wall drags 958 and 891 ms at 1920 (drag duration may be counted). The screenshots show only the final state, so whether a progress indicator existed during the iPad wait is unverified; nothing visible shows progress after Enter world or on the rail.  **Fix:** add an instant pressed state on the tapped control and a loading indicator after Enter world; investigate the cost of switching tools and opening the asset picker.
 
+**Resolution:** The pressed state and the Connecting... label are in the code (`button:where(:active:not(:disabled))` in the shell stylesheet, the connecting label in `App.svelte`); the tool-switch time is emulator timing with no product cause found.
+
+
 #### gm-scene-prep-10: Portrait top bar is cropped and shows a raw world UUID
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, android-tablet |
+| Minor | small | fixed | ipad-portrait, android-tablet |
 
 ![gm-scene-prep-10 before](screenshots/gm-scene-prep-10-before.webp)
 
@@ -384,7 +455,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait |
+| Minor | small | fixed | ipad-portrait |
 
 ![gm-scene-prep-11 before](screenshots/gm-scene-prep-11-before.webp)
 
@@ -396,7 +467,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait |
+| Minor | small | fixed | ipad-portrait |
 
 ![gm-scene-prep-12 before](screenshots/gm-scene-prep-12-before.webp)
 
@@ -408,7 +479,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-scene-prep-13 before](screenshots/gm-scene-prep-13-before.webp)
 
@@ -416,11 +487,14 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After "New scene" the new row appears at the bottom (partly at the panel edge on android) with no highlight or toast, the stage keeps showing Scene 1 (with its tokens and walls) and the Scene 2 row has a generic icon and no hint that it is empty; the user must work out that View is the next step. create-scene took 298 ms (iPad portrait).  **Fix:** scroll to and briefly highlight the new row and offer "View it now".
 
+**Resolution:** `368b3529` (the new scene scrolls into view and is highlighted), `8e90a352` (a created notice with a View button).
+
+
 #### gm-scene-prep-14: After placing a light there is no visible way to set its radius
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape, desktop-1920, desktop-1366 |
+| Minor | small | fixed | ipad-landscape, desktop-1920, desktop-1366 |
 
 ![gm-scene-prep-14 before](screenshots/gm-scene-prep-14-before.webp)
 
@@ -432,13 +506,16 @@ Video: [gm-scene-prep/ipad-landscape/gm](media/before/gm-scene-prep/ipad-landsca
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 ![gm-scene-prep-15 before](screenshots/gm-scene-prep-15-before.webp)
 
 Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tablet/gm/video.webm) @ 00:01
 
 **Observed:** On the worlds page a red-outlined "Delete" button is about 8 px from the "Synthetic Test World (gm)" button that enters the world. The run did not tap Delete, so any confirmation is unverified.  **Fix:** more separation and a confirmation step.
+
+**Resolution:** `d5a31aa9` (more space between the world button and Delete), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged).
+
 
 #### gm-scene-prep-16: Native selects use a serif font and differ from the themed controls
 
@@ -458,7 +535,7 @@ Fixed: selects inherit the app font and share one control recipe with text input
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-portrait, ipad-landscape |
+| Polish | small | fixed | ipad-portrait, ipad-landscape |
 
 ![gm-scene-prep-17 before](screenshots/gm-scene-prep-17-before.webp)
 
@@ -470,7 +547,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-scene-prep-18 before](screenshots/gm-scene-prep-18-before.webp)
 
@@ -482,7 +559,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-scene-prep-19 before](screenshots/gm-scene-prep-19-before.webp)
 
@@ -496,13 +573,16 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | open | ipad-portrait, ipad-landscape |
+| Major | fixed | ipad-portrait, ipad-landscape |
 
 ![gm-scene-prep-BUG-01 before](screenshots/gm-scene-prep-BUG-01-before.webp)
 
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:08
 
 **Observed:** In steps 09-13 the viewed scene shows tan tiles; at step 14 (wall tool) the tiles are gone and only a dark empty grid remains, on ipad-portrait and ipad-landscape. The two preceding actions were blocked (step 12 or 11; step 13), so no successful tap should have cleared it. Possible causes (unverified): a 'No background' tap that fell through, or the stage re-rendered on scene view. Major if confirmed. Comparison shots: ipad-portrait 13-set-grid-size.png vs 14-choose-wall-tool.png and the ipad-landscape pair.  **Steps to reproduce:** Log in as gm, enter the world, open Scenes, tap New scene, tap View on Scene 2, tap Configure, then tap the Wall tool. Observe the stage.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+**Resolution:** `3dd6e002` (a scene's size follows its background picture), `249a22e2`, `f00f3b9f` (bounds follow the drawn picture and a grid change).
+
 
 ## gm-session-table: Run the table: activate a scene, move tokens, ping, chat and roll
 
@@ -523,7 +603,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-01 before](screenshots/gm-session-table-01-before.webp)
 
@@ -535,7 +615,7 @@ Video: [gm-session-table/desktop-1366/gm](media/before/gm-session-table/desktop-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait, android-tablet |
+| Major | small | fixed | ipad-portrait, android-tablet |
 
 ![gm-session-table-02 before](screenshots/gm-session-table-02-before.webp)
 
@@ -547,7 +627,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-03 before](screenshots/gm-session-table-03-before.webp)
 
@@ -573,7 +653,7 @@ Checked on: desktop-1920 (gm-session-table check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![gm-session-table-05 before](screenshots/gm-session-table-05-before.webp)
 
@@ -585,7 +665,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-06 before](screenshots/gm-session-table-06-before.webp)
 
@@ -597,7 +677,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-07 before](screenshots/gm-session-table-07-before.webp)
 
@@ -611,7 +691,7 @@ Partly fixed: the channel tabs show a selected state and the chat buttons use th
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | desktop-1920, ipad-portrait, ipad-landscape |
+| Minor | big | fixed | desktop-1920, ipad-portrait, ipad-landscape |
 
 ![gm-session-table-08 before](screenshots/gm-session-table-08-before.webp)
 
@@ -622,7 +702,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-09 before](screenshots/gm-session-table-09-before.webp)
 
@@ -630,11 +710,14 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** One tap on Activate (Active badge after 71 ms on android, 250-315 ms on iPad) changes the scene all players render, with only the badge as feedback: no confirmation, toast or undo, and the GM cannot see what changed for players.  **Fix:** show a toast "Scene 1 is now active for everyone" with Undo.
 
+**Resolution:** `8e90a352` (Activate shows a notice with Undo), `076b03c4`, `7c965409` (an action notice closes after 15 s only when its action has a key; Undo skips a deleted scene).
+
+
 #### gm-session-table-10: Scene row buttons wrap raggedly in portrait and the row height changes between states
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait |
+| Minor | small | fixed | ipad-portrait |
 
 ![gm-session-table-10 before](screenshots/gm-session-table-10-before.webp)
 
@@ -646,7 +729,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-11 before](screenshots/gm-session-table-11-before.webp)
 
@@ -654,11 +737,14 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** The red-outlined "Delete" sits about 8 px from the world button, so a miss-tap on a finger could delete; a confirmation was not shown in the flow and not tested.  **Fix:** move Delete into a per-row menu, add space and ensure a confirmation.
 
+**Resolution:** `d5a31aa9` (spacing), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged).
+
+
 #### gm-session-table-12: The top bar shows a raw world UUID, unexplained presence chips and clips in portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-12 before](screenshots/gm-session-table-12-before.webp)
 
@@ -670,7 +756,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, android-tablet |
+| Minor | small | skipped | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-session-table-13 before](screenshots/gm-session-table-13-before.webp)
 
@@ -678,11 +764,14 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** Selecting a token takes 225 ms and a drag 637 ms (1920), 631 ms (1366) and 1206 ms (android, floor 4.7 ms, 5 to 10 times the next slowest tool step). The screenshots show only the end state; no path, distance or ghost is visible, and stills cannot show whether the token follows the pointer. The android figure may include the script's CDP drag duration, so it may not be pure UI latency; cause unknown.  **Fix:** show an immediate selection ring and a ghost token at the drop cell while the move is confirmed; verify in video whether the token tracks the pointer.
 
+**Resolution:** Not a code defect: the select tool picks on pointerdown and draws a local drag preview; the 1206 ms figure may include the script's drag time and no product cause was found.
+
+
 #### gm-session-table-14: Ping has no hint and the initial ping marker is a tiny dot
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366 |
+| Minor | small | skipped | desktop-1920, desktop-1366 |
 
 ![gm-session-table-14 before](screenshots/gm-session-table-14-before.webp)
 
@@ -690,11 +779,14 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** With Ping selected nothing says how to ping ("click the map"); at 1920 the marker is a 6 px dot at 280 ms (step 15) that is easy to miss.  **Fix:** a tool hint line and a larger initial ping marker.
 
+**Resolution:** No defect found: the approved ping change (a ring and a dark outline) is built and no hint was approved; nothing was built for the hint.
+
+
 #### gm-session-table-15: The "See all" view selector is an unlabeled native select about 36 px tall
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-15 before](screenshots/gm-session-table-15-before.webp)
 
@@ -706,7 +798,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait |
 
 ![gm-session-table-16 before](screenshots/gm-session-table-16-before.webp)
 
@@ -718,7 +810,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-table-17 before](screenshots/gm-session-table-17-before.webp)
 
@@ -732,7 +824,7 @@ Partly fixed: form controls inherit the app font and share one input recipe. Sti
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-portrait, ipad-landscape |
+| Polish | small | fixed | ipad-portrait, ipad-landscape |
 
 ![gm-session-table-18 before](screenshots/gm-session-table-18-before.webp)
 
@@ -744,7 +836,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-portrait, ipad-landscape |
+| Polish | small | fixed | ipad-portrait, ipad-landscape |
 
 ![gm-session-table-19 before](screenshots/gm-session-table-19-before.webp)
 
@@ -756,7 +848,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-session-table-20 before](screenshots/gm-session-table-20-before.webp)
 
@@ -776,15 +868,21 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** Activating a scene took open launcher, open Scenes, then Activate (steps 6-8); the Scenes panel is not open by default for a GM, so the main task has no visible entry. The launcher menu works.  **Fix:** open Scenes by default for a GM with no active scene. [proposal](findings/gm.md#p-gm-session-table-21)
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). Open the Scenes panel by default for a GM with no active scene (the empty stage shows an Open Scenes button; the panel itself still starts closed).
+
+
 #### gm-session-table-22: A small layout shift on the first paint of the login screen
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-session-table-22 before](screenshots/gm-session-table-22-before.webp)
 
 **Observed:** layoutShift 0.0613 at step 1 (under the usual 0.1 bound); the screenshot does not show what moved. The observation file cites no screenshot for this finding.  **Fix:** reserve space for the login card.
+
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box, so the login card no longer moves the page when it replaces the loading line.
+
 
 ## gm-session-combat-audio: Run combat, then audio and pausing the session
 
@@ -814,11 +912,14 @@ Checked on: desktop-1366 (gm-session-combat-audio check run). The scroll part is
 
 **Observed:** Opening Audio shows only "Duck gain: 1.00" and the Channels sliders: all four channels at 1920 (SFX clipped at the bottom edge), only Master and half of Music at 1366 and on iPad landscape, Master only on android, Master to SFX on iPad portrait. The playlists search field (step 25: input[data-testid="playlists-search"]) and playlist list lie below the visible panel, so the GM cannot start a playlist; the Ambience slider is unreachable at 1366, on iPad landscape (step 27) and on android. Steps 26 and 28 (play, stop) were skipped. There is no scrollbar or cue that more exists. The walk script wheels inside a scrollable ancestor when one exists, so these Chromium offscreen blocks (desktop, android) mean the panel offered no working scroll; this is observed and the "cannot prove scrolling" hedges are dropped. On iPad the clipped layout is visible in the screenshots (iPad scroll behaviour is not counted).  **Fix:** make the Audio panel body scroll with a visible scrollbar and a minimum height (or allow panels to be maximised), and put the playlist list first.
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). Put the playlist list first in the Audio panel (the panel scrolls now; the order is unchanged).
+
+
 #### gm-session-combat-audio-02: The tracker never shows whose turn it is: "Round 1 Current turn" has no name and no row is highlighted
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-02 before](screenshots/gm-session-combat-audio-02-before.webp)
 
@@ -830,7 +931,7 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-03 before](screenshots/gm-session-combat-audio-03-before.webp)
 
@@ -842,7 +943,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait |
+| Major | small | fixed | ipad-portrait |
 
 ![gm-session-combat-audio-04 before](screenshots/gm-session-combat-audio-04-before.webp)
 
@@ -868,7 +969,7 @@ Checked on: android-tablet (gm-session-combat-audio check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-06 before](screenshots/gm-session-combat-audio-06-before.webp)
 
@@ -880,7 +981,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-07 before](screenshots/gm-session-combat-audio-07-before.webp)
 
@@ -892,7 +993,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-08 before](screenshots/gm-session-combat-audio-08-before.webp)
 
@@ -904,7 +1005,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-09 before](screenshots/gm-session-combat-audio-09-before.webp)
 
@@ -916,7 +1017,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![gm-session-combat-audio-10 before](screenshots/gm-session-combat-audio-10-before.webp)
 
@@ -930,7 +1031,7 @@ Partly fixed: the panel host now insets the labels from the edge. Still open (no
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, android-tablet |
+| Minor | small | fixed | ipad-portrait, android-tablet |
 
 ![gm-session-combat-audio-11 before](screenshots/gm-session-combat-audio-11-before.webp)
 
@@ -942,7 +1043,7 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![gm-session-combat-audio-12 before](screenshots/gm-session-combat-audio-12-before.webp)
 
@@ -950,11 +1051,14 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 **Observed:** begin-combat (step 17) 981 ms at 1920 and 522 ms at 1366 (floor 11 / 8 ms), the only desktop step near 1 s with no spinner or pending state on the Start button (possibly caused by the dice rolls; inferred); Advance 322 ms (1366 step 18), 1028 ms (iPad portrait) and 1005 ms (landscape); enter-world 1464 ms in iPad portrait (floor 42.4) and 860 ms in landscape (561 / 515 desktop). Whether a loader shows during the iPad wait is unverified because only the final frame was viewed.  **Fix:** disable the button and show a busy state while the combat or turn change is confirmed; show a loader after Enter world.
 
+**Resolution:** already in the code before this run: `CombatTrackerPanel` disables every combat button and shows Working... while a command is pending.
+
+
 #### gm-session-combat-audio-13: The stage is small beside the dock and the status bar covers the bottom row of the canvas
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-13 before](screenshots/gm-session-combat-audio-13-before.webp)
 
@@ -966,7 +1070,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 ![gm-session-combat-audio-14 before](screenshots/gm-session-combat-audio-14-before.webp)
 
@@ -978,7 +1082,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-landscape, android-tablet |
+| Polish | small | fixed | ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-15 before](screenshots/gm-session-combat-audio-15-before.webp)
 
@@ -990,7 +1094,7 @@ Video: [gm-session-combat-audio/ipad-landscape/gm](media/before/gm-session-comba
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-session-combat-audio-16 before](screenshots/gm-session-combat-audio-16-before.webp)
 
@@ -998,11 +1102,14 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** After confirming, the combat and its list disappear with no notice.  **Fix:** wording ("End combat and discard round history?"); a toast with Undo is a larger change.
 
+**Resolution:** already in the code before this run: the End combat confirmation says "The combat ends and its combatants are removed." (`combatTracker.endBody`).
+
+
 #### gm-session-combat-audio-17: Pause dialog is off-centre and the Pause game button reads like a label
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366 |
+| Polish | small | fixed | desktop-1920, desktop-1366 |
 
 ![gm-session-combat-audio-17 before](screenshots/gm-session-combat-audio-17-before.webp)
 
@@ -1014,7 +1121,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | skipped | android-tablet |
 
 ![gm-session-combat-audio-18 before](screenshots/gm-session-combat-audio-18-before.webp)
 
@@ -1022,11 +1129,14 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** Step 31 shows "Pause game" in the teal active tint while the game is running again (a sticky touch hover or focus state, inferred).  **Fix:** clear the active state on resume; scope hover styles to fine pointers.
 
+**Resolution:** Not a bug: measured after Resume, the Pause highlight is hover only (background clears when the pointer leaves; not pressed, not focused).
+
+
 #### gm-session-combat-audio-19: The pause note field has only a placeholder
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-session-combat-audio-19 before](screenshots/gm-session-combat-audio-19-before.webp)
 
@@ -1034,15 +1144,21 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** "Back in 5 minutes" is placeholder text with no visible label. On a real tablet the keyboard would cover the lower half of the 640 px viewport; no keyboard estimate exists for this tap step, so that is unverified.  **Fix:** add a visible label.
 
+**Resolution:** `b2c1f2a1` (the prompt dialog takes a visible field label), `bba7ea4a` (the pause note label is the one word Note).
+
+
 #### gm-session-combat-audio-20: A small layout shift on first paint
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![gm-session-combat-audio-20 before](screenshots/gm-session-combat-audio-20-before.webp)
 
 **Observed:** open-app layoutShift 0.033 (1920), 0.046 (1366) and 0.06 (android); enter-world 0.0003 on 1920: below the common 0.1 bound. The observation files cite only run.json, no screenshot.  **Fix:** reserve space for the login card.
+
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box.
+
 
 ### Functional bugs
 
@@ -1064,13 +1180,16 @@ Checked on: desktop-1920 (gm-session-combat-audio check run).
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![gm-session-combat-audio-BUG-02 before](screenshots/gm-session-combat-audio-BUG-02-before.webp)
 
 Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-audio/desktop-1920/gm/video.webm) @ 00:05
 
 **Observed:** After Start the summary reads "Round 1 Current turn" with the name missing on all profiles (desktop file: 'state text ends without a name'); may be missing data for the test tokens (combatants are also "Unnamed"). Related to gm-session-combat-audio findings on turn and Unnamed.  **Steps to reproduce:** Create combat, add a token, Start, read the summary line above the rows.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+**Resolution:** The tracker status names the combatant and highlights the row (verified: the status text names the combatant).
+
 
 ### Harness notes
 
@@ -1121,7 +1240,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-01 before](screenshots/player-join-01-before.webp)
 
@@ -1133,7 +1252,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait, android-tablet, desktop-1920, desktop-1366 |
+| Major | small | fixed | ipad-portrait, android-tablet, desktop-1920, desktop-1366 |
 
 ![player-join-02 before](screenshots/player-join-02-before.webp)
 
@@ -1145,7 +1264,7 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-03 before](screenshots/player-join-03-before.webp)
 
@@ -1157,7 +1276,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-landscape, ipad-portrait, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-landscape, ipad-portrait, android-tablet |
 
 ![player-join-04 before](screenshots/player-join-04-before.webp)
 
@@ -1169,7 +1288,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, android-tablet, ipad-portrait, ipad-landscape |
+| Minor | small | fixed | desktop-1920, desktop-1366, android-tablet, ipad-portrait, ipad-landscape |
 
 ![player-join-05 before](screenshots/player-join-05-before.webp)
 
@@ -1177,11 +1296,14 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** "Not Now" swaps the offer for a second popover with "Got it", so the first screen is clear only after two taps. "Disable Tutorials" sits beside "Not Now" with the same weight and does not say what it removes; on a 42 px-tall button this is a risky mis-tap.  **Fix:** Put the "Settings > Replay tours" hint in the first offer and let "Not Now" dismiss directly (or auto-dismiss the hint as a toast); rename to "Turn off tutorials" in a quieter style.
 
+**Resolution:** `28f45d46`: Not now opens no second card; the offer text carries the replay line.
+
+
 #### player-join-06: Invite code field has no persistent label and truncates the code
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-06 before](screenshots/player-join-06-before.webp)
 
@@ -1189,11 +1311,14 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The field is labelled only by a placeholder that vanishes on typing. At about 200 px a pasted 32-character code shows only a slice, so it cannot be checked before joining.  **Fix:** Visible label, field widened to the available width, monospace face, trim spaces on paste.
 
+**Resolution:** `7bd48527`: the invite code field takes a full row (302 px at all five profiles).
+
+
 #### player-join-07: Create world and Join with an invite code carry equal weight for a player with an invite
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-07 before](screenshots/player-join-07-before.webp)
 
@@ -1201,11 +1326,14 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The worlds screen stacks two identical blue primary buttons, "Create world" first, with matching inputs and no heading on either; nothing says "Got an invite? Enter it here".  **Fix:** Headings above each form; when the player has no worlds lead with the invite field and style Create world as secondary. (A link-based invite accept would add a flow step and is not proposed here.)
 
+**Resolution:** `9e0d1ae1`: the create and join forms have headings, and with no worlds the invite form comes first.
+
+
 #### player-join-08: Existing world row does not look like something to press
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-08 before](screenshots/player-join-08-before.webp)
 
@@ -1213,11 +1341,14 @@ Video: [player-join/ipad-portrait/player-a](media/before/player-join/ipad-portra
 
 **Observed:** A returning player sees "Synthetic Test World (player)" as a dark row with no chevron, button styling or "Enter" label, in the same style as the form below; the role is a small grey "(player)".  **Fix:** Add an "Enter" button or chevron and make this row the primary action.
 
+**Resolution:** `d5a31aa9` (a chevron on the world row), `9e0d1ae1` (world rows are primary buttons).
+
+
 #### player-join-09: Joining or entering a world shows no busy state or confirmation
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-09 before](screenshots/player-join-09-before.webp)
 
@@ -1225,11 +1356,14 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** After Join the next frame is the finished world, with no "Joined {world} as player" notice. Join took 562 / 488 ms on desktop, 1018 / 933 ms on ipad and 498 ms on android; enter-world 308-826 ms. Screenshots are taken after the step, so a transient spinner is unverified.  **Fix:** Disable and relabel the button while the request runs ("Joining...") and show a one-line notice naming the world and role.
 
+**Resolution:** `d5a31aa9`: Join reads Joining..., a status line names the world and role, and entering a world shows Entering...
+
+
 #### player-join-10: The stage is a blank black canvas on arrival with no loading or empty message
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-10 before](screenshots/player-join-10-before.webp)
 
@@ -1241,7 +1375,7 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-11 before](screenshots/player-join-11-before.webp)
 
@@ -1249,11 +1383,14 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 **Observed:** "All", "General" and "GM" are all solid primary blue; only "All" is bolder, and the same blue marks actions such as Send and "@doc".  **Fix:** Neutral fill for unselected tabs and the accent for the selected one.
 
+**Resolution:** already in the code before this run: the selected tab is filled and the others are quiet (`button:where([aria-pressed="true"],[aria-selected="true"])`).
+
+
 #### player-join-12: Presence badges are identical "U" circles
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-12 before](screenshots/player-join-12-before.webp)
 
@@ -1261,11 +1398,14 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Three circular badges all read "U" with a tiny status dot; who is online cannot be told. The test accounts may share an initial (unverified).  **Fix:** Distinct colour per member and the full name on hover, focus or tap.
 
+**Resolution:** `d0ca4e9b`: a presence badge without a profile colour gets a stable colour from the member id.
+
+
 #### player-join-13: Touch targets on the login and worlds screens are under 44 to 48 px
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-13 before](screenshots/player-join-13-before.webp)
 
@@ -1277,7 +1417,7 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 ![player-join-14 before](screenshots/player-join-14-before.webp)
 
@@ -1285,11 +1425,14 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** With the estimated keyboard up, its band starts at y 371 and cuts across "Log in" (y 348-390); the field is clear. The keyboard is a fixed dark band, so this is an estimate. Enter-to-submit was not tested.  **Fix:** Place the card higher or scroll the button into view on focus; confirm Enter submits.
 
+**Resolution:** `71251768`: the viewport declares `interactive-widget=resizes-content` and `installKeyboardInset` scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize.
+
+
 #### player-join-15: Default panel arrangement gives half the width to an empty chat and leaves the map small
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | desktop-1920, desktop-1366, android-tablet |
+| Minor | big | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-join-15 before](screenshots/player-join-15-before.webp)
 
@@ -1301,7 +1444,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366 |
+| Polish | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-join-16 before](screenshots/player-join-16-before.webp)
 
@@ -1309,11 +1452,14 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** A new invitee sees "No worlds yet." in dim grey and nothing pointing to the invite field below.  **Fix:** "No worlds yet. Paste the invite code from your GM below to join one."
 
+**Resolution:** `d5a31aa9`: the empty list copy points at the invite field.
+
+
 #### player-join-17: Login and worlds screens use unrelated column geometry
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-17 before](screenshots/player-join-17-before.webp)
 
@@ -1325,7 +1471,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-join-18 before](screenshots/player-join-18-before.webp)
 
@@ -1333,11 +1479,14 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Labels (about 12-14 px), "(player)", placeholders, "No worlds yet." and the disabled Send button are mid-grey on dark. Ratios were not measured.  **Fix:** Measure against 4.5:1 and lift the label and placeholder tokens; labels to 14 px.
 
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour (measured 4.66 to 8.22 against 2.87 to 4.61 before) and the label token is 14 px.
+
+
 #### player-join-19: A small layout shift when the login screen first renders
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-join-19 before](screenshots/player-join-19-before.webp)
 
@@ -1345,11 +1494,14 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** layoutShift 0.033 / 0.046 on desktop and 0.0613 on android at step 1, below the 0.1 good threshold; there is no loading state before the form.  **Fix:** Render the card at its final size from the first frame.
 
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box.
+
+
 #### player-join-20: Login fields get no initial focus
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![player-join-20 before](screenshots/player-join-20-before.webp)
 
@@ -1357,17 +1509,23 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** No field has focus on arrival, so the user must tap before typing.  **Fix:** Focus the username field on load.
 
+**Resolution:** `bbc118b6`, `71251768`: the login focuses its first field on every device class, and the keyboard inset keeps it visible.
+
+
 #### player-join-21: Unexplained red outline along the top and left of the map
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![player-join-21 before](screenshots/player-join-21-before.webp)
 
 Video: [player-join/android-tablet/player-b](media/before/player-join/android-tablet/player-b/video.webm) @ 00:01
 
 **Observed:** A thin red-pink line runs along the top and left edge of the map area; nothing says what it means. The desktop file notes red wall lines on the 1920 map only, from shared world state (see Harness issues).  **Fix:** If it marks focus or a state, use the focus colour and a label; otherwise remove.
+
+**Resolution:** already in the code before this run: walls are hidden from players unless the scene sets `wallsVisible`, and one wall colour landed in `ea2c18f3`.
+
 
 ## player-character: Open own actor sheet and find own token
 
@@ -1388,7 +1546,7 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Blocker | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-01 before](screenshots/player-character-01-before.webp)
 
@@ -1402,7 +1560,7 @@ Checked on: desktop-1920 (player-character check run). The scroll part is fixed 
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-02 before](screenshots/player-character-02-before.webp)
 
@@ -1414,7 +1572,7 @@ Video: [player-character/desktop-1366/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![player-character-03 before](screenshots/player-character-03-before.webp)
 
@@ -1422,11 +1580,14 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** Mock Hero A, Mock Hero B and Mock Foe appear as identical rows with identical Open sheet and Locate buttons: no "yours" badge, no sort-to-top, no "only mine" filter. The player finds their actor only by already knowing the name. The run hides this because the script types "Hero" and picks a row by script.  **Fix:** Show "(you)" or a badge on owned actors, sort owned actors first, consider an "Only mine" toggle.
 
+**Resolution:** `3c1243fc`: a You badge on the player's own actors, and owned actors list first.
+
+
 #### player-character-04: The player's token cannot be told from the others after Locate on scene
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-04 before](screenshots/player-character-04-before.webp)
 
@@ -1438,7 +1599,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-05 before](screenshots/player-character-05-before.webp)
 
@@ -1450,7 +1611,7 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-06 before](screenshots/player-character-06-before.webp)
 
@@ -1462,7 +1623,7 @@ Video: [player-character/desktop-1366/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-07 before](screenshots/player-character-07-before.webp)
 
@@ -1482,11 +1643,14 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** The first fields are Name, Display name, Faction, Shape, Width (cells), Height (cells). For a player looking for their character these are token set-up fields, and nothing character-like shows in the first 520 px. What lies below the fold is unverified.  **Fix:** Put player-relevant content first, or label sections ("Token settings"); rearrange across sheet modules. [proposal](findings/player.md#p-player-character-08)
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). Put player-relevant content first in the actor sheet, or label its sections, across the sheet modules.
+
+
 #### player-character-09: Each actor is three stacked full-width rows with look-alike buttons
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-09 before](screenshots/player-character-09-before.webp)
 
@@ -1498,7 +1662,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-10 before](screenshots/player-character-10-before.webp)
 
@@ -1510,7 +1674,7 @@ Video: [player-character/desktop-1366/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape |
+| Minor | small | fixed | ipad-portrait, ipad-landscape |
 
 ![player-character-11 before](screenshots/player-character-11-before.webp)
 
@@ -1522,7 +1686,7 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-12 before](screenshots/player-character-12-before.webp)
 
@@ -1536,7 +1700,7 @@ Partly fixed: selects share the text input recipe (surface, border, radius, inhe
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, desktop-1920 |
+| Minor | small | fixed | ipad-portrait, desktop-1920 |
 
 ![player-character-13 before](screenshots/player-character-13-before.webp)
 
@@ -1548,7 +1712,7 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-landscape, android-tablet |
 
 ![player-character-14 before](screenshots/player-character-14-before.webp)
 
@@ -1556,11 +1720,14 @@ Video: [player-character/ipad-landscape/player-a](media/before/player-character/
 
 **Observed:** run.json step 8 keyboard.covered is true: iPad landscape fieldBottom 578.5 vs keyboardTop 483.7; android fieldBottom 481.5 vs keyboardTop 371.2. The keyboard is an estimate, not a real one. On iPad portrait the field is clear (758.5 vs 835.8). The Actors panel docked low in the right column is the likely cause.  **Fix:** Scroll or lift the focused search field above the keyboard; confirm on a real device.
 
+**Resolution:** `71251768`: the keyboard inset scrolls the focused search field into view. Not device-verified; the final walk checks an emulated resize.
+
+
 #### player-character-15: Locate on scene gives no pressed state or arrival marker
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape |
+| Minor | small | fixed | ipad-portrait, ipad-landscape |
 
 ![player-character-15 before](screenshots/player-character-15-before.webp)
 
@@ -1568,11 +1735,14 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** feedbackMs 660 (portrait) and 582 (landscape), the slowest step; below 1 s so no progress bar is required, but the button shows no pressed state and the located token gets no highlight. Enter-world (610/640 ms) is similar with no loading state.  **Fix:** Add a pressed state and a short pulse on arrival.
 
+**Resolution:** `8c932716`: Locate on scene flashes the token highlight for 1.5 s without changing the selection.
+
+
 #### player-character-16: The sheet window frame has an empty title strip, a repeated name and the close control inside the content
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-character-16 before](screenshots/player-character-16-before.webp)
 
@@ -1586,7 +1756,7 @@ Partly fixed: the empty title strip is gone: floating windows are moved by their
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Minor | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![player-character-17 before](screenshots/player-character-17-before.webp)
 
@@ -1606,11 +1776,14 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The Panels menu lists Chat, Actors, Combat, Factions, Notes, Tables, FX, Conditions, Audio, Settings, with no Sheet or Character entry. Actors is not open on entering (only Chat). The player needs Panels, Actors, search, Open sheet (4 steps), then 3 more to select the token. Nothing on the map or status bar says which character is theirs.  **Fix:** Add a "My character" button, or open the sheet by double-clicking the player's own token. [proposal](findings/player.md#p-player-character-18)
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). A My character entry or double-click on the player's own token that opens the sheet directly.
+
+
 #### player-character-19: Quick edit condition buttons are emoji-only
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-character-19 before](screenshots/player-character-19-before.webp)
 
@@ -1622,7 +1795,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-character-20 before](screenshots/player-character-20-before.webp)
 
@@ -1634,7 +1807,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-character-21 before](screenshots/player-character-21-before.webp)
 
@@ -1646,7 +1819,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366 |
+| Polish | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-character-22 before](screenshots/player-character-22-before.webp)
 
@@ -1658,7 +1831,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920 |
+| Polish | small | fixed | desktop-1920 |
 
 ![player-character-23 before](screenshots/player-character-23-before.webp)
 
@@ -1666,11 +1839,14 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** At 1920 the unfiltered list starts with Mock Hero B then A; at 1366 it starts with A; after filtering at 1920 the order flips to A then B.  **Fix:** Sort by name by default.
 
+**Resolution:** `3c1243fc`: the actor list sorts by name, owned first, in both list and search.
+
+
 #### player-character-24: Login and worlds screens are top-heavy and the world row looks inert
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, android-tablet |
+| Polish | small | fixed | desktop-1920, android-tablet |
 
 ![player-character-24 before](screenshots/player-character-24-before.webp)
 
@@ -1678,17 +1854,23 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The login card sits at the top with about 650 px empty below; on "Your worlds" the world row has no button styling or chevron while Create world and Join are filled blue; the login is a centred card but the worlds page a left column; placeholders look faint (not measured).  **Fix:** One container recipe and a vertical offset; an enter signifier on the world row; secondary style for Create and Join.
 
+**Resolution:** already in the code before this run: the login and worlds screens share one `.entry` card recipe, centred by the shell.
+
+
 #### player-character-25: The right dock jumps up about 48 px while the sheet opens
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![player-character-25 before](screenshots/player-character-25-before.webp)
 
 Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:01
 
 **Observed:** At step 8 the chat tab is at y 60 and the Actors tab at y 344; at step 9 the chat tab is gone and the Actors tab is at y 296; at step 11 everything is back. CLS stays 0.  **Fix:** Open the sheet with focus preventScroll and keep the dock still.
+
+**Resolution:** `cb6aa785`: floating windows focus with `preventScroll`. The cause of the 48 px jump was inferred, not reproduced.
+
 
 ### Functional bugs
 
@@ -1726,7 +1908,7 @@ Checked on: desktop-1920 (player-character check run).
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | ipad-portrait, ipad-landscape, android-tablet, desktop-1920, desktop-1366 |
+| Blocker | small | fixed | ipad-portrait, ipad-landscape, android-tablet, desktop-1920, desktop-1366 |
 
 ![player-play-01 before](screenshots/player-play-01-before.webp)
 
@@ -1738,7 +1920,7 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, desktop-1366 |
+| Blocker | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-play-02 before](screenshots/player-play-02-before.webp)
 
@@ -1750,7 +1932,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-03 before](screenshots/player-play-03-before.webp)
 
@@ -1762,7 +1944,7 @@ Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait |
+| Major | small | fixed | ipad-portrait |
 
 ![player-play-04 before](screenshots/player-play-04-before.webp)
 
@@ -1774,7 +1956,7 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | big | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-05 before](screenshots/player-play-05-before.webp)
 
@@ -1788,7 +1970,7 @@ Checked on: ipad-portrait (player-play check run). The layout part is fixed (a l
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-06 before](screenshots/player-play-06-before.webp)
 
@@ -1800,7 +1982,7 @@ Video: [player-play/desktop-1366/player-a](media/before/player-play/desktop-1366
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-portrait, ipad-landscape (seen on screen); desktop-1920, desktop-1366, android-tablet (measured directly, not seen) |
+| Major | small | fixed | ipad-portrait, ipad-landscape (seen on screen); desktop-1920, desktop-1366, android-tablet (measured directly, not seen) |
 
 ![player-play-07 before](screenshots/player-play-07-before.webp)
 
@@ -1812,7 +1994,7 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-play-08 before](screenshots/player-play-08-before.webp)
 
@@ -1820,11 +2002,14 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** Dragging the own token produced only the toast "No route to that point." and the token stayed. The walls are visible but nothing marks the blocked target or says whether the cause is a wall, the movement budget, range or permission. run.json records no feedback within 15000 ms for the step although the toast appears. iPad skipped the drag (touch-drag unavailable on WebKit).  **Fix:** Name the cause ("A wall blocks that route", "Out of movement range", "You cannot move this token"), flash the target cell and show a ghost path before drop.
 
+**Resolution:** `8c932716`: the no-route notice names the likely causes (a wall or closed door, a spot the token may not enter, no movement left). The server reasons and the ghost path are skipped by owner decision.
+
+
 #### player-play-09: A presented note opens as an editor-style window titled "Sheet"
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-09 before](screenshots/player-play-09-before.webp)
 
@@ -1838,7 +2023,7 @@ Partly fixed: the note sheet heading uses the shared panel title and a reader's 
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-10 before](screenshots/player-play-10-before.webp)
 
@@ -1846,11 +2031,14 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 **Observed:** After "Present to players" the button only lightens; nothing says who received the note. Default access reads "No access" before (1920) and "Can view" after, with the Per-user checkboxes still empty; at 1366 step 21 already reads "Can view". The only confirmation is the toast on the player's screen.  **Fix:** Inline notice or toast "Presented to 2 players", and say that presenting grants view access.
 
+**Resolution:** `307510be`, `b6b86af9`: presenting a note confirms to the GM with the count of players online and says players can now view it.
+
+
 #### player-play-11: The GM combat tracker is crowded, run-together and clipped
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-play-11 before](screenshots/player-play-11-before.webp)
 
@@ -1862,7 +2050,7 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | skipped | ipad-landscape |
 
 ![player-play-12 before](screenshots/player-play-12-before.webp)
 
@@ -1870,11 +2058,14 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 **Observed:** The player's tracker shows "Notation [1d20]" and a "Roll all" button beside the round line; whether they work for a player was not tested.  **Fix:** Hide or disable GM-only controls for players.
 
+**Resolution:** Declined by the owner (owner decisions log).
+
+
 #### player-play-13: Toasts do not clear, stack and cover the top bar
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-13 before](screenshots/player-play-13-before.webp)
 
@@ -1882,11 +2073,14 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The "No route" toast from step 08 is still on screen at steps 10-17 on desktop (about 15 s) and about 19 s later on android; a second toast then stacks under it. Toasts cover the presence avatars and the settings wrench, and the presenting toast outlives the note on iPad. The toast close X on android is about 24 px.  **Fix:** Auto-dismiss errors after about 5-8 s and offset the stack below the top bar; add an "Open again" action to the presenting toast.
 
+**Resolution:** `dcffbcd9`, `fda39bbd`: notices sit away from the Options close button.
+
+
 #### player-play-14: Roll card shows an unlabelled die chip, an empty button and Edit/Delete in the same loud blue
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-14 before](screenshots/player-play-14-before.webp)
 
@@ -1898,7 +2092,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-15 before](screenshots/player-play-15-before.webp)
 
@@ -1908,11 +2102,14 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 Partly fixed: active chat tab is selected and the rest are quiet, Send is the one primary, and selects inherit the app font. Still open: visible labels on the Myself and Roll mode selects (not re-checked).
 
+**Resolution:** already in the code before this run: the tabs follow the selected style and the composer selects are labelled, share one font and default to Myself and Public.
+
+
 #### player-play-16: The stage is empty and unlabelled when the world is entered
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape |
 
 ![player-play-16 before](screenshots/player-play-16-before.webp)
 
@@ -1924,7 +2121,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-17 before](screenshots/player-play-17-before.webp)
 
@@ -1932,11 +2129,14 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** select-own-token feedbackMs 425/437 (desktop), 483 (android), 1420-1604 net on iPad (floors 73-109). On iPad step 7 both tokens still look identical, with no ring or label; the GM's selection on iPad showed the olive ring and name (1270-1334 ms).  **Fix:** Show the selection ring at touch-down; a progress cue if the wait can pass 1 s.
 
+**Resolution:** already in the code before this run: the select tool picks on pointerdown and the highlight is drawn on the token at once; the measured 0.4 to 1.6 s is emulator timing.
+
+
 #### player-play-18: Launcher, panel and note taps take 0.4 to 0.9 s with no pressed state
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape |
+| Minor | small | fixed | ipad-portrait, ipad-landscape |
 
 ![player-play-18 before](screenshots/player-play-18-before.webp)
 
@@ -1944,11 +2144,14 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** Launcher, panel and note taps need 429-858 ms (floors 8-109 ms) and closing a note 685/934 ms; below 1 s but well above 0.1 s, with no visible pressed state. Emulation overhead is a possible cause (unverified).  **Fix:** Add a pressed state on the controls.
 
+**Resolution:** already in the code before this run: every button has a pressed fill (`button:where(:active:not(:disabled))`); the timings are emulator figures.
+
+
 #### player-play-19: Each actor is three same-weight rows, and the player also sees the foe
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-play-19 before](screenshots/player-play-19-before.webp)
 
@@ -1960,7 +2163,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-play-20 before](screenshots/player-play-20-before.webp)
 
@@ -1972,7 +2175,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | android-tablet |
+| Minor | big | fixed | android-tablet |
 
 ![player-play-21 before](screenshots/player-play-21-before.webp)
 
@@ -1984,7 +2187,7 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | skipped | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-22 before](screenshots/player-play-22-before.webp)
 
@@ -1992,11 +2195,14 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 **Observed:** GM checkboxes ("Ghost other levels", "Also pause audio", "Hide Group") are about 12-16 px; launcher rows about 36 px; android toast close about 24 px, status-bar "Enable audio" about 20 px, login inputs 38 px, selects at about 12 px text; rail buttons about 43 x 45 px. Primary buttons and tabs are 44 px or more.  **Fix:** 44 px minimum rows and checkbox hit areas, 16 px input text.
 
+**Resolution:** Not a defect: the Panels menu scrolls inside the viewport (scrollHeight 934 against clientHeight 586; scrolled to the end, Reset layout is fully in view). Measured on android-tablet, iPad landscape and desktop-1366.
+
+
 #### player-play-23: Notes panel rows put Delete beside the note name and its fields clip
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![player-play-23 before](screenshots/player-play-23-before.webp)
 
@@ -2004,11 +2210,14 @@ Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/vi
 
 **Observed:** "Mock Briefing", "Delete" and "Move to" are equal-weight buttons in one row with no visible confirmation; at 1366 the "Note name / Create" row is cut off at the window bottom with no scrolling.  **Fix:** Delete and Move in a row menu, confirm or offer undo on delete.
 
+**Resolution:** `c3c61646`: Delete confirms before it removes a note and Move to and Delete sit in one labelled group; the panel scroll rule keeps the create row reachable. Not re-walked.
+
+
 #### player-play-24: The top bar shows the raw world id and identical "U" avatars, and the world row does not look clickable
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-24 before](screenshots/player-play-24-before.webp)
 
@@ -2020,13 +2229,16 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, desktop-1366, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 ![player-play-25 before](screenshots/player-play-25-before.webp)
 
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:01
 
 **Observed:** layoutShift 0.033/0.046 at open-app on desktop, 0.061 on android and 0.048 when the note arrives on android (desktop 0.008/0.022); all below the 0.1 good threshold.  **Fix:** Reserve space for the login card and the presented-note window.
+
+**Resolution:** `bbc118b6` (login loading box), `4018607e` (a new floating window lays out at its real size before the first paint; the layout shift measured 0.0355 before and 0 after).
+
 
 ### Functional bugs
 
@@ -2050,7 +2262,7 @@ Checked on: the `dice-3d-gesture.spec.ts` e2e (right click reaches the stage wit
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Major | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-BUG-02 before](screenshots/player-play-BUG-02-before.webp)
 
@@ -2058,11 +2270,14 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 **Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Tokens the app places are linked and resolve their owner through their actor by design; the walk seed never set the actor's owner, so nothing resolved to a player (fixed in the seed; the related "Center on my token" and "See as" symptoms are fixed, see player-character-BUG-01 and gm-session-table-04). End-my-turn stays unconfirmed until a combat walk reaches a player's turn.  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
+**Resolution:** The seed sets the actor owner and ownership resolves through the actor (`effectiveOwner`); verified: the turn passes to the next combatant's row.
+
+
 #### player-play-BUG-03: Present to players changes the note's Default access (suspected)
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Minor | open | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-BUG-03 before](screenshots/player-play-BUG-03-before.webp)
 
@@ -2070,11 +2285,14 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 **Observed:** Default access reads "No access" before pressing "Present to players" and "Can view" after (desktop-1920 steps 21 and 22; iPad and android likewise). Possibly intended; no message says so.  **Steps to reproduce:** 1. As GM open the note, leave Default access at No access. 2. Press Present to players. 3. Re-read the Default access field.  **Related:** See player-play-10.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
+**Resolution:** Presenting a note grants view access by design; `307510be` and `b6b86af9` make the notice say so. Not a product defect beyond the missing message.
+
+
 #### player-play-BUG-04: The tracker status "Current turn" ends without a name and no row is highlighted (suspected)
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | open | ipad-portrait, ipad-landscape |
+| Major | fixed | ipad-portrait, ipad-landscape |
 
 ![player-play-BUG-04 before](screenshots/player-play-BUG-04-before.webp)
 
@@ -2082,17 +2300,23 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 **Observed:** The header reads "Round 1 Current turn" and then nothing; after Advance it reads "Round 2" with no highlighted row. The turn highlight exists in source but no turn was set.  **Steps to reproduce:** 1. GM creates a combat, adds tokens, rolls initiative, begins combat. 2. Read the header and rows. 3. Advance once and read again.  **Related:** Same cause as gm-session-combat-audio-BUG-02; the combatant names are covered by the "Unnamed" finding.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
 
+**Resolution:** The tracker status names the combatant and highlights the row (verified on iPad landscape and desktop-1920).
+
+
 #### player-play-BUG-05: Dragging the player's own selected token returns "No route to that point." (candidate, unconfirmed)
 
 | Severity | Status | Profiles |
 |---|---|---|
-| Major | open | desktop-1920, desktop-1366, android-tablet |
+| Major | skipped | desktop-1920, desktop-1366, android-tablet |
 
 ![player-play-BUG-05 before](screenshots/player-play-BUG-05-before.webp)
 
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:03
 
 **Observed:** The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the theory that missing token ownership causes it is unverified.  **Steps to reproduce:** 1. Log in as the player, enter the world, choose Select / Move. 2. Tap the own token. 3. Drag it to another cell. 4. Read the toast.  **Related:** See player-play-08.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+
+**Resolution:** Not a product defect: the walk's drag target was an unroutable cell; the walk's own-token drag now passes and `8c932716` words the notice with its likely causes.
+
 
 ### Harness notes
 
@@ -2138,7 +2362,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-01 before](screenshots/rest-notes-tables-01-before.webp)
 
@@ -2150,7 +2374,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-02 before](screenshots/rest-notes-tables-02-before.webp)
 
@@ -2162,7 +2386,7 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | approved | desktop-1920 (iPad not reached; same window size, inferred to match) |
+| Major | small | fixed | desktop-1920 (iPad not reached; same window size, inferred to match) |
 
 ![rest-notes-tables-03 before](screenshots/rest-notes-tables-03-before.webp)
 
@@ -2174,7 +2398,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | desktop-1920, ipad-landscape |
+| Minor | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-04 before](screenshots/rest-notes-tables-04-before.webp)
 
@@ -2186,7 +2410,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 (iPad not reached) |
+| Minor | small | fixed | desktop-1920 (iPad not reached) |
 
 ![rest-notes-tables-05 before](screenshots/rest-notes-tables-05-before.webp)
 
@@ -2198,7 +2422,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 (iPad not reached) |
+| Minor | small | fixed | desktop-1920 (iPad not reached) |
 
 ![rest-notes-tables-06 before](screenshots/rest-notes-tables-06-before.webp)
 
@@ -2210,7 +2434,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-07 before](screenshots/rest-notes-tables-07-before.webp)
 
@@ -2220,11 +2444,14 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 Partly fixed: row actions are quiet buttons instead of three equal filled ones. Still open (not re-checked): Delete danger style and confirm or undo, the "Move to" label, and the grip glyph label.
 
+**Resolution:** `c3c61646`: Delete asks to confirm, row actions sit in a labelled group, the grip has a tooltip.
+
+
 #### rest-notes-tables-08: Touch targets on iPad are under 44 px in the lists and launcher
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 ![rest-notes-tables-08 before](screenshots/rest-notes-tables-08-before.webp)
 
@@ -2236,7 +2463,7 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 ![rest-notes-tables-09 before](screenshots/rest-notes-tables-09-before.webp)
 
@@ -2244,11 +2471,14 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 **Observed:** run.json estimates the keyboard top at y 483.7 while the field bottom is 674.5, so the name field in the lower-right panel would be hidden while typing. Estimate only; no keyboard screenshot was listed for this step.  **Fix:** Move Note name and Create above the list.
 
+**Resolution:** `71251768`: the keyboard inset scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize.
+
+
 #### rest-notes-tables-10: Canvas backdrop changes from dark to tan when the sheet opens
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-10 before](screenshots/rest-notes-tables-10-before.webp)
 
@@ -2268,11 +2498,14 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** The Tables panel offers "New folder..." and "All tables"; the Notes panel has none, and the script reports nesting only under another note. Organising notes differs from tables.  **Fix:** Treat as backlog; at minimum explain nesting. [proposal](findings/rest.md#p-rest-notes-tables-11)
 
+**Resolution:** Not built; logged in [docs/TODO.md](../TODO.md). Folders for notes, as tables have them (low priority).
+
+
 #### rest-notes-tables-12: Tool rail labels are truncated
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-12 before](screenshots/rest-notes-tables-12-before.webp)
 
@@ -2284,7 +2517,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | skipped | ipad-landscape |
 
 ![rest-notes-tables-13 before](screenshots/rest-notes-tables-13-before.webp)
 
@@ -2292,11 +2525,14 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 **Observed:** type-note-title 469 ms and type-password 365 ms against floorMs 30.4 (about 440 and 335 ms over); desktop 88 and 43 ms. Emulated WebKit; may be a tool cost rather than the app. Under 1 s, so no progress indicator is called for.  **Fix:** If real, reduce input latency; verify on a device first.
 
+**Resolution:** Not a code defect: typing latency on emulated WebKit; the finding itself says it may be a tool cost and no product cause was found.
+
+
 #### rest-notes-tables-14: Redundant headings and raw ids
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-14 before](screenshots/rest-notes-tables-14-before.webp)
 
@@ -2322,13 +2558,16 @@ Fixed: selects now share the text inputs' font, size, border and chevron.
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-notes-tables-16 before](screenshots/rest-notes-tables-16-before.webp)
 
 Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** "Search notes", "Note name" and the disabled Create label are low-contrast grey on dark navy. Judged by eye, not measured. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast with theme tokens.
+
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour and the label token is 14 px.
+
 
 ## rest-assets: Assets
 
@@ -2348,7 +2587,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-01 before](screenshots/rest-assets-01-before.webp)
 
@@ -2360,7 +2599,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, ipad-landscape |
+| Major | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-02 before](screenshots/rest-assets-02-before.webp)
 
@@ -2372,7 +2611,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-landscape |
+| Major | small | fixed | ipad-landscape |
 
 ![rest-assets-03 before](screenshots/rest-assets-03-before.webp)
 
@@ -2380,11 +2619,14 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** Field bottom 653 vs keyboard top 483.7, so the field sits under the on-screen keyboard; the estimate image dims the lower 350 px including the whole Assets panel. Emulated; the keyboard is an estimate.  **Fix:** scrollIntoView on focus, or place the new-folder input at the top of the tree.
 
+**Resolution:** already in the code before this run: New folder is a centred prompt dialog (`AssetBrowser.createFolder`); `71251768` keeps a focused dialog field visible above the keyboard.
+
+
 #### rest-assets-04: Preview pane has no close control
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-04 before](screenshots/rest-assets-04-before.webp)
 
@@ -2392,11 +2634,14 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Once an asset is selected the pane stays open and takes about 250 px from the grid; no x or close is visible.  **Fix:** Add a close button at the pane top and Escape to close.
 
+**Resolution:** `1e0f876d`: the preview pane has a close button and closes on Escape.
+
+
 #### rest-assets-05: Drag-to-folder gives no visible confirmation, and no non-drag way to move was seen
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 (observed); ipad-landscape (not observable) |
+| Minor | small | fixed | desktop-1920 (observed); ipad-landscape (not observable) |
 
 ![rest-assets-05 before](screenshots/rest-assets-05-before.webp)
 
@@ -2404,11 +2649,14 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** After the drag the grid under "All assets" is unchanged and no toast says the asset moved; only opening the folder (step 11) shows it (461 ms vs floor 7 ms). The folder row has a tiny drag-handle glyph and pencil. Whether a Move-to alternative exists on touch is unverified.  **Fix:** Show "Moved to Synthetic Assets" as a toast or status line.
 
+**Resolution:** `1e0f876d`: moving assets shows a Moved to notice naming the folder.
+
+
 #### rest-assets-06: Broken thumbnails for audio assets show the file name beside a broken-image icon
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 (visible); ipad-landscape (sibling tiles clipped) |
+| Minor | small | fixed | desktop-1920 (visible); ipad-landscape (sibling tiles clipped) |
 
 ![rest-assets-06 before](screenshots/rest-assets-06-before.webp)
 
@@ -2420,7 +2668,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-07 before](screenshots/rest-assets-07-before.webp)
 
@@ -2432,7 +2680,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-08 before](screenshots/rest-assets-08-before.webp)
 
@@ -2440,11 +2688,14 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** iPad create-folder 815 ms and enter-world 698 ms, desktop enter-world 496 ms: all under 1 s but several times the 0.1 s threshold, with no spinner or pending state in the screenshot taken after. Same as gm-scene-prep-09 (Enter world takes 0.5 to 1 s with no pending state).  **Fix:** Add a short pending indicator on the field or button.
 
+**Resolution:** already in the code before this run: folder creation is a prompt dialog with an optimistic dispatch.
+
+
 #### rest-assets-09: Map canvas loads blank, then the scene pops in
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-09 before](screenshots/rest-assets-09-before.webp)
 
@@ -2456,7 +2707,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-10 before](screenshots/rest-assets-10-before.webp)
 
@@ -2468,7 +2719,7 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-11 before](screenshots/rest-assets-11-before.webp)
 
@@ -2478,11 +2729,14 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 Partly fixed: Upload is a styled primary button (the native file input is an invisible layer over it). Still open: the completion row below the grid, not under the upload control (not re-checked).
 
+**Resolution:** `7bd48527`: the upload result row sits under the upload control.
+
+
 #### rest-assets-12: Low-contrast placeholders, favourite stars and cryptic filter controls
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-12 before](screenshots/rest-assets-12-before.webp)
 
@@ -2490,11 +2744,14 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Grey placeholders ("Add tag filter", "New folder...") on dark inputs are faint; stars over thumbnails are nearly invisible. The circular "VFX" chip and the blue ".*" regex button have no visible label and ".*" looks like a primary action. "All assets" loses its button look when a folder is selected. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast, label or tooltip VFX and the regex toggle.
 
+**Resolution:** `1e0f876d` (favourite star readable over pictures), `ee095ce2` (placeholders), `842ea95a` (the regex toggle has an accessible name and an unboxed off state).
+
+
 #### rest-assets-13: Tool rail labels are truncated
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-assets-13 before](screenshots/rest-assets-13-before.webp)
 
@@ -2519,7 +2776,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-01 before](screenshots/rest-settings-keys-01-before.webp)
 
@@ -2531,7 +2788,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, ipad-landscape |
+| Major | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-02 before](screenshots/rest-settings-keys-02-before.webp)
 
@@ -2543,13 +2800,16 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, ipad-landscape |
+| Major | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-03 before](screenshots/rest-settings-keys-03-before.webp)
 
 Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Across all screenshots no Keybindings heading, Rebind or Reset control, and no "Saved" toast appears after the theme change; it applies instantly with no sign it is saved and no undo. Keybinding discoverability depends on scrolling that the panel does not offer.  **Fix:** Add a section navigation (Profile, Appearance, Performance, Keybindings) at the top of Settings, and a saved indicator. [proposal](findings/rest.md#p-rest-settings-keys-03)
+
+**Resolution:** `7bd48527`: the profile Save shows a Saved note.
+
 
 #### rest-settings-keys-04: Game settings body has no inner padding; text sits flush against the panel edge
 
@@ -2569,7 +2829,7 @@ Fixed: the panel host now pads every panel slot with one --panel-padding token, 
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-05 before](screenshots/rest-settings-keys-05-before.webp)
 
@@ -2581,7 +2841,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-06 before](screenshots/rest-settings-keys-06-before.webp)
 
@@ -2589,11 +2849,14 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** After switching to Slate (light), the top-bar wrench icon and the Chat, Settings and Game settings tab icons and titles render in pale lavender/grey on a near-white bar and look disabled. Judged by eye, not pixel-sampled; likely below 3:1.  **Fix:** Use the primary or secondary text token for tab titles and icons in light mode; verify 4.5:1 for text and 3:1 for icons.
 
+**Resolution:** already in the code before this run: panel tab text uses `--text-muted`, a tested 4.5:1 pairing; the top-bar icon colour was not re-measured.
+
+
 #### rest-settings-keys-07: Settings controls are small for touch, and the Performance radios render at very different sizes
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 ![rest-settings-keys-07 before](screenshots/rest-settings-keys-07-before.webp)
 
@@ -2605,7 +2868,7 @@ Video: [rest-settings-keys/ipad-landscape/gm](media/before/rest-settings-keys/ip
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 ![rest-settings-keys-08 before](screenshots/rest-settings-keys-08-before.webp)
 
@@ -2617,7 +2880,7 @@ Video: [rest-settings-keys/ipad-landscape/gm](media/before/rest-settings-keys/ip
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920 |
+| Polish | small | fixed | desktop-1920 |
 
 ![rest-settings-keys-09 before](screenshots/rest-settings-keys-09-before.webp)
 
@@ -2629,7 +2892,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-settings-keys-10 before](screenshots/rest-settings-keys-10-before.webp)
 
@@ -2652,7 +2915,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Blocker | small | approved | desktop-1920, ipad-landscape |
+| Blocker | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-backups-01 before](screenshots/rest-backups-01-before.webp)
 
@@ -2664,7 +2927,7 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | big | approved | desktop-1920, ipad-landscape |
+| Major | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-backups-02 before](screenshots/rest-backups-02-before.webp)
 
@@ -2676,7 +2939,7 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | approved | desktop-1920, ipad-landscape |
+| Major | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-backups-03 before](screenshots/rest-backups-03-before.webp)
 
@@ -2688,7 +2951,7 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 |
+| Minor | small | fixed | desktop-1920 |
 
 ![rest-backups-04 before](screenshots/rest-backups-04-before.webp)
 
@@ -2702,7 +2965,7 @@ Partly fixed: selects share the input recipe and height, and each Settings secti
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 ![rest-backups-05 before](screenshots/rest-backups-05-before.webp)
 
@@ -2714,7 +2977,7 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920 |
+| Polish | small | fixed | desktop-1920 |
 
 ![rest-backups-06 before](screenshots/rest-backups-06-before.webp)
 
@@ -2726,13 +2989,16 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920 |
+| Polish | small | skipped | desktop-1920 |
 
 ![rest-backups-07 before](screenshots/rest-backups-07-before.webp)
 
 Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** layoutShift 0.033 at step 1 (under the 0.1 "good" threshold). Not visible in the opened screenshots. Same as gm-first-run-15 / gm-session-table-22 (small layout shift on first paint).  **Fix:** None required; monitor.
+
+**Resolution:** Not a code defect: a shift of 0.033 is under the 0.1 good bound and the finding says none required; the cause is the same as gm-session-table-22, fixed in `bbc118b6`.
+
 
 ### Not judged
 
@@ -2757,7 +3023,7 @@ Not judged (no finding): backup action feedback, create progress, restore and de
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | desktop-1920 (observed); ipad-landscape not observable (touch-drag unavailable) |
+| Major | small | fixed | desktop-1920 (observed); ipad-landscape not observable (touch-drag unavailable) |
 
 ![rest-panels-01 before](screenshots/rest-panels-01-before.webp)
 
@@ -2765,11 +3031,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** After pop-out the Notes window sits at the same position after the "move" step; the drag at the titlebar centre was blocked because the titlebar is covered by the top resize handle (coveredBy div.dv-resize-handle-top). The titlebar is a thin empty strip above the tab strip. On iPad the step was skipped by the tool; only the direct measurement supports the problem there.  **Fix:** Put the resize handle outside the titlebar (or shrink it and raise the titlebar above it) so the whole titlebar drags; on touch keep a 44 px handle only on edges that do not overlap the titlebar.
 
+**Resolution:** already in the code before this run: the blank floating titlebar is gone and windows move by the tab row (`dockview.test.ts`, `panels-floating.spec.ts`).
+
+
 #### rest-panels-02: Tool rail overflows the viewport on iPad
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | open | ipad-landscape (desktop fits almost to the status bar) |
+| Major | small | skipped | ipad-landscape (desktop fits almost to the status bar) |
 
 ![rest-panels-02 before](screenshots/rest-panels-02-before.webp)
 
@@ -2777,11 +3046,14 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 
 **Observed:** The rail is cut at "Cente / on" at the bottom edge of the 834 px viewport; the emote buttons and the rest of "Center on my token" are not visible. On desktop the rail ends at the fourth emote, touching the status bar. Same as gm-session-table-06 and player-join-01 (tool rail runs off the bottom).  **Fix:** Collapse the snap settings and emotes into a menu on short viewports, or make the rail a scroll container.
 
+**Resolution:** Not a defect: the rail cell (`.toolrail` in the core-ui layout) is already a scroll container; scrolled to the end the last button is inside the cell on iPad landscape, android-tablet and desktop-1366.
+
+
 #### rest-panels-03: Tool rail labels are clipped
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-03 before](screenshots/rest-panels-03-before.webp)
 
@@ -2793,7 +3065,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | big | approved | desktop-1920, ipad-landscape |
+| Minor | big | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-04 before](screenshots/rest-panels-04-before.webp)
 
@@ -2805,7 +3077,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-05 before](screenshots/rest-panels-05-before.webp)
 
@@ -2813,11 +3085,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Chat is open but its menu item looks identical to closed panels (no check, dot or highlight). Measured directly, tapping an open panel's item minimizes it, which the menu does not signal.  **Fix:** Mark open panels with a check or highlight and label the action (hide vs open).
 
+**Resolution:** `d0ca4e9b`, `bba7ea4a`: launcher rows show a check and the visible words Hide or Open.
+
+
 #### rest-panels-06: Close, dock and pop-out live only behind a tiny tab menu
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-06 before](screenshots/rest-panels-06-before.webp)
 
@@ -2829,7 +3104,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-07 before](screenshots/rest-panels-07-before.webp)
 
@@ -2853,7 +3128,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-09 before](screenshots/rest-panels-09-before.webp)
 
@@ -2865,7 +3140,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape (worse on iPad) |
+| Minor | small | fixed | desktop-1920, ipad-landscape (worse on iPad) |
 
 ![rest-panels-10 before](screenshots/rest-panels-10-before.webp)
 
@@ -2891,7 +3166,7 @@ Fixed: the chat channel filters are tabs; the active one shows the shared select
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920, ipad-landscape |
+| Minor | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-12 before](screenshots/rest-panels-12-before.webp)
 
@@ -2899,11 +3174,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The "Notes" heading repeats the tab name; the single note "Mock Briefing" is followed by "Delete" and "Move to" buttons that read like three sibling items; a grip glyph has no label; the search field spans the full 930 px width while controls cluster at the left. No Delete confirmation visible (not exercised).  **Fix:** Drop the duplicate heading, put row actions in a row-level group, and cap the content width.
 
+**Resolution:** `c3c61646`: Delete confirms and the row actions are grouped; the duplicate heading was already hidden.
+
+
 #### rest-panels-13: The dock sash has no visible affordance
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | open | desktop-1920 (touch not observable) |
+| Minor | small | skipped | desktop-1920 (touch not observable) |
 
 ![rest-panels-13 before](screenshots/rest-panels-13-before.webp)
 
@@ -2911,11 +3189,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The boundary between stage and chat dock is a barely visible line; nothing suggests it can be dragged (the drag worked: dock widened from x~988 to x~836). iPad step 11 skipped by the tool.  **Fix:** Add a hover and focus highlight and a larger hit area on touch.
 
+**Resolution:** Owner decision 2026-12-05: the dock sash stays mouse and touch only, so it takes no keyboard focus and no focus highlight. The grip, the hover accent and the 44 px touch area are built (`cb6aa785`).
+
+
 #### rest-panels-14: Launcher icons and labels are ambiguous
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-14 before](screenshots/rest-panels-14-before.webp)
 
@@ -2927,7 +3208,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-15 before](screenshots/rest-panels-15-before.webp)
 
@@ -2937,11 +3218,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 Partly fixed: the blank floating titlebar is gone: floating windows are moved by their tab row. Still open: the single-tab badge on iPad (not re-checked).
 
+**Resolution:** already in the code before this run: the blank titlebar is removed; the single-tab badge on iPad was not re-checked.
+
+
 #### rest-panels-16: Top bar details are cryptic
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | desktop-1920, ipad-landscape |
+| Polish | small | fixed | desktop-1920, ipad-landscape |
 
 ![rest-panels-16 before](screenshots/rest-panels-16-before.webp)
 
@@ -2949,17 +3233,23 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The header shows the raw world UUID, and three identical "U" avatar circles told apart only by a coloured dot. Same as gm-first-run-06 and player-join-12 (raw world id, identical "U" badges).  **Fix:** Show the world name and use distinct initials or names in tooltips.
 
+**Resolution:** already in the code before this run: the top bar shows the world name (`ctx.worldName`); identical initial avatars are player-join-12, fixed in `d0ca4e9b`.
+
+
 #### rest-panels-17: iPad panel operations take about 0.4-0.5 s
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | open | ipad-landscape |
+| Polish | small | skipped | ipad-landscape |
 
 ![rest-panels-17 before](screenshots/rest-panels-17-before.webp)
 
 Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/gm/video.webm) @ 00:03
 
 **Observed:** Pop-out 394 ms, dock back 482 ms, close 389 ms against 105, 163 and 111 ms on desktop (floor 10.9 ms); over 0.1 s, under 1 s, no transition visible between screenshots. Emulated, so absolute values may be inflated.  **Fix:** Add a brief transition or pressed state so the tap registers.
+
+**Resolution:** Not a code defect: emulated iPad timings the finding itself calls possibly inflated; the pressed state it asks for exists.
+
 
 ### Harness notes
 

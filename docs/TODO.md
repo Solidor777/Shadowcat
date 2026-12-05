@@ -282,11 +282,6 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 - TODO: Decide how the login screen avoids showing "Shadowcat" twice (the brand line and the card
   heading). No separate log-in title string exists; the fix is one new locale key and a heading change.
 
-- TODO: Actor-level token editors (facing vision, nameplate, bars, visual kind) so a GM can set them
-  before placing a token. The ruling was to show them in the actor sheet; not built, because the actor
-  sheet module cannot import the actors module. Options: (a) move the editors to ui-kit (public API, a
-  new dependency on formula); (b) a new sheet-section contract that the actors module contributes into
-  (recommended with (a)); (c) a workspace dependency between the two modules (breaks the seam rule).
 - TODO: Approve labels for five settings missing from the approved list: Map offset X, Map offset Y,
   Map scale, Grid opacity, Edit grid ("Map offset X" is three words). Also decide the case of
   "User settings" against "World Settings" (the built label is "World Settings").
@@ -306,6 +301,14 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 - TODO: Undo the alphabetical re-sort of the dependency list in `src/client/shell/package.json`, which
   came in with the two font packages and hides the real change.
 
+## Approved UX audit findings (not built)
+- TODO: gm-scene-prep-07: add an inline rename to each scene row; a scene shows only as "Scene N" today. (big)
+- TODO: gm-session-table-21: open the Scenes panel by default for a GM with no active scene. The empty stage already shows an Open Scenes button; the panel still starts closed. (big)
+- TODO: gm-session-combat-audio-01: put the playlist list first in the Audio panel. The panel scrolls now; the order is unchanged. (small)
+- TODO: player-character-08: put player-relevant content first in the actor sheet, or label its sections, across the sheet modules. (big)
+- TODO: player-character-18: add a "My character" entry, or open the sheet by double-clicking the player's own token. (big)
+- TODO: rest-notes-tables-11: folders for notes, as tables have them. Low priority. (big)
+
 ## Actionable now — UI polish follow-ups
 - TODO: Add a walk profile narrower than 48rem; the compact asset browser and the compact panel
   switcher are never walked today.
@@ -319,6 +322,9 @@ so they wait for a ruling rather than shipping with the uncontested batch.
 
 ## Needs the final CI pass or a physical device
 
+- TODO: Real-tablet check that an on-screen keyboard no longer hides the focused field (player-join-14, player-character-14,
+  rest-notes-tables-09): the viewport meta `interactive-widget=resizes-content` and `installKeyboardInset` are proved only in jsdom
+  and an emulated resize, and Android and iPad treat the viewport meta differently.
 - TODO: Real-iPad check that the map shows after load (the stage reveal wait), and that it still shows
   after rotating the iPad or opening Split View and closing it. The test browser's blank stage after a
   resize is a Playwright WebKit capture fault, so only a real device settles it. Also a real iPad and
