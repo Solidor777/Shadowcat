@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+import { parse as parseSvelte } from "svelte/compiler";
 import ts from "typescript";
 import { isDirectEntry } from "./lib/is-main.mjs";
 import { GENERATED_ROOT, repoFiles, under } from "./lib/gate-corpus.mjs";
@@ -824,7 +825,7 @@ function createOverlayHost(options, overlay) {
  * compiler options and a real (overlaid) filesystem, and returns each root's own
  * diagnostics — never the whole program's, so one example's failure never appears
  * charged against a sibling. */
-function compileOverlay(options, overlay) {
+export function compileOverlay(options, overlay) {
   const host = createOverlayHost(options, overlay);
   const roots = [...overlay.keys()];
   const program = ts.createProgram(roots, options, host);
@@ -1020,6 +1021,37 @@ export function remapOffsetAfterEdits(offset, replacements) {
   return offset + delta;
 }
 
+/** Declarations making every TOP-LEVEL `{#snippet name(params)}` of `svelteText` visible
+ * to the script, one `declare const name: import("svelte").Snippet<[...]>;` line each.
+ * Rule: Svelte 5 docs ("Snippets" > "Referencing snippets"): a snippet declared at the top
+ * level of the component can be referenced from the `<script>` block, because the compiler
+ * hoists it; a snippet nested in an element or block (`{#if}`, `{#each}`, ...) is scoped to
+ * that node and is NOT visible, so only `fragment.nodes` of the parsed component are read.
+ * The tuple carries each parameter's declared type (`any` when the parameter is
+ * unannotated; `T?` for an optional or defaulted one; `...T` for a rest one), so a script
+ * misusing a snippet's parameters is still diagnosed. Returns "" when there are none. */
+function topLevelSnippetDeclarations(svelteText) {
+  // A `<style>` body is blanked (same length, so offsets hold): the parser validates it as
+  // plain CSS and rejects the preprocessor syntax (`//` comments, nesting) `lang="scss"`
+  // blocks carry; the template, the only input read here, is untouched.
+  const template = svelteText.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_m, open, body, close) => open + " ".repeat(body.length) + close);
+  const { fragment } = parseSvelte(template, { modern: true });
+  let out = "";
+  for (const node of fragment.nodes) {
+    if (node.type !== "SnippetBlock") continue;
+    const paramTexts = node.parameters.map((p) => template.slice(p.start, p.end));
+    const arrow = ts.createSourceFile("snippet.ts", `(${paramTexts.join(", ")}) => 0`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const fn = arrow.statements[0].expression;
+    const elements = fn.parameters.map((p) => {
+      const type = p.type === undefined ? "any" : p.type.getText(arrow);
+      if (p.dotDotDotToken !== undefined) return `...${type}`;
+      return p.questionToken !== undefined || p.initializer !== undefined ? `${type}?` : type;
+    });
+    out += `declare const ${node.expression.name}: import("svelte").Snippet<[${elements.join(", ")}]>;\n`;
+  }
+  return out;
+}
+
 /** Extracts a Svelte SFC's TypeScript-bearing script content and the data needed to
  * relate a position inside it back to the real `.svelte` file. A `<script module>`
  * block's body (if present) is placed before the instance `<script>` block's body —
@@ -1029,7 +1061,9 @@ export function remapOffsetAfterEdits(offset, replacements) {
  * legitimate, individually-reported dispositions (see `main`'s `.svelte` handling).
  * Otherwise returns `hostText` — with every `bind:this={name}` target's declaration
  * marked definitely-assigned via `markBindThisAssigned` (see that function's own doc
- * for why this is correct rather than a suppression) — plus:
+ * for why this is correct rather than a suppression), followed by the declarations of
+ * every top-level template snippet (`topLevelSnippetDeclarations`; appended after all
+ * script text so no offset or line mapping below shifts) — plus:
  * - `toHostOffset(svelteOffset)`: translates a character offset in the ORIGINAL SFC
  *   text (e.g. `commentEnd`, from `extractExamples`) to the equivalent offset in
  *   `hostText`, for `findEnclosingClassTarget`. Returns null when the offset falls
@@ -1101,7 +1135,7 @@ export function extractSvelteHost(svelteText) {
     return raw === null ? null : remapOffsetAfterEdits(raw, replacements);
   };
 
-  return { hostText: markedHostText, toHostOffset, toSvelteLine, bindThisMarked };
+  return { hostText: markedHostText + topLevelSnippetDeclarations(svelteText), toHostOffset, toSvelteLine, bindThisMarked };
 }
 
 /** Compiles every compilable free-function-wrapper example extracted from `.svelte`

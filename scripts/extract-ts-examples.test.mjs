@@ -27,6 +27,7 @@ import {
   extractBindThisSimpleIdentifiers,
   markBindThisAssigned,
   remapOffsetAfterEdits,
+  compileOverlay,
 } from "./extract-ts-examples.mjs";
 import ts from "typescript";
 
@@ -930,6 +931,70 @@ describe("extractSvelteHost", () => {
     const got = extractSvelteHost(src);
     expect(got.hostText).toContain("let refs: Record<string, HTMLElement> = {};");
     expect(got.bindThisMarked.size).toBe(0);
+  });
+});
+
+describe("extractSvelteHost top-level snippets", () => {
+  const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..");
+  const options = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    types: ["svelte"],
+    ...EXAMPLE_HYGIENE_OVERRIDES,
+  };
+  let counter = 0;
+  /** Compiles the first @example of `src` against its extracted host and returns the diagnostic texts. */
+  const diagnosticsFor = (src) => {
+    const host = extractSvelteHost(src);
+    const ex = extractExamples(src)[0];
+    const analyzed = analyzeExample(ex.code);
+    const virtualPath = join(repoRoot, "scripts", `__doctest_test_snippet_${counter++}__.doctest0.ts`).split(sep).join("/");
+    const overlay = new Map([[virtualPath, buildVirtualText(host.hostText, { ...ex, ...analyzed }, hostTopLevelBindings(host.hostText))]]);
+    return compileOverlay(options, overlay)
+      .get(virtualPath)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  };
+  const component = (template, example) =>
+    [
+      template,
+      '<script lang="ts">',
+      "  /**",
+      "   * @example",
+      "   * ```ts",
+      `   * ${example}`,
+      "   * ```",
+      "   */",
+      "  function controlHost(): void {}",
+      "</script>",
+      "",
+    ].join("\n");
+
+  it("a top-level snippet referenced by the script resolves, typed by its declared parameters", () => {
+    const tpl = "{#snippet controlRow(label: string, count?: number)}<p>{label}{count}</p>{/snippet}";
+    expect(diagnosticsFor(component(tpl, "const s: import('svelte').Snippet<[string, number?]> = controlRow;"))).toEqual([]);
+    expect(diagnosticsFor(component(tpl, "const bad: number = controlRow;"))).not.toEqual([]);
+  });
+
+  it("a scss <style> block with // comments does not stop snippet extraction", () => {
+    const tpl = "{#snippet controlRow()}<p>x</p>{/snippet}\n<style lang=\"scss\">\n  p {\n    // comment\n    --v: 1;\n  }\n</style>";
+    expect(diagnosticsFor(component(tpl, "void controlRow;"))).toEqual([]);
+  });
+
+  it("a misspelled snippet name still fails", () => {
+    const tpl = "{#snippet controlRow()}<p>x</p>{/snippet}";
+    const got = diagnosticsFor(component(tpl, "void controlRowz;"));
+    expect(got.some((m) => m.includes("Cannot find name 'controlRowz'"))).toBe(true);
+  });
+
+  it("a snippet nested in a block or element is not made visible", () => {
+    const inBlock = "{#if true}{#snippet controlNested()}<p>x</p>{/snippet}{/if}";
+    const inElement = "<div>{#snippet controlInEl()}<p>x</p>{/snippet}</div>";
+    expect(diagnosticsFor(component(inBlock, "void controlNested;")).some((m) => m.includes("Cannot find name 'controlNested'"))).toBe(true);
+    expect(diagnosticsFor(component(inElement, "void controlInEl;")).some((m) => m.includes("Cannot find name 'controlInEl'"))).toBe(true);
   });
 });
 
