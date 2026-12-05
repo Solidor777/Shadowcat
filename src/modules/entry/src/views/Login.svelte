@@ -1,6 +1,7 @@
 <script lang="ts">
   import { login } from "../entryApi";
-  import { t, PasswordField } from "@shadowcat/ui-kit";
+  import { onMount } from "svelte";
+  import { t, PasswordField, deviceClass } from "@shadowcat/ui-kit";
 
   let {
     onAuthed,
@@ -13,6 +14,14 @@
   let password = $state("");
   let error = $state(false);
   let busy = $state(false);
+  /** The username input, focused on arrival so a keyboard user can type at once. */
+  let usernameEl = $state<HTMLInputElement | null>(null);
+
+  // A touch device would open its on-screen keyboard over the card, so only a mouse-and-keyboard
+  // device (`deviceClass() === "pc"`) gets the initial focus.
+  onMount(() => {
+    if (deviceClass() === "pc") usernameEl?.focus();
+  });
 
   /**
    * Handle the login form submit: authenticate, then notify the parent on
@@ -39,7 +48,7 @@
 <main class="entry">
   <h1>{t("login.title")}</h1>
   <form onsubmit={submit}>
-    <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
+    <label>{t("common.username")} <input bind:this={usernameEl} bind:value={username} autocomplete="username" /></label>
     <PasswordField bind:value={password} label={t("common.password")} autocomplete="current-password" />
     <div class="error-slot">
       {#if error}<p role="alert">{t("login.error")}</p>{/if}

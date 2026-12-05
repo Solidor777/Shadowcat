@@ -117,6 +117,14 @@ test("the loading step shows the entry.loading text under the brand", () => {
   expect(mark.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+test("the loading step is a card-shaped box with the same recipe the login card uses", () => {
+  vi.spyOn(entryApi, "getConfig").mockReturnValue(new Promise(() => {}));
+  render(Entry, props);
+  const box = screen.getByText("Loading…").closest("main.entry");
+  expect(box).toBeTruthy();
+  expect(box?.getAttribute("aria-busy")).toBe("true");
+});
+
 test("uninitialized server shows Setup", async () => {
   vi.spyOn(entryApi, "getConfig").mockResolvedValue({ initialized: false, tls: TLS, onboardingEnabled: true });
   vi.spyOn(entryApi, "getMe").mockResolvedValue(null);

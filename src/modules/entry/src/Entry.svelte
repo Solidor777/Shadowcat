@@ -90,7 +90,9 @@
   {:else if step === "worlds"}
     <WorldSelect onEnter={onEnterWorld} />
   {:else}
-    <p class="connecting">{t("entry.loading")}</p>
+    <main class="entry loading" aria-busy="true">
+      <p class="connecting" role="status">{t("entry.loading")}</p>
+    </main>
   {/if}
 </div>
 
@@ -104,5 +106,23 @@
     justify-items: center;
     gap: var(--gap-section);
     padding: var(--space-6) var(--space-4);
+  }
+  /* Reserves the login card's box while the start step is decided, so the card replacing it does not
+   * move the brand block above it. The recipe matches Login's `.entry`; the min-height approximates
+   * the login card's content height (title, two fields, error slot, button). */
+  .entry.loading {
+    max-width: 22rem;
+    width: 100%;
+    margin: 0;
+    box-sizing: border-box;
+    min-height: 20rem;
+    padding: var(--space-6);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2);
+  }
+  .connecting {
+    margin: 0;
+    color: var(--text-muted);
   }
 </style>
