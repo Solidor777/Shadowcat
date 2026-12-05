@@ -6,15 +6,15 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 ## Summary
 
-Every finding has a final status except two: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). gm-session-table-14 and gm-session-combat-audio-10 have no status: part of what they ask for is still not in the product, and the dispatcher is to get it fixed. None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
+Every finding has a final status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
 
-| Severity | Fixed | Approved | Proposed | Skipped | No status | Total |
-|---|---|---|---|---|---|---|
-| Blocker | 10 | 1 | 0 | 0 | 0 | 11 |
-| Major | 39 | 1 | 0 | 0 | 0 | 40 |
-| Minor | 98 | 3 | 0 | 5 | 2 | 108 |
-| Polish | 48 | 1 | 0 | 2 | 0 | 51 |
-| All | 195 | 6 | 0 | 7 | 2 | 210 |
+| Severity | Fixed | Approved | Proposed | Skipped | Total |
+|---|---|---|---|---|---|
+| Blocker | 10 | 1 | 0 | 0 | 11 |
+| Major | 39 | 1 | 0 | 0 | 40 |
+| Minor | 100 | 3 | 0 | 5 | 108 |
+| Polish | 48 | 1 | 0 | 2 | 51 |
+| All | 197 | 6 | 0 | 7 | 210 |
 
 Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none is open.
 
@@ -585,7 +585,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** The button is faded to low contrast with no explanation of why it cannot apply.  **Fix:** add a tooltip or inline reason ("You have no token in this scene").
 
-**Resolution:** Fixed in the commit that gives Center on my token a disabled reason (`46e88b8f` is the shared tap-to-explain rule it uses). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d1b40789` gives Center on my token a disabled reason (`46e88b8f` is the shared tap-to-explain rule it uses). Not re-walked after the fix; the final walk checks it.
 
 #### gm-scene-prep-18: Low-contrast text on dark
 
@@ -837,7 +837,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | unplaced | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![gm-session-table-14 before](screenshots/gm-session-table-14-before.webp)
 
@@ -845,7 +845,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** With Ping selected nothing says how to ping ("click the map"); at 1920 the marker is a 6 px dot at 280 ms (step 15) that is easy to miss.  **Fix:** a tool hint line and a larger initial ping marker.
 
-**Resolution:** No status yet. `56d166ec` makes the ping bolder (a ring and a dark outline), but the after walk (verification-gm.md) still saw a small dot, and no tool hint line was built; the finding asks for both a hint and a larger first marker.
+**Resolution:** `56d166ec` makes the ping bolder (a ring and a dark outline); `2037a423` starts the ring at a visible radius (`PING_START_RADIUS`) instead of a dot and adds a Ping hint line in the tool options. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-table-15: The "See all" view selector is an unlabeled native select about 36 px tall
@@ -902,7 +902,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** "Center on my token" and "Activate" (after activation) are dark grey on dark, below readable contrast; Send is dim blue when empty.  **Fix:** raise disabled contrast slightly and add a tooltip reason.
 
-**Resolution:** `467b8422`, `8a6afa69`: a disabled button swaps to muted text on the base surface instead of fading, and a selected disabled button keeps its state. `46e88b8f`: a disabled control explains itself on tap. The disabled Center on my token button gets its reason from the commit that gives Center on my token a disabled reason. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `467b8422`, `8a6afa69`: a disabled button swaps to muted text on the base surface instead of fading, and a selected disabled button keeps its state. `46e88b8f`: a disabled control explains itself on tap. The disabled Center on my token button gets its reason in `d1b40789`. Not re-walked after the fix; the final walk checks it.
 
 #### gm-session-table-19: Login labels are small and low contrast
 
@@ -1109,7 +1109,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | unplaced | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 ![gm-session-combat-audio-10 before](screenshots/gm-session-combat-audio-10-before.webp)
 
@@ -1117,7 +1117,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** Channel labels (Master, Music, Ambience, SFX) are flush against the panel edge; the sliders start at different x positions (1920: Master 1043, Music 1036, Ambience 1065, SFX 1020) so the controls do not form columns; there is no numeric volume (only "Duck gain: 1.00" has one); the mute buttons show an identical icon on every channel with no pressed or muted state; after the Ambience slider moved at step 27 nothing else confirms it.  **Fix:** align the rows in a grid, pad the labels, add a value readout and a muted state.
 
-**Resolution:** No status yet. `70894e5b` insets the labels from the panel edge and the mute button swaps its icon and name when a channel is muted, but `AudioPanel` shows no numeric volume for a channel (only the duck gain has a value), which the finding asks for; the slider alignment was not re-checked.
+**Resolution:** `70894e5b` insets the labels and gives mute a muted state; `d9ecbdf1` lays the channel rows out as columns (label, slider, value, mute) with a percent readout per channel. Not re-walked after the fix; the final walk checks it.
 
 #### gm-session-combat-audio-11: On narrow widths the top bar clips: Pause game wraps, the paused chip is truncated and the pause is easy to miss
 
