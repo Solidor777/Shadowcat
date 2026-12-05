@@ -128,3 +128,33 @@ Same evidence rule: each has an after file and what it shows; anything beyond th
 - Where a fix is only partly visible I chose not fixed (assets-11 completion row, settings-keys-03 no saved indicator, panels-02 rail) rather than confirmed.
 - For settings-keys-04/10, backups-04/06, and panels-03/04/07/11/14 the after frame was taken from a sibling pair viewed in this pass; the before frame for those was not separately re-viewed.
 - Run comparison counts a step "newly blocked" only when before outcome was ok or skipped and after is blocked; iPad webkit skips are listed as walk limits.
+
+## Final walk
+
+Final walk (run label `final`, 2026-12-05) of the 21 fixed findings in this group that were not re-walked after their fix. Evidence is cited as run label, flow, profile, role and step (the picture is `docs/ux-audit/media/final/<flow>/<profile>/<role>/<step>.png`, not committed); `run final-live`, `final-live2` and `final-fix3` are live in-page measurements kept in the campaign folder. "all five" is desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet; `{profile}` stands for each profile named in the profiles column. Tablet results are emulated, and the on-screen keyboard is a viewport shrink, not a device.
+
+Verdicts: 15 confirmed, 1 fixed after the walk, 5 partly confirmed, 0 not walk-verified.
+
+| finding | verdict | profiles | method | evidence |
+|---|---|---|---|---|
+| rest-notes-tables-07 | confirmed | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-notes-tables/{profile}/gm/07-open-notes, 09-create-note; run final-live, data/{profile}/rest-a.json |
+| rest-notes-tables-09 | confirmed | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live, data/{profile}/rest-a.json |
+| rest-notes-tables-16 | confirmed | all five | picture (desktop-1920, ipad-landscape) and live measurement | final/rest-notes-tables/{profile}/gm/07-open-notes, 08-type-note-title; run final-live, data/{profile}/rest-a.json |
+| rest-assets-03 | confirmed | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live2, data/{profile}/assets.json |
+| rest-assets-04 | fixed after the walk (`690bebd3`) | all five | picture, live measurement before and after the fix | final/rest-assets/{desktop-1920, ipad-landscape}/gm/13-open-asset-preview; run final-live2, data/{profile}/assets.json; run final-fix3, data/{profile}/ |
+| rest-assets-05 | confirmed | desktop-1920 (ipad-landscape not observable) | picture | final/rest-assets/desktop-1920/gm/11-move-asset-to-folder, 12-open-folder |
+| rest-assets-07 | confirmed | desktop-1920, android-tablet (live); desktop-1920, ipad-landscape (picture) | live measurement and picture | run final-live2, data/{profile}/assets.json; final/rest-assets/{profile}/gm/10-create-folder |
+| rest-assets-08 | confirmed | desktop-1920, android-tablet | live measurement | run final-live2, data/{profile}/assets.json; final/rest-assets/{profile}/gm/10-create-folder |
+| rest-assets-11 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-assets/{profile}/gm/07-open-asset-browser, 08-upload-image |
+| rest-assets-12 | confirmed | desktop-1920, ipad-landscape | picture (by eye) | final/rest-assets/{profile}/gm/07-open-asset-browser, 09-choose-horizontal-layout |
+| rest-settings-keys-03 | partly confirmed: Saved not confirmed on ipad-landscape; nav row cut without a cue | desktop-1920 (ipad-landscape: panel only) | picture | final/rest-settings-keys/desktop-1920/gm/07-open-settings, 08-save-profile, 14-show-settings; final/rest-settings-keys/ipad-landscape/gm/07-open-settings |
+| rest-settings-keys-06 | confirmed | desktop-1920, ipad-landscape | live measurement; picture (desktop-1920) | run final-live, data/{profile}/settings.json; final/rest-settings-keys/desktop-1920/gm/09-change-theme |
+| rest-settings-keys-09 | confirmed | desktop-1920, ipad-landscape | live measurement; picture (desktop-1920) | run final-live, data/{profile}/settings.json; final/rest-settings-keys/desktop-1920/gm/09-change-theme |
+| rest-backups-01 | partly confirmed: the walk step is still blocked; the button is reachable by a long scroll | desktop-1920, ipad-landscape | picture; live measurement | final/rest-backups/{profile}/gm/07-open-settings, 08-create-backup; run final-live, data/{profile}/settings.json |
+| rest-backups-03 | partly confirmed: no in-panel scroll cue on iPad | desktop-1920, ipad-landscape | picture; live measurement | final/rest-backups/{profile}/gm/07-open-settings, 08-create-backup; run final-live, data/{profile}/settings.json |
+| rest-panels-01 | confirmed | desktop-1920 (ipad-landscape not observable) | picture | final/rest-panels/desktop-1920/gm/10-pop-out-panel, 11-move-floating-panel |
+| rest-panels-02 | partly confirmed: the rail scrolls and its last button is reachable; no fading-edge mask found | desktop-1366, ipad-landscape, android-tablet | live measurement; picture (ipad-landscape) | run final-live, data/{profile}/gm-a.json; final/rest-panels/ipad-landscape/gm/07-open-notes |
+| rest-panels-05 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-panels/{profile}/gm/06-open-launcher |
+| rest-panels-12 | confirmed | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-panels/{profile}/gm/07-open-notes, 10-pop-out-panel; run final-live, data/{profile}/rest-a.json |
+| rest-panels-15 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-panels/{profile}/gm/10-pop-out-panel, 11-move-floating-panel |
+| rest-panels-16 | partly confirmed: avatars all read U; the name is only in title and aria, no tooltip | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-panels/{profile}/gm/07-open-notes; run final-live, data/{profile}/rest-a.json |

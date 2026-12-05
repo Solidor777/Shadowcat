@@ -195,3 +195,44 @@ Each item names where it was seen. Screenshot paths are under the work tree docs
 - Used the main-checkout before run.json files and the work-tree before screenshots.
 - For BUG ids with no flow step, picked the after frame by flow, profile and role (character-BUG-01 android-tablet 05-enter-world; play-BUG-01/02 desktop-1920 player-a 17 and 21; play-BUG-04 ipad-landscape player-a 19).
 - Counted skipped steps whose reason is "not available on webkit" as harness limits, not product regressions.
+
+## Final walk
+
+Final walk (run label `final`, 2026-12-05) of the 32 fixed findings in this group that were not re-walked after their fix. Evidence is cited as run label, flow, profile, role and step (the picture is `docs/ux-audit/media/final/<flow>/<profile>/<role>/<step>.png`, not committed); `run final-live`, `final-live2` and `final-fix3` are live in-page measurements kept in the campaign folder. "all five" is desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet; `{profile}` stands for each profile named in the profiles column. Tablet results are emulated, and the on-screen keyboard is a viewport shrink, not a device.
+
+Verdicts: 22 confirmed, 4 fixed after the walk, 5 partly confirmed, 1 not walk-verified.
+
+| finding | verdict | profiles | method | evidence |
+|---|---|---|---|---|
+| player-join-04 | confirmed | all five | picture and live measurement | final/player-join/{profile}/player-b/08-see-tour-offer; run final-live, data/{profile}/first-run.json |
+| player-join-05 | confirmed | desktop-1920 (other profiles' step 9 not opened) | picture | final/player-join/desktop-1920/player-b/09-decline-tour, 08-see-tour-offer |
+| player-join-06 | confirmed | desktop-1920, ipad-portrait, ipad-landscape | picture | final/player-join/{profile}/player-b/06-type-invite-code |
+| player-join-07 | confirmed | all five | picture | final/player-join/{profile}/player-b/04-log-in, 06-type-invite-code; final/player-join/android-tablet/player-a/04-log-in |
+| player-join-08 | confirmed | desktop-1920, ipad-portrait, ipad-landscape, android-tablet | picture | final/player-join/{profile}/player-a/04-log-in |
+| player-join-09 | partly confirmed: the status line was caught on 2 of 5 profiles; no Entering... label seen | all five | live measurement | run final-live2, data/{profile}/join.json |
+| player-join-11 | confirmed | all five | picture | final/player-join/{profile}/player-b/08-see-tour-offer |
+| player-join-12 | partly confirmed: all badges read U; the name is only in title and aria, no tooltip | all five | picture and live measurement | final/player-join/{profile}/player-b/08-see-tour-offer; run final-live, data/{profile}/rest-a.json |
+| player-join-14 | partly confirmed: Sign in stays under the keyboard on ipad-landscape and android-tablet | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live2, data/{profile}/join.json |
+| player-join-16 | confirmed | desktop-1920, desktop-1366 (iPads also seen) | picture | final/player-join/{profile}/player-b/04-log-in |
+| player-join-18 | confirmed | all five | live measurement | run final-live, data/{profile}/gm-a.json, rest-a.json |
+| player-join-19 | fixed after the walk (`1b58bd96`) | desktop-1920, desktop-1366, android-tablet (iPads unmeasurable) | live measurement before and after the fix | run final-fix3, data/{profile}/; final/player-join/{profile}/player-a/run.json step 1 |
+| player-join-20 | confirmed | android-tablet, desktop-1920 | picture | final/player-join/android-tablet/player-a/01-open-app; final/player-character/desktop-1920/player-a/01-open-app |
+| player-join-21 | confirmed | android-tablet | picture | final/player-join/android-tablet/player-b/07-join-world, 08-see-tour-offer |
+| player-character-01 | confirmed | all five | picture | final/player-character/{profile}/player-a/09-open-own-sheet, 10-scroll-sheet |
+| player-character-03 | confirmed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape | picture | final/player-character/{profile}/player-a/07-open-actor-browser, 09-open-own-sheet, 12-find-own-token |
+| player-character-11 | confirmed | ipad-portrait, ipad-landscape | picture | final/player-character/{profile}/player-a/07-open-actor-browser, 12-find-own-token |
+| player-character-14 | confirmed | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live2, data/{profile}/char-kb.json |
+| player-character-15 | confirmed | ipad-portrait, ipad-landscape | picture | final/player-character/{profile}/player-a/12-find-own-token |
+| player-character-23 | confirmed | desktop-1920, desktop-1366 | picture | final/player-character/desktop-1920/player-a/07-open-actor-browser, 09-open-own-sheet |
+| player-character-24 | confirmed | desktop-1920, android-tablet | picture | final/player-join/{profile}/player-a/04-log-in |
+| player-character-25 | confirmed | android-tablet | picture | final/player-character/android-tablet/player-a/08-search-own-actor, 09-open-own-sheet, 11-close-sheet |
+| player-play-03 | fixed after the walk (`971ee7cd`) | all five | picture (four profiles) and live measurement before and after the fix | final/player-play/{profile}/player-a/17-send-roll; run final-live2, data/{profile}/chat-playerA.json |
+| player-play-07 | confirmed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape (android-tablet not reached) | picture | final/player-play/{profile}/player-a/20-see-my-turn, 22-read-presented-note |
+| player-play-08 | not walk-verified: no walk or live drag reached the no-route case; the wording change is unit-tested | all five | picture; live drags | final/player-play/desktop-1920/player-a/08-drag-own-token; run final-live2, data/{profile}/play2.json |
+| player-play-10 | fixed after the walk (`42794057`) | all five | picture and live measurement before and after the fix | final/player-play/{profile}/gm/23-present-briefing; run final-live, data/{profile}/present.json; run final-live2, data/{profile}/present.json |
+| player-play-13 | partly confirmed: the toast stack covers the presented note's title | all five | picture and live measurement | final/player-play/{profile}/player-a/22-read-presented-note; run final-live2, data/{profile}/play.json |
+| player-play-15 | partly confirmed: the selects have no visible label text | all five | picture; live measurement on desktop-1920, android-tablet | final/player-play/{profile}/player-a/17-send-roll; run final-live2, data/{profile}/sel.json |
+| player-play-17 | confirmed | all five | live measurement | run final-live2, data/{profile}/play.json; final/player-play/{profile}/player-a/07-select-own-token |
+| player-play-18 | confirmed | all five | live measurement | run final-live2, data/{profile}/play.json |
+| player-play-22 | confirmed | desktop-1920, ipad-portrait, ipad-landscape, android-tablet | live measurement; picture | run final-live2, data/{profile}/play.json; final/player-play/{profile}/player-a/09-open-launcher |
+| player-play-25 | fixed after the walk (`1b58bd96`) | desktop-1920, desktop-1366, android-tablet (iPads unmeasurable) | live measurement before and after the fix | run final-fix3, data/{profile}/; final/player-play/{profile}/player-a/run.json steps 1, 18-23 |

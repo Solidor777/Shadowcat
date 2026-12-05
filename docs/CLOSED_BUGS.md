@@ -1049,3 +1049,14 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
 - [Low, FIXED] On the android-tablet profile the audio panel's "Listen as" select ran past the panel's
   right edge. Fixed in `d9ecbdf1`: the listen-as row is a flex row whose select trigger takes the
   remaining width with `min-width: 0`, so a long token name truncates inside the panel.
+
+## UX audit — ipad-portrait player-play walk: select-foe blocked, add-foe skipped, no feedback after advance
+
+- [Low, NOT REPRODUCED] The audit run's player-play walk on ipad-portrait recorded select-foe as blocked
+  (the cell off screen) and advance-to-hero-a as no feedback. It did not reproduce. Checked two ways:
+  the final walk's ipad-portrait gm run (run label `final`, player-play) reports select-foe ok and
+  advance-to-hero-a ok, with add-hero-b and add-foe skipped by the WebKit iPad engine (touch drag is
+  not available), so the walk's foe row is only partly exercised; and a live run on ipad-portrait
+  (run `final-live`, `combat.json`) tapped all three tokens, the foe included, without error
+  (Measured: in-page Playwright run, 3 tokens tapped, 0 errors). The walk's own layout at that width
+  was not re-checked beyond that. Reopen if a device shows it.

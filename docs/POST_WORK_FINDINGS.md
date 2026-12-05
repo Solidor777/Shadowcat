@@ -1373,3 +1373,28 @@ are observations awaiting triage, not committed work.
 - Title: UX audit: attribution trailers differ between commits. Summary: dispatches named `Claude Opus 5.5`
   while the session's attribution instruction named `Claude Sonnet 5.5`, so the trailers of some commits on
   this branch differ from the rest. History is immutable, so they were not rewritten. Status: Needs Review.
+
+- Title: UX audit: the ui-e2e project runs only in CI and failed 3 tests after the merge. Summary: the
+  `ui-e2e` specs are not part of `pnpm gate:commit` or `gate:push`, so three failures reached CI
+  unseen: `paused-note-phone.spec.ts` (the bundled UI font wrapped the paused note to three lines and the
+  compact strip grew 19 px; a product regression, fixed by widening the note's cap), `stage.spec.ts` (the
+  vertex-snap drag pressed at the map centre, where the empty-scene Open Scenes button now takes the
+  pointer; a stale test) and `combat-settings.spec.ts` (the scene tier is titled "Scene 1 settings"; a
+  stale test that waited out a 360 s timeout). All three reproduced locally and are fixed; the two
+  earlier CI flake-marked tests were not investigated. Status: Needs Review (whether a UI-affecting commit
+  should run the affected `ui-e2e` specs before it lands).
+
+- Title: UX audit: a layout-shift fix was built on an inferred cause and reverted after measurement.
+  Summary: the first-paint shift (0.017-0.033) was attributed to the font swap from reading the source, and
+  four metric-matched fallback faces were added without a browser run. A live measurement then showed
+  identical totals with the fonts blocked; the cause was the boot message paragraph's 16 px margin and the
+  entry loading card being shorter than the login card, which moved the brand 22-29 px. The font change
+  was reverted and the real causes fixed (totals under 0.0001). The same pattern appears elsewhere in this
+  audit: fixes judged from reading code, then checked by the final walk. Status: Resolved.
+
+- Title: UX audit: the walk harness's aimAt waits with no timeout. Summary: `aimAt` in the walk's input
+  helper calls `waitFor({state: "attached"})` with no timeout, so an absent target (a tile outside the
+  asset list's window) hung the rest-assets step on ipad-landscape for the whole 900 s test timeout,
+  twice, instead of recording a blocked step. The walk skill's own rule says every such wait needs an
+  explicit timeout. The walk script was changed to find the tile by name; `aimAt` itself is unchanged.
+  Status: Needs Review.

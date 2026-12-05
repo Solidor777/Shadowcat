@@ -141,7 +141,7 @@ Remaining, in order:
 
 ## UX audit — final walk
 
-The UX audit and its decisions are built (see [`HISTORY.md`](HISTORY.md)'s UX audit entries). Remaining: the final verification walk after the merge, the two real-device checks in [`TODO.md`](TODO.md) ("Needs the final CI pass or a physical device"), and the six approved findings in [`TODO.md`](TODO.md) ("Approved UX audit findings (not built)").
+The UX audit, its decisions and the final verification walk are done (see [`HISTORY.md`](HISTORY.md)'s UX audit entries). Remaining: the 21 findings the final walk proposed (owner answers, in `docs/ux-audit/ux-audit.md` under "Final walk: new findings"), the two real-device checks in [`TODO.md`](TODO.md) ("Needs the final CI pass or a physical device"), and the six approved findings in [`TODO.md`](TODO.md) ("Approved UX audit findings (not built)").
 
 ## Cross-cutting (not deferred)
 - Data migrations: NONE are built pre-customers — `migrations/0001_init.sql` is a single

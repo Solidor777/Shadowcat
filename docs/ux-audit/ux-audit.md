@@ -6,17 +6,17 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 ## Summary
 
-Every finding has a final status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
+Every finding has a status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). The 210 findings of the audit are decided: none is open. The final walk added 21 findings, all proposed (see [Final walk: new findings](#final-walk-new-findings)). A fixed finding that the final walk did not verify says so in its Resolution line.
 
 | Severity | Fixed | Approved | Proposed | Skipped | Total |
 |---|---|---|---|---|---|
 | Blocker | 10 | 1 | 0 | 0 | 11 |
 | Major | 39 | 1 | 0 | 0 | 40 |
-| Minor | 100 | 3 | 0 | 5 | 108 |
-| Polish | 48 | 1 | 0 | 2 | 51 |
-| All | 197 | 6 | 0 | 7 | 210 |
+| Minor | 100 | 3 | 14 | 5 | 122 |
+| Polish | 48 | 1 | 7 | 2 | 58 |
+| All | 197 | 6 | 21 | 7 | 231 |
 
-Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none is open.
+Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none of those 10 is open. The final walk adds two open defects, logged in [docs/OPEN_BUGS.md](../OPEN_BUGS.md) (final-walk-05 and final-walk-07).
 
 ### Top issues
 
@@ -72,6 +72,8 @@ The after walk skips more steps for the same reason (42 such skips, adding the a
 - rest-panels: reset-layout (built since; the after walk notes the launcher's Reset layout item).
 
 **Not run.** player-play see-my-turn and end-my-turn did not run in the audit because the GM's begin-combat did not complete; the after walk ran them except on android-tablet. Keyboard heights are geometric estimates, so the three keyboard findings (player-join-14, player-character-14, rest-notes-tables-09) are fixed without device verification.
+
+**Final walk (2026-12-05, run label `final`, `media/final`).** It ran after the merge, over the 81 fixed findings whose Resolution said they were not re-walked. The second run passed 81 tests and skipped 14 (checks that skip by design on some profiles). The seven gm and player flows ran on all five profiles; the five rest-* flows ran only on desktop-1920 and ipad-landscape, so no rest-* picture exists for desktop-1366, ipad-portrait or android-tablet. The WebKit iPad engine skipped every swipe and touch-drag step again. Pictures were opened one by one for the verdicts; what a picture cannot show (contrast, timing, layout shift, keyboard fit, hover, Escape) was measured live in the page with Playwright on the same five profiles (runs `final-live`, `final-live2`, `final-fix3`; data in the campaign folder, not committed). WebKit emits no layout-shift entries, so iPad shifts are unmeasured, not zero; the on-screen keyboard was emulated by a viewport shrink, not a device. Result for the 81: 59 confirmed, 11 fixed after the walk (commits cited in each Resolution line), 10 partly confirmed (each says what is not) and 1 not walk-verified (player-play-08). The new problems are in [Final walk: new findings](#final-walk-new-findings); each `verification-*.md` file has a Final walk section with the verdict per finding. The first run failed rest-assets on ipad-landscape for two walk-script causes (fixed in `a2935ba8`); the walk's `aimAt` waits with no timeout, which is why that step hung for the 900 s test timeout.
 
 ## gm-first-run: First login, onboarding, world creation, invite and seat players
 
@@ -163,7 +165,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** After creating the world the stage is a black or empty grid with only two overlay controls ("Ghost other levels", "See all"), and the Chat panel is blank. Nothing says to add a scene or token; the tour card says "The scene is drawn here" over a black box.  **Fix:** add empty states to Stage and Chat that point at the next GM task ("No scene yet. Open Panels > Scenes") with one primary action.
 
-**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-first-run/{profile}/gm/12-see-tour-offer): the stage reads "This scene is empty" with an Open Scenes button and Chat reads "No messages yet". On ipad-portrait the tour offer card covers the left half of the stage sentence (see Final walk: new findings).
 
 
 #### gm-first-run-06: The world is shown by its id in the top bar, and Pause game wraps in portrait
@@ -192,7 +194,7 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 **Observed:** Tour step 1 says "Drag the empty background to pan and use the mouse wheel to zoom", which does not apply on touch (pinch). In step 2 ("Vision mode") the spotlight does not frame the vision control: in portrait it still outlines the whole stage and in landscape it outlines an unlabelled box (x 396 to 623, y 40 to 150) overlapping "Ghost other levels" and only partly including "See all". On android the "Done" button looks lighter than Next in step 13.  **Fix:** input-aware wording ("Drag to pan, pinch or use the wheel to zoom"); frame the "See all" select in step 2; make Done as prominent as Next.
 
-**Resolution:** `b3281787`, `b3931a83`: the tour wording no longer assumes a mouse, the GM view controls are grouped, and the tour scrim is drawn as four boxes around its target. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `b3281787`, `b3931a83`: the tour wording no longer assumes a mouse, the GM view controls are grouped, and the tour scrim is drawn as four boxes around its target. Confirmed in the after walk (verification-gm.md). Final walk: confirmed by picture on ipad-landscape and android-tablet (final/gm-first-run/{profile}/gm/13-start-tour, 14-tour-next-1, 15-tour-next-2 on android-tablet): step 1 reads "Drag to pan. Pinch or use the mouse wheel to zoom.", step 2 rings the See all control with the scrim dimmed around it. ipad-portrait step 2 was seen; its step 1 picture was not opened.
 
 #### gm-first-run-08: Form controls look unstyled and inconsistent: native serif selects, large white radios, tiny composer field
 
@@ -220,7 +222,7 @@ Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet
 
 **Observed:** At step 3 the keyboard estimate starts at y 371 and the focused password field (bottom 383.9) is partly under it; the Setup token field and Create admin button are fully under it. The page did not scroll (scrolled false). The keyboard is an estimate, not a real keyboard. iPad profiles reported covered=false.  **Fix:** scrollIntoView the focused field; reduce top padding of the card (it starts at y 65 with a two-line heading).
 
-**Resolution:** `1fbc7bfa`: a focused setup field scrolls to the top, above the keyboard. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `1fbc7bfa`: a focused setup field scrolls to the top, above the keyboard. Final walk: confirmed by picture on android-tablet, the profile the finding names (final/gm-first-run/android-tablet/gm/03-type-admin-password-keyboard): with the estimated keyboard band drawn, the focused password field, the Confirm field, Setup token and Create admin all sit above it. The field is scrolled so its top edge touches the top and its Password label is out of view. The keyboard is the walk's estimate, not a device.
 
 
 #### gm-first-run-10: The worlds screen breaks the card layout and gives Create and Join equal weight
@@ -263,7 +265,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** The "Take a quick tour?" card sits at the lower left over the tool rail (hides "Snap to grid", "Snap: cell center", emotes); the hint "You can take a tour any time" does the same, and the step-1 tour card overlaps the stage border with the dim overlay darkening the chat controls. The page behind is not dimmed on iPad.  **Fix:** anchor the offer and hint to the bottom centre or right, clear of the rail.
 
-**Resolution:** `b1281dac`: the tour offer and hint start right of the tool rail. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `b1281dac`: the tour offer and hint start right of the tool rail. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-first-run/{profile}/gm/12-see-tour-offer): the offer card starts right of the tool rail. Measured live (run final-live): the card is 240x178 at (65,100), clear of the rail, and overlaps only the stage canvas, no button, input or tab, on all five profiles. The rail is cut at the bottom on the 640 px profiles in the picture; see rest-panels-02 for the rail scrolling.
 
 
 #### gm-first-run-13: Chat controls use the primary blue for every control, weakening hierarchy
@@ -292,7 +294,7 @@ Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/
 
 **Observed:** run.json records 424 ms (1920), 623 ms (1366) and 441 ms (android) between the tap and the shell appearing: above 0.1 s, below 1 s. No intermediate screenshot shows a busy state.  **Fix:** disable the button and show "Creating..." while waiting.
 
-**Resolution:** `d5a31aa9`: Create world disables and reads Creating... while it runs. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9`: Create world disables and reads Creating... while it runs. Final walk: confirmed by live measurement on all five profiles (run final-live, data/{profile}/first-run.json): Create world reads "Creating..." and is disabled 4-16 ms after the press, and the stage is visible 134-419 ms after it. No step picture can show the busy state.
 
 
 #### gm-first-run-15: Touch targets sit near the lower bound
@@ -353,7 +355,7 @@ Video: [gm-scene-prep/desktop-1366/gm](media/before/gm-scene-prep/desktop-1366/g
 
 **Observed:** Each newly opened panel (Scenes, Game settings, Actors, Assets) is placed under or over the one above and cuts it mid-row: the Scene 2 row is half hidden behind the Game settings header; by step 29 on android Scenes, Game settings and Actors show only their heading with zero body; Actors shows one row; Assets shows only the folder column and first filter row; Movement model is cut at "Engine default". No scrollbar or fade shows more content. Steps 11 (pick-background, covered by div.dv-sash on ipad-landscape; hidden at 1366 and android), 12 (choose-crypt-map, covered by div.dv-sash on ipad-portrait), 13 (set-grid-size, offscreen on every profile) and 25 (select-actor, offscreen on every profile) were blocked, so the map background, grid size and token selection cannot be done from the screen as rendered. The walk script wheels inside a scrollable ancestor when one exists, so these Chromium offscreen blocks mean the panel offered no working scroll; this is observed, and the earlier "if it scrolls, downgrade" hedges are dropped (on iPad the overlap by dv-sash is visible without scrolling, and iPad scroll questions are not counted).  **Fix:** give each docked panel a minimum body height and an overflow-y auto body with a visible scrollbar (or let the dock column scroll), so a panel opened from the launcher is usable at 640 px height.
 
-**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-gm.md). Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-scene-prep/{profile}/gm/31-select-actor): Chat, Scenes, World Settings and Actors are tabs of one group and the steps that were blocked (pick-background, choose-crypt-map, select-actor) run on all five. Measured live (run final-live2): the Actors list shows 3 of 3 rows in a 156 px list and the enclosing panel slot scrolls (scrollHeight 1414-1642 against 246-472 px); the harness may hide scrollbars, so scrollbar width 0 is not evidence.
 
 #### gm-scene-prep-02: "Configure" opens a "Game settings" panel that does not name the scene and hides its per-scene fields
 
@@ -367,7 +369,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** Tapping Configure on Scene 2 opens a panel titled "Game settings" with "Movement restriction", "Movement model", "Explored-fog pooling" and a bare "Engine default" line under each setting. The panel does not say which scene it edits; the per-scene section (background, grid size) sits further down. Settings write on change with no saved indicator. The "Engine default" caption has no visual link to its control and the "Game settings" and "Scenes" headings repeat their tab titles.  **Fix:** title the opened section "Scene 2 settings" with the scene name, scroll to and highlight the per-scene section, put the "Engine default" note inline as helper text, drop the repeated headings, and add a saved indicator.
 
-**Resolution:** `368b3529`, `8419f3ad`: Configure opens the scene category, the section names the scene, and the landed section is highlighted. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `368b3529`, `8419f3ad`: Configure opens the scene category, the section names the scene, and the landed section is highlighted. Fixed after the final walk: the walk and a live measurement (run final-live2) found the named section below the fold on desktop-1366 and android-tablet (scrollTop stayed 0). `e2cd892a`: the settings section a request landed on scrolls into view. Measured after the fix (run final-fix3): the section heading is in view on all five profiles (scrollTop 336, 360, 251, 297 and 297 on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet). The walk's pictures confirmed the section on desktop-1920, ipad-portrait and ipad-landscape (final/gm-scene-prep/{profile}/gm/10-open-scene-config). No saved indicator was seen.
 
 
 #### gm-scene-prep-03: Default arrangement gives Chat half the screen, leaving a small stage and the right dock squeezed
@@ -453,7 +455,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After entering the world or viewing the new scene the stage is black with a faint grid and no message ("No map yet", "Open Scenes", a Configure shortcut). The only explanation is the small "Viewing a scene other than the active one" line in the list.  **Fix:** centred empty-state hint ("No scene in view. Open Scenes.") with a Configure shortcut.
 
-**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-scene-prep/{profile}/gm/09-view-scene or 10-open-scene-config): a viewed new scene reads "This scene is empty" with an Open Scenes button. It offers no Configure shortcut, which this Resolution does not claim.
 
 
 #### gm-scene-prep-09: Enter world and tool switches take 0.5 s to 1 s with no progress or pressed state
@@ -468,7 +470,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** feedbackMs minus floor (about 6-8 ms): enter-world 609 / 552 ms (desktop), 541 (android), 1024 (ipad-portrait) and 1047 (ipad-landscape), the last two at or above the 1 s guide; configure-region 538 / 549 (desktop), 713 (android); choose-place-tool 551 / 752 (desktop), 346 (android); pick-token-art 505 / 814 (desktop), 757 (android); Light tool 489 ms (android); wall drags 958 and 891 ms at 1920 (drag duration may be counted). The screenshots show only the final state, so whether a progress indicator existed during the iPad wait is unverified; nothing visible shows progress after Enter world or on the rail.  **Fix:** add an instant pressed state on the tapped control and a loading indicator after Enter world; investigate the cost of switching tools and opening the asset picker.
 
-**Resolution:** The pressed state and the Connecting... label are in the code (`button:where(:active:not(:disabled))` in the shell stylesheet, the connecting label in `App.svelte`); the tool-switch time is emulator timing with no product cause found. Not re-walked after the fix; the final walk checks it.
+**Resolution:** The pressed state and the Connecting... label are in the code (`button:where(:active:not(:disabled))` in the shell stylesheet, the connecting label in `App.svelte`); the tool-switch time is emulator timing with no product cause found. Final walk: confirmed by live measurement on all five profiles (run final-live2, data/{profile}/gm-prep.json): a mouse press (a stand-in for touch :active) scales the button to .985, "Connecting..." shows 5-15 ms after the click, and the stage appears at 130 ms (desktop, android-tablet) and 380-450 ms (iPads). The walk's enter-world feedback is 272-405 ms on every profile.
 
 
 #### gm-scene-prep-10: Portrait top bar is cropped and shows a raw world UUID
@@ -525,7 +527,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After "New scene" the new row appears at the bottom (partly at the panel edge on android) with no highlight or toast, the stage keeps showing Scene 1 (with its tokens and walls) and the Scene 2 row has a generic icon and no hint that it is empty; the user must work out that View is the next step. create-scene took 298 ms (iPad portrait).  **Fix:** scroll to and briefly highlight the new row and offer "View it now".
 
-**Resolution:** `368b3529` (the new scene scrolls into view and is highlighted), `8e90a352` (a created notice with a View button). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `368b3529` (the new scene scrolls into view and is highlighted), `8e90a352` (a created notice with a View button). Fixed after the final walk: the walk showed the notice reading "Scene 3 created" beside a row named "Scene 2" on all five profiles. `a98cd888`: the notice names the scene by the index read before the optimistic create lands. Measured after the fix (run final-live2): before [Synthetic Keep], after [Synthetic Keep, Scene 2], notice "Scene 2 created  View", a fresh ring on the new row; a third create reads "Scene 3 created", on all five profiles. The new row is outlined and in view (final/gm-scene-prep/{profile}/gm/08-create-scene). The notice stays about 14-15 s and covers launcher items (see Final walk: new findings).
 
 
 #### gm-scene-prep-14: After placing a light there is no visible way to set its radius
@@ -554,7 +556,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** On the worlds page a red-outlined "Delete" button is about 8 px from the "Synthetic Test World (gm)" button that enters the world. The run did not tap Delete, so any confirmation is unverified.  **Fix:** more separation and a confirmation step.
 
-**Resolution:** `d5a31aa9` (more space between the world button and Delete), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9` (more space between the world button and Delete), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Final walk: confirmed by picture on desktop-1920, ipad-portrait and android-tablet (final/gm-scene-prep/{profile}/gm/04-log-in): no Delete beside the world button; a "..." trigger sits apart from it. The walk did not open the row menu or the typed-name confirmation. The trigger is a small dim glyph (see Final walk: new findings).
 
 
 #### gm-scene-prep-16: Native selects use a serif font and differ from the themed controls
@@ -585,7 +587,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** The button is faded to low contrast with no explanation of why it cannot apply.  **Fix:** add a tooltip or inline reason ("You have no token in this scene").
 
-**Resolution:** `d1b40789` gives Center on my token a disabled reason (`46e88b8f` is the shared tap-to-explain rule it uses). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d1b40789` gives Center on my token a disabled reason (`46e88b8f` is the shared tap-to-explain rule it uses). Final walk: confirmed by live measurement on all five profiles (run final-live, data/{profile}/gm-a.json): the disabled Center on my tokens button is aria-disabled and 44x44 with icon contrast 12.21:1; Enter on it shows the reason "You have no token on this scene to center on." (role status, contrast 10.85:1, gone after 3.3 s). Tab did not reach it in 40 presses from the tool buttons; arrow keys did (the rail is a roving group). The button has no aria-describedby. No walk step taps it.
 
 #### gm-scene-prep-18: Low-contrast text on dark
 
@@ -599,7 +601,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** The chat "Message #General" placeholder, the greyed "Center on my token" button and the "(gm)" suffix on the world row look dim. These are visual estimates, not measured ratios.  **Fix:** measure against 4.5:1 and lift the greys with existing tokens.
 
-**Resolution:** `6b3d8d0f`, `a91e6f4a`, `ee095ce2`: the muted text pairings are audited, the dark link colour is lightened, a field edge token is added and placeholders take the audited muted colour. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `6b3d8d0f`, `a91e6f4a`, `ee095ce2`: the muted text pairings are audited, the dark link colour is lightened, a field edge token is added and placeholders take the audited muted colour. Fixed after the final walk: a live measurement (run final-live) found the "(gm)" role suffix on the world button at 1.64:1. `e91a3977`: small text in a primary button takes the on-accent colour. Measured after the fix (run final-live2, all five profiles): 4.66:1 on slate-dark, 6.37:1 on slate-light and 8.77:1 on contrast-dark. Login labels measure 5.24:1 and the Sign in label 4.66:1. The chevron on the same button stays at 1.64:1 (see Final walk: new findings).
 
 #### gm-scene-prep-19: Scene row buttons are slightly under 44 px tall
 
@@ -703,7 +705,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 Checked on: desktop-1920 (gm-session-table check run).
 
-**Resolution:** `cea79e2a`, `16f5ecab`: See as lists every player who owns a token (ownership resolves through the actor), through the app dropdown, sorted by name. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `cea79e2a`, `16f5ecab`: See as lists every player who owns a token (ownership resolves through the actor), through the app dropdown, sorted by name. Confirmed in the after walk (verification-gm.md). Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-session-table/{profile}/gm/12-view-as-hero-a): the View control reads "See as ux-player-a" and the stage shows that player's fog and vision cone. A seated player with no token is still not listed, as the Resolution says.
 
 #### gm-session-table-05: The stage is blank with no loading or empty state on entering the world, and Chat has no empty text
 
@@ -772,7 +774,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** One tap on Activate (Active badge after 71 ms on android, 250-315 ms on iPad) changes the scene all players render, with only the badge as feedback: no confirmation, toast or undo, and the GM cannot see what changed for players.  **Fix:** show a toast "Scene 1 is now active for everyone" with Undo.
 
-**Resolution:** `8e90a352` (Activate shows a notice with Undo), `076b03c4`, `7c965409` (an action notice closes after 15 s only when its action has a key; Undo skips a deleted scene). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `8e90a352` (Activate shows a notice with Undo), `076b03c4`, `7c965409` (an action notice closes after 15 s only when its action has a key; Undo skips a deleted scene). Final walk: confirmed. By picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/gm-session-table/{profile}/gm/08-activate-keep and 12-view-as-hero-a): the notice "Synthetic Keep is now active for everyone" has a close button. The first activation had no earlier active scene, so the walk shows no Undo. Measured live (run final-live2, all five profiles): activating Scene 3 while the Keep is active reads "Scene 3 is now active for everyone  Undo", Undo is 60x44, and pressing it restores the Keep as active and clears the notice. The "Scene N created  View" notice lasts 13.8-14.9 s and covers launcher items (see Final walk: new findings).
 
 
 #### gm-session-table-10: Scene row buttons wrap raggedly in portrait and the row height changes between states
@@ -801,7 +803,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** The red-outlined "Delete" sits about 8 px from the world button, so a miss-tap on a finger could delete; a confirmation was not shown in the flow and not tested.  **Fix:** move Delete into a per-row menu, add space and ensure a confirmation.
 
-**Resolution:** `d5a31aa9` (spacing), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9` (spacing), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Final walk: confirmed by picture on ipad-portrait, ipad-landscape and android-tablet (final/gm-session-table/ipad-landscape/gm/04-log-in; final/gm-scene-prep/ipad-portrait/gm/04-log-in; final/gm-scene-prep/android-tablet/gm/04-log-in): no Delete beside the world button. The walk did not open the row menu.
 
 
 #### gm-session-table-12: The top bar shows a raw world UUID, unexplained presence chips and clips in portrait
@@ -845,7 +847,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** With Ping selected nothing says how to ping ("click the map"); at 1920 the marker is a 6 px dot at 280 ms (step 15) that is easy to miss.  **Fix:** a tool hint line and a larger initial ping marker.
 
-**Resolution:** `56d166ec` makes the ping bolder (a ring and a dark outline); `2037a423` starts the ring at a visible radius (`PING_START_RADIUS`) instead of a dot and adds a Ping hint line in the tool options. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `56d166ec` makes the ping bolder (a ring and a dark outline); `2037a423` starts the ring at a visible radius (`PING_START_RADIUS`) instead of a dot and adds a Ping hint line in the tool options. Final walk: confirmed by picture on desktop-1920 and desktop-1366 (final/gm-session-table/{profile}/gm/15-ping-stage): the Options panel reads "Tap or click the map to ping." and the marker is a yellow ring with a dark outline, about 48 px across on desktop-1920 and 36 px on desktop-1366. On the iPads the ring is seen only faded at step 17.
 
 
 #### gm-session-table-15: The "See all" view selector is an unlabeled native select about 36 px tall
@@ -902,7 +904,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** "Center on my token" and "Activate" (after activation) are dark grey on dark, below readable contrast; Send is dim blue when empty.  **Fix:** raise disabled contrast slightly and add a tooltip reason.
 
-**Resolution:** `467b8422`, `8a6afa69`: a disabled button swaps to muted text on the base surface instead of fading, and a selected disabled button keeps its state. `46e88b8f`: a disabled control explains itself on tap. The disabled Center on my token button gets its reason in `d1b40789`. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `467b8422`, `8a6afa69`: a disabled button swaps to muted text on the base surface instead of fading, and a selected disabled button keeps its state. `46e88b8f`: a disabled control explains itself on tap. The disabled Center on my token button gets its reason in `d1b40789`. Final walk: confirmed. By picture on ipad-portrait and ipad-landscape (final/gm-session-table/{profile}/gm/17-open-chat): the Send button is bright blue with an empty field, no longer dim. Measured live on all five profiles (run final-live): the disabled Center on my tokens icon has contrast 12.21:1 and gives its reason on Enter (see gm-scene-prep-17). The disabled Activate menu item was not opened.
 
 #### gm-session-table-19: Login labels are small and low contrast
 
@@ -916,7 +918,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** "Username" and "Password" are about 13 px mid-grey on the dark card; the card is top-left aligned inside an empty page.  **Fix:** use the primary text token for labels.
 
-**Resolution:** `ee095ce2`, `fe446734`, `6403b471`: login labels use the 14 px label token and the audited muted text colour. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `ee095ce2`, `fe446734`, `6403b471`: login labels use the 14 px label token and the audited muted text colour. Final walk: confirmed by picture on ipad-portrait, ipad-landscape and android-tablet (final/gm-session-table/{profile}/gm/03-type-password or 01-open-app): the Username and Password labels are lighter grey and about 14 px, and the card is centred. Measured live on all five profiles (run final-live): login labels 5.24:1. The Password input is narrower than the Username input (see Final walk: new findings).
 
 #### gm-session-table-20: The Scenes panel repeats its title and its menu button is small
 
@@ -957,7 +959,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** layoutShift 0.0613 at step 1 (under the usual 0.1 bound); the screenshot does not show what moved. The observation file cites no screenshot for this finding.  **Fix:** reserve space for the login card.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box, so the login card no longer moves the page when it replaces the loading line. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box, so the login card no longer moves the page when it replaces the loading line. Fixed after the final walk: the walk and a live measurement (runs final, final-live, final-live2) found a first-paint shift of 0.0168 (desktop-1920), 0.0239 (desktop-1366) and 0.0325 (android-tablet), not zero. The cause measured was not fonts: the boot paragraph's 16 px margin moved the body down and back, and the entry loading card was shorter than the login card, so the brand moved 22.6-29.1 px. `1b58bd96`: the boot paragraph has no margin and the entry brand block sits at a fixed offset (a font-fallback attempt, `e91a3977`, was taken back out in `b06d83ba` because the measurement showed fonts were not the cause). Measured after the fix (run final-fix3, 3 runs each): 0 to 0.00003 on all three. The iPads cannot be measured: WebKit has no layout-shift entries; the brand's top is the same before and after the card swap on both.
 
 
 ## gm-session-combat-audio: Run combat, then audio and pausing the session
@@ -1089,7 +1091,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** The second roll card is clipped mid-button by the Combat panel header (1920 step 16, "Reroll this die" row cut; 1366 step 17 the second card is a sliver at y about 390); no scrolling cue; the message field scrolls out in steps 16 and 17. The cards show "Reroll this die / Remove this die / blank box / Replace this die's face" as full-size blue buttons with an unlabeled empty input between them, which dominates the result of a simple initiative roll. Native selects "Myself" and "Roll mode" look grey-brown against the blue buttons and the disabled Send is low contrast (android).  **Fix:** fix the clipping and label the empty slot; keep the composer pinned; the disclosure for the die controls is the gm-session-table roll card proposal.
 
-**Resolution:** `f119934f`, `16cb9c73`: the roll editor is collapsed and the chat message list is padded so the top fade covers only empty space. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `f119934f`, `16cb9c73`: the roll editor is collapsed and the chat message list is padded so the top fade covers only empty space. Fixed after the final walk: the roll card is confirmed by picture on desktop-1920, desktop-1366, ipad-portrait and ipad-landscape (final/gm-session-table/{profile}/gm/21-send-roll): "Edit roll" with the total and result only, the composer pinned, the list fading at the top. On android-tablet the chat panel is 288x214 and the list was 12 px tall, so no message was visible (measured, run final-live). `971ee7cd`: a composer at 320 px or narrower is two unwrapped rows. Measured after the fix (run final-live2): the list is 50 px at 288x214 and the GM's Send is in view; the other profiles' lists are 282, 126, 194 and 147 px. About one message is visible at that size (see Final walk: new findings).
 
 #### gm-session-combat-audio-09: "Enable audio" is a tiny status-bar chip, and the result is a bare speaker icon
 
@@ -1117,7 +1119,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** Channel labels (Master, Music, Ambience, SFX) are flush against the panel edge; the sliders start at different x positions (1920: Master 1043, Music 1036, Ambience 1065, SFX 1020) so the controls do not form columns; there is no numeric volume (only "Duck gain: 1.00" has one); the mute buttons show an identical icon on every channel with no pressed or muted state; after the Ambience slider moved at step 27 nothing else confirms it.  **Fix:** align the rows in a grid, pad the labels, add a value readout and a muted state.
 
-**Resolution:** `70894e5b` insets the labels and gives mute a muted state; `d9ecbdf1` lays the channel rows out as columns (label, slider, value, mute) with a percent readout per channel. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `70894e5b` insets the labels and gives mute a muted state; `d9ecbdf1` lays the channel rows out as columns (label, slider, value, mute) with a percent readout per channel. Final walk: confirmed. By picture on desktop-1920 and desktop-1366 (final/gm-session-combat-audio/{profile}/gm/24-unlock-audio, 27-change-volume): each channel row is label, slider, percent readout, mute button. Measured live on all five profiles (run final-live2, audio-mute.json): Mute Music flips the label to "Unmute Music" and changes the icon, the colours stay 10.85-12.21:1, there is no aria-pressed, the slider stays enabled at 100%, and the value-to-mute gap is 8 px on every row. The muted state is icon and label only.
 
 #### gm-session-combat-audio-11: On narrow widths the top bar clips: Pause game wraps, the paused chip is truncated and the pause is easy to miss
 
@@ -1145,7 +1147,7 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 **Observed:** begin-combat (step 17) 981 ms at 1920 and 522 ms at 1366 (floor 11 / 8 ms), the only desktop step near 1 s with no spinner or pending state on the Start button (possibly caused by the dice rolls; inferred); Advance 322 ms (1366 step 18), 1028 ms (iPad portrait) and 1005 ms (landscape); enter-world 1464 ms in iPad portrait (floor 42.4) and 860 ms in landscape (561 / 515 desktop). Whether a loader shows during the iPad wait is unverified because only the final frame was viewed.  **Fix:** disable the button and show a busy state while the combat or turn change is confirmed; show a loader after Enter world.
 
-**Resolution:** already in the code before this run: `CombatTrackerPanel` disables every combat button and shows Working... while a command is pending. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: `CombatTrackerPanel` disables every combat button and shows Working... while a command is pending. Final walk: confirmed by live measurement on all five profiles (run final-live, data/{profile}/combat.json): Start disables the button and shows "Working..." 3-11 ms after the press and the round updates in 25-49 ms; Advance disables 4-15 ms after and finishes in 28-125 ms.
 
 
 #### gm-session-combat-audio-13: The stage is small beside the dock and the status bar covers the bottom row of the canvas
@@ -1202,7 +1204,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** After confirming, the combat and its list disappear with no notice.  **Fix:** wording ("End combat and discard round history?"); a toast with Undo is a larger change.
 
-**Resolution:** already in the code before this run: the End combat confirmation says "The combat ends and its combatants are removed." (`combatTracker.endBody`). Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the End combat confirmation says "The combat ends and its combatants are removed." (`combatTracker.endBody`). Final walk: confirmed. The dialog reads "End combat? The combat ends and its combatants are removed." with Cancel and End combat (picture, final/gm-session-combat-audio/desktop-1920/gm/21-confirm-end-combat; measured live on all five profiles, run final-live, combat.json). No Undo and no notice follow. The walk could not reach the dialog on android-tablet (add-selected blocked); the live run completed combat there.
 
 
 #### gm-session-combat-audio-17: Pause dialog is off-centre and the Pause game button reads like a label
@@ -1231,7 +1233,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** Step 31 shows "Pause game" in the teal active tint while the game is running again (a sticky touch hover or focus state, inferred).  **Fix:** clear the active state on resume; scope hover styles to fine pointers.
 
-**Resolution:** `a02af1af`: hover styles apply only under `(hover: hover) and (pointer: fine)`, so a touch press leaves no sticky highlight. Measured on desktop after Resume: the Pause highlight is hover only (the background clears when the pointer leaves; it is not pressed or focused). The after walk (verification-gm.md) still showed the highlight, with the mouse over the button; not re-walked on a touch profile, and the final walk checks it.
+**Resolution:** `a02af1af`: hover styles apply only under `(hover: hover) and (pointer: fine)`, so a touch press leaves no sticky highlight. Measured on desktop after Resume: the Pause highlight is hover only (the background clears when the pointer leaves; it is not pressed or focused). The after walk (verification-gm.md) still showed the highlight, with the mouse over the button. Final walk: confirmed by picture on android-tablet (final/gm-session-combat-audio/android-tablet/gm/31-resume-session): after Resume the Pause item is plain, with no teal tint. On desktop-1920 and desktop-1366 the item is tinted in the same step, which is the mouse hover.
 
 
 #### gm-session-combat-audio-19: The pause note field has only a placeholder
@@ -1246,7 +1248,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** "Back in 5 minutes" is placeholder text with no visible label. On a real tablet the keyboard would cover the lower half of the 640 px viewport; no keyboard estimate exists for this tap step, so that is unverified.  **Fix:** add a visible label.
 
-**Resolution:** `b2c1f2a1` (the prompt dialog takes a visible field label), `bba7ea4a` (the pause note label is the one word Note). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `b2c1f2a1` (the prompt dialog takes a visible field label), `bba7ea4a` (the pause note label is the one word Note). Final walk: confirmed by picture on android-tablet and desktop-1920 (final/gm-session-combat-audio/{profile}/gm/29-pause-session): the Pause dialog shows the bold label "Note" above the field. The walk has no keyboard step, so overlap by a real keyboard is not verified.
 
 
 #### gm-session-combat-audio-20: A small layout shift on first paint
@@ -1259,7 +1261,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** open-app layoutShift 0.033 (1920), 0.046 (1366) and 0.06 (android); enter-world 0.0003 on 1920: below the common 0.1 bound. The observation files cite only run.json, no screenshot.  **Fix:** reserve space for the login card.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Fixed after the final walk: the walk measured a first-paint shift of 0.0168, 0.0239 and 0.0325 on desktop-1920, desktop-1366 and android-tablet. `1b58bd96` (see gm-session-table-22): measured after the fix, 0 to 0.00003 on all three (run final-fix3). The iPads are not measurable: WebKit has no layout-shift entries.
 
 
 ### Functional bugs
@@ -1278,7 +1280,7 @@ Checked on: desktop-1920 (gm-session-combat-audio check run).
 
 **Observed:** Seen on all three device families. Desktop: after Roll all a solid black hexagon (a die shape) covers tokens and grid and remains through combat end, audio and pause/resume (docs/ux-audit/media/before/gm-session-combat-audio/desktop-1920/gm/17-begin-combat.png; docs/ux-audit/media/before/gm-session-combat-audio/desktop-1366/gm/17-begin-combat.png). iPad: from step 17 a black hexagon or diamond sits next to the tokens, hides Mock Hero A and stays to step 31, with a small die chip ("12"/"1") beside Hero B (docs/ux-audit/media/before/gm-session-combat-audio/ipad-portrait/gm/17-begin-combat.png; docs/ux-audit/media/before/gm-session-combat-audio/ipad-landscape/gm/17-begin-combat.png). Android: first appears at step 17 (absent at step 16), covers about 190 x 250 px next to the hero and remains through step 31 (docs/ux-audit/media/before/gm-session-combat-audio/android-tablet/gm/17-begin-combat.png). Possibly a 3D dice overlay that fails to render or is never dismissed, or a headless-GPU (WebGL) artefact of the test browsers (inferred; verify on a real GPU before treating it as a product defect). Major if confirmed.  **Steps to reproduce:** Log in as GM, enter the world, Panels > Combat > Create combat, select a token and Add selected tokens (two tokens), tap Roll all, Start; watch the map; then End > Really end?.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
-**Resolution:** `23546eb6`, `3af24d50`: the 3D dice are lit, cleared after each roll and skipped when WebGL fails; `2e3f15f3`: concurrent rolls share one engine construction, so clearing frees every die. The after walk (verification-gm.md) still saw a blue d20 stay over the map through end combat, audio and pause. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `23546eb6`, `3af24d50`: the 3D dice are lit, cleared after each roll and skipped when WebGL fails; `2e3f15f3`: concurrent rolls share one engine construction, so clearing frees every die. The after walk (verification-gm.md) still saw a blue d20 stay over the map through end combat, audio and pause. Final walk: fixed. The black hexagon is gone: the die is a lit blue d20 with readable faces (pictures, final/gm-session-combat-audio/{profile}/gm/17-begin-combat). The die the walk still showed over the map is a normal roll's display, not a leftover: measured live on all five profiles (run final-live, combat.json), the d20 appears at Roll all, lasts 5.5-6.6 s per roll (DiceOverlay settles, then clears 2500 ms later), is gone 0.15-1.8 s after End combat is confirmed, and the count is 0 by 14 s. It covers the controls only if the user acts within those seconds. The walk's iPad "stays to step 31" was not reproduced.
 
 #### gm-session-combat-audio-BUG-02: The tracker status text "Current turn" ends without a name (suspected)
 
@@ -1394,7 +1396,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The offer sits bottom-left over the rail and hides the last tool buttons and, at 1366, part of a token. The "Got it" follow-up covers the same area. On ipad-landscape it spans about x 12-366, y 693-795.  **Fix:** Anchor the offer where it covers nothing interactive, such as above the status bar over the chat area.
 
-**Resolution:** `8a1d7ced`, `b3281787`, `b1281dac`: the tour offer sits above the status bar on narrow screens and starts right of the tool rail, and the offer comes before the invite card. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `8a1d7ced`, `b3281787`, `b1281dac`: the tour offer sits above the status bar on narrow screens and starts right of the tool rail, and the offer comes before the invite card. Confirmed in the after walk (verification-player.md). Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-join/{profile}/player-b/08-see-tour-offer): the offer sits top-left, right of the tool rail, and every rail button is visible. Correction to the text above: it does not sit above the status bar; it covers map area (card 240x178 at (65,100), measured live, run final-live). On ipad-portrait it overlaps a token (see Final walk: new findings).
 
 #### player-join-05: Declining the tour needs a second dismiss, and "Disable Tutorials" is unexplained
 
@@ -1408,7 +1410,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** "Not Now" swaps the offer for a second popover with "Got it", so the first screen is clear only after two taps. "Disable Tutorials" sits beside "Not Now" with the same weight and does not say what it removes; on a 42 px-tall button this is a risky mis-tap.  **Fix:** Put the "Settings > Replay tours" hint in the first offer and let "Not Now" dismiss directly (or auto-dismiss the hint as a toast); rename to "Turn off tutorials" in a quieter style.
 
-**Resolution:** `28f45d46`: Not now opens no second card; the offer text carries the replay line. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `28f45d46`: Not now opens no second card; the offer text carries the replay line. Final walk: confirmed by picture on desktop-1920 (final/player-join/desktop-1920/player-b/09-decline-tour): after Not now the screen is clear and no second card shows; the offer reads "Take a quick tour? Replay tours are in Settings." and Turn off tours is a quiet text button. The step 9 pictures of the other profiles were not opened (the steps ran ok).
 
 
 #### player-join-06: Invite code field has no persistent label and truncates the code
@@ -1423,7 +1425,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The field is labelled only by a placeholder that vanishes on typing. At about 200 px a pasted 32-character code shows only a slice, so it cannot be checked before joining.  **Fix:** Visible label, field widened to the available width, monospace face, trim spaces on paste.
 
-**Resolution:** `7bd48527`: the invite code field takes a full row (302 px at all five profiles). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `7bd48527`: the invite code field takes a full row (302 px at all five profiles). Final walk: confirmed by picture on desktop-1920, ipad-portrait and ipad-landscape (final/player-join/{profile}/player-b/06-type-invite-code): a visible Invite code label and a full-row monospace field. The pasted code is still longer than the field and only its tail shows. android-tablet step 6 was not opened.
 
 
 #### player-join-07: Create world and Join with an invite code carry equal weight for a player with an invite
@@ -1438,7 +1440,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The worlds screen stacks two identical blue primary buttons, "Create world" first, with matching inputs and no heading on either; nothing says "Got an invite? Enter it here".  **Fix:** Headings above each form; when the player has no worlds lead with the invite field and style Create world as secondary. (A link-based invite accept would add a flow step and is not proposed here.)
 
-**Resolution:** `9e0d1ae1`: the create and join forms have headings, and with no worlds the invite form comes first. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `9e0d1ae1`: the create and join forms have headings, and with no worlds the invite form comes first. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-join/{profile}/player-b/04-log-in, 06-type-invite-code; player-a/04-log-in): the headings read "Invitation" and "New world"; with no worlds the invite form comes first with Join primary, and with a world present the world row and Create world are the blue buttons. The no-worlds picture on android-tablet was not opened.
 
 
 #### player-join-08: Existing world row does not look like something to press
@@ -1453,7 +1455,7 @@ Video: [player-join/ipad-portrait/player-a](media/before/player-join/ipad-portra
 
 **Observed:** A returning player sees "Synthetic Test World (player)" as a dark row with no chevron, button styling or "Enter" label, in the same style as the form below; the role is a small grey "(player)".  **Fix:** Add an "Enter" button or chevron and make this row the primary action.
 
-**Resolution:** `d5a31aa9` (a chevron on the world row), `9e0d1ae1` (world rows are primary buttons). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9` (a chevron on the world row), `9e0d1ae1` (world rows are primary buttons). Final walk: confirmed by picture on desktop-1920, ipad-portrait, ipad-landscape and android-tablet (final/player-join/{profile}/player-a/04-log-in): the world row is a full-width blue button with a chevron and a small grey "(player)". Create world has the same blue weight as the world row.
 
 
 #### player-join-09: Joining or entering a world shows no busy state or confirmation
@@ -1468,7 +1470,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** After Join the next frame is the finished world, with no "Joined {world} as player" notice. Join took 562 / 488 ms on desktop, 1018 / 933 ms on ipad and 498 ms on android; enter-world 308-826 ms. Screenshots are taken after the step, so a transient spinner is unverified.  **Fix:** Disable and relabel the button while the request runs ("Joining...") and show a one-line notice naming the world and role.
 
-**Resolution:** `d5a31aa9`: Join reads Joining..., a status line names the world and role, and entering a world shows Entering... Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9`: Join reads Joining..., a status line names the world and role, and entering a world shows Entering... Final walk: partly confirmed. Measured live on all five profiles (run final-live2, join.json): after the Join click, "Joining..." shows in a disabled button within 7-17 ms. The status line "Joined Synthetic Test World as player." was caught on both iPads (38-39 ms) and not on the other three (a sampler gap, unverified). No "Entering..." label was caught on Enter world; the stage is up by 100-209 ms. The walk's step pictures follow the click and show only the finished world.
 
 
 #### player-join-10: The stage is a blank black canvas on arrival with no loading or empty message
@@ -1497,7 +1499,7 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 **Observed:** "All", "General" and "GM" are all solid primary blue; only "All" is bolder, and the same blue marks actions such as Send and "@doc".  **Fix:** Neutral fill for unselected tabs and the accent for the selected one.
 
-**Resolution:** already in the code before this run: the selected tab is filled and the others are quiet (`button:where([aria-pressed="true"],[aria-selected="true"])`). Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the selected tab is filled and the others are quiet (`button:where([aria-pressed="true"],[aria-selected="true"])`). Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-join/{profile}/player-b/08-see-tour-offer): All is the filled tab, General and GM are outlined and neutral, and Send is the only solid blue control in the chat.
 
 
 #### player-join-12: Presence badges are identical "U" circles
@@ -1512,7 +1514,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Three circular badges all read "U" with a tiny status dot; who is online cannot be told. The test accounts may share an initial (unverified).  **Fix:** Distinct colour per member and the full name on hover, focus or tap.
 
-**Resolution:** `d0ca4e9b`: a presence badge without a profile colour gets a stable colour from the member id. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d0ca4e9b`: a presence badge without a profile colour gets a stable colour from the member id. Final walk: partly confirmed. By picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-join/{profile}/player-b/08-see-tour-offer): the three badges are three different colours on each profile, two similar greens on ipad-portrait and android-tablet; all still read "U" because the test accounts share an initial. Measured live (run final-live, rest-a.json): each avatar is a button with title and aria-label such as "ux-player-a (offline)"; hover shows no tooltip element, so the name comes only from title and aria.
 
 
 #### player-join-13: Touch targets on the login and worlds screens are under 44 to 48 px
@@ -1541,7 +1543,7 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** With the estimated keyboard up, its band starts at y 371 and cuts across "Log in" (y 348-390); the field is clear. The keyboard is a fixed dark band, so this is an estimate. Enter-to-submit was not tested.  **Fix:** Place the card higher or scroll the button into view on focus; confirm Enter submits.
 
-**Resolution:** `71251768`: the viewport declares `interactive-widget=resizes-content` and `installKeyboardInset` scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `71251768`: the viewport declares `interactive-widget=resizes-content` and `installKeyboardInset` scrolls the focused field into view. Final walk: partly confirmed. Measured live with the keyboard emulated by a viewport shrink (run final-live2, join.json): on android-tablet the password field stays inside the shrunk viewport (y 327-371 of 371) and Enter submits; on ipad-portrait and ipad-landscape the field is clear as well. The Sign in button stays under the keyboard on android-tablet (y 498-542) and ipad-landscape (y 596-640 against 484), and is clear on ipad-portrait (see Final walk: new findings). Not device-verified.
 
 
 #### player-join-15: Default panel arrangement gives half the width to an empty chat and leaves the map small
@@ -1570,7 +1572,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** A new invitee sees "No worlds yet." in dim grey and nothing pointing to the invite field below.  **Fix:** "No worlds yet. Paste the invite code from your GM below to join one."
 
-**Resolution:** `d5a31aa9`: the empty list copy points at the invite field. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d5a31aa9`: the empty list copy points at the invite field. Final walk: confirmed by picture on desktop-1920 and desktop-1366, also seen on both iPads (final/player-join/{profile}/player-b/04-log-in): the copy reads "No worlds yet. Paste the invite code from your GM below to join one."
 
 
 #### player-join-17: Login and worlds screens use unrelated column geometry
@@ -1599,7 +1601,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Labels (about 12-14 px), "(player)", placeholders, "No worlds yet." and the disabled Send button are mid-grey on dark. Ratios were not measured.  **Fix:** Measure against 4.5:1 and lift the label and placeholder tokens; labels to 14 px.
 
-**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour (measured 4.66 to 8.22 against 2.87 to 4.61 before) and the label token is 14 px. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour (measured 4.66 to 8.22 against 2.87 to 4.61 before) and the label token is 14 px. Final walk: confirmed by live measurement on all five profiles (run final-live, gm-a.json): login labels 5.24:1, the Sign in label 4.66:1; Notes name and search placeholders 4.66:1 (rest-notes-tables-16). The "(gm)" suffix and the chevron on the world button were below 4.5:1: see gm-scene-prep-18. The invite field's own placeholder was not measured.
 
 
 #### player-join-19: A small layout shift when the login screen first renders
@@ -1614,7 +1616,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** layoutShift 0.033 / 0.046 on desktop and 0.0613 on android at step 1, below the 0.1 good threshold; there is no loading state before the form.  **Fix:** Render the card at its final size from the first frame.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Fixed after the final walk: the walk measured a first-paint shift of 0.0168, 0.0239 and 0.0325 on the login of desktop-1920, desktop-1366 and android-tablet (0 on the iPads, which WebKit does not report). `1b58bd96` (see gm-session-table-22): measured after the fix, 0 to 0.00003 on all three (run final-fix3).
 
 
 #### player-join-20: Login fields get no initial focus
@@ -1629,7 +1631,7 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** No field has focus on arrival, so the user must tap before typing.  **Fix:** Focus the username field on load.
 
-**Resolution:** `bbc118b6`, `71251768`: the login focuses its first field on every device class, and the keyboard inset keeps it visible. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `bbc118b6`, `71251768`: the login focuses its first field on every device class, and the keyboard inset keeps it visible. Final walk: confirmed by picture on android-tablet and desktop-1920 (final/player-join/android-tablet/player-a/01-open-app; final/player-character/desktop-1920/player-a/01-open-app): the Username field has the focus ring on arrival.
 
 
 #### player-join-21: Unexplained red outline along the top and left of the map
@@ -1644,7 +1646,7 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 **Observed:** A thin red-pink line runs along the top and left edge of the map area; nothing says what it means. The desktop file notes red wall lines on the 1920 map only, from shared world state (see Harness issues).  **Fix:** If it marks focus or a state, use the focus colour and a label; otherwise remove.
 
-**Resolution:** already in the code before this run: walls are hidden from players unless the scene sets `wallsVisible`, and one wall colour landed in `ea2c18f3`. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: walls are hidden from players unless the scene sets `wallsVisible`, and one wall colour landed in `ea2c18f3`. Final walk: confirmed by picture on android-tablet (final/player-join/android-tablet/player-b/07-join-world, 08-see-tour-offer): no red-pink line on the top or left map edge; the walls are dark brown.
 
 
 ## player-character: Open own actor sheet and find own token
@@ -1676,7 +1678,7 @@ Checked on: desktop-1920 (player-character check run). The scroll part is fixed 
 
 **Observed:** The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.  **Fix:** Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
 
-**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md). A later browser measurement found the floating sheet window ends above the status bar at 1024x640 and 1366x768 and has resize handles; `6a058e7d` adds a bottom fade while more content lies below. The fade is not re-walked; the final walk checks it.
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md). A later browser measurement found the floating sheet window ends above the status bar at 1024x640 and 1366x768 and has resize handles; `6a058e7d` adds a bottom fade while more content lies below. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-character/{profile}/player-a/09-open-own-sheet): the sheet window ends above the status bar (y 955 of 1048 on desktop-1920, 719 of 736 on desktop-1366, 579 of 596 on android-tablet) with a bottom fade while more content lies below; step 10 scrolls it to "All data" on desktop-1920, desktop-1366 and android-tablet. The iPads skip the scroll step (touch); the fade and the measured scrollHeight (1127 against clientHeight 834 and 652) show the body overflows. The resize handles are not visible in any picture and were not checked.
 
 #### player-character-02: The docked Actors panel clips its list and cannot scroll
 
@@ -1704,7 +1706,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** Mock Hero A, Mock Hero B and Mock Foe appear as identical rows with identical Open sheet and Locate buttons: no "yours" badge, no sort-to-top, no "only mine" filter. The player finds their actor only by already knowing the name. The run hides this because the script types "Hero" and picks a row by script.  **Fix:** Show "(you)" or a badge on owned actors, sort owned actors first, consider an "Only mine" toggle.
 
-**Resolution:** `3c1243fc`: a You badge on the player's own actors, and owned actors list first. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `3c1243fc`: a You badge on the player's own actors, and owned actors list first. Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait and ipad-landscape (final/player-character/{profile}/player-a/07-open-actor-browser, 09-open-own-sheet, 12-find-own-token): a You badge on Mock Hero A, listed first.
 
 
 #### player-character-04: The player's token cannot be told from the others after Locate on scene
@@ -1818,7 +1820,7 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** The player must know to type in the field; there is no result count or "no more results" indicator.  **Fix:** Show a count ("2 of 3 actors") and make the list scroll.
 
-**Resolution:** `77c633e5`, `516656d3`: the actors panel is a scrolling list, so search is no longer the only way past the clipped list. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `77c633e5`, `516656d3`: the actors panel is a scrolling list, so search is no longer the only way past the clipped list. Confirmed in the after walk (verification-player.md). Final walk: confirmed by picture on ipad-portrait and ipad-landscape (final/player-character/{profile}/player-a/07-open-actor-browser, 12-find-own-token): the panel lists all actors with room below and no clipped list. It shows no result count, which this Resolution does not claim.
 
 #### player-character-12: Native selects look unthemed, short and in a different font
 
@@ -1860,7 +1862,7 @@ Video: [player-character/ipad-landscape/player-a](media/before/player-character/
 
 **Observed:** run.json step 8 keyboard.covered is true: iPad landscape fieldBottom 578.5 vs keyboardTop 483.7; android fieldBottom 481.5 vs keyboardTop 371.2. The keyboard is an estimate, not a real one. On iPad portrait the field is clear (758.5 vs 835.8). The Actors panel docked low in the right column is the likely cause.  **Fix:** Scroll or lift the focused search field above the keyboard; confirm on a real device.
 
-**Resolution:** `71251768`: the keyboard inset scrolls the focused search field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `71251768`: the keyboard inset scrolls the focused search field into view. Final walk: confirmed by live measurement with the keyboard emulated by a viewport shrink (run final-live2, char-kb.json): the Actors search field bottom is 276, 634 and 332 px inside the shrunk viewports of 371, 836 and 484 px on android-tablet, ipad-portrait and ipad-landscape. The walk's own keyboard band is only an estimate, and a device was not used.
 
 
 #### player-character-15: Locate on scene gives no pressed state or arrival marker
@@ -1875,7 +1877,7 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** feedbackMs 660 (portrait) and 582 (landscape), the slowest step; below 1 s so no progress bar is required, but the button shows no pressed state and the located token gets no highlight. Enter-world (610/640 ms) is similar with no loading state.  **Fix:** Add a pressed state and a short pulse on arrival.
 
-**Resolution:** `8c932716`: Locate on scene flashes the token highlight for 1.5 s without changing the selection. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `8c932716`: Locate on scene flashes the token highlight for 1.5 s without changing the selection. Final walk: confirmed by picture on ipad-portrait and ipad-landscape (final/player-character/{profile}/player-a/12-find-own-token): after Locate the player's own token has an olive highlight and a yellow ring and the other token stays plain. The 1.5 s duration and the unchanged selection are not visible in a still.
 
 
 #### player-character-16: The sheet window frame has an empty title strip, a repeated name and the close control inside the content
@@ -1989,7 +1991,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** At 1920 the unfiltered list starts with Mock Hero B then A; at 1366 it starts with A; after filtering at 1920 the order flips to A then B.  **Fix:** Sort by name by default.
 
-**Resolution:** `3c1243fc`: the actor list sorts by name, owned first, in both list and search. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `3c1243fc`: the actor list sorts by name, owned first, in both list and search. Final walk: confirmed by picture on desktop-1920 and desktop-1366 (final/player-character/desktop-1920/player-a/07-open-actor-browser, 09-open-own-sheet): the order is Mock Hero A (you), Mock Foe, Mock Hero B, and A then B when filtered.
 
 
 #### player-character-24: Login and worlds screens are top-heavy and the world row looks inert
@@ -2004,7 +2006,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The login card sits at the top with about 650 px empty below; on "Your worlds" the world row has no button styling or chevron while Create world and Join are filled blue; the login is a centred card but the worlds page a left column; placeholders look faint (not measured).  **Fix:** One container recipe and a vertical offset; an enter signifier on the world row; secondary style for Create and Join.
 
-**Resolution:** already in the code before this run: the login and worlds screens share one `.entry` card recipe, centred by the shell. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the login and worlds screens share one `.entry` card recipe, centred by the shell. Final walk: confirmed by picture on desktop-1920 and android-tablet (final/player-join/{profile}/player-a/04-log-in): login and worlds are one centred card with a chevron on the world row. The Password input is narrower than the Username input (see Final walk: new findings).
 
 
 #### player-character-25: The right dock jumps up about 48 px while the sheet opens
@@ -2019,7 +2021,7 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 **Observed:** At step 8 the chat tab is at y 60 and the Actors tab at y 344; at step 9 the chat tab is gone and the Actors tab is at y 296; at step 11 everything is back. CLS stays 0.  **Fix:** Open the sheet with focus preventScroll and keep the dock still.
 
-**Resolution:** `cb6aa785`: floating windows focus with `preventScroll`. The cause of the 48 px jump was inferred, not reproduced. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `cb6aa785`: floating windows focus with `preventScroll`. The cause of the 48 px jump was inferred, not reproduced. Final walk: confirmed by picture on android-tablet (final/player-character/android-tablet/player-a/08-search-own-actor, 09-open-own-sheet, 11-close-sheet): the Chat and Actors tab strip stays at y 334 in all three steps.
 
 
 ### Functional bugs
@@ -2094,7 +2096,7 @@ Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/vi
 
 **Observed:** Before any message the composer sits directly under the tabs (y 136-180 at 1920, about y 159 on iPad portrait); after the roll it sits at y 322-366 (about 185 px lower on iPad) under the card and its Edit/Delete buttons, and keeps moving as messages accumulate. With a roll card and the Combat panel docked below, the GM composer shows only as a 10 px sliver (desktop-1366 gm, desktop-1920 gm after Notes opens, android gm) and on iPad landscape step 17 the Edit/Delete buttons are cut in half and the composer is gone. The chat tab header also scrolls off the top. layoutShift reads 0, so the move is only visible in screenshots.  **Fix:** Scrolling message log with the composer pinned at the panel bottom and follow-the-bottom behaviour.
 
-**Resolution:** `6f4476d8`, `698a3845`, `516656d3`: the composer's controls wrap and the panel scrolls inside its group, so the composer stays in view. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `6f4476d8`, `698a3845`, `516656d3`: the composer's controls wrap and the panel scrolls inside its group, so the composer stays in view. Fixed after the final walk on android-tablet: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait and ipad-landscape (final/player-play/{profile}/player-a/17-send-roll): the log scrolls and the composer is pinned with Send visible. On android-tablet the panel is 288x214 and the player's Send sat off screen (y 602-646 in a 640 px viewport; measured, run final-live). `971ee7cd` (see gm-session-combat-audio-08): measured after the fix (run final-live2), Send is at y 536-580 inside the 640 px viewport for the GM and the player, in one row.
 
 #### player-play-04: The chat message field collapses to a sliver between the selects and buttons in portrait
 
@@ -2152,7 +2154,7 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 **Observed:** Every combatant row reads "Unnamed". The header reads "Round 1 Current turn" with no name after it and no row is highlighted; after one Advance it reads "Round 2" with still no highlighted row. For the player the rows are full-width blue bars with the initiative number floating at the right, so they look like buttons. The desktop and android GM combat steps stopped before any combatant was added, so the rows were not reached there. The GM Advance step on iPad landscape was recorded no-feedback because the script waited for "Mock Hero A" (see Harness issues).  **Fix:** Show the token or actor name, show the current combatant in the header, give the player's own row a "You" tag, style rows as list items not blue buttons.
 
-**Resolution:** `b4ffae72`, `a9b0fede`, `d27cd838`: combatants take the token or actor name, the tracker names the turn and highlights its row, and a player sees the current-turn label. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+**Resolution:** `b4ffae72`, `a9b0fede`, `d27cd838`: combatants take the token or actor name, the tracker names the turn and highlights its row, and a player sees the current-turn label. Confirmed in the after walk (verification-player.md). Final walk: confirmed by picture on desktop-1920, desktop-1366, ipad-portrait and ipad-landscape (final/player-play/{profile}/player-a/20-see-my-turn, 22-read-presented-note): rows show actor names, the header reads "Mock Hero A's turn" and the current row has a blue left bar and a lighter fill. The own row has no "You" tag. android-tablet was not reached in the walk (the GM's add-selected step was blocked); the iPads had one combatant.
 
 #### player-play-08: "No route to that point." names no cause and offers no recovery
 
@@ -2166,7 +2168,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** Dragging the own token produced only the toast "No route to that point." and the token stayed. The walls are visible but nothing marks the blocked target or says whether the cause is a wall, the movement budget, range or permission. run.json records no feedback within 15000 ms for the step although the toast appears. iPad skipped the drag (touch-drag unavailable on WebKit).  **Fix:** Name the cause ("A wall blocks that route", "Out of movement range", "You cannot move this token"), flash the target cell and show a ghost path before drop.
 
-**Resolution:** `8c932716`: the no-route notice names the likely causes (a wall or closed door, a spot the token may not enter, no movement left). The server reasons and the ghost path are skipped by owner decision. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `8c932716`: the no-route notice names the likely causes (a wall or closed door, a spot the token may not enter, no movement left). The server reasons and the ghost path are skipped by owner decision. Final walk: not walk-verified. No walk or live drag reached the no-route case: the walk's drag moved the token (final/player-play/desktop-1920/player-a/08-drag-own-token), and live drags across Hero B, Foe and the wall on all five profiles (run final-live2, play2.json) produced no notice; the cells across the wall were covered by a panel on four profiles. The wording change is unit-tested.
 
 
 #### player-play-09: A presented note opens as an editor-style window titled "Sheet"
@@ -2195,7 +2197,7 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 **Observed:** After "Present to players" the button only lightens; nothing says who received the note. Default access reads "No access" before (1920) and "Can view" after, with the Per-user checkboxes still empty; at 1366 step 21 already reads "Can view". The only confirmation is the toast on the player's screen.  **Fix:** Inline notice or toast "Presented to 2 players", and say that presenting grants view access.
 
-**Resolution:** `307510be`, `b6b86af9`: presenting a note confirms to the GM with the count of players online and says players can now view it. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `307510be`, `b6b86af9`: presenting a note confirms to the GM with the count of players online and says players can now view it. Fixed after the final walk: the walk showed no notice on the GM screen about 160 ms after the click, and a live measurement (run final-live) found none in 2.2 s, because the promise settled only after a 15 s silence window although the player received the note at once. `42794057`: presentNote resolves when the server's present_note broadcast arrives. Measured after the fix (run final-live2): the GM notice "Presented to 1 player who is online..." appears 21-22 ms (the desktops), 54 ms (ipad-portrait), 42 ms (ipad-landscape) and 48 ms (android-tablet) after the press.
 
 
 #### player-play-11: The GM combat tracker is crowded, run-together and clipped
@@ -2239,7 +2241,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The "No route" toast from step 08 is still on screen at steps 10-17 on desktop (about 15 s) and about 19 s later on android; a second toast then stacks under it. Toasts cover the presence avatars and the settings wrench, and the presenting toast outlives the note on iPad. The toast close X on android is about 24 px.  **Fix:** Auto-dismiss errors after about 5-8 s and offset the stack below the top bar; add an "Open again" action to the presenting toast.
 
-**Resolution:** `dcffbcd9`, `fda39bbd`: notices sit away from the Options close button. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `dcffbcd9`, `fda39bbd`: notices sit away from the Options close button. Final walk: partly confirmed. Placement is confirmed by picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-play/{profile}/player-a/22-read-presented-note): the toast stack sits top-left (x 66-370, y 100-236) and covers no presence avatar, Settings or dock close button. Measured live (run final-live2): the toast is 305x62 at (65,100), its dismiss is 44x44, and it is gone 4.6 s after 700 ms. The stack covers the presented note's title bar (221 px wide, 26 px high on desktop-1920), and a stale turn toast stays on desktop (see Final walk: new findings).
 
 
 #### player-play-14: Roll card shows an unlabelled die chip, an empty button and Edit/Delete in the same loud blue
@@ -2268,7 +2270,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** "All", "General" and "GM" are all filled blue with only a bolder "All" for the active tab; the same blue marks "@doc", Send, Edit, Delete and tool state. "Myself" and "Roll mode" give no label for what they set and render in a serif default at about 11-12 px; the placeholder "Message #General" is dim monospace.  **Fix:** Active tab filled and inactive muted, filled blue reserved for the primary action, labels for the selects, inherited app font.
 
-**Resolution:** already in the code before this run: the tabs follow the selected style, Send is the one primary button, and the composer selects are labelled (`Select` `label` in `Composer`), share one font and default to Myself and Public. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the tabs follow the selected style, Send is the one primary button, and the composer selects are labelled (`Select` `label` in `Composer`), share one font and default to Myself and Public. Final walk: partly confirmed. By picture on desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet (final/player-play/{profile}/player-a/17-send-roll): the tabs read selected against neutral, Send is the only solid blue control and the selects share the app font. Measured live on desktop-1920 and android-tablet (run final-live2, sel.json): the selects are buttons named "Speak as" and "Who sees the roll" (aria-label), 16 px font, 38 px high on desktop and 44 px on android. Neither select shows visible label text.
 
 
 #### player-play-16: The stage is empty and unlabelled when the world is entered
@@ -2297,7 +2299,7 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** select-own-token feedbackMs 425/437 (desktop), 483 (android), 1420-1604 net on iPad (floors 73-109). On iPad step 7 both tokens still look identical, with no ring or label; the GM's selection on iPad showed the olive ring and name (1270-1334 ms).  **Fix:** Show the selection ring at touch-down; a progress cue if the wait can pass 1 s.
 
-**Resolution:** already in the code before this run: the select tool picks on pointerdown and the highlight is drawn on the token at once; the measured 0.4 to 1.6 s is emulator timing. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the select tool picks on pointerdown and the highlight is drawn on the token at once; the measured 0.4 to 1.6 s is emulator timing. Final walk: confirmed by live measurement on all five profiles (run final-live2, play.json): the first changed frame after a tap or click on the token is 100 ms (desktop-1920), 81 ms (desktop-1366), 80 and 76 ms (the iPads) and 110 ms (android-tablet). The pictures show the olive fill, yellow ring and name label (final/player-play/{profile}/player-a/07-select-own-token).
 
 
 #### player-play-18: Launcher, panel and note taps take 0.4 to 0.9 s with no pressed state
@@ -2312,7 +2314,7 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** Launcher, panel and note taps need 429-858 ms (floors 8-109 ms) and closing a note 685/934 ms; below 1 s but well above 0.1 s, with no visible pressed state. Emulation overhead is a possible cause (unverified).  **Fix:** Add a pressed state on the controls.
 
-**Resolution:** already in the code before this run: every button has a pressed fill (`button:where(:active:not(:disabled))`); the timings are emulator figures. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: every button has a pressed fill (`button:where(:active:not(:disabled))`); the timings are emulator figures. Final walk: confirmed by live measurement on all five profiles (run final-live2, play.json): a launcher row pressed with the mouse scales to .985 on all five, the background also changes on the touch-like profiles, and the launcher opens in 7-15 ms. The walk's launcher feedback is 176 ms (ipad-portrait) and 188 ms (ipad-landscape). A mouse press stands in for touch.
 
 
 #### player-play-19: Each actor is three same-weight rows, and the player also sees the foe
@@ -2369,7 +2371,7 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 **Observed:** GM checkboxes ("Ghost other levels", "Also pause audio", "Hide Group") are about 12-16 px; launcher rows about 36 px; android toast close about 24 px, status-bar "Enable audio" about 20 px, login inputs 38 px, selects at about 12 px text; rail buttons about 43 x 45 px. Primary buttons and tabs are 44 px or more.  **Fix:** 44 px minimum rows and checkbox hit areas, 16 px input text.
 
-**Resolution:** `6eeb5c41`, `ff0f2ee6`: on a coarse pointer buttons, selects and text inputs are at least `--input-height-coarse` (44 px) tall, checkbox and radio labels are too, and buttons, tabs, menu items and links get a 44 px hit area. That covers the launcher rows, the toast close, the Enable audio chip and the login inputs. The text size of selects was not re-measured. The after walk (verification-player.md) judged it regressed; the final walk measures the sizes again.
+**Resolution:** `6eeb5c41`, `ff0f2ee6`: on a coarse pointer buttons, selects and text inputs are at least `--input-height-coarse` (44 px) tall, checkbox and radio labels are too, and buttons, tabs, menu items and links get a 44 px hit area. That covers the launcher rows, the toast close, the Enable audio chip and the login inputs. The after walk (verification-player.md) judged it regressed. Final walk: confirmed by live measurement on desktop-1920, both iPads and android-tablet (run final-live2, play.json): on coarse-pointer profiles the toast dismiss is 44x44, the Enable audio chip 44 px high (24 px on desktop with a mouse), Restore Chat 44 px, selects 44 px and the GM checkbox rows 44 px on android-tablet (21 px on desktop with a mouse); select text is 16 px. The pictures show launcher rows 44 px apart on ipad-portrait and android-tablet (final/player-play/{profile}/player-a/09-open-launcher) and 44 px login inputs. The after walk judged it regressed; it is not.
 
 
 #### player-play-23: Notes panel rows put Delete beside the note name and its fields clip
@@ -2413,7 +2415,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** layoutShift 0.033/0.046 at open-app on desktop, 0.061 on android and 0.048 when the note arrives on android (desktop 0.008/0.022); all below the 0.1 good threshold.  **Fix:** Reserve space for the login card and the presented-note window.
 
-**Resolution:** `bbc118b6` (login loading box), `4018607e` (a new floating window lays out at its real size before the first paint; the layout shift measured 0.0355 before and 0 after). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `bbc118b6` (login loading box), `4018607e` (a new floating window lays out at its real size before the first paint; the layout shift measured 0.0355 before and 0 after). Fixed after the final walk: the walk measured a first-paint shift of 0.0168, 0.0239 and 0.0325 at open on desktop-1920, desktop-1366 and android-tablet, and none above 0.005 in steps 18-23, including the note's arrival on android-tablet. `1b58bd96` (see gm-session-table-22): measured after the fix, 0 to 0.00003 on all three (run final-fix3).
 
 
 ### Functional bugs
@@ -2630,7 +2632,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Name, Delete and Move to are three equal-weight dark buttons side by side; Delete has no destructive styling. The grip glyph has no label. "Move to" does not say what it moves to. Whether Delete asks for confirmation or offers undo was not exercised (unverified).  **Fix:** Style Delete as destructive and separate it from the name; ask for confirmation or offer undo; "Move to folder..." with a tooltip or label on the handle.
 
-**Resolution:** `c3c61646`: Delete asks to confirm, row actions sit in a labelled group (Move to), and the grip has a tooltip. Row actions are quiet buttons instead of three filled ones; `90b3fe66` makes Delete a danger button and puts it last in the note row. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `c3c61646`: Delete asks to confirm, row actions sit in a labelled group (Move to), and the grip has a tooltip. Row actions are quiet buttons instead of three filled ones; `90b3fe66` makes Delete a danger button and puts it last in the note row. Final walk: confirmed. By picture on desktop-1920 and ipad-landscape (final/rest-notes-tables/{profile}/gm/07-open-notes, 09-create-note): each note row is grip, name, Move to and a red-outlined Delete last. Measured live on all five profiles (run final-live, rest-a.json): Delete opens 'Delete "Mock Briefing"?' with Cancel and Delete; the grip is 44x44 and the row 44 px high (50 on ipad-landscape and android-tablet). The grip tooltip was not read. In a narrow panel the name and Move to wrap (see Final walk: new findings).
 
 
 #### rest-notes-tables-08: Touch targets on iPad are under 44 px in the lists and launcher
@@ -2659,7 +2661,7 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 **Observed:** run.json estimates the keyboard top at y 483.7 while the field bottom is 674.5, so the name field in the lower-right panel would be hidden while typing. Estimate only; no keyboard screenshot was listed for this step.  **Fix:** Move Note name and Create above the list.
 
-**Resolution:** `71251768`: the keyboard inset scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `71251768`: the keyboard inset scrolls the focused field into view. Final walk: confirmed by live measurement with the keyboard emulated by a viewport shrink (run final-live, rest-a.json): the Create field is fully visible on ipad-portrait and ipad-landscape; on android-tablet it is not fully visible after the resize alone and is visible after the native scroll into view (y 283-327). The walk's own keyboard picture is an estimate overlay, not a resize; no device was used.
 
 
 #### rest-notes-tables-10: Canvas backdrop changes from dark to tan when the sheet opens
@@ -2762,7 +2764,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** "Search notes", "Note name" and the disabled Create label are low-contrast grey on dark navy. Judged by eye, not measured. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast with theme tokens.
 
-**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour and the label token is 14 px. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour and the label token is 14 px. Final walk: confirmed. By picture on desktop-1920 and ipad-landscape (final/rest-notes-tables/{profile}/gm/07-open-notes, 08-type-note-title): the Search notes and Note name placeholders read mid grey on dark navy. Measured live on all five profiles (run final-live, rest-a.json): 4.66:1.
 
 
 ## rest-assets: Assets
@@ -2819,7 +2821,7 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** Field bottom 653 vs keyboard top 483.7, so the field sits under the on-screen keyboard; the estimate image dims the lower 350 px including the whole Assets panel. Emulated; the keyboard is an estimate.  **Fix:** scrollIntoView on focus, or place the new-folder input at the top of the tree.
 
-**Resolution:** already in the code before this run: New folder is a centred prompt dialog (`AssetBrowser.createFolder`); `71251768` keeps a focused dialog field visible above the keyboard. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: New folder is a centred prompt dialog (`AssetBrowser.createFolder`); `71251768` keeps a focused dialog field visible above the keyboard. Final walk: confirmed by live measurement with the keyboard emulated by a viewport shrink (run final-live2, assets.json): the New folder dialog's field bottom is 209, 441 and 265 px inside the shrunk viewports on android-tablet, ipad-portrait and ipad-landscape. The walk's step pictures never show the dialog (the step is a key press); desktop was skipped (no keyboard).
 
 
 #### rest-assets-04: Preview pane has no close control
@@ -2834,7 +2836,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Once an asset is selected the pane stays open and takes about 250 px from the grid; no x or close is visible.  **Fix:** Add a close button at the pane top and Escape to close.
 
-**Resolution:** `1e0f876d`: the preview pane has a close button and closes on Escape. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `1e0f876d`: the preview pane has a close button and closes on Escape. Fixed after the final walk: the walk's pictures show the close x on desktop-1920 and ipad-landscape, but a live measurement (run final-live2) found that on ipad-landscape and android-tablet the preview pane was laid out below the panel (its scroller 0 px high), and that Escape did not close it on either iPad (a tap does not focus the tile, so focus sat on the dock container). `690bebd3`: in a narrow panel the preview pane takes its content height and scrolls into view, and Escape closes it when focus rests on the panel container. Measured after the fix (run final-fix3): Escape and the close button both close the pane on all five profiles; the pane scroller is 458 px (ipad-landscape) and 351 px (android-tablet), was 0. The walk's note "close-preview: no such control" is a selector gap in the walk, not a missing control.
 
 
 #### rest-assets-05: Drag-to-folder gives no visible confirmation, and no non-drag way to move was seen
@@ -2849,7 +2851,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** After the drag the grid under "All assets" is unchanged and no toast says the asset moved; only opening the folder (step 11) shows it (461 ms vs floor 7 ms). The folder row has a tiny drag-handle glyph and pencil. Whether a Move-to alternative exists on touch is unverified.  **Fix:** Show "Moved to Synthetic Assets" as a toast or status line.
 
-**Resolution:** `1e0f876d`: moving assets shows a Moved to notice naming the folder. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `1e0f876d`: moving assets shows a Moved to notice naming the folder. Final walk: confirmed by picture on desktop-1920 (final/rest-assets/desktop-1920/gm/11-move-asset-to-folder, 12-open-folder): the toast "Moved to Synthetic Assets" shows and the asset is in the folder listing. The touch-drag step is skipped on the WebKit iPad, so ipad-landscape is not observable, and a non-drag Move to alternative on touch is not shown. The toast stays through steps 12-17 (see Final walk: new findings).
 
 
 #### rest-assets-06: Broken thumbnails for audio assets show the file name beside a broken-image icon
@@ -2878,7 +2880,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** "New folder..." is a bare input with no button or hint; the folder just appears in the tree and the field keeps its focus outline (204 ms desktop, 815 ms iPad).  **Fix:** Add "Press Enter to create" placeholder or an explicit Add button.
 
-**Resolution:** Folder creation is a prompt dialog with an optimistic dispatch (`AssetBrowser.createFolder`, in the code before this run) and the folder appears in the tree; a separate success message was not added. Not re-walked after the fix; the final walk checks it.
+**Resolution:** Folder creation is a prompt dialog with an optimistic dispatch (`AssetBrowser.createFolder`, in the code before this run) and the folder appears in the tree; a separate success message was not added. Final walk: confirmed by live measurement on desktop-1920 and android-tablet (run final-live2, assets.json): the New folder dialog has visible Cancel and Create buttons, 44 px high. By picture on desktop-1920 and ipad-landscape (final/rest-assets/{profile}/gm/10-create-folder): the trigger is an icon button and the folder appears in the tree.
 
 #### rest-assets-08: Slow, silent feedback for folder creation on iPad and for entering the world
 
@@ -2892,7 +2894,7 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** iPad create-folder 815 ms and enter-world 698 ms, desktop enter-world 496 ms: all under 1 s but several times the 0.1 s threshold, with no spinner or pending state in the screenshot taken after. Same as gm-scene-prep-09 (Enter world takes 0.5 to 1 s with no pending state).  **Fix:** Add a short pending indicator on the field or button.
 
-**Resolution:** already in the code before this run: folder creation is a prompt dialog with an optimistic dispatch. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: folder creation is a prompt dialog with an optimistic dispatch. Final walk: confirmed by live measurement on desktop-1920 and android-tablet (run final-live2, assets.json): the dialog closes 5-12 ms after Enter, so no pending state is needed. The walk's feedback for create-folder is 236 ms (desktop-1920) and 449 ms (ipad-landscape).
 
 
 #### rest-assets-09: Map canvas loads blank, then the scene pops in
@@ -2935,7 +2937,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** The native "Choose Files / No file chosen" input sits mid-panel with no drop-zone cue (wording differs between Chromium and WebKit). The completion row appears under the grid, at the panel edge on desktop and not visible on iPad (no new tile or row visible there).  **Fix:** Put the status row directly under the upload control.
 
-**Resolution:** `7bd48527`: the upload result row sits under the upload control. Upload is a styled primary button. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `7bd48527`: the upload result row sits under the upload control. Upload is a styled primary button. Final walk: confirmed by picture on desktop-1920 and ipad-landscape (final/rest-assets/{profile}/gm/07-open-asset-browser, 08-upload-image): upload is a blue icon button in the toolbar and the row "synthetic-upload.png" with a check sits directly under it. The button shows no word, and its accessible name was not checked.
 
 
 #### rest-assets-12: Low-contrast placeholders, favourite stars and cryptic filter controls
@@ -2950,7 +2952,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Grey placeholders ("Add tag filter", "New folder...") on dark inputs are faint; stars over thumbnails are nearly invisible. The circular "VFX" chip and the blue ".*" regex button have no visible label and ".*" looks like a primary action. "All assets" loses its button look when a folder is selected. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast, label or tooltip VFX and the regex toggle.
 
-**Resolution:** `1e0f876d` (favourite star readable over pictures), `ee095ce2` (placeholders), `842ea95a` (the regex toggle has an accessible name and an unboxed off state). Not re-walked after the fix; the final walk checks it.
+**Resolution:** `1e0f876d` (favourite star readable over pictures), `ee095ce2` (placeholders), `842ea95a` (the regex toggle has an accessible name and an unboxed off state). Final walk: confirmed by eye, as the finding was judged, on desktop-1920 and ipad-landscape (final/rest-assets/{profile}/gm/07-open-asset-browser, 09-choose-horizontal-layout): the search placeholder is readable, the favourite star sits on a dark backing over thumbnails, the regex toggle is a plain ".*" and "All assets" is plain text when a folder is selected. The VFX chip sits in the filter popover and was not pictured. The star backing covers part of audio tile names (see Final walk: new findings).
 
 
 #### rest-assets-13: Tool rail labels are truncated
@@ -3020,7 +3022,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** Across all screenshots no Keybindings heading, Rebind or Reset control, and no "Saved" toast appears after the theme change; it applies instantly with no sign it is saved and no undo. Keybinding discoverability depends on scrolling that the panel does not offer.  **Fix:** Add a section navigation (Profile, Appearance, Performance, Keybindings) at the top of Settings, and a saved indicator. [proposal](findings/rest.md#p-rest-settings-keys-03)
 
-**Resolution:** `7bd48527`: the profile Save shows a Saved note. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `7bd48527`: the profile Save shows a Saved note. Final walk: partly confirmed. By picture on desktop-1920 (final/rest-settings-keys/desktop-1920/gm/07-open-settings, 08-save-profile, 14-show-settings): a section navigation row sits at the top, the panel scrolls, and a green "Saved" note shows beside Save. On ipad-landscape only the opened panel is pictured: the nav row is one line cut at "Pe" with no scroll cue, and the save steps are skipped by WebKit, so Saved is unconfirmed there.
 
 
 #### rest-settings-keys-04: Game settings body has no inner padding; text sits flush against the panel edge
@@ -3065,7 +3067,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** After switching to Slate (light), the top-bar wrench icon and the Chat, Settings and Game settings tab icons and titles render in pale lavender/grey on a near-white bar and look disabled. Judged by eye, not pixel-sampled; likely below 3:1.  **Fix:** Use the primary or secondary text token for tab titles and icons in light mode; verify 4.5:1 for text and 3:1 for icons.
 
-**Resolution:** already in the code before this run: panel tab text uses `--text-muted`, a tested 4.5:1 pairing. The top-bar icon colour is `--text-muted` too (the top bar's icon rule), but its contrast was not re-measured. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: panel tab text uses `--text-muted`, a tested 4.5:1 pairing. The top-bar icon colour is `--text-muted` too (the top bar's icon rule), but its contrast was not re-measured. Final walk: confirmed by live measurement on desktop-1920 and ipad-landscape (run final-live, settings.json): after switching to Slate (light) the tab text measures 6.88:1 (Options, Chat) and 14.32:1 (User settings), and the top-bar title, settings and launcher text 16.09:1. By picture on desktop-1920 (final/rest-settings-keys/desktop-1920/gm/09-change-theme). The theme step is skipped on the iPad pictures.
 
 
 #### rest-settings-keys-07: Settings controls are small for touch, and the Performance radios render at very different sizes
@@ -3108,7 +3110,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** The native option list opens upward over the Role line ("Role: gr" is cut) and the Language label, in a small OS-style font. This is the browser's native picker in a screenshot and may differ elsewhere.  **Fix:** None required; optionally style selects to the theme.
 
-**Resolution:** `73625e3a`, `d55a86a1`: selects, fields and choice controls share one themed control recipe, and short lists use the app dropdown. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `73625e3a`, `d55a86a1`: selects, fields and choice controls share one themed control recipe, and short lists use the app dropdown. Final walk: confirmed by live measurement on desktop-1920 and ipad-landscape (run final-live, settings.json): the Theme select opens a role listbox (163x120 and 163x132 px), option contrast 8.78:1, and the list sits above the select inside the panel. By picture on desktop-1920 (final/rest-settings-keys/desktop-1920/gm/09-change-theme): the select shows "Slate (light)" with a chevron.
 
 #### rest-settings-keys-10: Settings and Game settings are two panels with near-identical titles, and each repeats its tab title as a heading
 
@@ -3147,7 +3149,7 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 **Observed:** The Settings panel shows Role, Language, Theme, New custom theme and Performance, then is cut off at the panel bottom (desktop: "Antialiasing" row sliced at the status bar; iPad: Performance radios cut mid-circle). The create-backup target was offscreen and the step blocked; steps 08-12 look identical to step 07, so nothing about backups ever appears. The panel does not scroll (observed: a wheel changed no scrollTop at 1920 and 1366). Same as gm-first-run-01 (Settings panel clipped, does not scroll).  **Fix:** Make the settings panel body scroll (overflow auto, min-height 0 in the dock content) with a visible scrollbar.
 
-**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Final walk: partly confirmed. The walk's create-backup step is still blocked on desktop-1920 (offscreen button.btn-primary; steps 9-12 skipped) and skipped by WebKit on ipad-landscape (final/rest-backups/{profile}/gm/08-create-backup). Measured live on desktop-1920 and ipad-landscape (run final-live, settings.json): the Server chip jumps the panel's scroller so "Back up now" sits at y 1668 and 1462, below the 472 and 343 px viewport, and scrolling reaches it (in view at scrollTop 800 on both). It is reachable, but only after a long scroll (see Final walk: new findings).
 
 #### rest-backups-02: Settings panel is squeezed into the lower half of the right column under an empty chat
 
@@ -3175,7 +3177,7 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 
 **Observed:** The last visible row is clipped mid-line ("Antialiasing" on desktop, radio circles on iPad) with no scrollbar, fade or "more" cue. A user cannot know a Backups section exists.  **Fix:** Visible scrollbar plus a section index at the top of Settings.
 
-**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Final walk: partly confirmed. The panel has a section nav at the top, and the last row is clipped mid-line, but no scrollbar or fade shows in the pictures (final/rest-backups/{profile}/gm/07-open-settings, 08-create-backup). Measured live on desktop-1920 and ipad-landscape (run final-live, settings.json): scrollbar width 15 px on desktop and 0 (overlay) on ipad-landscape, so the iPad panel has no in-panel position cue (see Final walk: new findings).
 
 #### rest-backups-04: Settings form has weak hierarchy and unstyled native controls on desktop
 
@@ -3265,7 +3267,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** After pop-out the Notes window sits at the same position after the "move" step; the drag at the titlebar centre was blocked because the titlebar is covered by the top resize handle (coveredBy div.dv-resize-handle-top). The titlebar is a thin empty strip above the tab strip. On iPad the step was skipped by the tool; only the direct measurement supports the problem there.  **Fix:** Put the resize handle outside the titlebar (or shrink it and raise the titlebar above it) so the whole titlebar drags; on touch keep a 44 px handle only on edges that do not overlap the titlebar.
 
-**Resolution:** already in the code before this run: the blank floating titlebar is gone and windows move by the tab row (`dockview.test.ts`, `panels-floating.spec.ts`). Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the blank floating titlebar is gone and windows move by the tab row (`dockview.test.ts`, `panels-floating.spec.ts`). Final walk: confirmed by picture on desktop-1920 (final/rest-panels/desktop-1920/gm/10-pop-out-panel, 11-move-floating-panel): the Notes window moves from about (150,137) to (473,272) by its tab row. The touch-drag step is skipped on the WebKit iPad, so ipad-landscape is not observable.
 
 
 #### rest-panels-02: Tool rail overflows the viewport on iPad
@@ -3280,7 +3282,7 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 
 **Observed:** The rail is cut at "Cente / on" at the bottom edge of the 834 px viewport; the emote buttons and the rest of "Center on my token" are not visible. On desktop the rail ends at the fourth emote, touching the status bar. Same as gm-session-table-06 and player-join-01 (tool rail runs off the bottom).  **Fix:** Collapse the snap settings and emotes into a menu on short viewports, or make the rail a scroll container.
 
-**Resolution:** `715cdd65`: the tool rail scrolls vertically with a fading edge, and the `.toolrail` cell in the core-ui layout is a scroll container; scrolled to the end, the last button is inside the cell on iPad landscape, android-tablet and desktop-1366 (measured). The after walk (verification-rest.md) judged the rail not fixed because it did not scroll the rail; the final walk scrolls it.
+**Resolution:** `715cdd65`: the tool rail scrolls vertically with a fading edge, and the `.toolrail` cell in the core-ui layout is a scroll container; scrolled to the end, the last button is inside the cell on iPad landscape, android-tablet and desktop-1366 (measured). The after walk (verification-rest.md) judged the rail not fixed because it did not scroll the rail. Final walk: partly confirmed. Measured live on desktop-1366, ipad-landscape and android-tablet (run final-live, gm-a.json): the rail scrolls (content 780 px against scroller heights of 696, 750 and 556 px) and its last button is reachable (bottom 732, 786 and 592 against the scroller's 736, 790 and 596). No fading-edge mask was found on the scroller (maskImage none; an overlay cue was not checked). The walk has no rail-scroll step; on ipad-landscape the rail ends cut at the bottom in the picture (final/rest-panels/ipad-landscape/gm/07-open-notes).
 
 
 #### rest-panels-03: Tool rail labels are clipped
@@ -3323,7 +3325,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Chat is open but its menu item looks identical to closed panels (no check, dot or highlight). Measured directly, tapping an open panel's item minimizes it, which the menu does not signal.  **Fix:** Mark open panels with a check or highlight and label the action (hide vs open).
 
-**Resolution:** `d0ca4e9b`, `bba7ea4a`: launcher rows show a check and the visible words Hide or Open. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `d0ca4e9b`, `bba7ea4a`: launcher rows show a check and the visible words Hide or Open. Final walk: confirmed by picture on desktop-1920 and ipad-landscape (final/rest-panels/{profile}/gm/06-open-launcher): open panels show a blue check, a highlighted row and the word Hide; closed ones show Open. On ipad-landscape the launcher menu runs past the bottom of the viewport (see Final walk: new findings).
 
 
 #### rest-panels-06: Close, dock and pop-out live only behind a tiny tab menu
@@ -3424,7 +3426,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The "Notes" heading repeats the tab name; the single note "Mock Briefing" is followed by "Delete" and "Move to" buttons that read like three sibling items; a grip glyph has no label; the search field spans the full 930 px width while controls cluster at the left. No Delete confirmation visible (not exercised).  **Fix:** Drop the duplicate heading, put row actions in a row-level group, and cap the content width.
 
-**Resolution:** `c3c61646`: Delete confirms and the row actions are grouped; the duplicate heading was already hidden. Not re-walked after the fix; the final walk checks it.
+**Resolution:** `c3c61646`: Delete confirms and the row actions are grouped; the duplicate heading was already hidden. Final walk: confirmed. By picture on desktop-1920 and ipad-landscape (final/rest-panels/{profile}/gm/07-open-notes, 10-pop-out-panel): the duplicate heading is gone and each row is grip, name, Move to and a red Delete last. Measured live on all five profiles (run final-live, rest-a.json): Delete opens 'Delete "Mock Briefing"?' with Cancel and Delete, parts 44x44. In a floating window and on iPad the name and Move to wrap (see Final walk: new findings).
 
 
 #### rest-panels-13: The dock sash has no visible affordance
@@ -3468,7 +3470,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The popped-out Notes window has an empty ~22 px bar, then a second bar with the tab; the title is not in the titlebar. On iPad a "v 1" tab-list badge also shows in the right of the strip. Same as player-character-16 (sheet window has an empty title strip).  **Fix:** Put the panel name in the titlebar or merge the two bars; hide the single-tab badge.
 
-**Resolution:** already in the code before this run: the blank titlebar is removed and floating windows move by their tab row (`1f757a91`). The single-tab badge on iPad was not re-checked. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the blank titlebar is removed and floating windows move by their tab row (`1f757a91`). The single-tab badge on iPad was not re-checked. Final walk: confirmed by picture on desktop-1920 and ipad-landscape (final/rest-panels/{profile}/gm/10-pop-out-panel, 11-move-floating-panel): the floating Notes window has one bar, the tab with its menu and close buttons, with no blank strip and no single-tab badge on iPad.
 
 
 #### rest-panels-16: Top bar details are cryptic
@@ -3483,7 +3485,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The header shows the raw world UUID, and three identical "U" avatar circles told apart only by a coloured dot. Same as gm-first-run-06 and player-join-12 (raw world id, identical "U" badges).  **Fix:** Show the world name and use distinct initials or names in tooltips.
 
-**Resolution:** already in the code before this run: the top bar shows the world name (`ctx.worldName`); identical initial avatars are player-join-12, fixed in `d0ca4e9b`. Not re-walked after the fix; the final walk checks it.
+**Resolution:** already in the code before this run: the top bar shows the world name (`ctx.worldName`); identical initial avatars are player-join-12, fixed in `d0ca4e9b`. Final walk: partly confirmed. By picture on desktop-1920 and ipad-landscape (final/rest-panels/{profile}/gm/07-open-notes): the top bar shows "Shadowcat world Synthetic Test World", no UUID. The three avatars all read "U" (the seeded users share an initial) and are told apart by colour and a status dot. Measured live on all five profiles (run final-live, rest-a.json): each avatar is a button with title and aria-label such as "ux-player-a (offline)", and hover shows no tooltip element.
 
 
 #### rest-panels-17: iPad panel operations take about 0.4-0.5 s
@@ -3530,3 +3532,217 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 - rest-panels (desktop-1920): Step 10 blocked with a UI cause (rest-panels-01), not a harness fault.
 - rest-panels (desktop-1920, ipad-landscape): The mid-drag state (drop-zone previews) is not captured, only the end state; the tab menu opened in steps 9, 12, 13 is never captured, so its labels cannot be judged.
 - rest-panels (desktop-1920, ipad-landscape): Chat was already open, so the launcher was used only for Notes. The script assumes both profiles start from the same layout, and Notes opens the same way on both (rest-panels-08 was withdrawn).
+
+## Final walk: new findings
+
+Problems the final walk, its picture verdicts and its live checks found that are not one of the findings above. Each is proposed and waits for an owner answer. Evidence paths are under `docs/ux-audit/media/final` (not committed) or name the run.
+
+#### final-walk-01: Scene-created and scene-activated notices cover the Panels launcher's Inspector item and the stage for about 15 s
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+**Observed:** After a scene is created, the notice "Scene N created  View" stands at the top left of the stage (245x62 at (65,100)) for 13.8-14.9 s (keyed, closes at 15 s). Measured live on all five profiles (run final-live2, scenes.json): it covers the stage canvas, the Inspector item of the open Panels launcher, and Options on both iPads and android-tablet. The walk's open-inspector step was blocked ("covered by sc-notify-message") on all five profiles and left the launcher open, which blocked 12 later gm-scene-prep steps until the walk dismissed the notice first. The "is now active for everyone" notice also stays at the stage top left through steps 8-15 of gm-session-table.  **Fix:** draw the launcher menu above the notice stack, or place notices clear of the launcher column, and let a tap on a covered launcher item reach the item.
+
+Evidence: docs/ux-audit/media/final/gm-scene-prep/desktop-1920/gm/08-create-scene.png; docs/ux-audit/media/final/gm-session-table/ipad-landscape/gm/08-activate-keep.png; docs/ux-audit/media/final/gm-session-table/desktop-1920/gm/12-view-as-hero-a.png; run final-live2, data/*/scenes.json; run final, gm-scene-prep run.json step open-inspector.
+
+#### final-walk-02: The actors, notes and scene-browser tours show "nothing to show" on a phone
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | phone 390x844 (an extra live-check profile, not one of the five) |
+
+**Observed:** Replaying the scene-browser, actors and notes tours at 390x844 with touch shows "This tour has nothing to show on the current screen." for each (run final-live, phone.json). The tours are offered but have no step to show at the phone layout.  **Fix:** hide or disable a tour entry that has no step for the current layout, or give the phone layout its own steps.
+
+Evidence: run final-live, data/android-tablet/phone.json (the phone viewport was added to that spec; the walk has no phone profile).
+
+#### final-walk-03: Sign in stays under the keyboard on ipad-landscape and android-tablet
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | ipad-landscape, android-tablet (ipad-portrait is clear) |
+
+**Observed:** With the on-screen keyboard emulated by a viewport shrink (run final-live2, join.json), the password field stays visible and Enter submits, but the Sign in button is below the keyboard top and is not scrolled into view: y 596-640 against a 484 px viewport on ipad-landscape, y 498-542 against 371 px on android-tablet. On ipad-portrait the button (y 776-820 against 836 px) stays clear. Not device-verified.  **Fix:** scroll the submit button into view with the focused field, or keep the field and button together above the keyboard.
+
+Evidence: run final-live2, data/ipad-landscape/join.json and data/android-tablet/join.json (p14_kb.signInBox, vhShrunk); docs/ux-audit/media/final/player-join/android-tablet/player-a/03-type-password.png (estimate only).
+
+#### final-walk-04: The presented-note toast stack covers the note's title bar
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+**Observed:** When the GM presents a note, the toast "The GM is presenting: Mock Briefing" (305x62 at (65,100), dismiss 44x44, gone 4.6 s after 700 ms; measured live, run final-live2, play.json) stands where the note sheet opens, so the stack covers the sheet's title bar and its first field label on every profile (the sheet is 221 px wide and 26 px high on desktop-1920, 62 px on android-tablet in the overlap).  **Fix:** open the sheet clear of the toast column, or move the toast.
+
+Evidence: docs/ux-audit/media/final/player-play/desktop-1920/player-a/22-read-presented-note.png; docs/ux-audit/media/final/player-play/ipad-portrait/player-a/22-read-presented-note.png; docs/ux-audit/media/final/player-play/android-tablet/player-a/18-read-presented-note.png; run final-live2, data/*/play.json.
+
+#### final-walk-05: A stale "It's X's turn" toast stays beside a tracker that names another combatant
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920, desktop-1366 |
+
+**Observed:** In the final walk's presented-note step, the toast "It's Mock Hero A's turn!" is still on screen while the tracker reads "Mock Hero B's turn" on desktop-1920 and "Mock Foe's turn" on desktop-1366. The toast names a turn that has passed. Logged in docs/OPEN_BUGS.md.  **Fix:** clear a turn toast when the turn moves on, or key it so a newer turn replaces it.
+
+Evidence: docs/ux-audit/media/final/player-play/desktop-1920/player-a/22-read-presented-note.png; docs/ux-audit/media/final/player-play/desktop-1366/player-a/22-read-presented-note.png.
+
+#### final-walk-06: The "Moved to" toast stays on screen for many steps
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | desktop-1920 |
+
+**Observed:** After an asset is moved to a folder, the toast "Moved to Synthetic Assets" stays on screen through steps 12-17 (search, delete, confirm), at least six later steps. It sits over the canvas, not over a panel control.  **Fix:** close a plain notice after a few seconds, as the keyed notices do at 15 s.
+
+Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/11-move-asset-to-folder.png through 17-confirm-delete.png.
+
+#### final-walk-07: The asset sort labelled "Newest" lists the newest asset last
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | ipad-landscape (observed); all profiles share the code |
+
+**Observed:** After the walk uploaded "synthetic-upload.png", the asset query response lists it last under the sort labelled "Newest", and the DOM order matches it. Inferred from the response order and the DOM; not tested with a second sort or a second asset. Logged in docs/OPEN_BUGS.md.  **Fix:** check the sort direction behind "Newest" and list the newest first, or rename it.
+
+Evidence: run final, rest-assets ipad-landscape (trace network body lists synthetic-upload.png last; error-context snapshot).
+
+#### final-walk-08: The windowed asset list does not attach a just-uploaded tile on a narrow panel
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | ipad-landscape |
+
+**Observed:** The asset listing is windowed: only tiles near the scroll window are in the DOM. On the narrow ipad-landscape panel the uploaded tile was not attached (the error snapshot lists 5 tiles without it), so the walk's tap on it waited with no end until the 900 s test timeout. The upload row under the toolbar does show the file. Related to the newest-last order above.  **Fix:** scroll the new tile into the window after an upload, or list the newest first.
+
+Evidence: run final, rest-assets ipad-landscape error-context.md; docs/ux-audit/media/final/rest-assets/ipad-landscape/gm/08-upload-image.png.
+
+#### final-walk-09: The launcher menu runs past the bottom of the screen on ipad-landscape
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | ipad-landscape |
+
+**Observed:** The Panels launcher list ends at "Modules"; the Layouts group (Save layout, Reset layout), visible on desktop-1920, is cut off at the viewport bottom with no scroll cue in the picture.  **Fix:** cap the menu height to the viewport and let it scroll, with a cue.
+
+Evidence: docs/ux-audit/media/final/rest-panels/ipad-landscape/gm/06-open-launcher.png; docs/ux-audit/media/final/rest-panels/desktop-1920/gm/06-open-launcher.png.
+
+#### final-walk-10: The combat tracker's "Add selected tokens" button is below the visible area on android-tablet
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | android-tablet |
+
+**Observed:** The walk's add-hero-a, add-hero-b and add-foe steps (gm-session-combat-audio 11, 13, 15; player-play 12, 14, 16) are blocked "offscreen: combat-tracker:add-selected", and the steps that depend on them were skipped (6 in gm-session-combat-audio, 3 in player-play). The red delete button at the panel's right edge is cut off by the viewport. A live run (run final-live, combat.json) completed combat on android-tablet by its own steps, so the button is reachable some way; a plain scroll was not measured.  **Fix:** keep the add button inside the tracker's visible area at 1024x640, or make the tracker body scroll to it.
+
+Evidence: run final, gm-session-combat-audio android-tablet run.json steps 11, 13, 15; docs/ux-audit/media/final/gm-session-combat-audio/android-tablet/gm/11-add-hero-a.png.
+
+#### final-walk-11: The account-name field and Create backup in User settings need a long scroll
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920, desktop-1366, android-tablet |
+
+**Observed:** The walk's type-account-name step (gm-first-run step 20) is blocked on desktop-1920, desktop-1366 and android-tablet because the input lies beyond the walk's 10-wheel scroll budget, and rest-backups create-backup (step 8) stays blocked on desktop-1920 (offscreen button.btn-primary). Measured live (run final-live, settings.json): the Server chip jumps the scroller, "Back up now" sits at y 1668 in 1853 px of content below a 472 px viewport, and scrolling reaches it. The section chips help, but the panel shows no position cue (a 15 px scrollbar on desktop, an overlay one on iPad).  **Fix:** shorten the path to these controls (grouping, a sticky section nav that stays in view) and show a scroll cue.
+
+Evidence: run final, gm-first-run run.json step 20 and rest-backups run.json step 8; docs/ux-audit/media/final/rest-backups/desktop-1920/gm/08-create-backup.png; run final-live, data/*/settings.json.
+
+#### final-walk-12: The panel sash is covered by another sash when the walk resizes a split
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920 |
+
+**Observed:** The walk's resize-split step (rest-panels step 12) is blocked on desktop-1920: "div.dv-sash is covered by div.dv-sash". Two sashes overlap at the point the pointer reaches, so a user's drag may grab the wrong one. The step is skipped on ipad-landscape (touch drag unavailable on WebKit). Not measured further.  **Fix:** check the sash stacking and hit areas where two splits meet.
+
+Evidence: run final, rest-panels desktop-1920 run.json step 12.
+
+#### final-walk-13: The chat message list is about 50 px high in a 288x214 panel on android-tablet
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | android-tablet |
+
+**Observed:** After the compact composer (gm-session-combat-audio-08), the list at 288x214 is 50 px high (it was 12 px) and scrolls (scrollHeight 212), so about one message is visible. The other profiles' lists are 282, 126, 194 and 147 px. The dock's default split gives the group 214 px and its minimum is 100.  **Fix:** give the chat group a larger default share on a short tablet, or let the composer take less.
+
+Evidence: run final-live2, data/*/chat-gm.json (list height 50 px at 288x214; 12 px before the fix, run final-live, data/android-tablet/chat*.json).
+
+#### final-walk-14: The login Password input is narrower than the Username input
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+**Observed:** The Password input is about 156-160 px wide beside "Show password", while the Username input spans the card, so the two fields do not line up. Seen in the pictures of every profile checked.  **Fix:** put "Show password" under the field or give the input the full card width.
+
+Evidence: docs/ux-audit/media/final/gm-session-table/ipad-portrait/gm/03-type-password.png; docs/ux-audit/media/final/gm-session-table/ipad-landscape/gm/03-type-password.png; docs/ux-audit/media/final/player-join/android-tablet/player-a/04-log-in.png.
+
+#### final-walk-15: The asset preview pane crowds a short desktop panel and clips the folder row
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | desktop-1920 |
+
+**Observed:** With the preview pane open the docked asset panel is so short that the folder row is cut ("All assets" clips at y about 797) and the pane holds most of the panel. Seen before `690bebd3`, which changed only the narrow-panel layout; the desktop case was not re-measured.  **Fix:** limit the pane's height so the folder row stays visible, or let the panel scroll.
+
+Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/13-open-asset-preview.png; 14-add-tag.png; 15-search-assets.png; 16-delete-asset.png.
+
+#### final-walk-16: The favourite star's backing covers audio tile names
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | desktop-1920 |
+
+**Observed:** On audio tiles the dark square behind the star covers part of the file name ("mock-ambien..." is cut).  **Fix:** move the star clear of the name or shrink the backing on tiles without a picture.
+
+Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/07-open-asset-browser.png; 08-upload-image.png; 09-choose-horizontal-layout.png.
+
+#### final-walk-17: Note rows wrap the name and "Move to" in a narrow panel
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | ipad-landscape, desktop-1920 (floating window) |
+
+**Observed:** In the narrow docked panel on ipad-landscape and in the floating Notes window on desktop-1920, the note name ("Mock Briefing") and "Move to" each wrap onto two lines in the row.  **Fix:** let the name truncate and keep "Move to" on one line, or stack the actions under the name.
+
+Evidence: docs/ux-audit/media/final/rest-notes-tables/ipad-landscape/gm/07-open-notes.png; docs/ux-audit/media/final/rest-panels/desktop-1920/gm/10-pop-out-panel.png; docs/ux-audit/media/final/rest-panels/ipad-landscape/gm/10-pop-out-panel.png.
+
+#### final-walk-18: The tour offer card covers half the empty-stage text and a token on ipad-portrait
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Minor | small | proposed | ipad-portrait |
+
+**Observed:** In gm-first-run on ipad-portrait the offer card covers the left half of the empty-stage sentence ("ose a background in Scenes..." is all that shows), and in player-join it overlaps a token near x 305, y 224 at the card's right edge. Measured live (run final-live): the card is 240x178 at (65,100) and overlaps only the stage canvas on all five profiles.  **Fix:** place the card where it covers no stage content at 834 px wide, or shrink it.
+
+Evidence: docs/ux-audit/media/final/gm-first-run/ipad-portrait/gm/12-see-tour-offer.png; docs/ux-audit/media/final/player-join/ipad-portrait/player-b/08-see-tour-offer.png.
+
+#### final-walk-19: The chevron on the world button has 1.64:1 contrast
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+
+**Observed:** The chevron on the worlds-screen button measures 1.64:1 against the blue (run final-live, gm-a.json), as the "(gm)" suffix did before `e91a3977`. It is decorative, so a text ratio may not apply.  **Fix:** give the chevron the on-accent colour, as the suffix has.
+
+Evidence: run final-live, data/*/gm-a.json.
+
+#### final-walk-20: The worlds-row "..." trigger is a small dim glyph
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | desktop-1920, ipad-portrait, android-tablet |
+
+**Observed:** With Delete moved into a row menu, the trigger is a "..." glyph about 38 px right of the world button, small and dim with no visible button edge, so it is a weak target on touch.  **Fix:** draw the trigger with a visible edge or fill and the 44 px hit area on touch.
+
+Evidence: docs/ux-audit/media/final/gm-scene-prep/android-tablet/gm/04-log-in.png; docs/ux-audit/media/final/gm-scene-prep/desktop-1920/gm/04-log-in.png; docs/ux-audit/media/final/gm-scene-prep/ipad-portrait/gm/04-log-in.png.
+
+#### final-walk-21: The Settings panel on iPad shows no scroll cue
+
+| Severity | Size | Status | Profiles |
+|---|---|---|---|
+| Polish | small | proposed | ipad-landscape |
+
+**Observed:** The section navigation is a single line cut at "Pe" with no scroll cue, and the panel's scrollbar is an overlay (width 0, measured live in run final-live, settings.json), so nothing shows that more sections lie below.  **Fix:** wrap the section chips or show a fade or arrow at the cut edge.
+
+Evidence: docs/ux-audit/media/final/rest-settings-keys/ipad-landscape/gm/07-open-settings.png; docs/ux-audit/media/final/rest-backups/ipad-landscape/gm/07-open-settings.png.

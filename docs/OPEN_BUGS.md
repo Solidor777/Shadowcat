@@ -56,11 +56,23 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
 
-## UX audit — ipad-portrait player-play walk: select-foe blocked, add-foe skipped, no feedback after advance
+## Assets — the sort labelled "Newest" lists the newest asset last
 
-- [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
-  select-foe step is blocked (the cell is off screen), add-foe is skipped, and advance-to-hero-a
-  gives no feedback. The cause may be the walk script or the product layout at that width.
+- [Low, UNDIAGNOSED — product defect not excluded] In the final UX walk (ipad-landscape, rest-assets)
+  the asset query response lists a just-uploaded file last under the sort labelled "Newest", and the
+  DOM order matches. Read from the response order and the DOM only; not tried with a second sort or a
+  second asset, so the sort direction itself is unconfirmed. Because the listing is windowed (only
+  tiles near the scroll window are attached), the newest tile is also absent from the DOM on a narrow
+  panel, which stalled the walk's tap on it. Logged as final-walk-07 and final-walk-08 in
+  `docs/ux-audit/ux-audit.md`.
+
+## Notices — "It's X's turn" toast stays after the turn moves on
+
+- [Low, UNDIAGNOSED — product defect not excluded] In the final UX walk (player-play, desktop-1920 and
+  desktop-1366) the toast "It's Mock Hero A's turn!" is still on screen while the tracker reads
+  "Mock Hero B's turn" or "Mock Foe's turn". Whether the toast has no close timer or a newer turn
+  fails to replace it is not read from the code. Logged as final-walk-05 in
+  `docs/ux-audit/ux-audit.md`.
 
 ## Dock — on iPad the User settings tab is not the visible tab after a launcher click (suspected)
 

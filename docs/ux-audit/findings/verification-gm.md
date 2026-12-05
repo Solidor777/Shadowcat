@@ -127,3 +127,40 @@ Source for the blocked and skipped causes: .superpowers/sdd/2026-11-25-ux-audit/
 - I added the verdict "unchecked" for fixed findings I did not open, rather than guess.
 - Steps compared by name; a step is a new problem if it is non-ok after and ok or absent before.
 - gm-session-combat-audio-BUG-01 is labelled regressed because the hexagon is gone but a different large object lingers; this is a judgment.
+
+## Final walk
+
+Final walk (run label `final`, 2026-12-05) of the 28 fixed findings in this group that were not re-walked after their fix. Evidence is cited as run label, flow, profile, role and step (the picture is `docs/ux-audit/media/final/<flow>/<profile>/<role>/<step>.png`, not committed); `run final-live`, `final-live2` and `final-fix3` are live in-page measurements kept in the campaign folder. "all five" is desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet; `{profile}` stands for each profile named in the profiles column. Tablet results are emulated, and the on-screen keyboard is a viewport shrink, not a device.
+
+Verdicts: 22 confirmed, 6 fixed after the walk, 0 partly confirmed, 0 not walk-verified.
+
+| finding | verdict | profiles | method | evidence |
+|---|---|---|---|---|
+| gm-first-run-05 | confirmed | all five | picture | final/gm-first-run/{profile}/gm/12-see-tour-offer |
+| gm-first-run-07 | confirmed | ipad-landscape, android-tablet (ipad-portrait step 2 seen) | picture | final/gm-first-run/android-tablet/gm/13-start-tour, 14-tour-next-1, 15-tour-next-2; final/gm-first-run/ipad-landscape/gm/13-start-tour, 14-tour-next-1 |
+| gm-first-run-09 | confirmed | android-tablet | picture (estimated keyboard band) | final/gm-first-run/android-tablet/gm/03-type-admin-password-keyboard |
+| gm-first-run-12 | confirmed | all five | picture and live measurement | final/gm-first-run/{profile}/gm/12-see-tour-offer; run final-live, data/{profile}/first-run.json |
+| gm-first-run-14 | confirmed | all five | live measurement | run final-live, data/{profile}/first-run.json |
+| gm-scene-prep-01 | confirmed | all five | picture and live measurement | final/gm-scene-prep/{profile}/gm/31-select-actor; run final-live2, data/{profile}/gm-prep.json |
+| gm-scene-prep-02 | fixed after the walk (`e2cd892a`) | all five | picture, live measurement before and after the fix | final/gm-scene-prep/{desktop-1920, ipad-portrait, ipad-landscape}/gm/10-open-scene-config; run final-live2 data/{profile}/prep2.json; run final-fix3 data/{profile}/ |
+| gm-scene-prep-08 | confirmed | all five | picture | final/gm-scene-prep/{profile}/gm/09-view-scene, 10-open-scene-config |
+| gm-scene-prep-09 | confirmed | all five | live measurement | run final-live2, data/{profile}/gm-prep.json, prep2.json |
+| gm-scene-prep-13 | fixed after the walk (`a98cd888`) | all five | picture, live measurement before and after the fix | final/gm-scene-prep/{profile}/gm/08-create-scene; run final-live2, data/{profile}/scenes.json |
+| gm-scene-prep-15 | confirmed | desktop-1920, ipad-portrait, android-tablet | picture | final/gm-scene-prep/{profile}/gm/04-log-in |
+| gm-scene-prep-17 | confirmed | all five | live measurement | run final-live, data/{profile}/gm-a.json |
+| gm-scene-prep-18 | fixed after the walk (`e91a3977`) | all five | live measurement before and after the fix | run final-live, data/{profile}/gm-a.json; run final-live2, data/{profile}/themes-slate-dark.json, themes-slate-light.json, themes-contrast-dark.json |
+| gm-session-table-04 | confirmed | all five | picture | final/gm-session-table/{profile}/gm/12-view-as-hero-a |
+| gm-session-table-09 | confirmed | all five | picture and live measurement | final/gm-session-table/{profile}/gm/08-activate-keep, 12-view-as-hero-a; run final-live2, data/{profile}/scenes.json |
+| gm-session-table-11 | confirmed | ipad-portrait, ipad-landscape, android-tablet | picture | final/gm-scene-prep/ipad-portrait/gm/04-log-in; final/gm-session-table/ipad-landscape/gm/04-log-in; final/gm-scene-prep/android-tablet/gm/04-log-in |
+| gm-session-table-14 | confirmed | desktop-1920, desktop-1366 (iPad ring seen faded) | picture | final/gm-session-table/{profile}/gm/14-choose-ping, 15-ping-stage |
+| gm-session-table-18 | confirmed | all five | picture (ipad-portrait, ipad-landscape) and live measurement | final/gm-session-table/{profile}/gm/17-open-chat; run final-live, data/{profile}/gm-a.json |
+| gm-session-table-19 | confirmed | ipad-portrait, ipad-landscape, android-tablet (picture); all five (live) | picture and live measurement | final/gm-session-table/{profile}/gm/03-type-password, 01-open-app; run final-live, data/{profile}/gm-a.json |
+| gm-session-table-22 | fixed after the walk (`1b58bd96`) | desktop-1920, desktop-1366, android-tablet (iPads unmeasurable) | live measurement before and after the fix | run final-live2, data/{profile}/shift-0..2.json, shift-dom.json; run final-fix3, data/{profile}/brand.json |
+| gm-session-combat-audio-08 | fixed after the walk (`971ee7cd`) | all five | picture (four profiles) and live measurement before and after the fix | final/gm-session-table/{profile}/gm/21-send-roll; run final-live, data/android-tablet/chat*.json; run final-live2, data/{profile}/chat-gm.json |
+| gm-session-combat-audio-10 | confirmed | all five | picture (desktop-1920, desktop-1366) and live measurement | final/gm-session-combat-audio/{profile}/gm/24-unlock-audio, 27-change-volume; run final-live2, data/{profile}/audio-mute.json |
+| gm-session-combat-audio-12 | confirmed | all five | live measurement | run final-live, data/{profile}/combat.json |
+| gm-session-combat-audio-16 | confirmed | all five | picture (desktop-1920) and live measurement | final/gm-session-combat-audio/desktop-1920/gm/21-confirm-end-combat; run final-live, data/{profile}/combat.json |
+| gm-session-combat-audio-18 | confirmed | android-tablet | picture | final/gm-session-combat-audio/android-tablet/gm/31-resume-session |
+| gm-session-combat-audio-19 | confirmed | android-tablet, desktop-1920 | picture | final/gm-session-combat-audio/{profile}/gm/29-pause-session |
+| gm-session-combat-audio-20 | fixed after the walk (`1b58bd96`) | desktop-1920, desktop-1366, android-tablet (iPads unmeasurable) | live measurement before and after the fix | run final-fix3, data/{profile}/; run final-live2, data/{profile}/shift-0..2.json |
+| gm-session-combat-audio-BUG-01 | confirmed | all five | picture and live measurement | final/gm-session-combat-audio/{profile}/gm/17-begin-combat, 21-confirm-end-combat; run final-live, data/{profile}/combat.json |
