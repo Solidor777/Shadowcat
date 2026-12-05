@@ -977,6 +977,9 @@ describe("extractSvelteHost top-level snippets", () => {
     const tpl = "{#snippet controlRow(label: string, count?: number)}<p>{label}{count}</p>{/snippet}";
     expect(diagnosticsFor(component(tpl, "const s: import('svelte').Snippet<[string, number?]> = controlRow;"))).toEqual([]);
     expect(diagnosticsFor(component(tpl, "const bad: number = controlRow;"))).not.toEqual([]);
+    // Parameters<> of a Snippet<[]> or Snippet<any[]> is not [string, number?], so these fail if the tuple is lost.
+    expect(diagnosticsFor(component(tpl, "const first: Parameters<typeof controlRow>[0] = 'x'; const second: Parameters<typeof controlRow>[1] = 3;"))).toEqual([]);
+    expect(diagnosticsFor(component(tpl, "const wrong: Parameters<typeof controlRow>[0] = 5;")).some((m) => m.includes("not assignable"))).toBe(true);
   });
 
   it("a scss <style> block with // comments does not stop snippet extraction", () => {
