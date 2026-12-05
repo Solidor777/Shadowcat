@@ -70,6 +70,7 @@
       data-testid="filter-regex-toggle"
       class="regex"
       aria-pressed={filter.queryIsRegex}
+      aria-label={t("assetBrowser.filterRegex")}
       title={t("assetBrowser.filterRegex")}
       onclick={() => onChange({ ...filter, queryIsRegex: !filter.queryIsRegex })}
     >.*</button>
@@ -213,6 +214,13 @@
     min-width: var(--regex-width);
     padding: 0 var(--space-1);
     font-family: var(--font-mono);
+  }
+  // Off, the toggle is an unboxed muted glyph inside the field, so it does not read as the bar's
+  // primary action; on, the shared selected state (accent border over a tinted fill) marks it.
+  .regex:not([aria-pressed="true"]) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
   }
   .filters-toggle {
     display: inline-flex;

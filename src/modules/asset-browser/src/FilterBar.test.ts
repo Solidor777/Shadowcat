@@ -153,3 +153,10 @@ test("the layout select reports the chosen layout", async () => {
   await pickOption(trigger, { value: "horizontal" });
   expect(onLayoutChange).toHaveBeenCalledWith("horizontal");
 });
+
+test("the regex toggle is announced by name, not only by its hover title", () => {
+  render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
+  const toggle = screen.getByRole("button", { name: "assetBrowser.filterRegex" });
+  expect(toggle).toBe(screen.getByTestId("filter-regex-toggle"));
+  expect(toggle.getAttribute("aria-label")).toBe("assetBrowser.filterRegex");
+});
