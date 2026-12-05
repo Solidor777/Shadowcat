@@ -240,7 +240,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // restriction (`hex-movement.spec.ts` authors the same).
     // The world rows and the scene override rows share their labels, so each tier is a group.
     const worldTier = gm.getByRole("group").filter({ hasText: "Combat rules Movement" });
-    const sceneTier = gm.getByRole("group").filter({ hasText: "Overrides Restriction Walls" });
+    const sceneTier = gm.getByRole("group").filter({ hasText: "Scene 1 settings" });
     const worldMovement = gm.getByRole("group").filter({ hasText: "Movement Restriction" });
     await pickDropdown(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
     await expectDropdownValue(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
