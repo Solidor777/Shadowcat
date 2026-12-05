@@ -129,6 +129,23 @@ describe("SettingsLayout", () => {
     expect(scrolledSections).toEqual([]);
   });
 
+  it("scrolls the landed section again on a second request for the same section", async () => {
+    const { container, rerender } = render(Harness, { props: { requestedCategory: "appearance" } });
+    await tick();
+    const section = container.querySelector(".sc-settings-section")!;
+    expect(scrolledSections).toEqual([{ el: section, options: { block: "nearest" } }]);
+    // The requester clears the request once it is handled; the next request names the same section.
+    await rerender({ requestedCategory: null });
+    await tick();
+    expect(scrolledSections).toHaveLength(1);
+    await rerender({ requestedCategory: "appearance" });
+    await tick();
+    expect(scrolledSections).toEqual([
+      { el: section, options: { block: "nearest" } },
+      { el: section, options: { block: "nearest" } },
+    ]);
+  });
+
   it("highlights nothing when no category was requested", async () => {
     const { container } = render(Harness);
     await fireEvent.click(container.querySelector("[data-category='appearance']")!);

@@ -56,6 +56,8 @@
   /** The id of the page a `requestedCategory` opened, while that page is still the open one; its sections
    * draw highlighted so the arrival is visible. Opening any other page clears it. */
   let landedId = $state<string | null>(null);
+  /** Counts the requests that named a known category; `SettingsSection` scrolls a landed section into view on each, so a repeat request for the open page scrolls again. */
+  let landRequest = $state(0);
   /** The element that holds the category buttons, for the arrow-key group. */
   let listEl = $state<HTMLElement | null>(null);
 
@@ -94,6 +96,7 @@
       if (categories.some((category) => category.id === id)) {
         activeId = id;
         landedId = id;
+        landRequest += 1;
       }
       onCategoryShown?.();
     });
@@ -184,7 +187,7 @@
     <!-- Keyed by id, not object: the category and section objects are rebuilt on a locale, role or
          contribution change, and a rebuilt section must keep its mounted state. -->
     {#each active.sections as section (active.id + ":" + section.id)}
-      <SettingsSection {section} landed={active.id === landedId} />
+      <SettingsSection {section} landed={active.id === landedId} {landRequest} />
     {/each}
   </div>
 </div>

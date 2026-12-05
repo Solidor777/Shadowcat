@@ -11,11 +11,14 @@
   let {
     section,
     landed = false,
+    landRequest = 0,
   }: {
     /** The section to draw: its heading, optional description and body. */
     section: SettingsCategorySection;
     /** Whether another panel's request just opened this section's page; draws an accent border. */
     landed?: boolean;
+    /** Counts the requests that landed on this section's page; each increase scrolls a landed section into view again, including one whose `landed` flag stays true. */
+    landRequest?: number;
   } = $props();
 
   // Present only inside a `SettingsLayout`; elsewhere the section never filters.
@@ -35,10 +38,12 @@
   /** The section's element, for scrolling a landed section into view. */
   let sectionEl = $state<HTMLDetailsElement | null>(null);
 
-  // A section a request just opened scrolls into view: its page can sit below the fold of the
-  // panel's scroller (a short viewport), and the highlight alone does not reveal it. "nearest"
-  // moves the scroller only as far as needed.
+  // A section a request landed on scrolls into view: its page can sit below the fold of the panel's
+  // scroller (a short viewport), and the highlight alone does not reveal it. "nearest" moves the
+  // scroller only as far as needed. `landRequest` is read so a repeat request for the section that
+  // is already landed, after the user scrolled away, scrolls again.
   $effect(() => {
+    void landRequest;
     if (landed && sectionEl !== null) sectionEl.scrollIntoView({ block: "nearest" });
   });
 </script>
