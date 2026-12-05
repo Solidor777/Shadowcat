@@ -271,6 +271,19 @@ test("an open panel's item shows a check mark and a hide title; a closed one a b
   expect(item.getAttribute("title")).toBe("topbar.launcher.hidePanel");
 });
 
+test("each panel item shows its action as visible text: Hide while open, Open while closed", async () => {
+  const { bridge, openIds } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const item = screen.getByTestId("launcher-item-chat:panel");
+  const action = (): string => item.querySelector(".sc-launcher-action")?.textContent?.trim() ?? "missing";
+  expect(action()).toBe("topbar.launcher.open");
+
+  openIds.add("chat:panel");
+  await tick();
+  expect(action()).toBe("topbar.launcher.hide");
+});
+
 test("a launcher item's aria-checked reflects the bridge's live open state", async () => {
   const { bridge, openIds } = bridgeWith(META);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });

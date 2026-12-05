@@ -341,7 +341,8 @@
             >
               <span class="sc-launcher-check" aria-hidden="true">{ctx.panels.isOpen(p.id) ? "✓" : ""}</span>
               <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
-              <span>{nameOf(p.id)}</span>
+              <span class="sc-launcher-name">{nameOf(p.id)}</span>
+              <span class="sc-launcher-action" aria-hidden="true">{t(ctx.panels.isOpen(p.id) ? "topbar.launcher.hide" : "topbar.launcher.open")}</span>
             </button>
           {/each}
         </div>
@@ -466,7 +467,7 @@
       min-height: var(--input-height-coarse);
     }
   }
-  // An open panel's row is tinted and carries a check mark; the check slot keeps its width when
+  // An open panel's row is tinted and carries a check mark and the "Hide" action text; the check slot keeps its width when
   // empty so panel names stay aligned.
   .sc-launcher-item[aria-checked="true"] {
     background: var(--surface-base);
@@ -476,6 +477,13 @@
     width: 1rem;
     text-align: center;
     color: var(--accent);
+  }
+  // The action a choice performs, as visible text so a touch user, who has no hover title, can read it.
+  .sc-launcher-action {
+    margin-inline-start: auto;
+    padding-inline-start: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-size-caption);
   }
   .sc-launcher-heading {
     display: block;

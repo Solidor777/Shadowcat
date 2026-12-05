@@ -1,7 +1,7 @@
 import { test, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { promptDialog, ICONS, type PromptOptions } from "@shadowcat/ui-kit";
+import { promptDialog, ICONS, t, type PromptOptions } from "@shadowcat/ui-kit";
 import { DocumentStore, buildWorldSettingsDoc, type KeybindingOptions, type WireOperation } from "@shadowcat/core";
 import TopBar from "./TopBar.svelte";
 import SessionPauseBanner from "./SessionPauseBanner.svelte";
@@ -102,6 +102,12 @@ test("the GM's pause button asks for a message, then writes it; dismissing the p
   expect(opts.validate!("ok")).toBeNull();
   expect(opts.validate!("x".repeat(281))).toBe("topbar.pause.messageTooLong");
   expect(opts.validate!("a\nb")).toBe("topbar.pause.messageInvalid");
+});
+
+test("the pause prompt's field label is one word", () => {
+  const label = t("topbar.pause.promptLabel");
+  expect(label).toBe("Note");
+  expect(label.split(/\s+/)).toHaveLength(1);
 });
 
 test("a paused session shows the one toggle as Unpause and pressed, and the top bar has no audio switch", () => {
