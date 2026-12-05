@@ -7,7 +7,7 @@ import { DocumentStore, buildActorDoc, buildChatSettingsDoc, buildSceneDoc, buil
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
 import composerSource from "./Composer.svelte?raw";
-import { COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
+import { COMPOSER_COMPACT_MAX_PX, COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
 import { emoteOverTokenPreference } from "./emotePreference.svelte";
 
 /** The size callback of the stubbed `ResizeObserver` the composer registered, or `null` before one exists. */
@@ -1054,6 +1054,45 @@ describe("Composer layout", () => {
     setComposerWidth(400);
     await fireEvent.click(await screen.findByRole("menuitemradio", { name: "chatComposer.layoutHorizontal" }));
     await waitFor(() => expect(composer.classList.contains("horizontal")).toBe(true));
+  });
+});
+
+describe("Composer compact layout", () => {
+  it("is compact at the 288px an android-tablet dock gives it, and not at 400px", async () => {
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(288);
+    await waitFor(() => expect(composer.classList.contains("compact")).toBe(true));
+    setComposerWidth(400);
+    await waitFor(() => expect(composer.classList.contains("compact")).toBe(false));
+  });
+
+  it("switches at exactly COMPOSER_COMPACT_MAX_PX", async () => {
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(COMPOSER_COMPACT_MAX_PX);
+    await waitFor(() => expect(composer.classList.contains("compact")).toBe(true));
+    setComposerWidth(COMPOSER_COMPACT_MAX_PX + 1);
+    await waitFor(() => expect(composer.classList.contains("compact")).toBe(false));
+  });
+
+  it("is never compact while the horizontal shape is drawn", async () => {
+    composerLayoutPreference.set("horizontal");
+    renderComposer();
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(288);
+    await waitFor(() => expect(composer.classList.contains("horizontal")).toBe(true));
+    expect(composer.classList.contains("compact")).toBe(false);
+  });
+
+  it("keeps the pickers on one scrolling row and the input row unwrapped", () => {
+    expect(styleRule(".compact .composer-pickers")).toMatch(/flex-wrap:\s*nowrap/);
+    expect(styleRule(".compact .composer-pickers")).toMatch(/overflow-x:\s*auto/);
+    expect(styleRule(".compact .composer-line")).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  it("shrinks the input's basis below the 12em the wider shapes keep", () => {
+    expect(styleRule(".compact textarea")).toMatch(/flex:\s*1 1 4em/);
   });
 });
 

@@ -4,6 +4,11 @@ import { LAYOUT_CHOICES, StoredPreference, choiceCodec, type LayoutChoice, type 
  * in one row; a narrower composer stacks the pickers above the input row. */
 export const COMPOSER_HORIZONTAL_MIN_PX = 560;
 
+/** The composer width, in CSS pixels, up to which the vertical shape is drawn compact: the pickers share
+ * one horizontally scrolling row and the emoji button, input and Send share one unwrapped row, so the
+ * composer stays two rows tall in a narrow dock and leaves the message list its height. */
+export const COMPOSER_COMPACT_MAX_PX = 320;
+
 /** The `localStorage` key holding the per-device composer layout choice (a display preference, not a
  * world policy, like the chat-bubbles toggle). */
 export const COMPOSER_LAYOUT_STORAGE_KEY = "shadowcat.chatComposerLayout";

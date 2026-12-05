@@ -2,7 +2,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
-  import { COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
+  import { COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import { EMOTE_MAX_BYTES, emoteByteLength, isEmojiOnly } from "./emoji";
   import { emoteOverTokenPreference } from "./emotePreference.svelte";
@@ -282,6 +282,8 @@
   let root = $state<HTMLDivElement | undefined>(undefined);
   let width = $state(0);
   const horizontal = $derived(resolveComposerLayout(composerLayoutPreference.value, width) === "horizontal");
+  // Compact applies only to the vertical shape, and only once the width is measured (0 before the first observation).
+  const compact = $derived(!horizontal && width > 0 && width <= COMPOSER_COMPACT_MAX_PX);
   $effect(() => {
     if (!root) return;
     const observer = new ResizeObserver((entries) => {
@@ -647,7 +649,7 @@
 {#if speakAsTokenName}
   <div class="speaking-as">{t("chat.composer.speakingAsToken", { name: speakAsTokenName })}</div>
 {/if}
-<div class="composer" class:horizontal class:vertical={!horizontal} bind:this={root}>
+<div class="composer" class:horizontal class:vertical={!horizontal} class:compact bind:this={root}>
   <div class="composer-pickers">
     <Select id="chat-composer-speak-as" testid="speak-as" label={t("chat.composer.speakAs")} options={speakAsOptions} value={ctx.speakAs.actorId} onchange={(next) => (ctx.speakAs.actorId = next)} />
     <span class="picker" data-tour="chat-composer.roll-mode">
@@ -740,6 +742,19 @@
     flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--gap-group);
+  }
+  .compact .composer-pickers {
+    // Compact: the pickers stay on one row that scrolls sideways, and the emoji button, input and Send never
+    // wrap, so the whole composer is two rows (about 2 x 44px) in a narrow dock. The 4em input basis lets the
+    // three fit in a 288px dock; the input still grows into any spare width.
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .compact .composer-line {
+    flex-wrap: nowrap;
+  }
+  .compact textarea {
+    flex: 1 1 4em;
   }
   // Long actor names truncate inside the picker trigger instead of widening the row.
   .composer-pickers :global(.sc-select) {
