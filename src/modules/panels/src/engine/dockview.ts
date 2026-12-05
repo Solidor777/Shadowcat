@@ -1535,7 +1535,7 @@ export class DockviewEngine implements EngineAdapter {
       unsubscribeTitle?.();
       disposeEscape();
     });
-    dialogEl.focus();
+    dialogEl.focus({ preventScroll: true });
   }
 
   /** Keyboard move/resize for a focused floating dialog: plain arrows MOVE the
@@ -1632,7 +1632,7 @@ export class DockviewEngine implements EngineAdapter {
     const invoker = this.#floatInvokers.get(id);
     this.#floatInvokers.delete(id);
     this.#lastFloatingRect.delete(id);
-    if (invoker && document.contains(invoker)) invoker.focus();
+    if (invoker && document.contains(invoker)) invoker.focus({ preventScroll: true });
   }
 
   /** `DockviewApi.onDidActivePanelChange` handler: redispatches a USER-driven

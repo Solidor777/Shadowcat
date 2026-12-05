@@ -1477,6 +1477,7 @@ test("menu 'Float' command: the resulting floating dialog gets aria-label + focu
 
   const floatItem = document.querySelector<HTMLButtonElement>('[data-testid="panel-menu-float"]')!;
   expect(floatItem).toBeTruthy();
+  const focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
   floatItem.click();
 
   const floatOp = ops.find((o) => o.op === "float");
@@ -1486,6 +1487,11 @@ test("menu 'Float' command: the resulting floating dialog gets aria-label + focu
 
   const dialogEl = attachedHost.querySelector<HTMLElement>('[role="dialog"]');
   expect(dialogEl).toBeTruthy();
+  // Focusing the new window never scrolls an ancestor, so the dock does not shift while it opens.
+  const dialogFocusCall = focusSpy.mock.calls.findIndex((_, i) => focusSpy.mock.contexts[i] === dialogEl);
+  expect(dialogFocusCall).toBeGreaterThanOrEqual(0);
+  expect(focusSpy.mock.calls[dialogFocusCall]).toEqual([{ preventScroll: true }]);
+  focusSpy.mockRestore();
   expect(dialogEl!.getAttribute("aria-label")).toBe(i18n.t("panels.floatingDialog", { panel: "test.chatLabel" }));
   expect(document.activeElement).toBe(dialogEl);
 

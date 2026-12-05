@@ -249,6 +249,36 @@
   }
 }
 
+// The sash between side-by-side zones (stage and dock): dockview paints it transparent, so a centred
+// 4x40 grip marks it as draggable, brightens to the accent on hover, and the pointer area grows
+// from dockview's own 24px (4px line plus 10px each side) to the 44px touch floor on a coarse pointer.
+// The accent fill dockview applies on hover waits `--dv-active-sash-transition-delay`; the grip has
+// no delay. Specificity beats dockview's `.dv-sash:not(.dv-disabled)::before` through the root class.
+.sc-dockview-root .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled) {
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+    border-radius: 2px;
+    background: var(--text-muted);
+    pointer-events: none;
+    transition: background-color 0.1s ease-in-out;
+  }
+  &:hover::after {
+    background: var(--accent);
+  }
+  &::before {
+    @media (pointer: coarse) {
+      left: -20px;
+      right: -20px;
+    }
+  }
+}
+
 // Resize hit targets: dockview's own `.dv-resize-handle-*` elements are 4px
 // strips (16px under its own coarse-pointer media query) — below the 24px
 // a11y floor. The handles paint nothing (only `.dv-debug` shows them), so the
