@@ -24,7 +24,7 @@
     <button type="button" data-testid="tour-offer-later" onclick={() => controller.dismissOffer()}>
       {t("onboarding.offer.later")}
     </button>
-    <button type="button" data-testid="tour-offer-never" onclick={() => controller.disableForever()}>
+    <button type="button" class="btn-ghost" data-testid="tour-offer-never" onclick={() => controller.disableForever()}>
       {t("onboarding.offer.never")}
     </button>
   </div>

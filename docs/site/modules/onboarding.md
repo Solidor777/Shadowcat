@@ -69,11 +69,11 @@ list. The toast has three buttons, each 44 px tall so they work on a phone:
 | Turn off tours | Stops all automatic offers for this account and records every registered tour as done. Replay still works. |
 
 The toast's own text says where tours live (Settings, Replay tours), so Not now opens no
-second card. After Turn off tours, and when a tour started with Take the tour ends, a
+second card, and neither does Turn off tours (a quiet text button, so it is not pressed by mistake). When a tour started with Take the tour ends, a
 second toast repeats how to take a tour later; its Got it button closes it.
 
 First-run cards show one at a time: the offer, then (when one is due) that second toast,
-then the top bar's "Invite your players" card, which sits at the screen's centre. The
+then the top bar's "Invite your players" card, which sits below the stage's Open Scenes button (at the screen's centre when that button is absent). The
 invite card waits while `ctx.tours.busy()` is true.
 
 A step whose anchor is not mounted is skipped, and the "Step n of m" counter

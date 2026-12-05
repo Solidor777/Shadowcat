@@ -51,6 +51,13 @@ describe("TourOffer", () => {
     expect(settings.slice).toEqual({ disabled: true, "g:example.intro": 1 });
   });
 
+  it("Turn off tours is the quiet ghost button and the other two are not", async () => {
+    const { view } = await offered();
+    expect(view.getByTestId("tour-offer-never").classList.contains("btn-ghost")).toBe(true);
+    expect(view.getByTestId("tour-offer-later").classList.contains("btn-ghost")).toBe(false);
+    expect(view.getByTestId("tour-offer-start").classList.contains("btn-ghost")).toBe(false);
+  });
+
   it("labels the three buttons Take the tour, Not now and Turn off tours", async () => {
     const { view } = await offered();
     expect(view.getByTestId("tour-offer-start").textContent?.trim()).toBe("onboarding.offer.start");
@@ -78,8 +85,8 @@ describe("TourOffer placement", () => {
   });
 
   it("the offer and the hint are narrower than a notice and carry no copy of the rail's width formula", () => {
-    for (const source of [offerSource, hintSource]) {
-      expect(source).toMatch(/max-width:\s*min\(18rem,\s*calc\(100vw - var\(--space-3\) \* 2\)\)/);
+    for (const [source, width] of [[offerSource, "15rem"], [hintSource, "18rem"]]) {
+      expect(source).toMatch(new RegExp(`max-width:\\s*min\\(${width},\\s*calc\\(100vw - var\\(--space-3\\) \\* 2\\)\\)`));
       expect(source).not.toMatch(/--toolrail-width/);
     }
   });

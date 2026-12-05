@@ -99,13 +99,12 @@ describe("OnboardingHost", () => {
     expect(second.view.queryByTestId("tour-offer")).toBeNull();
   });
 
-  it("Turn off tours ends in the instructions for reaching tours later, which Got it closes", async () => {
+  it("Turn off tours shows no second card", async () => {
     mountAnchor("example.a");
     const { view } = session([tour()], memorySettings());
     await waitFor(() => expect(view.getByTestId("tour-offer")).toBeTruthy());
     await fireEvent.click(view.getByTestId("tour-offer-never"));
-    expect(view.getByTestId("tour-hint").textContent).toContain("onboarding.hint.message");
-    await fireEvent.click(view.getByTestId("tour-hint-dismiss"));
+    expect(view.queryByTestId("tour-offer")).toBeNull();
     expect(view.queryByTestId("tour-hint")).toBeNull();
   });
 

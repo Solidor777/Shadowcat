@@ -91,24 +91,22 @@ describe("TourController answers to the offer", () => {
     expect(controller.howTo).toBe(false);
   });
 
-  it("Turn off tours and the end of a started tour queue the how-to-reach-tours instructions until acknowledged", async () => {
-    const answers = [
-      (c: TourController) => {
-        c.startOffer();
-        expect(c.howTo).toBe(false);
-        c.end();
-      },
-      (c: TourController) => c.disableForever(),
-    ];
-    for (const answer of answers) {
-      const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
-      await controller.evaluate();
-      expect(controller.howTo).toBe(false);
-      answer(controller);
-      expect(controller.howTo).toBe(true);
-      controller.acknowledgeHowTo();
-      expect(controller.howTo).toBe(false);
-    }
+  it("Turn off tours opens no instructions card", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await controller.evaluate();
+    controller.disableForever();
+    expect(controller.howTo).toBe(false);
+  });
+
+  it("the end of a started tour queues the how-to-reach-tours instructions until acknowledged", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await controller.evaluate();
+    controller.startOffer();
+    expect(controller.howTo).toBe(false);
+    controller.end();
+    expect(controller.howTo).toBe(true);
+    controller.acknowledgeHowTo();
+    expect(controller.howTo).toBe(false);
   });
 
   it("starting a tour from the replay list does not queue the instructions", () => {
@@ -309,11 +307,20 @@ describe("TourController.busy", () => {
     expect(controller.busy()).toBe(false);
   });
 
-  it("is true while the instructions card is up after Turn off tours, and false once it is acknowledged", () => {
+  it("is true while the instructions card is up after a started tour ends, and false once it is acknowledged", async () => {
+    const ended = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await ended.controller.evaluate();
+    ended.controller.startOffer();
+    ended.controller.end();
+    expect(ended.controller.busy()).toBe(true);
+    ended.controller.acknowledgeHowTo();
+    expect(ended.controller.busy()).toBe(false);
+  });
+
+  it("is false right after Turn off tours", async () => {
     const off = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await off.controller.evaluate();
     off.controller.disableForever();
-    expect(off.controller.busy()).toBe(true);
-    off.controller.acknowledgeHowTo();
     expect(off.controller.busy()).toBe(false);
   });
 

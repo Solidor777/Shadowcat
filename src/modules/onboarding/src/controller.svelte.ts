@@ -42,9 +42,9 @@ export interface ActiveTour {
  *
  * At most one offer is made per controller (one per session), and a tour is offered once per
  * version: "Not now" records the offered tour as done, and "Turn off tours" switches offers off
- * and records every registered tour as done. The offer's own text says where tours live; "Turn off
- * tours" and the end of a started tour each also show the instructions for starting a tour later
- * (`howTo`), while "Not now" shows nothing more. After the user
+ * and records every registered tour as done. The offer's own text says where tours live, so "Not now"
+ * and "Turn off tours" show nothing more; only the end of a started tour shows the instructions
+ * for starting a tour later (`howTo`). After the user
  * answers, further tours wait for a later session or the replay list. That paces topic tours instead of chaining
  * a new offer behind every finished one. State is reactive; the offer and the running tour are
  * what the overlay components render. Until `attach` supplies the environment, nothing is
@@ -267,7 +267,7 @@ export class TourController {
    * closes the offer. The replay list still runs any tour.
    * @example
    * ```ts
-   * // wired to the offer's Turn off tours button
+   * // wired to the offer's Turn off tours button; no second card follows
    * ```
    */
   disableForever(): void {
@@ -278,7 +278,6 @@ export class TourController {
     }
     this.#deciding = false;
     this.offer = null;
-    this.howTo = true;
   }
 
   /** Moves to the next step whose target is mounted now, or ends the tour after the last one.

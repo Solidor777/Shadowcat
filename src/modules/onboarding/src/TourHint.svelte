@@ -12,7 +12,7 @@
   const { t } = getAppContext();
 </script>
 
-<!-- Placed like the tour offer, at the shell's default card spot. Tells the user how to start a tour later. It follows every answer to the offer, takes no
+<!-- Placed like the tour offer, at the shell's default card spot. Tells the user how to start a tour later. It appears when a tour the user started ends, takes no
      focus, and goes away only through its button. -->
 <section class="hint" use:placedCard data-testid="tour-hint" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.hint.message")}</p>
