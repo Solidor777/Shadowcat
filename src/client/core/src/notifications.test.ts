@@ -217,8 +217,10 @@ describe("NotificationCenter progress", () => {
     const newer = center.push("info", "Active: B", { label: "Undo", run: () => {}, key: "k" });
     expect(center.items.map((n) => n.id)).toEqual([newer]);
     expect(center.items.some((n) => n.id === older)).toBe(false);
+    center.dismiss(newer);
     for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS; i++) center.push("warning", `w${i}`);
     center.push("info", "Active: C", { label: "Undo", run: () => {}, key: "k" });
+    expect(center.items.some((n) => n.message === "Active: C")).toBe(false);
     center.push("info", "Active: D", { label: "Undo", run: () => {}, key: "k" });
     for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS + 1; i++) {
       const warning = center.items.find((n) => n.level === "warning");
