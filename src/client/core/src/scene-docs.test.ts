@@ -56,10 +56,9 @@ describe("boundsForPicture", () => {
     expect(boundsForPicture(1, 1, { kind: "hex", size: s })).toEqual({ width: 1, height: 1 });
   });
 
-  it("boundsEditForPicture sizes against the given grid and carries the stored bounds as the pre-image", () => {
+  it("boundsEditForPicture sizes against the scene's grid and carries the stored bounds as the pre-image", () => {
     const scene = buildSceneDoc("w1", { bounds: { width: 5, height: 6 } }, "s1");
     const eng = scene.engine as SceneEngine;
-    expect(boundsEditForPicture(eng, 1400, 1000, { kind: "square", size: 70 })).toEqual({ path: "/engine/bounds", old: { width: 5, height: 6 }, value: { width: 20, height: 15 } });
     expect(boundsEditForPicture(eng, 1400, 1000)).toEqual({ path: "/engine/bounds", old: { width: 5, height: 6 }, value: boundsForPicture(1400, 1000, eng.grid) });
   });
 });

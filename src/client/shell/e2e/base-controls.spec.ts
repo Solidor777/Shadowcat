@@ -425,11 +425,12 @@ test("selects and text fields share the field look and a select draws its own ch
   expect(sel.backgroundImage).toContain("linear-gradient");
 });
 
-test("checkboxes, radios and sliders take the accent color and no field padding", async ({ page }) => {
+test("sliders take the accent color; checkboxes, radios and sliders have no field padding and checkboxes and radios draw their own box", async ({ page }) => {
   await page.goto("/");
   for (const type of ["checkbox", "radio", "range"]) {
     const s = await probeElement(page, '<input type="' + type + '">');
-    expect(s.accentColor).toBe(await tokenColor(page, "accent"));
+    if (type === "range") expect(s.accentColor).toBe(await tokenColor(page, "accent"));
+    else expect(s.appearance).toBe("none");
     expect(s.paddingTop).toBe("0px");
   }
 });
@@ -768,6 +769,7 @@ test("Tab moves group to group", async ({ page, account }) => {
     visited.push(stop);
   }
   expect(stops, "Tab never left the page within the limit").toBeLessThan(limit);
-  // The three skip links count as stops; each control group is one stop.
-  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(16);
+  // The three skip links count as stops; each control group is one stop. A fresh world's empty
+  // scene also shows the stage's "Open Scenes" button, which is one more stop.
+  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(17);
 });

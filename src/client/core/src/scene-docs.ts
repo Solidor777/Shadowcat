@@ -749,25 +749,24 @@ export function drawnPictureBounds(widthPx: number, heightPx: number, placement:
 }
 
 /** The edit that makes a scene's `engine.bounds` cover a background picture on the scene's grid, with
- * the stored bounds as the OCC pre-image. Every write that picks a picture or changes the grid under
- * one builds this edit, so the map and the picture stay the same size.
- * @param engine The scene's current engine body (its `grid` is used unless `grid` is given).
+ * the stored bounds as the OCC pre-image. A write that picks a new background picture builds this
+ * edit, sized against the scene's own grid; a write that changes the grid or keeps the picture's
+ * placement sizes the bounds with `drawnPictureBounds` instead.
+ * @param engine The scene's current engine body (its `grid` sizes the bounds).
  * @param widthPx The picture's pixel width (finite, > 0).
  * @param heightPx The picture's pixel height (finite, > 0).
- * @param grid The grid to size against; defaults to `engine.grid`. Pass the NEW grid when the same
- * update changes the cell size or kind.
  * @returns A `FieldEdit` for `/engine/bounds`, ready for `buildUpdate`.
  * @example
  * ```ts
  * import { boundsEditForPicture, type SceneEngine } from "@shadowcat/core";
  *
  * declare const engine: SceneEngine;
- * const edit = boundsEditForPicture(engine, 1400, 1050, { kind: "square", size: 70 });
+ * const edit = boundsEditForPicture(engine, 1400, 1050);
  * edit.path; // "/engine/bounds"
  * ```
  */
-export function boundsEditForPicture(engine: SceneEngine, widthPx: number, heightPx: number, grid: PictureGrid = engine.grid): FieldEdit {
-  return { path: "/engine/bounds", old: engine.bounds ?? null, value: boundsForPicture(widthPx, heightPx, grid) };
+export function boundsEditForPicture(engine: SceneEngine, widthPx: number, heightPx: number): FieldEdit {
+  return { path: "/engine/bounds", old: engine.bounds ?? null, value: boundsForPicture(widthPx, heightPx, engine.grid) };
 }
 
 /** Fail-closed padding resolve, the client twin of the server's `sanitize_padding_cells`: a margin
