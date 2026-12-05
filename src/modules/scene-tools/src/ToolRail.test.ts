@@ -802,7 +802,7 @@ test("the rail is one Tab stop and ArrowDown moves focus to the next tool", asyn
   expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
 });
 
-test("a keyboard user reaches the unavailable Center on my tokens button with the arrow keys and gets its reason on Enter", async () => {
+test("a keyboard user reaches the unavailable Center on my tokens button with the arrow keys and gets its reason on activation", async () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }) });
   const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
@@ -812,7 +812,8 @@ test("a keyboard user reaches the unavailable Center on my tokens button with th
   before.focus();
   await fireEvent.keyDown(before, { key: "ArrowDown" });
   expect(document.activeElement).toBe(pan);
-  // Enter on a button fires a click; the disabledReason action turns it into the reason bubble.
+  // A native button turns Enter and Space into a click, which jsdom does not do; the click stands in
+  // for both keys, and the disabledReason action turns it into the reason bubble.
   await fireEvent.click(pan);
   expect(screen.getByRole("status").textContent).toBe("tools.panToOwnedTokensNone");
 });
