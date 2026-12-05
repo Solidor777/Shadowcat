@@ -279,10 +279,13 @@ test("Escape from an element that holds the browser closes the pane; from a sibl
   const sibling = document.createElement("div");
   host.append(browser, sibling);
   document.body.append(host);
-  render(PreviewPane, { target: browser, props: { asset: asset(), mutable: true, onChanged: vi.fn(), onClose }, context: setAppContextForTest() });
-  await fireEvent.keyDown(sibling, { key: "Escape" });
-  expect(onClose).not.toHaveBeenCalled();
-  await fireEvent.keyDown(host, { key: "Escape" });
-  expect(onClose).toHaveBeenCalledTimes(1);
-  host.remove();
+  try {
+    render(PreviewPane, { target: browser, props: { asset: asset(), mutable: true, onChanged: vi.fn(), onClose }, context: setAppContextForTest() });
+    await fireEvent.keyDown(sibling, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    await fireEvent.keyDown(host, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  } finally {
+    host.remove();
+  }
 });

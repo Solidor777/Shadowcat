@@ -440,7 +440,7 @@
   bind:clientWidth={boxWidth}
   bind:clientHeight={boxHeight}
 >
-  <div class="layout">
+  <div class="layout" class:has-preview={previewAsset}>
     {#if layout === "horizontal"}
       <aside class="tree" data-testid="asset-browser-tree">
         {@render controls()}
@@ -570,11 +570,16 @@
       grid-template-columns: minmax(0, 1fr);
     }
     .layout {
-      // The stack takes its content's height, never the panel's: in a panel-high grid the preview's
-      // auto row collapses to zero (a scroll container's automatic minimum size is zero) and the pane
-      // renders below the panel. The listing keeps its own floor (two tile rows in the grid view,
-      // two list rows in the list view; see `.content` below), so a tall preview pane cannot take
-      // the whole panel and leave the tiles beneath it. The stack overflows and the panel slot scrolls.
+      // With no preview open the listing row fills the panel's height.
+      grid-template-rows: 1fr auto;
+    }
+    .layout.has-preview {
+      // With a preview open the stack takes its content's height, never the panel's: in a panel-high
+      // grid the preview's auto row collapses to zero (a scroll container's automatic minimum size is
+      // zero) and the pane renders below the panel. The listing keeps its own floor (two tile rows in
+      // the grid view, two list rows in the list view; see `.content` below), so a tall preview pane
+      // cannot take the whole panel and leave the tiles beneath it. The stack overflows and the panel
+      // slot scrolls.
       height: auto;
       grid-template-rows: auto auto;
     }

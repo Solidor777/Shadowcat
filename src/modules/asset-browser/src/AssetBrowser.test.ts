@@ -437,6 +437,18 @@ test("the stacked layouts size the listing row from the column's content, whose 
   expect(listSource).toMatch(/MIN_VISIBLE_ROWS\s*=\s*2\b/);
 });
 
+test("the narrow layout fills the panel with the listing until a preview opens, and takes the content height only then", () => {
+  // jsdom does not apply component styles, so the container rules are read from the source.
+  const narrow = browserSource.slice(browserSource.indexOf("@container (max-width: 44rem)"), browserSource.indexOf("// The vertical layout's folder drop-down"));
+  const base = narrow.match(/\n {4}\.layout \{([^}]*)\}/)?.[1] ?? "";
+  expect(base).toMatch(/grid-template-rows:\s*1fr auto;/);
+  expect(base).not.toMatch(/height:\s*auto/);
+  const withPreview = narrow.match(/\.layout\.has-preview \{([^}]*)\}/)?.[1] ?? "";
+  expect(withPreview).toMatch(/height:\s*auto;/);
+  expect(withPreview).toMatch(/grid-template-rows:\s*auto auto;/);
+  expect(browserSource).toContain('<div class="layout" class:has-preview={previewAsset}>');
+});
+
 test("a focused grid tile draws an outline ring distinct from the selection box shadow", () => {
   expect(gridSource).toMatch(/&:focus-visible\s*\{\s*outline:\s*2px solid var\(--text-primary\)/);
 });
