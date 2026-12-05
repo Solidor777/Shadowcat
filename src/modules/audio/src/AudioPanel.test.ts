@@ -97,6 +97,32 @@ describe("AudioPanel channel rows", () => {
   });
 });
 
+describe("AudioPanel channel values and listen-as", () => {
+  it("shows each channel's volume as a percentage in the row's value column", () => {
+    const audio = audioFixture({
+      channels: {
+        master: { gain: 1, muted: false },
+        music: { gain: 0.5, muted: false },
+        ambience: { gain: 0.25, muted: true },
+        sfx: { gain: 0, muted: false },
+        ui: { gain: 1, muted: false },
+      },
+    });
+    const { container } = render(AudioPanel, { context: setAppContextForTest({ documents: storeWith(), role: "gm", audio }) });
+    expect(screen.getByTestId("channel-value-music").textContent).toBe("50%");
+    expect(screen.getByTestId("channel-value-ambience").textContent).toBe("25%");
+    expect(screen.getByTestId("channel-value-sfx").textContent).toBe("0%");
+    for (const row of container.querySelectorAll(".channel-row")) {
+      expect(row.querySelector(":scope > output.channel-value")).not.toBeNull();
+    }
+  });
+
+  it("wraps the GM listen-as picker in the shrinkable listen-as row", () => {
+    const { container } = render(AudioPanel, { context: setAppContextForTest({ documents: storeWith(), role: "gm", audio: audioFixture() }) });
+    expect(container.querySelector("label.listen-as [data-testid=audio-listen-as]")).not.toBeNull();
+  });
+});
+
 describe("AudioPanel", () => {
   it("renders transport buttons for a GM and hides them for a player", () => {
     const documents = storeWith(audioStateDoc([track("e1")]));

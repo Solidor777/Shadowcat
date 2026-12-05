@@ -272,6 +272,7 @@
             ctx.audio.setChannel(id, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
         />
       </label>
+      <output class="channel-value" data-testid={`channel-value-${id}`}>{duckPercent(ctx.audio.channels[id].gain)}%</output>
       <button
         type="button"
         data-testid={`channel-mute-${id}`}
@@ -282,7 +283,7 @@
   {/each}
 
   {#if isGm}
-    <label>
+    <label class="listen-as">
       {t("audio.listenAs")}
       <Select
         label={t("audio.listenAs")}
@@ -367,16 +368,35 @@
   .audio-panel .section-title {
     margin-block: var(--gap-section) var(--gap-group);
   }
-  /* Label, slider and mute button share three columns so every slider starts at one x. The label is
-   * display: contents so its text and its input become the first two grid items. */
+  /* Label, slider, value readout and mute button share four columns so every slider starts at one x
+   * and ends at one x. The label is display: contents so its text and its input become the first two
+   * grid items. minmax(0, 1fr) lets the slider column shrink below its intrinsic width. */
   .audio-panel .channel-row {
     display: grid;
-    grid-template-columns: 7rem 1fr auto;
+    grid-template-columns: 7rem minmax(0, 1fr) 3.5ch auto;
     align-items: center;
     gap: var(--gap-group);
   }
   .audio-panel .channel-label {
     display: contents;
+  }
+  .audio-panel .channel-value {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The listen-as trigger shrinks and truncates inside the panel instead of sizing to its longest
+   * label; min-width: 0 lets the flex item go below its content width. */
+  .audio-panel .listen-as {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    min-width: 0;
+  }
+  .audio-panel .listen-as :global(.sc-select),
+  .audio-panel .listen-as :global(select) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
   }
   .audio-panel input[type="range"] {
     accent-color: var(--accent);
