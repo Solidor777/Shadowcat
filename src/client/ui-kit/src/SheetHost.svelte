@@ -30,4 +30,12 @@
 <style lang="scss">
   .sheet-host { display: flex; flex-direction: column; height: 100%; }
   .sheet-body { flex: 1; min-height: 0; overflow: auto; }
+  // Scroll cue: the sheet's own root is the scroll container, so its background carries a fade along
+  // its bottom edge. The cover layer (`local`) scrolls with the content and paints the surface colour
+  // over the fade once the content's end is on screen, so the fade shows only while more is below.
+  .sheet-body > :global(*) {
+    background:
+      linear-gradient(var(--surface-base), var(--surface-base)) bottom / 100% var(--space-4) no-repeat local,
+      linear-gradient(transparent, color-mix(in srgb, var(--text-muted) 35%, transparent)) bottom / 100% var(--space-4) no-repeat scroll;
+  }
 </style>

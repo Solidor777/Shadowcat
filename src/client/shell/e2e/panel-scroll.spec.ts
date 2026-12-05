@@ -14,6 +14,9 @@ const COMPACT_VIEWPORT = { width: 700, height: 900 };
 /** Laptop-class viewport the panel-scroll proofs run at. */
 const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
 
+/** Android-tablet viewport (landscape): shorter than the default sheet window. */
+const TABLET_VIEWPORT = { width: 1024, height: 640 };
+
 /** Creates a fresh world as the worker's account and waits for the stage to render.
  * @param page - The page to drive.
  * @param name - The new world's name.
@@ -104,9 +107,16 @@ test("a panel in the compact layout scrolls inside the active view", async ({ pa
   await expectSettingsScrollsToMembers(page);
 });
 
-// A floating sheet bounds its body to the window and scrolls it.
-test("a floating actor sheet scrolls its body inside the window", async ({ page, account }) => {
-  await enterFreshWorld(page, "Sheet Scroll World", account);
+/** Creates an actor with art, opens its sheet as a floating window and grows the sheet past its window.
+ * @param page - The page to drive, already inside a world.
+ * @returns The sheet's scroll container and the sheet body that bounds it.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * const { sheet } = await openOverflowingSheet(page);
+ * ```
+ */
+async function openOverflowingSheet(page: Page): Promise<{ sheet: Locator; body: Locator }> {
   await openPanel(page, "asset-browser:panel");
   await page.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
@@ -131,6 +141,13 @@ test("a floating actor sheet scrolls its body inside the window", async ({ page,
     await sheet.getByLabel("New field value").fill("1");
     await sheet.getByRole("button", { name: "Add field" }).click();
   }
+  return { sheet, body };
+}
+
+// A floating sheet bounds its body to the window and scrolls it.
+test("a floating actor sheet scrolls its body inside the window", async ({ page, account }) => {
+  await enterFreshWorld(page, "Sheet Scroll World", account);
+  const { sheet, body } = await openOverflowingSheet(page);
   // The body ends inside the floating window's content box: the window clips what overflows it.
   const bodyBox = await body.boundingBox();
   const contentBox = await page.locator(".sc-dockview-panel-content").filter({ has: sheet }).boundingBox();
@@ -144,6 +161,25 @@ test("a floating actor sheet scrolls its body inside the window", async ({ page,
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 300);
   await expect.poll(() => sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+// On a tablet-height viewport the floating sheet window ends above the status bar, and a sheet
+// taller than its window carries a bottom fade as its scroll cue.
+test("a floating actor sheet fits above the status bar and shows a scroll cue", async ({ page, account }) => {
+  await enterFreshWorld(page, "Sheet Cue World", account);
+  await page.setViewportSize(TABLET_VIEWPORT);
+  const { sheet } = await openOverflowingSheet(page);
+  const windowBox = await page.locator(".dv-resize-container").filter({ has: sheet }).boundingBox();
+  const statusBox = await page.locator("footer.statusbar").boundingBox();
+  if (!windowBox || !statusBox) throw new Error("sheet window or status bar has no box");
+  expect(windowBox.y + windowBox.height).toBeLessThanOrEqual(statusBox.y);
+  const cue = await sheet.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { image: style.backgroundImage, attachment: style.backgroundAttachment, overflows: el.scrollHeight > el.clientHeight };
+  });
+  expect(cue.overflows).toBe(true);
+  expect(cue.image.match(/linear-gradient/g)).toHaveLength(2);
+  expect(cue.attachment).toBe("local, scroll");
 });
 
 // Chat scrolls only its message list: once the list overflows, the composer is still inside the
