@@ -11,6 +11,8 @@
     onEnter: (worldId: string) => void;
   } = $props();
   let worlds = $state<WorldEntry[]>([]);
+  /** True once the first world-list request settled; until then the form order is not decided, so it does not flip on arrival. */
+  let loaded = $state(false);
   let newName = $state("");
   let inviteCode = $state("");
   let error = $state("");
@@ -112,6 +114,8 @@
       worlds = await listWorlds();
     } catch {
       error = t("worlds.errorLoad");
+    } finally {
+      loaded = true;
     }
   }
   refresh();
@@ -187,13 +191,43 @@
   }
 </script>
 
+{#snippet createSection(primary: boolean)}
+  <section aria-labelledby="create-world-heading">
+    <h2 id="create-world-heading">{t("worlds.createHeading")}</h2>
+    <form onsubmit={create}>
+      <label class="field">
+        {t("worlds.newName")}
+        <input bind:value={newName} />
+      </label>
+      <button type="submit" class:btn-primary={primary} disabled={creating}>
+        {creating ? t("worlds.creating") : t("worlds.create")}
+      </button>
+    </form>
+  </section>
+{/snippet}
+
+{#snippet joinSection(primary: boolean)}
+  <section aria-labelledby="join-world-heading">
+    <h2 id="join-world-heading">{t("worlds.joinHeading")}</h2>
+    <form class="redeem" onsubmit={redeem}>
+      <label class="field">
+        {t("worlds.redeemCode")}
+        <input class="code" bind:value={inviteCode} autocomplete="off" />
+      </label>
+      <button type="submit" class:btn-primary={primary} disabled={joining}>
+        {joining ? t("worlds.joining") : t("worlds.redeem")}
+      </button>
+    </form>
+  </section>
+{/snippet}
+
 <main class="entry">
   <h1>{t("worlds.title")}</h1>
   <ul>
     {#each worlds as world (world.id)}
       <li>
         <div class="row">
-          <button class="enter" disabled={entering} onclick={() => enter(world)}>
+          <button class="enter btn-primary" disabled={entering} onclick={() => enter(world)}>
             <span class="label">{world.name} <small>({world.role})</small></span>
             <span class="chevron" aria-hidden="true">›</span>
           </button>
@@ -228,24 +262,14 @@
   </ul>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if status}<p role="status">{status}</p>{/if}
-  <form onsubmit={create}>
-    <label class="field">
-      {t("worlds.newName")}
-      <input bind:value={newName} />
-    </label>
-    <button type="submit" class="btn-primary" disabled={creating}>
-      {creating ? t("worlds.creating") : t("worlds.create")}
-    </button>
-  </form>
-  <form class="redeem" onsubmit={redeem}>
-    <label class="field">
-      {t("worlds.redeemCode")}
-      <input class="code" bind:value={inviteCode} autocomplete="off" />
-    </label>
-    <button type="submit" disabled={joining}>
-      {joining ? t("worlds.joining") : t("worlds.redeem")}
-    </button>
-  </form>
+  <!-- A user with no worlds is most likely joining by invite, so that form leads and Create goes quiet; with worlds the order and emphasis flip back. -->
+  {#if loaded && worlds.length === 0}
+    {@render joinSection(true)}
+    {@render createSection(false)}
+  {:else}
+    {@render createSection(true)}
+    {@render joinSection(false)}
+  {/if}
   {#if rowMenu}
     <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
   {/if}
@@ -290,6 +314,15 @@
   li .row .enter .chevron {
     flex: none;
     color: var(--text-muted);
+  }
+  /* A section groups one heading with its form; the heading sits close to the form it names. */
+  section {
+    display: grid;
+    gap: var(--gap-group);
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
   }
   .confirm-delete {
     display: flex;

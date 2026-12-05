@@ -164,13 +164,12 @@ test("an unusable invite reports one generic failure and enters nothing", async 
   expect(onEnter).not.toHaveBeenCalled();
 });
 
-test("World select has exactly one primary button", async () => {
+test("World select with worlds: each world row and Create world are the primary buttons", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
   const { container } = render(WorldSelect, { props: { onEnter: vi.fn() } });
   await screen.findByText("Alpha");
   const primary = container.querySelectorAll(".btn-primary");
-  expect(primary).toHaveLength(1);
-  expect(primary[0].textContent?.trim()).toBe("Create world");
+  expect([...primary].map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Alpha (gm) ›", "Create world"]);
 });
 
 test("World select shows no standing Delete button: Delete is a danger item in the row menu", async () => {
@@ -288,4 +287,39 @@ test("each world row carries a decorative chevron that leaves the accessible nam
 
 test("the row menu button sits a full spacing step away from the enter button", () => {
   expect(ruleBody("li .row")).toMatch(/gap:\s*var\(--space-4\);/);
+});
+
+/**
+ * The two form buttons' accessible names, in document order.
+ * @returns The names of the Create world and Join buttons as they appear in the DOM.
+ * @example
+ * ```
+ * formButtonOrder(); // ["Join with an invite code", "Create world"]
+ * ```
+ */
+function formButtonOrder(): string[] {
+  return screen
+    .getAllByRole("button")
+    .map((b) => b.textContent?.trim() ?? "")
+    .filter((n) => n === "Create world" || n === "Join with an invite code");
+}
+
+test("with no worlds the invite form comes first and Create is the quiet button, each form under a heading", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await waitFor(() => expect(formButtonOrder()).toEqual(["Join with an invite code", "Create world"]));
+  expect(screen.getByRole("heading", { name: "New world" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Invitation" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Create world" }).classList.contains("btn-primary")).toBe(false);
+  expect(screen.getByRole("button", { name: "Join with an invite code" }).classList.contains("btn-primary")).toBe(true);
+});
+
+test("with worlds the Create form stays first and primary, and each world row is a primary button", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "player" }]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  const row = await screen.findByRole("button", { name: "Alpha (player)" });
+  expect(row.classList.contains("btn-primary")).toBe(true);
+  expect(formButtonOrder()).toEqual(["Create world", "Join with an invite code"]);
+  expect(screen.getByRole("button", { name: "Create world" }).classList.contains("btn-primary")).toBe(true);
+  expect(screen.getByRole("button", { name: "Join with an invite code" }).classList.contains("btn-primary")).toBe(false);
 });
