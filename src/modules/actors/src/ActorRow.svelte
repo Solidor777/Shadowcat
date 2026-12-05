@@ -15,12 +15,15 @@
 
   let {
     actor,
+    owned,
     onOpen,
     getMenuItems,
     onMenu,
   }: {
     /** The actor this row shows. */
     actor: ActorSummary;
+    /** Whether the viewer owns this actor; an owned row carries a badge. */
+    owned: boolean;
     /** Called with the actor id when its name is pressed; the host opens the sheet. */
     onOpen: (id: string) => void;
     /** Reads the row's menu items when a menu gesture fires; an empty list opens nothing. */
@@ -71,6 +74,9 @@
     {/if}
   </button>
   <button type="button" class="name btn-ghost" data-testid="actor-open" onclick={() => onOpen(actor.id)}>{label}</button>
+  {#if owned}
+    <span class="owned" data-testid="actor-owned">{t("actors.owned")}</span>
+  {/if}
   <RowMenuButton getItems={() => getMenuItems()} label={t("actors.rowActions")} onOpen={(request) => onMenu(request)} />
 </div>
 
@@ -99,6 +105,14 @@
       object-fit: cover;
       border-radius: var(--radius-1);
     }
+  }
+  .owned {
+    flex: none;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: var(--font-size-caption);
   }
   .name {
     flex: 1 1 auto;

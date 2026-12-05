@@ -16,7 +16,7 @@ function mount(over: { actorSelection?: ActorSelection } = {}) {
   const onOpen = vi.fn();
   const onMenu = vi.fn();
   render(ActorRow, {
-    props: { actor: actor(), onOpen, getMenuItems: () => items, onMenu },
+    props: { actor: actor(), owned: false, onOpen, getMenuItems: () => items, onMenu },
     context: setAppContextForTest({ role: "gm", world: "w1", actorSelection: over.actorSelection }),
   });
   return { onOpen, onMenu };

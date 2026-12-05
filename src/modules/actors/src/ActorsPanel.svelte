@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext, createArrowGroup, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, Select, ContextMenu, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
-  import { ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
+  import { actorDisplayName, ACTOR_DOC_TYPE, buildActorDoc, setNameHidden, resolveVisionModes, DEFAULT_LIGHT_EMISSION, buildUpdate, type ActorEngine, type TokenEngine, type LightEmission, type VisionAssignment, type VisionMode, type FacingVision, type WireDocument, type FactionRegistryEngine, type Faction, type TokenVisual, type ConditionRegistryEngine, type Condition, type WireSearchHit, type SubscriptionHandle, type AuraEmission, type SoundEmission, type VfxEmission, type BarAttribute, type BarDisplayMode } from "@shadowcat/core";
   import VisualKindEditor from "./VisualKindEditor.svelte";
   import ActorRow from "./ActorRow.svelte";
   import FacingVisionControl from "./FacingVisionControl.svelte";
@@ -46,7 +46,16 @@
       .catch(() => { /* no transport: leave last hits, re-subscribe on next keystroke */ });
     return () => { cancelled = true; handle?.unsubscribe(); };
   });
-  const visibleActors = $derived(query.trim() ? searchHits : actorDocs);
+  // The viewer's own actors come first, then the rest by display name, so the order is the same
+  // for the full list, a search and every device (store and search order are not stable).
+  const visibleActors = $derived(
+    [...(query.trim() ? searchHits : actorDocs)].sort(
+      (x, y) =>
+        Number(ownsActor(y)) - Number(ownsActor(x)) ||
+        displayNameOf(x).localeCompare(displayNameOf(y)) ||
+        x.id.localeCompare(y.id),
+    ),
+  );
 
   let name = $state("");
   let displayName = $state("");
@@ -227,6 +236,20 @@
   /** The open row menu, or `null` when none is open. One menu serves every row. */
   let contextMenu = $state<ContextMenuRequest | null>(null);
 
+  /** The name a row shows for `a`: its authored display name, else its envelope name.
+   * @param a The actor to name.
+   * @returns The display name.
+   * @example
+   * ```
+   * // private helper; the sort key of the actor list
+   * declare const a: WireDocument;
+   * displayNameOf(a);
+   * ```
+   */
+  function displayNameOf(a: WireDocument): string {
+    return actorDisplayName({ name: a.name, displayName: (a.engine as ActorEngine | undefined)?.displayName });
+  }
+
   /** Whether the viewer owns `a`: the actor's own `owner` is the viewer.
    * @param a The actor to test.
    * @returns `true` when the actor's `owner` is the viewer.
@@ -296,6 +319,7 @@
       <li>
         <ActorRow
           actor={a}
+          owned={ownsActor(a)}
           onOpen={(id) => ctx.openDocument({ docId: id })}
           getMenuItems={() => menuItems(a)}
           onMenu={(request) => (contextMenu = request)}

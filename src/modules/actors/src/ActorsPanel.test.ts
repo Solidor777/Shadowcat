@@ -699,3 +699,30 @@ describe("ActorsPanel — list arrow keys", () => {
     expect(document.activeElement).toBe(names[1]);
   });
 });
+
+describe("ActorsPanel — order and ownership", () => {
+  const docs = (): WireDocument[] => [
+    { ...buildActorDoc("w1", "Mock Foe", { displayName: "Mock Foe", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, "f"), owner: null },
+    { ...buildActorDoc("w1", "Mock Hero B", { displayName: "Mock Hero B", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, "b"), owner: "u2" },
+    { ...buildActorDoc("w1", "Mock Hero A", { displayName: "Mock Hero A", visual: { kind: "image", asset: "a1" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, "a"), owner: "u1" },
+  ];
+  const names = (): (string | undefined)[] => screen.getAllByTestId("actor-open").map((el) => el.textContent?.trim());
+
+  it("lists the viewer's own actors first, then the rest by name, whatever the store order", () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "player", world: "w1", selfId: "u1", documents: storeWith(...docs()), dispatchIntent: vi.fn() }) });
+    expect(names()).toEqual(["Mock Hero A", "Mock Foe", "Mock Hero B"]);
+  });
+
+  it("marks only the viewer's own actors with a You badge", () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "player", world: "w1", selfId: "u1", documents: storeWith(...docs()), dispatchIntent: vi.fn() }) });
+    const rows = screen.getAllByTestId("actor-row");
+    expect(within(rows[0]).getByTestId("actor-owned").textContent?.trim()).toBe("actors.owned");
+    expect(screen.getAllByTestId("actor-owned")).toHaveLength(1);
+  });
+
+  it("a GM with no owned actors sees them all by name", () => {
+    render(ActorsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", selfId: "gm1", documents: storeWith(...docs()), dispatchIntent: vi.fn() }) });
+    expect(names()).toEqual(["Mock Foe", "Mock Hero A", "Mock Hero B"]);
+    expect(screen.queryByTestId("actor-owned")).toBeNull();
+  });
+});
