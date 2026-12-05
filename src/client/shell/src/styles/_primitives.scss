@@ -34,8 +34,8 @@
   --space-8: 2rem;
   --radius-1: 4px;
   --radius-2: 8px;
-  --font-sans: "Open Sans", "Open Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Lato", "Lato Fallback", "Open Sans", "Open Sans Fallback", system-ui, sans-serif;
+  --font-sans: "Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Lato", "Open Sans", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   // Type scale. --font-size-md matches the body default.

@@ -1,54 +1,6 @@
 @use "./primitives";
 @use "./semantic";
 
-// Metric-adjusted fallbacks for the bundled fonts, which load with font-display: swap. Each face
-// resizes a local Arial so its letter-frequency-weighted average advance (a-z and space, English
-// frequencies) and its line box equal the bundled font's, which keeps the swap from re-flowing text.
-// size-adjust = bundled average advance / Arial average advance, per weight; the line-box overrides
-// are the bundled font's hhea ascent and descent over its unitsPerEm, divided by size-adjust because
-// the overrides scale with it. Implicit coupling: the --font-sans and --font-display stacks name
-// these families right after the bundled ones, and the numbers change with the bundled font files.
-@font-face {
-  font-family: "Open Sans Fallback";
-  font-style: normal;
-  font-weight: 400 500;
-  src: local("Arial"), local("ArialMT");
-  size-adjust: 106.02%;
-  ascent-override: 100.81%;
-  descent-override: 27.63%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Open Sans Fallback";
-  font-style: normal;
-  font-weight: 700;
-  src: local("Arial Bold"), local("Arial-BoldMT");
-  size-adjust: 105.45%;
-  ascent-override: 101.36%;
-  descent-override: 27.78%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Lato Fallback";
-  font-style: normal;
-  font-weight: 400 500;
-  src: local("Arial"), local("ArialMT");
-  size-adjust: 98.08%;
-  ascent-override: 100.63%;
-  descent-override: 21.72%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Lato Fallback";
-  font-style: normal;
-  font-weight: 700;
-  src: local("Arial Bold"), local("Arial-BoldMT");
-  size-adjust: 92.79%;
-  ascent-override: 106.38%;
-  descent-override: 22.96%;
-  line-gap-override: 0%;
-}
-
 :root {
   color-scheme: dark;
 }
