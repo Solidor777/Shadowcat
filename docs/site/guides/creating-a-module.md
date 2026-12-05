@@ -308,7 +308,7 @@ under a different theme.
   inside popped-out panel windows, which the host re-themes automatically.
 - **Use the shared type, motion and rhythm tokens.** Every built-in theme carries
   these scale tokens, and they are not editable colors:
-  - `--font-size-label`: control labels, hints, chips and legends (13px, the smallest running text; badges and readouts may use the smaller `--font-size-caption`).
+  - `--font-size-label`: control labels, hints, chips and legends (14px, the smallest running text; badges and readouts may use the smaller `--font-size-caption`).
   - `--font-size-section`: section titles.
   - `--font-size-title`: panel and dialog titles.
   - `--font-size-icon`: glyph-only buttons.
