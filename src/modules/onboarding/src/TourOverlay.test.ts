@@ -230,6 +230,16 @@ describe("TourOverlay card placement", () => {
     expect([card.style.left, card.style.top]).toEqual([`${window.innerWidth / 2}px`, `${window.innerHeight / 2}px`]);
   });
 
+  it("puts the card above the target on the phone layout when the step gives a compact spot", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: false, media: query }) as MediaQueryList) as typeof window.matchMedia;
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: 400, top: 700, width: 100, height: 40 }) as DOMRect;
+    const { view } = open(placed({ spot: "bottom-middle", offset: { y: 20 }, compact: { spot: "top-middle", offset: { y: 20 } } }));
+    expect(view.getByTestId("tour-card").style.top).toBe("680px");
+    window.matchMedia = real;
+  });
+
   it("uses the step's screen spot when the target has no box on screen", () => {
     const target = mountAnchor("example.a");
     target.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;

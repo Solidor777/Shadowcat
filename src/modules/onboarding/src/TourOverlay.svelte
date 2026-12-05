@@ -9,7 +9,7 @@
     sizeClass,
     trapFocus,
   } from "@shadowcat/ui-kit";
-  import type { Box, CardPlacement } from "@shadowcat/core";
+  import type { Box, CardPlacement, TourPlacementSpot } from "@shadowcat/core";
   import type { TourController } from "./controller.svelte";
 
   let {
@@ -45,6 +45,25 @@
   let cardEl = $state<HTMLElement | null>(null);
   let nextEl = $state<HTMLButtonElement | null>(null);
   let swipeStartY: number | null = null;
+
+  /** Turns one of a step's placements into a card placement whose element anchor is the step's target.
+   * @param spot The step's placement fields.
+   * @param target The step's `data-tour` anchor id.
+   * @returns The card placement: `screen` defaults to `"centre"`, and `spot` becomes the element anchor.
+   * @example
+   * ```
+   * // private function; feeds `cardPlacement`
+   * toCardPlacement({ spot: "top-middle" }, "scene-tools.rail");
+   * ```
+   */
+  function toCardPlacement(spot: TourPlacementSpot, target: string): Omit<CardPlacement, "compact"> {
+    const { screen, offset } = spot;
+    return {
+      screen: screen ?? "centre",
+      ...(spot.spot === undefined ? {} : { element: { id: target, spot: spot.spot } }),
+      ...(offset === undefined ? {} : { offset }),
+    };
+  }
 
   /** Re-reads the viewport size and the target's box; the spotlight follows resize and scroll.
    * @example
@@ -92,12 +111,8 @@
   // spot (centred unless the step names one) is where the card goes with no `spot` or no target on screen.
   const cardPlacement = $derived.by((): CardPlacement | undefined => {
     if (step === null) return undefined;
-    const { screen, spot, offset } = step.placement;
-    return {
-      screen: screen ?? "centre",
-      ...(spot === undefined ? {} : { element: { id: step.target, spot } }),
-      ...(offset === undefined ? {} : { offset }),
-    };
+    const { compact, ...own } = step.placement;
+    return { ...toCardPlacement(own, step.target), ...(compact === undefined ? {} : { compact: toCardPlacement(compact, step.target) }) };
   });
 
   $effect(() => {

@@ -50,7 +50,8 @@ export interface ElementAnchor {
 
 /** Where a floating card goes. Without `element` the card sits at `screen`. With `element` it sits at
  * that spot around the element, flips to the opposite side when the first side has no room, and uses
- * `screen` when the element is not on screen. Either way the card stays fully on screen. */
+ * `screen` when the element is not on screen. Either way the card stays fully on screen. With
+ * `compact`, the phone layout (viewport under 48rem) uses that second placement instead. */
 export interface CardPlacement {
   /** The screen spot: the anchor itself, or the fallback when `element` is not on screen. */
   screen: ScreenSpot;
@@ -58,6 +59,9 @@ export interface CardPlacement {
   element?: ElementAnchor;
   /** Optional offsets; see `CardOffset`. */
   offset?: CardOffset;
+  /** A second placement used in the phone (compact) layout in place of this one; it has no
+   * `compact` of its own. Absent: the card uses this placement on every layout. */
+  compact?: Omit<CardPlacement, "compact">;
 }
 
 /** A rectangle in viewport pixels. */
@@ -110,6 +114,26 @@ export const CardLengthSchema: z.ZodType<CardLength> = z.union([
 export const CardOffsetSchema: z.ZodType<CardOffset> = z
   .object({ x: CardLengthSchema.optional(), y: CardLengthSchema.optional() })
   .strict();
+
+/** The placement a card uses on the current layout: its `compact` placement on the phone layout when
+ * it gives one, otherwise its own.
+ * @param placement The card's placement.
+ * @param compact Whether the layout is compact (the phone layout).
+ * @returns The placement to resolve, without a `compact` member.
+ * @example
+ * ```ts
+ * import { placementForLayout } from "@shadowcat/core";
+ *
+ * const placement = { screen: "top-left" as const, compact: { screen: "bottom-middle" as const } };
+ * placementForLayout(placement, true); // { screen: "bottom-middle" }
+ * placementForLayout(placement, false); // { screen: "top-left" }
+ * ```
+ */
+export function placementForLayout(placement: CardPlacement, compact: boolean): Omit<CardPlacement, "compact"> {
+  if (compact && placement.compact !== undefined) return placement.compact;
+  const { compact: _compact, ...own } = placement;
+  return own;
+}
 
 /** An element anchor with its box measured. */
 export interface ResolvedElement {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lengthToPx, placeCard } from "./placement";
+import { lengthToPx, placeCard, placementForLayout } from "./placement";
 import type { Box, ElementSpot } from "./placement";
 
 const card = { width: 200, height: 80 };
@@ -126,5 +126,18 @@ describe("placeCard with an element anchor", () => {
       left: 0,
       top: 352,
     });
+  });
+});
+
+describe("placementForLayout", () => {
+  const placement = { screen: "top-left", offset: { x: 1 }, compact: { screen: "bottom-middle", element: { id: "a.b", spot: "top-middle" } } } as const;
+
+  it("returns the compact placement on the phone layout and drops the compact member elsewhere", () => {
+    expect(placementForLayout(placement, true)).toEqual({ screen: "bottom-middle", element: { id: "a.b", spot: "top-middle" } });
+    expect(placementForLayout(placement, false)).toEqual({ screen: "top-left", offset: { x: 1 } });
+  });
+
+  it("keeps the placement on the phone layout when it gives no compact one", () => {
+    expect(placementForLayout({ screen: "centre" }, true)).toEqual({ screen: "centre" });
   });
 });

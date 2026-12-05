@@ -5,7 +5,7 @@
 // was placed against: no browser event reports an element mounting, or moving without a size change
 // (its panel docked elsewhere), so the box is the only signal.
 
-import { CardStacks, placeCard, placementKey } from "@shadowcat/core";
+import { CardStacks, placeCard, placementForLayout, placementKey } from "@shadowcat/core";
 import type { CardPlacement, CardStackMember } from "@shadowcat/core";
 import { isCompactViewport } from "./sizeClass.svelte";
 import { findTourAnchor } from "./tourAnchors";
@@ -15,7 +15,8 @@ export const cardStacks = new CardStacks();
 
 /** What `placedCard` reads. */
 export interface PlacedCardParams {
-  /** Where the card goes; absent, the shell's default spot (`defaultCardPlacement`). */
+  /** Where the card goes; absent, the shell's default spot (`defaultCardPlacement`). Its `compact`
+   * placement, when given, replaces it in the phone layout. */
   placement?: CardPlacement;
   /** Whether the card shares a stack with the other cards that have an equal placement. Defaults to
    * `true`; a modal card that nothing else may sit beside sets `false`. */
@@ -114,8 +115,32 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
     key = wanted;
   }
 
+  /** The placement the card uses on the current layout.
+   * @returns The card's `compact` placement in the phone layout when it gives one, else its own, else the default spot.
+   * @example
+   * ```
+   * // private function of the action; read by `place` and `anchorSignature`
+   * layoutPlacement();
+   * ```
+   */
+  function layoutPlacement(): Omit<CardPlacement, "compact"> {
+    return current.placement === undefined ? defaultCardPlacement() : placementForLayout(current.placement, isCompactViewport());
+  }
+
+  /** Whether the card has an element anchor on any layout, so a layout change can bring one in.
+   * @returns `true` when its placement or its compact placement names an element.
+   * @example
+   * ```
+   * // private function of the action; gates the per-frame anchor check
+   * followsElement();
+   * ```
+   */
+  function followsElement(): boolean {
+    return current.placement?.element !== undefined || current.placement?.compact?.element !== undefined;
+  }
+
   /** Reads the box the card's element anchor has now.
-   * @returns The anchor's box as a comparable string, or `""` when the card has no element anchor or the anchor is not mounted.
+   * @returns The anchor's box as a comparable string, or `""` when the card has no element anchor on this layout or the anchor is not mounted.
    * @example
    * ```
    * // private function of the action; compared against the box the card was last placed against
@@ -123,7 +148,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function anchorSignature(): string {
-    const id = current.placement?.element?.id;
+    const id = layoutPlacement().element?.id;
     const anchor = id === undefined ? null : findTourAnchor(document, id);
     if (anchor === null) return "";
     const box = anchor.getBoundingClientRect();
@@ -140,7 +165,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    */
   function followAnchor(): void {
     frame = 0;
-    if (current.placement?.element === undefined) return;
+    if (!followsElement()) return;
     if (anchorSignature() !== placedAgainst) place();
     frame = requestAnimationFrame(followAnchor);
   }
@@ -153,7 +178,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function watchAnchor(): void {
-    if (frame === 0 && current.placement?.element !== undefined) frame = requestAnimationFrame(followAnchor);
+    if (frame === 0 && followsElement()) frame = requestAnimationFrame(followAnchor);
   }
 
   /** Measures and writes the card's position.
@@ -164,7 +189,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function place(): void {
-    const placement = current.placement ?? defaultCardPlacement();
+    const placement = layoutPlacement();
     const emPx = rootFontPx();
     const anchor = placement.element === undefined ? null : findTourAnchor(document, placement.element.id);
     const box = anchor === null ? null : anchor.getBoundingClientRect();

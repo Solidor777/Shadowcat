@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { CardStacks, placementKey } from "./card-stacks";
 
 describe("placementKey", () => {
+  it("differs when only the compact placement differs", () => {
+    const plain = placementKey({ screen: "top-left" });
+    expect(placementKey({ screen: "top-left", compact: { screen: "bottom-middle" } })).not.toBe(plain);
+    expect(placementKey({ screen: "top-left", compact: { screen: "bottom-middle" } })).toBe(placementKey({ screen: "top-left", compact: { screen: "bottom-middle" } }));
+  });
+
   it("is equal for equal placements and differs when any part differs", () => {
     const a = placementKey({ screen: "top-left", offset: { x: "1em" } });
     expect(placementKey({ screen: "top-left", offset: { x: "1em" } })).toBe(a);

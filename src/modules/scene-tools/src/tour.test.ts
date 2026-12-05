@@ -16,6 +16,10 @@ describe("scene tools tour", () => {
     expect(tours[0].tour).toBe(sceneToolsTour);
   });
 
+  it("gives every step a phone placement above its target, where the rail is a bottom bar", () => {
+    for (const step of sceneToolsTour.steps) expect(step.placement.compact?.spot, step.target).toBe("top-middle");
+  });
+
   it("is offered on first use to everyone", () => {
     expect(sceneToolsTour.trigger).toBe("first-use");
     expect(sceneToolsTour.audience).toBe("any");

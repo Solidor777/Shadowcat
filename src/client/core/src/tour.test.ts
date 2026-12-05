@@ -53,6 +53,15 @@ describe("validateTourMeta", () => {
     expect(validateTourMeta(tour({ steps })).steps).toEqual(steps);
   });
 
+  test("accepts a compact placement on a step and rejects a nested compact or an unknown key in it", () => {
+    const step = { target: "a", titleKey: "t", bodyKey: "b", placement: { spot: "middle-right", compact: { spot: "top-middle", offset: { y: "1em" } } } };
+    expect(validateTourMeta(tour({ steps: [step] as TourMeta["steps"] })).steps[0]).toEqual(step);
+    const nested = { ...step, placement: { spot: "middle-right", compact: { spot: "top-middle", compact: { spot: "bottom-middle" } } } };
+    expect(() => validateTourMeta(tour({ steps: [nested] as unknown as TourMeta["steps"] }))).toThrow(/compact/);
+    const unknown = { ...step, placement: { spot: "middle-right", compact: { side: "top" } } };
+    expect(() => validateTourMeta(tour({ steps: [unknown] as unknown as TourMeta["steps"] }))).toThrow(/compact/);
+  });
+
   test("names the failing path", () => {
     expect(() => validateTourMeta(tour({ version: 0 }))).toThrow(/version/);
   });

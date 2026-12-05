@@ -90,6 +90,33 @@ describe("placedCard", () => {
     action.destroy();
   });
 
+  it("uses the compact placement on the phone layout and the own placement on a wide one", () => {
+    const real = window.matchMedia;
+    const card = cardOf(200, 80);
+    const placement = { screen: "top-left", offset: { x: 0, y: 0 }, compact: { screen: "bottom-right", offset: { x: 0, y: 0 } } } as const;
+    window.matchMedia = ((query: string) => ({ matches: false, media: query }) as MediaQueryList) as typeof window.matchMedia;
+    const action = placedCard(card, { placement });
+    expect([card.style.left, card.style.top]).toEqual(["800px", "720px"]);
+    window.matchMedia = ((query: string) => ({ matches: true, media: query }) as MediaQueryList) as typeof window.matchMedia;
+    window.dispatchEvent(new Event("resize"));
+    expect([card.style.left, card.style.top]).toEqual(["0px", "0px"]);
+    action.destroy();
+    window.matchMedia = real;
+  });
+
+  it("follows a compact element anchor only on the phone layout", () => {
+    vi.useFakeTimers();
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: false, media: query }) as MediaQueryList) as typeof window.matchMedia;
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 }, compact: { screen: "top-left", offset: { x: 0, y: 0 }, element: { id: "example.rail", spot: "top-middle" } } } });
+    anchorAt("example.rail", { left: 400, top: 700, width: 100, height: 40 });
+    vi.advanceTimersByTime(50);
+    expect([card.style.left, card.style.top]).toEqual(["350px", "620px"]);
+    action.destroy();
+    window.matchMedia = real;
+  });
+
   it("stops following when destroyed", () => {
     vi.useFakeTimers();
     const box = { left: 400, top: 300, width: 100, height: 40 };

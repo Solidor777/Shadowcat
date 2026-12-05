@@ -48,11 +48,11 @@ export type TourScope = "global" | "world";
  * its version; `"manual"` runs only when the user replays it. */
 export type TourTrigger = "first-use" | "manual";
 
-/** Where a step's card goes, in the shared card placement model (see `CardPlacement`). The step's
- * `target` is the element anchor: with `spot` the card sits at that spot around the target, flips to
- * the opposite side when the first side has no room, and stays fully on screen. Without `spot`, or
- * when the target is not on screen, the card sits at `screen`. */
-export interface TourPlacement {
+/** One placement of a step's card, in the shared card placement model (see `CardPlacement`). The
+ * step's `target` is the element anchor: with `spot` the card sits at that spot around the target,
+ * flips to the opposite side when the first side has no room, and stays fully on screen. Without
+ * `spot`, or when the target is not on screen, the card sits at `screen`. */
+export interface TourPlacementSpot {
   /** The screen spot used with no `spot`, or when the target is not on screen. Defaults to `"centre"`. */
   screen?: ScreenSpot;
   /** The spot around the target. Absent: the card ignores the target's position and sits at `screen`. */
@@ -60,6 +60,14 @@ export interface TourPlacement {
   /** Optional x and y offsets: the gap between the card's edge and the target's or screen's edge, or
    * a shift on a centred axis. Each axis defaults to `0.75em` at an edge and `0` when centred. */
   offset?: CardOffset;
+}
+
+/** Where a step's card goes: a `TourPlacementSpot`, with an optional second one for the phone layout. */
+export interface TourPlacement extends TourPlacementSpot {
+  /** Used in place of the fields above in the phone (compact, under 48rem) layout, where the desktop
+   * placement may cover the target (the tool rail is a bottom bar there). Absent: the step uses its
+   * own placement on every layout. */
+  compact?: TourPlacementSpot;
 }
 
 /** One step of a tour. */
@@ -94,9 +102,19 @@ export interface TourMeta {
   steps: TourStep[];
 }
 
+/** Zod schema for `TourPlacementSpot`; strict, so an unknown key is rejected. */
+export const TourPlacementSpotSchema: z.ZodType<TourPlacementSpot> = z
+  .object({ screen: ScreenSpotSchema.optional(), spot: ElementSpotSchema.optional(), offset: CardOffsetSchema.optional() })
+  .strict();
+
 /** Zod schema for `TourPlacement`; strict, so an unknown key is rejected. */
 export const TourPlacementSchema: z.ZodType<TourPlacement> = z
-  .object({ screen: ScreenSpotSchema.optional(), spot: ElementSpotSchema.optional(), offset: CardOffsetSchema.optional() })
+  .object({
+    screen: ScreenSpotSchema.optional(),
+    spot: ElementSpotSchema.optional(),
+    offset: CardOffsetSchema.optional(),
+    compact: TourPlacementSpotSchema.optional(),
+  })
   .strict();
 
 /** Zod schema for `TourStep`; strict, so an unknown key is rejected. */
@@ -137,7 +155,7 @@ export const TourMetaSchema: z.ZodType<TourMeta> = z
  *   audience: "any",
  *   scope: "global",
  *   trigger: "first-use",
- *   steps: [{ target: "example.panel", titleKey: "example.tour.title", bodyKey: "example.tour.body", placement: { spot: "bottom-middle", offset: { y: "1em" } } }],
+ *   steps: [{ target: "example.panel", titleKey: "example.tour.title", bodyKey: "example.tour.body", placement: { spot: "bottom-middle", offset: { y: "1em" }, compact: { spot: "top-middle" } } }],
  * });
  * ```
  */

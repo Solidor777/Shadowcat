@@ -410,18 +410,48 @@ steps: [
 ],
 ```
 
+A placement may give a second one for the phone layout (a viewport under 48rem) under `compact`. On the phone layout
+the card uses it instead of the placement it sits in; elsewhere `compact` is ignored. Use it where the layout moves
+the target: the tool rail is a column at the left on wide screens, so its step cards sit right of the target
+(`spot: "middle-right"`), and a bottom bar on phones, so `compact` puts them above it:
+
+```ts
+{
+  target: "example-tours.toolbar",
+  titleKey: "t.d",
+  bodyKey: "b.d",
+  placement: { spot: "middle-right", compact: { spot: "top-middle" } },
+},
+```
+
+`compact` takes the same fields as the placement (`screen`, `spot`, `offset`) and has no `compact` of its own.
+It works on any card, not only tour steps: a notice or `use:placedCard` placement takes `compact` beside
+`screen`, `element` and `offset`.
+
 Replace a built-in tutorial by contributing a tour with the same purpose and the
 placements you want; a manifest that fails validation throws when contributed.
 
 ### Notices
 
-`ctx.notify(message, level, placement)` takes the placement as its third argument.
+`ctx.notify(message, level, placement, action)` takes the placement as its third argument and an optional action as its fourth.
 Notices with equal placements stack together as one list. With no placement a notice
 shows at the shell's default spot: the stage's top-left, below the top bar and the
 floor-button row, right of the tool rail.
 
 ```ts
 ctx.notify("Saved.", "info", { screen: "bottom-middle", offset: { y: "1em" } });
+```
+
+An action adds one button to the notice: `{ label, run }`, with `label` already translated. Pressing the
+button runs `run` and closes the notice. A notice with an action never closes by itself, so the
+user can answer at their own pace; it still closes on its dismiss button. The button is touch-sized and
+reachable with the keyboard. Pass `undefined` for the placement to use the default spot.
+
+```ts
+ctx.notify("Scene 2 is now active for everyone.", "info", undefined, {
+  label: ctx.t("sceneBrowser.undo"),
+  run: () => restorePreviousScene(),
+});
 ```
 
 ### Your own card

@@ -68,9 +68,13 @@ list. The toast has three buttons, each 44 px tall so they work on a phone:
 | Not now | Closes the toast and records the offered tour as done, so that tour is not offered again until its `version` is raised. The replay list still runs it. Other tours can still be offered in later sessions. |
 | Turn off tours | Stops all automatic offers for this account and records every registered tour as done. Replay still works. |
 
-Whichever button is pressed, a second toast then says how to take a tour later:
-open Settings and choose Replay tours. After Take the tour it appears when the tour
-ends. Its Got it button closes it.
+The toast's own text says where tours live (Settings, Replay tours), so Not now opens no
+second card. After Turn off tours, and when a tour started with Take the tour ends, a
+second toast repeats how to take a tour later; its Got it button closes it.
+
+First-run cards show one at a time: the offer, then (when one is due) that second toast,
+then the top bar's "Invite your players" card, which sits at the screen's centre. The
+invite card waits while `ctx.tours.busy()` is true.
 
 A step whose anchor is not mounted is skipped, and the "Step n of m" counter
 counts only the steps that can be shown. Skip, Done and Escape all end the tour
@@ -120,7 +124,7 @@ online repository, because no world (and so no served guide) exists at that poin
 
 ## Touch, keyboard and motion
 
-- The step card is placed by its step's placement on every viewport, with 44 px buttons; on a
+- The step card is placed by its step's placement (its `compact` placement on the phone layout, when it gives one), with 44 px buttons; on a
   compact viewport a downward touch drag on the card ends the tour.
 - Escape ends the tour, through the shared Escape coordinator at modal priority.
 - Focus is trapped inside the card, moves to the Next button on each step, and
@@ -157,7 +161,7 @@ online repository, because no world (and so no served guide) exists at that poin
   a `display: contents` element carrying the attribute.
 - The host reports the engine's activity through `ctx.tours.report(busy)` (`ToursBridge`
   in `@shadowcat/ui-kit`). `ctx.tours.busy()` is true while an offer is showing, a tour
-  is running, or the first offer decision is still open, and `ctx.tours.subscribe(cb)`
+  is running, the how-to toast is up, or the first offer decision is still open, and `ctx.tours.subscribe(cb)`
   runs `cb` on each change. Other modules read it to hold back prompts that would
   compete with a tour; the top bar's invite card does. Without this module it stays
   false.
