@@ -77,7 +77,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   const positions = watchHost(page, ["data-token-positions"]);
   // A drag the stage refuses records no-feedback and throws; the walk goes on so the later steps are
   // still exercised, and the refusal text is kept as a note.
-  const refusal = page.getByText("No route to that point.").first();
+  const refusal = page.getByText("No route there.", { exact: false }).first();
   // The cell the player's token stands on once the drag step is over: the drag target when the drag step ran, the start cell otherwise.
   let heroACell: { col: number; row: number } = SEED_TOKEN_CELLS.heroA;
   try {
@@ -94,7 +94,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
     if (player.lastOutcome === "ok") heroACell = DRAG_TARGET_CELL;
   } catch (error) {
     if (!(await refusal.isVisible())) throw error;
-    player.note('drag-own-token: the stage answered "No route to that point." and the token did not move');
+    player.note('drag-own-token: the stage answered "No route there." and the token did not move');
   }
 
   // The player opens the character sheet and rolls the longsword's attack.
