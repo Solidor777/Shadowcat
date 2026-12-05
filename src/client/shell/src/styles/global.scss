@@ -413,6 +413,14 @@ input[type="file"]::file-selector-button {
   }
 }
 
+// Placeholder text takes --text-muted, an audited pairing against every field surface
+// (--surface-overlay included). opacity: 1 cancels the dimming some engines apply on top of the
+// colour, which would drop it under 4.5:1.
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 // A fieldset draws no box; its legend is a muted section label.
 fieldset {
   border: 0;
@@ -426,6 +434,11 @@ legend {
   font-size: var(--font-size-label);
   font-weight: var(--font-weight-label);
   color: var(--text-muted);
+}
+
+// A legend is a field label: it is at least 14px, above the 13px label token.
+legend {
+  font-size: max(var(--font-size-label), 0.875rem);
 }
 
 [role="alert"] {
