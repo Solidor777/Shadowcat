@@ -9,6 +9,7 @@ const source = readFileSync(join(import.meta.dirname, "App.svelte"), "utf8");
 
 describe("App message paragraph", () => {
   it("has no margin", () => {
-    expect(source).toMatch(/\.connecting \{\s*margin: 0;\s*\}/);
+    const rule = source.match(/\.connecting \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/margin:\s*0\s*;/);
   });
 });
