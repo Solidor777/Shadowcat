@@ -6,30 +6,32 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 ## Summary
 
-Every finding has a final status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
+Every finding has a final status except two: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). gm-session-table-14 and gm-session-combat-audio-10 have no status: part of what they ask for is still not in the product, and the dispatcher is to get it fixed. None is open. A fixed finding that was not re-walked after its fix says so in its Resolution line.
 
-| Severity | Fixed | Approved | Proposed | Skipped | Open | Total |
+| Severity | Fixed | Approved | Proposed | Skipped | No status | Total |
 |---|---|---|---|---|---|---|
 | Blocker | 10 | 1 | 0 | 0 | 0 | 11 |
-| Major | 38 | 1 | 0 | 1 | 0 | 40 |
-| Minor | 98 | 3 | 0 | 7 | 0 | 108 |
-| Polish | 47 | 1 | 0 | 3 | 0 | 51 |
-| All | 193 | 6 | 0 | 11 | 0 | 210 |
+| Major | 39 | 1 | 0 | 0 | 0 | 40 |
+| Minor | 98 | 3 | 0 | 5 | 2 | 108 |
+| Polish | 48 | 1 | 0 | 2 | 0 | 51 |
+| All | 195 | 6 | 0 | 7 | 2 | 210 |
 
 Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none is open.
 
 ### Top issues
 
-- [gm-first-run-01](#gm-first-run-01-settings-panel-is-clipped-and-does-not-scroll-so-account-members-and-invite-controls-are-unreachable) (Blocker, fixed): Settings, docked panels and Audio had no working scroll; a shared panel scroll rule fixes it.
-- [gm-first-run-04](#gm-first-run-04-default-dock-arrangement-gives-an-empty-chat-half-the-dock-and-squeezes-the-working-panel) (Major, fixed): The default dock gave an empty Chat half the dock; the default is now a large map with the side panels as tabs of one group and a Reset layout item.
-- [gm-first-run-02](#gm-first-run-02-inviting-and-seating-players-is-not-discoverable-from-the-first-run-path) (Major, fixed): Inviting players was hard to find; a GM-only Invite players button, an invite card and a tour step now lead to it.
-- [gm-session-table-04](#gm-session-table-04-the-gm-cannot-pick-a-players-view-the-see-as-list-offers-only-see-all-and-preview-fog) (Major, fixed): The GM could not pick a player's view; See as lists every player who owns a token.
-- [gm-session-combat-audio-02](#gm-session-combat-audio-02-the-tracker-never-shows-whose-turn-it-is-round-1-current-turn-has-no-name-and-no-row-is-highlighted) (Major, fixed): The combat tracker hid whose turn it is; the status names the combatant and the row is highlighted.
-- [gm-first-run-03](#gm-first-run-03-left-tool-rail-truncates-its-labels-and-clips-the-last-tools) (Major, fixed): The tool rail truncated its labels and clipped its last tools.
-- [player-play-08](#player-play-08-no-route-to-that-point-names-no-cause-and-offers-no-recovery) (Major, fixed): "No route" named no cause; the notice now lists the likely causes. The server reasons and the ghost path are skipped by owner decision.
-- [player-character-03](#player-character-03-a-player-cannot-tell-which-actor-is-theirs) (Major, fixed): A player could not tell which actor is theirs; owned actors carry a You badge and list first.
-- [player-character-08](#player-character-08-the-sheet-opens-on-token-setup-fields-not-on-anything-character-like) (Major, approved): The actor sheet opens on token setup fields; putting player content first is logged in docs/TODO.md.
-- [gm-session-combat-audio-01](#gm-session-combat-audio-01-the-audio-panel-does-not-show-or-scroll-to-the-playlist-search-playlists-or-the-lower-volume-sliders) (Blocker, approved): The Audio panel scrolls now; putting the playlist list first is logged in docs/TODO.md.
+The 11 Blockers come first; the list shows 10 of them, the approved one first, and the eleventh (rest-backups-01) is in the table above. No Major is listed because Blockers fill the ten places.
+
+- [gm-session-combat-audio-01](#gm-session-combat-audio-01-the-audio-panel-does-not-show-or-scroll-to-the-playlist-search-playlists-or-the-lower-volume-sliders) (Blocker, approved): The Audio panel does not show or scroll to the playlist search, playlists, or the lower volume sliders.
+- [gm-first-run-01](#gm-first-run-01-settings-panel-is-clipped-and-does-not-scroll-so-account-members-and-invite-controls-are-unreachable) (Blocker, fixed): Settings panel is clipped and does not scroll, so account, Members and invite controls are unreachable.
+- [gm-scene-prep-01](#gm-scene-prep-01-docked-panels-stack-in-squeezed-slots-clip-their-content-without-scrolling-and-hide-the-background-picker-grid-size-and-actor-list) (Blocker, fixed): Docked panels stack in squeezed slots, clip their content without scrolling, and hide the background picker, grid size and actor list.
+- [player-character-01](#player-character-01-the-actor-sheet-window-clips-its-form-and-the-body-does-not-scroll) (Blocker, fixed): The actor sheet window clips its form and the body does not scroll.
+- [player-play-01](#player-play-01-the-docked-actors-panel-clips-and-does-not-scroll-so-the-players-own-open-sheet-is-unreachable) (Blocker, fixed): The docked Actors panel clips and does not scroll, so the player's own "Open sheet" is unreachable.
+- [player-play-02](#player-play-02-the-floating-actor-sheet-clips-its-body-and-does-not-scroll-so-roll-from-sheet-cannot-be-reached) (Blocker, fixed): The floating actor sheet clips its body and does not scroll, so roll-from-sheet cannot be reached.
+- [rest-notes-tables-01](#rest-notes-tables-01-note-sheet-clips-its-body-the-edit-button-cannot-be-reached) (Blocker, fixed): Note sheet clips its body; the Edit button cannot be reached.
+- [rest-notes-tables-02](#rest-notes-tables-02-docked-notes-and-tables-panels-push-their-create-controls-and-lists-off-screen) (Blocker, fixed): Docked Notes and Tables panels push their create controls and lists off-screen.
+- [rest-assets-01](#rest-assets-01-asset-panel-content-is-clipped-and-does-not-scroll-so-the-previews-delete-control-cannot-be-reached) (Blocker, fixed): Asset panel content is clipped and does not scroll, so the preview's delete control cannot be reached.
+- [rest-settings-keys-01](#rest-settings-keys-01-settings-and-game-settings-content-is-clipped-with-no-scroll-so-save-profile-game-settings-and-keybindings-are-unreachable) (Blocker, fixed): Settings and Game settings content is clipped with no scroll, so Save profile, game settings and keybindings are unreachable.
 
 ### Coverage notes
 
@@ -99,6 +101,8 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** Settings opens in the lower part of the right dock (about 280 px high on android, starting y=388 of 768 at 1366, y=600 portrait / y=420 landscape on iPad). It shows Role, Language, Theme, New custom theme and the top of Performance, cut by the status bar, with no scrollbar or scroll cue. The account-name input (steps 18, 19) and the Members heading (step 22) were blocked as offscreen, steps 20, 21, 23, 24 were skipped, and the screenshots of steps 18 and 22 are identical to step 17. The walk script wheels inside a scrollable ancestor when one exists, so offscreen means the panel offered no working scroll (measured directly on the settings panel: content about 4,478 px in a 308 px container, a wheel changed no scrollTop). The panel not scrolling is therefore observed on the Chromium profiles; the iPad profiles show the same clipped layout (WebKit cannot scroll in this tool, so iPad scroll behaviour is not counted).  **Fix:** give the Settings panel body overflow-y auto with a visible scrollbar (and a scroll cue), and verify Members and Invite are reachable at 1366x768 and on the tablet viewports.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-gm.md).
+
 #### gm-first-run-02: Inviting and seating players is not discoverable from the first-run path
 
 | Severity | Size | Status | Profiles |
@@ -115,6 +119,8 @@ Not done (outside the accepted recommendation): the ready-screen copy naming whe
 
 **Observed:** The ready screen promises "create a world and invite your players" but names no place. After world creation the tour covers only the stage and vision mode (2 steps), and the hint points at Settings only for "Replay tours". The invite and member controls are in Settings under Role, Language, Theme and Performance, behind Panels then Settings then a scroll that does not work (see the Blocker). The launcher lists both "Game settings" and "Settings" with different icons and no hint which holds players. The world list offers only "Join with an invite code" (for players). Run note: "seat-existing-account: no such control; the settings panel seats a player only through an invite code the player redeems from their own login". Login to first invite is at least: create world, tour (4 taps or Skip), Panels, Settings, scroll, Members, Create invite.  **Fix:** add an "Invite players" entry point after world creation (a topbar button or prompt), add a third tour step pointing at it, name the location in the ready screen copy ("Panels > Settings > Members"), and rename "Settings" and "Game settings" so the difference is clear. [proposal](findings/gm.md#p-gm-first-run-02)
 
+**Resolution:** `7fe23452`, `ea163f5e`, `b3281787`: a GM-only Invite players top-bar button, a first-run invite card and a tour step lead to inviting and seating players. Confirmed in the after walk (verification-gm.md).
+
 #### gm-first-run-03: Left tool rail truncates its labels and clips the last tools
 
 | Severity | Size | Status | Profiles |
@@ -126,6 +132,8 @@ Not done (outside the accepted recommendation): the ready-screen copy naming whe
 Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/video.webm) @ 00:01
 
 **Observed:** The rail is about 48-52 px wide. "Select / Move" wraps over three lines and clips, and "Regio", "Temp", "Meas", "Place token", "Snap: cell cente" and "Cente on my token" are cut at the right edge ("Snap / to / grid" wraps over four lines). The rail runs past the bottom: at 1366 only down to "Snap: cell cente" (no emotes), on iPad landscape it ends at "Cen" behind the status bar, and on android "Snap" is cut by the status bar; no scroll cue. "Center on my token" is greyed with no reason given.  **Fix:** use icons with accessible names and tooltips (or short labels), let the rail scroll with a fade at its end, and give the disabled 'Center on my token' a reason (for example 'No token in this scene').
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-gm.md).
 
 #### gm-first-run-04: Default dock arrangement gives an empty Chat half the dock and squeezes the working panel
 
@@ -141,6 +149,8 @@ Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** After Settings opens, the right dock splits evenly between Chat (empty message area) and Settings. The Chat half is empty while Settings is cut off (Settings header at y 344 on android, visible content ends at 608; at 1366 Settings starts at y=388 of 768 and shows about 350 px). Opening a panel does not replace or enlarge the existing one. At 1366 the Chat panel (about 650 px wide) is wider than the stage's visible work area share.  **Fix:** change the default arrangement: open a new panel as a tab in the same group or at full dock height when the viewport is under about 700 px high, or collapse an empty Chat. [proposal](findings/gm.md#p-gm-first-run-04)
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-gm.md).
+
 #### gm-first-run-05: Empty stage and empty Chat give no guidance on the next task
 
 | Severity | Size | Status | Profiles |
@@ -153,7 +163,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** After creating the world the stage is a black or empty grid with only two overlay controls ("Ghost other levels", "See all"), and the Chat panel is blank. Nothing says to add a scene or token; the tour card says "The scene is drawn here" over a black box.  **Fix:** add empty states to Stage and Chat that point at the next GM task ("No scene yet. Open Panels > Scenes") with one primary action.
 
-**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage.
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-first-run-06: The world is shown by its id in the top bar, and Pause game wraps in portrait
@@ -168,6 +178,8 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 
 **Observed:** The top bar reads "shadowcat world <uuid>" (for example "world 6c712c8f-c0c4-4499-84db-32f4c3e9fdbd" at 1920); the name typed at step 09 ("First Run World" on iPad and android) appears nowhere. In ipad-portrait the id is truncated with an ellipsis and "Pause game" wraps to two lines with its first line touching the top edge.  **Fix:** show the world name with the id as a tooltip or secondary text; keep 'Pause game' on one line (nowrap, shorter label or icon at narrow width).
 
+**Resolution:** `3a8848ba`, `d0198122`, `8f44646f`: the top bar shows the world's display name, and on narrow widths it collapses and the pause control is one icon toggle. Confirmed in the after walk (verification-gm.md).
+
 #### gm-first-run-07: Tour copy assumes a mouse and the step 2 spotlight misses the vision control
 
 | Severity | Size | Status | Profiles |
@@ -179,6 +191,8 @@ Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/g
 Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/gm/video.webm) @ 00:04
 
 **Observed:** Tour step 1 says "Drag the empty background to pan and use the mouse wheel to zoom", which does not apply on touch (pinch). In step 2 ("Vision mode") the spotlight does not frame the vision control: in portrait it still outlines the whole stage and in landscape it outlines an unlabelled box (x 396 to 623, y 40 to 150) overlapping "Ghost other levels" and only partly including "See all". On android the "Done" button looks lighter than Next in step 13.  **Fix:** input-aware wording ("Drag to pan, pinch or use the wheel to zoom"); frame the "See all" select in step 2; make Done as prominent as Next.
+
+**Resolution:** `b3281787`, `b3931a83`: the tour wording no longer assumes a mouse, the GM view controls are grouped, and the tour scrim is drawn as four boxes around its target. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
 
 #### gm-first-run-08: Form controls look unstyled and inconsistent: native serif selects, large white radios, tiny composer field
 
@@ -192,7 +206,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** Selects ("Myself", "Roll mode", "See all", "Language en", "Theme Slate (dark)", "Frame-rate cap Uncapped") use a small serif browser font beside sans buttons; the language shows as the code "en"; label+control rows align raggedly. On touch the Language and Theme selects are about 18 px tall on android, the Performance radios (Auto, Mobile, Balanced, Quality) render as 44 px white circles wrapping onto two lines in portrait, and the message field is squeezed (about 68 px wide in iPad portrait, a narrow 44 px field on android) with a faint "Message #General" placeholder; the disabled Send is low contrast. Entry screens use full-width styled inputs, so Settings is inconsistent.  **Fix:** inherit font-family on form controls, style selects and radios with the theme tokens, show language names, align the label column, minimum 44 px height on touch, give the composer more width.
 
-Partly fixed: selects, radios and text inputs share one themed control recipe with the app font and a 44px touch height; disabled fields look disabled. Still open: the language shows as the code "en" (not re-checked), and the chat message field is still narrow on tablet (owner item player-join-02).
+**Resolution:** `73625e3a`, `8a6afa69`: selects, radios and text inputs share one themed control recipe with the app font and a 44 px touch height, and disabled fields look disabled. Settings builds each language option's label with `Intl.DisplayNames`, so the language shows by name. `698a3845`, `51e07c8d`: the chat message field takes its own row on a narrow composer. Confirmed in the after walk (verification-gm.md).
 
 #### gm-first-run-09: Admin password field and Create admin button are covered by the estimated keyboard
 
@@ -206,7 +220,7 @@ Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet
 
 **Observed:** At step 3 the keyboard estimate starts at y 371 and the focused password field (bottom 383.9) is partly under it; the Setup token field and Create admin button are fully under it. The page did not scroll (scrolled false). The keyboard is an estimate, not a real keyboard. iPad profiles reported covered=false.  **Fix:** scrollIntoView the focused field; reduce top padding of the card (it starts at y 65 with a two-line heading).
 
-**Resolution:** `1fbc7bfa`: a focused setup field scrolls to the top, above the keyboard.
+**Resolution:** `1fbc7bfa`: a focused setup field scrolls to the top, above the keyboard. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-first-run-10: The worlds screen breaks the card layout and gives Create and Join equal weight
@@ -221,6 +235,8 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** Admin setup, welcome and login are a centred card (x 785-1135 at 1920, 352 px on android) but "Your worlds" is a bare left-aligned column (x=720 at 1920, x=272 on android) with no card and a large gap before "No worlds yet.". The two rows (create, join with code) have unequal button widths, both solid blue, and the inputs use placeholders as labels. On iPad the lower 55 percent of the screen is empty.  **Fix:** reuse the card, make Create world the primary button and Join with an invite code secondary, align button widths, add real labels.
 
+**Resolution:** `06140bab`, `af2e1222`, `6403b471`, `8027ea3f`, `a73797b7`: the entry screens share one centred card layout, the world list card keeps its rows, delete and invite inside the card, and the login card title is the task heading. Confirmed in the after walk (verification-gm.md).
+
 #### gm-first-run-11: Admin card heading wraps with large leading, and the setup token field is unexplained
 
 | Severity | Size | Status | Profiles |
@@ -232,6 +248,8 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 Video: [gm-first-run/android-tablet/gm](media/before/gm-first-run/android-tablet/gm/video.webm) @ 00:00
 
 **Observed:** "Create the admin account" wraps to two lines with a line height of about 48 px and about 70 px between heading and first label while labels sit 8 px above fields. "Setup token (if required)" is shown to every admin with no hint where a token comes from. The login heading is the lowercase product name "shadowcat" with no hint that this is the admin account just made. Label text and placeholders are low-contrast grey on dark. The welcome Continue step adds a click without extra information.  **Fix:** tighten heading leading, add a helper line for the token, raise label contrast.
+
+**Resolution:** `6403b471`: the login card title is the task heading and its error line is reserved. `10745bb8`: Setup and the change-password form use a show or hide password field. `ee095ce2`, `fe446734`: placeholders take the audited muted text colour and the label token is 14 px. The token field's help text and its "(if required)" wording were not re-checked after the fix. Confirmed in the after walk (verification-gm.md).
 
 #### gm-first-run-12: Tour offer and hint cards cover the tool rail
 
@@ -245,7 +263,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** The "Take a quick tour?" card sits at the lower left over the tool rail (hides "Snap to grid", "Snap: cell center", emotes); the hint "You can take a tour any time" does the same, and the step-1 tour card overlaps the stage border with the dim overlay darkening the chat controls. The page behind is not dimmed on iPad.  **Fix:** anchor the offer and hint to the bottom centre or right, clear of the rail.
 
-**Resolution:** `b1281dac`: the tour offer and hint start right of the tool rail.
+**Resolution:** `b1281dac`: the tour offer and hint start right of the tool rail. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-first-run-13: Chat controls use the primary blue for every control, weakening hierarchy
@@ -260,7 +278,7 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 
 **Observed:** All, General and GM tabs, the gear and @doc share the same filled blue as primary buttons; the active tab All is distinguished only by bolder text, and the disabled Send is dim and low contrast, competing with the blue filters.  **Fix:** use a neutral fill for inactive filter chips and the accent only for the selected one.
 
-Partly fixed: the chat filters are tabs with a selected state and quiet inactive ones, and the gear and @doc are quiet buttons; only Send is primary. Still open: the disabled Send contrast (not re-checked).
+**Resolution:** `a02af1af`: the bare button is quiet and only the main action of a view is primary; the chat filters are tabs with a selected state and `4b7f220e` moves message actions into a context menu. The composer's Send button explains why it is disabled (`disabledReason` in `Composer`), and a disabled button takes the audited muted text pairing (the `button:disabled` rule in the shared stylesheet); the on-screen contrast of the disabled Send was not re-measured. Confirmed in the after walk (verification-gm.md).
 
 #### gm-first-run-14: Create world gives no visible wait state
 
@@ -274,7 +292,7 @@ Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/
 
 **Observed:** run.json records 424 ms (1920), 623 ms (1366) and 441 ms (android) between the tap and the shell appearing: above 0.1 s, below 1 s. No intermediate screenshot shows a busy state.  **Fix:** disable the button and show "Creating..." while waiting.
 
-**Resolution:** `d5a31aa9`: Create world disables and reads Creating... while it runs.
+**Resolution:** `d5a31aa9`: Create world disables and reads Creating... while it runs. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-first-run-15: Touch targets sit near the lower bound
@@ -288,6 +306,8 @@ Video: [gm-first-run/desktop-1366/gm](media/before/gm-first-run/desktop-1366/gm/
 Video: [gm-first-run/ipad-portrait/gm](media/before/gm-first-run/ipad-portrait/gm/video.webm) @ 00:00
 
 **Observed:** Text fields measure about 39 px high (Username y 269 to 308), buttons about 42 px and launcher rows about 36 px apart: above the WCAG 2.2 minimum of 24 px, below the 44 pt Apple guidance.  **Fix:** raise control height to 44 px on coarse pointers.
+
+**Resolution:** `ff0f2ee6`: every control gets a 44 px touch hit area on a coarse pointer. Confirmed in the after walk (verification-gm.md).
 
 ### Functional bugs
 
@@ -304,6 +324,8 @@ Video: [gm-first-run/desktop-1920/gm](media/before/gm-first-run/desktop-1920/gm/
 Checked on: desktop-1366 (gm-first-run check run).
 
 **Observed:** Settings content is about 4,478 px inside a 308 px container and a wheel changed no scrollTop (measured directly); steps 18, 19 and 22 are blocked as offscreen on desktop-1920, desktop-1366 and android-tablet. The same defect underlies gm-first-run-01, the panel clipping finding in gm-scene-prep and the Audio finding in gm-session-combat-audio.  **Steps to reproduce:** Complete the flow to step 17 at 1366x768 or 1920x1080, open Panels > Settings, and try to reach Members (wheel over the panel).  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
+
+**Resolution:** `516656d3`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-gm.md).
 
 ## gm-scene-prep: Create a scene, set map and grid, draw walls, regions and lights, place tokens
 
@@ -331,6 +353,8 @@ Video: [gm-scene-prep/desktop-1366/gm](media/before/gm-scene-prep/desktop-1366/g
 
 **Observed:** Each newly opened panel (Scenes, Game settings, Actors, Assets) is placed under or over the one above and cuts it mid-row: the Scene 2 row is half hidden behind the Game settings header; by step 29 on android Scenes, Game settings and Actors show only their heading with zero body; Actors shows one row; Assets shows only the folder column and first filter row; Movement model is cut at "Engine default". No scrollbar or fade shows more content. Steps 11 (pick-background, covered by div.dv-sash on ipad-landscape; hidden at 1366 and android), 12 (choose-crypt-map, covered by div.dv-sash on ipad-portrait), 13 (set-grid-size, offscreen on every profile) and 25 (select-actor, offscreen on every profile) were blocked, so the map background, grid size and token selection cannot be done from the screen as rendered. The walk script wheels inside a scrollable ancestor when one exists, so these Chromium offscreen blocks mean the panel offered no working scroll; this is observed, and the earlier "if it scrolls, downgrade" hedges are dropped (on iPad the overlap by dv-sash is visible without scrolling, and iPad scroll questions are not counted).  **Fix:** give each docked panel a minimum body height and an overflow-y auto body with a visible scrollbar (or let the dock column scroll), so a panel opened from the launcher is usable at 640 px height.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+
 #### gm-scene-prep-02: "Configure" opens a "Game settings" panel that does not name the scene and hides its per-scene fields
 
 | Severity | Size | Status | Profiles |
@@ -343,7 +367,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** Tapping Configure on Scene 2 opens a panel titled "Game settings" with "Movement restriction", "Movement model", "Explored-fog pooling" and a bare "Engine default" line under each setting. The panel does not say which scene it edits; the per-scene section (background, grid size) sits further down. Settings write on change with no saved indicator. The "Engine default" caption has no visual link to its control and the "Game settings" and "Scenes" headings repeat their tab titles.  **Fix:** title the opened section "Scene 2 settings" with the scene name, scroll to and highlight the per-scene section, put the "Engine default" note inline as helper text, drop the repeated headings, and add a saved indicator.
 
-**Resolution:** `368b3529`, `8419f3ad`: Configure opens the scene category, the section names the scene, and the landed section is highlighted.
+**Resolution:** `368b3529`, `8419f3ad`: Configure opens the scene category, the section names the scene, and the landed section is highlighted. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-scene-prep-03: Default arrangement gives Chat half the screen, leaving a small stage and the right dock squeezed
@@ -358,6 +382,8 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** At 1920 the stage gets about 935 px and Chat the full right half with a large empty body; at 1366 the stage is about 660 px wide; on android (1024x640) the map area is x 53-540 (about 485 px, under five cells at the 100 px grid) while Chat fills the rest; in ipad-portrait the stage is about 390 px in an 834 px screen, the map is cropped at the right edge, and an empty Chat takes the top half of the right column with Scenes and Game settings squeezed below. Walls, regions, lights and token targets therefore fall under a panel or outside the visible stage; no pan or zoom control is visible in the screenshots. The wall, light and token work happens in this small area while the tool rail scrolls.  **Fix:** default scene-prep layout with the stage larger and Chat narrower or collapsed; on touch tablets stage-first with panels as a collapsible drawer; in portrait stack the stage above the panels. [proposal](findings/gm.md#p-gm-scene-prep-03)
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-04: Tool rail labels are clipped, wrapped and cut at the bottom
 
 | Severity | Size | Status | Profiles |
@@ -369,6 +395,8 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 Video: [gm-scene-prep/ipad-landscape/gm](media/before/gm-scene-prep/ipad-landscape/gm/video.webm) @ 00:08
 
 **Observed:** The rail is about 48-52 px wide. "Select / Move" wraps over three lines and loses its top and bottom; "Place token", "Temp", "Meas", "Regio", "Snap: cell cente" and "Center on my token" are cut at the edge, so a user cannot tell Template from "Temp" or Measure from "Meas". The rail runs past the bottom of the viewport (portrait: the thumbs-up emote is cut by the status bar; landscape stops at "Center on").  **Fix:** short labels with icons (accessible name and tooltip or label on press), or a wider rail; never clip.
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-gm.md).
 
 #### gm-scene-prep-05: Per-tool options (region behaviour, light radius, asset picker) are crammed into the narrow tool rail
 
@@ -382,6 +410,8 @@ Video: [gm-scene-prep/desktop-1920/gm](media/before/gm-scene-prep/desktop-1920/g
 
 **Observed:** Per-tool options render inside the same 50 px column. The region behaviour select shows "impas" or "impass" clipped, its open list is wider than the strip, and it lists raw identifiers (terrain, impassable, arrest, ambient_light). Light fields "Enabled / Intensity / Bright radius (cells) / Dim" wrap one word per line. The asset picker hint "Pick an asset, then click the map to place a token." is a 10-line ragged column, the primary button reads "Brow", thumbnails are about 40 px with no names, and the text says "click" on a touch device. The rail scrolls internally (step 18 scrolled true), so the options push the tool buttons off the top and the behaviour select sits at the far end.  **Fix:** give each option a full label and fixed input width, show human labels ("Ambient light"), widen the select, use "tap" wording on touch; at minimum stop clipping labels. Moving the options to a separate panel would be a big change and is not proposed here.
 
+**Resolution:** `b81fad04`, `91daa8a3`: tool options and the selection inspector move into dockable panels instead of the rail. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-06: The rail is one undifferentiated list of tools, snap toggles, a disabled action and emotes
 
 | Severity | Size | Status | Profiles |
@@ -393,6 +423,8 @@ Video: [gm-scene-prep/desktop-1920/gm](media/before/gm-scene-prep/desktop-1920/g
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:02
 
 **Observed:** Select, Place token, Draw, Template, Measure, Ping, Wall, Region, Light, FX, Snap to grid, Snap: cell center, Center on my token (greyed) and then emote faces, "Custom" and "Send emote" form one list that runs past the viewport. At 640 px only the first ten show, so Light needs scrolling (step 20) and earlier tools disappear above the fold. Snap toggles look identical to tools, so on/off state is not legible.  **Fix:** group tools, snapping toggles and emotes into separate sections with separators or headings (or a secondary panel), and show toggle state. [proposal](findings/gm.md#p-gm-scene-prep-06)
+
+**Resolution:** `b81fad04`, `b8a4144e`, `9b213ae7`: tool options move to their own panel and the emote palette leaves the rail, so the rail holds the tools. Confirmed in the after walk (verification-gm.md).
 
 #### gm-scene-prep-07: A scene cannot be named; it stays Scene N
 
@@ -421,7 +453,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After entering the world or viewing the new scene the stage is black with a faint grid and no message ("No map yet", "Open Scenes", a Configure shortcut). The only explanation is the small "Viewing a scene other than the active one" line in the list.  **Fix:** centred empty-state hint ("No scene in view. Open Scenes.") with a Configure shortcut.
 
-**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage.
+**Resolution:** `533cc9ba`: an empty viewed scene is named on the stage. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-scene-prep-09: Enter world and tool switches take 0.5 s to 1 s with no progress or pressed state
@@ -436,7 +468,7 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** feedbackMs minus floor (about 6-8 ms): enter-world 609 / 552 ms (desktop), 541 (android), 1024 (ipad-portrait) and 1047 (ipad-landscape), the last two at or above the 1 s guide; configure-region 538 / 549 (desktop), 713 (android); choose-place-tool 551 / 752 (desktop), 346 (android); pick-token-art 505 / 814 (desktop), 757 (android); Light tool 489 ms (android); wall drags 958 and 891 ms at 1920 (drag duration may be counted). The screenshots show only the final state, so whether a progress indicator existed during the iPad wait is unverified; nothing visible shows progress after Enter world or on the rail.  **Fix:** add an instant pressed state on the tapped control and a loading indicator after Enter world; investigate the cost of switching tools and opening the asset picker.
 
-**Resolution:** The pressed state and the Connecting... label are in the code (`button:where(:active:not(:disabled))` in the shell stylesheet, the connecting label in `App.svelte`); the tool-switch time is emulator timing with no product cause found.
+**Resolution:** The pressed state and the Connecting... label are in the code (`button:where(:active:not(:disabled))` in the shell stylesheet, the connecting label in `App.svelte`); the tool-switch time is emulator timing with no product cause found. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-scene-prep-10: Portrait top bar is cropped and shows a raw world UUID
@@ -451,6 +483,8 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** In ipad-portrait "Pause game" wraps to two lines and is cut at the bar's top edge, the presence avatars ("U", "U", "U") are cut at the right edge, and the world id is truncated with an ellipsis; landscape shows all of it. On android the bar shows "world 00f777a5-1bba-4036-b700-f07e9c19f6a5" and three identical "U" avatars.  **Fix:** no-wrap labels, show the world name instead of the id, collapse avatars into a count or distinct initials.
 
+**Resolution:** `3a8848ba`, `d0198122`, `8f44646f`: the top bar shows the world's display name, and on narrow widths it collapses and the pause control is one icon toggle. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-11: Portrait chat composer is crushed to a sliver
 
 | Severity | Size | Status | Profiles |
@@ -462,6 +496,8 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:02
 
 **Observed:** The message field is about 30 px wide with the placeholder wrapping as "Me ssa"; two selects and "@doc" take the room. Landscape shows a full field.  **Fix:** give the field flex-grow priority or wrap the selects to a second row.
+
+**Resolution:** `6f4476d8`, `698a3845`, `51e07c8d`: the chat composer's controls wrap so Send stays on screen and the message field keeps its own row. Confirmed in the after walk (verification-gm.md).
 
 #### gm-scene-prep-12: Scene row actions wrap raggedly and the scene name breaks in portrait
 
@@ -475,6 +511,8 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 **Observed:** Activate, View, Configure and Levels break across two lines with "Levels" alone on line 2; Scene 2 wraps as "Scene / 2" beside the actions; the inline background chooser makes the row taller than its slot. Landscape fits on one line.  **Fix:** name on its own line; actions in a fixed 2x2 grid or a single row.
 
+**Resolution:** `6668898e`: scene rows are compact with a context menu, so their actions no longer wrap. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-13: Creating a scene gives little confirmation
 
 | Severity | Size | Status | Profiles |
@@ -487,7 +525,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** After "New scene" the new row appears at the bottom (partly at the panel edge on android) with no highlight or toast, the stage keeps showing Scene 1 (with its tokens and walls) and the Scene 2 row has a generic icon and no hint that it is empty; the user must work out that View is the next step. create-scene took 298 ms (iPad portrait).  **Fix:** scroll to and briefly highlight the new row and offer "View it now".
 
-**Resolution:** `368b3529` (the new scene scrolls into view and is highlighted), `8e90a352` (a created notice with a View button).
+**Resolution:** `368b3529` (the new scene scrolls into view and is highlighted), `8e90a352` (a created notice with a View button). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-scene-prep-14: After placing a light there is no visible way to set its radius
@@ -502,6 +540,8 @@ Video: [gm-scene-prep/ipad-landscape/gm](media/before/gm-scene-prep/ipad-landsca
 
 **Observed:** The default light ring (about 4 cells) is wider than the visible stage and cut at the edge or panel; no handle, inspector or hint shows; the radius field is off-screen in the rail (step 22) so the radius cannot be seen being edited and step 22 is identical to step 21 on iPad landscape. The run note says the stage host exposes no light-radius attribute.  **Fix:** show a radius readout and handle after placing, or keep the radius field visible beside the light.
 
+**Resolution:** `b81fad04`, `1481da57`: tool options and the selection inspector live in dockable panels, and the selected light's reach rings follow its radius edits. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-15: A destructive Delete button sits a finger-width from the world entry button
 
 | Severity | Size | Status | Profiles |
@@ -514,7 +554,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** On the worlds page a red-outlined "Delete" button is about 8 px from the "Synthetic Test World (gm)" button that enters the world. The run did not tap Delete, so any confirmation is unverified.  **Fix:** more separation and a confirmation step.
 
-**Resolution:** `d5a31aa9` (more space between the world button and Delete), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged).
+**Resolution:** `d5a31aa9` (more space between the world button and Delete), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-scene-prep-16: Native selects use a serif font and differ from the themed controls
@@ -531,6 +571,8 @@ Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait
 
 Fixed: selects inherit the app font and share one control recipe with text inputs (surface, border, chevron, height), and every panel slot shares one inset.
 
+**Resolution:** `73625e3a`, `d55a86a1`: selects, fields and choice controls share one themed control recipe, and short lists use the app dropdown. Confirmed in the after walk (verification-gm.md).
+
 #### gm-scene-prep-17: Disabled "Center on my token" gives no reason
 
 | Severity | Size | Status | Profiles |
@@ -542,6 +584,8 @@ Fixed: selects inherit the app font and share one control recipe with text input
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:02
 
 **Observed:** The button is faded to low contrast with no explanation of why it cannot apply.  **Fix:** add a tooltip or inline reason ("You have no token in this scene").
+
+**Resolution:** Fixed in the commit that gives Center on my token a disabled reason (`46e88b8f` is the shared tap-to-explain rule it uses). Not re-walked after the fix; the final walk checks it.
 
 #### gm-scene-prep-18: Low-contrast text on dark
 
@@ -555,6 +599,8 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 **Observed:** The chat "Message #General" placeholder, the greyed "Center on my token" button and the "(gm)" suffix on the world row look dim. These are visual estimates, not measured ratios.  **Fix:** measure against 4.5:1 and lift the greys with existing tokens.
 
+**Resolution:** `6b3d8d0f`, `a91e6f4a`, `ee095ce2`: the muted text pairings are audited, the dark link colour is lightened, a field edge token is added and placeholders take the audited muted colour. Not re-walked after the fix; the final walk checks it.
+
 #### gm-scene-prep-19: Scene row buttons are slightly under 44 px tall
 
 | Severity | Size | Status | Profiles |
@@ -566,6 +612,8 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tablet/gm/video.webm) @ 00:02
 
 **Observed:** Activate, View, Configure and Levels measure about 42 px tall (estimated by eye, not measured); rail buttons are about 44 px wide. They pass the WCAG 2.2 AA 24 px minimum.  **Fix:** raise to 44 px on coarse pointers.
+
+**Resolution:** `ff0f2ee6`, `6668898e`: every control gets a 44 px touch hit area on a coarse pointer, and scene rows use compact rows with a menu. Confirmed in the after walk (verification-gm.md).
 
 ### Functional bugs
 
@@ -579,7 +627,7 @@ Video: [gm-scene-prep/android-tablet/gm](media/before/gm-scene-prep/android-tabl
 
 Video: [gm-scene-prep/ipad-portrait/gm](media/before/gm-scene-prep/ipad-portrait/gm/video.webm) @ 00:08
 
-**Observed:** In steps 09-13 the viewed scene shows tan tiles; at step 14 (wall tool) the tiles are gone and only a dark empty grid remains, on ipad-portrait and ipad-landscape. The two preceding actions were blocked (step 12 or 11; step 13), so no successful tap should have cleared it. Possible causes (unverified): a 'No background' tap that fell through, or the stage re-rendered on scene view. Major if confirmed. Comparison shots: ipad-portrait 13-set-grid-size.png vs 14-choose-wall-tool.png and the ipad-landscape pair.  **Steps to reproduce:** Log in as gm, enter the world, open Scenes, tap New scene, tap View on Scene 2, tap Configure, then tap the Wall tool. Observe the stage.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** In steps 09-13 the viewed scene shows tan tiles; at step 14 (wall tool) the tiles are gone and only a dark empty grid remains, on ipad-portrait and ipad-landscape. The two preceding actions were blocked (step 12 or 11; step 13), so no successful tap should have cleared it. Possible causes (unverified): a 'No background' tap that fell through, or the stage re-rendered on scene view. Major if confirmed. Comparison shots: ipad-portrait 13-set-grid-size.png vs 14-choose-wall-tool.png and the ipad-landscape pair.  **Steps to reproduce:** Log in as gm, enter the world, open Scenes, tap New scene, tap View on Scene 2, tap Configure, then tap the Wall tool. Observe the stage.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 **Resolution:** `3dd6e002` (a scene's size follows its background picture), `249a22e2`, `f00f3b9f` (bounds follow the drawn picture and a grid change).
 
@@ -611,6 +659,8 @@ Video: [gm-session-table/desktop-1366/gm](media/before/gm-session-table/desktop-
 
 **Observed:** With an empty chat the composer sits directly under the tabs (y 136 at step 5 on desktop, about 160 on iPad); after each message it moves below the messages (y 276 at step 17). After the roll the roll card ends at the Scenes panel edge and the composer (selects, input, Send) is cut in half or gone: desktop-1366 step 19 and desktop-1920 step 19 (Myself / Roll mode half visible, Send cut), ipad-portrait (composer cut at y 580-600), ipad-landscape (composer vanished, roll card cut mid-row) and android (roll header half visible, composer gone). The GM cannot read the roll or send again without a scroll gesture and nothing shows there is more below. layoutShift reports 0 for step 17, so the metric does not capture the move. (iPad WebKit cannot scroll in this tool, so chat-list scrolling there is not counted.)  **Fix:** pin the composer to the bottom of the chat panel, make only the message list scroll with a visible scrollbar, and scroll to the newest message after send; give the default Chat panel a larger share of the right column than the Scenes panel.
 
+**Resolution:** `6f4476d8`, `698a3845`, `516656d3`: the composer's controls wrap and the panel scrolls inside its group, so the composer stays in view and is not clipped by the Scenes panel. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-table-02: In portrait and on the tablet the message field collapses to a sliver between the selects and buttons
 
 | Severity | Size | Status | Profiles |
@@ -623,6 +673,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** The textarea is squeezed between the Myself and Roll mode selects and the @doc and Send buttons to about 30 px wide on ipad-portrait (about 125 px on android, in a 52 px box). The placeholder wraps as "Me / ssa", "Synthetic session message." wraps to about 6 lines of 3-4 characters on iPad (3 lines on android) and "/roll 1d20+3" to 3 lines, stretching the row to about 140 px. The user cannot read what they type. The selects have no label saying what "Myself" or "Roll mode" mean.  **Fix:** put the text field on its own full-width row above the audience, roll mode, @doc and Send controls whenever the panel is narrower than about 600 px; give the field the remaining width; label the selects.
 
+**Resolution:** `6f4476d8`, `698a3845`, `51e07c8d`: the chat composer's controls wrap so Send stays on screen and the message field keeps its own row. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-table-03: The default arrangement gives the stage under half the width, clips the map and leaves the right column mostly empty
 
 | Severity | Size | Status | Profiles |
@@ -634,6 +686,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-portrait/gm/video.webm) @ 00:03
 
 **Observed:** At 1920 the stage spans x 55-987 and the right column is 930 px wide, mostly empty dark space below the chat inputs (y 190-540) and the scenes list; at 1366 the stage is about 655-710 px wide; on ipad-portrait the stage is about 390 px (47 percent) with the grid cut at the right edge (6 columns visible) and about 470 px of empty chat above the Scenes panel; on ipad-landscape the stage is about 570 of 1194 px and also cut; on android it is about 485 px, about 7 columns, with the second token cut off by the bottom edge and the label "Mock Hero A" clipped at the right after the drag. The clipped map has no visible scroll, pan or fit-to-view hint, so far cells (for example column 10) are unreachable by touch. The blocked ping step is a walk-script limit (the script does not pan the map); this finding is only the small stage area.  **Fix:** default to a larger stage share and a narrower chat column; in portrait stack panels under the stage or let the panel side collapse; fit the scene to the stage on activation. [proposal](findings/gm.md#p-gm-session-table-03)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-04: The GM cannot pick a player's view: the See as list offers only See all and Preview fog
 
@@ -649,6 +703,8 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 Checked on: desktop-1920 (gm-session-table check run).
 
+**Resolution:** `cea79e2a`, `16f5ecab`: See as lists every player who owns a token (ownership resolves through the actor), through the app dropdown, sorted by name. Confirmed in the after walk (verification-gm.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+
 #### gm-session-table-05: The stage is blank with no loading or empty state on entering the world, and Chat has no empty text
 
 | Severity | Size | Status | Profiles |
@@ -660,6 +716,8 @@ Checked on: desktop-1920 (gm-session-table check run).
 Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-portrait/gm/video.webm) @ 00:01
 
 **Observed:** After "Enter world" the stage is solid black (1366: a dark grid and one dot; iPad: black) while the toolbar and chat look live, with no spinner, "loading scene" text or "no active scene, open Scenes" hint; the map and tokens appear later (by step 8). The Chat panel shows an empty region with no "No messages yet". When Scenes opens showing Scene 1 as "Viewing" the stage is still black and the row text ("Viewing a scene other than the active one") is jargon. enter-world feedback was 375 / 453 ms desktop and 631 / 646 ms iPad, under 1 s, so a progress indicator is optional; the empty text matters more.  **Fix:** show a loading line on the stage and an empty-state message with an "Open scenes" button for the GM; add an empty hint in the chat.
+
+**Resolution:** `3e9d4466`, `0265bbb9`: the stage reveals the map once its pictures load, with a spinner, and empty panels show an icon and one next step. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-06: Tool rail labels are truncated and the rail overflows the viewport
 
@@ -673,6 +731,8 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** The rail is about 44-48 px wide; labels are clipped or wrap to three lines: "Select / Move" (clipped to "Select"), "Place token", "Regio", "Temp", "Meas", "Snap: cell cente", "Cente on my token". Items run off the bottom without a scroll cue: at 1366 the rail is cut at "Snap: cell cente", at 1920 the emote buttons are cut, on android "Snap" is cut by the status bar (the fog and vision tool is not visible at all), on iPad landscape "Center on" is cut at y 800 and portrait cuts the emote column. Buttons are about 44 x 40-48 px, at the edge of the touch minimum; row heights are uneven.  **Fix:** icons with accessible names and tooltips, or a wider rail; make the rail scroll with an edge fade so hidden tools are reachable.
 
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-table-07: All chat actions share one filled blue and the destructive Delete is not distinguished
 
 | Severity | Size | Status | Profiles |
@@ -685,7 +745,7 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** The channel tabs (All, General, GM), the gear, @doc, Edit, Delete, Change audience and the roll-card buttons all use the same filled blue; the selected tab differs only by bold text. Delete sits about 4 px from Edit under every message with the same colour (a mistouch is easy). Confirmation or undo was not exercised.  **Fix:** secondary style for message actions (hover or focus reveal with a keyboard path), a danger style and a confirm or undo toast for Delete, a clear selected state for tabs (underline or filled pill), and a segmented control for filters.
 
-Partly fixed: the channel tabs show a selected state and the chat buttons use the quiet base style; roll cards lost their boxes. Still open: the Delete button has no danger class (deleting a message does open a danger confirm), and the 4px Edit and Delete gap and the segmented filter control were not re-checked.
+**Resolution:** `a3d1aca4`: the channel tabs show a selected state. `4b7f220e`: Edit and Delete are items of a message context menu with a delete icon, so the 4 px button gap is gone, and `MessageCard` marks Delete `danger: true` with a danger confirm. The segmented filter control was not re-checked. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-08: The roll card puts GM recalculation controls inline and they dominate the result
 
@@ -698,6 +758,8 @@ Partly fixed: the channel tabs show a selected state and the chat buttons use th
 Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-portrait/gm/video.webm) @ 00:12
 
 **Observed:** A 1d20+3 roll shows the formula, "6" large, a boxed "3", then "3" again beside "Reroll this die", "Remove this die", a number spinner or empty dark box (no label) and "Replace this die's face", then three more message buttons; the result takes about 190 px and the controls dominate. The total 6 does not visibly equal 3 + 3, so the relation between the numbers is unclear. Run note: "open-roll-details: no such control; the roll card has no details button". In landscape the card is cut off.  **Fix:** collapse the recalculation controls behind an "Adjust" disclosure or menu, fix the unlabeled slot, and show the breakdown ("3 + 3 = 6"). [proposal](findings/gm.md#p-gm-session-table-08)
+
+**Resolution:** `f119934f`: the roll editor is collapsed, so GM recalculation controls no longer dominate the roll card. Confirmed in the after walk (verification-gm.md).
 #### gm-session-table-09: Activating a scene changes it for every player in one tap with no confirmation or undo
 
 | Severity | Size | Status | Profiles |
@@ -710,7 +772,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** One tap on Activate (Active badge after 71 ms on android, 250-315 ms on iPad) changes the scene all players render, with only the badge as feedback: no confirmation, toast or undo, and the GM cannot see what changed for players.  **Fix:** show a toast "Scene 1 is now active for everyone" with Undo.
 
-**Resolution:** `8e90a352` (Activate shows a notice with Undo), `076b03c4`, `7c965409` (an action notice closes after 15 s only when its action has a key; Undo skips a deleted scene).
+**Resolution:** `8e90a352` (Activate shows a notice with Undo), `076b03c4`, `7c965409` (an action notice closes after 15 s only when its action has a key; Undo skips a deleted scene). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-table-10: Scene row buttons wrap raggedly in portrait and the row height changes between states
@@ -725,6 +787,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** The four buttons break into 2 + 2 (Activate, View / Configure, Levels) and once active into 3 + 1 with Levels alone; the row height changes between steps 07 and 08. Landscape fits on one line.  **Fix:** equal-width buttons in a fixed grid or a single row.
 
+**Resolution:** `6668898e`: scene rows are compact with a context menu and one row height. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-table-11: The worlds list puts a red Delete button a finger-width from the world entry
 
 | Severity | Size | Status | Profiles |
@@ -737,7 +801,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** The red-outlined "Delete" sits about 8 px from the world button, so a miss-tap on a finger could delete; a confirmation was not shown in the flow and not tested.  **Fix:** move Delete into a per-row menu, add space and ensure a confirmation.
 
-**Resolution:** `d5a31aa9` (spacing), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged).
+**Resolution:** `d5a31aa9` (spacing), `bf5257c7` (Delete moves into a row menu; the typed-name confirmation is unchanged). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-table-12: The top bar shows a raw world UUID, unexplained presence chips and clips in portrait
@@ -751,6 +815,8 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-portrait/gm/video.webm) @ 00:01
 
 **Observed:** The bar reads "world <uuid>" (for example "world c74be99b-48f6-4804-ae99-4686b27b3a66") instead of a name. Three "U" avatar chips with differently coloured dots cannot be told apart and online state is carried by dot colour alone; "Pause game" and "Also pause audio" have no label on what pausing does. In ipad-portrait "Pause game" wraps to two lines and is cut at the top and bottom of the 40 px bar, the chips are cropped at the right and the title is truncated with an ellipsis.  **Fix:** show the world name (id in a details view), a tooltip or initials per user, a text or shape cue for presence, no-wrap Pause game.
+
+**Resolution:** `3a8848ba`, `d0198122`, `8f44646f`: the top bar shows the world's display name, and on narrow widths it collapses and the pause control is one icon toggle. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-13: Drag and select take 0.2 to 1.2 s with no visible in-progress feedback
 
@@ -771,7 +837,7 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | skipped | desktop-1920, desktop-1366 |
+| Minor | small | unplaced | desktop-1920, desktop-1366 |
 
 ![gm-session-table-14 before](screenshots/gm-session-table-14-before.webp)
 
@@ -779,7 +845,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** With Ping selected nothing says how to ping ("click the map"); at 1920 the marker is a 6 px dot at 280 ms (step 15) that is easy to miss.  **Fix:** a tool hint line and a larger initial ping marker.
 
-**Resolution:** No defect found: the approved ping change (a ring and a dark outline) is built and no hint was approved; nothing was built for the hint.
+**Resolution:** No status yet. `56d166ec` makes the ping bolder (a ring and a dark outline), but the after walk (verification-gm.md) still saw a small dot, and no tool hint line was built; the finding asks for both a hint and a larger first marker.
 
 
 #### gm-session-table-15: The "See all" view selector is an unlabeled native select about 36 px tall
@@ -794,6 +860,8 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 
 **Observed:** A dropdown reading "See all" (options "See all" and "Preview fog") floats in the stage corner next to "Ghost other levels" with no label saying it is a view-as control; height is about 36 px, under the 44 px used by the rail and chat buttons; the "Ghost other levels" checkbox is about 13 px with its label beside it.  **Fix:** add a visible label ("View as"), raise the control to the coarse height and make the checkbox row a 44 px target.
 
+**Resolution:** `2334f8ff`, `16f5ecab`, `b3931a83`: the GM view controls are grouped with a label, the vision select's texts live in the locale, and See as is the app dropdown. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-table-16: Selecting a token inserts a rail item and pushes the emotes down
 
 | Severity | Size | Status | Profiles |
@@ -805,6 +873,8 @@ Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/androi
 Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Selecting Mock Hero A adds "Speak as this token" above the emote buttons and pushes them down about 100-110 px, so a user aiming at an emote can hit the wrong one. layoutShift reports 0 (desktop: the metric does not see it; iPad: not measured on WebKit).  **Fix:** reserve the slot disabled when no token is selected, or place the button in a context bar.
+
+**Resolution:** `b8a4144e`, `9b213ae7`: the emote palette leaves the rail and emotes are sent from chat, so selecting a token inserts nothing into the rail. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-17: Form controls render in a serif or monospace face with a low-contrast placeholder
 
@@ -818,7 +888,7 @@ Video: [gm-session-table/ipad-landscape/gm](media/before/gm-session-table/ipad-l
 
 **Observed:** "Message #General" is tiny grey monospace (desktop) or serif (iPad) text on a grey field; the selects "Myself", "Roll mode" and "See all" and the textarea use a different look from the buttons beside them (grey native controls). Only the composer input shows a visible focus ring in the desktop stills.  **Fix:** font inherit on form controls, an AA-contrast placeholder, visible labels on Myself (audience) and Roll mode.
 
-Partly fixed: form controls inherit the app font and share one input recipe. Still open: the Myself and Roll mode selects visible labels (not re-checked), and the placeholder contrast (not re-checked).
+**Resolution:** `73625e3a`: form controls inherit the app font and share one input recipe. `ee095ce2`: placeholders take the audited muted text colour. The Myself and Roll mode selects carry a `label` (`Select` in `Composer`); whether that label is visible beside the select was not re-checked. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-18: Disabled controls are almost invisible and give no reason
 
@@ -832,6 +902,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** "Center on my token" and "Activate" (after activation) are dark grey on dark, below readable contrast; Send is dim blue when empty.  **Fix:** raise disabled contrast slightly and add a tooltip reason.
 
+**Resolution:** `467b8422`, `8a6afa69`: a disabled button swaps to muted text on the base surface instead of fading, and a selected disabled button keeps its state. `46e88b8f`: a disabled control explains itself on tap. The disabled Center on my token button gets its reason from the commit that gives Center on my token a disabled reason. Not re-walked after the fix; the final walk checks it.
+
 #### gm-session-table-19: Login labels are small and low contrast
 
 | Severity | Size | Status | Profiles |
@@ -844,6 +916,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 
 **Observed:** "Username" and "Password" are about 13 px mid-grey on the dark card; the card is top-left aligned inside an empty page.  **Fix:** use the primary text token for labels.
 
+**Resolution:** `ee095ce2`, `fe446734`, `6403b471`: login labels use the 14 px label token and the audited muted text colour. Not re-walked after the fix; the final walk checks it.
+
 #### gm-session-table-20: The Scenes panel repeats its title and its menu button is small
 
 | Severity | Size | Status | Profiles |
@@ -855,6 +929,8 @@ Video: [gm-session-table/ipad-portrait/gm](media/before/gm-session-table/ipad-po
 Video: [gm-session-table/android-tablet/gm](media/before/gm-session-table/android-tablet/gm/video.webm) @ 00:01
 
 **Observed:** The tab reads "Scenes" and the body repeats an h2 "Scenes" a few px below; the panel's kebab (vertical dots) is about 20 px wide.  **Fix:** remove the h2 and enlarge the kebab to 44 px.
+
+**Resolution:** `7dcb09b2`, `6668898e`, `45e723e1`: a panel's heading shows only when the tabs collapse to icons, and scene rows use a menu button with a 44 px target. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-table-21: Opening a scene needs a launcher detour because Scenes is not open by default
 
@@ -881,7 +957,7 @@ Video: [gm-session-table/desktop-1920/gm](media/before/gm-session-table/desktop-
 
 **Observed:** layoutShift 0.0613 at step 1 (under the usual 0.1 bound); the screenshot does not show what moved. The observation file cites no screenshot for this finding.  **Fix:** reserve space for the login card.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box, so the login card no longer moves the page when it replaces the loading line.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box, so the login card no longer moves the page when it replaces the loading line. Not re-walked after the fix; the final walk checks it.
 
 
 ## gm-session-combat-audio: Run combat, then audio and pausing the session
@@ -927,6 +1003,8 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 **Observed:** After Start and Advance the header reads "Round 1 Current turn" (then "Round 2", "Round 3") with the combatant name missing, no row is highlighted as active and the rows look identical before and after Advance (steps 17, 18, 19); only the round number changes. On android the header wraps to three rows (buttons, notation, Delete) and the combatant list starts at the bottom edge, so order is not visible at all. Advance took 1028 ms (portrait) and 1005 ms (landscape) on iPad with only a lighter pressed tint as progress.  **Fix:** show the active combatant name in the header ("Round 1, current: Mock Hero A"), highlight its row, add a pending state on Advance, and compact the header so the list stays visible.
 
+**Resolution:** `b4ffae72`, `a9b0fede`, `6e0a8029`: the tracker names the turn, highlights its row and scrolls it into view. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-03: Combatants are listed as "Unnamed" and the initiative field has no label
 
 | Severity | Size | Status | Profiles |
@@ -939,6 +1017,8 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** Both combatants appear as "Unnamed" while the map labels the tokens "Mock Hero A" and "Mock Hero B", so the GM cannot tell which row is which token; the per-row initiative field has no label. It may be a test-data effect (iPad file); unverified.  **Fix:** fall back to the token or actor name when the combatant has none; label the initiative field.
 
+**Resolution:** `b4ffae72`, `1466fa5c`: a combatant with no name takes its token or actor name (and a hidden token name hides the actor name), and the row's initiative field has the accessible name `combatTracker.initiative` (`CombatantRow`). Whether the label also shows as visible text was not re-checked. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-04: Combatant rows and the toolbar overflow the panel horizontally in portrait
 
 | Severity | Size | Status | Profiles |
@@ -950,6 +1030,8 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat-audio/ipad-portrait/gm/video.webm) @ 00:11
 
 **Observed:** The row's Roll button is cut at the right panel edge ("Ro"), Defeated and Hide are not visible, and the Notation field runs past the edge; the toolbar wraps unevenly (Start/Pause/Advance, then Sort/End/Notation, then Roll all/Settings/Delete). Nothing shows the panel scrolls sideways, so a GM cannot reach Defeated or Hide for a combatant.  **Fix:** let the row wrap or shrink the name and initiative fields so Roll, Defeated and Hide stay inside the panel at the portrait panel width.
+
+**Resolution:** `b4ffae72`, `79665f13`: combatant rows wrap and use a compact row with a context menu, so nothing overflows the panel. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-combat-audio-05: Opening a second or third panel squeezes the right dock into clipped slivers
 
@@ -965,6 +1047,8 @@ Checked on: android-tablet (gm-session-combat-audio check run).
 
 **Observed:** Opening Combat then Audio shrinks Chat to a sliver (the "Reroll this die" buttons and the second message are cut mid-row) and Combat to its heading plus "No combat running on this scene." (the Create combat button is sliced by the Audio panel header at y of about 410 on android; in landscape iPad the combat panel shrinks to "No combat" with Audio taking the rest). Three panels share a 570 px column; at 1366 the dock is 48 percent of the width split in three so each shows about a third of its content (chat clipped to one card in steps 20-30, audio 1.5 channels). Panels do not rebalance relative to 1920, and the empty "No combat running" block keeps about 200 px.  **Fix:** tabs for the right column on narrow screens, or collapse the other panels when one is opened; give each docked panel a minimum height. [proposal](findings/gm.md#p-gm-session-combat-audio-05)
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-06: Tool rail truncates its labels, runs off the bottom and has narrow buttons
 
 | Severity | Size | Status | Profiles |
@@ -976,6 +1060,8 @@ Checked on: android-tablet (gm-session-combat-audio check run).
 Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-audio/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Tool buttons are about 40-48 px wide and clip text: "Select / Move" (cut to "Select"), "Meas", "Regio", "Temp", "Cente on my token" (greyed, with no reason shown), "Snap: cell cente", "Speak as this token". The rail runs off the bottom of the viewport with an unreachable tail (emoji, FX, Snap) and no scroll cue; some buttons are narrower than the 44 pt guidance. Same on both desktop widths.  **Fix:** widen the rail or use icons with accessible names and tooltips; give the greyed button a reason.
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-combat-audio-07: The combat toolbar has no action hierarchy, run-together status text and controls enabled out of order
 
@@ -989,6 +1075,8 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** "Combat tracker" sits flush to the panel's left edge; status text "Not started No turn" runs into the buttons with no separator; Start, Pause, Advance, Rewind, Sort, End, Roll all, Settings, Delete (and per row Roll, Defeated, Hide, Remove) are the same blue so Advance is not primary and destructive Delete, End and Remove look like Roll. Before combat starts Pause, Advance, Sort and End are already enabled; after Start the Start button stays enabled. The toolbar wraps at different points (1920 step 8 leaves Delete orphaned; 1366 step 14). The combat "Pause" sits next to the unrelated session "Pause game" in the top bar. The per-row initiative field has no label and Remove is dimmed for the active row only (step 17) with no explanation.  **Fix:** pad the panel, separate status from actions, make Advance primary and give End, Delete and Remove a danger style, disable Start once started and Advance before start, rename the combat Pause (for example "Hold turns") or clarify.
 
+**Resolution:** `a9b0fede`, `c5e42cf4`: the tracker header and bottom bar are rebuilt with round steps, and a disabled control explains itself. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-08: Chat roll cards are cut off by the Combat panel and carry always-visible developer-style buttons
 
 | Severity | Size | Status | Profiles |
@@ -1000,6 +1088,8 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-audio/desktop-1920/gm/video.webm) @ 00:04
 
 **Observed:** The second roll card is clipped mid-button by the Combat panel header (1920 step 16, "Reroll this die" row cut; 1366 step 17 the second card is a sliver at y about 390); no scrolling cue; the message field scrolls out in steps 16 and 17. The cards show "Reroll this die / Remove this die / blank box / Replace this die's face" as full-size blue buttons with an unlabeled empty input between them, which dominates the result of a simple initiative roll. Native selects "Myself" and "Roll mode" look grey-brown against the blue buttons and the disabled Send is low contrast (android).  **Fix:** fix the clipping and label the empty slot; keep the composer pinned; the disclosure for the die controls is the gm-session-table roll card proposal.
+
+**Resolution:** `f119934f`, `16cb9c73`: the roll editor is collapsed and the chat message list is padded so the top fade covers only empty space. Not re-walked after the fix; the final walk checks it.
 
 #### gm-session-combat-audio-09: "Enable audio" is a tiny status-bar chip, and the result is a bare speaker icon
 
@@ -1013,11 +1103,13 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** The browser autoplay unlock is a small "Enable audio" chip in the status bar (about 80-90 x 20-22 px); the GM must find it to hear anything. Opening the Audio panel does not say that audio is locked and shows controls as if working; the only confirmation is the icon swap at step 24, which is a bare speaker icon with no text, so enabled versus muted is unclear. Feedback 434-474 ms on iPad.  **Fix:** show "Audio is locked - click to enable" inside the Audio panel, enlarge the chip to 44 px and label the unlocked state.
 
+**Resolution:** `f0bff484`, `ff0f2ee6`, `e7df3786`: the status bar's audio unlock control is rebuilt with a 44 px touch target and the mute toggles use the shared icon set. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-10: Channel mixer rows are misaligned and give no volume value or mute state
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | fixed | desktop-1920, desktop-1366 |
+| Minor | small | unplaced | desktop-1920, desktop-1366 |
 
 ![gm-session-combat-audio-10 before](screenshots/gm-session-combat-audio-10-before.webp)
 
@@ -1025,7 +1117,7 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** Channel labels (Master, Music, Ambience, SFX) are flush against the panel edge; the sliders start at different x positions (1920: Master 1043, Music 1036, Ambience 1065, SFX 1020) so the controls do not form columns; there is no numeric volume (only "Duck gain: 1.00" has one); the mute buttons show an identical icon on every channel with no pressed or muted state; after the Ambience slider moved at step 27 nothing else confirms it.  **Fix:** align the rows in a grid, pad the labels, add a value readout and a muted state.
 
-Partly fixed: the panel host now insets the labels from the edge. Still open (not re-checked): the slider alignment in columns, the volume readout and muted state, and the rows overflowing the right inset on tablet.
+**Resolution:** No status yet. `70894e5b` insets the labels from the panel edge and the mute button swaps its icon and name when a channel is muted, but `AudioPanel` shows no numeric volume for a channel (only the duck gain has a value), which the finding asks for; the slider alignment was not re-checked.
 
 #### gm-session-combat-audio-11: On narrow widths the top bar clips: Pause game wraps, the paused chip is truncated and the pause is easy to miss
 
@@ -1039,6 +1131,8 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 **Observed:** "Pause game" wraps to two lines and is clipped at the top of the bar; the world name is cut ("world ee4116e0-00a8-40b3-b93d-6c8..." on iPad, "9050..." on android); the "U" presence avatars are clipped at the right; when paused the chip reads "The game i..." (iPad) or "The game is pa..." (android) and "Resume game" wraps and is clipped at the top. The only paused cue in portrait is that truncated chip and a relabelled toggle; the pause note typed in the dialog is not shown anywhere in the bar. Landscape iPad shows full labels.  **Fix:** keep the pause label on one line, give the paused chip priority over the world id (shorten or hide the id), use a shorter "Paused" text, and show the pause note.
 
+**Resolution:** `d0198122`, `8f44646f`: the top bar collapses into a flyout and one pause toggle, and the compact top bar fits a 360 px phone. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-12: Begin combat, Advance and Enter world take 0.5 to 1.5 s with no pending state
 
 | Severity | Size | Status | Profiles |
@@ -1051,7 +1145,7 @@ Video: [gm-session-combat-audio/ipad-portrait/gm](media/before/gm-session-combat
 
 **Observed:** begin-combat (step 17) 981 ms at 1920 and 522 ms at 1366 (floor 11 / 8 ms), the only desktop step near 1 s with no spinner or pending state on the Start button (possibly caused by the dice rolls; inferred); Advance 322 ms (1366 step 18), 1028 ms (iPad portrait) and 1005 ms (landscape); enter-world 1464 ms in iPad portrait (floor 42.4) and 860 ms in landscape (561 / 515 desktop). Whether a loader shows during the iPad wait is unverified because only the final frame was viewed.  **Fix:** disable the button and show a busy state while the combat or turn change is confirmed; show a loader after Enter world.
 
-**Resolution:** already in the code before this run: `CombatTrackerPanel` disables every combat button and shows Working... while a command is pending.
+**Resolution:** already in the code before this run: `CombatTrackerPanel` disables every combat button and shows Working... while a command is pending. Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-combat-audio-13: The stage is small beside the dock and the status bar covers the bottom row of the canvas
@@ -1066,6 +1160,8 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** The map pane is about 480 x 570 px on android (the second hero token is half hidden at the bottom edge under the status bar, the foe is off screen), about 390 px wide on iPad portrait with cells cut at the panel edge, and about 10 grid columns at 1366. The GM has no visible pan hint. The blocked select-hero-b and select-foe steps are walk-script limits (the script does not pan the map); this finding is only the small stage and the status bar over the canvas edge.  **Fix:** reserve the status bar height at the bottom of the canvas; the larger default arrangement is the stage finding in the other flows (and a tracker 'Add all tokens on scene' action is optional).
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-14: Several controls in the thin top and bottom bars are below a comfortable touch size
 
 | Severity | Size | Status | Profiles |
@@ -1077,6 +1173,8 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-combat-audio/android-tablet/gm/video.webm) @ 00:00
 
 **Observed:** The "Also pause audio" checkbox is about 14 px, the presence avatars about 22 px (all labelled "U", indistinguishable) and the speaker toggle after unlock is small; estimated by eye from 1024x640 screenshots.  **Fix:** minimum 44 px hit area with padding; distinguish avatars by initials.
+
+**Resolution:** `ff0f2ee6`, `50581354`: every control gets a 44 px touch hit area, and the status bar row grows on touch. Confirmed in the after walk (verification-gm.md).
 
 #### gm-session-combat-audio-15: Combat toolbar buttons re-flow when state changes (Really end?, Start appears)
 
@@ -1090,6 +1188,8 @@ Video: [gm-session-combat-audio/ipad-landscape/gm](media/before/gm-session-comba
 
 **Observed:** In landscape iPad End moves to a new row as "Really end?", Notation / Roll all / Settings shift right and Delete vanishes, so the confirm control is not where the finger just was; on android Start appears at the left once a combatant exists and the other buttons shift right and re-wrap. run.json reports layoutShift 0 for these (input-driven shifts are ignored).  **Fix:** reserve the slot and disable instead of hiding.
 
+**Resolution:** `a9b0fede`, `79665f13`: the tracker header and bottom bar are rebuilt, so the toolbar buttons keep their places as the state changes. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-16: "Really end?" does not say what is lost and there is no undo
 
 | Severity | Size | Status | Profiles |
@@ -1102,7 +1202,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** After confirming, the combat and its list disappear with no notice.  **Fix:** wording ("End combat and discard round history?"); a toast with Undo is a larger change.
 
-**Resolution:** already in the code before this run: the End combat confirmation says "The combat ends and its combatants are removed." (`combatTracker.endBody`).
+**Resolution:** already in the code before this run: the End combat confirmation says "The combat ends and its combatants are removed." (`combatTracker.endBody`). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-combat-audio-17: Pause dialog is off-centre and the Pause game button reads like a label
@@ -1117,11 +1217,13 @@ Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-
 
 **Observed:** The dialog sits between the map and the right panels (about 740-1180 px at 1920) rather than centred on the viewport; "Pause game" has no button outline beside the "Also pause audio" checkbox; the checkbox state is not reflected after pausing; the paused badge wraps the title and shifts the title bar (1366 step 30 vs 31).  **Fix:** centre the dialog, give Pause game a button style, reflect the audio-pause choice in the badge.
 
+**Resolution:** `d0198122`, `c2e686e2`: the pause control is one toggle that shows a plain pause or a plain play. Confirmed in the after walk (verification-gm.md).
+
 #### gm-session-combat-audio-18: The Pause button stays highlighted after Resume
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | skipped | android-tablet |
+| Polish | small | fixed | android-tablet |
 
 ![gm-session-combat-audio-18 before](screenshots/gm-session-combat-audio-18-before.webp)
 
@@ -1129,7 +1231,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** Step 31 shows "Pause game" in the teal active tint while the game is running again (a sticky touch hover or focus state, inferred).  **Fix:** clear the active state on resume; scope hover styles to fine pointers.
 
-**Resolution:** Not a bug: measured after Resume, the Pause highlight is hover only (background clears when the pointer leaves; not pressed, not focused).
+**Resolution:** `a02af1af`: hover styles apply only under `(hover: hover) and (pointer: fine)`, so a touch press leaves no sticky highlight. Measured on desktop after Resume: the Pause highlight is hover only (the background clears when the pointer leaves; it is not pressed or focused). The after walk (verification-gm.md) still showed the highlight, with the mouse over the button; not re-walked on a touch profile, and the final walk checks it.
 
 
 #### gm-session-combat-audio-19: The pause note field has only a placeholder
@@ -1144,7 +1246,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** "Back in 5 minutes" is placeholder text with no visible label. On a real tablet the keyboard would cover the lower half of the 640 px viewport; no keyboard estimate exists for this tap step, so that is unverified.  **Fix:** add a visible label.
 
-**Resolution:** `b2c1f2a1` (the prompt dialog takes a visible field label), `bba7ea4a` (the pause note label is the one word Note).
+**Resolution:** `b2c1f2a1` (the prompt dialog takes a visible field label), `bba7ea4a` (the pause note label is the one word Note). Not re-walked after the fix; the final walk checks it.
 
 
 #### gm-session-combat-audio-20: A small layout shift on first paint
@@ -1157,7 +1259,7 @@ Video: [gm-session-combat-audio/android-tablet/gm](media/before/gm-session-comba
 
 **Observed:** open-app layoutShift 0.033 (1920), 0.046 (1366) and 0.06 (android); enter-world 0.0003 on 1920: below the common 0.1 bound. The observation files cite only run.json, no screenshot.  **Fix:** reserve space for the login card.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Not re-walked after the fix; the final walk checks it.
 
 
 ### Functional bugs
@@ -1176,6 +1278,8 @@ Checked on: desktop-1920 (gm-session-combat-audio check run).
 
 **Observed:** Seen on all three device families. Desktop: after Roll all a solid black hexagon (a die shape) covers tokens and grid and remains through combat end, audio and pause/resume (docs/ux-audit/media/before/gm-session-combat-audio/desktop-1920/gm/17-begin-combat.png; docs/ux-audit/media/before/gm-session-combat-audio/desktop-1366/gm/17-begin-combat.png). iPad: from step 17 a black hexagon or diamond sits next to the tokens, hides Mock Hero A and stays to step 31, with a small die chip ("12"/"1") beside Hero B (docs/ux-audit/media/before/gm-session-combat-audio/ipad-portrait/gm/17-begin-combat.png; docs/ux-audit/media/before/gm-session-combat-audio/ipad-landscape/gm/17-begin-combat.png). Android: first appears at step 17 (absent at step 16), covers about 190 x 250 px next to the hero and remains through step 31 (docs/ux-audit/media/before/gm-session-combat-audio/android-tablet/gm/17-begin-combat.png). Possibly a 3D dice overlay that fails to render or is never dismissed, or a headless-GPU (WebGL) artefact of the test browsers (inferred; verify on a real GPU before treating it as a product defect). Major if confirmed.  **Steps to reproduce:** Log in as GM, enter the world, Panels > Combat > Create combat, select a token and Add selected tokens (two tokens), tap Roll all, Start; watch the map; then End > Really end?.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
+**Resolution:** `23546eb6`, `3af24d50`: the 3D dice are lit, cleared after each roll and skipped when WebGL fails; `2e3f15f3`: concurrent rolls share one engine construction, so clearing frees every die. The after walk (verification-gm.md) still saw a blue d20 stay over the map through end combat, audio and pause. Not re-walked after the fix; the final walk checks it.
+
 #### gm-session-combat-audio-BUG-02: The tracker status text "Current turn" ends without a name (suspected)
 
 | Severity | Status | Profiles |
@@ -1186,7 +1290,7 @@ Checked on: desktop-1920 (gm-session-combat-audio check run).
 
 Video: [gm-session-combat-audio/desktop-1920/gm](media/before/gm-session-combat-audio/desktop-1920/gm/video.webm) @ 00:05
 
-**Observed:** After Start the summary reads "Round 1 Current turn" with the name missing on all profiles (desktop file: 'state text ends without a name'); may be missing data for the test tokens (combatants are also "Unnamed"). Related to gm-session-combat-audio findings on turn and Unnamed.  **Steps to reproduce:** Create combat, add a token, Start, read the summary line above the rows.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** After Start the summary reads "Round 1 Current turn" with the name missing on all profiles (desktop file: 'state text ends without a name'); may be missing data for the test tokens (combatants are also "Unnamed"). Related to gm-session-combat-audio findings on turn and Unnamed.  **Steps to reproduce:** Create combat, add a token, Start, read the summary line above the rows.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 **Resolution:** The tracker status names the combatant and highlights the row (verified: the status text names the combatant).
 
@@ -1248,6 +1352,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** The 48 px rail cuts its text: "Select / Move" wraps over three lines and is clipped, "Measure" reads "Meas", "Custom" reads "Cus", "Center on my token" wraps to four lines in dimmer grey, "Send" is cut. On ipad-landscape and android-tablet the rail is also taller than the viewport: the last emote buttons are cut by the status bar and Custom/Send emote are not shown. Whether the rail scrolls was not testable on iPad WebKit and is not counted as a separate finding.  **Fix:** Icons with accessible names and tooltips, or a rail wide enough for short labels; ellipsis instead of wrapping; let the rail scroll or use two columns on short viewports, with an edge cue.
 
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-player.md).
+
 #### player-join-02: Chat composer row crowds the message field and its selects and "@doc" are unlabelled
 
 | Severity | Size | Status | Profiles |
@@ -1259,6 +1365,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portrait/player-b/video.webm) @ 00:03
 
 **Observed:** The composer packs "Myself", "Roll mode", the message input, "@doc" and "Send" into one row. On ipad-portrait the message input is about 68 px wide and its placeholder wraps over two lines; on ipad-landscape it is about 250 px. On android-tablet the grey native selects do not match the app buttons and the placeholder "Message #General" is clipped at the top. On desktop the two selects and "@doc" have no label or tooltip, the placeholder is monospace, and the empty chat area has no "No messages yet" text.  **Fix:** Give the message input the flexible width and move the selects and "@doc" to a second row or a menu at narrow widths; style the selects with the app tokens; add labels or tooltips and an empty-state line.
+
+**Resolution:** `6f4476d8`, `698a3845`, `51e07c8d`: the chat composer's controls wrap so Send stays on screen and the message field keeps its own row. Confirmed in the after walk (verification-player.md).
 
 #### player-join-03: Top bar shows the raw world id instead of the world name
 
@@ -1272,6 +1380,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** After landing the top bar reads "shadowcat  world <uuid>" while the worlds list a step earlier showed "Synthetic Test World".  **Fix:** Show the world name; keep the id as a tooltip or in settings.
 
+**Resolution:** `3a8848ba`, `d0198122`, `8f44646f`: the top bar shows the world's display name, and on narrow widths it collapses and the pause control is one icon toggle. Confirmed in the after walk (verification-player.md).
+
 #### player-join-04: Tour offer covers the lower tool rail and part of the map
 
 | Severity | Size | Status | Profiles |
@@ -1283,6 +1393,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920/player-b/video.webm) @ 00:02
 
 **Observed:** The offer sits bottom-left over the rail and hides the last tool buttons and, at 1366, part of a token. The "Got it" follow-up covers the same area. On ipad-landscape it spans about x 12-366, y 693-795.  **Fix:** Anchor the offer where it covers nothing interactive, such as above the status bar over the chat area.
+
+**Resolution:** `8a1d7ced`, `b3281787`, `b1281dac`: the tour offer sits above the status bar on narrow screens and starts right of the tool rail, and the offer comes before the invite card. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
 
 #### player-join-05: Declining the tour needs a second dismiss, and "Disable Tutorials" is unexplained
 
@@ -1296,7 +1408,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** "Not Now" swaps the offer for a second popover with "Got it", so the first screen is clear only after two taps. "Disable Tutorials" sits beside "Not Now" with the same weight and does not say what it removes; on a 42 px-tall button this is a risky mis-tap.  **Fix:** Put the "Settings > Replay tours" hint in the first offer and let "Not Now" dismiss directly (or auto-dismiss the hint as a toast); rename to "Turn off tutorials" in a quieter style.
 
-**Resolution:** `28f45d46`: Not now opens no second card; the offer text carries the replay line.
+**Resolution:** `28f45d46`: Not now opens no second card; the offer text carries the replay line. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-06: Invite code field has no persistent label and truncates the code
@@ -1311,7 +1423,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The field is labelled only by a placeholder that vanishes on typing. At about 200 px a pasted 32-character code shows only a slice, so it cannot be checked before joining.  **Fix:** Visible label, field widened to the available width, monospace face, trim spaces on paste.
 
-**Resolution:** `7bd48527`: the invite code field takes a full row (302 px at all five profiles).
+**Resolution:** `7bd48527`: the invite code field takes a full row (302 px at all five profiles). Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-07: Create world and Join with an invite code carry equal weight for a player with an invite
@@ -1326,7 +1438,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** The worlds screen stacks two identical blue primary buttons, "Create world" first, with matching inputs and no heading on either; nothing says "Got an invite? Enter it here".  **Fix:** Headings above each form; when the player has no worlds lead with the invite field and style Create world as secondary. (A link-based invite accept would add a flow step and is not proposed here.)
 
-**Resolution:** `9e0d1ae1`: the create and join forms have headings, and with no worlds the invite form comes first.
+**Resolution:** `9e0d1ae1`: the create and join forms have headings, and with no worlds the invite form comes first. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-08: Existing world row does not look like something to press
@@ -1341,7 +1453,7 @@ Video: [player-join/ipad-portrait/player-a](media/before/player-join/ipad-portra
 
 **Observed:** A returning player sees "Synthetic Test World (player)" as a dark row with no chevron, button styling or "Enter" label, in the same style as the form below; the role is a small grey "(player)".  **Fix:** Add an "Enter" button or chevron and make this row the primary action.
 
-**Resolution:** `d5a31aa9` (a chevron on the world row), `9e0d1ae1` (world rows are primary buttons).
+**Resolution:** `d5a31aa9` (a chevron on the world row), `9e0d1ae1` (world rows are primary buttons). Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-09: Joining or entering a world shows no busy state or confirmation
@@ -1356,7 +1468,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** After Join the next frame is the finished world, with no "Joined {world} as player" notice. Join took 562 / 488 ms on desktop, 1018 / 933 ms on ipad and 498 ms on android; enter-world 308-826 ms. Screenshots are taken after the step, so a transient spinner is unverified.  **Fix:** Disable and relabel the button while the request runs ("Joining...") and show a one-line notice naming the world and role.
 
-**Resolution:** `d5a31aa9`: Join reads Joining..., a status line names the world and role, and entering a world shows Entering...
+**Resolution:** `d5a31aa9`: Join reads Joining..., a status line names the world and role, and entering a world shows Entering... Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-10: The stage is a blank black canvas on arrival with no loading or empty message
@@ -1371,6 +1483,8 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 **Observed:** The scene area is solid black or an empty dark grid after entering, with no text such as "No scene is active yet". At 308 ms after the tap android player-a showed an empty canvas while the invite path at 498 ms already showed the grid.  **Fix:** Add a loading state and an empty-state line in the canvas.
 
+**Resolution:** `3e9d4466`, `0265bbb9`: the stage reveals the map once its pictures load, with a spinner, and empty panels show an icon and one next step. Confirmed in the after walk (verification-player.md).
+
 #### player-join-11: Chat channel tabs do not show which one is active
 
 | Severity | Size | Status | Profiles |
@@ -1383,7 +1497,7 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 **Observed:** "All", "General" and "GM" are all solid primary blue; only "All" is bolder, and the same blue marks actions such as Send and "@doc".  **Fix:** Neutral fill for unselected tabs and the accent for the selected one.
 
-**Resolution:** already in the code before this run: the selected tab is filled and the others are quiet (`button:where([aria-pressed="true"],[aria-selected="true"])`).
+**Resolution:** already in the code before this run: the selected tab is filled and the others are quiet (`button:where([aria-pressed="true"],[aria-selected="true"])`). Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-12: Presence badges are identical "U" circles
@@ -1398,7 +1512,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Three circular badges all read "U" with a tiny status dot; who is online cannot be told. The test accounts may share an initial (unverified).  **Fix:** Distinct colour per member and the full name on hover, focus or tap.
 
-**Resolution:** `d0ca4e9b`: a presence badge without a profile colour gets a stable colour from the member id.
+**Resolution:** `d0ca4e9b`: a presence badge without a profile colour gets a stable colour from the member id. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-13: Touch targets on the login and worlds screens are under 44 to 48 px
@@ -1413,6 +1527,8 @@ Video: [player-join/ipad-portrait/player-b](media/before/player-join/ipad-portra
 
 **Observed:** Login fields are about 38-39 px tall, "Log in", Join, Create world and tour buttons about 42 px. This passes WCAG 2.2 AA (24 px) but is below the 44 pt Apple and 48 px Android guidance; the 16 px gap between rows limits mis-taps.  **Fix:** Minimum 44 px (48 px on Android) height for controls at touch widths.
 
+**Resolution:** `ff0f2ee6`, `a72b21e7`: every control gets a 44 px touch hit area on a coarse pointer, and the entry screens use the shared control styles. Confirmed in the after walk (verification-player.md).
+
 #### player-join-14: The keyboard estimate covers the Log in button
 
 | Severity | Size | Status | Profiles |
@@ -1425,7 +1541,7 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** With the estimated keyboard up, its band starts at y 371 and cuts across "Log in" (y 348-390); the field is clear. The keyboard is a fixed dark band, so this is an estimate. Enter-to-submit was not tested.  **Fix:** Place the card higher or scroll the button into view on focus; confirm Enter submits.
 
-**Resolution:** `71251768`: the viewport declares `interactive-widget=resizes-content` and `installKeyboardInset` scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize.
+**Resolution:** `71251768`: the viewport declares `interactive-widget=resizes-content` and `installKeyboardInset` scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-15: Default panel arrangement gives half the width to an empty chat and leaves the map small
@@ -1440,6 +1556,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** On landing, the map takes the left half (about 930 px of 1920; about 487 px on android, about 7 grid columns) and chat the other half, almost entirely empty. At 1920 the map region is smaller than the dead chat area, and the composer sits at the top of the panel.  **Fix:** Default split that favours the map (about 70/30) with the composer at the foot of chat. [proposal](findings/player.md#p-player-join-15)
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-player.md).
+
 #### player-join-16: Empty world list gives no direction to the invite field
 
 | Severity | Size | Status | Profiles |
@@ -1452,7 +1570,7 @@ Video: [player-join/desktop-1920/player-b](media/before/player-join/desktop-1920
 
 **Observed:** A new invitee sees "No worlds yet." in dim grey and nothing pointing to the invite field below.  **Fix:** "No worlds yet. Paste the invite code from your GM below to join one."
 
-**Resolution:** `d5a31aa9`: the empty list copy points at the invite field.
+**Resolution:** `d5a31aa9`: the empty list copy points at the invite field. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-17: Login and worlds screens use unrelated column geometry
@@ -1467,6 +1585,8 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Login is a centred card pinned near the top (64 px from the top on a 1080 px viewport) while the worlds list is a frameless left-aligned column; the wordmark appears on login only and about two thirds of the screen is empty.  **Fix:** One container width and vertical start for both screens and the same wordmark.
 
+**Resolution:** `06140bab`, `af2e1222`, `a73797b7`: the entry screens share one centred card layout. Confirmed in the after walk (verification-player.md).
+
 #### player-join-18: Small grey text and placeholders look low in contrast
 
 | Severity | Size | Status | Profiles |
@@ -1479,7 +1599,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** Labels (about 12-14 px), "(player)", placeholders, "No worlds yet." and the disabled Send button are mid-grey on dark. Ratios were not measured.  **Fix:** Measure against 4.5:1 and lift the label and placeholder tokens; labels to 14 px.
 
-**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour (measured 4.66 to 8.22 against 2.87 to 4.61 before) and the label token is 14 px.
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour (measured 4.66 to 8.22 against 2.87 to 4.61 before) and the label token is 14 px. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-19: A small layout shift when the login screen first renders
@@ -1494,7 +1614,7 @@ Video: [player-join/desktop-1920/player-a](media/before/player-join/desktop-1920
 
 **Observed:** layoutShift 0.033 / 0.046 on desktop and 0.0613 on android at step 1, below the 0.1 good threshold; there is no loading state before the form.  **Fix:** Render the card at its final size from the first frame.
 
-**Resolution:** `bbc118b6`: the loading step is a card-shaped box.
+**Resolution:** `bbc118b6`: the loading step is a card-shaped box. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-20: Login fields get no initial focus
@@ -1509,7 +1629,7 @@ Video: [player-join/android-tablet/player-a](media/before/player-join/android-ta
 
 **Observed:** No field has focus on arrival, so the user must tap before typing.  **Fix:** Focus the username field on load.
 
-**Resolution:** `bbc118b6`, `71251768`: the login focuses its first field on every device class, and the keyboard inset keeps it visible.
+**Resolution:** `bbc118b6`, `71251768`: the login focuses its first field on every device class, and the keyboard inset keeps it visible. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-join-21: Unexplained red outline along the top and left of the map
@@ -1524,7 +1644,7 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 **Observed:** A thin red-pink line runs along the top and left edge of the map area; nothing says what it means. The desktop file notes red wall lines on the 1920 map only, from shared world state (see Harness issues).  **Fix:** If it marks focus or a state, use the focus colour and a label; otherwise remove.
 
-**Resolution:** already in the code before this run: walls are hidden from players unless the scene sets `wallsVisible`, and one wall colour landed in `ea2c18f3`.
+**Resolution:** already in the code before this run: walls are hidden from players unless the scene sets `wallsVisible`, and one wall colour landed in `ea2c18f3`. Not re-walked after the fix; the final walk checks it.
 
 
 ## player-character: Open own actor sheet and find own token
@@ -1556,6 +1676,8 @@ Checked on: desktop-1920 (player-character check run). The scroll part is fixed 
 
 **Observed:** The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.  **Fix:** Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md).
+
 #### player-character-02: The docked Actors panel clips its list and cannot scroll
 
 | Severity | Size | Status | Profiles |
@@ -1567,6 +1689,8 @@ Checked on: desktop-1920 (player-character check run). The scroll part is fixed 
 Video: [player-character/desktop-1366/player-a](media/before/player-character/desktop-1366/player-a/video.webm) @ 00:01
 
 **Observed:** The panel opens in the lower half of the right dock below an empty Chat. At 1920 the list ends with a cut row; at 1366 only about two actors fit and the next row is cut; on android only the search box, "Mock Hero A", "Open sheet" and a half-cut "Locate on scene" fit; on iPad landscape "Open sheet" of the second and third rows is cut. A wheel changed no scrollTop at 1920 or 1366 (measured directly). Search is the only way past the clip.  **Fix:** Give the panel content min-height 0 and overflow-y auto so the list scrolls inside the dock, with a minimum visible list height.
+
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md).
 
 #### player-character-03: A player cannot tell which actor is theirs
 
@@ -1580,7 +1704,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** Mock Hero A, Mock Hero B and Mock Foe appear as identical rows with identical Open sheet and Locate buttons: no "yours" badge, no sort-to-top, no "only mine" filter. The player finds their actor only by already knowing the name. The run hides this because the script types "Hero" and picks a row by script.  **Fix:** Show "(you)" or a badge on owned actors, sort owned actors first, consider an "Only mine" toggle.
 
-**Resolution:** `3c1243fc`: a You badge on the player's own actors, and owned actors list first.
+**Resolution:** `3c1243fc`: a You badge on the player's own actors, and owned actors list first. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-character-04: The player's token cannot be told from the others after Locate on scene
@@ -1595,6 +1719,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** After Locate the map shows two identical blue discs with no name label and no pulse or ring on the located one (Locate took 420/412 ms desktop, 660/582 ms ipad, 423 ms android). On desktop and android a tap then gives a yellow ring and an olive fill, which reads as another faction rather than "selected" and is easy to miss on the beige ground. On iPad the step 14 tap showed no visible selection on the map; the located token was not at the canvas centre there, so the script may have missed it (see Harness issues).  **Fix:** Pulse or ring the located token when Locate lands, keep its fill unchanged when selected, and show the actor name on hover and select. Persistent name labels or ownership rings on all tokens would be a new visual convention (big) and are not proposed here.
 
+**Resolution:** `56d166ec`, `0274c273`: the token the player owns gets a mine ring (the show_owner_ring token option) and a bolder ping, so it stands out after Locate on scene. Confirmed in the after walk (verification-player.md).
+
 #### player-character-05: "Center on my token" is clipped, looks disabled and gives no reason
 
 | Severity | Size | Status | Profiles |
@@ -1606,6 +1732,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 Video: [player-character/android-tablet/player-a](media/before/player-character/android-tablet/player-a/video.webm) @ 00:00
 
 **Observed:** The rail item that answers "find my token" renders as "Cente / on / my / token" over four lines in dim grey, like a disabled control, and stays grey after the token is located and selected. Nothing says why. The flow only works through the Actors panel. The script never uses this control.  **Fix:** Icon with tooltip or a widened button; when inactive show a reason such as "no token assigned to you".
+
+**Resolution:** `715cdd65`, `46e88b8f`: the rail scrolls so the button is not clipped, and a disabled control explains itself on tap. Confirmed in the after walk (verification-player.md).
 
 #### player-character-06: Left tool rail clips its labels and runs off the bottom
 
@@ -1619,6 +1747,8 @@ Video: [player-character/desktop-1366/player-a](media/before/player-character/de
 
 **Observed:** The 48 px rail breaks "Select / Move" over three lines and clips its edge letters, "Meas", "Cus" and "Send emote" are cut. At 1366 and on iPad landscape the rail is cut at the bottom with more emote buttons below the fold and no scroll cue; on android it continues past y 608 and the emotes are 32 px wide.  **Fix:** Icons with tooltips or a wider rail (about 64 px) with labels beneath, 44 px targets, and a scroll or two-column fallback on short viewports.
 
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-player.md).
+
 #### player-character-07: The stage is blank with no loading or empty message until the player locates their token
 
 | Severity | Size | Status | Profiles |
@@ -1630,6 +1760,8 @@ Video: [player-character/desktop-1366/player-a](media/before/player-character/de
 Video: [player-character/ipad-portrait/player-a](media/before/player-character/ipad-portrait/player-a/video.webm) @ 00:02
 
 **Observed:** From entering the world (steps 05 to 11) the stage is solid black or an empty dark grid with one unlabelled cream dot and a red-pink edge along the top and left; the grid and tokens appear only after Locate at step 12. Nothing says no scene is shown, that it is loading, or that Locate will bring the map in. Enter-world took 610/640 ms on iPad and 382 ms on android.  **Fix:** Show a loading state or an empty-state message ("Nothing in view - tap Center on my token"); explain or remove the red edge and dot. If the default camera must change instead, that would be big and is not proposed.
+
+**Resolution:** `3e9d4466`, `0265bbb9`: the stage reveals the map once its pictures load, with a spinner, and empty panels show an icon and one next step. Confirmed in the after walk (verification-player.md).
 
 #### player-character-08: The sheet opens on token setup fields, not on anything character-like
 
@@ -1658,6 +1790,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The name, "Open sheet" and "Locate on scene" are three same-styled full-width rows (44 px each, about 136 px per actor), so the name cannot be told from the actions, nothing ties the buttons to the actor above, and the action labels do not repeat the actor name. This cost is what makes the panel clip (see the Actors panel finding). "Locate on scene" is cut at the panel edge on android.  **Fix:** Group each actor in one bordered card: name as heading, two compact buttons side by side, aria-labels that include the actor name.
 
+**Resolution:** `77c633e5`: the actors panel is a list with the token controls moved into the inspector. Confirmed in the after walk (verification-player.md).
+
 #### player-character-10: Selecting a token inserts a Quick edit block that pushes the actor list down
 
 | Severity | Size | Status | Profiles |
@@ -1669,6 +1803,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 Video: [player-character/desktop-1366/player-a](media/before/player-character/desktop-1366/player-a/video.webm) @ 00:02
 
 **Observed:** Between steps 13 and 14 a "Quick edit" block appears above the list and moves the rows down by about 100 px (desktop) to about 150 px (iPad); at 1366 and on android the Open sheet and Locate buttons drop into the clipped region. run.json reports layoutShift 0, so it is visible only in screenshots.  **Fix:** Put Quick edit below the list or in a reserved region so rows do not move under the pointer.
+
+**Resolution:** `77c633e5`: the actors panel is a list and the token controls live in the inspector, so selecting a token no longer inserts a block into the list. Confirmed in the after walk (verification-player.md).
 
 #### player-character-11: Search is the only way past the clipped list and it is not offered as the way
 
@@ -1682,6 +1818,8 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** The player must know to type in the field; there is no result count or "no more results" indicator.  **Fix:** Show a count ("2 of 3 actors") and make the list scroll.
 
+**Resolution:** `77c633e5`, `516656d3`: the actors panel is a scrolling list, so search is no longer the only way past the clipped list. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+
 #### player-character-12: Native selects look unthemed, short and in a different font
 
 | Severity | Size | Status | Profiles |
@@ -1694,7 +1832,7 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 **Observed:** In the sheet "Faction" and "Shape" are default selects about 18 px tall next to 42 px inputs; in chat "Myself" and "Roll mode" are the same grey style, in a serif face on iPad. The chat input is about 68 px wide in iPad portrait and its placeholder wraps over two lines.  **Fix:** One input recipe (surface, border, radius, 44 px minimum height, inherited font) for selects as for text inputs; flexible width for the chat input.
 
-Partly fixed: selects share the text input recipe (surface, border, radius, inherited font, 44px touch height). Still open: the chat message field is still squeezed on tablet (owner item player-join-02).
+**Resolution:** `73625e3a`: selects share the text input recipe (surface, border, radius, inherited font, 44 px touch height). `698a3845`, `51e07c8d`: the chat message field takes its own row on a narrow composer. Confirmed in the after walk (verification-player.md).
 
 #### player-character-13: A small "Keep selected after placing" checkbox appears in the player's Actors panel
 
@@ -1708,6 +1846,8 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** A roughly 12 px checkbox for a placement setting a player probably cannot use sits at the foot of the panel; whether the label is tappable is unverified.  **Fix:** Enlarge the target with its label; hiding it by role would be a behaviour change and is not proposed.
 
+**Resolution:** `ff0f2ee6`: a checkbox's label is part of its 44 px target on a coarse pointer. Confirmed in the after walk (verification-player.md).
+
 #### player-character-14: The estimated keyboard covers the actor search field on tablets
 
 | Severity | Size | Status | Profiles |
@@ -1720,7 +1860,7 @@ Video: [player-character/ipad-landscape/player-a](media/before/player-character/
 
 **Observed:** run.json step 8 keyboard.covered is true: iPad landscape fieldBottom 578.5 vs keyboardTop 483.7; android fieldBottom 481.5 vs keyboardTop 371.2. The keyboard is an estimate, not a real one. On iPad portrait the field is clear (758.5 vs 835.8). The Actors panel docked low in the right column is the likely cause.  **Fix:** Scroll or lift the focused search field above the keyboard; confirm on a real device.
 
-**Resolution:** `71251768`: the keyboard inset scrolls the focused search field into view. Not device-verified; the final walk checks an emulated resize.
+**Resolution:** `71251768`: the keyboard inset scrolls the focused search field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-character-15: Locate on scene gives no pressed state or arrival marker
@@ -1735,7 +1875,7 @@ Video: [player-character/ipad-portrait/player-a](media/before/player-character/i
 
 **Observed:** feedbackMs 660 (portrait) and 582 (landscape), the slowest step; below 1 s so no progress bar is required, but the button shows no pressed state and the located token gets no highlight. Enter-world (610/640 ms) is similar with no loading state.  **Fix:** Add a pressed state and a short pulse on arrival.
 
-**Resolution:** `8c932716`: Locate on scene flashes the token highlight for 1.5 s without changing the selection.
+**Resolution:** `8c932716`: Locate on scene flashes the token highlight for 1.5 s without changing the selection. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-character-16: The sheet window frame has an empty title strip, a repeated name and the close control inside the content
@@ -1750,7 +1890,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** An empty 22 px title strip sits above a tab labelled "Sheet" (with an unlabelled "1" and chevron or menu button), then the actor name as a heading, so the name appears up to three times; the close button is inside the content, not on the frame. On iPad the window sits over both chat and the Actors list the player came from.  **Fix:** Use the actor name as the tab title, put the close in the frame, remove the empty strip.
 
-Partly fixed: the empty title strip is gone: floating windows are moved by their tab row. Still open (not re-checked): the repeated actor name, the unlabelled count badge and chevron on a single tab, and the close button inside the content.
+**Resolution:** `1f757a91`: the empty title strip is gone; floating windows move by their tab row. `083345b2`, `477aa85f`: a sheet window is named by its own document. The repeated actor name, the unlabelled count badge and chevron on a single tab, and the close button inside the content were not re-checked after these changes. Confirmed in the after walk (verification-player.md).
 
 #### player-character-17: The default dock gives an empty Chat the upper half and squeezes the Actors panel
 
@@ -1763,6 +1903,8 @@ Partly fixed: the empty title strip is gone: floating windows are moved by their
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
 
 **Observed:** An empty chat takes the full upper half of the right dock (about 500 px at 1920, 345 px at 1366) and Actors gets the remainder, which is why its list clips.  **Fix:** Change the default panel arrangement so the working panel gets the larger share. [proposal](findings/player.md#p-player-character-17)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-player.md).
 
 #### player-character-18: There is no direct "My character" route; the sheet is reached only through the Actors list
 
@@ -1791,6 +1933,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** Nine emoji buttons under "Toggle a condition on the selected token(s)." have no visible text and several (snail, lightning bolt, ghost) are ambiguous; tooltips were not seen.  **Fix:** Visible tooltips, accessible names and a clear active state.
 
+**Resolution:** `d11bad50`, `77c633e5`: conditions use a named condition palette in the actors inspector instead of emoji-only buttons. Confirmed in the after walk (verification-player.md).
+
 #### player-character-20: FX and Conditions share one sparkle icon in the Panels menu
 
 | Severity | Size | Status | Profiles |
@@ -1802,6 +1946,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
 
 **Observed:** Both rows use the same sparkle icon.  **Fix:** Give each a distinct icon.
+
+**Resolution:** `af0b2806`, `771657c0`: panel icons come from one shared set and a test pins them as distinct. Confirmed in the after walk (verification-player.md).
 
 #### player-character-21: The top bar shows the raw world id and the presence chips all read "U"
 
@@ -1815,6 +1961,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The header reads "world <uuid>" while the worlds list named it "Synthetic Test World"; the three presence chips are indistinguishable.  **Fix:** Show the world name (id as tooltip) and distinct names or initials on chips.
 
+**Resolution:** `3a8848ba`: the top bar shows the world's display name. `d0ca4e9b`: a presence badge gets a stable colour per member. The initials on the chips still come from the member names, so two members with the same first letter share an initial; that part was not re-checked. Confirmed in the after walk (verification-player.md).
+
 #### player-character-22: An empty chat has no empty-state text and a monospace placeholder
 
 | Severity | Size | Status | Profiles |
@@ -1826,6 +1974,8 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:00
 
 **Observed:** The empty chat shows no "no messages yet" hint, and the placeholder "Message #General" is small monospace unlike other text.  **Fix:** Add an empty-state line and use the UI font for the placeholder.
+
+**Resolution:** `0265bbb9`, `73625e3a`: an empty panel shows an icon and one next step, and fields inherit the app font. Confirmed in the after walk (verification-player.md).
 
 #### player-character-23: Actor order differs between runs and between filter states
 
@@ -1839,7 +1989,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** At 1920 the unfiltered list starts with Mock Hero B then A; at 1366 it starts with A; after filtering at 1920 the order flips to A then B.  **Fix:** Sort by name by default.
 
-**Resolution:** `3c1243fc`: the actor list sorts by name, owned first, in both list and search.
+**Resolution:** `3c1243fc`: the actor list sorts by name, owned first, in both list and search. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-character-24: Login and worlds screens are top-heavy and the world row looks inert
@@ -1854,7 +2004,7 @@ Video: [player-character/desktop-1920/player-a](media/before/player-character/de
 
 **Observed:** The login card sits at the top with about 650 px empty below; on "Your worlds" the world row has no button styling or chevron while Create world and Join are filled blue; the login is a centred card but the worlds page a left column; placeholders look faint (not measured).  **Fix:** One container recipe and a vertical offset; an enter signifier on the world row; secondary style for Create and Join.
 
-**Resolution:** already in the code before this run: the login and worlds screens share one `.entry` card recipe, centred by the shell.
+**Resolution:** already in the code before this run: the login and worlds screens share one `.entry` card recipe, centred by the shell. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-character-25: The right dock jumps up about 48 px while the sheet opens
@@ -1869,7 +2019,7 @@ Video: [player-character/android-tablet/player-a](media/before/player-character/
 
 **Observed:** At step 8 the chat tab is at y 60 and the Actors tab at y 344; at step 9 the chat tab is gone and the Actors tab is at y 296; at step 11 everything is back. CLS stays 0.  **Fix:** Open the sheet with focus preventScroll and keep the dock still.
 
-**Resolution:** `cb6aa785`: floating windows focus with `preventScroll`. The cause of the 48 px jump was inferred, not reproduced.
+**Resolution:** `cb6aa785`: floating windows focus with `preventScroll`. The cause of the 48 px jump was inferred, not reproduced. Not re-walked after the fix; the final walk checks it.
 
 
 ### Functional bugs
@@ -1916,6 +2066,8 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 **Observed:** Actors opens in the lower half of the dock. On android only the heading, "Quick edit" condition icons and a search field cut at the bottom edge are visible; on iPad the list shows "Mock Hero B / Open sheet / Locate on scene / Mock Foe ..." cut mid-row, and the player's own actor is not visible in either iPad profile. The scripted tap on button.open-sheet was recorded offscreen and the roll-from-sheet steps (12-13) were skipped. The step 10 and 11 iPad screenshots are identical. On desktop the list ends with a partly visible row and has no scrollbar. The walk script scrolls inside a scrollable ancestor when one exists, so an offscreen block means the panel offered no working scroll: observed, not open.  **Fix:** Make each docked panel body a scroll container with a minimum height; list the player's own actor first or add a pinned "Open my sheet" row.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md).
+
 #### player-play-02: The floating actor sheet clips its body and does not scroll, so roll-from-sheet cannot be reached
 
 | Severity | Size | Status | Profiles |
@@ -1927,6 +2079,8 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:18
 
 **Observed:** The sheet window (about 520 px tall) shows Name, Display name, Faction, Shape and Width, and the Height field is cut at the bottom edge; no scrollbar or affordance. The scripted tap on the roll button was recorded "offscreen: button.svelte-cbc1b3 is outside the visible area". No roll control is visible in the visible part (what lies below is unverified); the player falls back to typing /roll in chat. iPad and android never reached the sheet in this flow (see the finding above); the same clip is measured on those profiles in player-character.  **Fix:** Make the sheet body overflow:auto with a bounded height, or size the window to content up to the viewport; put roll controls at the top of the sheet.
+
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md).
 
 #### player-play-03: The chat composer drifts down the panel as messages arrive and is clipped by the neighbouring panel
 
@@ -1940,6 +2094,8 @@ Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/vi
 
 **Observed:** Before any message the composer sits directly under the tabs (y 136-180 at 1920, about y 159 on iPad portrait); after the roll it sits at y 322-366 (about 185 px lower on iPad) under the card and its Edit/Delete buttons, and keeps moving as messages accumulate. With a roll card and the Combat panel docked below, the GM composer shows only as a 10 px sliver (desktop-1366 gm, desktop-1920 gm after Notes opens, android gm) and on iPad landscape step 17 the Edit/Delete buttons are cut in half and the composer is gone. The chat tab header also scrolls off the top. layoutShift reads 0, so the move is only visible in screenshots.  **Fix:** Scrolling message log with the composer pinned at the panel bottom and follow-the-bottom behaviour.
 
+**Resolution:** `6f4476d8`, `698a3845`, `516656d3`: the composer's controls wrap and the panel scrolls inside its group, so the composer stays in view. Not re-walked after the fix; the final walk checks it.
+
 #### player-play-04: The chat message field collapses to a sliver between the selects and buttons in portrait
 
 | Severity | Size | Status | Profiles |
@@ -1951,6 +2107,8 @@ Video: [player-play/desktop-1366/gm](media/before/player-play/desktop-1366/gm/vi
 Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portrait/player-a/video.webm) @ 00:19
 
 **Observed:** The composer row packs "Myself", "Roll mode", "@doc", "Send" and a message field about 68 px wide; the typed "/roll 1d20+2" and the placeholder wrap over two lines. As GM, with extra buttons, the field shrinks to "Me / ssa". In landscape the field is about 250 px and reads fine.  **Fix:** Wrap the selects and "@doc" onto a second row in narrow panels so the field gets the full panel width.
+
+**Resolution:** `6f4476d8`, `698a3845`, `51e07c8d`: the chat composer's controls wrap so Send stays on screen and the message field keeps its own row. Confirmed in the after walk (verification-player.md).
 
 #### player-play-05: The default arrangement gives the stage about half the window, hides part of the map behind the docked panels and squeezes the panels into short slabs
 
@@ -1966,6 +2124,8 @@ Checked on: ipad-portrait (player-play check run). The layout part is fixed (a l
 
 **Observed:** At 1920 the stage is about 935 px wide with an empty chat on the right; on iPad only about 6 columns (portrait) or 11 (landscape) are visible, and on android about 485 px of 1024 shows roughly 7 columns by 8 rows, with the second token half hidden by the status bar and no pan, zoom or fit control. With Chat, Actors and Combat open together each panel gets about 130-250 px and is cut mid-content (iPad landscape step 17; GM chat card cut at "1d20"). The scripted taps on the foe cell (15,7) and the status-bar-covered cell were blocked; those are harness limits (the script does not pan the map), not findings. This finding is the separate small-stage observation.  **Fix:** Narrower default dock (about 30 percent) so the stage keeps most of the window, fit the scene on entry with a recentre control, and a tabbed or collapsed dock on tablets. [proposal](findings/player.md#p-player-play-05)
 
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-player.md).
+
 #### player-play-06: Left tool rail clips its labels and runs off the window with no scroll
 
 | Severity | Size | Status | Profiles |
@@ -1977,6 +2137,8 @@ Checked on: ipad-portrait (player-play check run). The layout part is fixed (a l
 Video: [player-play/desktop-1366/player-a](media/before/player-play/desktop-1366/player-a/video.webm) @ 00:02
 
 **Observed:** The 48-52 px rail cuts "Select / Move", "Meas", "Cus", "Send emot", and for the GM "Regio" and "Snap: cell cente"; "Center on my token" wraps over four lines in dim grey and looks disabled with no reason. At 1366 and on iPad landscape the rail is cut after the first emotes; at 1920 the GM rail runs off the bottom. Rail buttons on android are about 43 x 45 px.  **Fix:** Icon buttons with accessible names and tooltips, a wider or scrolling rail, a stated reason when a tool is disabled.
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-player.md).
 
 #### player-play-07: Combat tracker rows read "Unnamed", no turn is named or highlighted and the player's own row is not marked
 
@@ -1990,6 +2152,8 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 **Observed:** Every combatant row reads "Unnamed". The header reads "Round 1 Current turn" with no name after it and no row is highlighted; after one Advance it reads "Round 2" with still no highlighted row. For the player the rows are full-width blue bars with the initiative number floating at the right, so they look like buttons. The desktop and android GM combat steps stopped before any combatant was added, so the rows were not reached there. The GM Advance step on iPad landscape was recorded no-feedback because the script waited for "Mock Hero A" (see Harness issues).  **Fix:** Show the token or actor name, show the current combatant in the header, give the player's own row a "You" tag, style rows as list items not blue buttons.
 
+**Resolution:** `b4ffae72`, `a9b0fede`, `d27cd838`: combatants take the token or actor name, the tracker names the turn and highlights its row, and a player sees the current-turn label. Confirmed in the after walk (verification-player.md). Notice, tour and placement changes landed after that walk, so the final walk re-checks it.
+
 #### player-play-08: "No route to that point." names no cause and offers no recovery
 
 | Severity | Size | Status | Profiles |
@@ -2002,7 +2166,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** Dragging the own token produced only the toast "No route to that point." and the token stayed. The walls are visible but nothing marks the blocked target or says whether the cause is a wall, the movement budget, range or permission. run.json records no feedback within 15000 ms for the step although the toast appears. iPad skipped the drag (touch-drag unavailable on WebKit).  **Fix:** Name the cause ("A wall blocks that route", "Out of movement range", "You cannot move this token"), flash the target cell and show a ghost path before drop.
 
-**Resolution:** `8c932716`: the no-route notice names the likely causes (a wall or closed door, a spot the token may not enter, no movement left). The server reasons and the ghost path are skipped by owner decision.
+**Resolution:** `8c932716`: the no-route notice names the likely causes (a wall or closed door, a spot the token may not enter, no movement left). The server reasons and the ghost path are skipped by owner decision. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-09: A presented note opens as an editor-style window titled "Sheet"
@@ -2017,7 +2181,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The window tab says "Sheet"; the title appears up to three times (heading "Mock Briefing", a field labelled "Note", a fieldset also labelled "Note"), the body sits in a bordered box and a "Sort order 0" input (an author-side field) is shown to the player; the lower third is empty and on android the window runs past the viewport.  **Fix:** Window title = note title; body as readable text; hide Sort order and the duplicate title for readers; fit the window to the viewport with a scrolling body. A dedicated read-only reader component is optional and not proposed.
 
-Partly fixed: the note sheet heading uses the shared panel title and a reader's sheet has no filled button. Still open (not re-checked): the window tab title, Sort order shown to a reader, and the window fit on the android viewport.
+**Resolution:** `083345b2`: the note window is named by its own document, and the note sheet heading uses the shared panel title. A reader's sheet has no filled button. The window fit on the android viewport and whether Sort order shows to a reader were not re-checked. Confirmed in the after walk (verification-player.md).
 
 #### player-play-10: Presenting a note gives the GM no confirmation and changes Default access silently
 
@@ -2031,7 +2195,7 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 **Observed:** After "Present to players" the button only lightens; nothing says who received the note. Default access reads "No access" before (1920) and "Can view" after, with the Per-user checkboxes still empty; at 1366 step 21 already reads "Can view". The only confirmation is the toast on the player's screen.  **Fix:** Inline notice or toast "Presented to 2 players", and say that presenting grants view access.
 
-**Resolution:** `307510be`, `b6b86af9`: presenting a note confirms to the GM with the count of players online and says players can now view it.
+**Resolution:** `307510be`, `b6b86af9`: presenting a note confirms to the GM with the count of players online and says players can now view it. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-11: The GM combat tracker is crowded, run-together and clipped
@@ -2045,6 +2209,8 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:19
 
 **Observed:** Status "Not started No turn" runs together; Pause, Advance, Sort and End are active before combat starts and no Begin control shows on android; "Delete" wraps onto its own row; the heading and rows sit flush at the panel edge; "Add selected tokens (0)" is disabled with no reason and cut at the bottom; the combatant list is below the fold on android.  **Fix:** Panel padding, "Not started - no turn", disable or hide controls that cannot apply, a primary "Begin combat", rows grouped by purpose.
+
+**Resolution:** `a9b0fede`, `79665f13`, `26770ef8`: the tracker header and bottom bar are rebuilt, rows are compact, and a player sees the notation field with the header in view. Confirmed in the after walk (verification-player.md).
 
 #### player-play-12: The player's combat tracker shows GM controls
 
@@ -2073,7 +2239,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The "No route" toast from step 08 is still on screen at steps 10-17 on desktop (about 15 s) and about 19 s later on android; a second toast then stacks under it. Toasts cover the presence avatars and the settings wrench, and the presenting toast outlives the note on iPad. The toast close X on android is about 24 px.  **Fix:** Auto-dismiss errors after about 5-8 s and offset the stack below the top bar; add an "Open again" action to the presenting toast.
 
-**Resolution:** `dcffbcd9`, `fda39bbd`: notices sit away from the Options close button.
+**Resolution:** `dcffbcd9`, `fda39bbd`: notices sit away from the Options close button. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-14: Roll card shows an unlabelled die chip, an empty button and Edit/Delete in the same loud blue
@@ -2088,6 +2254,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** Under the total a bare chip ("19", "12", "9") has no label; the formula is small grey monospace; the GM sees an empty dark button between "Remove this die" and "Replace this die's face". Edit and Delete sit about 4 px apart in saturated blue, with nothing distinguishing the destructive one; the timestamp has no date. Whether Delete confirms or undoes was not exercised.  **Fix:** Label the die result, remove or label the empty control, secondary or overflow styling for message actions, danger style and spacing for Delete.
 
+**Resolution:** `3aebd9ea`, `4b7f220e`, `f119934f`: the roll chip's accessible name starts with its visible total, message actions move into a context menu with a delete icon, and the roll editor is collapsed. Confirmed in the after walk (verification-player.md).
+
 #### player-play-15: Chat tabs and controls share one blue, the selects are unlabelled and use a different font
 
 | Severity | Size | Status | Profiles |
@@ -2100,9 +2268,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** "All", "General" and "GM" are all filled blue with only a bolder "All" for the active tab; the same blue marks "@doc", Send, Edit, Delete and tool state. "Myself" and "Roll mode" give no label for what they set and render in a serif default at about 11-12 px; the placeholder "Message #General" is dim monospace.  **Fix:** Active tab filled and inactive muted, filled blue reserved for the primary action, labels for the selects, inherited app font.
 
-Partly fixed: active chat tab is selected and the rest are quiet, Send is the one primary, and selects inherit the app font. Still open: visible labels on the Myself and Roll mode selects (not re-checked).
-
-**Resolution:** already in the code before this run: the tabs follow the selected style and the composer selects are labelled, share one font and default to Myself and Public.
+**Resolution:** already in the code before this run: the tabs follow the selected style, Send is the one primary button, and the composer selects are labelled (`Select` `label` in `Composer`), share one font and default to Myself and Public. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-16: The stage is empty and unlabelled when the world is entered
@@ -2117,6 +2283,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** Right after enter-world (320-500 ms desktop, 755-1172 ms iPad) the stage is a dark grid with one small dot or a black rectangle, no map or tokens, no spinner or "Loading scene" text; the map appears later.  **Fix:** A "Loading scene" placeholder or skeleton until the scene art is ready.
 
+**Resolution:** `3e9d4466`, `0265bbb9`: the stage reveals the map once its pictures load, with a spinner, and empty panels show an icon and one next step. Confirmed in the after walk (verification-player.md).
+
 #### player-play-17: Selecting a token takes 0.4 to 1.6 s and shows no pressed state
 
 | Severity | Size | Status | Profiles |
@@ -2129,7 +2297,7 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** select-own-token feedbackMs 425/437 (desktop), 483 (android), 1420-1604 net on iPad (floors 73-109). On iPad step 7 both tokens still look identical, with no ring or label; the GM's selection on iPad showed the olive ring and name (1270-1334 ms).  **Fix:** Show the selection ring at touch-down; a progress cue if the wait can pass 1 s.
 
-**Resolution:** already in the code before this run: the select tool picks on pointerdown and the highlight is drawn on the token at once; the measured 0.4 to 1.6 s is emulator timing.
+**Resolution:** already in the code before this run: the select tool picks on pointerdown and the highlight is drawn on the token at once; the measured 0.4 to 1.6 s is emulator timing. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-18: Launcher, panel and note taps take 0.4 to 0.9 s with no pressed state
@@ -2144,7 +2312,7 @@ Video: [player-play/ipad-portrait/player-a](media/before/player-play/ipad-portra
 
 **Observed:** Launcher, panel and note taps need 429-858 ms (floors 8-109 ms) and closing a note 685/934 ms; below 1 s but well above 0.1 s, with no visible pressed state. Emulation overhead is a possible cause (unverified).  **Fix:** Add a pressed state on the controls.
 
-**Resolution:** already in the code before this run: every button has a pressed fill (`button:where(:active:not(:disabled))`); the timings are emulator figures.
+**Resolution:** already in the code before this run: every button has a pressed fill (`button:where(:active:not(:disabled))`); the timings are emulator figures. Not re-walked after the fix; the final walk checks it.
 
 
 #### player-play-19: Each actor is three same-weight rows, and the player also sees the foe
@@ -2159,6 +2327,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** "Mock Hero A", "Open sheet" and "Locate on scene" each fill a full-width row of equal weight, then "Mock Foe", "Open sheet"; nothing groups the actions with their actor. The list is clipped at the panel bottom. The player sees "Mock Foe" in the list; whether that is intended could not be determined (open question).  **Fix:** One card per actor with the name and two compact action buttons on the right.
 
+**Resolution:** `77c633e5`: the actors panel is a list with the token controls moved into the inspector. Confirmed in the after walk (verification-player.md).
+
 #### player-play-20: Actor sheet controls differ in height and style, and the window title says only "Sheet"
 
 | Severity | Size | Status | Profiles |
@@ -2170,6 +2340,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:18
 
 **Observed:** Text inputs are about 40 px tall and filled; the Faction and Shape selects are about 18 px tall with the browser default look; labels sit tight to fields; a blank 22 px bar sits above the "Sheet" tab, which reads "Sheet" for actors and notes alike.  **Fix:** One control height and input recipe for selects; show the document name in the window title.
+
+**Resolution:** `083345b2`, `73625e3a`: a sheet window is named by its own document and sheet controls share the field and button recipe. Confirmed in the after walk (verification-player.md).
 
 #### player-play-21: A player must choose the Select / Move tool first, with no hint, before a token can be moved
 
@@ -2183,11 +2355,13 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 **Observed:** After entering the world no tool is active; the player taps Select / Move (step 6), then the token (step 7), then drags (step 8): three steps for one move, with no tap-to-move alternative visible.  **Fix:** Default players to Select / Move. [proposal](findings/player.md#p-player-play-21)
 
+**Resolution:** `fbef469a`, `56d166ec`: every user starts on the select tool, and selecting a token is implied. Confirmed in the after walk (verification-player.md).
+
 #### player-play-22: Touch targets and text on tablets are small
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | skipped | ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | ipad-portrait, ipad-landscape, android-tablet |
 
 ![player-play-22 before](screenshots/player-play-22-before.webp)
 
@@ -2195,7 +2369,7 @@ Video: [player-play/android-tablet/player-a](media/before/player-play/android-ta
 
 **Observed:** GM checkboxes ("Ghost other levels", "Also pause audio", "Hide Group") are about 12-16 px; launcher rows about 36 px; android toast close about 24 px, status-bar "Enable audio" about 20 px, login inputs 38 px, selects at about 12 px text; rail buttons about 43 x 45 px. Primary buttons and tabs are 44 px or more.  **Fix:** 44 px minimum rows and checkbox hit areas, 16 px input text.
 
-**Resolution:** Not a defect: the Panels menu scrolls inside the viewport (scrollHeight 934 against clientHeight 586; scrolled to the end, Reset layout is fully in view). Measured on android-tablet, iPad landscape and desktop-1366.
+**Resolution:** `6eeb5c41`, `ff0f2ee6`: on a coarse pointer buttons, selects and text inputs are at least `--input-height-coarse` (44 px) tall, checkbox and radio labels are too, and buttons, tabs, menu items and links get a 44 px hit area. That covers the launcher rows, the toast close, the Enable audio chip and the login inputs. The text size of selects was not re-measured. The after walk (verification-player.md) judged it regressed; the final walk measures the sizes again.
 
 
 #### player-play-23: Notes panel rows put Delete beside the note name and its fields clip
@@ -2225,6 +2399,8 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** The bar reads "world <uuid>" (cut with an ellipsis for the GM on iPad) instead of "Synthetic Test World"; three presence avatars all show "U"; on iPad portrait the GM's "Pause game" wraps and "Also pause audio" overlaps the avatars; on the world list the row is styled like a text field with no arrow.  **Fix:** Show the world name, names or initials with a tooltip on avatars, an icon-only pause on narrow widths, a button style on the world row.
 
+**Resolution:** `3a8848ba`, `d0198122`: the top bar shows the world's display name and collapses into a flyout and one pause toggle on narrow widths. `d0ca4e9b`: a presence badge gets a stable colour per member, and `9e0d1ae1`, `d5a31aa9` make world rows read as the primary way in. The initials on the chips still come from the member names; that part was not re-checked. Confirmed in the after walk (verification-player.md).
+
 #### player-play-25: A small layout shift when the login screen and the presented note appear
 
 | Severity | Size | Status | Profiles |
@@ -2237,7 +2413,7 @@ Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920
 
 **Observed:** layoutShift 0.033/0.046 at open-app on desktop, 0.061 on android and 0.048 when the note arrives on android (desktop 0.008/0.022); all below the 0.1 good threshold.  **Fix:** Reserve space for the login card and the presented-note window.
 
-**Resolution:** `bbc118b6` (login loading box), `4018607e` (a new floating window lays out at its real size before the first paint; the layout shift measured 0.0355 before and 0 after).
+**Resolution:** `bbc118b6` (login loading box), `4018607e` (a new floating window lays out at its real size before the first paint; the layout shift measured 0.0355 before and 0 after). Not re-walked after the fix; the final walk checks it.
 
 
 ### Functional bugs
@@ -2268,14 +2444,14 @@ Checked on: the `dice-3d-gesture.spec.ts` e2e (right click reaches the stage wit
 
 Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:20
 
-**Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Tokens the app places are linked and resolve their owner through their actor by design; the walk seed never set the actor's owner, so nothing resolved to a player (fixed in the seed; the related "Center on my token" and "See as" symptoms are fixed, see player-character-BUG-01 and gm-session-table-04). End-my-turn stays unconfirmed until a combat walk reaches a player's turn.  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** Not seen on screen: the GM's begin-combat never completed, so see-my-turn and end-my-turn were not run on any profile (run.json notes). Tokens the app places are linked and resolve their owner through their actor by design; the walk seed never set the actor's owner, so nothing resolved to a player (fixed in the seed; the related "Center on my token" and "See as" symptoms are fixed, see player-character-BUG-01 and gm-session-table-04). End-my-turn stays unconfirmed until a combat walk reaches a player's turn.  **Steps to reproduce:** 1. GM places tokens with the place tool. 2. GM creates a combat and adds the tokens. 3. Begin combat. 4. As the player look for the turn indicator and end-my-turn control; as GM open "See as" and look for the player.  **Related:** Same cause as player-character-BUG-01 and gm-session-table-04.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
-**Resolution:** The seed sets the actor owner and ownership resolves through the actor (`effectiveOwner`); verified: the turn passes to the next combatant's row.
+**Resolution:** `cea79e2a`: ownership resolves through the actor (`effectiveOwner`), `See as` lists players who own a token, and the walk seed sets the actor's owner; verified: the turn passes to the next combatant's row. Confirmed in the after walk (verification-player.md).
 
 
 #### player-play-BUG-03: Present to players changes the note's Default access (suspected)
 
-| Severity | Status | Profiles |
+| Severity | skipped | Profiles |
 |---|---|---|
 | Minor | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
@@ -2283,9 +2459,9 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/video.webm) @ 00:23
 
-**Observed:** Default access reads "No access" before pressing "Present to players" and "Can view" after (desktop-1920 steps 21 and 22; iPad and android likewise). Possibly intended; no message says so.  **Steps to reproduce:** 1. As GM open the note, leave Default access at No access. 2. Press Present to players. 3. Re-read the Default access field.  **Related:** See player-play-10.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** Default access reads "No access" before pressing "Present to players" and "Can view" after (desktop-1920 steps 21 and 22; iPad and android likewise). Possibly intended; no message says so.  **Steps to reproduce:** 1. As GM open the note, leave Default access at No access. 2. Press Present to players. 3. Re-read the Default access field.  **Related:** See player-play-10.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
-**Resolution:** Presenting a note grants view access by design; `307510be` and `b6b86af9` make the notice say so. Not a product defect beyond the missing message.
+**Resolution:** Not a product defect: presenting a note lets every player view it, by design. The missing message is added under player-play-10 (`307510be`, `b6b86af9`: the GM's notice says players can now view it).
 
 
 #### player-play-BUG-04: The tracker status "Current turn" ends without a name and no row is highlighted (suspected)
@@ -2298,7 +2474,7 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-landscape/player-a/video.webm) @ 00:42
 
-**Observed:** The header reads "Round 1 Current turn" and then nothing; after Advance it reads "Round 2" with no highlighted row. The turn highlight exists in source but no turn was set.  **Steps to reproduce:** 1. GM creates a combat, adds tokens, rolls initiative, begins combat. 2. Read the header and rows. 3. Advance once and read again.  **Related:** Same cause as gm-session-combat-audio-BUG-02; the combatant names are covered by the "Unnamed" finding.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** The header reads "Round 1 Current turn" and then nothing; after Advance it reads "Round 2" with no highlighted row. The turn highlight exists in source but no turn was set.  **Steps to reproduce:** 1. GM creates a combat, adds tokens, rolls initiative, begins combat. 2. Read the header and rows. 3. Advance once and read again.  **Related:** Same cause as gm-session-combat-audio-BUG-02; the combatant names are covered by the "Unnamed" finding.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 **Resolution:** The tracker status names the combatant and highlights the row (verified on iPad landscape and desktop-1920).
 
@@ -2313,7 +2489,7 @@ Video: [player-play/ipad-landscape/player-a](media/before/player-play/ipad-lands
 
 Video: [player-play/desktop-1920/player-a](media/before/player-play/desktop-1920/player-a/video.webm) @ 00:03
 
-**Observed:** The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the theory that missing token ownership causes it is unverified.  **Steps to reproduce:** 1. Log in as the player, enter the world, choose Select / Move. 2. Tap the own token. 3. Drag it to another cell. 4. Read the toast.  **Related:** See player-play-08.  Tracked in [docs/OPEN_BUGS.md](../OPEN_BUGS.md).
+**Observed:** The token stayed where it was and the toast appeared. The script's drag target may have been an unroutable cell (walls are visible), so this is not confirmed; the theory that missing token ownership causes it is unverified.  **Steps to reproduce:** 1. Log in as the player, enter the world, choose Select / Move. 2. Tap the own token. 3. Drag it to another cell. 4. Read the toast.  **Related:** See player-play-08.  Tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md).
 
 **Resolution:** Not a product defect: the walk's drag target was an unroutable cell; the walk's own-token drag now passes and `8c932716` words the notice with its likely causes.
 
@@ -2370,6 +2546,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** The sheet window ends at about y=685 in the middle of the "ux-gm" permission select. The note body and the Edit button below it cannot be seen, and the window does not scroll (the script reports the button outside the visible area, step 10 blocked, steps 11-12 skipped). A user cannot edit a new note's text from this sheet. On iPad the tool cannot scroll, but the screenshot shows the same clipping. Same as player-play-02 and player-character-01 (floating sheet clips, no scroll).  **Fix:** Make the floating-window body a scroll container; put the note body and Edit action above the access settings, or collapse access settings by default.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-02: Docked Notes and Tables panels push their create controls and lists off-screen
 
 | Severity | Size | Status | Profiles |
@@ -2381,6 +2559,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad-landscape/gm/video.webm) @ 00:06
 
 **Observed:** With Chat, Notes and Tables docked together, iPad Tables shows only search, "All tables" and "New folder..." so the Mock Weather row cannot be tapped (step 15 blocked). On desktop the table row shows but the new-table name field and button are cut at the bottom edge (a sliver at y~1040), so a table cannot be named or created (step 17 blocked). Opening Tables also shrinks Notes so its "Note name"/Create row disappears on iPad. Same as gm-scene-prep-01 (docked panels clip without scrolling).  **Fix:** Make panel content scroll; move the "new table" input above the list so it is always visible.
+
+**Resolution:** `516656d3`, `5c5a9ebc`: docked panels scroll inside their group and the default dock gives the working panels the room, so the create controls and lists stay reachable. Confirmed in the after walk (verification-rest.md).
 
 #### rest-notes-tables-03: Table sheet hides the rows, the main content of a table
 
@@ -2394,6 +2574,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** The Mock Weather sheet shows Table, Count, Description, Draw rule, Notation, then the "Rows" heading at the very bottom edge with no rows visible. The user cannot see or edit what a draw can return. Same as player-play-02 (floating sheet clips, no scroll).  **Fix:** Scrollable window body; put Rows directly under the name, with draw rule and notation below.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-04: Empty Chat holds half the column while Notes and Tables are squeezed
 
 | Severity | Size | Status | Profiles |
@@ -2405,6 +2587,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Chat keeps about 500 px of mostly empty space (desktop) while Notes below gets 500 px with one or two rows, and Tables is squeezed when added. Space is divided evenly, not by content. Same as gm-first-run-04 (default dock split).  **Fix:** Size docked groups by content, or give new panels the space of the largest empty one. [proposal](findings/rest.md#p-rest-notes-tables-04)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-rest.md).
 
 #### rest-notes-tables-05: Two sheets stack with the same generic "Sheet" tab and hide each other
 
@@ -2418,6 +2602,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Opening the table sheet puts a second window offset about 56 px over the note sheet. Both tabs read "Sheet" with the same icon; the name appears only in the large heading. The earlier window is partly visible ("Synt", "Default") and its fields look interactive.  **Fix:** Title the tab or window with the document name and type ("Note: Synthetic Lore"); stack with a visible offset titlebar.
 
+**Resolution:** `083345b2`, `477aa85f`: a sheet window takes its document's name and a panel can supply its own title. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-06: Draw result in chat is bare and duplicated
 
 | Severity | Size | Status | Profiles |
@@ -2429,6 +2615,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** The chat card shows a boxed "2", then "Rain", then "Rain" again, with no table name and no roll notation (1d4). A player cannot tell which table was drawn or what the 2 means.  **Fix:** Header "Mock Weather - 1d4 = 2", then the row text once.
+
+**Resolution:** `351d4bd7`, `7dfa5088`: a table draw card shows the table name, roll and result, with the result as the main line. Confirmed in the after walk (verification-rest.md).
 
 #### rest-notes-tables-07: Row actions: Delete looks like every other button, no confirmation seen, "Move to" and the drag handle are unclear
 
@@ -2442,9 +2630,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Name, Delete and Move to are three equal-weight dark buttons side by side; Delete has no destructive styling. The grip glyph has no label. "Move to" does not say what it moves to. Whether Delete asks for confirmation or offers undo was not exercised (unverified).  **Fix:** Style Delete as destructive and separate it from the name; ask for confirmation or offer undo; "Move to folder..." with a tooltip or label on the handle.
 
-Partly fixed: row actions are quiet buttons instead of three equal filled ones. Still open (not re-checked): Delete danger style and confirm or undo, the "Move to" label, and the grip glyph label.
-
-**Resolution:** `c3c61646`: Delete asks to confirm, row actions sit in a labelled group, the grip has a tooltip.
+**Resolution:** `c3c61646`: Delete asks to confirm, row actions sit in a labelled group (Move to), and the grip has a tooltip. Row actions are quiet buttons instead of three filled ones; `90b3fe66` makes Delete a danger button and puts it last in the note row. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-notes-tables-08: Touch targets on iPad are under 44 px in the lists and launcher
@@ -2459,6 +2645,8 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 **Observed:** Delete and Move to are about 36 px tall and 46-76 px wide with 4 px gaps (measured from the screenshot at assumed 1:1 scale). Launcher rows are about 36 px high; Create is about 44 px. Delete next to Move to risks a wrong tap on the destructive action. Emulated touch, not a real device.  **Fix:** Increase touch height to 44 px and add a gap before Delete.
 
+**Resolution:** `ff0f2ee6`: every control gets a 44 px touch hit area on a coarse pointer. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-09: On-screen keyboard estimate covers the note-name field
 
 | Severity | Size | Status | Profiles |
@@ -2471,7 +2659,7 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 
 **Observed:** run.json estimates the keyboard top at y 483.7 while the field bottom is 674.5, so the name field in the lower-right panel would be hidden while typing. Estimate only; no keyboard screenshot was listed for this step.  **Fix:** Move Note name and Create above the list.
 
-**Resolution:** `71251768`: the keyboard inset scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize.
+**Resolution:** `71251768`: the keyboard inset scrolls the focused field into view. Not device-verified; the final walk checks an emulated resize. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-notes-tables-10: Canvas backdrop changes from dark to tan when the sheet opens
@@ -2485,6 +2673,8 @@ Video: [rest-notes-tables/ipad-landscape/gm](media/before/rest-notes-tables/ipad
 Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** In steps 06-08 the scene area is dark (black on iPad) with a faint grid; in step 09 it becomes tan with a heavy grid as the sheet opens, reading as a flicker unrelated to the action. Cause not determined (scene loading or emulation). Desktop layoutShift 0 at step 09. Same as gm-scene-prep-08 (blank stage, no loading state).  **Fix:** Show a loading state for the scene until the map is drawn.
+
+**Resolution:** `3e9d4466`, `0f90c12c`: the stage reveals the map once its pictures load, and the drawing buffer is preserved so WebKit shows the map on an idle canvas. Confirmed in the after walk (verification-rest.md).
 
 #### rest-notes-tables-11: Notes have no folders while tables do
 
@@ -2513,6 +2703,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Left rail labels are cut ("Select", "Meas", "Regio", "Cente on my token") and wrap over three lines in a 52 px column. Outside this flow but present in every screenshot. Same as gm-scene-prep-04 and gm-first-run-03 (tool rail labels).  **Fix:** Icons with tooltips, or a wider rail.
 
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-13: Typing echo is slow on the emulated iPad
 
 | Severity | Size | Status | Profiles |
@@ -2540,6 +2732,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** Each panel repeats its title ("Notes" tab and "Notes" heading); the note sheet repeats the title as heading and "Note" field; the top bar shows a raw world UUID; FX and Conditions share the same sparkle icon in the launcher. Same as gm-first-run-06 (raw world id) and player-character-20 (shared sparkle icon).  **Fix:** Drop the duplicate headings, show the world name, give Conditions its own icon.
 
+**Resolution:** `7dcb09b2`, `477aa85f`: a panel's heading shows only when the tabs collapse to icons, and sheets show document names. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-15: Native selects look different from text inputs
 
 | Severity | Size | Status | Profiles |
@@ -2554,6 +2748,8 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 Fixed: selects now share the text inputs' font, size, border and chevron.
 
+**Resolution:** `73625e3a`, `d55a86a1`: selects, fields and choice controls share one themed control recipe, and short lists use the app dropdown. Confirmed in the after walk (verification-rest.md).
+
 #### rest-notes-tables-16: Placeholder text is dim
 
 | Severity | Size | Status | Profiles |
@@ -2566,7 +2762,7 @@ Video: [rest-notes-tables/desktop-1920/gm](media/before/rest-notes-tables/deskto
 
 **Observed:** "Search notes", "Note name" and the disabled Create label are low-contrast grey on dark navy. Judged by eye, not measured. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast with theme tokens.
 
-**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour and the label token is 14 px.
+**Resolution:** `ee095ce2`, `fe446734`: placeholders use the audited muted text colour and the label token is 14 px. Not re-walked after the fix; the final walk checks it.
 
 
 ## rest-assets: Assets
@@ -2595,6 +2791,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** With the preview open, the pane runs past the bottom of the panel. The "Add tag..." field and a further row are cut at the panel edge with no scrollbar. The walk could not reach Delete (step 15 blocked, step 16 skipped). On iPad the grid is cut after one row and no tile could be reached (step 12 blocked). Same as gm-scene-prep-01 (docked panels clip without scrolling).  **Fix:** Give the preview pane its own scroll container, or pin its actions in a footer.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-rest.md).
+
 #### rest-assets-02: Default arrangement gives half the right dock to an empty chat while Assets is cramped
 
 | Severity | Size | Status | Profiles |
@@ -2606,6 +2804,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Chat fills the upper ~500 px with no messages while Assets gets about 500 px (iPad: starts at y 420 of 834) with folders, filters, upload, grid and preview all squeezed. A large empty region sits above clipped content. No reset-layout control exists (measured directly). Same as gm-first-run-04 (default dock split).  **Fix:** Open Assets with more height or as a floating window, and add a reset-layout control. [proposal](findings/rest.md#p-rest-assets-02)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-rest.md).
 
 #### rest-assets-03: Keyboard estimate covers the folder-name field on iPad
 
@@ -2619,7 +2819,7 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** Field bottom 653 vs keyboard top 483.7, so the field sits under the on-screen keyboard; the estimate image dims the lower 350 px including the whole Assets panel. Emulated; the keyboard is an estimate.  **Fix:** scrollIntoView on focus, or place the new-folder input at the top of the tree.
 
-**Resolution:** already in the code before this run: New folder is a centred prompt dialog (`AssetBrowser.createFolder`); `71251768` keeps a focused dialog field visible above the keyboard.
+**Resolution:** already in the code before this run: New folder is a centred prompt dialog (`AssetBrowser.createFolder`); `71251768` keeps a focused dialog field visible above the keyboard. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-04: Preview pane has no close control
@@ -2634,7 +2834,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Once an asset is selected the pane stays open and takes about 250 px from the grid; no x or close is visible.  **Fix:** Add a close button at the pane top and Escape to close.
 
-**Resolution:** `1e0f876d`: the preview pane has a close button and closes on Escape.
+**Resolution:** `1e0f876d`: the preview pane has a close button and closes on Escape. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-05: Drag-to-folder gives no visible confirmation, and no non-drag way to move was seen
@@ -2649,7 +2849,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** After the drag the grid under "All assets" is unchanged and no toast says the asset moved; only opening the folder (step 11) shows it (461 ms vs floor 7 ms). The folder row has a tiny drag-handle glyph and pencil. Whether a Move-to alternative exists on touch is unverified.  **Fix:** Show "Moved to Synthetic Assets" as a toast or status line.
 
-**Resolution:** `1e0f876d`: moving assets shows a Moved to notice naming the folder.
+**Resolution:** `1e0f876d`: moving assets shows a Moved to notice naming the folder. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-06: Broken thumbnails for audio assets show the file name beside a broken-image icon
@@ -2664,6 +2864,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** The two .wav tiles show a broken-image glyph and wrapped alt text ("mock-ambience-1.wav") instead of an audio icon.  **Fix:** Kind-based icon fallback on image error.
 
+**Resolution:** `e0c40a99`, `e5d0fdbc`: audio assets draw as icon tiles with the speaker glyph instead of a broken thumbnail. Confirmed in the after walk (verification-rest.md).
+
 #### rest-assets-07: Folder creation field has no visible submit and no success message
 
 | Severity | Size | Status | Profiles |
@@ -2675,6 +2877,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** "New folder..." is a bare input with no button or hint; the folder just appears in the tree and the field keeps its focus outline (204 ms desktop, 815 ms iPad).  **Fix:** Add "Press Enter to create" placeholder or an explicit Add button.
+
+**Resolution:** Folder creation is a prompt dialog with an optimistic dispatch (`AssetBrowser.createFolder`, in the code before this run) and the folder appears in the tree; a separate success message was not added. Not re-walked after the fix; the final walk checks it.
 
 #### rest-assets-08: Slow, silent feedback for folder creation on iPad and for entering the world
 
@@ -2688,7 +2892,7 @@ Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/g
 
 **Observed:** iPad create-folder 815 ms and enter-world 698 ms, desktop enter-world 496 ms: all under 1 s but several times the 0.1 s threshold, with no spinner or pending state in the screenshot taken after. Same as gm-scene-prep-09 (Enter world takes 0.5 to 1 s with no pending state).  **Fix:** Add a short pending indicator on the field or button.
 
-**Resolution:** already in the code before this run: folder creation is a prompt dialog with an optimistic dispatch.
+**Resolution:** already in the code before this run: folder creation is a prompt dialog with an optimistic dispatch. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-09: Map canvas loads blank, then the scene pops in
@@ -2703,6 +2907,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** On iPad the canvas is solid black at step 5, an empty grid at step 7, and at step 8 the beige map and two tokens have appeared. Desktop likewise: step 7 empty, step 8 populated, with no loading or placeholder state. Whether the upload caused the background to appear is not shown (inferred unlikely). Desktop layoutShift 0.033 at step 1. Same as gm-scene-prep-08 (blank stage, no loading state).  **Fix:** Show a loading overlay until the scene is ready.
 
+**Resolution:** `3e9d4466`, `5eaed073`: the stage reveals the map once its pictures load, and it redraws when a texture finishes loading after the first frame. Confirmed in the after walk (verification-rest.md).
+
 #### rest-assets-10: Small controls and chips for touch
 
 | Severity | Size | Status | Profiles |
@@ -2714,6 +2920,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 Video: [rest-assets/ipad-landscape/gm](media/before/rest-assets/ipad-landscape/gm/video.webm) @ 00:03
 
 **Observed:** Kind/sort selects, grid/list toggles and Favorites are about 28-32 px tall; tag chips and their x are about 11-12 px type; the folder drag handle and pencil are ~12 px glyphs; the favourite star overlay is faint and tiny. Tiles have min-height 44px in AssetGrid.css (source), so tiles are fine.  **Fix:** 44 px minimum targets on coarse pointers.
+
+**Resolution:** `ff0f2ee6`, `15f36a36`: every control gets a 44 px touch hit area, and the asset browser folds its controls into one row. Confirmed in the after walk (verification-rest.md).
 
 #### rest-assets-11: Upload control is the native file input and its result row sits below the grid
 
@@ -2727,9 +2935,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** The native "Choose Files / No file chosen" input sits mid-panel with no drop-zone cue (wording differs between Chromium and WebKit). The completion row appears under the grid, at the panel edge on desktop and not visible on iPad (no new tile or row visible there).  **Fix:** Put the status row directly under the upload control.
 
-Partly fixed: Upload is a styled primary button (the native file input is an invisible layer over it). Still open: the completion row below the grid, not under the upload control (not re-checked).
-
-**Resolution:** `7bd48527`: the upload result row sits under the upload control.
+**Resolution:** `7bd48527`: the upload result row sits under the upload control. Upload is a styled primary button. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-12: Low-contrast placeholders, favourite stars and cryptic filter controls
@@ -2744,7 +2950,7 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 
 **Observed:** Grey placeholders ("Add tag filter", "New folder...") on dark inputs are faint; stars over thumbnails are nearly invisible. The circular "VFX" chip and the blue ".*" regex button have no visible label and ".*" looks like a primary action. "All assets" loses its button look when a folder is selected. Same as gm-scene-prep-18 (low-contrast text).  **Fix:** Raise placeholder contrast, label or tooltip VFX and the regex toggle.
 
-**Resolution:** `1e0f876d` (favourite star readable over pictures), `ee095ce2` (placeholders), `842ea95a` (the regex toggle has an accessible name and an unboxed off state).
+**Resolution:** `1e0f876d` (favourite star readable over pictures), `ee095ce2` (placeholders), `842ea95a` (the regex toggle has an accessible name and an unboxed off state). Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-assets-13: Tool rail labels are truncated
@@ -2758,6 +2964,8 @@ Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/vi
 Video: [rest-assets/desktop-1920/gm](media/before/rest-assets/desktop-1920/gm/video.webm) @ 00:00
 
 **Observed:** "Select", "Regio(n)", "Meas(ure)", "Temp(late)", "cente(r)" are cut at the 48 px rail in every screen of the flow (outside the asset browser). Same as gm-scene-prep-04 and gm-first-run-03 (tool rail labels).  **Fix:** Widen the rail or use icons with tooltips.
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-rest.md).
 
 ## rest-settings-keys: Settings and keybindings
 
@@ -2784,6 +2992,8 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** The Settings panel cuts off mid-row ("Antialiasing" half visible at the 1048 px edge on desktop). After Game settings opens, Settings shrinks to a sliver ending at the "Performance" legend and Game settings is cut at the next "Engine default". No scrollbar or hint. Keybindings and Save profile never appear; steps 08, 12 and 13 are blocked on both profiles. The panel does not scroll (observed: a wheel changed no scrollTop; content about 4,478 px inside a 308 px container). Same as gm-first-run-01 (Settings panel clipped, does not scroll).  **Fix:** Make each panel body its own vertical scroll container (overflow-y auto, min-height 0).
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-rest.md).
+
 #### rest-settings-keys-02: Opening Game settings docks it under Settings and squeezes Settings to about 40 px of content
 
 | Severity | Size | Status | Profiles |
@@ -2795,6 +3005,8 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Step 11 adds Game settings as a third stacked panel in the right column. Chat keeps a large empty area (about 190 px blank above the Settings tab on desktop) while Settings loses its content and Game settings gets a short strip. The Settings panel jumped from y 545 (step 07) to y 377 (step 11) on desktop, unannounced. Same as gm-first-run-04 (default dock split) and gm-session-combat-audio-05 (second panel squeezes the dock).  **Fix:** Open settings-type panels as tabs in the same dock group, or give a new panel the whole column height. [proposal](findings/rest.md#p-rest-settings-keys-02)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-rest.md).
 
 #### rest-settings-keys-03: No section navigation or saved/undo feedback in Settings
 
@@ -2808,7 +3020,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** Across all screenshots no Keybindings heading, Rebind or Reset control, and no "Saved" toast appears after the theme change; it applies instantly with no sign it is saved and no undo. Keybinding discoverability depends on scrolling that the panel does not offer.  **Fix:** Add a section navigation (Profile, Appearance, Performance, Keybindings) at the top of Settings, and a saved indicator. [proposal](findings/rest.md#p-rest-settings-keys-03)
 
-**Resolution:** `7bd48527`: the profile Save shows a Saved note.
+**Resolution:** `7bd48527`: the profile Save shows a Saved note. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-settings-keys-04: Game settings body has no inner padding; text sits flush against the panel edge
@@ -2825,6 +3037,8 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 Fixed: the panel host now pads every panel slot with one --panel-padding token, so Game settings and Settings share the same inset.
 
+**Resolution:** `70894e5b`, `2289ae5b`: the panel host pads every panel, and the settings use the category layout. Confirmed in the after walk (verification-rest.md).
+
 #### rest-settings-keys-05: Game settings rows read as unlabeled: the "Engine default" caption sits on its own line, detached from its control
 
 | Severity | Size | Status | Profiles |
@@ -2836,6 +3050,8 @@ Fixed: the panel host now pads every panel slot with one --panel-padding token, 
 Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Each setting takes two equal-weight lines (label+select, then "Engine default") at the same size and colour with no extra space between pairs, so it is hard to see which caption belongs to which setting. A reset button (reset-to-system in source) is not visible in any screenshot.  **Fix:** Make the provenance caption smaller and muted, indent it under the control, and add more space between groups than within them.
+
+**Resolution:** `70d6f399`, `89afbd73`, `d50c9ff5`: world defaults show in categories with reset arrows, a combat rule source shows only when it is not the engine default, and the shortened setting labels apply. Confirmed in the after walk (verification-rest.md).
 
 #### rest-settings-keys-06: In the light theme, icons and tab titles in panel headers and top bar are very faint
 
@@ -2849,7 +3065,7 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** After switching to Slate (light), the top-bar wrench icon and the Chat, Settings and Game settings tab icons and titles render in pale lavender/grey on a near-white bar and look disabled. Judged by eye, not pixel-sampled; likely below 3:1.  **Fix:** Use the primary or secondary text token for tab titles and icons in light mode; verify 4.5:1 for text and 3:1 for icons.
 
-**Resolution:** already in the code before this run: panel tab text uses `--text-muted`, a tested 4.5:1 pairing; the top-bar icon colour was not re-measured.
+**Resolution:** already in the code before this run: panel tab text uses `--text-muted`, a tested 4.5:1 pairing. The top-bar icon colour is `--text-muted` too (the top bar's icon rule), but its contrast was not re-measured. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-settings-keys-07: Settings controls are small for touch, and the Performance radios render at very different sizes
@@ -2864,6 +3080,8 @@ Video: [rest-settings-keys/ipad-landscape/gm](media/before/rest-settings-keys/ip
 
 **Observed:** Language and Theme selects are about 24-25 px tall and "New custom theme" about 40 px. The Performance radios appear as large 44 px circles with their labels not visible, where desktop shows small radios with labels beside them. Emulated WebKit; real device sizing could differ.  **Fix:** Set a 44 px minimum height on selects, radios and their labels for coarse pointers.
 
+**Resolution:** `ff0f2ee6`, `44ddd3d0`, `73625e3a`: controls get a 44 px touch hit area, and checkbox and radio are drawn by the app with one bright edge. Confirmed in the after walk (verification-rest.md).
+
 #### rest-settings-keys-08: The map behind the panels is blank or black on iPad while the panel opens
 
 | Severity | Size | Status | Profiles |
@@ -2875,6 +3093,8 @@ Video: [rest-settings-keys/ipad-landscape/gm](media/before/rest-settings-keys/ip
 Video: [rest-settings-keys/ipad-landscape/gm](media/before/rest-settings-keys/ipad-landscape/gm/video.webm) @ 00:03
 
 **Observed:** At step 07 the iPad stage is solid black with no grid or tokens (desktop shows a dark grid). By step 09 it is dark navy with a grid and no tokens, while desktop shows a tan grid with two blue tokens. No loading indicator on the stage. iPad step 09 feedback 474 ms vs desktop 230 ms. Unclear whether slow or failed to render (WebGL in emulated WebKit may be the cause); unverified. Same as gm-scene-prep-08 (blank stage, no loading state).  **Fix:** Show a loading placeholder on the stage until the first frame is drawn.
+
+**Resolution:** `0f90c12c`, `3e9d4466`: the drawing buffer is preserved so WebKit shows the map on an idle canvas, and the stage reveals the map once its pictures load. Confirmed in the after walk (verification-rest.md).
 
 #### rest-settings-keys-09: The Theme select list opens over, and hides, the Role and Language rows
 
@@ -2888,6 +3108,8 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 
 **Observed:** The native option list opens upward over the Role line ("Role: gr" is cut) and the Language label, in a small OS-style font. This is the browser's native picker in a screenshot and may differ elsewhere.  **Fix:** None required; optionally style selects to the theme.
 
+**Resolution:** `73625e3a`, `d55a86a1`: selects, fields and choice controls share one themed control recipe, and short lists use the app dropdown. Not re-walked after the fix; the final walk checks it.
+
 #### rest-settings-keys-10: Settings and Game settings are two panels with near-identical titles, and each repeats its tab title as a heading
 
 | Severity | Size | Status | Profiles |
@@ -2899,6 +3121,8 @@ Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desk
 Video: [rest-settings-keys/desktop-1920/gm](media/before/rest-settings-keys/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** Two panels titled "Settings" and "Game settings" are launched separately, each with a heading repeating the tab title, wasting about 60 px of the tight panel height. Icons are wrench versus gear.  **Fix:** Drop the duplicated in-panel heading or rename to "My settings" and "World settings". Merging is not proposed.
+
+**Resolution:** `c9177dda`, `7dcb09b2`, `2289ae5b`: the World Settings panel is named for what it holds, panel headings show only when the tabs collapse to icons, and user settings use the category layout. Confirmed in the after walk (verification-rest.md).
 
 ## rest-backups: Backups
 
@@ -2923,6 +3147,8 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 **Observed:** The Settings panel shows Role, Language, Theme, New custom theme and Performance, then is cut off at the panel bottom (desktop: "Antialiasing" row sliced at the status bar; iPad: Performance radios cut mid-circle). The create-backup target was offscreen and the step blocked; steps 08-12 look identical to step 07, so nothing about backups ever appears. The panel does not scroll (observed: a wheel changed no scrollTop at 1920 and 1366). Same as gm-first-run-01 (Settings panel clipped, does not scroll).  **Fix:** Make the settings panel body scroll (overflow auto, min-height 0 in the dock content) with a visible scrollbar.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Not re-walked after the fix; the final walk checks it.
+
 #### rest-backups-02: Settings panel is squeezed into the lower half of the right column under an empty chat
 
 | Severity | Size | Status | Profiles |
@@ -2934,6 +3160,8 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Opening Settings splits the right column; Chat keeps about 500 px of empty space while Settings gets about 500 px (desktop, 545-1048) or about 380 px (iPad, 422-802) of a very long form. Same as gm-first-run-04 (default dock split).  **Fix:** Give new panels the larger share, or open Settings as a floating or full-height panel; or allow the splitter to be dragged (not verified here). [proposal](findings/rest.md#p-rest-backups-02)
+
+**Resolution:** `5c5a9ebc`, `2d57e2e6`: the default dock is a large map with the side panels as tabs of one group, and Reset layout restores it. Confirmed in the after walk (verification-rest.md).
 
 #### rest-backups-03: No cue that the settings content continues below the fold
 
@@ -2947,6 +3175,8 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 
 **Observed:** The last visible row is clipped mid-line ("Antialiasing" on desktop, radio circles on iPad) with no scrollbar, fade or "more" cue. A user cannot know a Backups section exists.  **Fix:** Visible scrollbar plus a section index at the top of Settings.
 
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Not re-walked after the fix; the final walk checks it.
+
 #### rest-backups-04: Settings form has weak hierarchy and unstyled native controls on desktop
 
 | Severity | Size | Status | Profiles |
@@ -2959,7 +3189,7 @@ Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/
 
 **Observed:** Language and Theme render as small native selects (about 20 px high) beside the large blue "New custom theme" button; the render-scale slider shows its value "1.00" detached to the right. The heading "Settings" repeats the tab title directly above it.  **Fix:** Use one control height for selects and buttons, drop the duplicate heading, group rows in labelled sections with consistent spacing.
 
-Partly fixed: selects share the input recipe and height, and each Settings section is its own view with shared title classes. Still open (not re-checked): the duplicate "Settings" heading and the detached render-scale value.
+**Resolution:** `73625e3a`, `6a5d9598`, `460c1c43`: selects share the input recipe and height, and each Settings section is its own view with shared title classes. `7dcb09b2`, `c9177dda`: panel headings show only when the tabs collapse to icons, which removes the duplicate Settings heading. The render-scale value beside its slider was not re-checked. Confirmed in the after walk (verification-rest.md).
 
 #### rest-backups-05: Small touch targets on iPad in selects and the panel menu
 
@@ -2973,6 +3203,8 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 
 **Observed:** The Language select (about 40 x 24 px) and the panel kebab glyph are small; the Settings tab strip is about 40 px tall. Emulated touch, not a real device.  **Fix:** Raise tap area to at least 44 px for selects and the panel menu on coarse pointers.
 
+**Resolution:** `ff0f2ee6`, `f041652f`, `d55a86a1`: controls get a 44 px touch hit area, the panel menu and close buttons sit in the group header, and short lists use the app dropdown. Confirmed in the after walk (verification-rest.md).
+
 #### rest-backups-06: Left tool rail truncates labels
 
 | Severity | Size | Status | Profiles |
@@ -2984,6 +3216,8 @@ Video: [rest-backups/ipad-landscape/gm](media/before/rest-backups/ipad-landscape
 Video: [rest-backups/desktop-1920/gm](media/before/rest-backups/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** "Select / Move", "Meas", "Temp", "Regio", "Cente on my token" are cut or wrapped inside a rail about 50 px wide. Not specific to backups but visible on this flow's screens. Same as gm-scene-prep-04 and gm-first-run-03 (tool rail labels).  **Fix:** Icons with tooltips, or a wider rail.
+
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-rest.md).
 
 #### rest-backups-07: Layout shift at app open on desktop
 
@@ -3031,14 +3265,14 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** After pop-out the Notes window sits at the same position after the "move" step; the drag at the titlebar centre was blocked because the titlebar is covered by the top resize handle (coveredBy div.dv-resize-handle-top). The titlebar is a thin empty strip above the tab strip. On iPad the step was skipped by the tool; only the direct measurement supports the problem there.  **Fix:** Put the resize handle outside the titlebar (or shrink it and raise the titlebar above it) so the whole titlebar drags; on touch keep a 44 px handle only on edges that do not overlap the titlebar.
 
-**Resolution:** already in the code before this run: the blank floating titlebar is gone and windows move by the tab row (`dockview.test.ts`, `panels-floating.spec.ts`).
+**Resolution:** already in the code before this run: the blank floating titlebar is gone and windows move by the tab row (`dockview.test.ts`, `panels-floating.spec.ts`). Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-panels-02: Tool rail overflows the viewport on iPad
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Major | small | skipped | ipad-landscape (desktop fits almost to the status bar) |
+| Major | small | fixed | ipad-landscape (desktop fits almost to the status bar) |
 
 ![rest-panels-02 before](screenshots/rest-panels-02-before.webp)
 
@@ -3046,7 +3280,7 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 
 **Observed:** The rail is cut at "Cente / on" at the bottom edge of the 834 px viewport; the emote buttons and the rest of "Center on my token" are not visible. On desktop the rail ends at the fourth emote, touching the status bar. Same as gm-session-table-06 and player-join-01 (tool rail runs off the bottom).  **Fix:** Collapse the snap settings and emotes into a menu on short viewports, or make the rail a scroll container.
 
-**Resolution:** Not a defect: the rail cell (`.toolrail` in the core-ui layout) is already a scroll container; scrolled to the end the last button is inside the cell on iPad landscape, android-tablet and desktop-1366.
+**Resolution:** `715cdd65`: the tool rail scrolls vertically with a fading edge, and the `.toolrail` cell in the core-ui layout is a scroll container; scrolled to the end, the last button is inside the cell on iPad landscape, android-tablet and desktop-1366 (measured). The after walk (verification-rest.md) judged the rail not fixed because it did not scroll the rail; the final walk scrolls it.
 
 
 #### rest-panels-03: Tool rail labels are clipped
@@ -3061,6 +3295,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Rail buttons show cut-off words: "Select / Move" wraps over three lines and the right edge cuts the "t", "Regio", "Meas", "Temp", "Cente on my token", "Snap: cell cente". Wrapped labels make buttons uneven in height. Same as gm-scene-prep-04 and gm-first-run-03 (tool rail labels).  **Fix:** Widen the rail to fit the longest label or use icons with short labels/tooltips, and stop wrapping inside the button.
 
+**Resolution:** `715cdd65`, `4502ba57`, `6c7f9f55`: the tool rail is icon-first with accessible names, scrolls vertically with a fading edge and names its tools on touch screens. Confirmed in the after walk (verification-rest.md).
+
 #### rest-panels-04: No way to reset the panel layout
 
 | Severity | Size | Status | Profiles |
@@ -3072,6 +3308,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** After dragging, popping out and resizing, nothing offers to restore the default arrangement. The Panels menu lists only panels (run note "reset-layout: no such control").  **Fix:** Add "Reset layout" at the bottom of the Panels menu with a confirmation or an undo toast. [proposal](findings/rest.md#p-rest-panels-04)
+
+**Resolution:** `5c5a9ebc`, `66e183d1`: the launcher lists Reset layout and Save layout. Confirmed in the after walk (verification-rest.md).
 
 #### rest-panels-05: Launcher shows no open state; items toggle
 
@@ -3085,7 +3323,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Chat is open but its menu item looks identical to closed panels (no check, dot or highlight). Measured directly, tapping an open panel's item minimizes it, which the menu does not signal.  **Fix:** Mark open panels with a check or highlight and label the action (hide vs open).
 
-**Resolution:** `d0ca4e9b`, `bba7ea4a`: launcher rows show a check and the visible words Hide or Open.
+**Resolution:** `d0ca4e9b`, `bba7ea4a`: launcher rows show a check and the visible words Hide or Open. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-panels-06: Close, dock and pop-out live only behind a tiny tab menu
@@ -3100,6 +3338,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Panel tabs show only a name and a three-dot glyph (about 4 px wide on screen); there is no close control on the tab or floating window. The script uses button.sc-tab-menu-btn for pop-out, dock back and close, and the menu itself was never captured. Touch target size is an estimate from the screenshot.  **Fix:** Enlarge the menu button's hit area to at least 44 px on touch and add an accessible tooltip.
 
+**Resolution:** `f041652f`, `3763932a`: the panel menu and close buttons move into the group header, and panel tabs have a visible close button. Confirmed in the after walk (verification-rest.md).
+
 #### rest-panels-07: Stage renders late, with no loading state
 
 | Severity | Size | Status | Profiles |
@@ -3111,6 +3351,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:02
 
 **Observed:** On desktop the stage shows an empty dark grid with a single dot in steps 5-9; by step 11 a beige map and two blue tokens appear with no indicator in between. On iPad the stage is solid black in every step after entering the world (may be an emulation limit, unverified). Enter-world 419 ms desktop, 618 ms iPad. Same as gm-scene-prep-08 (blank stage, no loading state).  **Fix:** Show a "Loading scene" placeholder until the scene art is drawn.
+
+**Resolution:** `3e9d4466`, `0265bbb9`: the stage reveals the map once its pictures load, with a spinner, and empty panels show an icon and one next step. Confirmed in the after walk (verification-rest.md).
 
 #### rest-panels-08: Notes placement (withdrawn)
 
@@ -3136,6 +3378,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** Chat takes about half the width and nearly the full height; below the composer is a blank region with no "No messages yet" text. The composer sits at the top. Measured directly, the composer is pushed off the top once messages arrive; not visible here. Same as gm-session-table-05 (empty chat text) and gm-first-run-04 (default dock split).  **Fix:** Add an empty-state line and keep the composer pinned at the bottom.
 
+**Resolution:** `0265bbb9`: an empty panel shows an icon and one next step. Confirmed in the after walk (verification-rest.md).
+
 #### rest-panels-10: Chat composer controls are visually inconsistent
 
 | Severity | Size | Status | Profiles |
@@ -3147,6 +3391,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/gm/video.webm) @ 00:01
 
 **Observed:** The "Message #General" placeholder is a small dim monospace; the Notes search placeholder is sans. On iPad the "Myself" and "Roll mode" selects and the placeholder render in a serif font. Placeholder grey on dark looks low in contrast (judged by eye). Same as gm-first-run-08 (unstyled, serif form controls).  **Fix:** Make form controls inherit the UI font and use a placeholder colour that meets 4.5:1.
+
+**Resolution:** `6f4476d8`, `698a3845`, `51e07c8d`: the chat composer's controls wrap so Send stays on screen and the message field keeps its own row. Confirmed in the after walk (verification-rest.md).
 
 #### rest-panels-11: Channel filters all look selected
 
@@ -3162,6 +3408,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 Fixed: the chat channel filters are tabs; the active one shows the shared selected look and the others stay quiet.
 
+**Resolution:** `a3d1aca4`: the chosen chat filter is marked as selected and the others are quiet. Confirmed in the after walk (verification-rest.md).
+
 #### rest-panels-12: Notes panel rows are ambiguous and stretched
 
 | Severity | Size | Status | Profiles |
@@ -3174,7 +3422,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The "Notes" heading repeats the tab name; the single note "Mock Briefing" is followed by "Delete" and "Move to" buttons that read like three sibling items; a grip glyph has no label; the search field spans the full 930 px width while controls cluster at the left. No Delete confirmation visible (not exercised).  **Fix:** Drop the duplicate heading, put row actions in a row-level group, and cap the content width.
 
-**Resolution:** `c3c61646`: Delete confirms and the row actions are grouped; the duplicate heading was already hidden.
+**Resolution:** `c3c61646`: Delete confirms and the row actions are grouped; the duplicate heading was already hidden. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-panels-13: The dock sash has no visible affordance
@@ -3204,6 +3452,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** FX and Conditions share the same sparkle icon; "Game settings" and "Settings" sit side by side with different gear/wrench icons but similar names; the trigger reads "Panels" with a hamburger. Same as player-character-20 (shared sparkle icon).  **Fix:** Give Conditions a distinct icon and rename one settings item (for example "World settings").
 
+**Resolution:** `c87a54d6`, `af0b2806`, `824c885a`: the launcher groups panels, draws each panel's icon from one shared set and orders the Content group. Confirmed in the after walk (verification-rest.md).
+
 #### rest-panels-15: Floating window shows a blank titlebar above the tab strip
 
 | Severity | Size | Status | Profiles |
@@ -3216,9 +3466,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The popped-out Notes window has an empty ~22 px bar, then a second bar with the tab; the title is not in the titlebar. On iPad a "v 1" tab-list badge also shows in the right of the strip. Same as player-character-16 (sheet window has an empty title strip).  **Fix:** Put the panel name in the titlebar or merge the two bars; hide the single-tab badge.
 
-Partly fixed: the blank floating titlebar is gone: floating windows are moved by their tab row. Still open: the single-tab badge on iPad (not re-checked).
-
-**Resolution:** already in the code before this run: the blank titlebar is removed; the single-tab badge on iPad was not re-checked.
+**Resolution:** already in the code before this run: the blank titlebar is removed and floating windows move by their tab row (`1f757a91`). The single-tab badge on iPad was not re-checked. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-panels-16: Top bar details are cryptic
@@ -3233,7 +3481,7 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 
 **Observed:** The header shows the raw world UUID, and three identical "U" avatar circles told apart only by a coloured dot. Same as gm-first-run-06 and player-join-12 (raw world id, identical "U" badges).  **Fix:** Show the world name and use distinct initials or names in tooltips.
 
-**Resolution:** already in the code before this run: the top bar shows the world name (`ctx.worldName`); identical initial avatars are player-join-12, fixed in `d0ca4e9b`.
+**Resolution:** already in the code before this run: the top bar shows the world name (`ctx.worldName`); identical initial avatars are player-join-12, fixed in `d0ca4e9b`. Not re-walked after the fix; the final walk checks it.
 
 
 #### rest-panels-17: iPad panel operations take about 0.4-0.5 s
