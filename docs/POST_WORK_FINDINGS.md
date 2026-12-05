@@ -1339,3 +1339,37 @@ are observations awaiting triage, not committed work.
   and waited out the 6-minute timeout; the round number was read before the rewind landed. Both are test
   bugs and are fixed (8 of 8 repeats pass). One world re-entry flake in a repeat run is unexplained.
   Status: Resolved, with one unexplained flake logged in `OPEN_BUGS.md`.
+
+- Title: UX audit: the iPad profiles ran in Playwright WebKit on Windows. Summary: the walk's two iPad profiles
+  are Playwright WebKit with touch emulation, not a device. That build cannot drive touch drags or swipes
+  (those steps record skipped), and its screenshot of a WebGL canvas turns blank after any resize of the
+  canvas bitmap (measured with a 15-line page that has no Shadowcat code; the drawing buffer stays
+  correct and Chromium shows the fault 0 of 6 times). The first fallback was a manual WebKit path in the
+  walk; the stage steps read drawn pixels instead of a screenshot. Findings judged only on iPad stage
+  captures need a real-iPad check, which is logged in `TODO.md`. Status: Needs Review.
+
+- Title: UX audit: builder commits swept other lanes' lines. Summary: several parallel lanes edited the same
+  whole files (the locale catalog `en.ts`, `docs/site/guides/creating-a-module.md`) in one working tree
+  and committed by path, so a lane's commit carried other lanes' uncommitted hunks and some lanes' keys
+  landed inside another lane's commit (for example the keys of the entry, scene-browser and asset-browser
+  lanes). The content is in history, but a commit can name a change it does not hold alone, and a single
+  commit does not build without its siblings. Status: Needs Review.
+
+- Title: UX audit: the commit gate failed on another lane's in-progress file. Summary: `pnpm gate:commit`
+  runs over the whole tree, so a lane's commit failed on a lint error in a file another lane was still
+  writing (a props-doc error in `ActorsPanel.svelte`, a docs error in `TourOverlay.svelte`, lint errors in an
+  untracked probe script, and an unused-import typecheck error in an untracked walk probe spec). Each
+  lane waited and retried until the other file was clean or gone. Status: Needs Review (whether lanes
+  sharing a tree should commit through a gate scoped to their own paths).
+
+- Title: UX audit: some fixes were read from code, not re-walked. Summary: 15 of the 55 findings still open
+  at the last triage were judged already addressed by reading the code and tests (for example
+  `CombatTrackerPanel`'s busy state and the shared pressed-button rule), and four more were judged not
+  code defects from the finding text and a measurement of timing in an emulator. Their statuses rest on that
+  reading; the final walk re-checks them. The lane tests for the label token (14 px, app wide) and the
+  placeholder colour were measured in Chromium only, and the lane's new tests were not run against the old
+  code to see them fail. Status: Needs Review.
+
+- Title: UX audit: attribution trailers differ between commits. Summary: dispatches named `Claude Opus 5.5`
+  while the session's attribution instruction named `Claude Sonnet 5.5`, so the trailers of some commits on
+  this branch differ from the rest. History is immutable, so they were not rewritten. Status: Needs Review.

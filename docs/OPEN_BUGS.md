@@ -56,47 +56,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
 
-## UX audit — map background disappears between set-grid-size and choose-wall-tool (suspected)
-
-- [Medium, UNDIAGNOSED — product defect not excluded] On the iPad profiles the viewed scene shows tan background tiles
-  through set-grid-size, then only a dark empty grid after the wall tool is chosen, although the two
-  preceding actions were blocked. A "No background" tap that fell through or a stage re-render on
-  scene view are possible causes. Report id gm-scene-prep-BUG-01 in `docs/ux-audit/ux-audit.md`.
-
-## UX audit — combat tracker status text "Current turn" ends without a name (suspected)
-
-- [Medium, UNDIAGNOSED — product defect not excluded] After Start the summary reads "Round 1
-  Current turn" with no name on every profile; combatants are also listed as "Unnamed". Report id
-  gm-session-combat-audio-BUG-02 in `docs/ux-audit/ux-audit.md`. Seen again in the player
-  cycle as player-play-BUG-04.
-
-## UX audit — end-my-turn not yet confirmed for a seated player (suspected)
-
-- [Medium, UNDIAGNOSED — product defect not excluded] App-placed tokens are linked and resolve
-  their owner through their actor by design; the walk seed never set the actor's owner, which is
-  now fixed, so a combatant added from an owned token is stamped with that owner. Whether the
-  player then sees the turn indicator and the end-my-turn control is unconfirmed until a combat
-  walk reaches a player's turn (begin-combat never completed in the walk). Report id
-  player-play-BUG-02 in `docs/ux-audit/ux-audit.md`. Approved for fixing.
-
-## UX audit — Present to players changes the note's Default access (suspected)
-
-- [Low, UNDIAGNOSED — product defect not excluded] Default access reads "No access" before
-  "Present to players" is pressed and "Can view" after, with no message saying so. It may be
-  intended. Report id player-play-BUG-03 in `docs/ux-audit/ux-audit.md`.
-
-## UX audit — dragging a player's own selected token returns "No route to that point." (suspected)
-
-- [Medium, UNDIAGNOSED — product defect not excluded] The token stayed in place and the toast
-  appeared. The walk script's drag target may have been an unroutable cell (walls are visible),
-  so this is unconfirmed. Report id player-play-BUG-05 in `docs/ux-audit/ux-audit.md`.
-
-## UX audit — tablet chat composer textarea is squeezed
-
-- [Medium, CONFIRMED] On tablet the chat panel is about 320px wide, and the composer's textarea is
-  squeezed into a narrow column. The composer row layout is owner item player-join-02 in
-  `docs/ux-audit/ux-audit.md`.
-
 ## UX audit — tablet audio "Listen as" select overruns the panel edge
 
 - [Low, CONFIRMED] On the android-tablet profile the audio panel's "Listen as" select runs past the

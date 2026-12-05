@@ -1019,3 +1019,27 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
 ## Combat — Previous round refused after history has dropped records
 
 - [Low, FIXED] Once retention had dropped any record, a Previous round that would land on the oldest retained record was always refused, because nothing recorded where a round started. Fixed: each `TurnRecord` carries `round_start`, so Previous round reaches the oldest kept round and is refused only when that round's start was dropped; stored records without the mark keep the old rule.
+
+## UX audit — functional bugs closed by the audit
+
+- [Medium, FIXED] The map background vanished on a scene with no authored bounds (gm-scene-prep-BUG-01).
+  Cause (measured): such a scene uses 100 by 100 cells at 100 px, the fit clamps at `FIT_MIN_SCALE`, and
+  a picture at the origin lies outside the framed view. Fixed: choosing a background sizes the scene to
+  the picture, the bounds follow the drawn picture (size times scale plus offset) when the grid or the
+  picture changes, and a new pick clears the scale and offset.
+- [Medium, FIXED] The combat tracker status read "Round 1 Current turn" with no name and no highlighted row
+  (gm-session-combat-audio-BUG-02, player-play-BUG-04). Fixed: the status names the combatant and the
+  row is highlighted. Read: the after walk's status text names the combatant on iPad landscape and
+  desktop-1920.
+- [Medium, FIXED] End-my-turn was unconfirmed for a seated player whose combatant came from an app-placed
+  token (player-play-BUG-02). Token ownership resolves through the linked actor (`effectiveOwner`) and the
+  walk seed sets the actor's owner. Read: the after walk passes the turn to the next combatant's row.
+- [Low, NOT A PRODUCT BUG] Present to players raising the note's Default access from No access to Can view
+  (player-play-BUG-03) is the design: presenting a note lets every player view it. The missing message is
+  fixed: the GM's notice now says so.
+- [Medium, NOT A PRODUCT BUG] The player's own-token drag returning "No route to that point."
+  (player-play-BUG-05) came from an unroutable target cell in the walk script; the walk's own-token drag
+  now passes, and the notice names the likely causes.
+- [Medium, FIXED] On tablet the chat composer's message field was squeezed into a narrow column
+  (player-join-02). Fixed: the message field takes a full row under the pickers. Read: the after walk on
+  ipad-portrait shows the field full width.

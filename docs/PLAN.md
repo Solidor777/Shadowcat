@@ -139,11 +139,9 @@ Remaining, in order:
   (subsystem rustdoc path under `/api/rust/`, TypeDoc package pages under `/api/ts/`, relevant
   guide/protocol/module portal pages), via the reviewed skill-update gate.
 
-## UX audit — second audit
+## UX audit — final walk
 
-The UX audit decisions are built (see [`HISTORY.md`](HISTORY.md)'s UX audit decisions entry). Remaining:
-launch the second audit with the same skills to find anything left or new, then act on the held owner
-questions in [`TODO.md`](TODO.md) ("Awaiting an owner decision") and the two real-device checks.
+The UX audit and its decisions are built (see [`HISTORY.md`](HISTORY.md)'s UX audit entries). Remaining: the final verification walk after the merge, the two real-device checks in [`TODO.md`](TODO.md) ("Needs the final CI pass or a physical device"), and the six approved findings in [`TODO.md`](TODO.md) ("Approved UX audit findings (not built)").
 
 ## Cross-cutting (not deferred)
 - Data migrations: NONE are built pre-customers — `migrations/0001_init.sql` is a single
