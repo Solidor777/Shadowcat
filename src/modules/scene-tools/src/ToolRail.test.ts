@@ -448,13 +448,13 @@ test("pan-to-owned pans the camera to the average of the viewer's own tokens on 
     context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
   });
   const button = screen.getByTestId("pan-to-owned");
-  expect(button.hasAttribute("disabled")).toBe(false);
+  expect(button.hasAttribute("aria-disabled")).toBe(false);
   await fireEvent.click(button);
   // The average of the two S1 tokens this user owns; another user's token and the token on S2 are excluded.
   expect(pans).toEqual([[200, 300]]);
 });
 
-test("pan-to-owned is disabled, and pans nowhere, when the viewer owns no token on the viewed scene", async () => {
+test("pan-to-owned is unavailable, says why on a tap, and pans nowhere, when the viewer owns no token on the viewed scene", async () => {
   const pans: unknown[][] = [];
   const scene = new SceneInteractionBridge();
   scene.attach(fakeSceneHost({ panToPoint: (x, y) => pans.push([x, y]) }));
@@ -462,9 +462,11 @@ test("pan-to-owned is disabled, and pans nowhere, when the viewer owns no token 
     context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
   });
   const button = screen.getByTestId("pan-to-owned");
-  expect(button.hasAttribute("disabled")).toBe(true);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
   await fireEvent.click(button);
   expect(pans).toEqual([]);
+  // A tap explains why in a status bubble.
+  expect(screen.getByRole("status").textContent).toBe("tools.panToOwnedTokensNone");
 });
 
 test("the Fit button asks the scene host to fit the visible map", async () => {

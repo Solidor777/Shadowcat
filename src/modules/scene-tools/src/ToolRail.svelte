@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, Icon, ICONS, longPressLabel, ownedTokenIds, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, Icon, ICONS, longPressLabel, ownedTokenIds, disabledReason, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
@@ -467,14 +467,14 @@
   {/if}
 
   <!-- Camera shortcut for every role: centers on the average position of the viewer's own
-       tokens on the viewed scene; disabled while the viewer owns none there. -->
+       tokens on the viewed scene; unavailable (with a tap-to-read reason) while the viewer owns none there. -->
   <button
     type="button"
     class="tool icon-only"
-    disabled={ownedTokens.length === 0}
     aria-label={t("tools.panToOwnedTokens")}
     data-testid="pan-to-owned"
-    title={t("tools.panToOwnedTokens")}
+    title={ownedTokens.length === 0 ? `${t("tools.panToOwnedTokens")}: ${t("tools.panToOwnedTokensNone")}` : t("tools.panToOwnedTokens")}
+    use:disabledReason={{ disabled: ownedTokens.length === 0, reason: t("tools.panToOwnedTokensNone") }}
     onclick={panToOwnedTokens}
   >
     <Icon svg={ICONS.panToOwned} />

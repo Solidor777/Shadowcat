@@ -653,6 +653,7 @@ export const en: Messages = {
   "tools.shareRuler": "Share my ruler",
   "tools.ping": "Ping",
   "tools.panToOwnedTokens": "Center on my tokens",
+  "tools.panToOwnedTokensNone": "You have no token on this scene to center on.",
   "tools.fit": "Fit",
   "tools.edgeArrow": "Go to token",
   "tools.wall": "Wall",
