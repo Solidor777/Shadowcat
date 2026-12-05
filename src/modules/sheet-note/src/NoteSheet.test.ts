@@ -10,6 +10,7 @@ import {
   canWritePath,
   type WireDocument,
 } from "@shadowcat/core";
+import { plural } from "@shadowcat/ui-kit";
 import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import NoteSheet from "./NoteSheet.svelte";
 
@@ -438,23 +439,46 @@ describe("NoteSheet present to players", () => {
     expect(presented).toEqual(["n1"]);
   });
 
-  it("confirms to the GM with the number of other members and that players can now view the note", async () => {
-    const notices: string[] = [];
-    const doc = buildNoteDoc("w1", "Handout", "# Hi", { id: "n1", owner: SELF });
-    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
-    const context = setAppContextForTest({
-      documents,
-      role: "gm",
-      selfId: SELF,
-      members: new Map([[SELF, "GM"], ["u-a", "Ann"], ["u-b", "Bo"]]),
-      canEdit: () => true,
-      notes: { present: async () => {} },
-      notify: (m: string, level?: string) => notices.push(`${level}:${m}`),
+  describe("the presented notice states how many online players it went to", () => {
+    /** Presents a note as the GM with the given roster and presence, returning the raised notices. */
+    async function presentWith(members: [string, string][], presence: [string, boolean][]): Promise<string[]> {
+      const notices: string[] = [];
+      const doc = buildNoteDoc("w1", "Handout", "# Hi", { id: "n1", owner: SELF });
+      const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+      const context = setAppContextForTest({
+        documents,
+        role: "gm",
+        selfId: SELF,
+        members: new Map([[SELF, "GM"], ...members]),
+        presence: new Map([[SELF, true], ...presence]),
+        plural,
+        canEdit: () => true,
+        notes: { present: async () => {} },
+        notify: (m: string) => notices.push(m),
+      });
+      const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
+      await fireEvent.click(getByTestId("note-present"));
+      await tick();
+      return notices;
+    }
+
+    it("counts only the other members who are online", async () => {
+      const notices = await presentWith(
+        [["u-a", "Ann"], ["u-b", "Bo"], ["u-c", "Cy"]],
+        [["u-a", true], ["u-b", false]],
+      );
+      expect(notices).toEqual(["Presented to 1 player who is online. Presenting a note lets every player view it."]);
     });
-    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
-    await fireEvent.click(getByTestId("note-present"));
-    await tick();
-    expect(notices).toEqual(["info:sheetNote.presented"]);
+
+    it("uses the plural form for several players", async () => {
+      const notices = await presentWith([["u-a", "Ann"], ["u-b", "Bo"]], [["u-a", true], ["u-b", true]]);
+      expect(notices).toEqual(["Presented to 2 players who are online. Presenting a note lets every player view it."]);
+    });
+
+    it("says 0 players when nobody else is online", async () => {
+      const notices = await presentWith([["u-a", "Ann"]], [["u-a", false]]);
+      expect(notices).toEqual(["Presented to 0 players who are online. Presenting a note lets every player view it."]);
+    });
   });
 
   it("surfaces the server's refusal as a notification", async () => {
