@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     getAppContext,
+    confirmDialog,
     ContextMenu,
     Icon,
     ICONS,
@@ -184,16 +185,27 @@
     moveOpenFor = moveOpenFor === doc.id ? null : doc.id;
   }
 
-  /** Deletes a note; the delete button and the context menu's Delete item both call this.
+  /** Deletes a note after the shared confirm dialog; the delete button and the context menu's
+   * Delete item both call this. Cancelling leaves the note untouched.
    * @param doc The note to delete.
+   * @returns Resolves once the dialog is answered and, when confirmed, the delete is dispatched.
    * @example
    * ```
    * // private function; wired to the delete button and the context menu
    * declare const doc: WireDocument;
-   * deleteNote(doc);
+   * void deleteNote(doc);
    * ```
    */
-  function deleteNote(doc: WireDocument): void {
+  async function deleteNote(doc: WireDocument): Promise<void> {
+    const confirmed = await confirmDialog(ctx, {
+      titleKey: "notes.deleteTitle",
+      messageKey: "notes.deleteBody",
+      messageParams: { name: doc.name ?? t("sheetNote.untitled") },
+      confirmLabelKey: "notes.delete",
+      cancelLabelKey: "notes.deleteCancel",
+      danger: true,
+    });
+    if (!confirmed) return;
     ctx.dispatchIntent([{ op: "delete", doc }]);
   }
 
@@ -216,7 +228,7 @@
   function contextItems(doc: WireDocument): ContextMenuItem[] {
     const items: ContextMenuItem[] = [{ id: "open", labelKey: "notes.open", action: () => openNote(doc) }];
     if (ctx.role === "gm") items.push({ id: "move", labelKey: "notes.moveTo", action: () => toggleMove(doc) });
-    if (ctx.canDelete(doc)) items.push({ id: "delete", labelKey: "notes.delete", action: () => deleteNote(doc) });
+    if (ctx.canDelete(doc)) items.push({ id: "delete", labelKey: "notes.delete", action: () => void deleteNote(doc) });
     return items;
   }
 
@@ -272,6 +284,7 @@
           data-testid="note-drag-handle"
           data-note-id={node.doc.id}
           aria-label={t("notes.dragHandle")}
+          title={t("notes.dragHandle")}
           onpointerdown={(e) => onDragStart(level, node.doc, e)}
         ><Icon svg={ICONS.grip} /></button>
       {/if}
@@ -286,26 +299,32 @@
       {/if}
       <button
         type="button"
+        class="open"
         data-testid="note-open"
         data-note-id={node.doc.id}
         onclick={() => openNote(node.doc)}
       >{node.doc.name ?? t("sheetNote.untitled")}</button>
-      {#if ctx.role === "gm"}
-        <button
-          type="button"
-          data-testid="note-move"
-          data-note-id={node.doc.id}
-          onclick={() => toggleMove(node.doc)}
-        >{t("notes.moveTo")}</button>
-      {/if}
-      {#if ctx.canDelete(node.doc)}
-        <button
-          type="button"
-          class="btn-danger"
-          data-testid="note-delete"
-          data-note-id={node.doc.id}
-          onclick={() => deleteNote(node.doc)}
-        >{t("notes.delete")}</button>
+      {#if ctx.role === "gm" || ctx.canDelete(node.doc)}
+        <div class="actions" role="group" aria-label={t("notes.rowActions")} data-testid="note-actions">
+          {#if ctx.role === "gm"}
+            <button
+              type="button"
+              data-testid="note-move"
+              data-note-id={node.doc.id}
+              title={t("notes.moveToTitle")}
+              onclick={() => toggleMove(node.doc)}
+            >{t("notes.moveTo")}</button>
+          {/if}
+          {#if ctx.canDelete(node.doc)}
+            <button
+              type="button"
+              class="btn-danger"
+              data-testid="note-delete"
+              data-note-id={node.doc.id}
+              onclick={() => void deleteNote(node.doc)}
+            >{t("notes.delete")}</button>
+          {/if}
+        </div>
       {/if}
     </div>
     {#if moveOpenFor === node.doc.id}
@@ -343,5 +362,8 @@
   .row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
   .row.drop-after { box-shadow: 0 2px 0 var(--accent); }
   .drag-handle { min-width: 44px; user-select: none; }
+  // The name takes the free width; the actions group sits at the row's end, apart from it.
+  .open { flex: 1 1 auto; min-width: 0; text-align: start; overflow-wrap: anywhere; }
+  .actions { display: flex; gap: var(--gap-group); margin-inline-start: auto; }
   .row button { min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
 </style>

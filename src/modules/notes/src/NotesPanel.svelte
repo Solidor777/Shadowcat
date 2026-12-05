@@ -92,7 +92,8 @@
 </section>
 
 <style lang="scss">
-  .notes { display: flex; flex-direction: column; gap: var(--gap-row); }
+  // The content is capped so the search field and the rows do not stretch across a wide panel.
+  .notes { display: flex; flex-direction: column; gap: var(--gap-row); max-width: 40rem; }
   .search { min-height: 44px; }
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }

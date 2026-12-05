@@ -3,6 +3,7 @@ import { render, fireEvent } from "@testing-library/svelte";
 import { DocumentStore, buildNoteDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import NotesPanel from "./NotesPanel.svelte";
+import panelSource from "./NotesPanel.svelte?raw";
 
 const SELF = "u-self";
 
@@ -150,5 +151,11 @@ describe("NotesPanel primary button", () => {
     const primaries = container.querySelectorAll(".btn-primary");
     expect(primaries.length).toBe(1);
     expect(primaries[0]?.textContent).toBe("notes.newNote");
+  });
+});
+
+describe("NotesPanel layout", () => {
+  it("caps the content width so the search field and rows do not span a wide panel", () => {
+    expect(panelSource).toMatch(/\.notes \{[^}]*max-width: 40rem;/);
   });
 });
