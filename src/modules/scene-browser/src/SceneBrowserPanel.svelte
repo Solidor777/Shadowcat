@@ -163,9 +163,9 @@
 
   /**
    * **Configure** — deep-links the game-settings panel to this scene's per-scene section.
-   * Changes no document and no other client's view, unlike `activate`/`view` above: it only
-   * selects the scene in `ctx.sceneSelection` (read by the game-settings panel to choose its
-   * section) and opens that panel.
+   * Changes no document and no other client's view, unlike `activate`/`view` above: it selects
+   * the scene in `ctx.sceneSelection` (read by the game-settings panel to choose its scene),
+   * requests the `scene` category through `ctx.settingsNav`, and opens that panel.
    * @param sceneId The scene document id to deep-link to.
    * @returns Nothing; side effects only (selection + panel open).
    * @example
@@ -177,11 +177,13 @@
    */
   function configure(sceneId: string): void {
     ctx.sceneSelection.select(sceneId);
+    ctx.settingsNav.open("game-settings:panel", "scene");
     ctx.panels.open("game-settings:panel");
   }
 
   /**
-   * Creates a new, empty scene document in the current world. Does not activate or view it — a
+   * Creates a new, empty scene document in the current world and marks it as the fresh row, which
+   * scrolls into view and is highlighted for a moment. Does not activate or view it — a
    * GM must separately `activate`/`view` the new scene once it appears in the list.
    * @returns Nothing; dispatches a create intent as a side effect.
    * @example
@@ -191,8 +193,25 @@
    * ```
    */
   function create(): void {
-    ctx.dispatchIntent([{ op: "create", doc: buildSceneDoc(ctx.world) }]);
+    const doc = buildSceneDoc(ctx.world);
+    freshSceneId = doc.id;
+    ctx.dispatchIntent([{ op: "create", doc }]);
   }
+
+  /** The id of the scene just created, while its row is highlighted; `null` when none is. */
+  let freshSceneId = $state<string | null>(null);
+  /** How long the new row stays highlighted, in milliseconds. */
+  const FRESH_HIGHLIGHT_MS = 2500;
+  // Once the created scene's row exists, scroll it into view and clear the highlight after a pause.
+  $effect(() => {
+    const id = freshSceneId;
+    // Reading `scenes` re-runs this when the created scene reaches the store.
+    const row = id === null || !scenes.some((s) => s.id === id) ? undefined : [...(listEl?.children ?? [])].find((li) => (li as HTMLElement).dataset.sceneId === id);
+    if (!row) return;
+    row.scrollIntoView({ block: "nearest" });
+    const timer = setTimeout(() => (freshSceneId = null), FRESH_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  });
 
   /**
    * Sets (or clears, when `assetId` is `null`) a scene's `engine.background`, OCC-dispatched with
@@ -386,7 +405,7 @@
     {#each scenes as scene, i (scene.id)}
       {@const src = thumbSrc(scene)}
       {@const status = thumbState(src)}
-      <li class:active={scene.id === activeSceneId} class:viewed={scene.id === viewedSceneId}>
+      <li data-scene-id={scene.id} class:active={scene.id === activeSceneId} class:viewed={scene.id === viewedSceneId} class:fresh={scene.id === freshSceneId}>
         <div class="row" {...rowHandlers(scene.id)}>
           <div class="thumb" aria-busy={status === "loading" ? "true" : undefined}>
             {#if src}
@@ -472,6 +491,11 @@
   }
   .list li.viewed {
     border-color: var(--accent);
+  }
+  /* The just-created row: a filled accent ring, shown without motion. */
+  .list li.fresh {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
   }
   .row {
     display: flex;

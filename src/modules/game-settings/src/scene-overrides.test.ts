@@ -414,6 +414,21 @@ describe("per-scene overrides", () => {
     expect((await readOptions(sel)).selected).toBe("sB");
   });
 
+  it("the per-scene section is headed with the name of the scene it edits", async () => {
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const sA = { ...buildSceneDoc("w1", {}, "sA"), name: "The Sunken Temple", created_at: 1 };
+    const sB = { ...buildSceneDoc("w1", {}, "sB"), created_at: 2 };
+    const store = gmStoreWith(ws, sA, sB);
+    const selection = new SceneSelection();
+    const t = (key: string, params?: Record<string, unknown>): string => (params ? key + ":" + Object.values(params).join(",") : key);
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, sceneSelection: selection, t: t as never }) });
+    await tick();
+    expect(screen.getByText("gameSettings.scene.sectionTitle:The Sunken Temple", { selector: "summary" })).toBeTruthy();
+    selection.select("sB");
+    await tick();
+    expect(screen.getByText("gameSettings.scene.sectionTitle:sceneBrowser.sceneLabel:2", { selector: "summary" })).toBeTruthy();
+  });
+
   it("the scene picker shows the scene's name, not its raw UUID", async () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     const sA = { ...buildSceneDoc("w1", {}, "sA"), name: "The Sunken Temple" };

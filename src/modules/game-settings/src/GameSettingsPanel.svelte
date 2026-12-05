@@ -274,6 +274,13 @@
   /** Whether a scene exists to edit. */
   const hasScene = $derived(scene !== undefined && ssys !== undefined);
 
+  /** The heading of the per-scene section: names the scene it edits (its name, else its place in
+   * the scene list). A string, so a document edit that leaves it unchanged does not rebuild `categories`. */
+  const sceneSectionTitle = $derived.by((): string => {
+    const index = scenes.findIndex((s) => s.id === scene?.id);
+    return ctx.t("gameSettings.scene.sectionTitle", { name: scene?.name ?? ctx.t("sceneBrowser.sceneLabel", { n: index + 1 }) });
+  });
+
   /** The built-in pages, in display order. A page with no section is absent for a viewer who cannot
    * edit the world settings. */
   const builtins: SettingsCategory[] = $derived.by(() => {
@@ -309,7 +316,7 @@
       page("dice", [{ id: "dice", label: ctx.t("gameSettings.dice.title"), render: diceBody, present: hasDice }]),
       page("chat", [{ id: "chat", label: ctx.t("gameSettings.chat.title"), render: chatBody, present: hasChat }]),
       page("audio", [{ id: "audio", label: ctx.t("gameSettings.audio.title"), render: audioBody, present: ready }]),
-      page("scene", [{ id: "scene", label: ctx.t("gameSettings.scene.title"), render: sceneBody, present: hasScene }]),
+      page("scene", [{ id: "scene", label: sceneSectionTitle, render: sceneBody, present: hasScene }]),
     ];
   });
 

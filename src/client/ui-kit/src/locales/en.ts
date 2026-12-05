@@ -55,6 +55,7 @@ export const en: Messages = {
   "topbar.pause.resume": "Unpause",
   "topbar.pause.promptTitle": "Pause the game",
   "topbar.pause.promptMessage": "Players cannot move tokens or use combat controls while the game is paused. Chat, dice, doors and sheets keep working. You can add a note for everyone.",
+  "topbar.pause.promptLabel": "Note for players (optional)",
   "topbar.pause.promptPlaceholder": "Back in 5 minutes",
   "topbar.pause.promptConfirm": "Pause",
   "topbar.pause.promptCancel": "Cancel",

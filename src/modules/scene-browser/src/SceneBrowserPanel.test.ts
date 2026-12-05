@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, within } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
-import { SceneInteractionBridge, SceneSelection } from "@shadowcat/ui-kit";
+import { DocumentStore, type WireDocument, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
+import { SceneInteractionBridge, SceneSelection, SettingsNav } from "@shadowcat/ui-kit";
 
 // Suppress listAssets fetch: the panel calls listAssets in an $effect which hits /api/... in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {
@@ -214,6 +214,37 @@ describe("SceneBrowserPanel", () => {
     await chooseFromMenu(utils, 1, "configure");
     expect(selection.configureSceneId).toBe("sB");
     expect(opened).toEqual(["game-settings:panel"]);
+  });
+
+  it("Configure also asks game-settings for its scene category", async () => {
+    const store = seed();
+    const settingsNav = new SettingsNav();
+    const context = setAppContextForTest({ documents: store, store, role: "gm", settingsNav });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "configure");
+    expect(settingsNav.pending("game-settings:panel")).toBe("scene");
+  });
+
+  it("Create scrolls the new row into view and highlights it, then clears the highlight", async () => {
+    vi.useFakeTimers();
+    const scrolled: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push((this as HTMLElement).dataset.sceneId);
+    };
+    const store = seed();
+    const sent: { op: string; doc: WireDocument }[][] = [];
+    const context = setAppContextForTest({ documents: store, store, role: "gm", world: "w1", dispatchIntent: (ops) => sent.push(ops as never) });
+    const { getByRole, container } = render(SceneBrowserPanel, { context });
+    await fireEvent.click(getByRole("button", { name: /create/i }));
+    const created = sent[0][0].doc;
+    store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops: [{ op: "create", doc: created }] });
+    await vi.advanceTimersByTimeAsync(0);
+    const row = container.querySelector(`li[data-scene-id="${created.id}"]`) as HTMLElement;
+    expect(row.classList.contains("fresh")).toBe(true);
+    expect(scrolled).toEqual([created.id]);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(row.classList.contains("fresh")).toBe(false);
+    vi.useRealTimers();
   });
 
   it("Create dispatches a new scene document", async () => {
