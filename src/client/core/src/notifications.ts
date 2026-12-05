@@ -35,6 +35,10 @@ export interface Notification {
     /** Invoked once when the user clicks the action; the notification
      * dismisses itself alongside. */
     run: () => void;
+    /** Names the kind of offer this action makes. A newer push with the same `key` and placement
+     * replaces a live (visible or queued) notification carrying that key, so at most one such
+     * offer is live and an older one cannot be pressed after it has been superseded. */
+    key?: string;
   };
   /** Present while the notification tracks an in-flight operation; the host never auto-dismisses
    * it and never dismisses it on a row click, so the operation's owner ends it with `dismiss`. */
@@ -83,8 +87,9 @@ export class NotificationCenter {
    * one in place instead of stacking.
    * @param level Severity, driving visual treatment.
    * @param message The message text (already resolved/interpolated).
-   * @param action An optional call-to-action (`{ label, run }`, both
-   * pre-resolved) the host renders as a button beside the dismiss control.
+   * @param action An optional call-to-action (`{ label, run, key? }`, label pre-resolved) the host
+   * renders as a button beside the dismiss control; a `key` makes a newer push with the same key
+   * and placement replace the older notification.
    * @param progress An optional in-flight progress the host renders as a bar; update it with `update`.
    * @param placement An optional placement; notices with equal placements stack together, and an
    * identical push merges only with a notice of the same placement.
@@ -109,6 +114,12 @@ export class NotificationCenter {
     placement?: CardPlacement,
   ): string {
     const id = `n${this.#nextId++}`;
+    if (action?.key !== undefined) {
+      const superseded = (n: Notification): boolean =>
+        n.action?.key === action.key && placementKey(n.placement) === placementKey(placement);
+      this.#items = this.#items.filter((n) => !superseded(n));
+      this.#queue = this.#queue.filter((n) => !superseded(n));
+    }
     const notification: Notification = {
       id,
       level,

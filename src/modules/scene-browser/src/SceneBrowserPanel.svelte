@@ -135,14 +135,14 @@
       t("sceneBrowser.activated", { name }),
       "info",
       undefined,
-      old === null ? undefined : { label: t("sceneBrowser.undo"), run: () => reactivate(old) },
+      old === null ? undefined : { label: t("sceneBrowser.undo"), run: () => reactivate(old), key: "scene-activated" },
     );
   }
 
   /**
    * Makes the given scene the active one for everyone; the Undo button of the activation notice runs it.
    * The OCC pre-image is the scene active when the button is pressed, so a switch made in between is
-   * overwritten on purpose.
+   * overwritten on purpose. A scene deleted since the notice appeared is never made active.
    * @param sceneId The scene document id to make active.
    * @returns Nothing; dispatches an intent as a side effect.
    * @example
@@ -153,7 +153,7 @@
    * ```
    */
   function reactivate(sceneId: string): void {
-    if (!ws) return;
+    if (!ws || !scenes.some((s) => s.id === sceneId)) return;
     ctx.dispatchIntent([buildUpdate(ws.id, [{ path: "/engine/activeScene", old: activeSceneId, value: sceneId }])]);
   }
 
@@ -227,6 +227,7 @@
     ctx.notify(t("sceneBrowser.created", { name: sceneDisplayName(doc.name, scenes.length, t) }), "info", undefined, {
       label: t("sceneBrowser.view"),
       run: () => view(doc.id),
+      key: "scene-created",
     });
   }
 

@@ -219,6 +219,34 @@ describe("SceneBrowserPanel", () => {
     expect(undo.changes[0]).toMatchObject({ path: "/engine/activeScene", old: "sA", new: "sA" });
   });
 
+  it("Undo when the earlier active scene has been deleted dispatches nothing", async () => {
+    const store = seed();
+    const sent: unknown[] = [];
+    const notices: { action?: { label: string; run: () => void } }[] = [];
+    const context = setAppContextForTest({
+      documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops),
+      notify: (_message, _level, _placement, action) => notices.push({ action }),
+    });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "activate");
+    store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops: [{ op: "delete", doc: store.get("sA")! }] } as never);
+    notices[0].action!.run();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the activation and creation notices carry replacement keys, so a newer one supersedes an older one", async () => {
+    const store = seed();
+    const notices: { action?: { key?: string } }[] = [];
+    const context = setAppContextForTest({
+      documents: store, store, role: "gm", world: "w1", dispatchIntent: () => {},
+      notify: (_message, _level, _placement, action) => notices.push({ action }),
+    });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "activate");
+    await fireEvent.click(utils.getByRole("button", { name: /create/i }));
+    expect(notices.map((n) => n.action?.key)).toEqual(["scene-activated", "scene-created"]);
+  });
+
   it("Create shows a notice whose View button views the new scene", async () => {
     const store = seed();
     const sent: { op: string; doc: WireDocument }[][] = [];

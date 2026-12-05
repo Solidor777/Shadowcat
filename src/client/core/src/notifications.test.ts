@@ -210,4 +210,29 @@ describe("NotificationCenter progress", () => {
     center.push("info", "Saved.", undefined, undefined, { screen: "top-right" });
     expect(center.items.map((n) => n.placement?.screen)).toEqual(["bottom-middle", undefined, "top-right"]);
   });
+
+  it("a push whose action has the same key as a live notice replaces it, visible or queued", () => {
+    const center = new NotificationCenter();
+    const older = center.push("info", "Active: A", { label: "Undo", run: () => {}, key: "k" });
+    const newer = center.push("info", "Active: B", { label: "Undo", run: () => {}, key: "k" });
+    expect(center.items.map((n) => n.id)).toEqual([newer]);
+    expect(center.items.some((n) => n.id === older)).toBe(false);
+    for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS; i++) center.push("warning", `w${i}`);
+    center.push("info", "Active: C", { label: "Undo", run: () => {}, key: "k" });
+    center.push("info", "Active: D", { label: "Undo", run: () => {}, key: "k" });
+    for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS + 1; i++) {
+      const warning = center.items.find((n) => n.level === "warning");
+      if (warning) center.dismiss(warning.id);
+    }
+    expect(center.items.filter((n) => n.action?.key === "k").map((n) => n.message)).toEqual(["Active: D"]);
+  });
+
+  it("actions with different keys, or with no key, do not replace each other", () => {
+    const center = new NotificationCenter();
+    center.push("info", "One", { label: "Undo", run: () => {}, key: "a" });
+    center.push("info", "Two", { label: "Undo", run: () => {}, key: "b" });
+    center.push("info", "Three", { label: "Undo", run: () => {} });
+    center.push("info", "Four", { label: "Undo", run: () => {} });
+    expect(center.items).toHaveLength(4);
+  });
 });
