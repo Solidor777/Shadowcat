@@ -111,6 +111,9 @@
     return createArrowGroup({
       getItems: () => [...root.querySelectorAll<HTMLElement>(":scope > .sc-overflow-visible > button")],
       orientation: "horizontal",
+      // The only aria-disabled buttons here are items with a reason (the disabledReason action), which
+      // explain themselves on activation, so every one stays reachable by arrow keys.
+      focusableWhenDisabled: () => true,
     }).attach(root);
   });
 

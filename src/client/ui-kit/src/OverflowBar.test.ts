@@ -144,4 +144,27 @@ describe("OverflowBar arrow keys", () => {
     expect(document.activeElement).toBe(buttons[1]);
     expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
   });
+
+  it("lets a keyboard user arrow onto a disabled item with a reason and read it on activation, while a natively disabled item is skipped", async () => {
+    stubObserver(1000);
+    stubWidths();
+    const items = [
+      { id: "a", icon: ICONS.more, label: "Item A", onclick: vi.fn() },
+      { id: "b", icon: ICONS.more, label: "Item B", onclick: vi.fn(), disabled: true, reason: "Needs a GM" },
+      { id: "c", icon: ICONS.more, label: "Item C", onclick: vi.fn(), disabled: true },
+      { id: "d", icon: ICONS.more, label: "Item D", onclick: vi.fn() },
+    ];
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    const a = screen.getByRole("button", { name: "Item A" });
+    const b = screen.getByRole("button", { name: "Item B" });
+    a.focus();
+    await fireEvent.keyDown(a, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(b);
+    // A native button turns Enter and Space into a click; jsdom does not, so the click stands in for both keys.
+    await fireEvent.click(b);
+    expect(document.body.querySelector('[role="status"]')?.textContent).toBe("Needs a GM");
+    await fireEvent.keyDown(b, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item D" }));
+  });
 });
