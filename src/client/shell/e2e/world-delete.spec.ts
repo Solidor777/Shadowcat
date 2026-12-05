@@ -16,7 +16,8 @@ test("world delete: type-the-name confirm removes the world server-side", async 
   await openPanel(page, "settings:panel");
   await page.getByRole("button", { name: "Leave world", exact: true }).click();
   const row = page.locator("li", { hasText: worldName });
-  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await row.getByRole("button", { name: "Actions", exact: true }).click({ timeout: 10_000 });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click({ timeout: 10_000 });
   await row
     .getByLabel("Type the world name to confirm deletion")
     .fill(worldName);
@@ -51,13 +52,16 @@ test("world select: a long unbroken world name stays inside the card at a phone 
   await expect(row).toBeVisible();
   const cardBox = await card.boundingBox();
   const enterBox = await row.getByRole("button", { name: new RegExp(worldName) }).boundingBox();
-  const deleteBox = await row.getByRole("button", { name: "Delete", exact: true }).boundingBox();
-  if (!cardBox || !enterBox || !deleteBox) throw new Error("row geometry missing");
+  const menuBox = await row.getByRole("button", { name: "Actions", exact: true }).boundingBox();
+  if (!cardBox || !enterBox || !menuBox) throw new Error("row geometry missing");
   expect(enterBox.x).toBeGreaterThanOrEqual(cardBox.x);
-  expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  // No standing Delete button: a miss-tap beside the world entry cannot reach it.
+  await expect(row.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
 
-  // Arming Delete shows the confirm row: its input and button stay inside the card.
-  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  // Arming Delete from the row menu shows the confirm row: its input and button stay inside the card.
+  await row.getByRole("button", { name: "Actions", exact: true }).click({ timeout: 10_000 });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click({ timeout: 10_000 });
   const confirmInput = row.getByLabel("Type the world name to confirm deletion");
   await confirmInput.fill(worldName);
   const inputBox = await confirmInput.boundingBox();

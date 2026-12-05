@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { WorldEntry } from "@shadowcat/types";
   import { listWorlds, createWorld, acceptInvite, deleteWorld } from "../entryApi";
-  import { t } from "@shadowcat/ui-kit";
+  import { t, ContextMenu, RowMenuButton, type ContextMenuRequest } from "@shadowcat/ui-kit";
 
   let {
     onEnter,
@@ -25,6 +25,8 @@
   let status = $state("");
   /** True once an enter was requested; the shell navigates away, so the enter buttons stay disabled. */
   let entering = $state(false);
+  /** The row menu of one world while it is open; `null` when closed. */
+  let rowMenu = $state<ContextMenuRequest | null>(null);
 
   /**
    * Enter `world`: show a one-line notice naming the world and role, disable the
@@ -51,7 +53,7 @@
    * @param id The world id whose delete-confirmation row is being toggled.
    * @example
    * ```
-   * // module-private; not part of the public API — bound to the delete button
+   * // module-private; not part of the public API — run by the row menu's Delete item
    * declare const world: WorldEntry;
    * armDelete(world.id);
    * ```
@@ -196,9 +198,11 @@
             <span class="chevron" aria-hidden="true">›</span>
           </button>
           {#if world.role === "gm"}
-            <button class="btn-danger" onclick={() => armDelete(world.id)}>
-              {t("worlds.delete")}
-            </button>
+            <RowMenuButton
+              getItems={() => [{ id: "delete", labelKey: "worlds.delete", danger: true, action: () => armDelete(world.id) }]}
+              label={t("worlds.actions")}
+              onOpen={(request) => (rowMenu = request)}
+            />
           {/if}
         </div>
         {#if confirmingDelete === world.id}
@@ -242,6 +246,9 @@
       {joining ? t("worlds.joining") : t("worlds.redeem")}
     </button>
   </form>
+  {#if rowMenu}
+    <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+  {/if}
 </main>
 
 <style lang="scss">
@@ -264,7 +271,7 @@
     display: grid;
     gap: var(--gap-row);
   }
-  /* A full spacing step between the enter and Delete buttons keeps a miss-tap off the destructive one. */
+  /* A full spacing step between the enter button and the row menu button keeps a miss-tap off the menu. */
   li .row {
     display: flex;
     gap: var(--space-4);
@@ -304,8 +311,7 @@
     min-width: 0;
   }
   @media (pointer: coarse) {
-    button.btn-danger-filled,
-    button.btn-danger {
+    button.btn-danger-filled {
       min-height: var(--input-height-coarse);
     }
   }

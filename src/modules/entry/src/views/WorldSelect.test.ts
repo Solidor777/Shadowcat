@@ -9,6 +9,18 @@ import * as api from "../entryApi";
 afterEach(() => vi.restoreAllMocks());
 
 /**
+ * Open the row menu of the first world and choose its Delete item, which arms the typed-name confirmation.
+ * @example
+ * ```
+ * await armFirstWorldDelete();
+ * ```
+ */
+async function armFirstWorldDelete(): Promise<void> {
+  await fireEvent.click(await screen.findByRole("button", { name: "Actions" }));
+  await fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+}
+
+/**
  * Read the `max-width` the `.entry` rule declares in a view's stylesheet. jsdom does not apply
  * component styles, so the declared source value is the observable.
  * @param source The view's source text, from a `?raw` import.
@@ -85,8 +97,8 @@ test("delete affordance is gm-only and arms on exact name", async () => {
   const del = vi.spyOn(api, "deleteWorld").mockResolvedValue(undefined);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
 
-  expect(await screen.findAllByRole("button", { name: "Delete" })).toHaveLength(1);
-  await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(await screen.findAllByRole("button", { name: "Actions" })).toHaveLength(1);
+  await armFirstWorldDelete();
   const confirm = screen.getByRole("button", { name: "Delete forever" }) as HTMLButtonElement;
   expect(confirm.disabled).toBe(true);
   await fireEvent.input(screen.getByLabelText(/Type the world name/), {
@@ -108,9 +120,7 @@ test("delete failure shows the delete error", async () => {
   vi.spyOn(api, "deleteWorld").mockRejectedValue(new Error("403"));
   render(WorldSelect, { props: { onEnter: vi.fn() } });
 
-  await fireEvent.click(
-    await screen.findByRole("button", { name: "Delete" }),
-  );
+  await armFirstWorldDelete();
   await fireEvent.input(screen.getByLabelText(/Type the world name/), {
     target: { value: "Alpha" },
   });
@@ -163,17 +173,28 @@ test("World select has exactly one primary button", async () => {
   expect(primary[0].textContent?.trim()).toBe("Create world");
 });
 
-test("World select's Delete button is the danger outline", async () => {
+test("World select shows no standing Delete button: Delete is a danger item in the row menu", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
-  const del = await screen.findByRole("button", { name: "Delete" });
-  expect(del.classList.contains("btn-danger")).toBe(true);
+  await screen.findByRole("button", { name: "Actions" });
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  expect(screen.getByRole("menuitem", { name: "Delete" }).classList.contains("danger")).toBe(true);
+});
+
+test("choosing Delete from the row menu deletes nothing until the typed name is confirmed", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
+  const del = vi.spyOn(api, "deleteWorld").mockResolvedValue(undefined);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  await armFirstWorldDelete();
+  expect(del).not.toHaveBeenCalled();
+  expect((screen.getByRole("button", { name: "Delete forever" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("World select's delete confirm button is the filled danger", async () => {
   vi.spyOn(api, "listWorlds").mockResolvedValue([{ id: "w1", name: "Alpha", role: "gm" }]);
   render(WorldSelect, { props: { onEnter: vi.fn() } });
-  await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  await armFirstWorldDelete();
   const confirm = screen.getByRole("button", { name: "Delete forever" });
   expect(confirm.classList.contains("btn-danger-filled")).toBe(true);
 });
@@ -265,6 +286,6 @@ test("each world row carries a decorative chevron that leaves the accessible nam
   expect(chevron?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("Delete sits a full spacing step away from the enter button", () => {
+test("the row menu button sits a full spacing step away from the enter button", () => {
   expect(ruleBody("li .row")).toMatch(/gap:\s*var\(--space-4\);/);
 });
