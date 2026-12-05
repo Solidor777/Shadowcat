@@ -557,10 +557,12 @@
     color: var(--text-muted);
   }
   /* The paused note is a direct child of the rail. A full-width basis would shrink every tool
-   * button in the compact row, so it takes its content width up to a readable cap and wraps there. */
+   * button in the compact row, so it takes its content width up to a readable cap and wraps there.
+   * The cap keeps the sentence to two lines in the bundled UI font: two label-size lines fit the
+   * touch-target height, a third would make the strip taller while paused. */
   .tool-rail > .hint {
     flex: 0 0 auto;
-    max-width: 14rem;
+    max-width: 20rem;
   }
 
   /* Compact bottom strip: lay tools out horizontally with overflow scroll
