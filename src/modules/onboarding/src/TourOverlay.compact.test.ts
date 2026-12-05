@@ -36,13 +36,13 @@ function open() {
 }
 
 describe("TourOverlay on a narrow screen", () => {
-  it("renders the card as a bottom sheet without computed coordinates", () => {
+  it("places the card by its step's placement, as on a wide screen", () => {
     viewportFlag.compact = true;
     const { view } = open();
     const card = view.getByTestId("tour-card");
-    expect(card.classList.contains("sheet")).toBe(true);
-    expect(card.style.left).toBe("");
-    expect(card.style.top).toBe("");
+    expect(card.classList.contains("sheet")).toBe(false);
+    expect(card.style.left).not.toBe("");
+    expect(card.style.top).not.toBe("");
   });
 
   it("dismisses on a downward touch swipe past the threshold", async () => {
@@ -67,11 +67,10 @@ describe("TourOverlay on a narrow screen", () => {
 });
 
 describe("TourOverlay on a wide screen", () => {
-  it("positions the card next to the target instead of as a sheet", () => {
+  it("places the card by its step's placement", () => {
     viewportFlag.compact = false;
     const { view } = open();
     const card = view.getByTestId("tour-card");
-    expect(card.classList.contains("sheet")).toBe(false);
     expect(card.style.left).not.toBe("");
     expect(card.style.top).not.toBe("");
   });

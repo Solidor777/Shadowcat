@@ -26,7 +26,7 @@
 
   /** Padding in pixels the spotlight keeps around the target's box. */
   const SPOTLIGHT_PAD = 4;
-  /** Downward drag distance in pixels that dismisses the bottom sheet. */
+  /** Downward drag distance in pixels that dismisses the card on a touch screen. */
   const SWIPE_DISMISS_PX = 64;
 
   // The element focused before the tour opened; focus returns to it when the overlay closes.
@@ -125,7 +125,7 @@
     if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus();
   });
 
-  /** Remembers where a touch drag on the bottom sheet started.
+  /** Remembers where a touch drag on the card started, on the compact layout.
    * @param event The pointer-down event on the card.
    * @example
    * ```
@@ -136,7 +136,7 @@
     swipeStartY = compact && event.pointerType === "touch" ? event.clientY : null;
   }
 
-  /** Ends the tour when a touch drag on the bottom sheet moved far enough downward.
+  /** Ends the tour when a touch drag on the card moved far enough downward.
    * @param event The pointer-up event on the card.
    * @example
    * ```
@@ -176,7 +176,6 @@
     {/if}
     <div
       class="card sc-enter-drop"
-      class:sheet={compact}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -184,7 +183,7 @@
       tabindex="-1"
       data-testid="tour-card"
       bind:this={cardEl}
-      use:placedCard={{ placement: cardPlacement, enabled: !compact, stacked: false }}
+      use:placedCard={{ placement: cardPlacement, stacked: false }}
       onpointerdown={onPointerDown}
       onpointerup={onPointerUp}
       onpointercancel={() => (swipeStartY = null)}
@@ -246,14 +245,6 @@
     border-radius: var(--radius-2);
     box-shadow: var(--shadow-elevated);
   }
-  /* Narrow screens: a bottom sheet spanning the width, dismissed by a downward swipe. */
-  .card.sheet {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: auto;
-    border-radius: var(--radius-2) var(--radius-2) 0 0;
-  }
   p {
     margin: 0;
   }
@@ -279,7 +270,7 @@
   @media (prefers-reduced-motion: no-preference) {
     :global(:root:not([data-reduced-motion])) .spotlight,
     :global(:root:not([data-reduced-motion])) .scrim,
-    :global(:root:not([data-reduced-motion])) .card:not(.sheet) {
+    :global(:root:not([data-reduced-motion])) .card {
       transition:
         left var(--motion-panel) var(--motion-ease),
         top var(--motion-panel) var(--motion-ease),

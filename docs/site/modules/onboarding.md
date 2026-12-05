@@ -120,8 +120,8 @@ online repository, because no world (and so no served guide) exists at that poin
 
 ## Touch, keyboard and motion
 
-- The step card is a bottom sheet on a compact viewport, with 44 px buttons; a
-  downward touch drag on the sheet ends the tour.
+- The step card is placed by its step's placement on every viewport, with 44 px buttons; on a
+  compact viewport a downward touch drag on the card ends the tour.
 - Escape ends the tour, through the shared Escape coordinator at modal priority.
 - Focus is trapped inside the card, moves to the Next button on each step, and
   returns to the previously focused element when the tour ends.
