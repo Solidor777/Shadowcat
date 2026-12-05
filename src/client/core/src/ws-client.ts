@@ -781,6 +781,11 @@ export class WsClient {
    * when no error arrives within the window. The three settle paths are exactly:
    * that timer, a `chat_error` reject, and a disconnect reject. */
   private chatPending: SilencePending = new Map();
+  /** In-flight `presentNote` requests: `request_id` -> the presented note's id. The server answers a
+   * successful present with the `present_note` broadcast, which every connection receives (the
+   * presenting GM included) and which carries no `request_id`; the broadcast's `note_id` is what
+   * settles the matching `chatPending` entry early. */
+  private presentRequests = new Map<string, string>();
   /** In-flight door toggles, keyed by request_id — the same asymmetric settle shape as
    * `chatPending` (ONLY a rejection replies, as a `door_toggle_error` frame; success is the
    * broadcast Event echo, which carries no `request_id` correlation), kept as its own map so
@@ -1665,6 +1670,7 @@ export class WsClient {
         );
         break;
       case "present_note":
+        this.settlePresented(msg.note_id);
         this.safeEmit(() =>
           this.opts.handlers.onPresentNote?.({ noteId: msg.note_id, presentedBy: msg.presented_by }),
         );
@@ -2245,8 +2251,9 @@ export class WsClient {
     return p;
   }
 
-  /** GM-only: ask the server to tell every connected client to open a shared note. Resolves/
-   * rejects like `sendChatMessage`; a refusal (not a GM, unknown note, note not shared with
+  /** GM-only: ask the server to tell every connected client to open a shared note. Resolves as
+   * soon as the server's `present_note` broadcast for the note arrives (the presenter receives it
+   * too), or after `CHAT_ERROR_WINDOW_MS` of silence; a refusal (not a GM, unknown note, note not shared with
    * players, rate limit) rejects via a correlated `chat_error`.
    * @param noteId The `note` document to present.
    * @returns Resolves (void) once the request is accepted; rejects with the server's
@@ -2266,8 +2273,31 @@ export class WsClient {
   presentNote(noteId: string): Promise<void> {
     const request_id = randomUuid();
     const p = this.trackChatOp(request_id);
+    this.presentRequests.set(request_id, noteId);
+    const forget = (): void => void this.presentRequests.delete(request_id);
+    p.then(forget, forget);
     this.send({ type: "present_note", request_id, note_id: noteId });
     return p;
+  }
+
+  /** Resolves every in-flight `presentNote` request for `noteId`: the server's `present_note`
+   * broadcast is its acceptance, so the request needs no silence window.
+   * @param noteId The presented note named by the broadcast.
+   * @example
+   * ```
+   * // called from the present_note frame handler; not part of the public API
+   * this.settlePresented("note-1");
+   * ```
+   */
+  private settlePresented(noteId: string): void {
+    for (const [request_id, presented] of this.presentRequests) {
+      if (presented !== noteId) continue;
+      const p = this.chatPending.get(request_id);
+      if (!p) continue;
+      clearTimeout(p.timer);
+      this.chatPending.delete(request_id);
+      p.resolve();
+    }
   }
 
   /** Register a correlated door toggle: resolves (success-assumed) when no

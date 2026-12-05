@@ -2022,6 +2022,46 @@ describe("WsClient present_note frames", () => {
   });
 });
 
+describe("WsClient presentNote settles on the server's own broadcast", () => {
+  /** Starts a client whose sent frames and inbound pump the test drives. */
+  async function started(): Promise<{ client: WsClient; sent: string[]; onMessage: (d: string) => void }> {
+    const sent: string[] = [];
+    const pump = { onMessage: (_d: string): void => {} };
+    const client = new WsClient({
+      world: "w1",
+      connect: (h) => {
+        pump.onMessage = h.onMessage;
+        return Promise.resolve({ send: (d) => sent.push(d), close: () => {} });
+      },
+      handlers: noop,
+    });
+    await client.start();
+    return { client, sent, onMessage: (d) => pump.onMessage(d) };
+  }
+
+  it("resolves when the present_note broadcast for that note arrives, long before the silence window", async () => {
+    const { client, onMessage } = await started();
+    let settled = false;
+    const p = client.presentNote("n1").then(() => { settled = true; });
+    await flush();
+    expect(settled).toBe(false);
+    onMessage(JSON.stringify({ type: "present_note", note_id: "n1", presented_by: "gm-1" }));
+    await p;
+    expect(settled).toBe(true);
+    client.stop();
+  });
+
+  it("a broadcast for a different note leaves the request pending", async () => {
+    const { client, onMessage } = await started();
+    let settled = false;
+    void client.presentNote("n1").then(() => { settled = true; }, () => {});
+    onMessage(JSON.stringify({ type: "present_note", note_id: "n2", presented_by: "gm-1" }));
+    await flush();
+    expect(settled).toBe(false);
+    client.stop();
+  });
+});
+
 describe("WsClient VFX frames", () => {
   it("a vfx server frame invokes onVfx with every field mapped (incl. duration_ms → durationMs)", async () => {
     let onMessage: (d: string) => void = () => {};
