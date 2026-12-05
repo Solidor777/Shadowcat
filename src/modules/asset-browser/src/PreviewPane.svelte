@@ -25,7 +25,9 @@
   /** The pane's root element, bound so Escape can be scoped to the browser that holds it. */
   let paneEl = $state<HTMLElement | null>(null);
 
-  // Escape closes the pane when the keystroke comes from inside the asset browser that holds it.
+  // Escape closes the pane when the keystroke comes from inside the asset browser that holds it, or
+  // from an element that holds the browser (WebKit does not focus a tapped button, so focus stays on
+  // the panel's own container). The document body and root hold every browser and so are excluded.
   // TOOL priority is the lowest band, so every menu, overlay and modal, and the inline rename
   // below, take Escape first.
   $effect(() => {
@@ -34,8 +36,21 @@
     return escapeCoordinator.register(
       ESCAPE_PRIORITY.TOOL,
       () => onClose(),
-      (event) => event.target instanceof Node && scope.contains(event.target),
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof Node)) return false;
+        if (scope.contains(target)) return true;
+        return target !== document.body && target !== document.documentElement && target.contains(scope);
+      },
     );
+  });
+
+  // The pane scrolls into view when it opens: in a narrow panel it stacks under the listing, below
+  // the part of the panel's scroller that is showing. The pane's top holds the close button and may
+  // be taller than the visible area, so its top edge is aligned (a nearest-edge scroll leaves a tall
+  // pane where it is).
+  $effect(() => {
+    paneEl?.scrollIntoView({ block: "start" });
   });
 
   let tagDraft = $state("");

@@ -42,6 +42,15 @@ function pane(a: Asset, onChanged = vi.fn()) {
   return onChanged;
 }
 
+test("the pane scrolls itself into view when it opens", () => {
+  const scrolled: { el: Element; options: unknown }[] = [];
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+    scrolled.push({ el: this, options });
+  });
+  pane(asset());
+  expect(scrolled).toEqual([{ el: screen.getByTestId("preview-pane"), options: { block: "start" } }]);
+});
+
 test("the rename control draws an svg icon and keeps its title", () => {
   pane(asset());
   const rename = screen.getByTestId("preview-rename");
@@ -260,4 +269,20 @@ test("Escape inside the pane calls onClose; Escape from outside the browser does
   expect(onClose).not.toHaveBeenCalled();
   await fireEvent.keyDown(container.querySelector("[data-testid=preview-pane]")!, { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Escape from an element that holds the browser closes the pane; from a sibling element does not", async () => {
+  const onClose = vi.fn();
+  const host = document.createElement("div");
+  const browser = document.createElement("div");
+  browser.dataset.testid = "asset-browser";
+  const sibling = document.createElement("div");
+  host.append(browser, sibling);
+  document.body.append(host);
+  render(PreviewPane, { target: browser, props: { asset: asset(), mutable: true, onChanged: vi.fn(), onClose }, context: setAppContextForTest() });
+  await fireEvent.keyDown(sibling, { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
+  await fireEvent.keyDown(host, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+  host.remove();
 });

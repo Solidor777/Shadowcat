@@ -570,10 +570,13 @@
       grid-template-columns: minmax(0, 1fr);
     }
     .layout {
-      // The listing row is at least as tall as the column's content, the listing's own two-row floor
-      // included (two tile rows in the grid view, two list rows in the list view; see `.content`
-      // below), so a tall preview pane cannot take the whole panel and leave the tiles beneath it. Past that the grid overflows and the panel slot scrolls.
-      grid-template-rows: 1fr auto;
+      // The stack takes its content's height, never the panel's: in a panel-high grid the preview's
+      // auto row collapses to zero (a scroll container's automatic minimum size is zero) and the pane
+      // renders below the panel. The listing keeps its own floor (two tile rows in the grid view,
+      // two list rows in the list view; see `.content` below), so a tall preview pane cannot take
+      // the whole panel and leave the tiles beneath it. The stack overflows and the panel slot scrolls.
+      height: auto;
+      grid-template-rows: auto auto;
     }
     .content {
       min-height: auto;
