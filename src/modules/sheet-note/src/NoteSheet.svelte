@@ -262,8 +262,9 @@
 
   /** Presents the note to every connected client. A private note is first shared with an
    * ordinary visibility `Update` (the server never presents an unshared note), and the
-   * presentation request follows on the same ordered connection. A refusal surfaces as a
-   * notification with the server's reason.
+   * presentation request follows on the same ordered connection. Success raises an info notice
+   * with the number of other members and that presenting grants view access; a refusal surfaces
+   * as a warning with the server's reason.
    * @example
    * ```
    * // private function; not part of the public API — wired to the "Present to players" button
@@ -275,6 +276,8 @@
     if (doc.permissions.default === "none") setVisibility("observer");
     try {
       await ctx.notes.present(docId);
+      const players = [...ctx.members.keys()].filter((id) => id !== ctx.selfId).length;
+      ctx.notify(t("sheetNote.presented", { count: players }), "info");
     } catch (e) {
       ctx.notify(e instanceof Error ? e.message : String(e), "warning");
     }

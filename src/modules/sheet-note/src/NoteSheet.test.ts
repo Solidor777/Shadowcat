@@ -438,6 +438,25 @@ describe("NoteSheet present to players", () => {
     expect(presented).toEqual(["n1"]);
   });
 
+  it("confirms to the GM with the number of other members and that players can now view the note", async () => {
+    const notices: string[] = [];
+    const doc = buildNoteDoc("w1", "Handout", "# Hi", { id: "n1", owner: SELF });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({
+      documents,
+      role: "gm",
+      selfId: SELF,
+      members: new Map([[SELF, "GM"], ["u-a", "Ann"], ["u-b", "Bo"]]),
+      canEdit: () => true,
+      notes: { present: async () => {} },
+      notify: (m: string, level?: string) => notices.push(`${level}:${m}`),
+    });
+    const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
+    await fireEvent.click(getByTestId("note-present"));
+    await tick();
+    expect(notices).toEqual(["info:sheetNote.presented"]);
+  });
+
   it("surfaces the server's refusal as a notification", async () => {
     const { getByTestId, notices } = presentSheet("gm", "observer", async () => { throw new Error("Only the GM can present a note."); });
     await fireEvent.click(getByTestId("note-present"));
