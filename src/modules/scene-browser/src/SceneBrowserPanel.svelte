@@ -8,6 +8,7 @@
     ContextMenu,
     RowMenuButton,
     createContextMenuTrigger,
+    sceneDisplayName,
     type ContextMenuItem,
     type ContextMenuRequest,
     type ContextMenuTrigger,
@@ -427,7 +428,7 @@
             {/if}
           </div>
           <button type="button" class="name btn-ghost">
-            <span class="label">{t("sceneBrowser.sceneLabel", { n: i + 1 })}</span>
+            <span class="label">{sceneDisplayName(scene.name, i, t)}</span>
             {#if scene.id === activeSceneId}<span class="badge">{t("sceneBrowser.activeBadge")}</span>{/if}
             {#if scene.id === viewedSceneId && scene.id !== activeSceneId}<span class="badge viewing">{t("sceneBrowser.viewingBadge")}</span>{/if}
           </button>

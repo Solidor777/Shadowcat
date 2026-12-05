@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import { SYSTEM_CONTRACT } from "@shadowcat/core";
-  import { getAppContext, groupSections, SettingsLayout, type SettingsCategory } from "@shadowcat/ui-kit";
+  import { getAppContext, groupSections, sceneDisplayName, SettingsLayout, type SettingsCategory } from "@shadowcat/ui-kit";
   import {
     resolveSettingProvenance,
     buildUpdate,
@@ -278,7 +278,7 @@
    * the scene list). A string, so a document edit that leaves it unchanged does not rebuild `categories`. */
   const sceneSectionTitle = $derived.by((): string => {
     const index = scenes.findIndex((s) => s.id === scene?.id);
-    return ctx.t("gameSettings.scene.sectionTitle", { name: scene?.name ?? ctx.t("sceneBrowser.sceneLabel", { n: index + 1 }) });
+    return ctx.t("gameSettings.scene.sectionTitle", { name: sceneDisplayName(scene?.name, index, ctx.t) });
   });
 
   /** The built-in pages, in display order. A page with no section is absent for a viewer who cannot

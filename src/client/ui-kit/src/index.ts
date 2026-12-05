@@ -33,6 +33,7 @@ export { default as SettingsRow } from "./SettingsRow.svelte";
 export { default as SettingsLayout } from "./SettingsLayout.svelte";
 export { default as SavedNote } from "./SavedNote.svelte";
 export { groupSections, SETTINGS_FILTER_KEY, SETTINGS_SAVED_KEY } from "./settingsCategories";
+export { sceneDisplayName } from "./sceneDisplayName";
 export type {
   SettingsCategory,
   SettingsCategorySection,

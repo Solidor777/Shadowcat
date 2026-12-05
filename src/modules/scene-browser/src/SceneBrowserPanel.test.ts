@@ -59,6 +59,18 @@ describe("SceneBrowserPanel", () => {
     expect(roams).toEqual(["z-older", "a-newer"]);
   });
 
+  it("names a scene by its own name, else by its list position", () => {
+    const s = new DocumentStore();
+    s.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [
+      { op: "create", doc: { ...buildSceneDoc("w1", {}, "sA"), name: "The Sunken Temple", created_at: 1 } },
+      { op: "create", doc: { ...buildSceneDoc("w1", {}, "sB"), created_at: 2 } },
+    ] });
+    const context = setAppContextForTest({ documents: s, store: s, role: "gm" });
+    const { container } = render(SceneBrowserPanel, { context });
+    const labels = [...container.querySelectorAll(".row .label")].map((el) => el.textContent?.trim());
+    expect(labels).toEqual(["The Sunken Temple", "sceneBrowser.sceneLabel"]);
+  });
+
   it("draws a scene with no background as an svg placeholder icon, not a glyph", () => {
     const store = seed();
     const context = setAppContextForTest({ documents: store, store, role: "gm" });

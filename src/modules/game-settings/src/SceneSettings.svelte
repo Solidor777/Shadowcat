@@ -1,9 +1,10 @@
 <script lang="ts">
   import { getContext } from "svelte";
-  import { getAppContext, confirmDialog, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { createSubscriber } from "svelte/reactivity";
+  import { getAppContext, confirmDialog, sceneDisplayName, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
-    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets,
-    type FieldEdit, type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
+    DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets, resolveSettingProvenance,
+    type FieldEdit, type SettingPath, type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
   } from "@shadowcat/core";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
   import {
@@ -28,6 +29,34 @@
   const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   const INHERIT: SelectOption = { value: "", label: ctx.t("gameSettings.inherit") };
+
+  // Re-resolves the inherited layer's name when a world or system default changes: the resolver reads
+  // the document store directly, which registers no reactive dependency on its own.
+  const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
+
+  /**
+   * The helper line under an inherit row: the row's own hint, then, while the scene does not override
+   * the setting, which layer (engine default, system default or world setting) supplies the value.
+   * @param hintKey The row's optional hint i18n key.
+   * @param setting The setting whose inherited layer is named.
+   * @param current The scene's own value for the setting, `null` or absent when it inherits.
+   * @returns The joined helper text, or `undefined` when there is nothing to say.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * describe(undefined, "scene.fog", null); // "gameSettings.inheritedFrom" translated, naming the engine default
+   * ```
+   */
+  function describe(hintKey: string | undefined, setting: SettingPath, current: unknown): string | undefined {
+    const parts: string[] = [];
+    if (hintKey) parts.push(ctx.t(hintKey));
+    if (current == null) {
+      subscribe();
+      const { source } = resolveSettingProvenance(ctx.documents, scene, setting);
+      parts.push(ctx.t("gameSettings.inheritedFrom", { source: ctx.t("gameSettings.source." + source) }));
+    }
+    return parts.length > 0 ? parts.join(" ") : undefined;
+  }
 
   /**
    * Single-field JSON-pointer update against the selected scene document. `old` must be the field's
@@ -185,37 +214,37 @@
 
 <!-- One inherit row: an empty value means "not overridden"; its reset arrow writes null so the field
      falls back to the world default (resolveSceneSettings reads each field with ??). -->
-{#snippet inheritRow(labelKey: string, path: string, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown, hintKey?: string)}
-  <SettingsRow label={ctx.t(labelKey)} description={hintKey ? ctx.t(hintKey) : undefined} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
+{#snippet inheritRow(labelKey: string, path: string, setting: SettingPath, current: unknown, options: SelectOption[], shown: string, parse: (picked: string) => unknown, hintKey?: string)}
+  <SettingsRow label={ctx.t(labelKey)} description={describe(hintKey, setting, current)} changed={current != null} onreset={() => setScene(path, current ?? null, null)}>
     <Select label={ctx.t(labelKey)} {options} value={shown} onchange={(picked) => setScene(path, current ?? null, picked === "" ? null : parse(picked))} />
   </SettingsRow>
 {/snippet}
-{#snippet boolRow(labelKey: string, path: string, current: boolean | null | undefined)}
-  {@render inheritRow(labelKey, path, current, ON_OFF, current == null ? "" : current ? "true" : "false", (picked) => picked === "true")}
+{#snippet boolRow(labelKey: string, path: string, setting: SettingPath, current: boolean | null | undefined)}
+  {@render inheritRow(labelKey, path, setting, current, ON_OFF, current == null ? "" : current ? "true" : "false", (picked) => picked === "true")}
 {/snippet}
-{#snippet enumRow(labelKey: string, path: string, current: string | null | undefined, options: SelectOption[], hintKey?: string)}
-  {@render inheritRow(labelKey, path, current, [INHERIT, ...options], current ?? "", (picked) => picked, hintKey)}
+{#snippet enumRow(labelKey: string, path: string, setting: SettingPath, current: string | null | undefined, options: SelectOption[], hintKey?: string)}
+  {@render inheritRow(labelKey, path, setting, current, [INHERIT, ...options], current ?? "", (picked) => picked, hintKey)}
 {/snippet}
 
 {#if scenes.length > 1}
   <SettingsRow label={ctx.t("gameSettings.scene.pick")}>
     <Select
       label={ctx.t("gameSettings.scene.pick")}
-      options={scenes.map((s) => ({ value: s.id, label: s.name ?? s.id }))}
+      options={scenes.map((s, i) => ({ value: s.id, label: sceneDisplayName(s.name, i, ctx.t) }))}
       value={scene.id}
       onchange={(picked) => onpick(picked)}
     />
   </SettingsRow>
 {/if}
 
-{@render enumRow("gameSettings.scene.movementRestriction", "/engine/vision/movementRestriction", ssys.vision?.movementRestriction, MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) })), "gameSettings.movementRestrictionHint")}
-{@render enumRow("gameSettings.scene.movementModel", "/engine/vision/movementModel", ssys.vision?.movementModel, MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) })))}
-{@render enumRow("gameSettings.scene.fogPooling", "/engine/vision/fogPooling", ssys.vision?.fogPooling, FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") })))}
-{@render boolRow("gameSettings.scene.autoRotateTokens", "/engine/vision/autoRotateTokens", ssys.vision?.autoRotateTokens)}
-{@render boolRow("gameSettings.scene.facingVision", "/engine/vision/facingVision", ssys.vision?.facingVision)}
-{@render enumRow("gameSettings.scene.facingTurnRule", "/engine/vision/facingTurnRule", ssys.vision?.facingTurnRule, FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") })))}
-{@render boolRow("gameSettings.scene.losRestriction", "/engine/vision/losRestriction", ssys.vision?.losRestriction)}
-{@render boolRow("gameSettings.scene.fog", "/engine/vision/fog", ssys.vision?.fog)}
+{@render enumRow("gameSettings.scene.movementRestriction", "/engine/vision/movementRestriction", "scene.movementRestriction", ssys.vision?.movementRestriction, MOVEMENT.map((m) => ({ value: m, label: ctx.t(MOVEMENT_LABEL[m]) })), "gameSettings.movementRestrictionHint")}
+{@render enumRow("gameSettings.scene.movementModel", "/engine/vision/movementModel", "scene.movementModel", ssys.vision?.movementModel, MOVEMENT_MODEL.map((m) => ({ value: m, label: ctx.t(MOVEMENT_MODEL_LABEL[m]) })))}
+{@render enumRow("gameSettings.scene.fogPooling", "/engine/vision/fogPooling", "scene.fogPooling", ssys.vision?.fogPooling, FOG_POOLING.map((f) => ({ value: f, label: f === "individual" ? ctx.t("gameSettings.fogPoolingIndividual") : ctx.t("gameSettings.fogPoolingShared") })))}
+{@render boolRow("gameSettings.scene.autoRotateTokens", "/engine/vision/autoRotateTokens", "scene.autoRotateTokens", ssys.vision?.autoRotateTokens)}
+{@render boolRow("gameSettings.scene.facingVision", "/engine/vision/facingVision", "scene.facingVision", ssys.vision?.facingVision)}
+{@render enumRow("gameSettings.scene.facingTurnRule", "/engine/vision/facingTurnRule", "scene.facingTurnRule", ssys.vision?.facingTurnRule, FACING_TURN_RULE.map((r) => ({ value: r, label: r === "free" ? ctx.t("gameSettings.facingTurnRuleFree") : ctx.t("gameSettings.facingTurnRuleOwnTurn") })))}
+{@render boolRow("gameSettings.scene.losRestriction", "/engine/vision/losRestriction", "scene.losRestriction", ssys.vision?.losRestriction)}
+{@render boolRow("gameSettings.scene.fog", "/engine/vision/fog", "scene.fog", ssys.vision?.fog)}
 
 <SettingsRow label={ctx.t("gameSettings.scene.exploredFog")}>
   <button type="button" data-testid="reset-explored-fog" onclick={() => void confirmResetExploredFog()}>
@@ -223,14 +252,15 @@
   </button>
 </SettingsRow>
 
-{@render boolRow("gameSettings.scene.observerVision", "/engine/vision/observerVision", ssys.vision?.observerVision)}
-{@render boolRow("gameSettings.scene.lightingEnabled", "/engine/lighting/enabled", ssys.lighting?.enabled)}
-{@render enumRow("gameSettings.scene.lightMode", "/engine/lighting/mode", ssys.lighting?.mode, LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) })))}
+{@render boolRow("gameSettings.scene.observerVision", "/engine/vision/observerVision", "scene.observerVision", ssys.vision?.observerVision)}
+{@render boolRow("gameSettings.scene.lightingEnabled", "/engine/lighting/enabled", "scene.lightingEnabled", ssys.lighting?.enabled)}
+{@render enumRow("gameSettings.scene.lightMode", "/engine/lighting/mode", "scene.lightMode", ssys.lighting?.mode, LIGHTMODE.map((m) => ({ value: m, label: ctx.t(LIGHTMODE_LABEL[m]) })))}
 
 <!-- Environment light: a select gates the colour and intensity rows. Choosing override seeds the
      built-in default (cloned: DEFAULT_WORLD_SETTINGS is deep-frozen); inherit writes null. -->
 <SettingsRow
   label={ctx.t("gameSettings.scene.environment")}
+  description={describe(undefined, "scene.environment", env)}
   changed={env != null}
   onreset={() => setScene("/engine/lighting/environment", env === null ? null : { ...env }, null)}
 >

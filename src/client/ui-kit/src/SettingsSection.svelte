@@ -10,9 +10,12 @@
 
   let {
     section,
+    landed = false,
   }: {
     /** The section to draw: its heading, optional description and body. */
     section: SettingsCategorySection;
+    /** Whether another panel's request just opened this section's page; draws an accent border. */
+    landed?: boolean;
   } = $props();
 
   // Present only inside a `SettingsLayout`; elsewhere the section never filters.
@@ -30,7 +33,7 @@
   });
 </script>
 
-<details class="sc-settings-section" class:filtering={query !== ""} class:matched open>
+<details class="sc-settings-section" class:filtering={query !== ""} class:matched class:landed data-landed={landed ? "true" : undefined} open>
   <summary>{section.label}</summary>
   {#if section.description}<p class="sc-settings-section-description">{section.description}</p>{/if}
   <div class="sc-settings-section-body">
@@ -59,6 +62,12 @@
     > :last-child {
       margin-block-end: var(--space-3);
     }
+  }
+  // The section a request just opened: a thicker accent border, so the arrival shows without relying on
+  // the fill colour alone.
+  .sc-settings-section.landed {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
   .sc-settings-section-description {
     margin: 0;

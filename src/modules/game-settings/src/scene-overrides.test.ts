@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
-import { SceneSelection } from "@shadowcat/ui-kit";
+import { SceneSelection, SettingsNav } from "@shadowcat/ui-kit";
 import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
 import { confirmDialog } from "@shadowcat/ui-kit";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
@@ -429,6 +429,37 @@ describe("per-scene overrides", () => {
     expect(screen.getByText("gameSettings.scene.sectionTitle:sceneBrowser.sceneLabel:2", { selector: "summary" })).toBeTruthy();
   });
 
+  it("a request for the scene page lands on it with its section highlighted", async () => {
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const nav = new SettingsNav();
+    nav.open("game-settings:panel", "scene");
+    const { container } = render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, buildSceneDoc("w1", {}, "sA")), settingsNav: nav }) });
+    await tick();
+    const landed = container.querySelector(".sc-settings-section[data-landed='true']");
+    expect(landed).not.toBeNull();
+    expect(landed!.textContent).toContain("gameSettings.scene.movementRestriction");
+  });
+
+  it("a setting the scene does not override names the layer that supplies it in visible helper text", async () => {
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const scene = buildSceneDoc("w1", {}, "sA");
+    const t = (key: string, params?: Record<string, unknown>): string => (params ? key + ":" + Object.values(params).join(",") : key);
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), t: t as never }) });
+    expect(screen.getAllByText(/gameSettings\.inheritedFrom:gameSettings\.source\.engine/).length).toBeGreaterThan(0);
+  });
+
+  it("an overridden setting carries no inherited-from note", async () => {
+    const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
+    const base = buildSceneDoc("w1", {}, "sA");
+    const scene = { ...base, engine: { ...(base.engine as object), vision: { ...((base.engine as { vision?: object }).vision ?? {}), movementRestriction: "unrestricted" } } } as WireDocument;
+    const t = (key: string, params?: Record<string, unknown>): string => (params ? key + ":" + Object.values(params).join(",") : key);
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws, scene), t: t as never }) });
+    const restrictionRow = screen.getByLabelText("gameSettings.scene.movementRestriction").closest(".sc-settings-row") as HTMLElement;
+    expect(restrictionRow.textContent).not.toContain("gameSettings.inheritedFrom");
+    const modelRow = screen.getByLabelText("gameSettings.scene.movementModel").closest(".sc-settings-row") as HTMLElement;
+    expect(modelRow.textContent).toContain("gameSettings.inheritedFrom");
+  });
+
   it("the scene picker shows the scene's name, not its raw UUID", async () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     const sA = { ...buildSceneDoc("w1", {}, "sA"), name: "The Sunken Temple" };
@@ -443,13 +474,16 @@ describe("per-scene overrides", () => {
     expect(labels[index]).not.toContain("sA");
   });
 
-  it("a scene with no name falls back to its id", async () => {
+  it("a scene with no name is labelled by its list position, as the scene browser labels it", async () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     const sA = buildSceneDoc("w1", {}, "sA");
     const sB = buildSceneDoc("w1", {}, "sB");
     const store = gmStoreWith(ws, sA, sB);
-    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store }) });
+    const t = (key: string, params?: Record<string, unknown>): string => (params ? key + ":" + Object.values(params).join(",") : key);
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, t: t as never }) });
 
-    expect((await readOptions(screen.getByLabelText("gameSettings.scene.pick"))).labels).toContain("sA");
+    const { labels } = await readOptions(screen.getByLabelText("gameSettings.scene.pick"));
+    expect(labels).toContain("sceneBrowser.sceneLabel:1");
+    expect(labels).not.toContain("sA");
   });
 });

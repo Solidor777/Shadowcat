@@ -53,6 +53,9 @@
   let categoryQuery = $state("");
   /** The id of the open page. */
   let activeId = $state(ALL_ID);
+  /** The id of the page a `requestedCategory` opened, while that page is still the open one; its sections
+   * draw highlighted so the arrival is visible. Opening any other page clears it. */
+  let landedId = $state<string | null>(null);
   /** The element that holds the category buttons, for the arrow-key group. */
   let listEl = $state<HTMLElement | null>(null);
 
@@ -78,6 +81,7 @@
     void activeId;
     untrack(() => {
       saved = false;
+      if (landedId !== activeId) landedId = null;
     });
   });
 
@@ -87,7 +91,10 @@
     const id = requestedCategory;
     if (id === null) return;
     untrack(() => {
-      if (categories.some((category) => category.id === id)) activeId = id;
+      if (categories.some((category) => category.id === id)) {
+        activeId = id;
+        landedId = id;
+      }
       onCategoryShown?.();
     });
   });
@@ -177,7 +184,7 @@
     <!-- Keyed by id, not object: the category and section objects are rebuilt on a locale, role or
          contribution change, and a rebuilt section must keep its mounted state. -->
     {#each active.sections as section (active.id + ":" + section.id)}
-      <SettingsSection {section} />
+      <SettingsSection {section} landed={active.id === landedId} />
     {/each}
   </div>
 </div>

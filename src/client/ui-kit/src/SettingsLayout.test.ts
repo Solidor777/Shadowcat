@@ -91,6 +91,24 @@ describe("SettingsLayout", () => {
     expect(onCategoryShown).toHaveBeenCalledTimes(1);
   });
 
+  it("highlights the sections of a requested category until another page opens", async () => {
+    const { container } = render(Harness, { props: { requestedCategory: "appearance" } });
+    await tick();
+    const section = container.querySelector(".sc-settings-section")!;
+    expect(section.getAttribute("data-landed")).toBe("true");
+    expect(section.classList.contains("landed")).toBe(true);
+    await fireEvent.click(container.querySelector("[data-category='general']")!);
+    expect(container.querySelector("[data-landed]")).toBeNull();
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(container.querySelector("[data-landed]")).toBeNull();
+  });
+
+  it("highlights nothing when no category was requested", async () => {
+    const { container } = render(Harness);
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(container.querySelector("[data-landed]")).toBeNull();
+  });
+
   it("keeps All settings for an unknown requested category and still reports it shown", async () => {
     const onCategoryShown = vi.fn();
     const { container } = render(Harness, { props: { requestedCategory: "nope", onCategoryShown } });
