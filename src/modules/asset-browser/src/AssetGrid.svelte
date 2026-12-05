@@ -267,7 +267,11 @@
     min-width: 44px;
     min-height: 44px;
     padding: 0;
-    color: var(--text-muted);
+    // The star floats over a thumbnail of any colour, so it takes the primary text colour on a
+    // translucent backing instead of drawing muted text straight on the picture.
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--surface-base) 75%, transparent);
+    border-radius: var(--radius-1);
     font-size: var(--font-size-icon);
     &.on {
       color: var(--accent);

@@ -36,7 +36,7 @@
     onCancel?: () => void;
   } = $props();
 
-  const { world, assets: resolver, onAssetChanged, t, notifyProgress, documents, dispatchIntent } = getAppContext();
+  const { world, assets: resolver, onAssetChanged, t, notify, notifyProgress, documents, dispatchIntent } = getAppContext();
 
   // The pick request's presets seed the filter ONCE — the browser owns it afterward — so the
   // props are read untracked.
@@ -143,6 +143,12 @@
       if (ids.length === 1) await patchAsset(ids[0], { folder_id: folderId });
       else await bulkPatchAssets(world, { ids, folder_id: folderId, add_tags: [], remove_tags: [] });
       await reload();
+      const folderName = folderId === null ? null : (documents.query(ASSET_FOLDER_DOC_TYPE).find((d) => d.id === folderId)?.name ?? null);
+      notify(
+        folderName === null
+          ? t(ids.length === 1 ? "assetBrowser.movedToTop" : "assetBrowser.movedManyToTop", { count: ids.length })
+          : t(ids.length === 1 ? "assetBrowser.movedTo" : "assetBrowser.movedManyTo", { folder: folderName, count: ids.length }),
+      );
     } catch (e) {
       error = t("assetBrowser.error", { message: String(e) });
     }
@@ -511,7 +517,7 @@
     </div>
     <aside class="preview" data-testid="asset-browser-preview">
       {#if previewAsset}
-        <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} />
+        <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} onClose={() => (selected = [])} />
       {/if}
     </aside>
   </div>

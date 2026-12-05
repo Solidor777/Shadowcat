@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
+import gridSource from "./AssetGrid.svelte?raw";
 import { test, expect, vi } from "vitest";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import AssetGrid from "./AssetGrid.svelte";
@@ -223,4 +224,12 @@ test("an empty listing with onClearSearch shows one button that calls it", async
   });
   await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
   expect(onClearSearch).toHaveBeenCalledOnce();
+});
+
+test("the star sits on a translucent backing in the primary text colour, not muted text on the picture", () => {
+  const star = gridSource.slice(gridSource.indexOf("  .star {"));
+  const block = star.slice(0, star.indexOf("  .tile {"));
+  expect(block).toContain("color: var(--text-primary);");
+  expect(block).toContain("background: color-mix(in srgb, var(--surface-base)");
+  expect(block).not.toContain("color: var(--text-muted);");
 });

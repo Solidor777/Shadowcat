@@ -7,6 +7,7 @@
     asset,
     mutable,
     onChanged,
+    onClose,
   }: {
     /** The selected asset. */
     asset: Asset;
@@ -14,10 +15,28 @@
     mutable: boolean;
     /** Called after any successful mutation so the browser refetches. */
     onChanged: () => void;
+    /** Called when the pane's close button or Escape dismisses it. Omitted = no close control. */
+    onClose?: () => void;
   } = $props();
 
   const ctx = getAppContext();
   const t = ctx.t;
+
+  /** The pane's root element, bound so Escape can be scoped to the browser that holds it. */
+  let paneEl = $state<HTMLElement | null>(null);
+
+  // Escape closes the pane when the keystroke comes from inside the asset browser that holds it.
+  // TOOL priority is the lowest band, so every menu, overlay and modal, and the inline rename
+  // below, take Escape first.
+  $effect(() => {
+    if (!onClose || !paneEl) return;
+    const scope = paneEl.closest("[data-testid=asset-browser]") ?? paneEl;
+    return escapeCoordinator.register(
+      ESCAPE_PRIORITY.TOOL,
+      () => onClose(),
+      (event) => event.target instanceof Node && scope.contains(event.target),
+    );
+  });
 
   let tagDraft = $state("");
   let renaming = $state(false);
@@ -101,7 +120,17 @@
 
 </script>
 
-<div class="preview-pane" data-testid="preview-pane">
+<div class="preview-pane" data-testid="preview-pane" bind:this={paneEl}>
+  {#if onClose}
+    <button
+      type="button"
+      class="close btn-ghost"
+      data-testid="preview-close"
+      aria-label={t("assetBrowser.closePreview")}
+      title={t("assetBrowser.closePreview")}
+      onclick={onClose}
+    ><Icon svg={ICONS.close} /></button>
+  {/if}
   {#if asset.content_type.startsWith("audio/")}
     <div class="preview audio-preview" data-testid="preview-audio">
       <button
@@ -296,6 +325,11 @@
   }
   .name {
     word-break: break-all;
+  }
+  .close {
+    align-self: flex-end;
+    min-width: 2rem;
+    min-height: 2rem;
   }
   .meta {
     margin: 0;

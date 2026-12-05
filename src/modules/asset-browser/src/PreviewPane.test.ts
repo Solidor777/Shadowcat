@@ -242,3 +242,22 @@ test("preview pane's tag remove and rename buttons are ghost buttons", () => {
   expect(screen.getByTestId("preview-tag-remove-hero").classList.contains("btn-ghost")).toBe(true);
   expect(screen.getByTestId("preview-rename").classList.contains("btn-ghost")).toBe(true);
 });
+
+test("the close button draws an icon, has an accessible name and calls onClose", async () => {
+  const onClose = vi.fn();
+  render(PreviewPane, { props: { asset: asset(), mutable: true, onChanged: vi.fn(), onClose }, context: setAppContextForTest() });
+  const close = screen.getByTestId("preview-close");
+  expect(close.querySelector("svg")).not.toBeNull();
+  expect(close.getAttribute("aria-label")).toBe("assetBrowser.closePreview");
+  await fireEvent.click(close);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("Escape inside the pane calls onClose; Escape from outside the browser does not", async () => {
+  const onClose = vi.fn();
+  const { container } = render(PreviewPane, { props: { asset: asset(), mutable: true, onChanged: vi.fn(), onClose }, context: setAppContextForTest() });
+  await fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
+  await fireEvent.keyDown(container.querySelector("[data-testid=preview-pane]")!, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

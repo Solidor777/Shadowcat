@@ -118,13 +118,14 @@ test("dragging a tile onto a folder row files it there, and onto the all-assets 
     next_cursor: null,
   } as never);
   const patch = vi.spyOn(api, "patchAsset").mockResolvedValue({} as never);
+  const notify = vi.fn();
   const store = new api.DocumentStore();
   store.seedDocuments([{ ...buildFolderDoc("w1", "maps", null), id: "f1" }]);
   // The folder tree is drawn only in the horizontal layout; the drop-down has no rows to drop on.
   assetLayoutPreference.set("horizontal");
   render(AssetBrowser, {
     props: { mode: "manage" },
-    context: setAppContextForTest({ store, documents: store }),
+    context: setAppContextForTest({ store, documents: store, notify }),
   });
   const tile = await screen.findByTestId("asset-tile");
   const rectAt = (top: number) => () => ({ left: 0, right: 100, top, bottom: top + 40, width: 100, height: 40, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
@@ -135,10 +136,28 @@ test("dragging a tile onto a folder row files it there, and onto the all-assets 
   await fireEvent.pointerDown(tile, { clientX: 500, clientY: 500 });
   await fireEvent(window, new PointerEvent("pointerup", { clientX: 50, clientY: 120 }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("a1", { folder_id: "f1" }));
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith("assetBrowser.movedTo"));
 
   await fireEvent.pointerDown(tile, { clientX: 500, clientY: 500 });
   await fireEvent(window, new PointerEvent("pointerup", { clientX: 50, clientY: 20 }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("a1", { folder_id: null }));
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith("assetBrowser.movedToTop"));
+});
+
+test("the preview pane closes from its close button and from Escape, clearing the selection", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [row("a1")], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  const tile = await screen.findByTestId("asset-tile");
+
+  await fireEvent.click(tile);
+  await screen.findByTestId("preview-pane");
+  await fireEvent.click(screen.getByTestId("preview-close"));
+  expect(screen.queryByTestId("preview-pane")).toBeNull();
+
+  await fireEvent.click(tile);
+  await screen.findByTestId("preview-pane");
+  await fireEvent.keyDown(tile, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("preview-pane")).toBeNull());
 });
 
 test("filter changes map 1:1 onto queryAssets params, q vs nameRegex exclusive", async () => {
