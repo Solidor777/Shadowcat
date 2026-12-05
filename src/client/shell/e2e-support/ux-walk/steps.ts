@@ -167,7 +167,20 @@ async function chooseFromLauncher(
 ): Promise<void> {
   const page = session.page;
   const item = page.getByTestId(`launcher-item-${contributionId}`);
-  await session.step(launcherStep, (io) => io.tap(page.getByTestId("launcher-trigger")), item);
+  const dismiss = page.locator(".sc-notify-dismiss");
+  await session.step(
+    launcherStep,
+    async (io) => {
+      // A notice from an earlier action sits where the open launcher's items are; a user closes it first.
+      while (await dismiss.first().isVisible()) {
+        session.note("a notice stood on screen; it was dismissed before the launcher was opened");
+        await io.tap(dismiss.first());
+        await expect(dismiss).toHaveCount(0);
+      }
+      await io.tap(page.getByTestId("launcher-trigger"));
+    },
+    item,
+  );
   await session.step(itemStep, (io) => io.tap(item), panel, { dependsOn: [launcherStep] });
 }
 

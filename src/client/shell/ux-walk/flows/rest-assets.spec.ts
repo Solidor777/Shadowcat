@@ -45,7 +45,6 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     async (io) => {
       await io.tap(browser.getByTestId("filter-toggle"));
       await io.choose(browser.getByTestId("filter-layout"), "Horizontal");
-      await io.tap(browser.getByTestId("filter-toggle"));
     },
     browser.getByTestId("asset-browser-tree"),
     { dependsOn: deps },
@@ -90,10 +89,16 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
   // The preview pane, which holds the tag and delete controls, shows only for a selected tile, so
   // the tile is opened before the tag is added. The tile is in the listing whether or not the move
   // and the folder step ran, so this step needs only the upload.
+  const query = browser.getByTestId("filter-query");
   const preview = browser.getByTestId("preview-pane");
   await session.step(
     "open-asset-preview",
-    (io) => io.tap(tile),
+    async (io) => {
+      // The listing renders only the tiles in its scroll window and lists the newest last, so a narrow
+      // panel leaves the new tile below the window; the user searches for it by name.
+      if ((await tile.count()) === 0) await io.typeInto(query, UPLOAD_NAME);
+      await io.tap(tile);
+    },
     async () => {
       await expect(preview).toBeVisible();
       await expect(preview.getByRole("heading", { name: UPLOAD_NAME })).toBeVisible();
@@ -117,10 +122,9 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     const url = new URL(response.url());
     if (response.ok() && url.pathname.endsWith("/assets") && url.searchParams.get("q") === TAG) searchResponses.push(response.url());
   });
-  const query = browser.getByTestId("filter-query");
   await session.step(
     "search-assets",
-    (io) => io.typeInto(query, TAG),
+    (io) => io.typeInto(query, TAG, { replace: true }),
     async () => {
       session.note("search-assets: the one tile in view matches, so the listing looks the same before and after the search; only the request carrying the search text shows it ran");
       await expect.poll(() => searchResponses.length).toBeGreaterThan(0);
