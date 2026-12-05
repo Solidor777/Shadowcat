@@ -90,7 +90,7 @@ describe("SceneSettings grid edits under a background picture", () => {
     const context = setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent });
     const view = render(SceneSettings, { context, props: { scenes: [scene], scene, ssys: scene.engine as SceneEngine, onpick: vi.fn() } });
     await fireEvent.change(screen.getByLabelText("gameSettings.scene.gridSize"), { target: { value: "80" } });
-    const landed = buildSceneDoc("w1", { background: "a1", bounds: { width: 20, height: 15 }, grid: { kind: "square", size: 70 } }, "s1");
+    const landed = buildSceneDoc("w1", { background: "a1", bounds: { width: 20, height: 15 }, grid: { kind: "square", size: 70, distance: null } }, "s1");
     await view.rerender({ scenes: [landed], scene: landed, ssys: landed.engine as SceneEngine, onpick: vi.fn() });
     resolveLookup([picture]);
     await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
