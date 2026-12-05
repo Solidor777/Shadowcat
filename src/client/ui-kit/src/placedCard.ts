@@ -1,6 +1,9 @@
 // The one place a floating card is positioned. A card element opts in with `use:placedCard`; the
 // action measures the card, the anchor element and the viewport, runs `placeCard` and writes the
-// card's fixed `left` and `top`. Cards that share a placement stack through `cardStacks`.
+// card's fixed `left` and `top`. Cards that share a placement stack through `cardStacks`. A card with an
+// element anchor re-places on every animation frame in which the anchor's box differs from the one it
+// was placed against: no browser event reports an element mounting, or moving without a size change
+// (its panel docked elsewhere), so the box is the only signal.
 
 import { CardStacks, placeCard, placementKey } from "@shadowcat/core";
 import type { CardPlacement, CardStackMember } from "@shadowcat/core";
@@ -14,9 +17,6 @@ export const cardStacks = new CardStacks();
 export interface PlacedCardParams {
   /** Where the card goes; absent, the shell's default spot (`defaultCardPlacement`). */
   placement?: CardPlacement;
-  /** Whether the action positions the card; `false` leaves `left` and `top` to the stylesheet.
-   * Defaults to `true`. */
-  enabled?: boolean;
   /** Whether the card shares a stack with the other cards that have an equal placement. Defaults to
    * `true`; a modal card that nothing else may sit beside sets `false`. */
   stacked?: boolean;
@@ -75,8 +75,9 @@ export function defaultCardPlacement(): CardPlacement {
 
 /** Svelte action that positions a fixed-position card by a `CardPlacement`. The card's stylesheet
  * gives it `position: fixed`, its width and its look; the action owns `left` and `top` and keeps
- * them current across resizes, scrolls, the card's own size changes, the anchor element's box and
- * the cards ahead of it in its stack.
+ * them current across window resizes, the card's own size changes, the cards ahead of it in its
+ * stack and, for an element anchor, every change of the element's box (it mounting late, scrolling,
+ * moving or resizing).
  * @param node The card's root element.
  * @param params The placement and options.
  * @returns The action's `update` and `destroy` hooks.
@@ -93,7 +94,8 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
   let current = params;
   let key: string | null = null;
   let member: CardStackMember | null = null;
-  let watched: Element | null = null;
+  let frame = 0;
+  let placedAgainst = "";
 
   const resizeObserver = new ResizeObserver(() => place());
 
@@ -105,11 +107,53 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function syncMembership(): void {
-    const wanted = current.enabled !== false && current.stacked !== false ? placementKey(current.placement) : null;
+    const wanted = current.stacked !== false ? placementKey(current.placement) : null;
     if (wanted === key) return;
     member?.leave();
     member = wanted === null ? null : cardStacks.join(wanted);
     key = wanted;
+  }
+
+  /** Reads the box the card's element anchor has now.
+   * @returns The anchor's box as a comparable string, or `""` when the card has no element anchor or the anchor is not mounted.
+   * @example
+   * ```
+   * // private function of the action; compared against the box the card was last placed against
+   * anchorSignature();
+   * ```
+   */
+  function anchorSignature(): string {
+    const id = current.placement?.element?.id;
+    const anchor = id === undefined ? null : findTourAnchor(document, id);
+    if (anchor === null) return "";
+    const box = anchor.getBoundingClientRect();
+    return `${box.left},${box.top},${box.width},${box.height}`;
+  }
+
+  /** Runs once per animation frame while the card has an element anchor: re-places the card when the
+   * anchor's box changed, then schedules the next frame. Ends when the card has no element anchor.
+   * @example
+   * ```
+   * // private function of the action; started by `watchAnchor`
+   * followAnchor();
+   * ```
+   */
+  function followAnchor(): void {
+    frame = 0;
+    if (current.placement?.element === undefined) return;
+    if (anchorSignature() !== placedAgainst) place();
+    frame = requestAnimationFrame(followAnchor);
+  }
+
+  /** Starts the per-frame anchor check when the card has an element anchor and none is running.
+   * @example
+   * ```
+   * // private function of the action; called after the params change
+   * watchAnchor();
+   * ```
+   */
+  function watchAnchor(): void {
+    if (frame === 0 && current.placement?.element !== undefined) frame = requestAnimationFrame(followAnchor);
   }
 
   /** Measures and writes the card's position.
@@ -120,20 +164,11 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function place(): void {
-    if (current.enabled === false) {
-      node.style.left = "";
-      node.style.top = "";
-      return;
-    }
     const placement = current.placement ?? defaultCardPlacement();
     const emPx = rootFontPx();
     const anchor = placement.element === undefined ? null : findTourAnchor(document, placement.element.id);
-    if (anchor !== watched) {
-      if (watched !== null) resizeObserver.unobserve(watched);
-      if (anchor !== null) resizeObserver.observe(anchor);
-      watched = anchor;
-    }
     const box = anchor === null ? null : anchor.getBoundingClientRect();
+    placedAgainst = anchorSignature();
     const size = { width: node.offsetWidth, height: node.offsetHeight };
     member?.setHeight(size.height);
     const corner = placeCard(
@@ -156,21 +191,22 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
   resizeObserver.observe(node);
   const stopStacks = cardStacks.subscribe(place);
   window.addEventListener("resize", place);
-  window.addEventListener("scroll", place, true);
   syncMembership();
   place();
+  watchAnchor();
 
   return {
     update(next) {
       current = next ?? {};
       syncMembership();
       place();
+      watchAnchor();
     },
     destroy() {
       resizeObserver.disconnect();
       stopStacks();
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      cancelAnimationFrame(frame);
       member?.leave();
     },
   };

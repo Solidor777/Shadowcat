@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardStacks, defaultCardPlacement, placedCard } from "./placedCard";
 
 /** A fixed element whose measured size the test sets.
@@ -22,6 +22,7 @@ function cardOf(width: number, height: number): HTMLElement {
  * @example const button = anchorAt("a.b", { left: 400, top: 300, width: 100, height: 40 });
  */
 function anchorAt(id: string, box: { left: number; top: number; width: number; height: number }): HTMLElement {
+  // `box` is read on every call, so a test can move the anchor by changing its fields.
   const el = document.createElement("button");
   el.setAttribute("data-tour", id);
   el.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top }) as DOMRect;
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 describe("placedCard", () => {
@@ -64,20 +66,47 @@ describe("placedCard", () => {
     action.destroy();
   });
 
+  it("follows an element that mounts after the card, with no window event", () => {
+    vi.useFakeTimers();
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 }, element: { id: "example.later", spot: "bottom-middle" } } });
+    anchorAt("example.later", { left: 400, top: 300, width: 100, height: 40 });
+    vi.advanceTimersByTime(50);
+    expect([card.style.left, card.style.top]).toEqual(["350px", "340px"]);
+    action.destroy();
+  });
+
+  it("follows an element that moves without changing size, with no window event", () => {
+    vi.useFakeTimers();
+    const box = { left: 400, top: 300, width: 100, height: 40 };
+    anchorAt("example.moved", box);
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 }, element: { id: "example.moved", spot: "bottom-middle" } } });
+    expect([card.style.left, card.style.top]).toEqual(["350px", "340px"]);
+    box.left = 100;
+    box.top = 50;
+    vi.advanceTimersByTime(50);
+    expect([card.style.left, card.style.top]).toEqual(["50px", "90px"]);
+    action.destroy();
+  });
+
+  it("stops following when destroyed", () => {
+    vi.useFakeTimers();
+    const box = { left: 400, top: 300, width: 100, height: 40 };
+    anchorAt("example.gone", box);
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 }, element: { id: "example.gone", spot: "bottom-middle" } } });
+    action.destroy();
+    box.left = 100;
+    vi.advanceTimersByTime(50);
+    expect(card.style.left).toBe("350px");
+  });
+
   it("moves the card when the params change", () => {
     const card = cardOf(200, 80);
     const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 } } });
     action.update({ placement: { screen: "bottom-right", offset: { x: 0, y: 0 } } });
     expect([card.style.left, card.style.top]).toEqual(["800px", "720px"]);
-    action.destroy();
-  });
-
-  it("leaves left and top to the stylesheet when disabled", () => {
-    const card = cardOf(200, 80);
-    const action = placedCard(card, { placement: { screen: "centre" } });
-    expect(card.style.left).not.toBe("");
-    action.update({ placement: { screen: "centre" }, enabled: false });
-    expect([card.style.left, card.style.top]).toEqual(["", ""]);
     action.destroy();
   });
 

@@ -427,7 +427,9 @@ ctx.notify("Saved.", "info", { screen: "bottom-middle", offset: { y: "1em" } });
 ### Your own card
 
 Put `use:placedCard` from `@shadowcat/ui-kit` on a `position: fixed` element. The action
-owns its `left` and `top` and keeps them current. Cards with equal placements stack, the
+owns its `left` and `top` and keeps them current: on window resizes, on the card's own size changes and, for an
+element anchor, whenever the element's box changes (it mounts after the card, scrolls, or its panel is docked
+elsewhere). Cards with equal placements stack, the
 first to appear nearest the anchor; with no placement the card joins the default stack
 the notices and the tour cards use.
 
