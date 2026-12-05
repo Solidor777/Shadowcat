@@ -656,6 +656,16 @@ interface FloatingWindowEntry {
     /** The overlay's root element (`Overlay`'s own element). */
     readonly element: HTMLElement;
   };
+  /** The window's nested gridview (`DockviewFloatingGroupPanel.gridview`): it lays its groups out at the
+   * size it is told, and dockview tells it only from a resize observer, after the first paint. */
+  readonly gridview: {
+    /** The gridview's root element, which fills the overlay's content area. */
+    readonly element: HTMLElement;
+    /** Lays the nested groups out at a size.
+     * @param width Content width (px).
+     * @param height Content height (px). */
+    layout(width: number, height: number): void;
+  };
   /** Repositions/resizes the overlay (`Overlay.setBounds` underneath, which
    * also clamps the box to its minimum-in-viewport allowance).
    * @param bounds The partial box to write; omitted members stay unchanged.
@@ -2329,6 +2339,7 @@ export class DockviewEngine implements EngineAdapter {
             floating: { x: rect.x, y: rect.y, width: rect.w, height: rect.h },
           });
           this.#wireFloatingA11y(f.id, meta.get(f.id));
+          this.#layoutFloatingContent(f.id);
         } else {
           // Already floating: reconcile a tree-side rect change onto the live
           // widget (see `#reconcileFloating`). The same sub-pixel tolerance
@@ -2536,6 +2547,26 @@ export class DockviewEngine implements EngineAdapter {
       component?: DockviewComponentAccess;
     } | null;
     return api?.component ?? null;
+  }
+
+  /** Lays out a just-created floating window's content at its real box before the first paint.
+   * dockview sizes the window's nested gridview from a resize observer, which fires after paint, so
+   * the content would otherwise paint once at the gridview's 100px placeholder width and then jump to
+   * the window's width (a layout shift). The measured box is the one the observer reports, so its
+   * later callback is a no-op.
+   * @param id The id of the panel whose floating window was just created.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()'s floating loop
+   * this.#layoutFloatingContent("chat");
+   * ```
+   */
+  #layoutFloatingContent(id: string): void {
+    const group = this.#api?.getPanel(id)?.group;
+    const entry = group ? this.#floatingEntryFor(group) : null;
+    if (!entry) return;
+    const box = entry.gridview.element.getBoundingClientRect();
+    entry.gridview.layout(Math.round(box.width), Math.round(box.height));
   }
 
   /** Finds the live floating-window entry (`DockviewComponent.floatingGroups`)

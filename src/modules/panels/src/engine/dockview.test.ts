@@ -64,6 +64,7 @@ const apiOf = (group: IDockviewGroupPanel): GroupApiInternals =>
  * dockview-core's entry point). */
 interface FloatingEntryProbe {
   group: unknown;
+  gridview: { width: number; height: number };
   overlay: { element: HTMLElement; bringToFront(): void };
   position(bounds: { left?: number; top?: number; width?: number; height?: number }): void;
 }
@@ -901,6 +902,27 @@ test("apply() sizes the re-clamp container from the host, not dockview's own roo
   expect(addPanelSpy).toHaveBeenCalledWith(
     expect.objectContaining({ id: "chat", floating: { x: 400, y: 300, width: 368, height: 280 } }),
   );
+});
+
+test("a new floating window lays its content out at the window's box before the first paint", () => {
+  const host = document.createElement("div");
+  const stageEl = document.createElement("div");
+  const slotFor = makeSlots(["chat"]);
+
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, slotFor, stageEl);
+  host.getBoundingClientRect = () => domRectOf(0, 0, 1200, 800);
+  // jsdom runs no layout and never fires dockview's resize observer, so a content box can only reach the
+  // gridview through the engine's own measurement at creation.
+  const boxSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(domRectOf(0, 0, 318.4, 241.6));
+  let layout = defaultLayout([{ id: "chat" }]);
+  layout = applyOp(layout, { op: "float", id: "chat", rect: { x: 400, y: 300, w: 320, h: 280 } });
+  engine.apply(layout.expanded, new Map());
+  boxSpy.mockRestore();
+
+  const gridview = floatingEntryOf(engine.debugApi!, "chat").gridview;
+  expect(gridview.width).toBe(318);
+  expect(gridview.height).toBe(242);
 });
 
 test("apply() never clamps against an unmeasurable (zero-area) container — the degenerate-bounds check has one owner", () => {
