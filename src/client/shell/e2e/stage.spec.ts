@@ -280,22 +280,28 @@ test("vertex snap mode lands a dragged wall's endpoints on grid vertices", async
   });
 
   // The seeded scene is square/100 and the camera fits the map on load, so scene points are
-  // converted to canvas pixels: the press at scene (5105,5098) sits just off the (5100,5100)
-  // vertex, and the release at (5298,5104) just off (5300,5100).
+  // converted to canvas pixels: the press at scene (4105,4098) sits just off the (4100,4100)
+  // vertex, and the release at (4298,4104) just off (4300,4100). The gesture runs away from the
+  // map centre, where the empty-scene notice's Open Scenes button takes the pointer.
   await page.getByTestId("snap-mode-toggle").click();
   await page.getByTestId("tool-wall").click();
+  await expect
+    .poll(async () => Number(await host.getAttribute("data-camera-scale")), {
+      message: "the camera fits the map on load",
+    })
+    .not.toBe(1);
   await dragScenePath(
     page,
-    await sceneToCanvas(page, { x: 5105, y: 5098 }),
-    [await sceneToCanvas(page, { x: 5298, y: 5104 })],
+    await sceneToCanvas(page, { x: 4105, y: 4098 }),
+    [await sceneToCanvas(page, { x: 4298, y: 4104 })],
     3,
   );
   await expect(host).toHaveAttribute("data-wall-count", "1", {
     timeout: 15_000,
   });
   // Both endpoints resolved to the nearest cell VERTEX — under the default center mode the
-  // same drag would have stored the two cell centers (5150,5050)>(5250,5150) instead.
-  await expect(host).toHaveAttribute("data-wall-segments", "5100,5100>5300,5100");
+  // same drag would have stored the two cell centers (4150,4050)>(4250,4150) instead.
+  await expect(host).toHaveAttribute("data-wall-segments", "4100,4100>4300,4100");
 });
 
 test("the vision SceneDerived channel reaches the mask slot (GM mode=all)", async ({
