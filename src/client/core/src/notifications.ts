@@ -2,6 +2,9 @@
 // reactivity so any framework can read it reactively) — distinct from Logger, which stays a
 // developer-facing diagnostic sink writing only to the console. This is the user-facing channel
 // for operation-level feedback ("an operation partially applied", "some targets were skipped").
+import { placementKey } from "./card-stacks";
+import type { CardPlacement } from "./placement";
+
 /** A notification's severity, driving its visual treatment in the host UI. */
 export type NotificationLevel = "info" | "warning" | "error";
 
@@ -36,6 +39,10 @@ export interface Notification {
   /** Present while the notification tracks an in-flight operation; the host never auto-dismisses
    * it and never dismisses it on a row click, so the operation's owner ends it with `dismiss`. */
   progress?: NotificationProgress;
+  /** Where the notice shows. Notices with equal placements stack together as one list; absent, the
+   * notice shows at the shell's default notice spot (top-left, under the top bar and the stage's
+   * floor buttons, right of the tool rail). */
+  placement?: CardPlacement;
 }
 
 /** A `subscribe()` callback, invoked with no arguments on any push/dismiss. */
@@ -79,6 +86,8 @@ export class NotificationCenter {
    * @param action An optional call-to-action (`{ label, run }`, both
    * pre-resolved) the host renders as a button beside the dismiss control.
    * @param progress An optional in-flight progress the host renders as a bar; update it with `update`.
+   * @param placement An optional placement; notices with equal placements stack together, and an
+   * identical push merges only with a notice of the same placement.
    * @returns The new notification's id, usable with `dismiss` and `update`.
    * @example
    * ```ts
@@ -88,6 +97,7 @@ export class NotificationCenter {
    * const id = center.push("warning", "Some targets were skipped.");
    * center.push("info", "Windows can be restored.", { label: "Reopen", run: () => {} });
    * center.push("info", "Uploading", undefined, { value: 0, max: 100 });
+   * center.push("info", "Saved.", undefined, undefined, { screen: "bottom-middle" });
    * center.dismiss(id);
    * ```
    */
@@ -96,6 +106,7 @@ export class NotificationCenter {
     message: string,
     action?: Notification["action"],
     progress?: NotificationProgress,
+    placement?: CardPlacement,
   ): string {
     const id = `n${this.#nextId++}`;
     const notification: Notification = {
@@ -104,14 +115,19 @@ export class NotificationCenter {
       message,
       ...(action ? { action } : {}),
       ...(progress ? { progress } : {}),
+      ...(placement ? { placement } : {}),
     };
-    // A notification with no progress and no action, equal in level and message to a live one of
+    // A notification with no progress and no action, equal in level, message and placement to a live one of
     // the same kind, replaces it in place under the new id, so a repeated event shows one toast and
     // a host's per-id auto-dismiss timer restarts. Progress rows are distinct operations and an
     // action carries a callback to keep, so neither merges.
     if (!progress && !action) {
       const same = (n: Notification): boolean =>
-        !n.progress && !n.action && n.level === level && n.message === message;
+        !n.progress &&
+        !n.action &&
+        n.level === level &&
+        n.message === message &&
+        placementKey(n.placement) === placementKey(placement);
       if (this.#items.some(same)) {
         this.#items = this.#items.map((n) => (same(n) ? notification : n));
         this.#emit();

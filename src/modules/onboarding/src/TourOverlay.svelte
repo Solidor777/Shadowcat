@@ -5,11 +5,12 @@
     escapeCoordinator,
     findTourAnchor,
     getAppContext,
+    placedCard,
     sizeClass,
     trapFocus,
   } from "@shadowcat/ui-kit";
+  import type { Box, CardPlacement } from "@shadowcat/core";
   import type { TourController } from "./controller.svelte";
-  import { placeCard, type Box } from "./placement";
 
   let {
     controller,
@@ -41,8 +42,6 @@
 
   let rect = $state<Box | null>(null);
   let viewport = $state({ width: window.innerWidth, height: window.innerHeight });
-  let cardWidth = $state(0);
-  let cardHeight = $state(0);
   let cardEl = $state<HTMLElement | null>(null);
   let nextEl = $state<HTMLButtonElement | null>(null);
   let swipeStartY: number | null = null;
@@ -89,11 +88,17 @@
     ];
   }
 
-  const cardPosition = $derived(
-    step === null || compact
-      ? null
-      : placeCard(rect, step.placement, { width: cardWidth, height: cardHeight }, viewport),
-  );
+  // The step's placement in the shared card model: its target is the element anchor, and the screen
+  // spot (centred unless the step names one) is where the card goes with no `spot` or no target on screen.
+  const cardPlacement = $derived.by((): CardPlacement | undefined => {
+    if (step === null) return undefined;
+    const { screen, spot, offset } = step.placement;
+    return {
+      screen: screen ?? "centre",
+      ...(spot === undefined ? {} : { element: { id: step.target, spot } }),
+      ...(offset === undefined ? {} : { offset }),
+    };
+  });
 
   $effect(() => {
     measure();
@@ -179,10 +184,7 @@
       tabindex="-1"
       data-testid="tour-card"
       bind:this={cardEl}
-      bind:clientWidth={cardWidth}
-      bind:clientHeight={cardHeight}
-      style:left={cardPosition === null ? undefined : `${cardPosition.left}px`}
-      style:top={cardPosition === null ? undefined : `${cardPosition.top}px`}
+      use:placedCard={{ placement: cardPlacement, enabled: !compact, stacked: false }}
       onpointerdown={onPointerDown}
       onpointerup={onPointerUp}
       onpointercancel={() => (swipeStartY = null)}

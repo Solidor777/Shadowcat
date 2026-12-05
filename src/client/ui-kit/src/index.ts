@@ -11,6 +11,8 @@ export { default as PanelIcon } from "./PanelIcon.svelte";
 export { resolvePanelIcon } from "./panelIcon";
 export type { PanelIconView } from "./panelIcon";
 export { findTourAnchor } from "./tourAnchors";
+export { placedCard, defaultCardPlacement, cardStacks } from "./placedCard";
+export type { PlacedCardParams, PlacedCardHandle } from "./placedCard";
 export { t, locale, locales, i18n, plural, compare } from "./i18n.svelte";
 export { notifications, activeNotifications } from "./notifications.svelte";
 export { default as NotificationHost } from "./NotificationHost.svelte";

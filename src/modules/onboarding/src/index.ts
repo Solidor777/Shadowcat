@@ -8,7 +8,6 @@ import { fetchOnboardingEnabled } from "./serverFlag";
 export { TourController, type ActiveTour, type TourControllerDeps, type TourEnvironment } from "./controller.svelte";
 export { matchesAudience, offerableTours, resolvableSteps, type AnchorResolver, type TourViewer } from "./eligibility";
 export { appEnvironment, registeredTours, viewerOf } from "./environment";
-export { placeCard, type Box } from "./placement";
 export { TourProgress, doneKey, type ProgressSettings } from "./progress";
 export { fetchOnboardingEnabled } from "./serverFlag";
 export { default as OnboardingHost } from "./OnboardingHost.svelte";

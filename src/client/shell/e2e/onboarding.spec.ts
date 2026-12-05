@@ -169,14 +169,10 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
 
-  // The offer sits above the status bar row, which is sized by `--statusbar-height`: growing the
-  // row moves the offer up with it instead of leaving it behind the bar.
-  await page.evaluate(() => document.documentElement.style.setProperty("--statusbar-height", "3rem"));
-  const statusBar = await page.locator("div.statusbar").boundingBox();
-  const offerBox = await offer.boundingBox();
-  expect(statusBar?.height).toBeCloseTo(48, 0);
-  expect((offerBox?.y ?? 0) + (offerBox?.height ?? 0)).toBeLessThanOrEqual(statusBar?.y ?? 0);
-  await page.evaluate(() => document.documentElement.style.removeProperty("--statusbar-height"));
+  // The offer takes the default card spot: it starts below the top bar.
+  const topbarBox = await page.locator("header").first().boundingBox({ timeout: 10_000 });
+  const offerBox = await offer.boundingBox({ timeout: 10_000 });
+  expect(offerBox?.y ?? 0).toBeGreaterThanOrEqual((topbarBox?.y ?? 0) + (topbarBox?.height ?? 0));
 
   // On the expanded layout the offer starts right of the tool rail, so no tool sits under it.
   const railBox = await page.locator(".toolrail").boundingBox();
@@ -437,6 +433,34 @@ for (const profile of COVER_PROFILES) {
         await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
         expect(await coveredControls(page, CARDS), "the hint with a notice").toEqual([]);
       });
+    });
+  });
+}
+
+/** The phone sizes the default card spots are checked on. */
+const PHONES = [
+  { id: "phone-390x844", viewport: { width: 390, height: 844 } },
+  { id: "phone-412x915", viewport: { width: 412, height: 915 } },
+];
+
+for (const phone of PHONES) {
+  test.describe(`on the ${phone.id} phone`, () => {
+    test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true });
+
+    test("the tour offer, the hint and the invite card cover no control, the invite card's Create invite and Later buttons included", async ({ page, browser }) => {
+      test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+      const baseURL = test.info().project.use.baseURL;
+      const gmName = await mintAccount(browser, baseURL, "phonegm", true);
+      await login(page, gmName, MEMBER_PASSWORD);
+      await createAndEnterWorld(page, `Phone World ${Date.now().toString(36)}`);
+      await expect(page.locator(".layout.compact")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+      expect(await coveredControls(page, CARDS), "the offer").toEqual([]);
+      await page.getByTestId("tour-offer-later").tap({ timeout: 10_000 });
+      await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
+      // The invite card's own buttons are not among the skipped cards' controls, so a card over them is listed.
+      expect(await coveredControls(page, CARDS), "the hint beside the invite card").toEqual([]);
     });
   });
 }

@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cardStacks, defaultCardPlacement, placedCard } from "./placedCard";
+
+/** A fixed element whose measured size the test sets.
+ * @param width The card's width.
+ * @param height The card's height.
+ * @returns The element, attached to the document.
+ * @example const card = cardOf(200, 80);
+ */
+function cardOf(width: number, height: number): HTMLElement {
+  const el = document.createElement("div");
+  Object.defineProperty(el, "offsetWidth", { configurable: true, value: width });
+  Object.defineProperty(el, "offsetHeight", { configurable: true, value: height });
+  document.body.append(el);
+  return el;
+}
+
+/** Appends an anchor element with a stubbed box.
+ * @param id The anchor id.
+ * @param box The element's box.
+ * @returns The element.
+ * @example const button = anchorAt("a.b", { left: 400, top: 300, width: 100, height: 40 });
+ */
+function anchorAt(id: string, box: { left: number; top: number; width: number; height: number }): HTMLElement {
+  const el = document.createElement("button");
+  el.setAttribute("data-tour", id);
+  el.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top }) as DOMRect;
+  document.body.append(el);
+  return el;
+}
+
+beforeEach(() => {
+  window.innerWidth = 1000;
+  window.innerHeight = 800;
+  document.documentElement.style.fontSize = "16px";
+});
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("placedCard", () => {
+  it("writes a screen anchor's corner: 1em between the card's bottom and the screen's bottom for bottom-middle", () => {
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "bottom-middle", offset: { y: "1em" } } });
+    expect([card.style.left, card.style.top]).toEqual(["400px", "704px"]);
+    action.destroy();
+  });
+
+  it("writes an element anchor's corner: 1em between the card's top and the element's bottom for bottom-middle", () => {
+    anchorAt("example.button", { left: 400, top: 300, width: 100, height: 40 });
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "centre", element: { id: "example.button", spot: "bottom-middle" }, offset: { y: "1em" } } });
+    expect([card.style.left, card.style.top]).toEqual(["350px", "356px"]);
+    action.destroy();
+  });
+
+  it("uses the screen anchor while the element is not mounted and follows it once it is", () => {
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 }, element: { id: "example.late", spot: "bottom-middle" } } });
+    expect([card.style.left, card.style.top]).toEqual(["0px", "0px"]);
+    anchorAt("example.late", { left: 400, top: 300, width: 100, height: 40 });
+    window.dispatchEvent(new Event("resize"));
+    expect([card.style.left, card.style.top]).toEqual(["350px", "340px"]);
+    action.destroy();
+  });
+
+  it("moves the card when the params change", () => {
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "top-left", offset: { x: 0, y: 0 } } });
+    action.update({ placement: { screen: "bottom-right", offset: { x: 0, y: 0 } } });
+    expect([card.style.left, card.style.top]).toEqual(["800px", "720px"]);
+    action.destroy();
+  });
+
+  it("leaves left and top to the stylesheet when disabled", () => {
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "centre" } });
+    expect(card.style.left).not.toBe("");
+    action.update({ placement: { screen: "centre" }, enabled: false });
+    expect([card.style.left, card.style.top]).toEqual(["", ""]);
+    action.destroy();
+  });
+
+  it("stacks cards with equal placements and moves the later one up when the earlier leaves", () => {
+    const placement = { screen: "top-left", offset: { x: 0, y: 0 } } as const;
+    const first = cardOf(200, 40);
+    const second = cardOf(200, 30);
+    const firstAction = placedCard(first, { placement });
+    const secondAction = placedCard(second, { placement });
+    window.dispatchEvent(new Event("resize"));
+    expect([first.style.top, second.style.top]).toEqual(["0px", "48px"]);
+    firstAction.destroy();
+    expect(second.style.top).toBe("0px");
+    secondAction.destroy();
+  });
+
+  it("does not stack a card that opts out, or cards with different placements", () => {
+    const first = cardOf(200, 40);
+    const alone = cardOf(200, 30);
+    const other = cardOf(200, 30);
+    const a = placedCard(first, { placement: { screen: "top-left", offset: { x: 0, y: 0 } } });
+    const b = placedCard(alone, { placement: { screen: "top-left", offset: { x: 0, y: 0 } }, stacked: false });
+    const c = placedCard(other, { placement: { screen: "top-left", offset: { x: 5, y: 0 } } });
+    window.dispatchEvent(new Event("resize"));
+    expect([alone.style.top, other.style.top]).toEqual(["0px", "0px"]);
+    for (const x of [a, b, c]) x.destroy();
+  });
+
+  it("leaves the stack when destroyed", () => {
+    const card = cardOf(200, 40);
+    const action = placedCard(card, { placement: { screen: "top-left" } });
+    action.destroy();
+    const probe = cardStacks.join("probe");
+    expect(probe.offset(8)).toBe(0);
+    probe.leave();
+  });
+});
+
+describe("defaultCardPlacement", () => {
+  it("is the top-left screen spot with pixel offsets", () => {
+    const placement = defaultCardPlacement();
+    expect(placement.screen).toBe("top-left");
+    expect(typeof placement.offset?.x).toBe("number");
+    expect(typeof placement.offset?.y).toBe("number");
+  });
+});

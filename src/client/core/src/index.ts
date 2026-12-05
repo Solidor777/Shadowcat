@@ -79,8 +79,22 @@ export type { SceneLevel, ElevationBand } from "./levels";
 export { DocumentStore, setPointer, removePointer, getPointer, applyOperation } from "./store";
 export type { Listener, ReadableDocuments } from "./store";
 export { ContributionRegistry, PANEL_CONTRACT, SYSTEM_CONTRACT, STAGE_OVERLAY_CONTRACT, SETTINGS_SECTION_CONTRACT, INSPECTOR_SECTION_CONTRACT, ACTOR_SHEET_SECTION_CONTRACT, SCENE_TOOL_CONTRACT, VISION_TREATMENT_CONTRACT, CHAT_CARD_EXTENSION_CONTRACT } from "./contributions";
-export { TOUR_CONTRACT, TOUR_ANCHOR_ATTR, TourMetaSchema, TourStepSchema, isTourAnchorId, validateTourMeta } from "./tour";
+export { TOUR_CONTRACT, TOUR_ANCHOR_ATTR, TourMetaSchema, TourStepSchema, TourPlacementSchema, isTourAnchorId, validateTourMeta } from "./tour";
 export type { TourMeta, TourStep, TourAudience, TourScope, TourTrigger, TourPlacement } from "./tour";
+export {
+  DEFAULT_EDGE_OFFSET,
+  SCREEN_SPOTS,
+  ELEMENT_SPOTS,
+  ScreenSpotSchema,
+  ElementSpotSchema,
+  CardLengthSchema,
+  CardOffsetSchema,
+  lengthToPx,
+  placeCard,
+} from "./placement";
+export type { ScreenSpot, ElementSpot, CardLength, CardOffset, ElementAnchor, CardPlacement, Box, Size, ResolvedElement, ResolvedPlacement } from "./placement";
+export { CardStacks, placementKey } from "./card-stacks";
+export type { CardStackMember, CardStacksListener } from "./card-stacks";
 export type { Contribution, Cardinality, PanelMeta, PanelBadge, PanelTitle, DefaultPlacement, PanelSize, DeviceClass, ZoneId, SheetMeta, SettingsSectionMeta, InspectorSectionMeta, SceneToolMeta, VisionTreatmentMeta, VisionTreatmentPaint, VisionTreatmentCell, ChatCardExtensionMeta } from "./contributions";
 export { reconcileTopology } from "./topology";
 export { I18n, isParseableLocale } from "./i18n";

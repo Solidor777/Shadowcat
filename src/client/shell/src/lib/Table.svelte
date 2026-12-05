@@ -99,7 +99,7 @@
     selfId: session.selfId,
     canEdit: (doc, path) => session.canEdit(doc, path),
     logger: consoleLogger(),
-    notify: (message, level) => notifications.push(level ?? "warning", message),
+    notify: (message, level, placement) => notifications.push(level ?? "warning", message, undefined, undefined, placement),
   });
 
   // Boot restore: re-open every persisted sheet whose document resolves. Sheets are
@@ -119,7 +119,7 @@
     documents: session.documents,
     selfId: session.selfId,
     openDocument: (ref) => sheets.openDocument(ref),
-    notify: (message, level) => notifications.push(level ?? "warning", message),
+    notify: (message, level, placement) => notifications.push(level ?? "warning", message, undefined, undefined, placement),
     t,
   });
   $effect(() => session.onPresentNote(onPresentNote));
@@ -152,7 +152,7 @@
     canCreate: (docType) => session.canCreate(docType),
     canDelete: (doc) => session.canDelete(doc),
     openDocument: (ref) => sheets.openDocument(ref),
-    notify: (message, level) => notifications.push(level ?? "warning", message),
+    notify: (message, level, placement) => notifications.push(level ?? "warning", message, undefined, undefined, placement),
     notifyProgress: (message, progress) => {
       const id = notifications.push("info", message, undefined, progress);
       return {

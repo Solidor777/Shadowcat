@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import type { TourPlacement } from "@shadowcat/core";
 import TourOverlay from "./TourOverlay.svelte";
 import { domController, mountAnchor } from "./__fixtures__/dom";
 import { threeStepTour, tour } from "./__fixtures__/harness";
@@ -199,5 +200,41 @@ describe("TourOverlay shared styles", () => {
     mountAnchor("example.a");
     const { view } = open(tour());
     expect(view.getByTestId("tour-card").classList.contains("sc-enter-drop")).toBe(true);
+  });
+});
+
+describe("TourOverlay card placement", () => {
+  /** A one-step tour whose card goes where `placement` says.
+   * @param placement The step's placement.
+   * @returns The tour.
+   * @example const t = placed({ spot: "bottom-middle" });
+   */
+  function placed(placement: TourPlacement) {
+    const base = tour();
+    return tour({ steps: [{ ...base.steps[0], placement }] });
+  }
+
+  it("puts the card the offset below the target when the step names a spot around it", () => {
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: 400, top: 300, width: 100, height: 40 }) as DOMRect;
+    const { view } = open(placed({ spot: "bottom-middle", offset: { y: 20 } }));
+    const card = view.getByTestId("tour-card");
+    expect(card.style.top).toBe("360px");
+  });
+
+  it("centres the card on the screen when the step names no spot", () => {
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: 400, top: 300, width: 100, height: 40 }) as DOMRect;
+    const { view } = open(placed({ screen: "centre" }));
+    const card = view.getByTestId("tour-card");
+    expect([card.style.left, card.style.top]).toEqual([`${window.innerWidth / 2}px`, `${window.innerHeight / 2}px`]);
+  });
+
+  it("uses the step's screen spot when the target has no box on screen", () => {
+    const target = mountAnchor("example.a");
+    target.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+    const { view } = open(placed({ spot: "bottom-middle", screen: "top-left", offset: { x: 0, y: 0 } }));
+    const card = view.getByTestId("tour-card");
+    expect([card.style.left, card.style.top]).toEqual(["0px", "0px"]);
   });
 });

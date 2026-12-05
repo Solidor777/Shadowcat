@@ -10,8 +10,8 @@ export const chatTour: TourMeta = {
   scope: "global",
   trigger: "first-use",
   steps: [
-    { target: "chat.panel", titleKey: "chat.tour.panel.title", bodyKey: "chat.tour.panel.body", placement: "left" },
-    { target: "chat.channels", titleKey: "chat.tour.channels.title", bodyKey: "chat.tour.channels.body", placement: "bottom" },
-    { target: "chat.messages", titleKey: "chat.tour.messages.title", bodyKey: "chat.tour.messages.body", placement: "left" },
+    { target: "chat.panel", titleKey: "chat.tour.panel.title", bodyKey: "chat.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "chat.channels", titleKey: "chat.tour.channels.title", bodyKey: "chat.tour.channels.body", placement: { spot: "bottom-middle" } },
+    { target: "chat.messages", titleKey: "chat.tour.messages.title", bodyKey: "chat.tour.messages.body", placement: { spot: "middle-left" } },
   ],
 };

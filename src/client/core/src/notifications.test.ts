@@ -200,4 +200,14 @@ describe("NotificationCenter progress", () => {
     center.dismiss(ids[0]);
     expect(center.items.at(-1)).toMatchObject({ id: queued, progress: { value: 3, max: 5 } });
   });
+
+  it("an identical push merges only with a notice of the same placement", () => {
+    const center = new NotificationCenter();
+    center.push("info", "Saved.", undefined, undefined, { screen: "bottom-middle" });
+    center.push("info", "Saved.", undefined, undefined, { screen: "bottom-middle" });
+    expect(center.items).toHaveLength(1);
+    center.push("info", "Saved.");
+    center.push("info", "Saved.", undefined, undefined, { screen: "top-right" });
+    expect(center.items.map((n) => n.placement?.screen)).toEqual(["bottom-middle", undefined, "top-right"]);
+  });
 });

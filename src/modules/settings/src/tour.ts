@@ -11,7 +11,7 @@ export const settingsTour: TourMeta = {
   scope: "global",
   trigger: "manual",
   steps: [
-    { target: "settings.panel", titleKey: "settings.tour.panel.title", bodyKey: "settings.tour.panel.body", placement: "left" },
-    { target: "settings.language", titleKey: "settings.tour.language.title", bodyKey: "settings.tour.language.body", placement: "bottom" },
+    { target: "settings.panel", titleKey: "settings.tour.panel.title", bodyKey: "settings.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "settings.language", titleKey: "settings.tour.language.title", bodyKey: "settings.tour.language.body", placement: { spot: "bottom-middle" } },
   ],
 };

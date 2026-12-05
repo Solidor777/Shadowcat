@@ -6,7 +6,9 @@
   // progress (an in-flight operation must stay visible until its owner dismisses it);
   // `warning`/`error` never do — these are exactly
   // the class of message ("an operation partially applied") a user must not miss by looking away.
+  import { placementKey, type CardPlacement, type Notification } from "@shadowcat/core";
   import { notifications, activeNotifications } from "./notifications.svelte";
+  import { placedCard } from "./placedCard";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { ICONS } from "./icons";
@@ -16,16 +18,27 @@
 
   const items = $derived(activeNotifications());
 
-  /** The rendered height of the stack, in px; `0` while no notice shows. */
-  let stackHeight = $state(0);
+  /** One list of notices that share a placement. */
+  interface Group {
+    /** The group's `placementKey`. */
+    key: string;
+    /** The placement the group's notices share; absent for the default notice spot. */
+    placement: CardPlacement | undefined;
+    /** The group's notices, oldest first. */
+    items: Notification[];
+  }
 
-  // Publishes the room the stack takes as `--notify-stack-extent` on the root, so the tour cards
-  // (which sit beside the stack, outside this component) start below it instead of on top of it.
-  // Implicit coupling: `TourOffer` and `TourHint` both read this property.
-  $effect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--notify-stack-extent", stackHeight > 0 ? `calc(${stackHeight}px + var(--space-2))` : "0px");
-    return () => root.style.removeProperty("--notify-stack-extent");
+  // Notices with equal placements form one list. The default group always exists and comes first, so
+  // it joins its stack before any card that shares its spot and the notices stay nearest the anchor.
+  const groups = $derived.by(() => {
+    const byKey = new Map<string, Group>([["default", { key: "default", placement: undefined, items: [] }]]);
+    for (const n of items) {
+      const key = placementKey(n.placement);
+      const group = byKey.get(key) ?? { key, placement: n.placement, items: [] };
+      group.items.push(n);
+      byKey.set(key, group);
+    }
+    return [...byKey.values()];
   });
 
   // Tracks which ids already have an auto-dismiss timer scheduled, so a re-render (a sibling
@@ -46,94 +59,92 @@
   });
 </script>
 
-<div class="sc-notify-host" aria-live="polite" bind:clientHeight={stackHeight}>
-  {#each items as n (n.id)}
-    <div class="sc-notify sc-notify-{n.level} sc-enter-drop" role="status">
-      {#if !n.progress}
-        <!-- The message area is a real button that fills the row, so the body is a large
-             pointer and touch target and is reachable by keyboard. A progress row has no such
-             button: an accidental tap cannot hide a running operation. -->
+{#each groups as group (group.key)}
+  <div class="sc-notify-host" aria-live="polite" use:placedCard={{ placement: group.placement }}>
+    {#each group.items as n (n.id)}
+      <div class="sc-notify sc-notify-{n.level} sc-enter-drop" role="status">
+        {#if !n.progress}
+          <!-- The message area is a real button that fills the row, so the body is a large
+               pointer and touch target and is reachable by keyboard. A progress row has no such
+               button: an accidental tap cannot hide a running operation. -->
+          <button
+            type="button"
+            class="sc-notify-body sc-notify-body-button btn-ghost"
+            aria-label={t("notifications.dismissMessage", { message: n.message })}
+            onclick={() => notifications.dismiss(n.id)}
+          >
+            <span class="sc-notify-message">{n.message}</span>
+          </button>
+        {:else}
+          <div class="sc-notify-body">
+            <span class="sc-notify-message">{n.message}</span>
+            <div
+              class="sc-notify-progress"
+              class:sc-notify-progress-indeterminate={n.progress.value === null}
+              role="progressbar"
+              aria-label={n.message}
+              aria-valuemin={n.progress.value === null ? undefined : 0}
+              aria-valuenow={n.progress.value === null ? undefined : n.progress.value}
+              aria-valuemax={n.progress.value === null ? undefined : n.progress.max}
+              aria-valuetext={n.progress.value === null ? t("notifications.progress.working") : undefined}
+            >
+              {#if n.progress.value !== null}
+                <div
+                  class="sc-notify-progress-fill"
+                  style:width="{n.progress.max > 0 ? Math.min(100, (n.progress.value / n.progress.max) * 100) : 0}%"
+                ></div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+        {#if n.action}
+          <button
+            type="button"
+            class="sc-notify-action btn-ghost"
+            onclick={() => {
+              // The action IS the user's response to this notification — run it
+              // and dismiss together, so an already-acted-on notice can't be
+              // clicked twice.
+              n.action!.run();
+              notifications.dismiss(n.id);
+            }}
+          >
+            {n.action.label}
+          </button>
+        {/if}
         <button
           type="button"
-          class="sc-notify-body sc-notify-body-button btn-ghost"
-          aria-label={t("notifications.dismissMessage", { message: n.message })}
+          class="sc-notify-dismiss btn-ghost"
+          aria-label={t("notifications.dismiss")}
           onclick={() => notifications.dismiss(n.id)}
         >
-          <span class="sc-notify-message">{n.message}</span>
+          <Icon svg={ICONS.close} />
         </button>
-      {:else}
-        <div class="sc-notify-body">
-          <span class="sc-notify-message">{n.message}</span>
-          <div
-            class="sc-notify-progress"
-            class:sc-notify-progress-indeterminate={n.progress.value === null}
-            role="progressbar"
-            aria-label={n.message}
-            aria-valuemin={n.progress.value === null ? undefined : 0}
-            aria-valuenow={n.progress.value === null ? undefined : n.progress.value}
-            aria-valuemax={n.progress.value === null ? undefined : n.progress.max}
-            aria-valuetext={n.progress.value === null ? t("notifications.progress.working") : undefined}
-          >
-            {#if n.progress.value !== null}
-              <div
-                class="sc-notify-progress-fill"
-                style:width="{n.progress.max > 0 ? Math.min(100, (n.progress.value / n.progress.max) * 100) : 0}%"
-              ></div>
-            {/if}
-          </div>
-        </div>
-      {/if}
-      {#if n.action}
-        <button
-          type="button"
-          class="sc-notify-action btn-ghost"
-          onclick={() => {
-            // The action IS the user's response to this notification — run it
-            // and dismiss together, so an already-acted-on notice can't be
-            // clicked twice.
-            n.action!.run();
-            notifications.dismiss(n.id);
-          }}
-        >
-          {n.action.label}
-        </button>
-      {/if}
-      <button
-        type="button"
-        class="sc-notify-dismiss btn-ghost"
-        aria-label={t("notifications.dismiss")}
-        onclick={() => notifications.dismiss(n.id)}
-      >
-        <Icon svg={ICONS.close} />
-      </button>
-    </div>
-  {/each}
-</div>
+      </div>
+    {/each}
+  </div>
+{/each}
 
 <style lang="scss">
+  // The card's `left` and `top` come from `placedCard`; the default spot is the stage's top-left, right of
+  // the tool rail and below the top bar and the stage's floor-button row (`defaultCardPlacement`). Panels
+  // dock full width along the bottom on a portrait tablet and in the right column elsewhere, so a stack at
+  // a bottom or right default would cover panel controls (the chat composer, a settings panel's buttons).
   .sc-notify-host {
     position: fixed;
-    // Top-left of the stage, right of the tool rail column and below the stage's floor-button row
-    // (`--stage-level-row`, the stage's `LevelSwitcher`). Panels dock full width along the bottom on
-    // a portrait tablet and in the right column elsewhere, so a bottom-left stack covers panel
-    // controls (the chat composer, a settings panel's buttons); the floor buttons and the GM's view
-    // controls share the stage's top row, which the stack stays under.
-    top: calc(var(--topbar-height) + var(--stage-level-row));
-    left: calc(var(--toolrail-width) + var(--space-3));
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
     gap: var(--gap-row);
-    max-width: min(24rem, calc(100vw - var(--toolrail-width) - var(--space-3) * 2));
+    max-width: min(24rem, calc(100vw - var(--space-3) * 2));
     pointer-events: none;
   }
-  // Compact layout: no tool rail column, so the stack spans the width under the floor-button row. The
-  // condition is the complement of `sizeClass`'s `(min-width: 48rem)` query, so the host and the
-  // layout switch at the same width (at exactly 48rem both are expanded).
+  // Compact layout: the stack spans the width. The condition is the complement of `sizeClass`'s
+  // `(min-width: 48rem)` query, so the host and the layout switch at the same width (at exactly 48rem
+  // both are expanded).
   @media not all and (min-width: 48rem) {
     .sc-notify-host {
-      left: var(--space-3);
-      right: var(--space-3);
+      width: calc(100vw - var(--space-3) * 2);
       max-width: none;
     }
   }

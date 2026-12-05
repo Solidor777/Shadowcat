@@ -11,7 +11,7 @@ export const notesTour: TourMeta = {
   scope: "global",
   trigger: "manual",
   steps: [
-    { target: "notes.panel", titleKey: "notes.tour.panel.title", bodyKey: "notes.tour.panel.body", placement: "left" },
-    { target: "notes.search", titleKey: "notes.tour.search.title", bodyKey: "notes.tour.search.body", placement: "bottom" },
+    { target: "notes.panel", titleKey: "notes.tour.panel.title", bodyKey: "notes.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "notes.search", titleKey: "notes.tour.search.title", bodyKey: "notes.tour.search.body", placement: { spot: "bottom-middle" } },
   ],
 };

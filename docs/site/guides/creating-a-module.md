@@ -196,13 +196,13 @@ const tour: TourMeta = {
       target: "example-tours.panel",
       titleKey: "example-tours.tour.panel.title",
       bodyKey: "example-tours.tour.panel.body",
-      placement: "left",
+      placement: { spot: "middle-left" },
     },
     {
       target: "example-tours.roll-button",
       titleKey: "example-tours.tour.roll.title",
       bodyKey: "example-tours.tour.roll.body",
-      placement: "bottom",
+      placement: { spot: "bottom-middle" },
     },
   ],
 };
@@ -245,7 +245,7 @@ Every field is required:
 | `audience` | `"gm"` and `"player"` match that world role exactly (a spectator matches neither). `"admin"` matches a server admin. `"any"` matches everyone. |
 | `scope` | `"global"` records done-state once per account. `"world"` records it once per world, for a tour that differs between worlds. |
 | `trigger` | `"first-use"` offers the tour automatically. `"manual"` runs it only from the replay list. |
-| `steps` | At least one step: `target`, `titleKey`, `bodyKey` and `placement` (`"top"`, `"bottom"`, `"left"`, `"right"` or `"center"`). |
+| `steps` | At least one step: `target`, `titleKey`, `bodyKey` and `placement` (see [Placing floating cards](#placing-floating-cards)). |
 
 Choose `"manual"` for a tour of a panel that starts closed. The tour needs its
 target on screen, and a closed panel has none, so an automatic offer would have
@@ -363,6 +363,86 @@ under a different theme.
 ## Row menus
 
 A row that offers actions builds one list of `ContextMenuItem` entries (each may carry an `icon` name from the ui-kit `ICONS` set and a `danger` flag, and a `reason`: the translated line that explains a `disabled` entry. An entry with a reason stays focusable, shows the line as its title on hover and in a bubble on a tap or Enter, and does not close the menu). The same list opens from three gestures: right-click and long press through `createContextMenuTrigger` spread on the row, and a click on `RowMenuButton`, the "…" button placed in the row. Both report a `ContextMenuRequest` to one `onOpen` callback that stores it, and the row renders `ContextMenu` from that state.
+
+## Placing floating cards
+
+Every floating card is placed by one model: the tour step card, the "Take a tour?"
+offer and its hint, notices, the "Invite your players" card, and a card your module
+adds. Only code and module authors set a placement; users do not drag cards.
+
+A placement is anchored in one of two ways:
+
+- **Screen anchor.** One of nine spots: `"top-left"`, `"top-middle"`, `"top-right"`,
+  `"middle-left"`, `"centre"`, `"middle-right"`, `"bottom-left"`, `"bottom-middle"`,
+  `"bottom-right"`. The card is kept fully on screen.
+- **Element anchor.** The `data-tour` anchor id of an element (see Anchors above) and
+  one of eight spots around it (the same names without `"centre"`).
+  `"middle-left"` puts the card just left of the element, centred on it;
+  `"top-left"` puts it above and left of the element's top-left corner. When the card
+  does not fit on that side of the element it goes to the opposite side, then is kept on
+  screen. When the element is not on screen the card uses its screen anchor. Automatic
+  positioning avoids the screen's edges only; it does not avoid other controls or cards.
+
+An optional `offset` has an `x` and a `y`, each a number of pixels, `"<n>px"` or
+`"<n>em"` (one em is the page's root font size). On an axis where the spot sits at an
+edge, the offset is the gap between the card's edge and the screen's or element's edge.
+Screen anchor `"bottom-middle"` with `y: "1em"` leaves 1em between the card's bottom and
+the screen's bottom; element anchor `"bottom-middle"` with `y: "1em"` leaves 1em between
+the card's top and the element's bottom. On an axis where the spot is centred
+(`"middle"`, or `"centre"`) the offset shifts the card right (`x`) or down (`y`) from the
+centred position; a negative value shifts left or up. An omitted axis defaults to
+`0.75em` at an edge and `0` when centred.
+
+### In a tour step
+
+A step's `target` is the element anchor. `placement` has `spot` (the spot around the
+target), `screen` (the screen spot used with no `spot`, or when the target is not on
+screen; default `"centre"`) and `offset`:
+
+```ts
+steps: [
+  // Just left of the panel, centred on it, 1em away.
+  { target: "example-tours.panel", titleKey: "t.a", bodyKey: "b.a", placement: { spot: "middle-left", offset: { x: "1em" } } },
+  // Below the button; at the screen's bottom-middle if the button is not on screen.
+  { target: "example-tours.roll-button", titleKey: "t.b", bodyKey: "b.b", placement: { spot: "bottom-middle", screen: "bottom-middle" } },
+  // Ignores the target's position: centred on the screen.
+  { target: "example-tours.panel", titleKey: "t.c", bodyKey: "b.c", placement: { screen: "centre" } },
+],
+```
+
+Replace a built-in tutorial by contributing a tour with the same purpose and the
+placements you want; a manifest that fails validation throws when contributed.
+
+### Notices
+
+`ctx.notify(message, level, placement)` takes the placement as its third argument.
+Notices with equal placements stack together as one list. With no placement a notice
+shows at the shell's default spot: the stage's top-left, below the top bar and the
+floor-button row, right of the tool rail.
+
+```ts
+ctx.notify("Saved.", "info", { screen: "bottom-middle", offset: { y: "1em" } });
+```
+
+### Your own card
+
+Put `use:placedCard` from `@shadowcat/ui-kit` on a `position: fixed` element. The action
+owns its `left` and `top` and keeps them current. Cards with equal placements stack, the
+first to appear nearest the anchor; with no placement the card joins the default stack
+the notices and the tour cards use.
+
+```svelte
+<script lang="ts">
+  import { placedCard } from "@shadowcat/ui-kit";
+</script>
+
+<section class="card" use:placedCard={{ placement: { screen: "top-right", offset: { x: "1em", y: "1em" } } }}>
+  Hello
+</section>
+```
+
+`placeCard` in `@shadowcat/core` is the pure function behind it: anchor, card size,
+viewport size and the em size in, the card's top-left corner out.
 
 ## Popovers and overflow bars
 

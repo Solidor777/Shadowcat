@@ -11,8 +11,8 @@ export const diceTour: TourMeta = {
   scope: "global",
   trigger: "first-use",
   steps: [
-    { target: "chat-composer.input", titleKey: "chat-composer.tour.input.title", bodyKey: "chat-composer.tour.input.body", placement: "top" },
-    { target: "chat-composer.roll-mode", titleKey: "chat-composer.tour.rollMode.title", bodyKey: "chat-composer.tour.rollMode.body", placement: "top" },
-    { target: "chat-composer.doc-link", titleKey: "chat-composer.tour.docLink.title", bodyKey: "chat-composer.tour.docLink.body", placement: "top" },
+    { target: "chat-composer.input", titleKey: "chat-composer.tour.input.title", bodyKey: "chat-composer.tour.input.body", placement: { spot: "top-middle" } },
+    { target: "chat-composer.roll-mode", titleKey: "chat-composer.tour.rollMode.title", bodyKey: "chat-composer.tour.rollMode.body", placement: { spot: "top-middle" } },
+    { target: "chat-composer.doc-link", titleKey: "chat-composer.tour.docLink.title", bodyKey: "chat-composer.tour.docLink.body", placement: { spot: "top-middle" } },
   ],
 };

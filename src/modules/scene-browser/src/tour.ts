@@ -12,9 +12,9 @@ export const sceneBrowserTour: TourMeta = {
   scope: "global",
   trigger: "manual",
   steps: [
-    { target: "scene-browser.panel", titleKey: "sceneBrowser.tour.panel.title", bodyKey: "sceneBrowser.tour.panel.body", placement: "left" },
-    { target: "scene-browser.create", titleKey: "sceneBrowser.tour.create.title", bodyKey: "sceneBrowser.tour.create.body", placement: "top" },
-    { target: "scene-browser.list", titleKey: "sceneBrowser.tour.list.title", bodyKey: "sceneBrowser.tour.list.body", placement: "left" },
-    { target: "scene-browser.actions", titleKey: "sceneBrowser.tour.actions.title", bodyKey: "sceneBrowser.tour.actions.body", placement: "bottom" },
+    { target: "scene-browser.panel", titleKey: "sceneBrowser.tour.panel.title", bodyKey: "sceneBrowser.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "scene-browser.create", titleKey: "sceneBrowser.tour.create.title", bodyKey: "sceneBrowser.tour.create.body", placement: { spot: "top-middle" } },
+    { target: "scene-browser.list", titleKey: "sceneBrowser.tour.list.title", bodyKey: "sceneBrowser.tour.list.body", placement: { spot: "middle-left" } },
+    { target: "scene-browser.actions", titleKey: "sceneBrowser.tour.actions.title", bodyKey: "sceneBrowser.tour.actions.body", placement: { spot: "bottom-middle" } },
   ],
 };

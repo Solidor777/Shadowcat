@@ -12,7 +12,7 @@ function tour(over: Partial<TourMeta> = {}): TourMeta {
     audience: "any",
     scope: "global",
     trigger: "first-use",
-    steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: "bottom" }],
+    steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: { spot: "bottom-middle" } }],
     ...over,
   };
 }
@@ -31,12 +31,26 @@ describe("validateTourMeta", () => {
     ["unknown scope", { scope: "scene" }],
     ["unknown trigger", { trigger: "auto" }],
     ["no steps", { steps: [] }],
-    ["selector as target", { steps: [{ target: ".rail > button", titleKey: "t", bodyKey: "b", placement: "top" }] }],
-    ["unknown placement", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: "above" }] }],
-    ["empty titleKey", { steps: [{ target: "a", titleKey: "", bodyKey: "b", placement: "top" }] }],
+    ["selector as target", { steps: [{ target: ".rail > button", titleKey: "t", bodyKey: "b", placement: { spot: "top-middle" } }] }],
+    ["a side name as a placement", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: "bottom" }] }],
+    ["unknown spot", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: { spot: "above" } }] }],
+    ["centre as an element spot", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: { spot: "centre" } }] }],
+    ["unknown screen spot", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: { screen: "middle" } }] }],
+    ["offset in rem", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: { spot: "top-middle", offset: { y: "1rem" } } }] }],
+    ["unknown placement key", { steps: [{ target: "a", titleKey: "t", bodyKey: "b", placement: { side: "top" } }] }],
+    ["empty titleKey", { steps: [{ target: "a", titleKey: "", bodyKey: "b", placement: { spot: "top-middle" } }] }],
     ["unknown key", { extra: true }],
   ])("rejects %s", (_name, over) => {
     expect(() => validateTourMeta({ ...tour(), ...over })).toThrow(/invalid tour/);
+  });
+
+  test("accepts a screen-only placement, an element spot with a screen fallback, and em, px and number offsets", () => {
+    const steps = [
+      { target: "a", titleKey: "t", bodyKey: "b", placement: { screen: "centre" } },
+      { target: "b", titleKey: "t", bodyKey: "b", placement: { spot: "middle-left", screen: "bottom-right", offset: { x: "1em", y: "-4px" } } },
+      { target: "c", titleKey: "t", bodyKey: "b", placement: { spot: "top-right", offset: { x: 8, y: "0.5em" } } },
+    ] as TourMeta["steps"];
+    expect(validateTourMeta(tour({ steps })).steps).toEqual(steps);
   });
 
   test("names the failing path", () => {

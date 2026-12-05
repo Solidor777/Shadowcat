@@ -3,6 +3,8 @@
 // resolves each step's `target` against `data-tour` anchors (see `TOUR_ANCHOR_ATTR`).
 
 import { z } from "zod";
+import { CardOffsetSchema, ElementSpotSchema, ScreenSpotSchema } from "./placement";
+import type { CardOffset, ElementSpot, ScreenSpot } from "./placement";
 
 /** Contract id modules contribute a guided tour under (`shadowcat.tour`, multi). Each
  * contribution carries a `tour` (`TourMeta`) and `component: null`; a tour engine reads them
@@ -46,8 +48,19 @@ export type TourScope = "global" | "world";
  * its version; `"manual"` runs only when the user replays it. */
 export type TourTrigger = "first-use" | "manual";
 
-/** Which side of the target a step card sits on; `"center"` ignores the target's position. */
-export type TourPlacement = "top" | "bottom" | "left" | "right" | "center";
+/** Where a step's card goes, in the shared card placement model (see `CardPlacement`). The step's
+ * `target` is the element anchor: with `spot` the card sits at that spot around the target, flips to
+ * the opposite side when the first side has no room, and stays fully on screen. Without `spot`, or
+ * when the target is not on screen, the card sits at `screen`. */
+export interface TourPlacement {
+  /** The screen spot used with no `spot`, or when the target is not on screen. Defaults to `"centre"`. */
+  screen?: ScreenSpot;
+  /** The spot around the target. Absent: the card ignores the target's position and sits at `screen`. */
+  spot?: ElementSpot;
+  /** Optional x and y offsets: the gap between the card's edge and the target's or screen's edge, or
+   * a shift on a centred axis. Each axis defaults to `0.75em` at an edge and `0` when centred. */
+  offset?: CardOffset;
+}
 
 /** One step of a tour. */
 export interface TourStep {
@@ -58,7 +71,7 @@ export interface TourStep {
   titleKey: string;
   /** i18n key for the step's body text, resolved by the engine at render. */
   bodyKey: string;
-  /** Which side of the target the step card sits on. */
+  /** Where the step card goes relative to the target or the screen. */
   placement: TourPlacement;
 }
 
@@ -81,13 +94,18 @@ export interface TourMeta {
   steps: TourStep[];
 }
 
+/** Zod schema for `TourPlacement`; strict, so an unknown key is rejected. */
+export const TourPlacementSchema: z.ZodType<TourPlacement> = z
+  .object({ screen: ScreenSpotSchema.optional(), spot: ElementSpotSchema.optional(), offset: CardOffsetSchema.optional() })
+  .strict();
+
 /** Zod schema for `TourStep`; strict, so an unknown key is rejected. */
 export const TourStepSchema: z.ZodType<TourStep> = z
   .object({
     target: z.string().regex(ANCHOR_ID),
     titleKey: z.string().min(1),
     bodyKey: z.string().min(1),
-    placement: z.enum(["top", "bottom", "left", "right", "center"]),
+    placement: TourPlacementSchema,
   })
   .strict();
 
@@ -119,7 +137,7 @@ export const TourMetaSchema: z.ZodType<TourMeta> = z
  *   audience: "any",
  *   scope: "global",
  *   trigger: "first-use",
- *   steps: [{ target: "example.panel", titleKey: "example.tour.title", bodyKey: "example.tour.body", placement: "bottom" }],
+ *   steps: [{ target: "example.panel", titleKey: "example.tour.title", bodyKey: "example.tour.body", placement: { spot: "bottom-middle", offset: { y: "1em" } } }],
  * });
  * ```
  */

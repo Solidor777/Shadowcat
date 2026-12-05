@@ -59,7 +59,7 @@ export function matchesAudience(audience: TourAudience, viewer: TourViewer): boo
  *   audience: "any",
  *   scope: "global",
  *   trigger: "first-use",
- *   steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: "bottom" }],
+ *   steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: { spot: "bottom-middle" } }],
  * };
  * resolvableSteps(tour, () => null); // []
  * ```

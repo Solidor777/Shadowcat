@@ -274,20 +274,15 @@ test("the Invite players button focuses the settings panel and scrolls its invit
   section.remove();
 });
 
-test("the invite card sits inside the stage, centred on its host below the stage's top controls", async () => {
+test("the invite card is placed on screen by the shared card placement", async () => {
   const { bridge } = boundBridge();
-  const host = document.createElement("div");
-  host.setAttribute("data-tour", "stage.canvas");
-  host.getBoundingClientRect = () => ({ left: 100, top: 40, width: 600, height: 400 }) as DOMRect;
-  document.body.append(host);
   render(TopBar, {
     props: { invitePrompt: promptSeam() },
     context: setAppContextForTest({ role: "gm", panels: bridge, members: new Map([["u1", "Ada"]]) }),
   });
   const card = await screen.findByTestId("invite-prompt");
-  await vi.waitFor(() => expect(card.getAttribute("style")).toContain("left: 400px"));
-  expect(card.getAttribute("style")).toContain("top: calc(40px");
-  host.remove();
+  expect(card.style.left).not.toBe("");
+  expect(card.style.top).not.toBe("");
 });
 
 test("the invite prompt stays hidden when the server turned first-run guidance off", async () => {

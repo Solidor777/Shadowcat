@@ -11,8 +11,8 @@ export const stageTour: TourMeta = {
   scope: "global",
   trigger: "first-use",
   steps: [
-    { target: "stage.canvas", titleKey: "stage.tour.canvas.title", bodyKey: "stage.tour.canvas.body", placement: "center" },
-    { target: "stage.gm-view", titleKey: "stage.tour.gmView.title", bodyKey: "stage.tour.gmView.body", placement: "bottom" },
-    { target: "topbar.invite", titleKey: "stage.tour.invite.title", bodyKey: "stage.tour.invite.body", placement: "bottom" },
+    { target: "stage.canvas", titleKey: "stage.tour.canvas.title", bodyKey: "stage.tour.canvas.body", placement: { screen: "centre" } },
+    { target: "stage.gm-view", titleKey: "stage.tour.gmView.title", bodyKey: "stage.tour.gmView.body", placement: { spot: "bottom-middle" } },
+    { target: "topbar.invite", titleKey: "stage.tour.invite.title", bodyKey: "stage.tour.invite.body", placement: { spot: "bottom-middle" } },
   ],
 };

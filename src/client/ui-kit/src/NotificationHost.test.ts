@@ -2,6 +2,7 @@ import { test, expect, afterEach, beforeEach, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
 import { notifications } from "./notifications.svelte";
+import { placedCard } from "./placedCard";
 import NotificationHost from "./NotificationHost.svelte";
 import hostSource from "./NotificationHost.svelte?raw";
 
@@ -55,28 +56,56 @@ test("an identical push restarts the auto-dismiss timer", async () => {
   }
 });
 
-test("the host stacks at the top-left, under the top bar and the floor-button row and right of the tool rail", () => {
+test("the host's stylesheet leaves left and top to the placement action, and never pins a side itself", () => {
   const rule = /\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(rule).toMatch(/top:\s*calc\(var\(--topbar-height\) \+ var\(--stage-level-row\)\)/);
-  expect(rule).toMatch(/left:\s*calc\(var\(--toolrail-width\)/);
-  expect(rule).not.toMatch(/\bbottom:/);
-  expect(rule).not.toMatch(/\bright:/);
+  expect(rule).toMatch(/position:\s*fixed/);
+  expect(rule).not.toMatch(/\b(top|left|right|bottom):/);
 });
 
-test("on a narrow screen the host spans the width under the top bar", () => {
+test("on a narrow screen the host spans the width", () => {
   const narrow = /@media not all and \(min-width: 48rem\) \{\s*\.sc-notify-host \{([^}]*)\}/.exec(hostSource)?.[1] ?? "";
-  expect(narrow).toMatch(/left:\s*var\(--space-3\)/);
-  expect(narrow).toMatch(/right:\s*var\(--space-3\)/);
-  expect(narrow).not.toMatch(/\btop:/);
+  expect(narrow).toMatch(/width:\s*calc\(100vw - var\(--space-3\) \* 2\)/);
+  expect(narrow).toMatch(/max-width:\s*none/);
 });
 
-test("the host publishes the room its stack takes as --notify-stack-extent, and clears it when it unmounts", async () => {
-  const root = document.documentElement;
-  const { unmount } = render(NotificationHost);
+test("a notice with no placement shows in the default host, positioned by the action", () => {
+  notifications.push("info", "Plain.");
+  const { container } = render(NotificationHost);
+  const hosts = container.querySelectorAll<HTMLElement>(".sc-notify-host");
+  expect(hosts).toHaveLength(1);
+  expect(hosts[0].style.left).not.toBe("");
+  expect(hosts[0].style.top).not.toBe("");
+  expect(hosts[0].textContent).toContain("Plain.");
+});
+
+test("notices with equal placements stack in one host and a different placement gets its own host at its own spot", () => {
+  const corner = { screen: "bottom-right" } as const;
+  notifications.push("info", "One.", undefined, undefined, corner);
+  notifications.push("info", "Two.", undefined, undefined, { ...corner });
+  notifications.push("info", "Three.", undefined, undefined, { screen: "top-right" });
+  const { container } = render(NotificationHost);
+  const hosts = [...container.querySelectorAll<HTMLElement>(".sc-notify-host")];
+  const withText = (text: string): HTMLElement => hosts.find((h) => h.textContent?.includes(text)) as HTMLElement;
+  expect(hosts).toHaveLength(3);
+  expect(withText("One.")).toBe(withText("Two."));
+  expect(withText("Three.")).not.toBe(withText("One."));
+  expect(withText("One.").style.left).toBe(`${window.innerWidth - 12}px`);
+  expect(withText("Three.").style.top).toBe("12px");
+});
+
+test("a second host at the same spot as the default host is stacked below it", async () => {
+  notifications.push("info", "Plain.");
+  const { container } = render(NotificationHost);
+  const host = container.querySelector<HTMLElement>(".sc-notify-host") as HTMLElement;
+  Object.defineProperty(host, "offsetHeight", { configurable: true, value: 40 });
+  const stacked = document.createElement("div");
+  document.body.append(stacked);
+  const action = placedCard(stacked);
+  window.dispatchEvent(new Event("resize"));
   await tick();
-  expect(root.style.getPropertyValue("--notify-stack-extent")).toBe("0px");
-  unmount();
-  expect(root.style.getPropertyValue("--notify-stack-extent")).toBe("");
+  expect(parseFloat(stacked.style.top) - parseFloat(host.style.top)).toBe(40 + 8);
+  action.destroy();
+  stacked.remove();
 });
 
 test("renders one entry per active notification, showing its message text", () => {

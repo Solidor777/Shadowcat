@@ -143,7 +143,6 @@ online repository, because no world (and so no served guide) exists at that poin
   who is offered what.
 - `progress.ts` (`TourProgress`, `doneKey`) — done-state.
 - `serverFlag.ts` (`fetchOnboardingEnabled`) — the server switch.
-- `placement.ts` (`placeCard`) — card placement beside the target.
 
 ## Contracts & seams
 
@@ -152,6 +151,8 @@ online repository, because no world (and so no served guide) exists at that poin
   when contributed.
 - A step's `target` is a `data-tour` anchor id (`TOUR_ANCHOR_ATTR`), looked up
   with `findTourAnchor` from `@shadowcat/ui-kit`. It is never a CSS selector.
+- A step's `placement` (`TourPlacement`) places its card in the shared card placement model; see
+  [Placing floating cards](/guides/creating-a-module#placing-floating-cards).
 - A `<Surface>` host wraps a contribution that sets `Contribution.tourAnchor` in
   a `display: contents` element carrying the attribute.
 - The host reports the engine's activity through `ctx.tours.report(busy)` (`ToursBridge`

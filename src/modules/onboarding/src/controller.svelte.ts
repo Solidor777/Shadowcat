@@ -207,7 +207,7 @@ export class TourController {
    *   audience: "any",
    *   scope: "global",
    *   trigger: "manual",
-   *   steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: "center" }],
+   *   steps: [{ target: "example.panel", titleKey: "t", bodyKey: "b", placement: { screen: "centre" } }],
    * });
    * ```
    */

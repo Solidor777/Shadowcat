@@ -52,7 +52,7 @@ export function tour(over: Partial<TourMeta> = {}): TourMeta {
     audience: "any",
     scope: "global",
     trigger: "first-use",
-    steps: [{ target: "example.a", titleKey: "example.a.title", bodyKey: "example.a.body", placement: "bottom" }],
+    steps: [{ target: "example.a", titleKey: "example.a.title", bodyKey: "example.a.body", placement: { spot: "bottom-middle" } }],
     ...over,
   };
 }
@@ -71,7 +71,7 @@ export function threeStepTour(over: Partial<TourMeta> = {}): TourMeta {
       target: `example.${id}`,
       titleKey: `example.${id}.title`,
       bodyKey: `example.${id}.body`,
-      placement: "bottom" as const,
+      placement: { spot: "bottom-middle" },
     })),
     ...over,
   });

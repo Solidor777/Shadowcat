@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import type { ContributionRegistry, DocumentStore, ReadableDocuments, AssetResolver, AssetChangedNotice, SceneFrame, SceneSubscription, WireOperation, WireDocument, PathResult, MoveStream, ChatSendOptions, WireRecalcOp, WireAudience, DrawTableOptions, SheetRef, SubscriptionHandle, WireSearchHit, StampOpts, SyncState, FootprintLookup, BarsLookup, NotificationLevel, Notification, NotificationProgress, CombatApi, AudioApi, VfxPlayRequest, VfxNotice, PortalOfferNotice, CoreHooks, DoorState, ResetExploredFogOptions, RulerNotice, ModuleStatusEntry, ModuleManifest } from "@shadowcat/core";
+import type { ContributionRegistry, DocumentStore, ReadableDocuments, AssetResolver, AssetChangedNotice, SceneFrame, SceneSubscription, WireOperation, WireDocument, PathResult, MoveStream, ChatSendOptions, WireRecalcOp, WireAudience, DrawTableOptions, SheetRef, SubscriptionHandle, WireSearchHit, StampOpts, SyncState, FootprintLookup, BarsLookup, NotificationLevel, Notification, NotificationProgress, CardPlacement, CombatApi, AudioApi, VfxPlayRequest, VfxNotice, PortalOfferNotice, CoreHooks, DoorState, ResetExploredFogOptions, RulerNotice, ModuleStatusEntry, ModuleManifest } from "@shadowcat/core";
 import type { RegionShape, TlsStatus, WorldRole } from "@shadowcat/types";
 import type { SceneInteraction } from "./sceneInteraction";
 import type { Dice3DInteraction } from "./dice3dInteraction";
@@ -220,8 +220,10 @@ export interface AppContext {
    * before calling this.
    * @param message The message text, already resolved/interpolated.
    * @param level Severity, driving visual treatment; defaults to `"warning"` (the class of message
-   * this channel exists for is more often a warning than a pure info toast). */
-  notify: (message: string, level?: NotificationLevel) => void;
+   * this channel exists for is more often a warning than a pure info toast).
+   * @param placement Where the notice shows; notices with equal placements stack together. Absent,
+   * the notice takes the default spot at the stage's top-left. */
+  notify: (message: string, level?: NotificationLevel, placement?: CardPlacement) => void;
   /** Shows an info-level progress notification and returns the handle that ends it. Writes to the
    * same notification center as `notify`; the host never auto-dismisses it, so the caller MUST call
    * `dismiss` when the operation settles (success or failure).

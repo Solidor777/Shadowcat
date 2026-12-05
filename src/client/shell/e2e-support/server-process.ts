@@ -13,8 +13,8 @@ export const E2E_SERVER_ENV: Record<string, string> = {
   SHADOWCAT_SETUP_TOKEN: "off",
   SHADOWCAT_DB: "sqlite::memory:",
   SHADOWCAT_LOG: "warn",
-  // The first-use tour offer is a fixed toast over the bottom-left of the viewport, where tiles and
-  // pickers sit; left on, it intercepts the pointer in every spec that opens a fresh world. The
+  // The first-use tour offer is a fixed card at the stage's top-left, over the map; left on, it
+  // intercepts the pointer there in every spec that opens a fresh world. The
   // tours themselves stay reachable through the settings panel's replay buttons.
   SHADOWCAT_ONBOARDING_ENABLED: "false",
   // The suite logs in as the same seeded admin identity many times across
