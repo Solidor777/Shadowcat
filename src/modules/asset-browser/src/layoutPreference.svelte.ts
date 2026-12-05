@@ -24,8 +24,6 @@ export type ResolvedLayout = "vertical" | "horizontal";
  * `ASSET_HORIZONTAL_MIN_PX` and at least `ASSET_HORIZONTAL_MIN_RATIO` times `height`.
  * @example
  * ```ts
- * import { resolveLayout } from "./layoutPreference.svelte";
- *
  * resolveLayout("auto", 1200, 700); // "horizontal"
  * ```
  */
@@ -45,8 +43,6 @@ export class AssetLayoutPreference extends StoredPreference<LayoutChoice> {
    * @param storage - The store to read and write; defaults to `localStorage` (injectable for tests).
    * @example
    * ```ts
-   * import { AssetLayoutPreference } from "./layoutPreference.svelte";
-   *
    * const pref = new AssetLayoutPreference(localStorage);
    * ```
    */

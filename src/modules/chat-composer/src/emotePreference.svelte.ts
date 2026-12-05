@@ -16,8 +16,6 @@ export class EmoteOverTokenPreference extends StoredPreference<boolean> {
    * @param storage The store to read and write; defaults to `localStorage` (injectable for tests).
    * @example
    * ```ts
-   * import { EmoteOverTokenPreference } from "./emotePreference.svelte";
-   *
    * const pref = new EmoteOverTokenPreference(localStorage);
    * ```
    */

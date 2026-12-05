@@ -1307,6 +1307,7 @@ export function makeLightTool(ctx: ToolContext, controller: ToolController): Sce
    * @example
    * ```
    * // private helper; called when a light is selected or placed
+   * declare function followSelectedLight(): void;
    * followSelectedLight();
    * ```
    */

@@ -47,6 +47,7 @@
      * ```
      * // private function; installed as a capture listener while open
      * declare const e: PointerEvent;
+     * declare function onPress(e: PointerEvent): void;
      * onPress(e);
      * ```
      */

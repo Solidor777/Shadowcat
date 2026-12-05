@@ -6,6 +6,8 @@ import { expect, type Locator } from "@playwright/test";
  * @returns True for a native select.
  * @example
  * ```
+ * import type { Page } from "@playwright/test";
+ * declare const page: Page;
  * const native = await isNativeSelect(page.getByTestId("playlist-mode"));
  * ```
  */
@@ -26,6 +28,8 @@ export interface DropdownLabelChoice {
  * @param choice - The option's value, or `{ label }` for the option's visible text.
  * @example
  * ```
+ * import type { Page } from "@playwright/test";
+ * declare const page: Page;
  * await pickDropdown(page.getByTestId("playlist-mode"), "soundboard");
  * ```
  */
@@ -50,6 +54,8 @@ export async function pickDropdown(trigger: Locator, choice: string | DropdownLa
  * @param value - The expected option value.
  * @example
  * ```
+ * import type { Page } from "@playwright/test";
+ * declare const page: Page;
  * await expectDropdownValue(page.getByTestId("playlist-mode"), "soundboard");
  * ```
  */
@@ -73,6 +79,8 @@ export async function expectDropdownValue(trigger: Locator, value: string): Prom
  * @returns How many options carry the value.
  * @example
  * ```
+ * import type { Page } from "@playwright/test";
+ * declare const page: Page;
  * const n = await countDropdownOption(page.getByLabel("Render hint for vision mode custom-1"), "custom");
  * ```
  */

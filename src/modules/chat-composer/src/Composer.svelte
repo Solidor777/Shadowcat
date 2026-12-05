@@ -493,6 +493,7 @@
        * @example
        * ```
        * // internal; chained onto the send promise
+       * declare function dropPendingEmote(): void;
        * dropPendingEmote();
        * ```
        */

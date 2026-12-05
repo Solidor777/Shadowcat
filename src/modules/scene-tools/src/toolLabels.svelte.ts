@@ -22,8 +22,6 @@ export class ToolLabelsPreference extends StoredPreference<ToolLabels> {
    * @param storage The store to read and write; defaults to `localStorage` (injectable for tests).
    * @example
    * ```ts
-   * import { ToolLabelsPreference } from "./toolLabels.svelte";
-   *
    * const pref = new ToolLabelsPreference(localStorage);
    * ```
    */

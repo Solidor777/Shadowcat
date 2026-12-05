@@ -24,6 +24,7 @@ export interface ProfileOptions {
  * @returns The viewport and touch options of the profile.
  * @example
  * ```ts
+ * import { test } from "@playwright/test";
  * test.use(profileOptions("ipad-portrait"));
  * ```
  */

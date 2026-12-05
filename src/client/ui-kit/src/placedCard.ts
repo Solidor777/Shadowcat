@@ -104,6 +104,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action
+   * declare function syncMembership(): void;
    * syncMembership();
    * ```
    */
@@ -120,6 +121,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; read by `place` and `anchorSignature`
+   * declare function layoutPlacement(): Omit<CardPlacement, "compact">;
    * layoutPlacement();
    * ```
    */
@@ -132,6 +134,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; gates the per-frame anchor check
+   * declare function followsElement(): boolean;
    * followsElement();
    * ```
    */
@@ -144,6 +147,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; compared against the box the card was last placed against
+   * declare function anchorSignature(): string;
    * anchorSignature();
    * ```
    */
@@ -160,6 +164,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; started by `watchAnchor`
+   * declare function followAnchor(): void;
    * followAnchor();
    * ```
    */
@@ -174,6 +179,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; called after the params change
+   * declare function watchAnchor(): void;
    * watchAnchor();
    * ```
    */
@@ -185,6 +191,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * @example
    * ```
    * // private function of the action; runs on every change that can move the card
+   * declare function place(): void;
    * place();
    * ```
    */

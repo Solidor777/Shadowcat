@@ -27,6 +27,7 @@ export function drawnGrid(width: number, height: number, opts: GridLines): GrayI
    * @returns `true` when the pixel is on a line.
    * @example
    * ```
+   * declare function onLine(n: number, spacing: number | null): boolean;
    * onLine(0, 64); // true
    * ```
    */

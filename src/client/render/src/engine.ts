@@ -1998,6 +1998,7 @@ export class RenderEngine implements SceneToolHost {
    * @example
    * ```
    * // private method; not part of the public API
+   * declare const sceneDoc: WireDocument;
    * this.sceneRect(sceneDoc);
    * ```
    */

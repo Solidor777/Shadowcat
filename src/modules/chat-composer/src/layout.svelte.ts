@@ -22,8 +22,6 @@ export const COMPOSER_LAYOUT_LABEL_KEYS: Record<LayoutChoice, string> = {
  * @returns `"horizontal"` when forced or when `layout` is Auto and `width` reaches `COMPOSER_HORIZONTAL_MIN_PX`; otherwise `"vertical"`.
  * @example
  * ```ts
- * import { resolveComposerLayout } from "./layout.svelte";
- *
  * resolveComposerLayout("auto", 600);
  * ```
  */
@@ -43,8 +41,6 @@ export class ComposerLayoutPreference extends StoredPreference<LayoutChoice> {
    * @param storage - The store to read and write; defaults to `localStorage` (injectable for tests).
    * @example
    * ```ts
-   * import { ComposerLayoutPreference } from "./layout.svelte";
-   *
    * const pref = new ComposerLayoutPreference(localStorage);
    * ```
    */

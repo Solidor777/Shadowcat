@@ -70,6 +70,7 @@
      * @example
      * ```
      * // private function; walks the folder tree depth first for the options above
+     * declare function walk(parent: string | null): void;
      * walk(null);
      * ```
      */
