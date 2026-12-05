@@ -1,7 +1,7 @@
 import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
-import { COVER_PROFILES, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
+import { COVER_PROFILES, CARDS, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
 // tour offers are on (every other e2e server runs with them off). The tests run in order on one
@@ -198,9 +198,11 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect((narrowOffer?.y ?? 0) + (narrowOffer?.height ?? 0)).toBeLessThanOrEqual(narrowStatusBar?.y ?? 0);
   await page.setViewportSize(VIEWPORT);
 
+  // Not now opens no second card: the offer's own text says where tours live.
+  await expect(offer).toContainText("Replay tours");
   await page.getByTestId("tour-offer-later").click();
   await expect(offer).toHaveCount(0);
-  await expect(page.getByTestId("tour-hint")).toContainText("Replay tours");
+  await expect(page.getByTestId("tour-hint")).toHaveCount(0);
   await page.reload();
   await reachStage(page, worldName);
   await expect(offer).toBeVisible({ timeout: 15_000 });
@@ -253,7 +255,7 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   expect(sceneToolsOffered, `the offered tours opened on: ${seen.join(", ")}`).toBe(true);
 });
 
-test("a fresh GM world offers the tour first and shows the invite card only after the tour is skipped", async ({ page, browser }) => {
+test("a fresh GM world offers the tour first and shows the invite card only after the tour is skipped and its how-to card is closed", async ({ page, browser }) => {
   test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
   const baseURL = test.info().project.use.baseURL;
   const gmName = await mintAccount(browser, baseURL, "invite-order");
@@ -270,6 +272,10 @@ test("a fresh GM world offers the tour first and shows the invite card only afte
   await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
   await page.getByTestId("tour-skip").click();
   await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
+  // The how-to card is the next first-run card; the invite card waits for its Got it.
+  await expect(page.getByTestId("tour-hint")).toBeVisible();
+  await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+  await page.getByTestId("tour-hint-dismiss").click();
   await expect(page.getByTestId("invite-prompt")).toBeVisible();
 });
 
@@ -282,7 +288,6 @@ test("a GM replays the actors tour from the settings panel", async ({ page, brow
   // The offer's toast is answered first so it never covers the panels the tour points at.
   await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-later").click();
-  await page.getByTestId("tour-hint-dismiss").click();
 
   await openPanel(page, "actors:panel");
   await openPanel(page, "settings:panel");
@@ -307,7 +312,6 @@ test("replaying the actors tour while the actors panel is minimized shows the no
 
   await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-later").click();
-  await page.getByTestId("tour-hint-dismiss").click();
 
   // Choosing the visible actors panel in the launcher minimizes it; the tour must not open it.
   await openPanel(page, "actors:panel");
@@ -351,7 +355,6 @@ test("an invited player is offered a tour and replays the chat tour from setting
     const offer = player.getByTestId("tour-offer");
     await expect(offer).toBeVisible({ timeout: 15_000 });
     await player.getByTestId("tour-offer-later").click();
-    await player.getByTestId("tour-hint-dismiss").click();
 
     // The chat tour is in the player's replay list and starts on the chat panel's own step.
     await openPanel(player, "settings:panel");
@@ -396,8 +399,8 @@ test("the tour offer and hint never overlap a visible notice, on the wide and th
     await expectClearOfNotices(page, "tour-offer");
     await page.setViewportSize(VIEWPORT);
 
-    // The offer answered, the hint takes its place and follows the same rule.
-    await page.getByTestId("tour-offer-later").click();
+    // The offer answered with Turn off tours, the hint takes its place and follows the same rule.
+    await page.getByTestId("tour-offer-never").click();
     await expect(page.getByTestId("tour-hint")).toBeVisible();
     await expectClearOfNotices(page, "tour-hint");
     await page.setViewportSize({ width: 700, height: 900 });
@@ -408,13 +411,11 @@ test("the tour offer and hint never overlap a visible notice, on the wide and th
   }
 });
 
-const CARDS = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']"];
-
 for (const profile of COVER_PROFILES) {
   test.describe(`on the ${profile} profile`, () => {
     test.use(profileOptions(profile));
 
-    test("the tour offer, the hint and a notice cover no control of the page, on a scene with floors", async ({ page, browser }) => {
+    test("the tour offer, the hint and a notice cover no control of the page, and the invite card follows the hint, on a scene with floors", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "coverg", true);
@@ -429,9 +430,18 @@ for (const profile of COVER_PROFILES) {
         await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });
         await expect(page.locator("#chat-composer-input")).toBeVisible({ timeout: 10_000 });
         expect(await coveredControls(page, CARDS), "the offer with a notice, on the chat tab").toEqual([]);
-        await page.getByTestId("tour-offer-later").click({ timeout: 10_000 });
+        // One first-run card at a time: the hint replaces the offer, and the invite card waits for it.
+        await page.getByTestId("tour-offer-never").click({ timeout: 10_000 });
         await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
         expect(await coveredControls(page, CARDS), "the hint with a notice").toEqual([]);
+        await page.getByTestId("tour-hint-dismiss").click({ timeout: 10_000 });
+        // The invite card shows once the settings panel is out of the way: bring it forward, then minimize it.
+        await openPanel(page, "settings:panel");
+        await page.getByTestId("launcher-trigger").click({ timeout: 10_000 });
+        await page.getByTestId("launcher-item-settings:panel").click({ timeout: 10_000 });
+        await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
+        await expectClearOfNotices(page, "invite-prompt");
       });
     });
   });
@@ -447,7 +457,7 @@ for (const phone of PHONES) {
   test.describe(`on the ${phone.id} phone`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true });
 
-    test("the tour offer, the hint and the invite card cover no control, the invite card's Create invite and Later buttons included", async ({ page, browser }) => {
+    test("the tour offer and the hint cover no control and the invite card follows the hint, one first-run card at a time", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "phonegm", true);
@@ -456,11 +466,13 @@ for (const phone of PHONES) {
       await expect(page.locator(".layout.compact")).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
       expect(await coveredControls(page, CARDS), "the offer").toEqual([]);
-      await page.getByTestId("tour-offer-later").tap({ timeout: 10_000 });
+      await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+      await page.getByTestId("tour-offer-never").tap({ timeout: 10_000 });
       await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
+      expect(await coveredControls(page, CARDS), "the hint").toEqual([]);
+      await page.getByTestId("tour-hint-dismiss").tap({ timeout: 10_000 });
       await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
-      // The invite card's own buttons are not among the skipped cards' controls, so a card over them is listed.
-      expect(await coveredControls(page, CARDS), "the hint beside the invite card").toEqual([]);
     });
   });
 }

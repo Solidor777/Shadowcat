@@ -6,6 +6,9 @@ import { walkProfile, type WalkProfileId, type WalkViewport } from "../e2e-suppo
  * dock along the bottom, and a landscape tablet with a coarse pointer. */
 export const COVER_PROFILES: readonly WalkProfileId[] = ["desktop-1920", "ipad-portrait", "android-tablet"];
 
+/** The CSS selectors of the cards the cover checks measure: notices, the tour offer and the tour hint. */
+export const CARDS: string[] = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']"];
+
 /** The context options of a device profile that a browser test emulates. */
 export interface ProfileOptions {
   /** The profile's viewport in CSS pixels. */
@@ -86,7 +89,7 @@ export async function withHeldNotice(page: Page, body: () => Promise<void>): Pro
  * meeting (a control scrolled out of its container shows nothing there). The cards' own controls
  * are skipped.
  * @param page - The page to measure.
- * @param cards - The CSS selectors of the floating cards (notices, the tour offer, the tour hint).
+ * @param cards - The CSS selectors of the floating cards (`CARDS`).
  * @returns One entry per covered control, naming the card and the control.
  * @example
  * ```ts
