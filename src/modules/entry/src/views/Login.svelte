@@ -1,7 +1,7 @@
 <script lang="ts">
   import { login } from "../entryApi";
   import { onMount } from "svelte";
-  import { t, PasswordField, deviceClass } from "@shadowcat/ui-kit";
+  import { t, PasswordField } from "@shadowcat/ui-kit";
 
   let {
     onAuthed,
@@ -17,10 +17,10 @@
   /** The username input, focused on arrival so a keyboard user can type at once. */
   let usernameEl = $state<HTMLInputElement | null>(null);
 
-  // A touch device would open its on-screen keyboard over the card, so only a mouse-and-keyboard
-  // device (`deviceClass() === "pc"`) gets the initial focus.
+  // Every device class gets the initial focus: the shell's keyboard handler (`installKeyboardInset`)
+  // scrolls the focused field clear of an on-screen keyboard.
   onMount(() => {
-    if (deviceClass() === "pc") usernameEl?.focus();
+    usernameEl?.focus();
   });
 
   /**

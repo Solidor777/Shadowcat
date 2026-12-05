@@ -11,14 +11,8 @@ vi.mock("@shadowcat/ui-kit", async (importOriginal) => ({
 
 import Login from "./Login.svelte";
 
-test("the username field has focus on arrival with a mouse-and-keyboard device", () => {
-  device.cls = "pc";
+test.each(["pc", "tablet", "phone"] as const)("the username field has focus on arrival on a %s", (cls) => {
+  device.cls = cls;
   render(Login, { props: { onAuthed: vi.fn() } });
   expect(document.activeElement).toBe(screen.getByLabelText("Username"));
-});
-
-test("no field takes focus on a touch device, so the keyboard does not cover the card", () => {
-  device.cls = "tablet";
-  render(Login, { props: { onAuthed: vi.fn() } });
-  expect(document.activeElement).toBe(document.body);
 });

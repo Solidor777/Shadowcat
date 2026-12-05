@@ -9,6 +9,7 @@ import { theme, performanceController } from "@shadowcat/ui-kit";
 import App from "./App.svelte";
 import { readThemeMirror, readPerformanceMirror, writePerformanceMirror } from "./lib/sessionState.svelte";
 import { readDeviceSignals } from "./lib/deviceSignals";
+import { installKeyboardInset } from "./lib/keyboardInset";
 
 /** Mirrors the effective reduced-motion setting onto `doc`'s root as the `data-reduced-motion`
  * attribute, now and on every performance change. The global stylesheet gates every motion rule on
@@ -40,6 +41,8 @@ theme.load(readThemeMirror(localStorage));
 performanceController.load(readPerformanceMirror(localStorage), readDeviceSignals());
 performanceController.onChange = (p) => writePerformanceMirror(localStorage, p);
 mirrorReducedMotion(document);
+// One handler for every screen: keeps a focused text field above the on-screen keyboard.
+installKeyboardInset(window);
 
 /** The mounted root `App` component instance, per Svelte 5's `mount()` API. */
 const app = mount(App, { target: document.getElementById("app")! });
