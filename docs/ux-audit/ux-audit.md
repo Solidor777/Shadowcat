@@ -1672,11 +1672,11 @@ Video: [player-join/android-tablet/player-b](media/before/player-join/android-ta
 
 Video: [player-character/desktop-1920/player-a](media/before/player-character/desktop-1920/player-a/video.webm) @ 00:01
 
-Checked on: desktop-1920 (player-character check run). The scroll part is fixed (the sheet scrolls to its end); the window height cap and the scroll cue on android are still open.
+Checked on: desktop-1920 (player-character check run). The scroll part is fixed (the sheet scrolls to its end); the height cap, resize handles and scroll cue were measured later (see Resolution).
 
 **Observed:** The floating sheet window is about 520 px tall (about 420 x 520 on desktop) and ends mid-field at "Height (cells)"; the field below is half visible and nothing further is reachable. Step 10 "scroll-sheet" is recorded blocked on every profile with equal client and scroll heights (985 on desktop, 1006 on iPad, 989 on android), the step 9 and step 10 screenshots are identical, and the window shows no scrollbar, fade or resize handle. A direct measurement on Chromium confirmed that the panel offers no working scroll, so this is observed, not open. On android the window also runs past the 640 px viewport. iPad scroll behaviour is not counted separately.  **Fix:** Make the sheet body the scroll container (overflow-y auto, header fixed), cap the window height to the visible area minus the status bar, show a scrollbar or bottom fade, and allow resizing.
 
-**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md).
+**Resolution:** `516656d3`, `08807495`: docked panels and floating sheets scroll inside their group. Confirmed in the after walk (verification-player.md). A later browser measurement found the floating sheet window ends above the status bar at 1024x640 and 1366x768 and has resize handles; `6a058e7d` adds a bottom fade while more content lies below. The fade is not re-walked; the final walk checks it.
 
 #### player-character-02: The docked Actors panel clips its list and cannot scroll
 
