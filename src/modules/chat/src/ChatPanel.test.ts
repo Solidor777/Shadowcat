@@ -217,6 +217,31 @@ describe("ChatPanel — composer instantiation", () => {
     expect(screen.getByTestId("composer").getAttribute("data-placeholder")).toBe("OOC");
   });
 
+  it("passes its own measured height to the composer as panelHeight", async () => {
+    const reporter: { report: (height: number) => void } = { report: () => {} };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        /** The size callback, kept so the test can report a height. */
+        constructor(callback: ResizeObserverCallback) {
+          reporter.report = (height) => callback([{ contentRect: { height } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        /** Observes nothing; the test reports sizes by hand. */
+        observe(): void {}
+        /** Stops observing. */
+        disconnect(): void {}
+      },
+    );
+    try {
+      render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), store: new DocumentStore(), contributions: registryWithCardAndComposer() }) });
+      expect(screen.getByTestId("composer").getAttribute("data-panel-height")).toBe("0");
+      reporter.report(214);
+      await vi.waitFor(() => expect(screen.getByTestId("composer").getAttribute("data-panel-height")).toBe("214"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("falls back to the raw channel id when the post-target channel is unregistered", () => {
     render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), store: new DocumentStore(), contributions: registryWithCardAndComposer() }) });
     // No channel-registry doc exists yet: "general" has no registered name.

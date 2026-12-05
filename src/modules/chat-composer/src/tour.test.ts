@@ -34,7 +34,7 @@ describe("dice tour", () => {
       disconnect(): void {}
     });
     render(Composer, {
-      props: { channel: "general", audience: { kind: "public" }, placeholderName: "general" },
+      props: { channel: "general", audience: { kind: "public" }, placeholderName: "general", panelHeight: 0 },
       context: setAppContextForTest({ role: "player" }),
     });
     for (const step of diceTour.steps) expect(findTourAnchor(document, step.target), step.target).not.toBeNull();

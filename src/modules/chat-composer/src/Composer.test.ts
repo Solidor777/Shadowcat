@@ -7,7 +7,7 @@ import { DocumentStore, buildActorDoc, buildChatSettingsDoc, buildSceneDoc, buil
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
 import composerSource from "./Composer.svelte?raw";
-import { COMPOSER_COMPACT_MAX_PX, COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
+import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
 import { emoteOverTokenPreference } from "./emotePreference.svelte";
 
 /** The size callback of the stubbed `ResizeObserver` the composer registered, or `null` before one exists. */
@@ -104,6 +104,7 @@ function renderComposer(
     sendEmote?: AppContext["sendEmote"];
     tokenSelection?: TokenSelection;
     viewedSceneId?: string | null;
+    panelHeight?: number;
   } = {},
 ) {
   const send = opts.send ?? vi.fn<(o: unknown) => Promise<void>>(async () => {});
@@ -122,7 +123,7 @@ function renderComposer(
     tokenSelection: opts.tokenSelection,
     viewedSceneId: opts.viewedSceneId,
   });
-  render(Composer, { props: { channel: "general", audience: opts.audience ?? publicAudience, placeholderName: "Alice" }, context });
+  render(Composer, { props: { channel: "general", audience: opts.audience ?? publicAudience, placeholderName: "Alice", panelHeight: opts.panelHeight ?? COMPOSER_COMPACT_MAX_HEIGHT_PX }, context });
   return { send };
 }
 
@@ -1074,6 +1075,29 @@ describe("Composer compact layout", () => {
     await waitFor(() => expect(composer.classList.contains("compact")).toBe(true));
     setComposerWidth(COMPOSER_COMPACT_MAX_PX + 1);
     await waitFor(() => expect(composer.classList.contains("compact")).toBe(false));
+  });
+
+  it("is not compact in a panel taller than COMPOSER_COMPACT_MAX_HEIGHT_PX, however narrow", async () => {
+    renderComposer({ panelHeight: COMPOSER_COMPACT_MAX_HEIGHT_PX + 1 });
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(288);
+    await waitFor(() => expect(composer.classList.contains("vertical")).toBe(true));
+    expect(composer.classList.contains("compact")).toBe(false);
+  });
+
+  it("is compact in a panel exactly COMPOSER_COMPACT_MAX_HEIGHT_PX tall", async () => {
+    renderComposer({ panelHeight: COMPOSER_COMPACT_MAX_HEIGHT_PX });
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(288);
+    await waitFor(() => expect(composer.classList.contains("compact")).toBe(true));
+  });
+
+  it("is not compact before the panel height is measured", async () => {
+    renderComposer({ panelHeight: 0 });
+    const composer = document.querySelector(".composer") as HTMLElement;
+    setComposerWidth(288);
+    await waitFor(() => expect(composer.classList.contains("vertical")).toBe(true));
+    expect(composer.classList.contains("compact")).toBe(false);
   });
 
   it("is never compact while the horizontal shape is drawn", async () => {

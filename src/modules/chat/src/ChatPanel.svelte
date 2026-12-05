@@ -229,11 +229,26 @@
           audience: WireAudience;
           /** The active view's display name, forwarded for the composer's placeholder text. */
           placeholderName: string;
+          /** The panel's own height in CSS pixels, 0 until measured. */
+          panelHeight: number;
         }>
       | undefined;
   });
 
   let container = $state<HTMLElement | undefined>(undefined);
+  // The panel root's height in CSS pixels (0 before the first observation). The composer draws its compact
+  // shape only in a short panel, and the panel's own height is fixed by its host, not by the composer, so
+  // reading it here cannot feed back into the shape the composer takes.
+  let panelEl = $state<HTMLElement | undefined>(undefined);
+  let panelHeight = $state(0);
+  $effect(() => {
+    if (!panelEl) return;
+    const observer = new ResizeObserver((entries) => {
+      panelHeight = entries[entries.length - 1].contentRect.height;
+    });
+    observer.observe(panelEl);
+    return () => observer.disconnect();
+  });
   /** The channel strip (tabs and the Edit channels button), for the arrow-key group. */
   let stripEl = $state<HTMLElement | null>(null);
   // The channel tabs and the Edit channels button are one Tab stop; arrow keys move focus between them.
@@ -424,7 +439,7 @@
   });
 </script>
 
-<section class="chat" id="sc-chat" data-tour="chat.panel">
+<section class="chat" id="sc-chat" data-tour="chat.panel" bind:this={panelEl}>
   <div class="strip" data-tour="chat.channels" bind:this={stripEl}>
     <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
       <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
@@ -481,7 +496,7 @@
     {#if composerComp}
       {@const Composer = composerComp}
       {@const target = postTarget(view, channelEntries.map(([id]) => id).sort())}
-      <Composer {...target} placeholderName={channelDisplayName(target.channel)} />
+      <Composer {...target} placeholderName={channelDisplayName(target.channel)} {panelHeight} />
     {/if}
   </div>
 </section>

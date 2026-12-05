@@ -2,7 +2,7 @@
   import { createSubscriber } from "svelte/reactivity";
   import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
-  import { COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
+  import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import { EMOTE_MAX_BYTES, emoteByteLength, isEmojiOnly } from "./emoji";
   import { emoteOverTokenPreference } from "./emotePreference.svelte";
@@ -11,6 +11,7 @@
     channel,
     audience,
     placeholderName,
+    panelHeight,
   }: {
     /** The client-chosen channel label to post under — a display grouping with zero server-enforced meaning. */
     channel: string;
@@ -18,6 +19,8 @@
     audience: WireAudience;
     /** The active view's display name, shown in the composer's placeholder text (never the sender's own name). */
     placeholderName: string;
+    /** The chat panel's height in CSS pixels, 0 until measured; a short panel draws a narrow composer compact. */
+    panelHeight: number;
   } = $props();
 
   const ctx = getAppContext();
@@ -282,8 +285,12 @@
   let root = $state<HTMLDivElement | undefined>(undefined);
   let width = $state(0);
   const horizontal = $derived(resolveComposerLayout(composerLayoutPreference.value, width) === "horizontal");
-  // Compact applies only to the vertical shape, and only once the width is measured (0 before the first observation).
-  const compact = $derived(!horizontal && width > 0 && width <= COMPOSER_COMPACT_MAX_PX);
+  // Compact applies only to the vertical shape, only once the width and the panel height are measured (0 before
+  // the first observation), and only when the panel is both narrow and short: a tall narrow panel can afford
+  // the wrapped shape, whose input keeps its full-width row.
+  const compact = $derived(
+    !horizontal && width > 0 && width <= COMPOSER_COMPACT_MAX_PX && panelHeight > 0 && panelHeight <= COMPOSER_COMPACT_MAX_HEIGHT_PX,
+  );
   $effect(() => {
     if (!root) return;
     const observer = new ResizeObserver((entries) => {

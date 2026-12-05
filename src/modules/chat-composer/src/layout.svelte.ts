@@ -9,6 +9,13 @@ export const COMPOSER_HORIZONTAL_MIN_PX = 560;
  * composer stays two rows tall in a narrow dock and leaves the message list its height. */
 export const COMPOSER_COMPACT_MAX_PX = 320;
 
+/** The chat panel height, in CSS pixels, up to which a narrow composer is drawn compact. A taller narrow
+ * panel wraps the input onto its own full-width row instead: at the 288px dock width that costs about 54px
+ * of extra composer height, which a panel of 284px (the 1024x768 desktop dock) still affords and a panel of
+ * 214px (the android-tablet dock) does not, since there the wrapped composer would leave the message list
+ * about 2px. 250px sits between the two. */
+export const COMPOSER_COMPACT_MAX_HEIGHT_PX = 250;
+
 /** The `localStorage` key holding the per-device composer layout choice (a display preference, not a
  * world policy, like the chat-bubbles toggle). */
 export const COMPOSER_LAYOUT_STORAGE_KEY = "shadowcat.chatComposerLayout";
