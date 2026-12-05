@@ -31,6 +31,10 @@ describe("stage tour", () => {
     expect(stageTour.audience).toBe("any");
   });
 
+  it("puts the stage step's card at the bottom of a phone screen, where the stage fills the rest", () => {
+    expect(stageTour.steps[0].placement.compact).toEqual({ screen: "bottom-middle" });
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [stageTour.labelKey, ...stageTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

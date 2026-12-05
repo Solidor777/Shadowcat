@@ -84,6 +84,84 @@ export async function withHeldNotice(page: Page, body: () => Promise<void>): Pro
   }
 }
 
+/** A box in CSS pixels. */
+export interface TourBox {
+  /** The left edge. */
+  left: number;
+  /** The top edge. */
+  top: number;
+  /** The width. */
+  width: number;
+  /** The height. */
+  height: number;
+}
+
+/** One tour step's measured geometry: the target's box, the card's box and how much of the target the card covers. */
+export interface TourStepCover {
+  /** The step card's box in CSS pixels. */
+  card: TourBox;
+  /** The visible part of the target's box in CSS pixels (the spotlight's box less its padding, clipped by the viewport and by clipping ancestors), or `null` for a step with no target on screen. */
+  target: TourBox | null;
+  /** The area in square CSS pixels where the card meets the target; 0 when they do not meet or there is no target. */
+  area: number;
+}
+
+/** Measures the running tour's current step: the card against its own target. The target's box is the
+ * spotlight's box less the overlay's 4 px padding; the overlap is the intersected area, not the share of the viewport.
+ * @param page - The page showing a running tour.
+ * @returns The step's card box, target box and intersected area.
+ * @example
+ * ```ts
+ * declare const page: import("@playwright/test").Page;
+ * expect((await tourStepCover(page)).area).toBe(0);
+ * ```
+ */
+export async function tourStepCover(page: Page): Promise<TourStepCover> {
+  // The card and the spotlight glide to each step; measure once the card has held still for two samples.
+  let last = "";
+  for (let i = 0; i < 40; i += 1) {
+    const now = await page.getByTestId("tour-card").evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
+    if (now === last) break;
+    last = now;
+    await page.waitForTimeout(100);
+  }
+  return page.evaluate(() => {
+    const SPOTLIGHT_PAD = 4;
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    };
+    const card = box(document.querySelector("[data-testid='tour-card']")!);
+    const spot = document.querySelector("[data-testid='tour-spotlight']");
+    if (spot === null) return { card, target: null, area: 0 };
+    const s = box(spot);
+    const full = { left: s.left + SPOTLIGHT_PAD, top: s.top + SPOTLIGHT_PAD, width: s.width - SPOTLIGHT_PAD * 2, height: s.height - SPOTLIGHT_PAD * 2 };
+    // The part of the target a user can see: the box clipped by the viewport and by every ancestor that clips its overflow
+    // (a scrolling panel's root box can be thousands of pixels tall).
+    let left = Math.max(full.left, 0);
+    let top = Math.max(full.top, 0);
+    let right = Math.min(full.left + full.width, window.innerWidth);
+    let bottom = Math.min(full.top + full.height, window.innerHeight);
+    const anchor = [...document.querySelectorAll("[data-tour]")].find((el) => {
+      const b = box(el);
+      return Math.abs(b.left - full.left) < 1 && Math.abs(b.top - full.top) < 1 && Math.abs(b.width - full.width) < 1 && Math.abs(b.height - full.height) < 1;
+    });
+    for (let el = anchor?.parentElement ?? null; el !== null; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const b = el.getBoundingClientRect();
+      left = Math.max(left, b.left);
+      top = Math.max(top, b.top);
+      right = Math.min(right, b.right);
+      bottom = Math.min(bottom, b.bottom);
+    }
+    const target = { left, top, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) };
+    const w = Math.min(card.left + card.width, right) - Math.max(card.left, left);
+    const h = Math.min(card.top + card.height, bottom) - Math.max(card.top, top);
+    return { card, target, area: w > 0 && h > 0 ? w * h : 0 };
+  });
+}
+
 /** Lists every visible interactive control of the page that a floating card lies over. A control
  * counts when its box meets a card's box and the control is what shows at the middle of the
  * meeting (a control scrolled out of its container shows nothing there). The cards' own controls

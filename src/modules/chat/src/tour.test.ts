@@ -21,6 +21,12 @@ describe("chat tour", () => {
     expect(chatTour.audience).toBe("any");
   });
 
+  it("puts the card of a step whose target fills the panel or list at the bottom of a phone screen", () => {
+    const compact = (target: string) => chatTour.steps.find((s) => s.target === target)?.placement.compact;
+    expect(compact("chat.panel")).toEqual({ screen: "bottom-middle" });
+    expect(compact("chat.messages")).toEqual({ screen: "bottom-middle" });
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [chatTour.labelKey, ...chatTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

@@ -1,7 +1,7 @@
 import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
-import { COVER_PROFILES, CARDS, profileOptions, addTwoFloors, withHeldNotice, coveredControls } from "./cover-support";
+import { COVER_PROFILES, CARDS, profileOptions, addTwoFloors, withHeldNotice, coveredControls, tourStepCover } from "./cover-support";
 
 // First-use onboarding, against the `onboarding` project's server: it has NO seeded admin and the
 // tour offers are on (every other e2e server runs with them off). The tests run in order on one
@@ -139,9 +139,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   await expect(offer).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-never").click();
   await expect(offer).toHaveCount(0);
-  // Every answer ends with the instructions for reaching tours later.
-  await expect(page.getByTestId("tour-hint")).toContainText("Replay tours");
-  await page.getByTestId("tour-hint-dismiss").click();
+  // The offer's own text names Settings > Replay tours, so no second card follows.
   await expect(page.getByTestId("tour-hint")).toHaveCount(0);
 
   // Entering again must not offer one (the switch is stored on the account, not the session).
@@ -370,7 +368,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
   }
 });
 
-test("the tour offer and hint never overlap a visible notice, on the wide and the narrow layout", async ({ page, browser }) => {
+test("the tour offer never overlaps a visible notice, on the wide and the narrow layout", async ({ page, browser }) => {
   test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
   const baseURL = test.info().project.use.baseURL;
   const gmName = await mintAccount(browser, baseURL, "stackgm", true);
@@ -399,13 +397,10 @@ test("the tour offer and hint never overlap a visible notice, on the wide and th
     await expectClearOfNotices(page, "tour-offer");
     await page.setViewportSize(VIEWPORT);
 
-    // The offer answered with Turn off tours, the hint takes its place and follows the same rule.
+    // Turn off tours closes the offer and opens no second card.
     await page.getByTestId("tour-offer-never").click();
-    await expect(page.getByTestId("tour-hint")).toBeVisible();
-    await expectClearOfNotices(page, "tour-hint");
-    await page.setViewportSize({ width: 700, height: 900 });
-    await expect(page.locator(".layout.compact")).toBeVisible();
-    await expectClearOfNotices(page, "tour-hint");
+    await expect(page.getByTestId("tour-offer")).toHaveCount(0);
+    await expect(page.getByTestId("tour-hint")).toHaveCount(0);
   } finally {
     release();
   }
@@ -415,7 +410,7 @@ for (const profile of COVER_PROFILES) {
   test.describe(`on the ${profile} profile`, () => {
     test.use(profileOptions(profile));
 
-    test("the tour offer, the hint and a notice cover no control of the page, and the invite card follows the hint, on a scene with floors", async ({ page, browser }) => {
+    test("the tour offer and a notice cover no control of the page, and the invite card follows Turn off tours, on a scene with floors", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "coverg", true);
@@ -430,13 +425,12 @@ for (const profile of COVER_PROFILES) {
         await page.getByRole("tab", { name: "Chat", exact: true }).first().click({ timeout: 10_000 });
         await expect(page.locator("#chat-composer-input")).toBeVisible({ timeout: 10_000 });
         expect(await coveredControls(page, CARDS), "the offer with a notice, on the chat tab").toEqual([]);
-        // One first-run card at a time: the hint replaces the offer, and the invite card waits for it.
+        // Turn off tours closes the offer and opens no second card; the invite card follows.
         await page.getByTestId("tour-offer-never").click({ timeout: 10_000 });
-        await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
-        await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
-        expect(await coveredControls(page, CARDS), "the hint with a notice").toEqual([]);
-        await page.getByTestId("tour-hint-dismiss").click({ timeout: 10_000 });
-        // The levels editor was only needed to make the floors; its docked options panel would lie under the invite card.
+        await expect(page.getByTestId("tour-hint")).toHaveCount(0);
+        // The check closes the Levels editor's docked options panel before the invite shows, because with that panel
+        // open the card (below the Open Scenes button) can cover its fields. That overlap is accepted: automatic
+        // placement avoids screen edges only, not other panels.
         await page.getByRole("region", { name: "scene-tools:options" }).getByRole("button", { name: "Close", exact: true }).click({ timeout: 10_000 });
         // The invite card shows once the settings panel is out of the way: bring it forward, then minimize it.
         await openPanel(page, "settings:panel");
@@ -460,7 +454,7 @@ for (const phone of PHONES) {
   test.describe(`on the ${phone.id} phone`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true });
 
-    test("the tour offer and the hint cover no control and the invite card follows the hint, one first-run card at a time", async ({ page, browser }) => {
+    test("the tour offer covers no control and the invite card follows Turn off tours, one first-run card at a time", async ({ page, browser }) => {
       test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
       const baseURL = test.info().project.use.baseURL;
       const gmName = await mintAccount(browser, baseURL, "phonegm", true);
@@ -471,12 +465,58 @@ for (const phone of PHONES) {
       expect(await coveredControls(page, CARDS), "the offer").toEqual([]);
       await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
       await page.getByTestId("tour-offer-never").tap({ timeout: 10_000 });
-      await expect(page.getByTestId("tour-hint")).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByTestId("invite-prompt")).toHaveCount(0);
-      expect(await coveredControls(page, CARDS), "the hint").toEqual([]);
-      await page.getByTestId("tour-hint-dismiss").tap({ timeout: 10_000 });
+      await expect(page.getByTestId("tour-hint")).toHaveCount(0);
       await expect(page.getByTestId("invite-prompt")).toBeVisible({ timeout: 10_000 });
       expect(await coveredControls(page, CARDS), "the invite card").toEqual([]);
+    });
+  });
+}
+
+
+/** The phone sizes whose tour cards are measured against their own targets. */
+for (const phone of PHONES) {
+  test.describe(`tour cards on the ${phone.id} phone`, () => {
+    test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true });
+
+    test("no built-in tour step's card covers its own target unless the target fills the screen", async ({ page, browser }) => {
+      test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+      const baseURL = test.info().project.use.baseURL;
+      const gmName = await mintAccount(browser, baseURL, "tourgm", true);
+      await login(page, gmName, MEMBER_PASSWORD);
+      await createAndEnterWorld(page, `Tour Cover ${Date.now().toString(36)}`);
+      await expect(page.locator(".layout.compact")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("tour-offer-later").tap({ timeout: 10_000 });
+      await openPanel(page, "settings:panel");
+      const ids = await page.locator("button[data-testid^='tour-replay-']").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")!.slice("tour-replay-".length)));
+      expect(ids.length).toBeGreaterThan(3);
+      const covered: string[] = [];
+      const unclearable: string[] = [];
+      for (const id of ids) {
+        await openPanel(page, "settings:panel");
+        await page.getByTestId(`tour-replay-${id}`).tap({ timeout: 10_000 });
+        // A panel tour has nothing to show while its panel is not the one the phone layout displays.
+        if ((await page.getByTestId("tour-card").count()) === 0) continue;
+        for (let step = 0; step < 12; step += 1) {
+          await expect(page.getByTestId("tour-card")).toBeVisible({ timeout: 10_000 });
+          const { card, target, area } = await tourStepCover(page);
+          if (area > 0) {
+            // A target that leaves less than a card's height free above and below it (a whole panel or the whole stage)
+            // cannot be cleared; its card must then sit flush with the bottom edge, where it covers the least.
+            const freeAbove = target?.top ?? 0;
+            const freeBelow = page.viewportSize()!.height - ((target?.top ?? 0) + (target?.height ?? 0));
+            const clearable = Math.max(freeAbove, freeBelow) >= card.height;
+            const atBottom = page.viewportSize()!.height - (card.top + card.height) < 24;
+            (clearable || !atBottom ? covered : unclearable).push(`${id} step ${step}`);
+          }
+          const last = (await page.getByTestId("tour-next").innerText()) === "Done";
+          await page.getByTestId("tour-next").tap({ timeout: 10_000 });
+          if (last) break;
+        }
+        await expect(page.getByTestId("tour-overlay")).toHaveCount(0, { timeout: 10_000 });
+      }
+      expect(covered, "tour steps whose card covers a target it could clear").toEqual([]);
+      expect(unclearable, "tour steps whose target fills the screen").toEqual(["stage.intro step 0", "settings.intro step 0", "chat.intro step 0"]);
     });
   });
 }
