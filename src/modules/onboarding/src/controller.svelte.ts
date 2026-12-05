@@ -42,9 +42,9 @@ export interface ActiveTour {
  *
  * At most one offer is made per controller (one per session), and a tour is offered once per
  * version: "Not now" records the offered tour as done, and "Turn off tours" switches offers off
- * and records every registered tour as done. Every answer ends with the instructions for starting
- * a tour later (`howTo`): at once after "Not now" and "Turn off tours", and when the tour ends
- * after "Take the tour". After the user
+ * and records every registered tour as done. The offer's own text says where tours live; "Turn off
+ * tours" and the end of a started tour each also show the instructions for starting a tour later
+ * (`howTo`), while "Not now" shows nothing more. After the user
  * answers, further tours wait for a later session or the replay list. That paces topic tours instead of chaining
  * a new offer behind every finished one. State is reactive; the offer and the running tour are
  * what the overlay components render. Until `attach` supplies the environment, nothing is
@@ -109,8 +109,11 @@ export class TourController {
   }
 
   /** Whether the tour engine owns the screen's attention: an offer is showing, a tour is running,
-   * or the decision about offering one is still open. Reactive.
-   * @returns `true` until the offer is answered and any started tour has ended.
+   * the instructions for reaching tours later are on screen, or the decision about offering one is
+   * still open. Reactive. The first-run cards (offer, instructions, then the top bar's invite card)
+   * show one at a time because the invite card waits for this to turn `false`.
+   * @returns `true` until the offer is answered, any started tour has ended and the instructions
+   * are closed.
    * @example
    * ```ts
    * import { TourProgress } from "./progress";
@@ -121,7 +124,7 @@ export class TourController {
    * ```
    */
   busy(): boolean {
-    return this.offer !== null || this.active !== null || this.#deciding;
+    return this.offer !== null || this.active !== null || this.howTo || this.#deciding;
   }
 
   /** Offers the first eligible tour, unless this session already offered one, a tour is running,
@@ -247,7 +250,7 @@ export class TourController {
 
   /** Closes the offer and records the offered tour's current version as done, so "Not now" spends
    * the tour's one offer: it is not offered again until its version is bumped, and the replay list
-   * still runs it on request.
+   * still runs it on request. No second card follows: the offer's text already named the replay list.
    * @example
    * ```ts
    * // wired to the offer's Not now button
@@ -258,7 +261,6 @@ export class TourController {
     if (offered !== null && this.#env !== null) this.deps.progress.markDone(offered, this.#env.viewer().world);
     this.#deciding = false;
     this.offer = null;
-    this.howTo = true;
   }
 
   /** Switches automatic offers off for this account, records every registered tour as done, and

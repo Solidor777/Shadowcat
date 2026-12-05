@@ -13,11 +13,11 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A card at the shell's default card spot (the stage's top-left, stacked below the notices and the tour cards;
-     see `defaultCardPlacement`). Nothing moves it out of the way: the two buttons dismiss it. -->
+<!-- A card at the screen's centre, apart from the top-left stack of notices and tour cards. It shows only while
+     no other first-run card is up (see `ToursApi.busy`). Nothing moves it out of the way: the two buttons dismiss it. -->
 <section
   class="invite-prompt"
-  use:placedCard
+  use:placedCard={{ placement: { screen: "centre" } }}
   data-testid="invite-prompt"
   aria-label={t("topbar.invitePrompt.title")}
 >

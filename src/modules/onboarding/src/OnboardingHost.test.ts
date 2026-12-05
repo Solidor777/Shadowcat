@@ -99,17 +99,23 @@ describe("OnboardingHost", () => {
     expect(second.view.queryByTestId("tour-offer")).toBeNull();
   });
 
-  it("each answer ends in the instructions for reaching tours later, which Got it closes", async () => {
-    for (const answer of ["tour-offer-later", "tour-offer-never"]) {
-      mountAnchor("example.a");
-      const { view } = session([tour()], memorySettings());
-      await waitFor(() => expect(view.getByTestId("tour-offer")).toBeTruthy());
-      await fireEvent.click(view.getByTestId(answer));
-      expect(view.getByTestId("tour-hint").textContent).toContain("onboarding.hint.message");
-      await fireEvent.click(view.getByTestId("tour-hint-dismiss"));
-      expect(view.queryByTestId("tour-hint")).toBeNull();
-      view.unmount();
-    }
+  it("Turn off tours ends in the instructions for reaching tours later, which Got it closes", async () => {
+    mountAnchor("example.a");
+    const { view } = session([tour()], memorySettings());
+    await waitFor(() => expect(view.getByTestId("tour-offer")).toBeTruthy());
+    await fireEvent.click(view.getByTestId("tour-offer-never"));
+    expect(view.getByTestId("tour-hint").textContent).toContain("onboarding.hint.message");
+    await fireEvent.click(view.getByTestId("tour-hint-dismiss"));
+    expect(view.queryByTestId("tour-hint")).toBeNull();
+  });
+
+  it("Not now shows no second card", async () => {
+    mountAnchor("example.a");
+    const { view } = session([tour()], memorySettings());
+    await waitFor(() => expect(view.getByTestId("tour-offer")).toBeTruthy());
+    await fireEvent.click(view.getByTestId("tour-offer-later"));
+    expect(view.queryByTestId("tour-offer")).toBeNull();
+    expect(view.queryByTestId("tour-hint")).toBeNull();
   });
 
   it("after Take the tour the instructions wait until the tour has ended", async () => {
@@ -156,6 +162,10 @@ describe("OnboardingHost reports tour activity to the app context", () => {
     await fireEvent.click(first.view.getByTestId("tour-offer-start"));
     expect(seam.busy()).toBe(true);
     await fireEvent.click(first.view.getByTestId("tour-next"));
+    // The instructions card follows the tour; the engine is idle once it is dismissed.
+    await waitFor(() => expect(first.view.getByTestId("tour-hint")).toBeTruthy());
+    expect(seam.busy()).toBe(true);
+    await fireEvent.click(first.view.getByTestId("tour-hint-dismiss"));
     await waitFor(() => expect(seam.busy()).toBe(false));
   });
 

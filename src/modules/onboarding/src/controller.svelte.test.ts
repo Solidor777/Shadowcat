@@ -84,14 +84,20 @@ describe("TourController answers to the offer", () => {
     });
   });
 
-  it("every answer to the offer queues the how-to-reach-tours instructions until acknowledged", async () => {
+  it("Not now opens no instructions card", async () => {
+    const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
+    await controller.evaluate();
+    controller.dismissOffer();
+    expect(controller.howTo).toBe(false);
+  });
+
+  it("Turn off tours and the end of a started tour queue the how-to-reach-tours instructions until acknowledged", async () => {
     const answers = [
       (c: TourController) => {
         c.startOffer();
         expect(c.howTo).toBe(false);
         c.end();
       },
-      (c: TourController) => c.dismissOffer(),
       (c: TourController) => c.disableForever(),
     ];
     for (const answer of answers) {
@@ -257,6 +263,9 @@ describe("TourController.busy", () => {
     controller.startOffer();
     expect(controller.busy()).toBe(true);
     controller.end();
+    // The instructions card is the next first-run card, so the engine still holds the screen.
+    expect(controller.busy()).toBe(true);
+    controller.acknowledgeHowTo();
     expect(controller.busy()).toBe(false);
   });
 
@@ -289,6 +298,7 @@ describe("TourController.busy", () => {
     release();
     await pending;
     controller.end();
+    controller.acknowledgeHowTo();
     expect(controller.busy()).toBe(false);
   });
 
@@ -299,10 +309,15 @@ describe("TourController.busy", () => {
     expect(controller.busy()).toBe(false);
   });
 
-  it("is false once Turn off tours or Not now answers before the first decision", () => {
+  it("is true while the instructions card is up after Turn off tours, and false once it is acknowledged", () => {
     const off = makeController({ tours: [tour()], mounted: ["example.a"] });
     off.controller.disableForever();
+    expect(off.controller.busy()).toBe(true);
+    off.controller.acknowledgeHowTo();
     expect(off.controller.busy()).toBe(false);
+  });
+
+  it("is false once Not now answers before the first decision", () => {
     const later = makeController({ tours: [tour()], mounted: ["example.a"] });
     later.controller.dismissOffer();
     expect(later.controller.busy()).toBe(false);
