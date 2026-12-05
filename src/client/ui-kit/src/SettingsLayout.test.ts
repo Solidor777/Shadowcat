@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import Harness from "./__fixtures__/SettingsLayoutHarness.svelte";
@@ -7,9 +7,23 @@ import SavedHarness from "./__fixtures__/SettingsSavedHarness.svelte";
 const device = vi.hoisted(() => ({ value: "pc" as "pc" | "tablet" | "phone" }));
 vi.mock("./deviceClass.svelte", () => ({ deviceClass: () => device.value }));
 
+/** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+/** Records each element a section scrolled into view. */
+const scrolledSections: { el: Element; options: unknown }[] = [];
+
+beforeEach(() => {
+  scrolledSections.length = 0;
+  Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+    scrolledSections.push({ el: this, options });
+  };
+});
+
 afterEach(() => {
   cleanup();
   device.value = "pc";
+  if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  else Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
 /** The category names in the category list or tab row, in order. */
@@ -101,6 +115,18 @@ describe("SettingsLayout", () => {
     expect(container.querySelector("[data-landed]")).toBeNull();
     await fireEvent.click(container.querySelector("[data-category='appearance']")!);
     expect(container.querySelector("[data-landed]")).toBeNull();
+  });
+
+  it("scrolls the landed section into view, and scrolls nothing when no category was requested", async () => {
+    const { container } = render(Harness, { props: { requestedCategory: "appearance" } });
+    await tick();
+    const section = container.querySelector(".sc-settings-section")!;
+    expect(scrolledSections).toEqual([{ el: section, options: { block: "nearest" } }]);
+    cleanup();
+    scrolledSections.length = 0;
+    const plain = render(Harness);
+    await fireEvent.click(plain.container.querySelector("[data-category='appearance']")!);
+    expect(scrolledSections).toEqual([]);
   });
 
   it("highlights nothing when no category was requested", async () => {

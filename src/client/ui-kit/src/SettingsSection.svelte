@@ -31,9 +31,19 @@
       return matched;
     },
   });
+
+  /** The section's element, for scrolling a landed section into view. */
+  let sectionEl = $state<HTMLDetailsElement | null>(null);
+
+  // A section a request just opened scrolls into view: its page can sit below the fold of the
+  // panel's scroller (a short viewport), and the highlight alone does not reveal it. "nearest"
+  // moves the scroller only as far as needed.
+  $effect(() => {
+    if (landed && sectionEl !== null) sectionEl.scrollIntoView({ block: "nearest" });
+  });
 </script>
 
-<details class="sc-settings-section" class:filtering={query !== ""} class:matched class:landed data-landed={landed ? "true" : undefined} open>
+<details bind:this={sectionEl} class="sc-settings-section" class:filtering={query !== ""} class:matched class:landed data-landed={landed ? "true" : undefined} open>
   <summary>{section.label}</summary>
   {#if section.description}<p class="sc-settings-section-description">{section.description}</p>{/if}
   <div class="sc-settings-section-body">
