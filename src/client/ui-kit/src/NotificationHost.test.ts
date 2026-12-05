@@ -148,15 +148,28 @@ test("a notification without an action renders its message button and its dismis
   expect(screen.getAllByRole("button")).toHaveLength(2);
 });
 
-test("a notice with an action closes by itself after 15 seconds, and not before", async () => {
+test("a notice whose action has a key closes by itself after 15 seconds, and not before", async () => {
   vi.useFakeTimers();
   try {
-    const id = notifications.push("info", "Restore available.", { label: "Undo", run: () => {} });
+    const id = notifications.push("info", "Restore available.", { label: "Undo", run: () => {}, key: "k" });
     render(NotificationHost);
     await vi.advanceTimersByTimeAsync(14_000);
     expect(notifications.items.find((n) => n.id === id)).toBeDefined();
     await vi.advanceTimersByTimeAsync(1_500);
     expect(notifications.items.find((n) => n.id === id)).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a notice whose action has no key is not auto-dismissed", async () => {
+  vi.useFakeTimers();
+  try {
+    const id = notifications.push("info", "Restore available.", { label: "Reopen windows", run: () => {} });
+    render(NotificationHost);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(notifications.items.find((n) => n.id === id)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Reopen windows" })).toBeTruthy();
   } finally {
     vi.useRealTimers();
   }

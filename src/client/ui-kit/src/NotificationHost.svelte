@@ -2,9 +2,9 @@
   // Global toast/banner host — mounted once alongside `TemplateModalHost`, not scoped to any
   // particular surface. Renders `activeNotifications()`, the UI-visible counterpart to `Logger`
   // (see `AppContext.notify`). `info`-level notifications auto-dismiss UNLESS they carry an
-  // action (a call-to-action closes after a longer time instead) or
-  // progress (an in-flight operation must stay visible until its owner dismisses it);
-  // `warning`/`error` without an action never do — these are exactly
+  // action (a call-to-action stays up until pressed or dismissed, except a keyed offer, which closes
+  // after a longer time) or progress (an in-flight operation must stay visible until its owner
+  // dismisses it); `warning`/`error` without an action never do — these are exactly
   // the class of message ("an operation partially applied") a user must not miss by looking away.
   import { placementKey, type CardPlacement, type Notification } from "@shadowcat/core";
   import { notifications, activeNotifications } from "./notifications.svelte";
@@ -15,9 +15,9 @@
 
   /** How long an `info`-level notification stays before auto-dismissing. */
   const INFO_AUTO_DISMISS_MS = 5000;
-  /** How long a notice with an action button stays before closing on its own. 15 s covers reading
-   * a short sentence (a few seconds) plus reaching a touch or keyboard target, yet frees the stack
-   * and retires a stale action long before it is pressed by accident. */
+  /** How long a notice whose action carries a `key` (a superseding offer) stays before closing on its
+   * own. 15 s covers reading a short sentence (a few seconds) plus reaching a touch or keyboard target,
+   * yet retires a stale offer long before it is pressed by accident. */
   const ACTION_AUTO_DISMISS_MS = 15_000;
 
   const items = $derived(activeNotifications());
@@ -51,13 +51,16 @@
 
   $effect(() => {
     for (const n of items) {
-      // An action-carrying notification closes after the longer ACTION_AUTO_DISMISS_MS at any
-      // level: the action is a decision the user needs time to make, but an offer must not
-      // outlive its moment. A progress notification never auto-dismisses: an in-flight operation
-      // must stay visible until its owner ends it.
-      if (n.progress || scheduled.has(n.id) || (n.level !== "info" && !n.action)) continue;
+      // A keyed-action notification closes after the longer ACTION_AUTO_DISMISS_MS at any level: an
+      // offer of that kind must not outlive its moment. An action without a key stays until its button
+      // or dismiss is pressed: it can be the only way back to something (a window restore), so it never
+      // times out. A progress notification never auto-dismisses: an in-flight operation must stay
+      // visible until its owner ends it.
+      if (n.progress || scheduled.has(n.id)) continue;
+      const keyed = n.action?.key !== undefined;
+      if (n.action ? !keyed : n.level !== "info") continue;
       scheduled.add(n.id);
-      setTimeout(() => notifications.dismiss(n.id), n.action ? ACTION_AUTO_DISMISS_MS : INFO_AUTO_DISMISS_MS);
+      setTimeout(() => notifications.dismiss(n.id), keyed ? ACTION_AUTO_DISMISS_MS : INFO_AUTO_DISMISS_MS);
     }
   });
 </script>

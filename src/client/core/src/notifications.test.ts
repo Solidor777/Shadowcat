@@ -211,7 +211,7 @@ describe("NotificationCenter progress", () => {
     expect(center.items.map((n) => n.placement?.screen)).toEqual(["bottom-middle", undefined, "top-right"]);
   });
 
-  it("a push whose action has the same key as a live notice replaces it, visible or queued", () => {
+  it("a push whose action has the same key as a live notice replaces it, whether it is visible or waiting in the queue", () => {
     const center = new NotificationCenter();
     const older = center.push("info", "Active: A", { label: "Undo", run: () => {}, key: "k" });
     const newer = center.push("info", "Active: B", { label: "Undo", run: () => {}, key: "k" });

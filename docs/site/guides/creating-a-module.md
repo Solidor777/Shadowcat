@@ -443,10 +443,11 @@ ctx.notify("Saved.", "info", { screen: "bottom-middle", offset: { y: "1em" } });
 ```
 
 An action adds one button to the notice: `{ label, run, key? }`, with `label` already translated. Pressing the
-button runs `run` and closes the notice. A notice with an action closes by itself after 15 seconds, long
-enough to read it and reach the button; it also closes on its dismiss button. A `key` names the kind of
-offer: a newer notice whose action has the same key and placement replaces the older one, so only the
-latest offer of that kind can be pressed. The button is touch-sized and
+button runs `run` and closes the notice. A notice with an action stays until the user presses the button or its dismiss
+button, so the user can answer at their own pace. A `key` names the kind of offer: a newer notice whose
+action has the same key and placement replaces the older one, so only the latest offer of that kind can be
+pressed, and a keyed notice also closes by itself after 15 seconds, long enough to read it and reach the
+button. The button is touch-sized and
 reachable with the keyboard. Pass `undefined` for the placement to use the default spot.
 
 ```ts
