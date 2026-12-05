@@ -102,24 +102,30 @@
     display: grid;
     /* One track that may shrink below its content, so a view's width: 100% fills up to its max-width. */
     grid-template-columns: minmax(0, 1fr);
-    /* The brand block sits at a fixed offset (the centre of a 30rem brand-plus-card stack) instead of
-     * centring the whole stack: a card whose height differs from the placeholder it replaces (its
-     * height follows the pointer type and the text wrap) would move the brand block above it. */
-    align-content: start;
+    align-content: center;
     justify-items: center;
     gap: var(--gap-section);
-    padding: max(var(--space-6), calc((100dvh - 30rem) / 2)) var(--space-4) var(--space-6);
+    padding: var(--space-6) var(--space-4);
   }
-  /* The card box shown while the start step is decided; the recipe matches Login's `.entry`. */
+  /* Reserves the login card's box while the start step is decided, so the card replacing it does not
+   * move the brand block above it (the shell centres its stack, so a height difference moves the
+   * brand block by half of it). The recipe matches Login's `.entry`; the min-height equals the
+   * login card's content height (title, two fields, error slot, button) as rendered. A coarse
+   * pointer lifts the fields and the button to the touch-target height, so the card is taller
+   * there. */
   .entry.loading {
     max-width: 22rem;
     width: 100%;
     margin: 0;
     box-sizing: border-box;
+    min-height: 22.825rem;
     padding: var(--space-6);
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
+    @media (pointer: coarse) {
+      min-height: 23.64rem;
+    }
   }
   .connecting {
     margin: 0;
