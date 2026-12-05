@@ -1043,3 +1043,9 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
 - [Medium, FIXED] On tablet the chat composer's message field was squeezed into a narrow column
   (player-join-02). Fixed: the message field takes a full row under the pickers. Read: the after walk on
   ipad-portrait shows the field full width.
+
+## UX audit — tablet audio "Listen as" select overruns the panel edge
+
+- [Low, FIXED] On the android-tablet profile the audio panel's "Listen as" select ran past the panel's
+  right edge. Fixed in `d9ecbdf1`: the listen-as row is a flex row whose select trigger takes the
+  remaining width with `min-width: 0`, so a long token name truncates inside the panel.

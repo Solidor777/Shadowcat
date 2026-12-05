@@ -56,11 +56,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
 
-## UX audit — tablet audio "Listen as" select overruns the panel edge
-
-- [Low, CONFIRMED] On the android-tablet profile the audio panel's "Listen as" select runs past the
-  panel's right edge.
-
 ## UX audit — ipad-portrait player-play walk: select-foe blocked, add-foe skipped, no feedback after advance
 
 - [Low, UNDIAGNOSED — product defect not excluded] On ipad-portrait the player-play walk's
