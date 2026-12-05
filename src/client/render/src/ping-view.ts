@@ -1,10 +1,14 @@
-/** Transient location-ping animation. Each ping expands an outline ring from 0 to
- * `PING_RADIUS` and fades from opaque to transparent over `PING_MS`, then drops. Pure +
+/** Transient location-ping animation. Each ping expands an outline ring from
+ * `PING_START_RADIUS` to `PING_RADIUS` and fades from opaque to transparent over `PING_MS`, then drops. Pure +
  * headless-testable; the engine ticker drives `tick` and feeds the result to the backend. */
 /** Total ping lifetime, in ms — a ping is dropped once its age reaches this. */
 const PING_MS = 2000;
 /** Outline radius, in scene (px) units, at full expansion (`age === PING_MS`). */
 const PING_RADIUS = 60;
+/** Outline radius, in scene (px) units, at spawn (`age === 0`). A ring of 24 is 48 across, about half a
+ * default 100-unit grid cell, so the first frame is a ring a viewer notices rather than a dot that
+ * grows from nothing. */
+export const PING_START_RADIUS = 24;
 /** Width, in scene (px) units, of the ping ring stroke. */
 export const PING_RING_WIDTH = 4;
 /** Width, in scene (px) units, of the dark outline stroked under the ping ring so the ring stays
@@ -21,7 +25,7 @@ export interface PingRing {
   x: number;
   /** Ping center's scene y-coordinate. */
   y: number;
-  /** Current outline radius, in scene (px) units — `0` at spawn, `PING_RADIUS` at expiry. */
+  /** Current outline radius, in scene (px) units — `PING_START_RADIUS` at spawn, `PING_RADIUS` at expiry. */
   radius: number;
   /** Current opacity, `[0,1]` — `1` at spawn, `0` at expiry. */
   alpha: number;
@@ -70,8 +74,8 @@ export class PingView {
 
   /**
    * Advances every tracked ping's age by `dtMs`, drops any that have reached `PING_MS`
-   * (2000ms) of age, and returns the live ring specs — radius grows linearly `0` →
-   * `PING_RADIUS` and alpha fades linearly `1` → `0` over that same span. Returns `[]`
+   * (2000ms) of age, and returns the live ring specs — radius grows linearly
+   * `PING_START_RADIUS` → `PING_RADIUS` and alpha fades linearly `1` → `0` over that same span. Returns `[]`
    * once every ping has expired. The caller (`RenderEngine.start()`'s ticker callback)
    * redraws every frame while the result is non-empty, plus exactly one more frame right
    * after it goes from non-empty to empty, to send a final clearing draw — it does not
@@ -92,7 +96,7 @@ export class PingView {
     this.pings = this.pings.filter((p) => p.age < PING_MS);
     return this.pings.map((p) => {
       const t = p.age / PING_MS; // 0 → 1
-      return { x: p.x, y: p.y, radius: PING_RADIUS * t, alpha: 1 - t };
+      return { x: p.x, y: p.y, radius: PING_START_RADIUS + (PING_RADIUS - PING_START_RADIUS) * t, alpha: 1 - t };
     });
   }
 }

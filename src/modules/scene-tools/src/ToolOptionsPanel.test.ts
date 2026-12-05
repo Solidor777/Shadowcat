@@ -490,9 +490,17 @@ test("the trigger row's grow rule skips choice boxes", () => {
 test("a tool with no options shows the empty line", async () => {
   const { scene } = captureScene();
   renderWithRail(ToolOptionsPanel, { context: setAppContextForTest({ role: "gm", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-ping"));
+  await fireEvent.click(screen.getByTestId("tool-measure"));
   expect(screen.getByTestId("tool-options-empty").textContent).toBe("tools.noOptions");
   expect(screen.queryByTestId("draw-mode")).toBeNull();
+});
+
+test.each(["gm", "player"] as const)("the Ping tool shows how to ping instead of the empty line for a %s", async (role) => {
+  const { scene } = captureScene();
+  renderWithRail(ToolOptionsPanel, { context: setAppContextForTest({ role, scene }) });
+  await fireEvent.click(screen.getByTestId("tool-ping"));
+  expect(screen.getByTestId("ping-hint").textContent).toBe("tools.pingHint");
+  expect(screen.queryByTestId("tool-options-empty")).toBeNull();
 });
 
 test("a tool with options replaces the empty line with them", async () => {

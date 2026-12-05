@@ -506,6 +506,8 @@
     <button type="button" data-testid="region-trigger-add" onclick={addRegionTrigger}>{t("tools.addTrigger")}</button>
   </div>
   <DormantRegionList {controller} />
+{:else if controller.active === "ping"}
+  <p class="hint" data-testid="ping-hint">{t("tools.pingHint")}</p>
 {:else}
   <p class="hint" data-testid="tool-options-empty">{t("tools.noOptions")}</p>
 {/if}

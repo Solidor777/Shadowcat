@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { PingView } from "./index";
-import { PING_OUTLINE_WIDTH, PING_RING_WIDTH } from "./ping-view";
+import { PING_OUTLINE_WIDTH, PING_RING_WIDTH, PING_START_RADIUS } from "./ping-view";
 
 test("a ping expands and fades over its lifetime, then drops", () => {
   const v = new PingView();
@@ -9,7 +9,8 @@ test("a ping expands and fades over its lifetime, then drops", () => {
   expect(rings).toHaveLength(1);
   expect(rings[0]).toMatchObject({ x: 10, y: 20 });
   expect(rings[0].alpha).toBeCloseTo(1);
-  expect(rings[0].radius).toBeCloseTo(0);
+  expect(rings[0].radius).toBeCloseTo(PING_START_RADIUS);
+  expect(PING_START_RADIUS).toBeGreaterThanOrEqual(24);
 
   rings = v.tick(1000); // half life
   expect(rings[0].alpha).toBeCloseTo(0.5);
