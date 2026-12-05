@@ -26,7 +26,8 @@
     position: fixed;
     // `placedCard` sets `left` and `top`. Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a portrait tablet.
     max-width: min(18rem, calc(100vw - var(--space-3) * 2));
-    z-index: var(--z-popover);
+    // One layer under `--z-popover`, so a menu or popover the user opens (the panel launcher) draws over this card.
+    z-index: calc(var(--z-popover) - 1);
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);

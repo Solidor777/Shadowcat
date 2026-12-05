@@ -1543,7 +1543,7 @@ export const en: Messages = {
   "ducking.osSource.status.unsupported": "Unsupported on this OS.",
   "ducking.depth": "Depth",
   "onboarding.offer.label": "Guided tour",
-  "onboarding.offer.message": "Take a quick tour? Tours are always under Replay tours in Settings.",
+  "onboarding.offer.message": "Take a quick tour? Replay tours are in Settings.",
   "onboarding.offer.start": "Take the tour",
   "onboarding.offer.later": "Not now",
   "onboarding.offer.never": "Turn off tours",

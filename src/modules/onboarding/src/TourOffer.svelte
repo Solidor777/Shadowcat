@@ -33,9 +33,10 @@
 <style lang="scss">
   .offer {
     position: fixed;
-    // `placedCard` sets `left` and `top`. Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a portrait tablet.
-    max-width: min(18rem, calc(100vw - var(--space-3) * 2));
-    z-index: var(--z-popover);
+    // `placedCard` sets `left` and `top`. Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a landscape tablet. The message names where tours live, which adds a line, so the card is narrower still than the hint.
+    max-width: min(15rem, calc(100vw - var(--space-3) * 2));
+    // One layer under `--z-popover`, so a menu or popover the user opens (the panel launcher) draws over this card.
+    z-index: calc(var(--z-popover) - 1);
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
@@ -56,7 +57,7 @@
   }
   button {
     min-height: 44px;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2);
     border-radius: var(--radius-1);
   }
   /* Narrow screens: the card spans the width so its three buttons wrap inside the viewport. The condition
