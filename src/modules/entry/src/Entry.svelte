@@ -102,20 +102,20 @@
     display: grid;
     /* One track that may shrink below its content, so a view's width: 100% fills up to its max-width. */
     grid-template-columns: minmax(0, 1fr);
-    align-content: center;
+    /* The brand block sits at a fixed offset (the centre of a 30rem brand-plus-card stack) instead of
+     * centring the whole stack: a card whose height differs from the placeholder it replaces (its
+     * height follows the pointer type and the text wrap) would move the brand block above it. */
+    align-content: start;
     justify-items: center;
     gap: var(--gap-section);
-    padding: var(--space-6) var(--space-4);
+    padding: max(var(--space-6), calc((100dvh - 30rem) / 2)) var(--space-4) var(--space-6);
   }
-  /* Reserves the login card's box while the start step is decided, so the card replacing it does not
-   * move the brand block above it. The recipe matches Login's `.entry`; the min-height approximates
-   * the login card's content height (title, two fields, error slot, button). */
+  /* The card box shown while the start step is decided; the recipe matches Login's `.entry`. */
   .entry.loading {
     max-width: 22rem;
     width: 100%;
     margin: 0;
     box-sizing: border-box;
-    min-height: 20rem;
     padding: var(--space-6);
     background: var(--surface-raised);
     border: 1px solid var(--border);

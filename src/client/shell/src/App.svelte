@@ -322,3 +322,11 @@
 {:else}
   <Entry {onAuthenticated} onEnterWorld={enterWorld} />
 {/if}
+
+<style>
+  /* The boot and connect messages sit flush at the top: a default paragraph margin would push the
+   * page down while one shows and back up when the entry screen replaces it. */
+  .connecting {
+    margin: 0;
+  }
+</style>
