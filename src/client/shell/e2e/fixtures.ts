@@ -1,5 +1,5 @@
 import { test as base, expect } from "@playwright/test";
-import type { Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
+import type { APIRequestContext, Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
 import { PERFORMANCE_STORAGE_KEY } from "@shadowcat/core";
 
 /** The full-fidelity mirror seed every e2e session boots with. The shell's boot-time auto
@@ -239,7 +239,31 @@ export interface WorkerAccount {
   password: string;
 }
 
-/** Custom `test`, extended with a worker-scoped `account` fixture: a fresh server-admin account
+/** Forgets the per-world slices of `account`'s stored UI state, through the account's own session.
+ *
+ * INVARIANT: the server caps one account's whole stored UI state (`MAX_UI_STATE_BYTES`), and every
+ * world a test creates adds a `worlds.<id>` slice (its panel layout) to the creating account. A
+ * worker account that outlives its tests therefore fills the cap after enough worlds, and from then
+ * on every UI-state save is refused, so a test waiting on a save times out. Clearing the slices after
+ * each test keeps the stored size independent of how many tests a worker runs.
+ * @param request - The API request context to sign in through (its own cookie jar).
+ * @param account - The account whose world slices are cleared.
+ * @example
+ * ```
+ * declare const request: import("@playwright/test").APIRequestContext;
+ * await clearWorldUiState(request, { username: "e2e-worker-0", password: "pw-e2e-worker" });
+ * ```
+ */
+async function clearWorldUiState(request: APIRequestContext, account: WorkerAccount): Promise<void> {
+  const signIn = await request.post("api/login", { data: { username: account.username, password: account.password } });
+  expect(signIn.ok()).toBe(true);
+  const stored = (await (await request.get("api/me/ui-state")).json()) as { /** The stored per-world slices, keyed by world id. */ worlds?: Record<string, unknown> };
+  const cleared = Object.fromEntries(Object.keys(stored.worlds ?? {}).map((id) => [id, null]));
+  if (Object.keys(cleared).length === 0) return;
+  expect((await request.put("api/me/ui-state", { data: { worlds: cleared } })).ok()).toBe(true);
+}
+
+/** Custom `test`, extended with an `account` fixture backed by a worker-scoped account: a fresh server-admin account
  * created once per Playwright worker (not once per test, and never the shared seeded `ops`
  * account) so parallel workers stop contending on `ops`'s own `ui_state.global.lastWorld` — the
  * deeper hygiene fix behind flaky reload assertions under a full parallel run. Admin (not a plain
@@ -253,9 +277,8 @@ export const test = base.extend<
   {
     /** The auto performance-budget pin's marker type — the fixture yields no value. */
     performanceBudgetPin: void;
-  },
-  {
-    /** The worker-scoped account fixture — see the class doc above.
+    /** The worker's account, handed to each test that asks for it; its stored world slices are cleared
+     * when the test ends (see `clearWorldUiState`).
      * @example
      * ```
      * declare const account: { username: string; password: string };
@@ -263,6 +286,16 @@ export const test = base.extend<
      * ```
      */
     account: WorkerAccount;
+  },
+  {
+    /** The worker-scoped account the per-test `account` fixture hands out — see the class doc above.
+     * @example
+     * ```
+     * declare const workerAccount: { username: string; password: string };
+     * workerAccount.username;
+     * ```
+     */
+    workerAccount: WorkerAccount;
   }
 >({
   /** Auto fixture: seeds the per-device performance mirror with the full-fidelity budget on
@@ -287,6 +320,23 @@ export const test = base.extend<
     },
     { auto: true },
   ],
+  /** Hands the worker's account to a test, then clears the world slices the test left in its stored UI state.
+   * @param root0 The fixtures this setup function depends on.
+   * @param root0.workerAccount The worker-scoped account.
+   * @param root0.request The test's API request context, used to sign in and clear the slices.
+   * @param use Playwright's fixture-provider callback; invoked once with the account.
+   * @example
+   * ```
+   * declare const account: (
+   *   fx: { workerAccount: { username: string; password: string }; request: import("@playwright/test").APIRequestContext },
+   *   use: (v: unknown) => Promise<void>,
+   * ) => Promise<void>;
+   * ```
+   */
+  account: async ({ workerAccount, request }, use) => {
+    await use(workerAccount);
+    await clearWorldUiState(request, workerAccount);
+  },
   /** The worker-scoped fixture value: a `[setup, options]` tuple per Playwright's
    * fixture-registration shape, `options` selecting `scope: "worker"` (see the class doc above).
    * The setup function itself mints the worker's admin account (see the class doc above) and
@@ -307,7 +357,7 @@ export const test = base.extend<
    * ];
    * ```
    */
-  account: [
+  workerAccount: [
     async ({ browser }, use, workerInfo) => {
       const suffix = `${workerInfo.parallelIndex}-${Date.now().toString(36)}`;
       const username = `e2e-worker-${suffix}`;
