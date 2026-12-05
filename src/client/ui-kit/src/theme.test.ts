@@ -277,7 +277,7 @@ describe("themeIsolationCss", () => {
 
 /** The shared type, motion and rhythm tokens every built-in theme carries, with their values. */
 const SCALE_ADDITIONS: Record<string, string> = {
-  "font-size-label": "0.8125rem",
+  "font-size-label": "0.875rem",
   "font-size-section": "0.9375rem",
   "font-size-title": "1.125rem",
   "font-size-icon": "1.25rem",

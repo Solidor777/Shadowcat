@@ -55,8 +55,8 @@
   // The stage's top-left row of floor buttons: its top offset, one touch target and a gap below. The stage reserves it for in-flow overlays and the notice stack and tour cards start below it, so none covers a floor button.
   --stage-level-row: calc(var(--space-2) * 2 + var(--input-height-coarse));
 
-  // Type scale additions: --font-size-label (13px) is the smallest text for labels, hints and chips; smaller text still exists (--font-size-caption, 12px, for count badges, the panel tab chip and the stats readout).
-  --font-size-label: 0.8125rem;
+  // Type scale additions: --font-size-label (14px) is the smallest text for labels, hints and chips; smaller text still exists (--font-size-caption, 12px, for count badges, the panel tab chip and the stats readout).
+  --font-size-label: 0.875rem;
   --font-size-section: 0.9375rem;
   --font-size-title: 1.125rem;
   --font-size-icon: 1.25rem;

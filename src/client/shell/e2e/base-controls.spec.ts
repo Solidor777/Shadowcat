@@ -505,7 +505,7 @@ test("a fieldset draws no border and its legend reads as a section label", async
   const fs = await probeElement(page, "<fieldset><legend>L</legend></fieldset>");
   expect(fs.borderTopWidth).toBe("0px");
   const lg = await probeElement(page, "<legend>L</legend>");
-  expect(lg.fontSize).toBe("13px");
+  expect(lg.fontSize).toBe("14px");
   expect(lg.color).toBe(await tokenColor(page, "text-muted"));
 });
 

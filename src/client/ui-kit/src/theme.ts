@@ -153,7 +153,7 @@ const SHARED_SCALE = {
   "topbar-height": "2.5rem",
   "toolrail-width": "calc(44px + 0.25rem * 2 + 1px)",
   "stage-level-row": "calc(0.5rem * 2 + 44px)",
-  "font-size-label": "0.8125rem",
+  "font-size-label": "0.875rem",
   "font-size-section": "0.9375rem",
   "font-size-title": "1.125rem",
   "font-size-icon": "1.25rem",
