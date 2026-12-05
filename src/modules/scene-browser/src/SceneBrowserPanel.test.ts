@@ -265,6 +265,24 @@ describe("SceneBrowserPanel", () => {
     expect(roams).toEqual([sent[0][0].doc.id]);
   });
 
+  it("the creation notice names the new scene by the list position its row shows, though the store applies the create at once", async () => {
+    Element.prototype.scrollIntoView = function () {};
+    const store = seed();
+    const notices: string[] = [];
+    const context = setAppContextForTest({
+      documents: store, store, role: "gm", world: "w1",
+      t: (key, params) => (params?.n !== undefined ? key + ":" + params.n : params?.name !== undefined ? key + "|" + params.name : key),
+      // The live session applies an optimistic create to the store before dispatchIntent returns.
+      dispatchIntent: (ops) => store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops } as never),
+      notify: (message) => notices.push(message),
+    });
+    const { getByRole, container } = render(SceneBrowserPanel, { context });
+    await fireEvent.click(getByRole("button", { name: /create/i }));
+    const labels = [...container.querySelectorAll(".row .label")].map((el) => el.textContent?.trim());
+    expect(labels.at(-1)).toBe("sceneBrowser.sceneLabel:3");
+    expect(notices[0]).toBe("sceneBrowser.created|sceneBrowser.sceneLabel:3");
+  });
+
   it("View sets the GM local roam via ctx.setGmViewedScene", async () => {
     const store = seed();
     const roams: (string | null)[] = [];

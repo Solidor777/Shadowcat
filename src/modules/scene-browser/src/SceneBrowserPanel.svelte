@@ -222,9 +222,11 @@
   function create(): void {
     const doc = buildSceneDoc(ctx.world);
     freshSceneId = doc.id;
+    // The new scene is last in creation order, so its list index is the count before the create. The
+    // count is read before dispatching because the store applies the create optimistically at once.
+    const index = scenes.length;
     ctx.dispatchIntent([{ op: "create", doc }]);
-    // The new scene is last in creation order, so its default label number is the current count plus one.
-    ctx.notify(t("sceneBrowser.created", { name: sceneDisplayName(doc.name, scenes.length, t) }), "info", undefined, {
+    ctx.notify(t("sceneBrowser.created", { name: sceneDisplayName(doc.name, index, t) }), "info", undefined, {
       label: t("sceneBrowser.view"),
       run: () => view(doc.id),
       key: "scene-created",
