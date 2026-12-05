@@ -267,6 +267,17 @@ describe("TourController.busy", () => {
     expect(controller.busy()).toBe(false);
   });
 
+  it("shows the instructions in place of the offer when Take the tour finds nothing to show", async () => {
+    const mounted = ["example.a"];
+    const { controller } = makeController({ tours: [tour()], mounted });
+    await controller.evaluate();
+    mounted.length = 0;
+    controller.startOffer();
+    expect(controller.offer).toBeNull();
+    expect(controller.howTo).toBe(true);
+    expect(controller.active).toBeNull();
+  });
+
   it("is false once Not now answers the offer", async () => {
     const { controller } = makeController({ tours: [tour()], mounted: ["example.a"] });
     await controller.evaluate();
