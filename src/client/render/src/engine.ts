@@ -29,6 +29,9 @@ import { VfxView } from "./vfx-view";
 /** Stroke color of the authored-rectangle outline, `0xRRGGBB` (amber), fixed rather than themed so
  * it stays distinct from the grid lines under every theme. */
 const BOUNDS_OUTLINE_COLOR = 0xd9a441;
+/** How long `panToToken` with `flash` keeps the selection highlight on the token, in milliseconds.
+ * Long enough for the eye to land after the camera tween, short enough to read as a cue. */
+const TOKEN_FLASH_MS = 1500;
 
 /** Rasterize a flat `[i,j,…]` explored-cell list into one shape polygon per cell, via the active
  * `grid`'s own corner geometry — square on a square grid, hexagon on a hex grid. The fog shader
@@ -1891,7 +1894,8 @@ export class RenderEngine implements SceneToolHost {
    * token's live tweened transform (`TokenView.transformOf`, the accessor the VFX emitters
    * anchor to) every frame so a moving token is tracked. An untracked token is a no-op.
    * @param tokenId The token document id to center on.
-   * @param opts Optional tween duration.
+   * @param opts Optional tween duration; `flash` also shows the token's selection highlight for
+   * `TOKEN_FLASH_MS` without changing the selection.
    * @example
    * ```ts
    * import type { RenderEngine } from "@shadowcat/render";
@@ -1902,6 +1906,7 @@ export class RenderEngine implements SceneToolHost {
    */
   panToToken(tokenId: string, opts?: PanToOptions): void {
     this.startPan(() => this.tokens.transformOf(tokenId), opts);
+    if (opts?.flash && this.tokens.transformOf(tokenId) !== undefined) this.tokens.flashHighlight(tokenId, TOKEN_FLASH_MS);
   }
 
   /** `SceneToolHost.fitToVisible`: snap the camera so the visible map fills the viewport. The

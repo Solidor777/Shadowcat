@@ -283,7 +283,7 @@
         labelKey: "actors.locateOnScene",
         icon: "locate",
         disabled: locatedId === null,
-        action: () => locatedId !== null && ctx.scene.panToToken(locatedId),
+        action: () => locatedId !== null && ctx.scene.panToToken(locatedId, { flash: true }),
       },
     ];
     if (ctx.role === "gm") {

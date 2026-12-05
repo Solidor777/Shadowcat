@@ -154,6 +154,9 @@ export class TokenView {
   /** Tracks tokens that were hidden on the previous push call, to detect visible↔hidden
    * transitions and call removeToken only once per gap entry (not every tick). */
   private readonly wasHidden = new Set<string>();
+  /** Token ids currently showing the selection highlight because of `flashHighlight`, not
+   * because they are selected. Each id leaves the set when its timer fires. */
+  private readonly flashed = new Set<string>();
   /** A locally-dragged token id snaps to its target each reconcile (no tween lag);
    * remote tokens still tween. Set by the move tool via the engine. */
   private dragging: string | null = null;
@@ -402,6 +405,31 @@ export class TokenView {
    */
   transformOf(id: string): TokenTransform | undefined {
     return this.animator.get(id);
+  }
+
+  /** Show the selection highlight on token `id` for `durationMs` without touching the selection
+   * set: the id joins `flashed`, the view re-projects, and a timer removes it and re-projects
+   * again. Calling it again for the same id restarts nothing; the first timer ends the flash.
+   * @param id The token document id.
+   * @param durationMs How long the highlight stays, in milliseconds.
+   * @example
+   * ```ts
+   * import { TokenView, MockBackend } from "@shadowcat/render";
+   * import { AssetResolver, type ReadableDocuments } from "@shadowcat/core";
+   *
+   * declare const store: ReadableDocuments;
+   * const view = new TokenView(store, new AssetResolver(), new MockBackend());
+   * view.flashHighlight("token-1", 1500);
+   * ```
+   */
+  flashHighlight(id: string, durationMs: number): void {
+    if (this.flashed.has(id)) return;
+    this.flashed.add(id);
+    this.reconcile();
+    setTimeout(() => {
+      this.flashed.delete(id);
+      this.reconcile();
+    }, durationMs);
   }
 
   /** Whether any currently-tracked token's resolved visual is tick-driven (an `"animated"` art
@@ -827,7 +855,7 @@ export class TokenView {
     if (perceived) fx.push({ kind: "tint", color: PERCEIVED_FX_COLOR, strength: PERCEIVED_FX_STRENGTH });
     // The selection signifier appends after every non-selection fx, so the highlight reads on top
     // of condition and sense tints (a selected poisoned token reads as selected first).
-    if (this.selectedTokens().has(doc.id)) fx.push({ kind: "highlight", color: SELECTION_HIGHLIGHT_COLOR, strength: SELECTION_HIGHLIGHT_STRENGTH });
+    if (this.selectedTokens().has(doc.id) || this.flashed.has(doc.id)) fx.push({ kind: "highlight", color: SELECTION_HIGHLIGHT_COLOR, strength: SELECTION_HIGHLIGHT_STRENGTH });
     // Ghost-other-levels: only meaningful when a level is actually being viewed AND this
     // token resolves to a DIFFERENT one — a level-less scene (`resolvedLevelOf` returns
     // `null`) or a same-level token never gets the ghost treatment.

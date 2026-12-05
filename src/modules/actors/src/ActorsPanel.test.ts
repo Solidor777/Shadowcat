@@ -331,8 +331,9 @@ describe("ActorsPanel — locate on scene", () => {
 
   it("pans the camera to the actor's token on the viewed scene", async () => {
     const pans: string[] = [];
+    const flashes: (boolean | undefined)[] = [];
     const scene = new SceneInteractionBridge();
-    scene.attach(fakeSceneHost({ panToToken: (id) => pans.push(id) }));
+    scene.attach(fakeSceneHost({ panToToken: (id, opts) => { pans.push(id); flashes.push(opts?.flash); } }));
     const store = storeWith(actor("a1"), token("t-other-scene", "S2", "a1"), token("t-here", "S1", "a1"));
     render(ActorsPanel, {
       context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, scene, viewedSceneId: "S1", t: realT }),
@@ -341,6 +342,7 @@ describe("ActorsPanel — locate on scene", () => {
     expect(button.hasAttribute("disabled")).toBe(false);
     await fireEvent.click(button);
     expect(pans).toEqual(["t-here"]); // the token on the viewed scene, never the one on S2
+    expect(flashes).toEqual([true]); // the pan also flashes the token's highlight
   });
 
   it("reads the viewed scene's tokens once per render, however many actors are listed", () => {

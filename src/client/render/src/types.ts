@@ -546,6 +546,10 @@ export type SnapMode = "center" | "vertex" | "edge";
 export interface PanToOptions {
   /** Tween length in milliseconds; defaults to the camera's own default. */
   durationMs?: number;
+  /** `panToToken` only: also show the token's selection highlight for a short fixed time
+   * (`TOKEN_FLASH_MS`) so the eye finds it. The selection itself is untouched; reduced motion
+   * shows the same steady highlight for the same time. */
+  flash?: boolean;
 }
 
 /** A draft of the grid and map placement, drawn by `SceneToolHost.previewGrid` before it is kept. */

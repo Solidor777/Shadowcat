@@ -721,6 +721,29 @@ describe("camera pan-to", () => {
     expect(centerOf(backend).y).toBeCloseTo(0);
   });
 
+  it.each([false, true])("panToToken with flash highlights the token for a fixed time then clears it, reduced motion %s", (reducedMotion) => {
+    vi.useFakeTimers();
+    try {
+      const { engine, backend } = makePanEngine(reducedMotion);
+      const highlighted = () => (backend.tokens.get("tok1")!.fx ?? []).some((f) => f.kind === "highlight");
+      expect(highlighted()).toBe(false);
+      engine.panToToken("tok1", { flash: true });
+      expect(highlighted()).toBe(true);
+      vi.advanceTimersByTime(1400);
+      expect(highlighted()).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(highlighted()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("panToToken without flash adds no highlight", () => {
+    const { engine, backend } = makePanEngine(false);
+    engine.panToToken("tok1");
+    expect(backend.tokens.get("tok1")!.fx ?? []).toEqual([]);
+  });
+
   it("panToToken on an untracked token leaves the camera alone", () => {
     const { engine, backend } = makePanEngine(false);
     const before = { ...backend.camera! };
