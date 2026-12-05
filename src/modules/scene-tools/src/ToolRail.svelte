@@ -293,6 +293,9 @@
     return createArrowGroup({
       getItems: () => [...rail.querySelectorAll<HTMLElement>(":scope > button")],
       orientation: compact ? "horizontal" : "vertical",
+      // A button that explains its unavailability on activation stays reachable by arrow keys
+      // (WAI-ARIA Authoring Practices, Toolbar: disabled items may remain focusable for discovery).
+      focusableWhenDisabled: (el) => el.hasAttribute("data-explains-disabled"),
     }).attach(rail);
   });
   const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
@@ -473,6 +476,7 @@
     class="tool icon-only"
     aria-label={t("tools.panToOwnedTokens")}
     data-testid="pan-to-owned"
+    data-explains-disabled
     title={ownedTokens.length === 0 ? `${t("tools.panToOwnedTokens")}: ${t("tools.panToOwnedTokensNone")}` : t("tools.panToOwnedTokens")}
     use:disabledReason={{ disabled: ownedTokens.length === 0, reason: t("tools.panToOwnedTokensNone") }}
     onclick={panToOwnedTokens}

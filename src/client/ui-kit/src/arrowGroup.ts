@@ -8,6 +8,11 @@ export interface ArrowGroupOptions {
   wrap?: boolean;
   /** Called with the new item index after a key press moves focus. */
   onMove?: (index: number) => void;
+  /** Whether an `aria-disabled="true"` item stays reachable by arrow keys; defaults to never. A natively
+   * disabled or hidden item is always skipped. WAI-ARIA Authoring Practices (Toolbar pattern) let
+   * disabled items stay focusable so keyboard users can discover them; use this only for items that
+   * explain themselves on activation (the `disabledReason` action). */
+  focusableWhenDisabled?: (el: HTMLElement) => boolean;
 }
 
 /** One roving group: a single Tab stop with arrow-key movement inside it. */
@@ -26,12 +31,14 @@ export interface ArrowGroup {
 /**
  * Whether an item is skipped by arrow navigation.
  * @param el - The item.
- * @returns `true` for `aria-disabled="true"`, a disabled form control or a `hidden` item.
+ * @param focusableWhenDisabled - Optional predicate naming `aria-disabled` items that stay reachable.
+ * @returns `true` for a disabled form control, a `hidden` item, or an `aria-disabled="true"` item the predicate does not keep reachable.
  * @example
  * isDisabledItem(document.createElement("button")); // false
  */
-function isDisabledItem(el: HTMLElement): boolean {
-  return el.hidden || el.getAttribute("aria-disabled") === "true" || (el as HTMLButtonElement).disabled === true;
+function isDisabledItem(el: HTMLElement, focusableWhenDisabled?: (el: HTMLElement) => boolean): boolean {
+  if (el.hidden || (el as HTMLButtonElement).disabled === true) return true;
+  return el.getAttribute("aria-disabled") === "true" && focusableWhenDisabled?.(el) !== true;
 }
 
 /**
@@ -49,6 +56,14 @@ function isDisabledItem(el: HTMLElement): boolean {
  */
 export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
   const wrap = opts.wrap ?? true;
+  /**
+   * Whether arrow navigation skips `el`, honouring `focusableWhenDisabled`.
+   * @param el - The item.
+   * @returns `true` when the item is skipped.
+   * @example
+   * skipped(document.createElement("button")); // false
+   */
+  const skipped = (el: HTMLElement): boolean => isDisabledItem(el, opts.focusableWhenDisabled);
 
   /**
    * Gives `active` the only `tabindex="0"`.
@@ -69,7 +84,7 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
    * defaultStop([a, b]);
    */
   function defaultStop(items: HTMLElement[]): HTMLElement | undefined {
-    return items.find((el) => !isDisabledItem(el)) ?? items[0];
+    return items.find((el) => !skipped(el)) ?? items[0];
   }
 
   /**
@@ -90,7 +105,7 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
         if (!wrap) return -1;
         i = (i + n) % n;
       }
-      if (!isDisabledItem(items[i]!)) return i;
+      if (!skipped(items[i]!)) return i;
     }
     return -1;
   }
@@ -144,10 +159,10 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
         target = stepFrom(items, from, -1);
         break;
       case "Home":
-        target = items.findIndex((el) => !isDisabledItem(el));
+        target = items.findIndex((el) => !skipped(el));
         break;
       case "End":
-        for (let i = items.length - 1; i >= 0 && target < 0; i -= 1) if (!isDisabledItem(items[i]!)) target = i;
+        for (let i = items.length - 1; i >= 0 && target < 0; i -= 1) if (!skipped(items[i]!)) target = i;
         break;
       default:
         return;
@@ -176,7 +191,7 @@ export function createArrowGroup(opts: ArrowGroupOptions): ArrowGroup {
    */
   function reapplyStops(): void {
     const items = opts.getItems();
-    const current = items.find((el) => el.getAttribute("tabindex") === "0" && !isDisabledItem(el));
+    const current = items.find((el) => el.getAttribute("tabindex") === "0" && !skipped(el));
     applyStops(items, current ?? defaultStop(items));
   }
 

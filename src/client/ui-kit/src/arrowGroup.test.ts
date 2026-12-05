@@ -116,3 +116,16 @@ test("a hidden item is skipped and never holds the tab stop", async () => {
   press(b[2]!, "ArrowRight");
   expect(document.activeElement).toBe(b[1]);
 });
+
+test("an aria-disabled item the predicate keeps reachable takes arrow focus, a natively disabled one never does", () => {
+  host = document.createElement("div");
+  host.innerHTML = "<button>a</button><button aria-disabled='true' data-keep>b</button><button disabled>c</button><button>d</button>";
+  document.body.appendChild(host);
+  const buttons = [...host.querySelectorAll("button")];
+  createArrowGroup({ getItems: () => buttons, orientation: "horizontal", focusableWhenDisabled: (el) => el.hasAttribute("data-keep") }).attach(host);
+  buttons[0]!.focus();
+  press(buttons[0]!, "ArrowRight");
+  expect(document.activeElement).toBe(buttons[1]);
+  press(buttons[1]!, "ArrowRight");
+  expect(document.activeElement).toBe(buttons[3]);
+});

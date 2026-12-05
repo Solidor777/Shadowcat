@@ -801,3 +801,18 @@ test("the rail is one Tab stop and ArrowDown moves focus to the next tool", asyn
   expect(document.activeElement).toBe(buttons[1]);
   expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
 });
+
+test("a keyboard user reaches the unavailable Center on my tokens button with the arrow keys and gets its reason on Enter", async () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }) });
+  const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
+  const pan = screen.getByTestId("pan-to-owned");
+  expect(pan.getAttribute("aria-disabled")).toBe("true");
+  const before = buttons[buttons.indexOf(pan) - 1]!;
+  before.focus();
+  await fireEvent.keyDown(before, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(pan);
+  // Enter on a button fires a click; the disabledReason action turns it into the reason bubble.
+  await fireEvent.click(pan);
+  expect(screen.getByRole("status").textContent).toBe("tools.panToOwnedTokensNone");
+});
