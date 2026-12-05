@@ -2451,7 +2451,7 @@ Video: [player-play/desktop-1920/gm](media/before/player-play/desktop-1920/gm/vi
 
 #### player-play-BUG-03: Present to players changes the note's Default access (suspected)
 
-| Severity | skipped | Profiles |
+| Severity | Status | Profiles |
 |---|---|---|
 | Minor | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
@@ -3365,6 +3365,8 @@ Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/vi
 Video: [rest-panels/desktop-1920/gm](media/before/rest-panels/desktop-1920/gm/video.webm) @ 00:01
 
 **Observed:** Notes opens as a split under Chat on both desktop-1920 and ipad-landscape, and the chat composer stays visible.  Withdrawn: the two profiles place Notes the same way; the earlier observation was wrong.
+
+**Resolution:** skipped: withdrawn, not a defect (the observation was wrong).
 
 #### rest-panels-09: Chat panel is a large empty area with no empty state
 
