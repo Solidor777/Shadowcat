@@ -12,12 +12,39 @@
   // `ctx.presence` overlays a live online/offline dot on each badge. A member with no entry
   // there is unknown (the roster read has not landed yet), so the badge carries neither state
   // class and no suffix.
+  /**
+   * Deterministic badge fill for a member with no profile colour: the id hashed (FNV-1a) onto a
+   * hue at fixed saturation and lightness, so each member keeps one colour on every client and
+   * white glyphs stay legible. Source: FNV-1a hash; HSL to sRGB per the CSS Color spec.
+   * @param id The member's user id.
+   * @returns A `#rrggbb` colour.
+   * @example
+   * ```
+   * // private function; not part of the public API — fills badges that carry no profile colour
+   * fallbackColour("u1");
+   * ```
+   */
+  function fallbackColour(id: string): string {
+    let hash = 0x811c9dc5;
+    for (const ch of id) hash = Math.imul(hash ^ ch.codePointAt(0)!, 0x01000193) >>> 0;
+    const hue = hash % 360;
+    const s = 0.5;
+    const l = 0.38;
+    const a = s * Math.min(l, 1 - l);
+    const channel = (n: number): string => {
+      const k = (n + hue / 30) % 12;
+      const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(v * 255).toString(16).padStart(2, "0");
+    };
+    return `#${channel(0)}${channel(8)}${channel(4)}`;
+  }
+
   const roster = $derived(
     [...ctx.members.entries()].map(([id, name]) => {
       const online = ctx.presence.get(id);
       const state = online === undefined ? "" : online ? t("topbar.online") : t("topbar.offline");
       const profile = ctx.memberProfiles.get(id);
-      const colour = profile?.colour ?? null;
+      const colour = profile?.colour ?? fallbackColour(id);
       // Pronouns follow the name in both the hover title and the accessible label, so every
       // member's client shows them once the server's `member_profile` frame lands.
       const display = profile?.pronouns ? `${name} (${profile.pronouns})` : name;

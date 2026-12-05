@@ -256,6 +256,21 @@ test("removing a DIFFERENT (non-focused) item's panel leaves the menu open and f
   expect(document.activeElement).toBe(chatItem);
 });
 
+test("an open panel's item shows a check mark and a hide title; a closed one a blank mark and an open title", async () => {
+  const { bridge, openIds } = bridgeWith(META);
+  render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });
+  await fireEvent.click(screen.getByTestId("launcher-trigger"));
+  const item = screen.getByTestId("launcher-item-chat:panel");
+  const mark = (): string => item.querySelector(".sc-launcher-check")?.textContent?.trim() ?? "missing";
+  expect(mark()).toBe("");
+  expect(item.getAttribute("title")).toBe("topbar.launcher.openPanel");
+
+  openIds.add("chat:panel");
+  await tick();
+  expect(mark()).toBe("✓");
+  expect(item.getAttribute("title")).toBe("topbar.launcher.hidePanel");
+});
+
 test("a launcher item's aria-checked reflects the bridge's live open state", async () => {
   const { bridge, openIds } = bridgeWith(META);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge }) });

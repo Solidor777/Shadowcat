@@ -80,10 +80,25 @@ test("a member with an avatar renders the image instead of the initial glyph", (
   const img = screen.getByTestId("presence-avatar-u1");
   expect(img.getAttribute("src")).toBe("/api/a.png");
   expect(screen.getByTestId("presence-u1").textContent?.trim()).toBe("");
-  // A member with no profile keeps the initial glyph and no inline colour.
+  // A member with no profile keeps the initial glyph.
   expect(screen.queryByTestId("presence-avatar-u2")).toBeNull();
   expect(screen.getByTestId("presence-u2").textContent?.trim()).toBe("B");
-  expect(screen.getByTestId("presence-u2").style.background).toBe("");
+});
+
+test("members with no profile colour get distinct, stable fallback fills", () => {
+  const members = new Map([
+    ["u1", "User"],
+    ["u2", "User"],
+  ]);
+  const first = render(Presence, { context: setAppContextForTest({ members }) });
+  const a = screen.getByTestId("presence-u1").style.background;
+  const b = screen.getByTestId("presence-u2").style.background;
+  expect(a).not.toBe("");
+  expect(b).not.toBe("");
+  expect(a).not.toBe(b);
+  first.unmount();
+  render(Presence, { context: setAppContextForTest({ members }) });
+  expect(screen.getByTestId("presence-u1").style.background).toBe(a);
 });
 
 test("a member's pronouns follow the name in the badge title and label, ahead of the presence state", async () => {

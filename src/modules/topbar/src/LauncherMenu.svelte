@@ -334,10 +334,12 @@
               class="sc-launcher-item btn-ghost"
               data-testid="launcher-item-{p.id}"
               aria-checked={ctx.panels.isOpen(p.id)}
+              title={t(ctx.panels.isOpen(p.id) ? "topbar.launcher.hidePanel" : "topbar.launcher.openPanel", { name: nameOf(p.id) ?? p.id })}
               bind:this={itemEls[i]}
               onclick={() => activate(p.id)}
               onkeydown={(e) => onItemKeydown(e, i)}
             >
+              <span class="sc-launcher-check" aria-hidden="true">{ctx.panels.isOpen(p.id) ? "✓" : ""}</span>
               <span class="sc-launcher-icon" aria-hidden="true"><PanelIcon icon={p.meta.icon} /></span>
               <span>{nameOf(p.id)}</span>
             </button>
@@ -463,6 +465,17 @@
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
     }
+  }
+  // An open panel's row is tinted and carries a check mark; the check slot keeps its width when
+  // empty so panel names stay aligned.
+  .sc-launcher-item[aria-checked="true"] {
+    background: var(--surface-base);
+    font-weight: 600;
+  }
+  .sc-launcher-check {
+    width: 1rem;
+    text-align: center;
+    color: var(--accent);
   }
   .sc-launcher-heading {
     display: block;
