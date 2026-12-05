@@ -201,6 +201,42 @@ describe("SceneBrowserPanel", () => {
     expect(op.changes[0].new).toBe("sB");
   });
 
+  it("Activate shows a notice with an Undo button that re-activates the scene that was active", async () => {
+    const store = seed();
+    const sent: unknown[] = [];
+    const notices: { message: string; level: unknown; action?: { label: string; run: () => void } }[] = [];
+    const context = setAppContextForTest({
+      documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops),
+      notify: (message, level, _placement, action) => notices.push({ message, level, action }),
+    });
+    const utils = render(SceneBrowserPanel, { context });
+    await chooseFromMenu(utils, 1, "activate"); // activate sB while sA is active
+    expect(notices).toHaveLength(1);
+    expect(notices[0].message).toBe("sceneBrowser.activated");
+    expect(notices[0].action?.label).toBe("sceneBrowser.undo");
+    notices[0].action!.run();
+    const undo = (sent[1] as { changes: { path: string; old: unknown; new: unknown }[] }[])[0];
+    expect(undo.changes[0]).toMatchObject({ path: "/engine/activeScene", old: "sA", new: "sA" });
+  });
+
+  it("Create shows a notice whose View button views the new scene", async () => {
+    const store = seed();
+    const sent: { op: string; doc: WireDocument }[][] = [];
+    const roams: (string | null)[] = [];
+    const notices: { message: string; action?: { label: string; run: () => void } }[] = [];
+    const context = setAppContextForTest({
+      documents: store, store, role: "gm", world: "w1", dispatchIntent: (ops) => sent.push(ops as never),
+      setGmViewedScene: (id) => roams.push(id),
+      notify: (message, _level, _placement, action) => notices.push({ message, action }),
+    });
+    const { getByRole } = render(SceneBrowserPanel, { context });
+    await fireEvent.click(getByRole("button", { name: /create/i }));
+    expect(notices[0].message).toBe("sceneBrowser.created");
+    expect(notices[0].action?.label).toBe("sceneBrowser.view");
+    notices[0].action!.run();
+    expect(roams).toEqual([sent[0][0].doc.id]);
+  });
+
   it("View sets the GM local roam via ctx.setGmViewedScene", async () => {
     const store = seed();
     const roams: (string | null)[] = [];

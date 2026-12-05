@@ -129,6 +129,32 @@
     if (!ws) return;
     const old = (ws.engine as WorldSettingsEngine | undefined)?.activeScene ?? null;
     ctx.dispatchIntent([buildUpdate(ws.id, [{ path: "/engine/activeScene", old, value: sceneId }])]);
+    const name = sceneDisplayName(scenes.find((s) => s.id === sceneId)?.name, scenes.findIndex((s) => s.id === sceneId), t);
+    // The notice offers Undo only when a scene was active to go back to.
+    ctx.notify(
+      t("sceneBrowser.activated", { name }),
+      "info",
+      undefined,
+      old === null ? undefined : { label: t("sceneBrowser.undo"), run: () => reactivate(old) },
+    );
+  }
+
+  /**
+   * Makes the given scene the active one for everyone; the Undo button of the activation notice runs it.
+   * The OCC pre-image is the scene active when the button is pressed, so a switch made in between is
+   * overwritten on purpose.
+   * @param sceneId The scene document id to make active.
+   * @returns Nothing; dispatches an intent as a side effect.
+   * @example
+   * ```
+   * declare const sceneId: string;
+   * // private helper; not part of the public API — invoked from the activation notice's Undo button
+   * reactivate(sceneId);
+   * ```
+   */
+  function reactivate(sceneId: string): void {
+    if (!ws) return;
+    ctx.dispatchIntent([buildUpdate(ws.id, [{ path: "/engine/activeScene", old: activeSceneId, value: sceneId }])]);
   }
 
   /**
@@ -184,8 +210,8 @@
 
   /**
    * Creates a new, empty scene document in the current world and marks it as the fresh row, which
-   * scrolls into view and is highlighted for a moment. Does not activate or view it — a
-   * GM must separately `activate`/`view` the new scene once it appears in the list.
+   * scrolls into view and is highlighted for a moment, and a notice with a View button shows it
+   * on this client. Does not activate it — a GM must separately `activate` the new scene.
    * @returns Nothing; dispatches a create intent as a side effect.
    * @example
    * ```
@@ -197,6 +223,11 @@
     const doc = buildSceneDoc(ctx.world);
     freshSceneId = doc.id;
     ctx.dispatchIntent([{ op: "create", doc }]);
+    // The new scene is last in creation order, so its default label number is the current count plus one.
+    ctx.notify(t("sceneBrowser.created", { name: sceneDisplayName(doc.name, scenes.length, t) }), "info", undefined, {
+      label: t("sceneBrowser.view"),
+      run: () => view(doc.id),
+    });
   }
 
   /** The id of the scene just created, while its row is highlighted; `null` when none is. */

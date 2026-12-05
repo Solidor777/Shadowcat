@@ -222,8 +222,11 @@ export interface AppContext {
    * @param level Severity, driving visual treatment; defaults to `"warning"` (the class of message
    * this channel exists for is more often a warning than a pure info toast).
    * @param placement Where the notice shows; notices with equal placements stack together. Absent,
-   * the notice takes the default spot at the stage's top-left. */
-  notify: (message: string, level?: NotificationLevel, placement?: CardPlacement) => void;
+   * the notice takes the default spot at the stage's top-left.
+   * @param action An optional call-to-action button (`{ label, run }`, label already resolved). A notice
+   * with an action stays up until the user presses the button or dismisses it (it never auto-dismisses),
+   * and pressing the button runs `run` and closes the notice. */
+  notify: (message: string, level?: NotificationLevel, placement?: CardPlacement, action?: NonNullable<Notification["action"]>) => void;
   /** Shows an info-level progress notification and returns the handle that ends it. Writes to the
    * same notification center as `notify`; the host never auto-dismisses it, so the caller MUST call
    * `dismiss` when the operation settles (success or failure).
