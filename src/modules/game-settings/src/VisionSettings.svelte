@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, scrollFade, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, SettingsRow, TextBox } from "@shadowcat/ui-kit";
   import {
     resolveGradation,
     VISION_TREATMENT_CONTRACT,
@@ -397,13 +397,12 @@
               </datalist>
             </SettingsRow>
             <SettingsRow label={ctx.t("gameSettings.renderHintParams")}>
-              <textarea
+              <TextBox
                 aria-label={ctx.t("gameSettings.renderHintParamsFor", { id: mode.id })}
                 aria-invalid={paramsInvalid[mode.id] ? "true" : undefined}
                 value={JSON.stringify(hint.params ?? null)}
-                use:scrollFade
                 onchange={(e) => commitHintParams(mode.id, (e.currentTarget as HTMLTextAreaElement).value)}
-              ></textarea>
+              />
             </SettingsRow>
             {#if paramsInvalid[mode.id]}
               <p class="hint" role="alert">{ctx.t("gameSettings.renderHintParamsInvalid")}</p>
@@ -465,7 +464,8 @@
       justify-self: stretch;
     }
   }
-  .mode :where(input[type="text"], input[type="number"], textarea) {
+  .mode :where(input[type="text"], input[type="number"]),
+  .mode :global(.sc-textbox) {
     min-width: 0;
     max-width: 100%;
   }

@@ -1022,7 +1022,7 @@ describe("Composer layout", () => {
   });
 
   it("gives the textarea a zero min-width so it can never collapse to a sliver", () => {
-    expect(styleRule("textarea")).toMatch(/min-width:\s*0/);
+    expect(styleRule(".composer-line :global(.composer-input)")).toMatch(/min-width:\s*0/);
   });
 
   it("is horizontal at 600px wide under Auto and vertical at 400px", async () => {
@@ -1116,7 +1116,7 @@ describe("Composer compact layout", () => {
   });
 
   it("shrinks the input's basis below the 12em the wider shapes keep", () => {
-    expect(styleRule(".compact textarea")).toMatch(/flex:\s*1 1 4em/);
+    expect(styleRule(".compact .composer-line :global(.composer-input)")).toMatch(/flex:\s*1 1 4em/);
   });
 });
 

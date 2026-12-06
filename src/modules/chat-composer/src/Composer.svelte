@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, TextBox, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -688,17 +688,17 @@
   <div class="composer-line">
     <label class="visually-hidden" for="chat-composer-input">{placeholder}</label>
     <EmojiPicker onPick={pickEmoji} label={t("chat.composer.emoji")} />
-    <textarea
+    <TextBox
+      class="composer-input"
       id="chat-composer-input"
       data-tour="chat-composer.input"
-      bind:this={textarea}
+      bind:element={textarea}
       bind:value
-      use:scrollFade
       {placeholder}
       onkeydown={onKeydown}
       oninput={onInput}
-      rows="1"
-    ></textarea>
+      rows={1}
+    />
     <button type="button" class="btn-primary" onclick={() => void send()} title={canSend ? undefined : t("chat.composer.sendDisabled")} use:disabledReason={{ disabled: !canSend, reason: t("chat.composer.sendDisabled") }} disabled={sending}>{t("chat.composer.send")}</button>
   </div>
 </div>
@@ -761,21 +761,24 @@
   .compact .composer-line {
     flex-wrap: nowrap;
   }
-  .compact textarea {
+  .compact .composer-line :global(.composer-input) {
     flex: 1 1 4em;
   }
   // Long actor names truncate inside the picker trigger instead of widening the row.
   .composer-pickers :global(.sc-select) {
     max-width: 9em;
   }
-  textarea {
+  .composer-line :global(.composer-input) {
     // The 12em basis keeps the field readable: when the row cannot hold the emoji button, this field
     // and Send, the field and Send wrap to a second line below the emoji button. min-width 0 lets it shrink below its intrinsic width.
     flex: 1 1 12em;
     min-width: 0;
+  }
+  // The frame adds a 1px border on each side, so the textarea's minimum is 2px short of the 44px touch target.
+  .composer-line :global(.sc-textbox.composer-input textarea) {
     resize: none;
     max-height: 12em;
-    min-height: 44px;
+    min-height: calc(44px - 2px);
   }
   button {
     flex: 0 0 auto;

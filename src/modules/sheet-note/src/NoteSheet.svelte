@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade, TextBox } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, parseNoteBody, parseNotePageKind, buildNoteDoc, appendNoteSortKey, NOTE_DOC_TYPE, type WireDocument } from "@shadowcat/core";
   import { collectHeadings, findAnchor, type TocEntry } from "./note-toc";
 
@@ -379,7 +379,7 @@
         {#if storedSource !== draftBase}
           <p class="changed-remotely">{t("sheetNote.changedRemotely")}</p>
         {/if}
-        <textarea data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft} use:scrollFade></textarea>
+        <TextBox data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft} />
         <div class="editor-actions">
           <button type="button" class="btn-primary" data-testid="note-save" onclick={save}>{t("sheetNote.save")}</button>
           <button type="button" data-testid="note-cancel" onclick={cancelEdit}>{t("sheetNote.cancel")}</button>
@@ -425,7 +425,7 @@
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
   label { display: flex; flex-direction: column; gap: var(--gap-group); }
   // The source editor edits markup, so it stays monospace.
-  textarea { font-family: var(--font-mono); }
+  .sheet :global(.sc-textbox textarea) { font-family: var(--font-mono); }
   .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc a { display: inline-block; min-height: 44px; line-height: 44px; }
   .media { display: flex; flex-direction: column; gap: var(--gap-row); }

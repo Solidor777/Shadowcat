@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, setFields, Select, disabledReason, scrollFade } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, setFields, Select, disabledReason, scrollFade, TextBox } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
@@ -148,8 +148,8 @@
     </div>
 
     <label>{t("sheetTable.description")}
-      <textarea data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly} use:scrollFade
-        value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)}></textarea></label>
+      <TextBox data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly}
+        value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)} /></label>
 
     <label>{t("sheetTable.drawRule")}
       <Select

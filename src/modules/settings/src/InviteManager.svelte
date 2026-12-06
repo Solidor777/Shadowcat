@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getAppContext, EmptyState, LiveRegion, scrollFade, Select, copyText } from "@shadowcat/ui-kit";
+  import { getAppContext, EmptyState, LiveRegion, Select, TextBox, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -34,7 +34,7 @@
   // one-time code is not left below the fold.
   let resultEl = $state<HTMLElement | null>(null);
   // The code's read-only field; selected when the clipboard write fails so a manual copy is one gesture.
-  let codeEl = $state<HTMLTextAreaElement | null>(null);
+  let codeEl = $state<HTMLTextAreaElement | undefined>(undefined);
   // True after a failed copy; shows the manual-copy line.
   let copyFailed = $state(false);
   // The text the live region announces; written when a result arrives so assistive technology
@@ -268,16 +268,15 @@
         <!-- A textarea wraps the 65-character code instead of clipping it;
              focusing selects it so the GM can copy without a clipboard API
              (plain-HTTP LAN has none). -->
-        <textarea
+        <TextBox
           class="code"
           readonly
-          rows="3"
+          rows={3}
           aria-label={t("settings.invites.code")}
           value={minted}
-          bind:this={codeEl}
-          use:scrollFade
+          bind:element={codeEl}
           onfocus={(e) => e.currentTarget.select()}
-        ></textarea>
+        />
         <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>
         {#if copyFailed}
           <p class="error">{t("settings.invites.copyFailed")}</p>
@@ -350,8 +349,10 @@
     gap: var(--gap-row);
     justify-self: stretch;
   }
-  .code {
+  .result :global(.sc-textbox.code) {
     justify-self: stretch;
+  }
+  .result :global(.sc-textbox.code textarea) {
     font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
@@ -373,7 +374,7 @@
     justify-content: space-between;
   }
   @media (pointer: fine) {
-    textarea,
+    .result :global(.sc-textbox textarea),
     button {
       min-height: 32px;
     }

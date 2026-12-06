@@ -13,7 +13,7 @@
     type ContextMenuItem,
     type ContextMenuRequest,
     Select,
-    scrollFade,
+    TextBox,
   } from "@shadowcat/ui-kit";
   import {
     CHAT_CARD_EXTENSION_CONTRACT,
@@ -479,7 +479,7 @@
       <p class="tombstone">{t("chat.deleted")}</p>
     {:else if editing}
       <div class="edit-box">
-        <textarea aria-label={t("chat.edit")} bind:value={draft} use:scrollFade></textarea>
+        <TextBox aria-label={t("chat.edit")} bind:value={draft} />
         <div class="edit-actions">
           <button type="button" onclick={saveEdit}>{t("chat.save")}</button>
           <button type="button" onclick={cancelEdit}>{t("chat.cancel")}</button>
@@ -851,8 +851,9 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
-  .edit-box textarea {
-    min-height: 44px;
+  // The frame adds a 1px border on each side, so the textarea's minimum is 2px short of the 44px touch target.
+  .edit-box :global(.sc-textbox textarea) {
+    min-height: calc(44px - 2px);
   }
   .edit-actions {
     display: flex;

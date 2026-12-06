@@ -149,6 +149,7 @@ export type { PersistedTheme, ThemeListener } from "./theme.svelte";
 export { PerformanceController, performanceController, activePerformance } from "./performance.svelte";
 export type { PerformanceStats, PerformanceListener } from "./performance.svelte";
 export { scrollFade } from "./scrollFade";
+export { default as TextBox } from "./TextBox.svelte";
 export { SETTINGS_FILE_FORMAT, SettingsFileError, buildSettingsFile, parseSettingsFile, planImport } from "./settingsTransfer";
 export type {
   SettingsScope,

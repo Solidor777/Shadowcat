@@ -87,3 +87,30 @@ test.describe("a panel on a wide desktop", () => {
     expect(await fadeEdgeCount(slot)).toBe(0);
   });
 });
+
+test.describe("a scrolling text box on a wide desktop", () => {
+  test.use(profileOptions("desktop-1920"));
+
+  test("the chat composer keeps its border solid while its overflowing text fades", async ({ page, account }) => {
+    await enterFreshWorld(page, "Text Box World", account);
+    const area = page.locator("#chat-composer-input");
+    await expect(area).toBeVisible();
+    await area.fill(Array.from({ length: 30 }, (_, i) => "mock line " + i).join("\n"));
+    // fill leaves the caret at the end, so the box is scrolled to the bottom and the top edge has more text.
+    await expect(area).toHaveAttribute("data-fade-top", "true");
+    expect(await area.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await area.evaluate((el) => getComputedStyle(el).maskImage), "the text fades").toContain("linear-gradient");
+    const frame = area.locator("xpath=..");
+    const frameStyle = await frame.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { mask: style.maskImage, border: style.borderTopWidth, color: style.borderTopColor, fill: style.backgroundColor };
+    });
+    expect(frameStyle.mask, "the frame is not masked").toBe("none");
+    expect(frameStyle.border, "the frame draws the border").toBe("1px");
+    expect(frameStyle.color, "the border is opaque").not.toMatch(/rgba\(.*, 0\)|transparent/);
+    expect(await fadeEdgeCount(frame), "the frame carries no fade edge").toBe(0);
+    expect(await area.evaluate((el) => getComputedStyle(el).borderTopWidth), "the textarea draws no border of its own").toBe("0px");
+    await area.focus();
+    expect(await frame.evaluate((el) => getComputedStyle(el).outlineStyle), "the focus ring is on the frame").toBe("solid");
+  });
+});
