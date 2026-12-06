@@ -60,6 +60,8 @@
     error = null;
     saved = false;
     const trimmed = pronouns.trim();
+    const sentColour = colour;
+    const sentPronouns = pronounsDraft;
     busy = true;
     try {
       await updateProfile({ colour, pronouns: trimmed === "" ? null : trimmed });
@@ -69,8 +71,9 @@
       return;
     }
     ctx.memberProfiles.set(ctx.selfId, { ...stored, colour, pronouns: trimmed === "" ? null : trimmed });
-    colourDraft = undefined;
-    pronounsDraft = undefined;
+    // A draft typed while the request was in flight is a newer edit; only the saved one is released.
+    if (colourDraft === sentColour) colourDraft = undefined;
+    if (pronounsDraft === sentPronouns) pronounsDraft = undefined;
     busy = false;
     saved = true;
   }
