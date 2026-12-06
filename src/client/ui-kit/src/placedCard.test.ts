@@ -30,6 +30,9 @@ function anchorAt(id: string, box: { left: number; top: number; width: number; h
   return el;
 }
 
+/** The stage canvas's box: the corner a card with no placement stands in. */
+const STAGE_BOX = { left: 100, top: 50, width: 800, height: 600 };
+
 beforeEach(() => {
   window.innerWidth = 1000;
   window.innerHeight = 800;
@@ -172,11 +175,70 @@ describe("placedCard", () => {
   });
 });
 
+describe("placedCard inside an element's corner", () => {
+  it("writes an inside element anchor's corner within the element's box", () => {
+    anchorAt("stage.canvas", STAGE_BOX);
+    const card = cardOf(200, 80);
+    const action = placedCard(card, { placement: { screen: "bottom-right", element: { id: "stage.canvas", spot: "bottom-right", inside: true } } });
+    expect([card.style.left, card.style.top]).toEqual(["688px", "558px"]);
+    action.destroy();
+  });
+
+  it("a card with no placement stands in the stage canvas's bottom-right corner", () => {
+    anchorAt("stage.canvas", STAGE_BOX);
+    const card = cardOf(200, 80);
+    const action = placedCard(card);
+    expect([card.style.left, card.style.top]).toEqual(["688px", "558px"]);
+    action.destroy();
+  });
+
+  it("a card with no placement takes the phone layout's top-left spot and ignores the stage canvas", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: false, media: query }) as MediaQueryList) as typeof window.matchMedia;
+    try {
+      anchorAt("stage.canvas", STAGE_BOX);
+      const card = cardOf(200, 80);
+      const action = placedCard(card);
+      expect(Number.parseFloat(card.style.left)).toBeLessThan(100);
+      expect(Number.parseFloat(card.style.top)).toBeLessThan(100);
+      action.destroy();
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
+  it("a card with no placement follows the stage canvas when it mounts after the card", () => {
+    vi.useFakeTimers();
+    const card = cardOf(200, 80);
+    const action = placedCard(card);
+    expect([card.style.left, card.style.top]).toEqual(["788px", "708px"]);
+    anchorAt("stage.canvas", STAGE_BOX);
+    vi.advanceTimersByTime(50);
+    expect([card.style.left, card.style.top]).toEqual(["688px", "558px"]);
+    action.destroy();
+  });
+
+  it("a card with no placement follows the stage canvas when its box changes", () => {
+    vi.useFakeTimers();
+    const box = { ...STAGE_BOX };
+    anchorAt("stage.canvas", box);
+    const card = cardOf(200, 80);
+    const action = placedCard(card);
+    expect([card.style.left, card.style.top]).toEqual(["688px", "558px"]);
+    box.width = 500;
+    box.height = 300;
+    vi.advanceTimersByTime(50);
+    expect([card.style.left, card.style.top]).toEqual(["388px", "258px"]);
+    action.destroy();
+  });
+});
+
 describe("defaultCardPlacement", () => {
-  it("is the top-left screen spot with pixel offsets", () => {
+  it("is the stage canvas's bottom-right corner, with the phone layout's top-left spot under compact", () => {
     const placement = defaultCardPlacement();
-    expect(placement.screen).toBe("top-left");
-    expect(typeof placement.offset?.x).toBe("number");
-    expect(typeof placement.offset?.y).toBe("number");
+    expect(placement.screen).toBe("bottom-right");
+    expect(placement.element).toEqual({ id: "stage.canvas", spot: "bottom-right", inside: true });
+    expect(placement.compact?.screen).toBe("top-left");
+    expect(typeof placement.compact?.offset?.x).toBe("number");
   });
 });

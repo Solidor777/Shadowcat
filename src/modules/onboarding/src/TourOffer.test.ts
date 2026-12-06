@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import { placeCard } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TourOffer from "./TourOffer.svelte";
 import offerSource from "./TourOffer.svelte?raw";
@@ -88,6 +89,29 @@ describe("TourOffer placement", () => {
     for (const [source, width] of [[offerSource, "15rem"], [hintSource, "18rem"]]) {
       expect(source).toMatch(new RegExp(`max-width:\\s*min\\(${width},\\s*calc\\(100vw - var\\(--space-3\\) \\* 2\\)\\)`));
       expect(source).not.toMatch(/--toolrail-width/);
+    }
+  });
+
+  it("a tour offer with no placement of its own stands in the stage canvas's bottom-right corner", async () => {
+    const box = { left: 100, top: 50, width: 800, height: 600 };
+    const anchor = document.createElement("div");
+    anchor.setAttribute("data-tour", "stage.canvas");
+    anchor.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top }) as DOMRect;
+    document.body.append(anchor);
+    try {
+      const { view } = await offered();
+      const card = view.getByTestId("tour-offer");
+      const corner = placeCard(
+        { screen: "bottom-right", element: { spot: "bottom-right", box, inside: true } },
+        { width: card.offsetWidth, height: card.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+        16,
+      );
+      expect([card.style.left, card.style.top]).toEqual([`${corner.left}px`, `${corner.top}px`]);
+      expect(corner.left).toBeLessThanOrEqual(box.left + box.width);
+      expect(corner.top).toBeLessThanOrEqual(box.top + box.height);
+    } finally {
+      anchor.remove();
     }
   });
 

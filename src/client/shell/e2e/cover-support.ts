@@ -6,6 +6,9 @@ import { walkProfile, type WalkProfileId, type WalkViewport } from "../e2e-suppo
  * dock along the bottom, and a landscape tablet with a coarse pointer. */
 export const COVER_PROFILES: readonly WalkProfileId[] = ["desktop-1920", "ipad-portrait", "android-tablet"];
 
+/** The device profiles a card's corner placement is measured on: the two desktop widths and the three tablet shapes. */
+export const PLACEMENT_PROFILES: readonly WalkProfileId[] = ["desktop-1920", "desktop-1366", "ipad-portrait", "ipad-landscape", "android-tablet"];
+
 /** The CSS selectors of the cards the cover checks measure: notices, the tour offer, the tour hint and the invite prompt. */
 export const CARDS: string[] = [".sc-notify", "[data-testid='tour-offer']", "[data-testid='tour-hint']", "[data-testid='invite-prompt']"];
 

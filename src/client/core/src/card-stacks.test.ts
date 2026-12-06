@@ -16,6 +16,14 @@ describe("placementKey", () => {
     expect(placementKey({ screen: "top-left", element: { id: "a", spot: "top-middle" } })).not.toBe(placementKey({ screen: "top-left" }));
   });
 
+  it("differs when only the element anchor's inside flag differs", () => {
+    const outside = { screen: "bottom-right", element: { id: "stage.canvas", spot: "bottom-right" } } as const;
+    const within = { screen: "bottom-right", element: { id: "stage.canvas", spot: "bottom-right", inside: true } } as const;
+    expect(placementKey(within)).not.toBe(placementKey(outside));
+    expect(placementKey({ ...within, compact: within })).not.toBe(placementKey({ ...outside, compact: outside }));
+    expect(placementKey({ screen: "top-left", compact: within })).not.toBe(placementKey({ screen: "top-left", compact: outside }));
+  });
+
   it("keys a missing placement as the default", () => {
     expect(placementKey(undefined)).toBe("default");
   });

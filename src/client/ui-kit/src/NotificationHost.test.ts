@@ -1,6 +1,7 @@
 import { test, expect, afterEach, beforeEach, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
+import { placeCard } from "@shadowcat/core";
 import { notifications } from "./notifications.svelte";
 import { placedCard } from "./placedCard";
 import NotificationHost from "./NotificationHost.svelte";
@@ -93,17 +94,43 @@ test("notices with equal placements stack in one host and a different placement 
   expect(withText("Three.").style.top).toBe("12px");
 });
 
-test("a second host at the same spot as the default host is stacked below it", async () => {
+test("a notice with no placement stands in the stage canvas's bottom-right corner", () => {
+  const box = { left: 100, top: 50, width: 800, height: 600 };
+  const anchor = document.createElement("div");
+  anchor.setAttribute("data-tour", "stage.canvas");
+  anchor.getBoundingClientRect = () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top }) as DOMRect;
+  document.body.append(anchor);
+  try {
+    notifications.push("info", "Plain.");
+    const { container } = render(NotificationHost);
+    const host = container.querySelector<HTMLElement>(".sc-notify-host") as HTMLElement;
+    const corner = placeCard(
+      { screen: "bottom-right", element: { spot: "bottom-right", box, inside: true } },
+      { width: host.offsetWidth, height: host.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+      16,
+    );
+    expect([host.style.left, host.style.top]).toEqual([`${corner.left}px`, `${corner.top}px`]);
+    expect(corner.left).toBeLessThanOrEqual(box.left + box.width);
+    expect(corner.top).toBeLessThanOrEqual(box.top + box.height);
+  } finally {
+    anchor.remove();
+  }
+});
+
+test("a second host at the same spot as the default host is stacked above it", async () => {
   notifications.push("info", "Plain.");
   const { container } = render(NotificationHost);
   const host = container.querySelector<HTMLElement>(".sc-notify-host") as HTMLElement;
   Object.defineProperty(host, "offsetHeight", { configurable: true, value: 40 });
   const stacked = document.createElement("div");
+  Object.defineProperty(stacked, "offsetHeight", { configurable: true, value: 30 });
   document.body.append(stacked);
   const action = placedCard(stacked);
   window.dispatchEvent(new Event("resize"));
   await tick();
-  expect(parseFloat(stacked.style.top) - parseFloat(host.style.top)).toBe(40 + 8);
+  // The default spot is the bottom-right corner, so the later card grows upward: its bottom edge sits one gap above the host's top edge.
+  expect(parseFloat(host.style.top) - (parseFloat(stacked.style.top) + 30)).toBe(8);
   action.destroy();
   stacked.remove();
 });

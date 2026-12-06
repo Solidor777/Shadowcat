@@ -129,6 +129,44 @@ describe("placeCard with an element anchor", () => {
   });
 });
 
+describe("placeCard with an inside element anchor", () => {
+  /** The element every inside-anchor test places the card in. */
+  const stage: Box = { left: 100, top: 50, width: 800, height: 600 };
+  /** An inside element anchor at `spot` of `box`.
+   * @param spot The corner or edge of the element the card sits in.
+   * @param box The element's measured box, or `null` when it is not mounted.
+   * @returns The resolved element anchor.
+   * @example const anchor = inside("bottom-right");
+   */
+  const inside = (spot: ElementSpot, box: Box | null = stage) => ({ spot, box, inside: true }) as const;
+
+  it("puts a bottom-right card in the element's bottom-right corner, 0.75em from each edge", () => {
+    expect(placeCard({ screen: "bottom-right", element: inside("bottom-right") }, card, viewport, EM)).toEqual({ left: 688, top: 558 });
+    expect(placeCard({ screen: "bottom-right", element: inside("top-left") }, card, viewport, EM)).toEqual({ left: 112, top: 62 });
+  });
+
+  it("centres a bottom-middle card across the element and leaves the offset between the card's bottom and the element's bottom", () => {
+    expect(placeCard({ screen: "bottom-right", element: inside("bottom-middle"), offset: { y: "1em" } }, card, viewport, EM)).toEqual({
+      left: 400,
+      top: 554,
+    });
+  });
+
+  it("grows a bottom stack upward and a top stack downward", () => {
+    expect(placeCard({ screen: "bottom-right", element: inside("bottom-right"), stackOffset: 50 }, card, viewport, EM).top).toBe(508);
+    expect(placeCard({ screen: "bottom-right", element: inside("top-left"), stackOffset: 50 }, card, viewport, EM).top).toBe(112);
+  });
+
+  it("keeps an inside card on screen when the element reaches past the viewport", () => {
+    const past: Box = { left: 600, top: 500, width: 800, height: 600 };
+    expect(placeCard({ screen: "bottom-right", element: inside("bottom-right", past) }, card, viewport, EM)).toEqual({ left: 800, top: 720 });
+  });
+
+  it("uses the screen spot while the element has no box", () => {
+    expect(placeCard({ screen: "top-left", element: inside("bottom-right", null) }, card, viewport, EM)).toEqual({ left: 12, top: 12 });
+  });
+});
+
 describe("placementForLayout", () => {
   const placement = { screen: "top-left", offset: { x: 1 }, compact: { screen: "bottom-middle", element: { id: "a.b", spot: "top-middle" } } } as const;
 
