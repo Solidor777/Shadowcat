@@ -3,10 +3,14 @@
 ## Purpose
 
 The User Settings panel: a category layout (`SettingsLayout` from
-`@shadowcat/ui-kit`) with a list of categories on the left on a desktop and a
-row of tabs on a tablet or phone. "All settings" is the default category. One
-search filters the category list; a second filters the settings of the open
-category (across everything in "All settings"). Each category page has a title,
+`@shadowcat/ui-kit`) that fills the panel. A window 640 px wide or wider has a left
+column: a pinned section search over a scrolling list of categories and, under the
+open category, its sections. The right column has the pinned settings search and the
+page head over the scrolling page. A narrower window has no side column: a pinned
+button naming the open category and section opens a popover with the same search and
+list. "All settings" is the default category. One search filters the category list
+and sections; a second filters the settings of the open category (across everything
+in "All settings"). Each category page has a title,
 a one-line description and collapsible sections of label and control rows.
 Installed-module enablement lives in the separate GM-only Modules panel.
 
@@ -17,6 +21,16 @@ Server (accounts, trash, backups, port forwarding; server admin only). A
 category with no section for the viewer is not listed. Sections contributed
 without a built-in `category` join one category per module under the "Modules"
 heading.
+
+## Export, import and reset
+
+A row above the layout has **Export**, **Import**, **Reset all** and **Reset section** (shown only for a category that has something to reset). They cover the settings this panel shows, plus panel layouts, and nothing the panel does not show.
+
+- **Export** downloads `shadowcat-user-settings.json`: the language, the theme and custom themes, the shortcut overrides, the performance preset, the current world's panel layout and the saved named layouts, and one value per module settings row or section that keeps its own values (`SettingsSectionMeta.transfer`, such as Ducking).
+- **Import** asks for confirmation, replaces only what the file holds, and lists what was applied, what was kept unused (values of a module that is not installed or not enabled here, held under that module's `ui_state` slice as `unusedSettings`) and what was skipped. A file of the world scope or one that is not a settings file shows an error and changes nothing. The page reloads when the summary is closed.
+- **Reset all** and **Reset section** ask for confirmation and apply live. Reset all returns the language to English, the theme to the default (custom themes stay), the shortcuts to their defaults, the performance preset to `auto` and the current layout to the default (saved named layouts stay), and sets every `registerSetting` row that has a `default` to it. A row with no `default` is left alone.
+
+The transfer adapter is `createUserSettingsTransfer`, which implements `SettingsTransfer`.
 
 ## Contributions
 
@@ -32,7 +46,7 @@ heading.
 ## Components
 
 - `Settings.svelte` — the panel shell: builds the built-in categories and hands them, with the contributed sections, to `SettingsLayout`.
-- `SettingRow.svelte` — the row `registerSetting` renders (a toggle, select or text input) through the ui-kit `SettingsRow`.
+- `SettingRow.svelte` — the row `registerSetting` renders (a toggle, select or text input) through the ui-kit `SettingsRow`. A `SettingField` may carry a `default`, the value Reset all and Reset section write through the field's own `set`.
 - `ModulesPanel.svelte` — hosts `ModuleManager.svelte` in the GM-only Modules panel.
 - `UserManager.svelte` — admin account management.
 - `BackupManager.svelte` — server-admin backup management, mounted as a

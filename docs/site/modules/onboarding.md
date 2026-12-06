@@ -42,7 +42,9 @@ the scene browser's is audience `gm`.
 
 The actors, notes, settings and scene browser panels start closed, so their anchors
 are not on screen at first run and an automatic offer would have nothing to point
-at. Those four tours run only from **Replay tours**, with the panel open. The scene
+at. Those four tours run only from **Replay tours**, which opens the panel named by the
+tour's `panel` (`actors:panel`, `notes:panel`, `settings:panel`, `scene-browser:panel`).
+The chat and dice tours name `chat:panel`; the stage and scene-tools tours name none. The scene
 browser tour is listed only for a GM.
 
 ## When a tour is offered
@@ -84,8 +86,9 @@ it again to everyone who finished an older one.
 ## Replay
 
 **Settings → Replay tours** lists every tour whose audience includes the viewer,
-with a Replay button on each. Replay starts the tour at its first step that can
-be shown. If no step of the tour is on screen (for example, the tour is for a
+with a Replay button on each. When the tour sets `TourMeta.panel`, Replay opens that
+panel first (on every layout), so a tour of a panel that starts closed has its targets
+on screen. Replay then starts the tour at its first step that can be shown. If no step of the tour is on screen (for example, the tour is for a
 panel that is closed), it shows "This tour has nothing to show on the current
 screen." Replay is not blocked by "Turn off tours" or by the server switch.
 

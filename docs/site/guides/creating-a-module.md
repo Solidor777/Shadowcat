@@ -245,11 +245,12 @@ Every field is required:
 | `audience` | `"gm"` and `"player"` match that world role exactly (a spectator matches neither). `"admin"` matches a server admin. `"any"` matches everyone. |
 | `scope` | `"global"` records done-state once per account. `"world"` records it once per world, for a tour that differs between worlds. |
 | `trigger` | `"first-use"` offers the tour automatically. `"manual"` runs it only from the replay list. |
+| `panel` | Optional. The contribution id of the panel the tour belongs to (for example `"scene-browser:panel"`). **Replay tours** opens that panel before it starts the tour, so a tour of a panel that starts closed has its targets on screen. Leave it out for a tour of the stage or another surface that is always open. |
 | `steps` | At least one step: `target`, `titleKey`, `bodyKey` and `placement` (see [Placing floating cards](#placing-floating-cards)). |
 
-Choose `"manual"` for a tour of a panel that starts closed. The tour needs its
-target on screen, and a closed panel has none, so an automatic offer would have
-nothing to point at.
+Choose `"manual"` for a tour of a panel that starts closed, and set `panel` to that panel's
+contribution id. The tour needs its target on screen, and a closed panel has none, so an
+automatic offer would have nothing to point at; Replay opens the panel first.
 
 ### Anchors
 
@@ -382,6 +383,10 @@ A placement is anchored in one of two ways:
   does not fit on that side of the element it goes to the opposite side, then is kept on
   screen. When the element is not on screen the card uses its screen anchor. Automatic
   positioning avoids the screen's edges only; it does not avoid other controls or cards.
+  With `inside: true` on the element anchor the card sits inside the element's box at that
+  spot instead of outside it: `"bottom-right"` puts the card's corner the edge offset away from
+  the element's bottom-right corner. The stack offset pushes later cards toward the element's
+  centre, so a bottom spot's stack grows upward.
 
 An optional `offset` has an `x` and a `y`, each a number of pixels, `"<n>px"` or
 `"<n>em"` (one em is the page's root font size). On an axis where the spot sits at an
@@ -434,12 +439,34 @@ placements you want; a manifest that fails validation throws when contributed.
 ### Notices
 
 `ctx.notify(message, level, placement, action)` takes the placement as its third argument and an optional action as its fourth.
-Notices with equal placements stack together as one list. With no placement a notice
-shows at the shell's default spot: the stage's top-left, below the top bar and the
-floor-button row, right of the tool rail.
+A call with no `level` is an `"info"` notice, which closes by itself after 5 seconds. Notices with equal
+placements stack together as one list. With no placement a notice shows at the shell's default spot: inside the
+stage's bottom-right corner, newest above the older ones (the element anchor `stage.canvas` with `inside: true`).
+On the phone layout the default spot is the top left, below the top bar. The tour offer card and the tour hint share
+this default stack.
+
+`notify` returns a `NoticeHandle`. Its `dismiss()` closes the notice if it is still showing, so a module can take
+back a notice that no longer applies:
+
+```ts
+const handle = ctx.notify("It is your turn.");
+// Later, when the turn passes:
+handle.dismiss();
+```
+
+A failure notice passes `"error"` as its level.
 
 ```ts
 ctx.notify("Saved.", "info", { screen: "bottom-middle", offset: { y: "1em" } });
+```
+
+To place a card inside an element, give the element anchor `inside`:
+
+```ts
+ctx.notify("Pinned to the corner.", "info", {
+  screen: "bottom-right",
+  element: { id: "stage.canvas", spot: "bottom-right", inside: true },
+});
 ```
 
 An action adds one button to the notice: `{ label, run, key? }`, with `label` already translated. Pressing the
@@ -479,6 +506,22 @@ the notices and the tour cards use.
 `placeCard` in `@shadowcat/core` is the pure function behind it: anchor, card size,
 viewport size and the em size in, the card's top-left corner out.
 
+## Scroll areas fade at the edges
+
+A scroll area shows that more content lies beyond an edge by fading that edge. Put `use:scrollFade` from `@shadowcat/ui-kit` on every element your module styles with `overflow`, `overflow-x` or `overflow-y` set to `auto` or `scroll`:
+
+```svelte
+<script lang="ts">
+  import { scrollFade } from "@shadowcat/ui-kit";
+</script>
+
+<ul class="rows" use:scrollFade>...</ul>
+```
+
+The action sets `data-fade-top`, `data-fade-bottom`, `data-fade-left` and `data-fade-right` to `"true"` on each edge that has more content (1 px tolerance) and masks exactly those edges over `var(--sc-scroll-fade-size, 1.5rem)`. It re-reads on scroll, on resizes and on content changes. An element that fits has no attributes and no mask. Because the fade is a mask on the scroller, a control that must stay fully visible while the content scrolls (a search box, a toolbar) sits outside the scroller, above or beside it.
+
+`pnpm lint:scroll-fade` fails when a rule that makes an element scroll has no `use:scrollFade` on the element it styles, or when the selector has no class to find the element by. Native `<textarea>` and `<select>` controls are not scroll areas of this rule.
+
 ## Popovers and overflow bars
 
 `Popover` is a small dialog attached to an anchor element: pass `anchor`, `open`, `onClose`, a translated `label` and the content snippet, with `placement` of `"below"` (default) or `"above"`. It closes on Escape, on a press outside it and when focus tabs out, and it keeps itself inside the viewport. `OverflowBar` lays out a row of actions (`id`, `icon`, `label`, `onclick`, and optional `pressed`, `disabled`, `reason`, `attrs`: extra attributes such as `data-testid` set on the item's button): it shows labels while they fit, then icons alone, then as many icons as fit beside a "More" button that opens the rest in a `Popover`. `overflowLayout` is the pure width calculation behind it.
@@ -502,7 +545,24 @@ so the list may change. Menus keep `createMenuKeyboard`.
 
 `SettingsRow` lays out one setting: pass `label`, an optional `description`, the control as the child snippet, and `controlId` (the control's id) so the label targets it. When `changed` is true and `onreset` is given, a reset arrow sits beside the control. `disabledReason` is an action for a control that is unavailable: `use:disabledReason={{ disabled, reason }}` sets `aria-disabled` instead of `disabled`, so a tap still arrives and shows `reason` in a short bubble for three seconds. `longPressLabel` is an action that shows an icon's name above it when a finger rests on it: `use:longPressLabel={{ label }}`. Mouse and pen never trigger it.
 
-`SettingsLayout` draws a whole settings window: pass `title`, `groups` (`{ id, label }` headings) and `categories` (`{ id, label, description, group, sections }`, each section `{ id, label, description?, render }`). It lists the categories on the left on a desktop and as tabs on a touch device, adds an "All settings" page first, and offers a category search and a settings search. A `SettingsRow` inside it hides while the settings search matches neither its label nor its description, unless the search matches its section's heading or description, in which case the whole section stays visible. `groupSections(entries, builtins, moduleName, translate?)` sorts contributed settings sections into the built-in categories, or into one category per module.
+`SettingsLayout` draws a whole settings window: pass `title`, `groups` (`{ id, label }` headings) and `categories` (`{ id, label, description, group, sections }`, each section `{ id, label, description?, render }`). The layout fills its host panel and does not scroll as a whole. On a wide window (640 px and wider, `SETTINGS_NARROW_WIDTH`) a left column holds a pinned section search above its own scroller, which lists the categories and, under the open category, its sections; choosing a section scrolls the content to it. The right column holds the pinned settings search and the page head above a second scroller with the open category's sections. On a narrow window there is no side column: a pinned section button (the open category and section) opens a popover with the same search and list. An "All settings" page comes first. A `SettingsRow` inside it hides while the settings search matches neither its label nor its description, unless the search matches its section's heading or description, in which case the whole section stays visible. `groupSections(entries, builtins, moduleName, translate?)` sorts contributed settings sections into the built-in categories, or into one category per module.
+
+The optional `transfer` prop (a `SettingsTransfer`) adds Export, Import, Reset all and Reset section buttons in a row above the list. Export downloads `transfer.fileName()` (`shadowcat-user-settings.json` or `shadowcat-world-settings.json`) as JSON. The file is `{ "format": "shadowcat-settings", "formatVersion": 1, "scope": "user" | "world", "core": { ... }, "modules": { "<moduleId>": { "version": "<manifest version or null>", "values": { ... } } } }`; `core` holds the keys the engine owns and `modules` holds one entry per module. Import asks for confirmation, replaces only the settings the file holds, and shows a summary of what was applied, what was kept unused (a module that is not installed or not enabled here) and what was skipped (a value an enabled module of a different version no longer accepts). A file of the other scope, or one that is not a settings file, shows an error notice and changes nothing. Reset all and Reset section ask for confirmation and apply live; Reset section appears only for a category that has something to reset.
+
+- The user file (Settings panel) holds the language, the theme and custom themes, the shortcut overrides, the performance preset and the panel layouts (the current world's layout and the saved named layouts), plus one value per settings row and section the modules contribute. After an import the page reloads. Reset all returns the current layout to the default and keeps the saved named layouts and the custom themes.
+- The world file (World Settings window) holds every setting that window shows (movement, tokens, vision, lighting, combat, dice, chat, audio and scene values, the registries, and each module's world slice). Scene values match by scene id; a scene that does not exist in the target world is listed as unused. Reset all and Reset section leave authored content (the three registries, the dice mode and direction, the grid kind and size) alone.
+
+A `registerSetting` row that sets `default` returns to that value on Reset all and Reset section; a row with no `default` is left alone by a reset. A section that draws its own controls and keeps its values in the module's own storage sets `settingsSection.transfer`, a `SettingsSectionTransfer` with four methods: `read()` returns a JSON-safe snapshot, `accepts(value)` says whether `write` would take it, `write(value)` stores it and applies it live, and `reset()` restores the defaults and applies them live. Export, Import and the resets then cover that section like a row:
+
+```ts
+const transfer: SettingsSectionTransfer = {
+  read: () => ({ volume: store.volume }),
+  accepts: (value) =>
+    typeof value === "object" && value !== null && typeof (value as { volume?: unknown }).volume === "number",
+  write: (value) => store.setVolume((value as { volume: number }).volume),
+  reset: () => store.setVolume(DEFAULT_VOLUME),
+};
+```
 
 ## Reading documents
 

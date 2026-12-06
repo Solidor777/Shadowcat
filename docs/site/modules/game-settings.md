@@ -8,6 +8,16 @@ The GM's game configuration panel, drawn as a settings window with categories: C
 module that contributes a world settings section). Each setting is a row with a reset
 arrow that shows only while the world or scene overrides the default.
 
+## Export, import and reset
+
+The window's header row has **Export**, **Import**, **Reset all** and **Reset section** (`createWorldSettingsTransfer`, a `SettingsTransfer` of scope `world`). They cover every setting the window shows:
+
+- **Export** downloads `shadowcat-world-settings.json`: the world-defaults leaves, the token owner controls, combat, audio, the session's pause-audio switch, the dice and chat settings, the three registries, the values on each scene (keyed by scene id), and one slice per module (installed or not).
+- **Import** asks for confirmation and writes only what the file holds, live, through the same document writes the editors make. A scene id that does not exist in this world is listed as unused and the rest still applies. A user-scope file shows an error and changes nothing.
+- **Reset all** and **Reset section** (a built-in page, or a module page with a world row) ask for confirmation and reset each setting exactly as its own reset arrow or Inherit choice does. Authored content with no reset control (the three registries, the dice mode and direction, the grid kind and size) is left alone. The session's paused state, message and active scene are not settings of the window and are never exported or reset.
+
+Server admin values (such as port forwarding) are not part of the file.
+
 ## Contributions
 
 | Id | Contract | Component | Meta |
