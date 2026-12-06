@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, promptDialog, Icon, ICONS, type PickAssetOptions, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, promptDialog, Icon, ICONS, type PickAssetOptions, Select, scrollFade } from "@shadowcat/ui-kit";
   import { queryAssets, patchAsset, bulkPatchAssets, type AssetQuery } from "@shadowcat/core";
   import FilterBar from "./FilterBar.svelte";
   import { queryFavoriteAssets } from "./favoritesListing";
-  import { countActiveFilters, type FilterState } from "./filterState";
+  import { changesListing, countActiveFilters, DEFAULT_FILTER, type FilterState } from "./filterState";
   import AssetGrid from "./AssetGrid.svelte";
   import AssetList from "./AssetList.svelte";
   import { getFavorites, toggleFavorite, getViewMode, setViewMode, type ViewMode } from "./favorites";
@@ -42,12 +42,9 @@
   // props are read untracked.
   const presets = untrack(() => initialFilters);
   let filter = $state<FilterState>({
-    query: "",
-    queryIsRegex: false,
+    ...DEFAULT_FILTER,
     tags: presets?.tags ?? [],
     kind: presets?.kind,
-    sort: "created",
-    favoritesOnly: false,
   });
   let items = $state<Asset[]>([]);
   /** The account's favorite asset ids. */
@@ -123,6 +120,7 @@
       tags: filter.tags.length > 0 ? filter.tags : undefined,
       kind: filter.kind,
       sort: filter.sort,
+      dir: filter.sortDir,
       limit: 200,
     };
   }
@@ -214,30 +212,6 @@
   let cooldown: ReturnType<typeof setTimeout> | null = null;
   let trailing = false;
 
-  /** Whether a filter change alters what the browser fetches. Every field does: the favorites
-   * filter switches the listing between the paged query and the favorites' ids.
-   * @param prev - The current filter.
-   * @param next - The incoming filter.
-   * @returns `true` when any server-side field differs.
-   * @example
-   * ```
-   * // private function; used by `onFilterChange` below
-   * declare const a: FilterState;
-   * changesListing(a, { ...a, favoritesOnly: true }); // true
-   * ```
-   */
-  function changesListing(prev: FilterState, next: FilterState): boolean {
-    return (
-      prev.query !== next.query ||
-      prev.queryIsRegex !== next.queryIsRegex ||
-      prev.favoritesOnly !== next.favoritesOnly ||
-      prev.kind !== next.kind ||
-      prev.sort !== next.sort ||
-      prev.tags.length !== next.tags.length ||
-      prev.tags.some((tag, i) => tag !== next.tags[i])
-    );
-  }
-
   /** Applies a filter change and schedules the (debounced) refetch.
    * @param next - The full next filter state from the bar.
    * @example
@@ -273,14 +247,7 @@
    * ```
    */
   function clearSearch(): void {
-    onFilterChange({
-      query: "",
-      queryIsRegex: false,
-      tags: [],
-      kind: undefined,
-      sort: "created",
-      favoritesOnly: false,
-    });
+    onFilterChange(DEFAULT_FILTER);
   }
 
   /** Flips one asset's favorite state and adopts the stored list.
@@ -422,6 +389,23 @@
   <UploadQueue queue={uploads} />
 {/snippet}
 
+{#snippet folderRow()}
+  <div class="folder-select" data-testid="asset-browser-folders">
+    {@render folders("dropdown")}
+    {#if mutable}
+      <button
+        type="button"
+        class="icon-button"
+        data-testid="folder-tree-toggle"
+        aria-pressed={foldersOpen}
+        aria-label={t("assetBrowser.folders")}
+        title={t("assetBrowser.folders")}
+        onclick={() => (foldersOpen = !foldersOpen)}
+      ><Icon svg={ICONS.folder} /></button>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet folders(variant: "tree" | "dropdown")}
   <!-- Only the tree variant is bound: it alone has drop targets, and a second bound instance would
   replace it as the one the listing reads. -->
@@ -440,11 +424,34 @@
   bind:clientWidth={boxWidth}
   bind:clientHeight={boxHeight}
 >
+  {#if layout === "vertical"}
+    <div class="pinned" data-testid="asset-browser-pinned">
+      {@render controls()}
+      {@render folderRow()}
+    </div>
+    <div class="body" data-testid="asset-browser-body" use:scrollFade>
+      {#if mutable && foldersOpen}
+        <div class="folder-tree" data-testid="asset-browser-folder-tree" use:scrollFade>
+          {@render folders("tree")}
+        </div>
+      {/if}
+      {@render arrangement()}
+    </div>
+  {:else}
+    {@render arrangement()}
+  {/if}
+</div>
+
+{#snippet arrangement()}
   <div class="layout" class:has-preview={previewAsset}>
     {#if layout === "horizontal"}
       <aside class="tree" data-testid="asset-browser-tree">
-        {@render controls()}
-        {@render folders("tree")}
+        <div class="pinned" data-testid="asset-browser-pinned">
+          {@render controls()}
+        </div>
+        <div class="tree-body" use:scrollFade>
+          {@render folders("tree")}
+        </div>
       </aside>
     {/if}
     <div
@@ -462,28 +469,6 @@
         }
       }}
     >
-      {#if layout === "vertical"}
-        {@render controls()}
-        <div class="folder-select" data-testid="asset-browser-folders">
-          {@render folders("dropdown")}
-          {#if mutable}
-            <button
-              type="button"
-              class="icon-button"
-              data-testid="folder-tree-toggle"
-              aria-pressed={foldersOpen}
-              aria-label={t("assetBrowser.folders")}
-              title={t("assetBrowser.folders")}
-              onclick={() => (foldersOpen = !foldersOpen)}
-            ><Icon svg={ICONS.folder} /></button>
-          {/if}
-        </div>
-        {#if mutable && foldersOpen}
-          <div class="folder-tree" data-testid="asset-browser-folder-tree">
-            {@render folders("tree")}
-          </div>
-        {/if}
-      {/if}
       {#if error}
         <p class="error">{error}</p>
       {:else}
@@ -515,13 +500,13 @@
         />
       {/if}
     </div>
-    <aside class="preview" data-testid="asset-browser-preview">
+    <aside class="preview" data-testid="asset-browser-preview" use:scrollFade>
       {#if previewAsset}
-        <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} onClose={() => (selected = [])} />
+        <PreviewPane asset={previewAsset} {mutable} onChanged={() => void reload()} onClose={() => (selected = [])} pictureMaxHeight={boxHeight / 3} />
       {/if}
     </aside>
   </div>
-</div>
+{/snippet}
 
 <style lang="scss">
   // The root is the size container: the layout reads its own panel's width, not the window's, so
@@ -537,6 +522,27 @@
     height: 100%;
     min-height: 0;
   }
+  // Vertical: the pinned region over the scrolling body. The root fits its panel slot, so the slot
+  // never scrolls; only the body does.
+  .asset-browser.vertical {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .asset-browser.vertical .layout {
+    height: auto;
+    min-height: 100%;
+  }
+  .body {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  // The controls and folder rows stay put while the scroller below moves.
+  .pinned {
+    min-width: 0;
+  }
+  .asset-browser.vertical .pinned {
+    padding-inline: var(--gap-group);
+  }
   // Horizontal: a side column (controls over the folder tree), the listing, then the preview.
   .asset-browser.horizontal .layout {
     grid-template-columns: 14rem minmax(0, 1fr) 16rem;
@@ -550,11 +556,15 @@
     border-left: 1px solid var(--border);
   }
   .tree {
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
     padding-right: var(--gap-group);
     border-right: 1px solid var(--border);
+  }
+  .tree-body {
+    min-height: 0;
+    overflow-y: auto;
   }
   .content {
     padding-inline: var(--gap-group);

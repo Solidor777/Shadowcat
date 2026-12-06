@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { getAppContext, TagChips, Icon, ICONS, Popover, Select, type LayoutChoice } from "@shadowcat/ui-kit";
-  import { countActiveFilters, type FilterState } from "./filterState";
+  import { countActiveFilters, DEFAULT_SORT_DIRECTION, type FilterState } from "./filterState";
   import type { ViewMode } from "./favorites";
 
   let {
@@ -122,13 +122,26 @@
       testid="filter-kind"
     />
 
-    <Select
-      label={t("assetBrowser.filterSort")}
-      options={[{ value: "created", label: t("assetBrowser.sortCreated") }, { value: "name", label: t("assetBrowser.sortName") }, { value: "size", label: t("assetBrowser.sortSize") }]}
-      value={filter.sort}
-      onchange={(picked) => onChange({ ...filter, sort: picked as FilterState["sort"] })}
-      testid="filter-sort"
-    />
+    <span class="sort">
+      <Select
+        label={t("assetBrowser.filterSort")}
+        options={[{ value: "modified", label: t("assetBrowser.sortModified") }, { value: "name", label: t("assetBrowser.sortName") }, { value: "size", label: t("assetBrowser.sortSize") }]}
+        value={filter.sort}
+        onchange={(picked) => {
+          const sort = picked as FilterState["sort"];
+          onChange({ ...filter, sort, sortDir: DEFAULT_SORT_DIRECTION[sort] });
+        }}
+        testid="filter-sort"
+      />
+      <button
+        type="button"
+        class="toggle"
+        data-testid="filter-sort-dir"
+        aria-label={t("assetBrowser.sortDirection")}
+        title={t(filter.sortDir === "asc" ? "assetBrowser.sortAscending" : "assetBrowser.sortDescending")}
+        onclick={() => onChange({ ...filter, sortDir: filter.sortDir === "asc" ? "desc" : "asc" })}
+      ><Icon svg={filter.sortDir === "asc" ? ICONS.arrowUp : ICONS.arrowDown} /></button>
+    </span>
 
     <button
       type="button"
@@ -253,6 +266,11 @@
   .toggle {
     min-width: 44px;
     padding: 0 var(--space-2);
+  }
+  .sort {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-group);
   }
   .view-modes {
     display: inline-flex;

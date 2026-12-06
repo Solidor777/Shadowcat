@@ -243,7 +243,7 @@ export class AssetResolver {
    *     content_type: "image/png",
    *     byte_size: 1n,
    *     created_by: null,
-   *     created_at: 0n,
+   *     modified_at: 0n,
    *     version: 4n,
    *     folder_id: null,
    *     tags: [],

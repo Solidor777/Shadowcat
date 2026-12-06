@@ -143,8 +143,10 @@ export interface AssetQuery {
   q?: string;
   /** Rust-syntax regex over the display name (server-capped at 256 bytes). */
   nameRegex?: string;
-  /** Sort key (default `"created"`). */
-  sort?: "name" | "created" | "size";
+  /** Sort key (default `"modified"`). */
+  sort?: "modified" | "name" | "size";
+  /** Sort direction (default `"asc"`, the server's default); sent only when set. */
+  dir?: "asc" | "desc";
   /** Page size, 1..=500 (default 200). */
   limit?: number;
   /** A previous page's `next_cursor`. */
@@ -247,6 +249,7 @@ export async function queryAssets(world: string, q: AssetQuery): Promise<AssetPa
   if (q.q !== undefined && q.q !== "") params.set("q", q.q);
   if (q.nameRegex !== undefined && q.nameRegex !== "") params.set("name_regex", q.nameRegex);
   if (q.sort !== undefined) params.set("sort", q.sort);
+  if (q.dir !== undefined) params.set("dir", q.dir);
   if (q.limit !== undefined) params.set("limit", String(q.limit));
   if (q.cursor !== undefined) params.set("cursor", q.cursor);
   if (q.ids !== undefined) params.set("ids", q.ids.join(","));

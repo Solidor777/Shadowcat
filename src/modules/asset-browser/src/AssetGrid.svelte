@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, Icon, ICONS, EmptyState } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, EmptyState, scrollFade } from "@shadowcat/ui-kit";
   import { createDragController, type DragTarget, type DropResult } from "@shadowcat/core";
   import { computeGridWindow } from "./windowing";
   import { applySelectionGesture } from "./selectionGesture";
@@ -97,8 +97,8 @@
   });
 
   // Tile track is minmax(96px,1fr) with a 0.25rem gap → ~100px per column. The 96px floor keeps the
-  // tile's centre clear of the 44px favourite star anchored at its bottom-left corner (star right
-  // edge 46px < centre 48px), so a click or tap on the middle of a tile always reaches the tile.
+  // tile's centre clear of the 44px favourite star anchored at its top-left corner (star right
+  // edge 46px < centre 48px, bottom edge 46px < centre 48px), so a click or tap on the middle of a tile always reaches the tile.
   const columns = $derived(Math.max(1, Math.floor(clientWidth / 100)));
   // Items arriving or the column count changing changes the content height without resizing the box, so the
   // geometry is re-read after the DOM updates; a stale height would size every row from the empty list.
@@ -174,6 +174,7 @@
   data-testid="asset-browser-grid"
   bind:this={container}
   onscroll={onScroll}
+  use:scrollFade
 >
   {#if items.length === 0}
     <div class="empty" data-testid="asset-browser-empty">
@@ -262,7 +263,7 @@
   }
   .star {
     position: absolute;
-    bottom: var(--space-0-5);
+    top: var(--space-0-5);
     left: var(--space-0-5);
     min-width: 44px;
     min-height: 44px;
@@ -318,7 +319,8 @@
       align-items: center;
       justify-content: center;
       gap: var(--space-1);
-      padding: var(--space-1);
+      // The top padding keeps the glyph and name clear of the 44px star at the tile's top-left corner.
+      padding: calc(44px + var(--space-0-5) + var(--space-1)) var(--space-1) var(--space-1);
     }
     .audio-glyph {
       font-size: var(--font-size-icon);

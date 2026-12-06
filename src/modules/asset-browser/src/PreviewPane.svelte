@@ -8,6 +8,7 @@
     mutable,
     onChanged,
     onClose,
+    pictureMaxHeight,
   }: {
     /** The selected asset. */
     asset: Asset;
@@ -17,6 +18,8 @@
     onChanged: () => void;
     /** Called when the pane's close button or Escape dismisses it. Omitted = no close control. */
     onClose?: () => void;
+    /** The tallest the picture may be, in CSS px. Omitted = the stylesheet's own cap. */
+    pictureMaxHeight?: number;
   } = $props();
 
   const ctx = getAppContext();
@@ -93,7 +96,7 @@
       await op();
       onChanged();
     } catch (e) {
-      ctx.notify(t("assetBrowser.error", { message: String(e) }));
+      ctx.notify(t("assetBrowser.error", { message: String(e) }), "error");
     } finally {
       toast?.dismiss();
       busy = false;
@@ -161,7 +164,15 @@
       {/if}
     </div>
   {:else}
-    <img class="preview" src={ctx.assets.url(asset.id, "preview")} alt={asset.original_name} />
+    <img
+      class="preview"
+      data-testid="preview-picture"
+      src={ctx.assets.url(asset.id, "preview")}
+      alt={asset.original_name}
+      style:max-width="100%"
+      style:max-height={pictureMaxHeight === undefined ? undefined : `${pictureMaxHeight}px`}
+      style:object-fit="contain"
+    />
   {/if}
 
   {#if renaming && mutable}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext, Icon, ICONS, EmptyState } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, EmptyState, scrollFade } from "@shadowcat/ui-kit";
   import { createDragController, fmtBytes, type DragTarget, type DropResult } from "@shadowcat/core";
   import { computeListWindow } from "./windowing";
   import { applySelectionGesture } from "./selectionGesture";
@@ -163,6 +163,7 @@
   style:min-height="{MIN_VISIBLE_ROWS * ROW_HEIGHT}px"
   bind:this={container}
   onscroll={onScroll}
+  use:scrollFade
 >
   {#if items.length === 0}
     <div class="empty" data-testid="asset-browser-empty">

@@ -42,7 +42,7 @@
       await op();
       onChanged();
     } catch (e) {
-      ctx.notify(t("assetBrowser.error", { message: String(e) }));
+      ctx.notify(t("assetBrowser.error", { message: String(e) }), "error");
     } finally {
       busy = false;
     }

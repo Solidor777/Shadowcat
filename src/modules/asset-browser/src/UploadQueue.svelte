@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, scrollFade } from "@shadowcat/ui-kit";
   import type { UploadQueue } from "./uploadQueueModel.svelte";
 
   let {
@@ -15,7 +15,7 @@
 </script>
 
 {#if visible}
-  <div class="upload-queue" data-testid="upload-queue">
+  <div class="upload-queue" data-testid="upload-queue" use:scrollFade>
     {#each queue.entries as e (e.id)}
       <div class="entry" data-testid="upload-entry" data-status={e.status}>
         <span class="name">{e.file.name}</span>

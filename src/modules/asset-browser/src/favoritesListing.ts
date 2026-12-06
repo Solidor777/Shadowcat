@@ -5,7 +5,7 @@ import type { Asset } from "@shadowcat/types";
 import { MAX_QUERY_IDS, queryAssets, type AssetQuery } from "@shadowcat/core";
 
 /** The textual-or-numeric key a listing sorts by, matching the server's `sort_key_of`: the
- * ASCII-lowercased name, the creation time, or the byte size.
+ * ASCII-lowercased name, the modification time, or the byte size.
  * @param asset - The asset to key.
  * @param sort - The listing's sort key.
  * @returns The comparable key.
@@ -15,13 +15,13 @@ import { MAX_QUERY_IDS, queryAssets, type AssetQuery } from "@shadowcat/core";
  * sortKey(asset, "name");
  * ```
  */
-function sortKey(asset: Asset, sort: "name" | "created" | "size"): string | number {
+function sortKey(asset: Asset, sort: "name" | "modified" | "size"): string | number {
   if (sort === "name") return asset.original_name.replace(/[A-Z]/g, (c) => c.toLowerCase());
-  return sort === "size" ? Number(asset.byte_size) : Number(asset.created_at);
+  return sort === "size" ? Number(asset.byte_size) : Number(asset.modified_at);
 }
 
-/** Fetches the assets named by `ids` that match `query`'s other filters, ordered by `query.sort`
- * (then id), the server's order. Each chunk of `MAX_QUERY_IDS` ids is one request and one page,
+/** Fetches the assets named by `ids` that match `query`'s other filters, ordered by `query.sort` in
+ * `query.dir` (default ascending, like the server), ties by id in the same direction. Each chunk of `MAX_QUERY_IDS` ids is one request and one page,
  * so the result needs no cursor; no id means no request.
  * @param world - The world id.
  * @param query - The filters and sort; its cursor and limit are ignored.
@@ -46,13 +46,14 @@ export async function queryFavoriteAssets(
       queryAssets(world, { ...query, cursor: undefined, limit: MAX_QUERY_IDS, ids: chunk }),
     ),
   );
-  const sort = query.sort ?? "created";
+  const sort = query.sort ?? "modified";
+  const sign = query.dir === "desc" ? -1 : 1;
   return pages
     .flatMap((page) => page.items)
     .sort((a, b) => {
       const ka = sortKey(a, sort);
       const kb = sortKey(b, sort);
-      if (ka !== kb) return ka < kb ? -1 : 1;
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      if (ka !== kb) return (ka < kb ? -1 : 1) * sign;
+      return (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) * sign;
     });
 }

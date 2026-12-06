@@ -569,7 +569,7 @@
   // awaiting; `rvPreviewGeneration` drops a stale response.
   $effect(() => {
     if (visualKind !== "randomVariant") return;
-    const query = { folder: rv.folder ?? undefined, recursive: rv.folder ? true : undefined, tags: rv.tags.length > 0 ? [...rv.tags] : undefined, kind: "image" as const, sort: "created" as const, limit: 1 };
+    const query = { folder: rv.folder ?? undefined, recursive: rv.folder ? true : undefined, tags: rv.tags.length > 0 ? [...rv.tags] : undefined, kind: "image" as const, sort: "modified" as const, limit: 1 };
     const generation = ++rvPreviewGeneration;
     void queryAssets(ctx.world, query)
       .then((page) => {
