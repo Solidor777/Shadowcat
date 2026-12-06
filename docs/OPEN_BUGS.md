@@ -4,15 +4,15 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
 ## UI state — an account with about 50 worlds can no longer save its theme or layout
 
-- [Medium, OWNER DECISION] Each world adds an entry of about 1.3 KB to the account's stored UI
+- [Medium] Each world adds an entry of about 1.3 KB to the account's stored UI
   state, and the server refuses a save whose merged stored state passes 64 KiB (HTTP 422 "payload
   too large"). Past about 50 worlds every UI-state save is refused, so a theme change or a panel
   layout change is lost on reload. `SqliteRepository::delete_world` also leaves a deleted world's
   entry in every user's stored state, so deleted worlds still count. Seen on the CI runner, where
   one account creates every world of the ui-e2e suite (theme.spec PUT returned 422 at 65,902
   bytes); the e2e account fixture now clears each test's world entries so the suite does not
-  depend on that limit. Fix options: prune a world's entries when it is deleted, raise the cap,
-  or shrink the per-world entry.
+  depend on that limit. Owner decision (2026-12-06): prune a world's entries from every user's
+  stored state when the world is deleted, and shrink the per-world entry.
 
 ## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
 
