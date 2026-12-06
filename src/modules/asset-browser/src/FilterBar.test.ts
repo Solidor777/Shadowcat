@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { test, expect, vi } from "vitest";
-import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import FilterBar from "./FilterBar.svelte";
 import type { FilterState } from "./filterState";
 
@@ -9,7 +9,7 @@ async function openFilters(): Promise<void> {
   await fireEvent.click(screen.getByTestId("filter-toggle"));
 }
 
-const BASE: FilterState = { query: "", queryIsRegex: false, tags: [], kind: undefined, sort: "created", favoritesOnly: false };
+const BASE: FilterState = { query: "", queryIsRegex: false, tags: [], kind: undefined, sort: "modified", sortDir: "desc", favoritesOnly: false };
 
 test("the favorites toggle flips favoritesOnly", async () => {
   const onChange = vi.fn();
@@ -159,4 +159,33 @@ test("the regex toggle is announced by name, not only by its hover title", () =>
   const toggle = screen.getByRole("button", { name: "assetBrowser.filterRegex" });
   expect(toggle).toBe(screen.getByTestId("filter-regex-toggle"));
   expect(toggle.getAttribute("aria-label")).toBe("assetBrowser.filterRegex");
+});
+
+test("offers Date modified, Name and Size", async () => {
+  render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
+  await openFilters();
+  const { values, labels } = await readOptions(screen.getByTestId("filter-sort"));
+  expect(values).toEqual(["modified", "name", "size"]);
+  expect(labels[0]).toBe("assetBrowser.sortModified");
+});
+
+test("choosing a sort sets that sort's default direction", async () => {
+  const onChange = vi.fn();
+  render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });
+  await openFilters();
+  await pickOption(screen.getByTestId("filter-sort"), { value: "name" });
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "name", sortDir: "asc" }));
+  await pickOption(screen.getByTestId("filter-sort"), { value: "size" });
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "size", sortDir: "desc" }));
+});
+
+test("the direction button flips the direction and names the current one", async () => {
+  const onChange = vi.fn();
+  render(FilterBar, { props: { filter: BASE, onChange }, context: setAppContextForTest() });
+  await openFilters();
+  const button = screen.getByTestId("filter-sort-dir");
+  expect(button.getAttribute("title")).toBe("assetBrowser.sortDescending");
+  expect(button.getAttribute("aria-label")).toBe("assetBrowser.sortDirection");
+  await fireEvent.click(button);
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ sortDir: "asc" }));
 });

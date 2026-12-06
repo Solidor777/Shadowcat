@@ -17,7 +17,7 @@ function asset(over: Record<string, unknown> = {}): Asset {
     content_type: "image/webp",
     byte_size: 10,
     created_by: null,
-    created_at: 0,
+    modified_at: 0,
     version: 3,
     folder_id: null,
     tags: ["hero"],
@@ -153,7 +153,7 @@ test("reconvert shows an indeterminate progress notification for the awaited cal
 
 test("a rejected reconvert still dismisses the progress notification and reports the error", async () => {
   const { events, notifyProgress } = progressSeam();
-  const notify = vi.fn();
+  const notify = vi.fn(() => ({ dismiss() {} }));
   vi.spyOn(api, "reconvertAsset").mockRejectedValue(new Error("boom"));
   render(PreviewPane, {
     props: { asset: asset(), mutable: true, onChanged: vi.fn() },
@@ -288,4 +288,51 @@ test("Escape from an element that holds the browser closes the pane; from a sibl
   } finally {
     host.remove();
   }
+});
+
+test("a rejected reconvert reports its failure as an error notice", async () => {
+  const notify = vi.fn(() => ({ dismiss() {} }));
+  vi.spyOn(api, "reconvertAsset").mockRejectedValue(new Error("boom"));
+  render(PreviewPane, {
+    props: { asset: asset(), mutable: true, onChanged: vi.fn() },
+    context: setAppContextForTest({ notify }),
+  });
+  await fireEvent.click(screen.getByTestId("preview-reconvert"));
+  await waitFor(() => expect(notify).toHaveBeenCalled());
+  expect((notify.mock.calls[0] as unknown[])[1]).toBe("error");
+});
+
+test("a failed tag edit posts an error notice", async () => {
+  const notify = vi.fn(() => ({ dismiss() {} }));
+  vi.spyOn(api, "patchAsset").mockRejectedValue(new Error("boom"));
+  render(PreviewPane, {
+    props: { asset: asset(), mutable: true, onChanged: vi.fn() },
+    context: setAppContextForTest({ notify }),
+  });
+  await fireEvent.click(screen.getByTestId("preview-tag-remove-hero"));
+  await waitFor(() => expect(notify).toHaveBeenCalled());
+  expect((notify.mock.calls[0] as unknown[])[1]).toBe("error");
+});
+
+test("a failed delete posts an error notice", async () => {
+  const notify = vi.fn(() => ({ dismiss() {} }));
+  vi.spyOn(api, "deleteAsset").mockRejectedValue(new Error("boom"));
+  render(PreviewPane, {
+    props: { asset: asset(), mutable: true, onChanged: vi.fn() },
+    context: setAppContextForTest({ notify }),
+  });
+  await fireEvent.click(screen.getByTestId("preview-delete"));
+  await fireEvent.click(screen.getByTestId("preview-delete-confirm"));
+  await waitFor(() => expect(notify).toHaveBeenCalled());
+  expect((notify.mock.calls[0] as unknown[])[1]).toBe("error");
+});
+
+test("applies pictureMaxHeight with object-fit contain", () => {
+  render(PreviewPane, {
+    props: { asset: asset(), mutable: true, onChanged: vi.fn(), pictureMaxHeight: 150 },
+    context: setAppContextForTest(),
+  });
+  const picture = screen.getByTestId("preview-picture");
+  expect(picture.style.maxHeight).toBe("150px");
+  expect(picture.style.objectFit).toBe("contain");
 });

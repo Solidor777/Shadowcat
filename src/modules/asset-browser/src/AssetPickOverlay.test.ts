@@ -17,7 +17,7 @@ function pageWith(ids: string[]) {
       content_type: "image/webp",
       byte_size: 1,
       created_by: null,
-      created_at: 0,
+      modified_at: 0,
       version: 1,
       folder_id: null,
       tags: [],

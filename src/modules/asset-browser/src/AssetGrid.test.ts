@@ -14,7 +14,7 @@ function asset(id: string): Asset {
     content_type: "image/webp",
     byte_size: 1,
     created_by: null,
-    created_at: 0,
+    modified_at: 0,
     version: 1,
     folder_id: null,
     tags: [],
@@ -232,4 +232,12 @@ test("the star sits on a translucent backing in the primary text colour, not mut
   expect(block).toContain("color: var(--text-primary);");
   expect(block).toContain("background: color-mix(in srgb, var(--surface-base)");
   expect(block).not.toContain("color: var(--text-muted);");
+});
+
+test("draws the favourite star at the top-left corner of the tile", () => {
+  const rule = /\.star \{([^}]*)\}/.exec(gridSource)?.[1] ?? "";
+  expect(rule).toMatch(/\btop:/);
+  expect(rule).toMatch(/\bleft:/);
+  expect(rule).not.toMatch(/\bright:/);
+  expect(rule).not.toMatch(/\bbottom:/);
 });

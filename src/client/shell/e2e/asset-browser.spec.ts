@@ -240,3 +240,23 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
     expect(separated).toBe(true);
   }
 });
+
+test("sorting by Date modified lists the newest asset first and the direction button reverses it", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Sort Direction World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await openPanel(page, "asset-browser:panel");
+  const upload = page.getByTestId("asset-upload-input");
+  await upload.setInputFiles({ name: "older.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(page.getByTestId("asset-tile")).toHaveCount(1);
+  // The stored modified time has one-second resolution, so the second upload waits a full second.
+  await page.waitForTimeout(1100);
+  await upload.setInputFiles({ name: "newer.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(page.getByTestId("asset-tile")).toHaveCount(2);
+  const tiles = page.getByTestId("asset-tile");
+  await expect(tiles.first()).toHaveAttribute("title", "newer.png");
+  await page.getByTestId("filter-toggle").click();
+  await page.getByTestId("filter-sort-dir").click();
+  await page.keyboard.press("Escape");
+  await expect(tiles.first()).toHaveAttribute("title", "older.png");
+});

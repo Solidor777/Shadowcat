@@ -99,7 +99,7 @@ describe("EmissionEditor", () => {
     const { listAssets, AssetResolver } = await import("@shadowcat/core");
     const img = (id: string, tags: string[]) => ({
       id, world_id: "w1", original_name: `${id}.webp`, content_type: "image/webp", byte_size: 1n,
-      created_by: null, created_at: 0n, storage_key: `w1/${id}`, version: 1n, folder_id: null,
+      created_by: null, modified_at: 0n, storage_key: `w1/${id}`, version: 1n, folder_id: null,
       tags, derived_tags: [], width: null, height: null, has_alpha: false, animated: true,
       original_content_type: "image/webp", original_byte_size: 1n, original_retained: false,
       conversion_note: null, duration_ms: null, sample_rate: null, sheet: null,

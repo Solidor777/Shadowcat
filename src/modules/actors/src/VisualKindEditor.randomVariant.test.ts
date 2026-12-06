@@ -118,7 +118,7 @@ describe("VisualKindEditor random variant", () => {
 
     const img = (await screen.findByTestId("random-variant-preview")) as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("/assets/first");
-    expect(spy).toHaveBeenLastCalledWith("w1", expect.objectContaining({ kind: "image", sort: "created", limit: 1 }));
+    expect(spy).toHaveBeenLastCalledWith("w1", expect.objectContaining({ kind: "image", sort: "modified", limit: 1 }));
   });
 
   it("falls back to the fallback image in the preview when the pool matches nothing", async () => {

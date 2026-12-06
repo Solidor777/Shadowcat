@@ -14,7 +14,7 @@ function asset(id: string, version: number): Asset {
     content_type: "image/png",
     byte_size: 1n,
     created_by: null,
-    created_at: 0n,
+    modified_at: 0n,
     version: BigInt(version),
     folder_id: null,
     tags: [],

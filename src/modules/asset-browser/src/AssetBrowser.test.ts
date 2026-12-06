@@ -81,7 +81,7 @@ test("renders a thumb tile per queried asset", async () => {
         content_type: "image/webp",
         byte_size: 1,
         created_by: null,
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: null,
         tags: [],
@@ -108,7 +108,7 @@ test("dragging a tile onto a folder row files it there, and onto the all-assets 
         content_type: "image/webp",
         byte_size: 1,
         created_by: null,
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: "f1",
         tags: [],
@@ -118,7 +118,7 @@ test("dragging a tile onto a folder row files it there, and onto the all-assets 
     next_cursor: null,
   } as never);
   const patch = vi.spyOn(api, "patchAsset").mockResolvedValue({} as never);
-  const notify = vi.fn();
+  const notify = vi.fn(() => ({ dismiss() {} }));
   const store = new api.DocumentStore();
   store.seedDocuments([{ ...buildFolderDoc("w1", "maps", null), id: "f1" }]);
   // The folder tree is drawn only in the horizontal layout; the drop-down has no rows to drop on.
@@ -195,7 +195,7 @@ function row(id: string) {
     content_type: "image/webp",
     byte_size: 1,
     created_by: null,
-    created_at: 0,
+    modified_at: 0,
     version: 1,
     folder_id: null,
     tags: [],
@@ -472,6 +472,7 @@ test("a search with no match shows the empty state with a Clear search button th
   await fireEvent.click(screen.getByRole("button", { name: "assetBrowser.clearSearch" }));
   expect((screen.getByTestId("filter-query") as HTMLInputElement).value).toBe("");
   await waitFor(() => expect(screen.getAllByTestId("asset-tile")).toHaveLength(3));
+  expect(vi.mocked(api.queryAssets).mock.calls.at(-1)?.[1]).toMatchObject({ sort: "modified", dir: "desc" });
 });
 
 test("an empty library with no search or filter draws no Clear search button", async () => {
@@ -479,4 +480,56 @@ test("an empty library with no search or filter draws no Clear search button", a
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
   await screen.findByTestId("asset-browser-empty");
   expect(screen.queryByRole("button", { name: "assetBrowser.clearSearch" })).toBeNull();
+});
+
+/** Stubs the box every element measures as; the browser reads its own height from it.
+ * @param width - The client width every element reports.
+ * @param height - The client height every element reports.
+ * @example
+ * ```ts
+ * stubBoxSize(1000, 600);
+ * ```
+ */
+function stubBoxSize(width: number, height: number): void {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(height);
+}
+
+test("sends the default sort and direction in the first listing request", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(vi.mocked(api.queryAssets).mock.calls[0][1]).toMatchObject({ sort: "modified", dir: "desc" });
+});
+
+test("keeps the search, Filters and folder rows in the pinned region, outside the scrolling body", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [row("a1")], next_cursor: null } as never);
+  stubBoxSize(834, 1194);
+  assetLayoutPreference.set("vertical");
+  render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-tile");
+  const pinned = screen.getByTestId("asset-browser-pinned");
+  const body = screen.getByTestId("asset-browser-body");
+  for (const id of ["filter-query", "filter-toggle", "asset-browser-folders"]) {
+    expect(pinned.contains(screen.getByTestId(id)), id).toBe(true);
+    expect(body.contains(screen.getByTestId(id)), id).toBe(false);
+  }
+  expect(body.contains(pinned)).toBe(false);
+  expect(pinned.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("caps the preview picture at a third of the browser's height", async () => {
+  vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [row("a1")], next_cursor: null } as never);
+  assetLayoutPreference.set("vertical");
+  const heights: Record<number, string> = { 600: "200px", 450: "150px" };
+  for (const [height, cap] of Object.entries(heights)) {
+    vi.restoreAllMocks();
+    vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [row("a1")], next_cursor: null } as never);
+    stubBoxSize(834, Number(height));
+    const { unmount } = render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });
+    await fireEvent.click(await screen.findByTestId("asset-tile"));
+    const picture = await screen.findByTestId("preview-picture");
+    await waitFor(() => expect(picture.style.maxHeight).toBe(cap));
+    unmount();
+  }
 });
