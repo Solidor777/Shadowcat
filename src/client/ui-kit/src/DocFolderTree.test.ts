@@ -111,12 +111,21 @@ describe("DocFolderTree parametrization", () => {
   });
 
   it("a rejected delete notifies with the supplied error key", async () => {
-    const notify = vi.fn();
+    const notify = vi.fn((_message: string, _level?: string) => ({ dismiss() {} }));
     mount({ notify }, { onDelete: () => Promise.reject(new Error("boom")) });
     await fireEvent.click(await screen.findByTestId("folder-delete-pb"));
     await fireEvent.click(screen.getByTestId("folder-delete-go"));
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     expect(notify.mock.calls[0][0]).toContain("probe.error");
+    expect(notify.mock.calls[0][1]).toBe("error");
+  });
+
+  it("a failed folder delete posts an error notice", async () => {
+    const notify = vi.fn((_message: string, _level?: string) => ({ dismiss() {} }));
+    mount({ notify }, { onDelete: () => Promise.reject(new Error("boom")) });
+    await fireEvent.click(await screen.findByTestId("folder-delete-pb"));
+    await fireEvent.click(screen.getByTestId("folder-delete-go"));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining("probe.error"), "error"));
   });
 
   it("deleting the selected folder resets the selection to all", async () => {

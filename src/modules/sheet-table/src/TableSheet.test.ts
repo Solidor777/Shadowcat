@@ -175,7 +175,7 @@ describe("TableSheet header", () => {
 
   it("surfaces the server's draw-rejection reason via ctx.notify", async () => {
     const drawTable = vi.fn().mockRejectedValue(new Error("Table has no rows"));
-    const notify = vi.fn();
+    const notify = vi.fn((_message: string, _level?: string) => ({ dismiss() {} }));
     const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
     const context = setAppContextForTest({
@@ -184,7 +184,21 @@ describe("TableSheet header", () => {
     });
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("table-draw"));
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("Table has no rows"));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("Table has no rows", "error"));
+  });
+
+  it("a failed draw posts an error notice", async () => {
+    const drawTable = vi.fn().mockRejectedValue(new Error("Table has no rows"));
+    const notify = vi.fn((_message: string, _level?: string) => ({ dismiss() {} }));
+    const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({
+      documents, canEdit: () => true, notify,
+      chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
+    });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    await fireEvent.click(getByTestId("table-draw"));
+    await vi.waitFor(() => expect(notify.mock.calls[0]?.[1]).toBe("error"));
   });
 
   it("disables every write control for a non-editor (canEdit false)", () => {

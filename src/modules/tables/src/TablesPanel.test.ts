@@ -191,19 +191,38 @@ describe("TablesPanel row gating and draw", () => {
   it("a rejected draw notifies with the reason", async () => {
     const doc = buildTableDoc("w1", "A", engine(), { id: "t1" });
     const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
-    const notified: string[] = [];
+    const notified: [string, string | undefined][] = [];
     const drawTable = vi.fn(() => Promise.reject(new Error("EmptyTable")));
     const { getByTestId } = render(TablesPanel, {
       context: setAppContextForTest({
         documents,
-        notify: (m) => notified.push(m),
+        notify: (m, level) => {
+          notified.push([m, level]);
+          return { dismiss() {} };
+        },
         chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
       }),
     });
     await fireEvent.click(getByTestId("table-quick-draw"));
     await Promise.resolve();
     await Promise.resolve();
-    expect(notified).toEqual(["EmptyTable"]);
+    expect(notified).toEqual([["EmptyTable", "error"]]);
+  });
+
+  it("a failed draw posts an error notice", async () => {
+    const doc = buildTableDoc("w1", "A", engine(), { id: "t1" });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const notify = vi.fn(() => ({ dismiss() {} }));
+    const drawTable = vi.fn(() => Promise.reject(new Error("EmptyTable")));
+    const { getByTestId } = render(TablesPanel, {
+      context: setAppContextForTest({
+        documents,
+        notify,
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
+      }),
+    });
+    await fireEvent.click(getByTestId("table-quick-draw"));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("EmptyTable", "error"));
   });
 });
 

@@ -110,7 +110,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
@@ -129,7 +129,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({
@@ -154,7 +154,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
@@ -168,11 +168,66 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     expect(notify).toHaveBeenCalledWith("combatTracker.yourTurn", "info");
   });
 
+  it("closes the own-turn notice when the turn moves to another combatant", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const handle = { dismiss: vi.fn() };
+    const notify = vi.fn(() => handle);
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1" }) },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "other-combatant", owner: "player-2" }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(handle.dismiss).not.toHaveBeenCalled();
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "other-combatant", kind: "actor" });
+    expect(handle.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second own turn replaces the first notice", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const order: string[] = [];
+    const first = { dismiss: vi.fn(() => order.push("dismiss-first")) };
+    const second = { dismiss: vi.fn() };
+    const handles = [first, second];
+    const notify = vi.fn(() => {
+      order.push("notify");
+      return handles[notify.mock.calls.length - 1];
+    });
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-a", owner: "player-1" }) },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-b", owner: "player-1" }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-a", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 2, combatantId: "own-b", kind: "actor" });
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(first.dismiss).toHaveBeenCalledTimes(1);
+    expect(order.indexOf("dismiss-first")).toBeLessThan(order.lastIndexOf("notify"));
+  });
+
   it("does not increment or notify for a combatant that is not the bound player's own", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
@@ -191,7 +246,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "gm-1", role: "gm" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm", selfId: "gm-1", notify }),
@@ -210,7 +265,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store);
     combat.rejectNext("createCombat", "no such scene");
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     const { getByTestId } = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm", notify }),
