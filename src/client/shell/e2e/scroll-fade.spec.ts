@@ -60,6 +60,20 @@ test.describe("the combat tracker on an Android tablet", () => {
     await expect(addSelected).toBeAttached();
     const body = page.locator(".body").filter({ has: addSelected });
     await expect(body).toHaveAttribute("data-fade-bottom", "true");
+    await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const viewport = page.viewportSize();
+    const box = await addSelected.boundingBox();
+    const bodyBox = await body.boundingBox();
+    if (!viewport || !box || !bodyBox) throw new Error("the viewport, button or body has no box");
+    expect(box.y + box.height, "the button's bottom edge is inside the viewport").toBeLessThanOrEqual(viewport.height);
+    expect(box.y + box.height, "the button's bottom edge is inside the scrolling body").toBeLessThanOrEqual(bodyBox.y + bodyBox.height + 1);
+    expect(bodyBox.x + bodyBox.width, "the body's right edge is inside the viewport").toBeLessThanOrEqual(viewport.width);
+    const tracker = page.locator(".combat-tracker");
+    expect(await tracker.evaluate((el) => el.scrollWidth - el.clientWidth), "nothing in the tracker is cut at its right edge").toBeLessThanOrEqual(0);
+    const bar = await tracker.locator(".bar").boundingBox();
+    const slotBox = await page.locator(".panel-slot").filter({ has: tracker }).boundingBox();
+    if (!bar || !slotBox) throw new Error("the bottom bar or panel slot has no box");
+    expect(bar.y + bar.height, "the bottom bar is inside the panel slot, not pushed below it").toBeLessThanOrEqual(slotBox.y + slotBox.height);
   });
 });
 

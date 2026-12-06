@@ -538,6 +538,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
       next,
       regs.map((c) => ({ id: c.id, placement: this.#placementFor(c) })),
       this.#persistedSource,
+      this.#deps.viewport?.(),
     );
     if (next === this.#layout) return;
     this.#layout = next;
@@ -601,9 +602,12 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
       regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
       this.#deps.viewport?.(),
     );
-    // While a saved layout is still being restored (`#persistedSource`), a tree that momentarily
-    // equals the default is a partial restore, not the user's arrangement: it is stored as it is.
-    const isDefault = this.#persistedSource === null && JSON.stringify(encoded) === JSON.stringify(encodeLayout(defaults));
+    // While a saved non-default layout is still being restored (`#persistedSource`), a tree that
+    // momentarily equals the default is a partial restore, not the user's arrangement: it is stored
+    // as it is. A saved layout that itself equals the default carries nothing to protect.
+    const defaultJson = JSON.stringify(encodeLayout(defaults));
+    const restoring = this.#persistedSource !== null && JSON.stringify(encodeLayout(this.#persistedSource)) !== defaultJson;
+    const isDefault = !restoring && JSON.stringify(encoded) === defaultJson;
     this.#deps.setPanelLayout(isDefault ? null : encoded);
   }
 

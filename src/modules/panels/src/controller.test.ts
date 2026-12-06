@@ -1075,6 +1075,51 @@ test("stores no layout while the world's layout equals the default", () => {
   expect(setPanelLayout).toHaveBeenLastCalledWith(null);
 });
 
+test("a world that loaded a stored layout equal to the default stores nothing on its next save", () => {
+  const viewport = { width: 1366, height: 768 };
+  const stored = encodeLayout(
+    defaultLayout(
+      [
+        { id: "a:panel", placement: { kind: "docked", zone: "bottom" } },
+        { id: "b:panel", placement: { kind: "docked", zone: "right" } },
+      ],
+      viewport,
+    ),
+  );
+  const { ctrl, setPanelLayout } = controllerAt(viewport, stored);
+  const original = ctrl.layout.expanded.zones.right.size;
+  ctrl.dispatch({ op: "resizeZone", zone: "right", size: original + 100 });
+  expect(setPanelLayout).toHaveBeenLastCalledWith(encodeLayout(ctrl.layout));
+  ctrl.dispatch({ op: "resizeZone", zone: "right", size: original });
+  expect(setPanelLayout).toHaveBeenLastCalledWith(null);
+});
+
+test("a stored non-default layout is never stored as nothing while panels register at boot", () => {
+  const base = defaultLayout([{ id: "a:panel", placement: { kind: "docked", zone: "right" } }]);
+  const stored = encodeLayout(applyOp(base, { op: "float", id: "a:panel", rect: { x: 40, y: 60, w: 400, h: 300 } }));
+  const contributions = new ContributionRegistry(); // empty at construction
+  const setPanelLayout = vi.fn();
+  const ctrl = new PanelsController({
+    contributions,
+    role: "gm",
+    getPanelLayout: () => stored,
+    setPanelLayout,
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+  contributions.contribute({
+    id: "a:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "a", labelKey: "a.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  ctrl.syncRegistrations(ctrl.visibleRegs);
+  expect(locate(ctrl.layout, "a:panel")).toEqual({ where: "floating", index: 0 });
+  expect(setPanelLayout).not.toHaveBeenCalledWith(null);
+});
+
 test("stores the layout once it differs from the default", () => {
   const { ctrl, setPanelLayout } = controllerAt({ width: 1366, height: 768 });
   setPanelLayout.mockClear();

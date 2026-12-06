@@ -1308,6 +1308,23 @@ describe("short-screen default split", () => {
     expect(portrait.expanded.zones.bottom.groups.map((g) => g.size)).toEqual(taller.expanded.zones.bottom.groups.map((g) => g.size));
   });
 
+  it("gives the main group two thirds when the panels register after the layout was built", () => {
+    const viewport = { width: 1366, height: 600 };
+    const layout = placeNewRegistrations(defaultLayout([], viewport), RIGHT_ZONE_REGS, null, viewport);
+    const groups = rightGroups(layout);
+    expect(groups.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
+    expect(groups).toHaveLength(3);
+  });
+
+  it("keeps a dragged group size when a later registration joins an existing group", () => {
+    const viewport = { width: 1366, height: 600 };
+    let layout = defaultLayout(RIGHT_ZONE_REGS, viewport);
+    layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 1, size: 0.5 });
+    const before = rightGroups(layout).map((g) => g.size);
+    const joined = placeNewRegistrations(layout, [...RIGHT_ZONE_REGS, { id: "actors", placement: { kind: "docked" as const, zone: "right" as const } }], null, viewport);
+    expect(rightGroups(joined).map((g) => g.size)).toEqual(before);
+  });
+
   it("never resizes a decoded layout", () => {
     const viewport = { width: 1366, height: 600 };
     let saved = defaultLayout(RIGHT_ZONE_REGS, viewport);
