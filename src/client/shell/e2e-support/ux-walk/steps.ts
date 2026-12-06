@@ -41,7 +41,7 @@ export function stageHost(page: Page): Locator {
 export async function loginSteps(session: WalkSession, credentials: Credentials): Promise<void> {
   const page = session.page;
   const username = page.getByLabel("Username");
-  const password = page.getByLabel("Password");
+  const password = page.getByLabel("Password", { exact: true });
   await session.step("open-app", async () => { await page.goto("/"); }, username);
   await session.step("type-username", (io) => io.typeInto(username, credentials.username), async () => {
     await expect(username).toHaveValue(credentials.username);

@@ -55,9 +55,9 @@ async function insideViewport(page: Page, el: Locator): Promise<boolean> {
   return box.y >= 0 && box.x >= 0 && box.y + box.height <= vp.height && box.x + box.width <= vp.width;
 }
 
-/** Opens Settings at the current viewport and proves its slot is a bounded scroll container: the
- * slot overflows its own box, a wheel over it raises scrollTop, and the Members heading ends up
- * inside the slot's box.
+/** Opens Settings at the current viewport and proves its settings area is a bounded scroll container:
+ * the area overflows its own box, a wheel over it raises scrollTop, the Members heading ends up inside
+ * the area's box and the panel slot itself never scrolls.
  * @param page - The page to drive.
  * @example
  * ```
@@ -69,25 +69,28 @@ async function expectSettingsScrollsToMembers(page: Page): Promise<void> {
   await openPanel(page, "settings:panel");
   const slot = page.locator('[data-panel="settings:panel"]');
   await expect(slot).toBeVisible();
-  const metrics = await slot.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+  const area = slot.getByTestId("settings-content");
+  await expect(area).toBeVisible();
+  const metrics = await area.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
   expect(metrics.sh).toBeGreaterThan(metrics.ch);
 
-  const box = await slot.boundingBox();
-  if (!box) throw new Error("settings slot has no box");
+  const box = await area.boundingBox();
+  if (!box) throw new Error("settings area has no box");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  const members = page.getByRole("heading", { name: "Members" });
-  const withinSlot = async (): Promise<boolean> => {
+  const members = slot.getByRole("heading", { name: "Members" });
+  const withinArea = async (): Promise<boolean> => {
     const m = await members.boundingBox();
-    const s = await slot.boundingBox();
+    const s = await area.boundingBox();
     return !!m && !!s && m.y >= s.y && m.y + m.height <= s.y + s.height;
   };
-  for (let i = 0; i < 200 && !(await withinSlot()); i++) {
-    const before = await slot.evaluate((el) => el.scrollTop);
+  for (let i = 0; i < 200 && !(await withinArea()); i++) {
+    const before = await area.evaluate((el) => el.scrollTop);
     await page.mouse.wheel(0, 120);
-    await expect.poll(() => slot.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
+    await expect.poll(() => area.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
   }
-  expect(await slot.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  expect(await withinSlot()).toBe(true);
+  expect(await area.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await withinArea()).toBe(true);
+  expect(await slot.evaluate((el) => el.scrollTop)).toBe(0);
 }
 
 // A docked panel's content is bounded by its group and scrolls inside it, with the group's tab
@@ -173,10 +176,9 @@ test("a floating actor sheet fits above the status bar and shows a scroll cue", 
   const statusBox = await page.locator("footer.statusbar").boundingBox();
   if (!windowBox || !statusBox) throw new Error("sheet window or status bar has no box");
   expect(windowBox.y + windowBox.height).toBeLessThanOrEqual(statusBox.y);
-  // The sheet body is the fading scroller; the old background gradient is gone.
-  const body = page.locator(".sheet-body").filter({ has: sheet });
+  // The sheet's own root is the fading scroller; the old background gradient is gone.
   expect(await sheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-  await expect(body).toHaveAttribute("data-fade-bottom", "true");
+  await expect(sheet).toHaveAttribute("data-fade-bottom", "true");
   expect(await sheet.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
 });
 

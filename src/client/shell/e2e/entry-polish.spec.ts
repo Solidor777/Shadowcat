@@ -60,7 +60,7 @@ test("the login password input is as wide as the username input", async ({ page 
   const username = page.getByLabel("Username");
   await expect(username).toBeVisible({ timeout: 30_000 });
   const userBox = await username.boundingBox();
-  const passBox = await page.getByLabel("Password").boundingBox();
+  const passBox = await page.getByLabel("Password", { exact: true }).boundingBox();
   expect(Math.abs(userBox!.width - passBox!.width)).toBeLessThanOrEqual(1);
 });
 
@@ -73,7 +73,7 @@ for (const profile of ["ipad-landscape", "android-tablet"] as const) {
       await expect(page.getByLabel("Username")).toBeVisible({ timeout: 30_000 });
       const size = page.viewportSize()!;
       await page.setViewportSize({ width: size.width, height: size.height - KEYBOARD_HEIGHT });
-      await page.getByLabel("Password").focus();
+      await page.getByLabel("Password", { exact: true }).focus();
       await expect(page.getByRole("button", { name: "Sign in" })).toBeInViewport({ timeout: 10_000 });
     });
   });
@@ -85,7 +85,10 @@ test.describe("with a world listed", () => {
     await page.getByLabel("New world name").fill(`Entry Polish ${Date.now().toString(36)}`);
     await page.getByRole("button", { name: "Create world" }).click();
     await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
-    await page.goto("/");
+    // A reload re-enters the last world; the worlds route lists the worlds.
+    await page.evaluate(() => {
+      location.hash = "#/worlds";
+    });
     await expect(page.locator("li .row .enter").first()).toBeVisible({ timeout: 30_000 });
   });
 

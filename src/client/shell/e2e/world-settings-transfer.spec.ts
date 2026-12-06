@@ -1,4 +1,4 @@
-import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, openSettingsCategory, type WorkerAccount } from "./fixtures";
 import { profileOptions } from "./cover-support";
 import type { Page } from "@playwright/test";
 
@@ -29,7 +29,9 @@ async function enterFreshWorld(page: Page, name: string, account: WorkerAccount)
 test("a world settings file restores a chat setting after a reset", async ({ page, account }) => {
   await enterFreshWorld(page, "World Transfer " + Date.now().toString(36), account);
   await openPanel(page, "game-settings:panel");
-  await page.locator("[data-category='chat']").click();
+  await openSettingsCategory(page, "game-settings:panel", "chat");
+  // The Settings panel renders the same layout, so its test ids resolve twice on the page.
+  const worldSettings = page.locator('[data-panel="game-settings:panel"]');
 
   // The first chat toggle is "Links".
   const links = page.getByLabel("Links", { exact: true });
@@ -37,16 +39,16 @@ test("a world settings file restores a chat setting after a reset", async ({ pag
   await expect(links).toBeChecked();
 
   const download = page.waitForEvent("download");
-  await page.getByTestId("settings-export").click();
+  await worldSettings.getByTestId("settings-export").click();
   const exported = await download;
   expect(exported.suggestedFilename()).toBe("shadowcat-world-settings.json");
   const exportedPath = await exported.path();
 
-  await page.getByTestId("settings-reset-section").click();
+  await worldSettings.getByTestId("settings-reset-section").click();
   await page.getByTestId("confirm-dialog-confirm").click();
   await expect(links).not.toBeChecked();
 
-  await page.getByTestId("settings-import-input").setInputFiles(exportedPath);
+  await worldSettings.getByTestId("settings-import-input").setInputFiles(exportedPath);
   await page.getByTestId("confirm-dialog-confirm").click();
   await expect(page.getByTestId("settings-transfer-summary")).toBeVisible();
   await page.getByTestId("settings-summary-close").click();

@@ -129,7 +129,7 @@ test("setup creates the first admin, the Welcome screen follows, and the first w
   // Continue lands on the login form; the new admin signs in.
   await expect(welcome).toHaveCount(0);
   await page.getByLabel("Username").fill(ADMIN_NAME);
-  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   const worldName = `Welcome World ${Date.now().toString(36)}`;
   await createAndEnterWorld(page, worldName);
@@ -301,7 +301,7 @@ test("a GM replays the actors tour from the settings panel", async ({ page, brow
   await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
 });
 
-test("replaying the actors tour while the actors panel is minimized shows the nothing-to-show notice", async ({ page, browser }) => {
+test("replaying the actors tour while the actors panel is minimized opens the panel and shows the tour", async ({ page, browser }) => {
   test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
   const gmName = await mintAccount(browser, test.info().project.use.baseURL, "actorsmin");
   await login(page, gmName, MEMBER_PASSWORD);
@@ -310,7 +310,7 @@ test("replaying the actors tour while the actors panel is minimized shows the no
   await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("tour-offer-later").click();
 
-  // Choosing the visible actors panel in the launcher minimizes it; the tour must not open it.
+  // Choosing the visible actors panel in the launcher minimizes it; Replay opens the tour's panel first.
   await openPanel(page, "actors:panel");
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-actors:panel").click();
@@ -318,9 +318,9 @@ test("replaying the actors tour while the actors panel is minimized shows the no
 
   await openPanel(page, "settings:panel");
   await page.getByTestId("tour-replay-actors.intro").click();
-  await expect(page.getByText("This tour has nothing to show on the current screen.")).toBeVisible();
-  await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
-  await expect(page.locator('[data-panel="actors:panel"]')).toBeHidden();
+  await expect(page.getByTestId("tour-card")).toContainText("The actors panel");
+  await expect(page.locator('[data-panel="actors:panel"]')).toBeVisible();
+  await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
 });
 
 test("an invited player is offered a tour and replays the chat tour from settings", async ({ page, browser }) => {

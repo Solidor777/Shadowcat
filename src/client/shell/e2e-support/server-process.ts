@@ -32,6 +32,10 @@ export const E2E_SERVER_ENV: Record<string, string> = {
   // `reuseExistingServer` keeps one server (and its sliding-window throttle state)
   // alive across repeated local invocations of a subset of specs.
   SHADOWCAT_WORLD_CREATE_PER_MIN_PER_ACCOUNT: "10000",
+  // The asset specs upload from the worker's one GM identity within the same minute (the upload
+  // route allows `upload_rate_per_min_gm`, twice `upload_rate_per_min`, 20 by default), so the
+  // budget is relaxed the same way.
+  SHADOWCAT_UPLOAD_RATE_PER_MIN: "10000",
 };
 
 /** Playwright's output folder (`outputDir` of the config). Playwright empties it at the start of every

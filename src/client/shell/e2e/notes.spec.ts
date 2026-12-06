@@ -146,7 +146,10 @@ test("a long note name stays on one line beside the actions button in a narrow p
     const style = getComputedStyle(el);
     const fontSize = parseFloat(style.fontSize);
     const lineHeight = parseFloat(style.lineHeight);
-    return { height: el.getBoundingClientRect().height, lineHeight: Number.isNaN(lineHeight) ? fontSize * 1.2 : lineHeight };
+    // The button keeps its 44px touch-size floor, so the name's own text box is measured: one line is one line-height tall.
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return { height: text.getBoundingClientRect().height, lineHeight: Number.isNaN(lineHeight) ? fontSize * 1.2 : lineHeight };
   });
   expect(nameBox.height).toBeLessThanOrEqual(nameBox.lineHeight * 1.6);
   const rowBox = await row.locator(".row").first().boundingBox();

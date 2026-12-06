@@ -88,7 +88,7 @@ export async function login(
   } finally {
     page.off("requestfailed", onFailed);
   }
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
@@ -135,6 +135,31 @@ export async function openPanel(page: Page, contributionId: string): Promise<voi
     // action on actionability retries forever. The open menu's `MenuKeyboard` registration with
     // `escapeCoordinator` closes it on Escape wherever focus sits.
     await page.keyboard.press("Escape");
+  }
+}
+
+/** Opens one settings category in an open settings panel. A wide panel lists its categories beside the
+ * settings and a narrow one (under 640 px) lists them in the section button's popover; either way the
+ * category button is clicked.
+ * @param page - The page to drive.
+ * @param contributionId - The settings panel's contribution id (e.g. `"game-settings:panel"`), already open.
+ * @param category - The category id (the `data-category` value, e.g. `"chat"`).
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await openSettingsCategory(page, "game-settings:panel", "chat");
+ * ```
+ */
+export async function openSettingsCategory(page: Page, contributionId: string, category: string): Promise<void> {
+  const slot = page.locator(`[data-panel="${contributionId}"]`);
+  const button = slot.getByTestId("settings-section-button");
+  const target = slot.getByTestId("settings-section-list").or(button);
+  await target.waitFor({ state: "visible" });
+  if (await button.isVisible()) {
+    await button.click();
+    await page.getByTestId("settings-section-popover").locator(`[data-category='${category}']`).click();
+  } else {
+    await slot.locator(`[data-category='${category}']`).click();
   }
 }
 

@@ -19,7 +19,7 @@ export const OPS = { username: "ops", password: "pw-boot-admin-1" } as const;
 export async function loginAt(page: Page, origin: string): Promise<void> {
   await page.goto(`${origin}/`);
   await page.getByLabel("Username").fill(OPS.username);
-  await page.getByLabel("Password").fill(OPS.password);
+  await page.getByLabel("Password", { exact: true }).fill(OPS.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Your worlds")).toBeVisible();
 }

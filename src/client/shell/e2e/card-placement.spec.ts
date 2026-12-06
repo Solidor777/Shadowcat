@@ -80,7 +80,7 @@ function expectInCorner(card: PageBox, stage: PageBox): void {
  * ```
  */
 async function expectClearOfEmptyStage(page: Page, card: PageBox): Promise<void> {
-  const sentence = await boxOf(page.locator(".stage-empty").first());
+  const sentence = await boxOf(page.locator(".stage-empty p").first());
   expect(sharedArea(card, sentence), "the card covers the empty-stage sentence").toBeLessThan(COVER_LIMIT);
 }
 
@@ -111,7 +111,7 @@ for (const profile of PLACEMENT_PROFILES) {
       await page.getByTestId("topbar-settings").click({ timeout: 10_000 });
       await withHeldNotice(page, async () => {
         const stage = await boxOf(page.locator('[data-tour="stage.canvas"]'));
-        expectInCorner(await boxOf(page.locator(".sc-notify").first()), stage);
+        await expect(async () => expectInCorner(await boxOf(page.locator(".sc-notify").first()), stage)).toPass({ timeout: 5_000 });
       });
     });
 
@@ -136,7 +136,8 @@ for (const profile of PLACEMENT_PROFILES) {
         await page.getByTestId("notes-create").click();
         const sheet = page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: "Handout" });
         await expect(sheet).toBeVisible({ timeout: 15_000 });
-        const titleBar = await boxOf(sheet.locator(".dv-tabs-and-actions-container"));
+        // The title bar is the sheet's panel group header; the sheet dialog sits in the panel body below it.
+        const titleBar = await boxOf(page.locator(".dv-tabs-and-actions-container").filter({ has: page.getByRole("tab", { name: "Handout" }) }));
         const notice = await boxOf(page.locator(".sc-notify").first());
         expect(sharedArea(notice, titleBar), "the notice covers the sheet's title bar").toBeLessThan(COVER_LIMIT);
       });
@@ -153,9 +154,9 @@ for (const profile of PLACEMENT_PROFILES) {
       await enterFreshWorld(page, `Offer Corner ${profile} ${Date.now().toString(36)}`, account);
       const offer = page.getByTestId("tour-offer");
       await expect(offer).toBeVisible({ timeout: 15_000 });
-      const card = await boxOf(offer);
-      expectInCorner(card, await boxOf(page.locator('[data-tour="stage.canvas"]')));
-      await expectClearOfEmptyStage(page, card);
+      const stage = await boxOf(page.locator('[data-tour="stage.canvas"]'));
+      await expect(async () => expectInCorner(await boxOf(offer), stage)).toPass({ timeout: 5_000 });
+      await expectClearOfEmptyStage(page, await boxOf(offer));
     });
   });
 }

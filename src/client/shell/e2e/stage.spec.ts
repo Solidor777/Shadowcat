@@ -1,4 +1,4 @@
-import { test, expect, login } from "./fixtures";
+import { test, expect, login, openSettingsCategory } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import { activateTool, clickScene, dragScenePath, sceneCenter, sceneToCanvas } from "./stage-gestures";
 
@@ -454,7 +454,7 @@ test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 
 
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-game-settings:panel").click();
-  await page.getByRole("button", { name: "Scene", exact: true }).click();
+  await openSettingsCategory(page, "game-settings:panel", "scene");
   const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
   await expect(offsetX).toHaveValue("0");
   await page.getByRole("button", { name: "Edit grid" }).click();
@@ -477,7 +477,7 @@ test("grid edit mode: five ArrowRight presses and Escape leave the map offset x 
 
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-game-settings:panel").click();
-  await page.getByRole("button", { name: "Scene", exact: true }).click();
+  await openSettingsCategory(page, "game-settings:panel", "scene");
   const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
   await expect(offsetX).toHaveValue("0");
   await page.getByRole("button", { name: "Edit grid" }).click();
