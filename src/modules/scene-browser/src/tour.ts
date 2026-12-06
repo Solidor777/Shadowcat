@@ -13,9 +13,9 @@ export const sceneBrowserTour: TourMeta = {
   panel: "scene-browser:panel",
   trigger: "manual",
   steps: [
-    { target: "scene-browser.panel", titleKey: "sceneBrowser.tour.panel.title", bodyKey: "sceneBrowser.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "scene-browser.panel", titleKey: "sceneBrowser.tour.panel.title", bodyKey: "sceneBrowser.tour.panel.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
     { target: "scene-browser.create", titleKey: "sceneBrowser.tour.create.title", bodyKey: "sceneBrowser.tour.create.body", placement: { spot: "top-middle" } },
-    { target: "scene-browser.list", titleKey: "sceneBrowser.tour.list.title", bodyKey: "sceneBrowser.tour.list.body", placement: { spot: "middle-left" } },
+    { target: "scene-browser.list", titleKey: "sceneBrowser.tour.list.title", bodyKey: "sceneBrowser.tour.list.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
     { target: "scene-browser.actions", titleKey: "sceneBrowser.tour.actions.title", bodyKey: "sceneBrowser.tour.actions.body", placement: { spot: "bottom-middle" } },
   ],
 };

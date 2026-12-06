@@ -12,7 +12,7 @@ export const notesTour: TourMeta = {
   panel: "notes:panel",
   trigger: "manual",
   steps: [
-    { target: "notes.panel", titleKey: "notes.tour.panel.title", bodyKey: "notes.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "notes.panel", titleKey: "notes.tour.panel.title", bodyKey: "notes.tour.panel.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
     { target: "notes.search", titleKey: "notes.tour.search.title", bodyKey: "notes.tour.search.body", placement: { spot: "bottom-middle" } },
   ],
 };

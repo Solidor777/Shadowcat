@@ -13,9 +13,9 @@ export const actorsTour: TourMeta = {
   panel: "actors:panel",
   trigger: "manual",
   steps: [
-    { target: "actors.panel", titleKey: "actors.tour.panel.title", bodyKey: "actors.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "actors.panel", titleKey: "actors.tour.panel.title", bodyKey: "actors.tour.panel.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
     { target: "actors.search", titleKey: "actors.tour.search.title", bodyKey: "actors.tour.search.body", placement: { spot: "bottom-middle" } },
-    { target: "actors.list", titleKey: "actors.tour.list.title", bodyKey: "actors.tour.list.body", placement: { spot: "middle-left" } },
-    { target: "actors.quick-edit", titleKey: "actors.tour.quickEdit.title", bodyKey: "actors.tour.quickEdit.body", placement: { spot: "middle-left" } },
+    { target: "actors.list", titleKey: "actors.tour.list.title", bodyKey: "actors.tour.list.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
+    { target: "actors.quick-edit", titleKey: "actors.tour.quickEdit.title", bodyKey: "actors.tour.quickEdit.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
   ],
 };

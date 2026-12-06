@@ -12,7 +12,7 @@ export const settingsTour: TourMeta = {
   panel: "settings:panel",
   trigger: "manual",
   steps: [
-    { target: "settings.panel", titleKey: "settings.tour.panel.title", bodyKey: "settings.tour.panel.body", placement: { spot: "middle-left" } },
+    { target: "settings.panel", titleKey: "settings.tour.panel.title", bodyKey: "settings.tour.panel.body", placement: { spot: "middle-left", compact: { screen: "bottom-middle" } } },
     { target: "settings.language", titleKey: "settings.tour.language.title", bodyKey: "settings.tour.language.body", placement: { spot: "bottom-middle" } },
   ],
 };
