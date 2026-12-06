@@ -100,6 +100,9 @@ export interface TourMeta {
   trigger: TourTrigger;
   /** The ordered steps; at least one. */
   steps: TourStep[];
+  /** Contribution id of the panel the tour belongs to, e.g. `"scene-browser:panel"`; replaying the tour opens
+   * that panel first so its anchors are mounted. Omitted for a tour whose targets are not in a panel. */
+  panel?: string;
 }
 
 /** Zod schema for `TourPlacementSpot`; strict, so an unknown key is rejected. */
@@ -137,6 +140,7 @@ export const TourMetaSchema: z.ZodType<TourMeta> = z
     scope: z.enum(["global", "world"]),
     trigger: z.enum(["first-use", "manual"]),
     steps: z.array(TourStepSchema).min(1),
+    panel: z.string().min(1).optional(),
   })
   .strict();
 

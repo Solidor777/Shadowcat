@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
   import type { TourMeta } from "@shadowcat/core";
   import { getAppContext } from "@shadowcat/ui-kit";
@@ -25,7 +26,7 @@
     return registeredTours(ctx.contributions).filter((tour) => matchesAudience(tour.audience, viewer));
   });
 
-  /** Starts `tour`; tells the user when none of its steps is on screen.
+  /** Opens the tour's panel when it names one, then starts `tour`; tells the user when none of its steps is on screen.
    * @param tour The tour to replay.
    * @example
    * ```
@@ -33,6 +34,10 @@
    * ```
    */
   function replay(tour: TourMeta): void {
+    if (tour.panel) {
+      ctx.panels.open(tour.panel);
+      flushSync();
+    }
     if (!controller.start(tour)) ctx.notify(t("onboarding.replay.unavailable"), "info");
   }
 </script>
