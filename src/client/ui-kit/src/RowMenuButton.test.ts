@@ -28,4 +28,14 @@ describe("RowMenuButton", () => {
 
     expect(onOpen).not.toHaveBeenCalled();
   });
+
+  it("has no outlined class by default", () => {
+    render(RowMenuButton, { props: { getItems: () => [], label: "Actions", onOpen: vi.fn() } });
+    expect(screen.getByRole("button", { name: "Actions" }).classList.contains("outlined")).toBe(false);
+  });
+
+  it("adds the outlined class when asked", () => {
+    render(RowMenuButton, { props: { getItems: () => [], label: "Actions", onOpen: vi.fn(), outlined: true } });
+    expect(screen.getByRole("button", { name: "Actions" }).classList.contains("outlined")).toBe(true);
+  });
 });

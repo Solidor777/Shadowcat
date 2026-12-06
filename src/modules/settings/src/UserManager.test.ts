@@ -134,6 +134,14 @@ describe("UserManager", () => {
     expect(pw.type).toBe("password");
   });
 
+  it("shows the password toggle inside the password box", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const box = screen.getByRole("button", { name: "Show password" }).closest(".box");
+    expect(box).not.toBeNull();
+    expect(box?.contains(screen.getByLabelText("settings.users.password"))).toBe(true);
+  });
+
   it("mints an admin when the administrator checkbox is set", async () => {
     const { createUser } = await import("@shadowcat/core");
     render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });

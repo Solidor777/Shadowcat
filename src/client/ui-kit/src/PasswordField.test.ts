@@ -1,6 +1,23 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import PasswordField from "./PasswordField.svelte";
+import { ICONS } from "./icons";
+
+/**
+ * The markup a raw icon string becomes once the browser parses it, so a rendered icon compares
+ * equal to its source regardless of attribute normalisation.
+ * @param raw The raw SVG text from `ICONS`.
+ * @returns The parsed `svg` element's inner markup.
+ * @example
+ * ```ts
+ * parsedIcon(ICONS.eyeSlash);
+ * ```
+ */
+function parsedIcon(raw: string): string {
+  const holder = document.createElement("div");
+  holder.innerHTML = raw;
+  return holder.querySelector("svg")?.innerHTML ?? "";
+}
 
 describe("PasswordField", () => {
   it("labels the input and starts masked", () => {
@@ -10,16 +27,13 @@ describe("PasswordField", () => {
     expect(input.getAttribute("autocomplete")).toBe("new-password");
   });
 
-  it("toggles the input type and flips the button name without aria-pressed", async () => {
+  it("toggles the input type and flips the button name", async () => {
     render(PasswordField, { props: { value: "", label: "Password", autocomplete: "new-password" } });
     const input = screen.getByLabelText("Password") as HTMLInputElement;
     const toggle = screen.getByRole("button", { name: "Show password" });
-    expect(toggle.hasAttribute("aria-pressed")).toBe(false);
-    expect(toggle.hasAttribute("aria-label")).toBe(false);
     await fireEvent.click(toggle);
     expect(input.type).toBe("text");
     const hide = screen.getByRole("button", { name: "Hide password" });
-    expect(hide.hasAttribute("aria-pressed")).toBe(false);
     await fireEvent.click(hide);
     expect(input.type).toBe("password");
   });
@@ -73,5 +87,31 @@ describe("PasswordField", () => {
     } finally {
       form.remove();
     }
+  });
+
+  it("draws the toggle inside the input's box", () => {
+    render(PasswordField, { props: { value: "", label: "Password", autocomplete: "new-password" } });
+    const input = screen.getByLabelText("Password");
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    const box = toggle.closest(".box");
+    expect(box).not.toBeNull();
+    expect(input.closest(".box")).toBe(box);
+  });
+
+  it("labels the toggle with the action it performs and reports its state", async () => {
+    render(PasswordField, { props: { value: "", label: "Password", autocomplete: "new-password" } });
+    const show = screen.getByRole("button", { name: "Show password" });
+    expect(show.getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(show);
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows the eye icon hidden and the slashed eye when revealed", async () => {
+    render(PasswordField, { props: { value: "", label: "Password", autocomplete: "new-password" } });
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    expect(toggle.querySelector("svg")?.innerHTML).toBe(parsedIcon(ICONS.eye));
+    await fireEvent.click(toggle);
+    expect(toggle.querySelector("svg")?.innerHTML).toBe(parsedIcon(ICONS.eyeSlash));
   });
 });

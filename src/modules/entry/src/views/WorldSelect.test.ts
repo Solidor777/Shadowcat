@@ -285,6 +285,17 @@ test("each world row carries a decorative chevron that leaves the accessible nam
   expect(chevron?.getAttribute("aria-hidden")).toBe("true");
 });
 
+test("draws each world row's menu button outlined", async () => {
+  vi.spyOn(api, "listWorlds").mockResolvedValue([
+    { id: "w1", name: "Alpha", role: "gm" },
+    { id: "w2", name: "Beta", role: "gm" },
+  ]);
+  render(WorldSelect, { props: { onEnter: vi.fn() } });
+  const triggers = await screen.findAllByRole("button", { name: "Actions" });
+  expect(triggers).toHaveLength(2);
+  for (const trigger of triggers) expect(trigger.classList.contains("outlined")).toBe(true);
+});
+
 test("the row menu button sits a full spacing step away from the enter button", () => {
   expect(ruleBody("li .row")).toMatch(/gap:\s*var\(--space-4\);/);
 });

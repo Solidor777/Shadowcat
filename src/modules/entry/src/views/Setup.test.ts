@@ -22,6 +22,14 @@ test("the password and confirm fields each offer a show/hide toggle", () => {
   expect(screen.getAllByRole("button", { name: "Show password" })).toHaveLength(2);
 });
 
+test("shows the password toggle inside the password box", () => {
+  render(Setup, { props: { onDone: vi.fn() } });
+  const [toggle] = screen.getAllByRole("button", { name: "Show password" });
+  const box = toggle.closest(".box");
+  expect(box).not.toBeNull();
+  expect(box?.contains(screen.getByLabelText("Password"))).toBe(true);
+});
+
 test("focusing a field scrolls that field to the top of the view, above an on-screen keyboard", async () => {
   Element.prototype.scrollIntoView = vi.fn();
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");

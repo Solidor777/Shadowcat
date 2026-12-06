@@ -41,6 +41,13 @@ test("the password field has a working show/hide toggle", async () => {
   expect(input.type).toBe("password");
 });
 
+test("shows the password toggle inside the password box", () => {
+  render(Login, { props: { onAuthed: vi.fn() } });
+  const box = screen.getByRole("button", { name: "Show password" }).closest(".box");
+  expect(box).not.toBeNull();
+  expect(box?.contains(screen.getByLabelText("Password"))).toBe(true);
+});
+
 test("Login has exactly one primary button", () => {
   const { container } = render(Login, { props: { onAuthed: vi.fn() } });
   const primary = container.querySelectorAll(".btn-primary");
