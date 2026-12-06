@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, SegmentList, PermissionsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, SegmentList, PermissionsEditor, scrollFade } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, parseNoteBody, parseNotePageKind, buildNoteDoc, appendNoteSortKey, NOTE_DOC_TYPE, type WireDocument } from "@shadowcat/core";
   import { collectHeadings, findAnchor, type TocEntry } from "./note-toc";
 
@@ -314,7 +314,7 @@
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
   <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetNote.title")}</h2>
   </div>

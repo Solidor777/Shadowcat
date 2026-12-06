@@ -15,6 +15,7 @@
     Icon,
     ICONS,
     createPanelNames,
+    scrollFade,
     type ContextMenuRequest,
   } from "@shadowcat/ui-kit";
 
@@ -320,6 +321,7 @@
       role="menu"
       aria-label={t("topbar.launcher")}
       data-testid="launcher-menu"
+      use:scrollFade
     >
       {#each sections as g (g.id)}
         <div role={g.headingKey ? "group" : "none"} aria-label={g.headingKey ? t(g.headingKey) : undefined}>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, LAYOUT_CHOICES, Popover, scrollFade, Select, disabledReason, effectiveTokenFor, type LayoutChoice, type SelectOption } from "@shadowcat/ui-kit";
   import { actorDisplayName, parseMessageEngine, resolveTokenActor, MAX_MESSAGE_CHARS, CHAT_SETTINGS_DOC_TYPE, ownerFloorApplies, type WireActorOwnerRef, type WireAudience, type WireDocument, type WireSearchHit, type SubscriptionHandle, type ChatSettingsEngine } from "@shadowcat/core";
   import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_LAYOUT_LABEL_KEYS, composerLayoutPreference, resolveComposerLayout } from "./layout.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -657,7 +657,7 @@
   <div class="speaking-as">{t("chat.composer.speakingAsToken", { name: speakAsTokenName })}</div>
 {/if}
 <div class="composer" class:horizontal class:vertical={!horizontal} class:compact bind:this={root}>
-  <div class="composer-pickers">
+  <div class="composer-pickers" use:scrollFade>
     <Select id="chat-composer-speak-as" testid="speak-as" label={t("chat.composer.speakAs")} options={speakAsOptions} value={ctx.speakAs.actorId} onchange={(next) => (ctx.speakAs.actorId = next)} />
     <span class="picker" data-tour="chat-composer.roll-mode">
       <Select id="chat-composer-roll-mode" testid="roll-mode" label={t("chat.composer.rollMode")} options={ROLL_MODE_OPTIONS} value={rollMode} onchange={(next) => (rollMode = next as RollMode)} />
@@ -705,7 +705,7 @@
   <div class="doc-picker">
     <label class="visually-hidden" for="chat-composer-doc-search">{t("chat.composer.insertDocLink")}</label>
     <input id="chat-composer-doc-search" type="text" placeholder={t("chat.composer.docSearchPlaceholder")} bind:value={docQuery} />
-    <ul class="doc-picker-results">
+    <ul class="doc-picker-results" use:scrollFade>
       {#each docHits as hit (hit.document.id)}
         <li>
           <button type="button" onclick={() => insertDocLink(hit.document)}>{docLinkLabel(hit.document)}</button>

@@ -371,6 +371,12 @@ tier = "commit"
 [[gate]]
 workflow = "ci.yml"
 job = "docs"
+command = "pnpm lint:scroll-fade"
+tier = "commit"
+
+[[gate]]
+workflow = "ci.yml"
+job = "docs"
 command = "pnpm lint:crypto-backend"
 tier = "commit"
 

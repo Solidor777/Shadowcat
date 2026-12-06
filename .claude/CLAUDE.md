@@ -45,6 +45,7 @@ pnpm gate:push
 | `pnpm lint:module-docs` | a Rust `mod` item carries an outer doc comment |
 | `pnpm lint:secure-context` | client code names a browser API that plain-HTTP LAN play does not expose |
 | `pnpm lint:route-prefix` | client code writes a same-origin `/api/`, `/modules/` or `/ws` path as a bare string instead of through `apiPath` or `wsUrl` |
+| `pnpm lint:scroll-fade` | a scroll area does not use the shared scroll-fade action |
 | `pnpm lint:walk-sites` | a directory-walking call exists that `scripts/walk-sites.json` does not classify, or the inventory names a site that no longer exists |
 | `pnpm run check:svelte-runtime` | a file imports a `svelte` entry point the runtime does not enumerate |
 | `pnpm lint:crypto-backend` | a second TLS crypto backend enters `Cargo.lock` |

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, SystemTreeEditor, setField } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, setField, scrollFade } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, isDiceNotation, firstChannel, type WireDocument, type ItemSystem } from "@shadowcat/core";
 
@@ -101,7 +101,7 @@
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
   <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetItem.title")}</h2>
   </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, Icon, ICONS, longPressLabel, ownedTokenIds, disabledReason, type IconName } from "@shadowcat/ui-kit";
+  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, scrollFade, Icon, ICONS, longPressLabel, ownedTokenIds, disabledReason, type IconName } from "@shadowcat/ui-kit";
   import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
   import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
   import { portalTokens } from "./portal-use";
@@ -357,7 +357,7 @@
   }
 </script>
 
-<div class="tool-rail" class:compact bind:this={railEl} role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
+<div class="tool-rail" class:compact bind:this={railEl} use:scrollFade role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
   {#each visibleTools as tool (tool.id)}
     <button
       type="button"

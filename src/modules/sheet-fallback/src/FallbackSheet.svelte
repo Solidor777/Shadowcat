@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, scrollFade } from "@shadowcat/ui-kit";
   import { getPointer, type WireDocument } from "@shadowcat/core";
 
   // The always-available sheet: document envelope metadata + the type-aware tree editor
@@ -34,7 +34,7 @@
   const readOnly = $derived(!doc || !ctx.canEdit(doc, systemPrefix));
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
   <div class="sheet-header">
     <h2 class="panel-title">{t("sheetFallback.title")}</h2>
   </div>

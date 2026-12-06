@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { createArrowGroup, getAppContext, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, scrollFade } from "@shadowcat/ui-kit";
   import {
     randomUuid,
     buildUpdate,
@@ -468,7 +468,7 @@
     </div>
   {/if}
 
-  <div class="messages" data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom}>
+  <div class="messages" data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
     {#if visibleDocs.length === 0}
       <p class="empty" data-testid="chat-empty">{t("chat.empty")}</p>
     {/if}

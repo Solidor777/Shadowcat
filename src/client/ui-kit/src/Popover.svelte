@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
+  import { scrollFade } from "./scrollFade";
 
   let {
     anchor,
@@ -121,6 +122,7 @@
     role="dialog"
     aria-label={label}
     bind:this={el}
+    use:scrollFade
     style:left="{left}px"
     style:top="{top}px"
     onfocusout={onFocusOut}

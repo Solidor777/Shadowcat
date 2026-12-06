@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createArrowGroup, Icon, ICONS, Popover } from "@shadowcat/ui-kit";
+  import { createArrowGroup, Icon, ICONS, Popover, scrollFade } from "@shadowcat/ui-kit";
   import { EMOJI_SET } from "./emoji";
 
   let {
@@ -55,7 +55,7 @@
   onclick={() => (open = !open)}
 ><Icon svg={ICONS.smiley} /></button>
 <Popover anchor={trigger} {open} onClose={() => (open = false)} placement="above" {label}>
-  <div class="emoji-grid" bind:this={grid}>
+  <div class="emoji-grid" bind:this={grid} use:scrollFade>
     {#each EMOJI_SET as emoji (emoji)}
       <button type="button" class="emoji-option" onclick={() => choose(emoji)}>{emoji}</button>
     {/each}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
-  import { findTourAnchor, getAppContext, notifications, panelName, sizeClass, Surface } from "@shadowcat/ui-kit";
+  import { findTourAnchor, getAppContext, notifications, panelName, scrollFade, sizeClass, Surface } from "@shadowcat/ui-kit";
   import { consoleLogger, type Logger } from "@shadowcat/core";
   import type { EngineAdapter } from "./engine/adapter";
   import { FakeEngine } from "./engine/fake";
@@ -446,7 +446,7 @@
   <div class="staging" bind:this={stagingEl}>
     {#each visibleRegs as c (c.id)}
       {@const Comp = c.component as Component<Record<string, unknown>>}
-      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id}>
+      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id} use:scrollFade>
         {#key remountKeys.get(c.id) ?? 0}
           <svelte:boundary onerror={(e) => log.error(`panel "${c.id}" crashed`, e)}>
             <Comp {...(c.props ?? {})} />

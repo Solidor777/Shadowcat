@@ -2,6 +2,7 @@
   import { getAppContext } from "./appContext";
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import { trapFocus } from "./focusTrap";
+  import { scrollFade } from "./scrollFade";
   import type { ConflictGroup } from "./mergeConflict";
 
   let { groups, onApply, onCancel }: {
@@ -79,7 +80,7 @@
 
 <div class="modal-scrim" role="presentation">
   <div class="modal sc-enter" role="dialog" aria-modal="true" tabindex="-1" aria-label={t("templates.conflict.title")}
-       bind:this={modalEl}>
+       bind:this={modalEl} use:scrollFade>
     <h2>{t("templates.conflict.title")}</h2>
     {#each groups as g (g.key)}
       {#if g.label !== null}<h3>{g.label}</h3>{/if}

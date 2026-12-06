@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, setFields, Select, disabledReason } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, setFields, Select, disabledReason, scrollFade } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
@@ -121,12 +121,12 @@
   function draw(): void {
     if (channel === null) return;
     ctx.chat.drawTable({ tableId: docId, channel, count: drawCount }).catch((e) => {
-      ctx.notify(String(e instanceof Error ? e.message : e));
+      ctx.notify(String(e instanceof Error ? e.message : e), "error");
     });
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
   <div class="sheet-header">
     <h2 class="panel-title">{name ?? t("sheetTable.title")}</h2>
   </div>

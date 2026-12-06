@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Surface, sizeClass, t } from "@shadowcat/ui-kit";
+  import { Surface, scrollFade, sizeClass, t } from "@shadowcat/ui-kit";
 
   /** One skip link: the element id it targets and the i18n key of its label. */
   interface SkipTarget {
@@ -102,7 +102,7 @@
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
   <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
-  <div class="toolrail"><Surface contract="shadowcat.surface:toolrail" /></div>
+  <div class="toolrail" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
 <!-- App-level overlay layer (modal scrims and similar fixed-position chrome).

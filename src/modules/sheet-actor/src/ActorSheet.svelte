@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade } from "@shadowcat/ui-kit";
   import { ACTOR_SHEET_SECTION_CONTRACT, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
@@ -129,7 +129,7 @@
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
   <div class="sheet-header">
     <h2 class="panel-title">{engine ? actorDisplayName({ name, displayName: engine.displayName }) : t("sheets.title")}</h2>
   </div>

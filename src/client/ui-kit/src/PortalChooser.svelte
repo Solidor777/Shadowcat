@@ -8,6 +8,7 @@
   import { getAppContext } from "./appContext";
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import { rememberFocus, trapFocus } from "./focusTrap";
+  import { scrollFade } from "./scrollFade";
   import { sizeClass } from "./sizeClass.svelte";
 
   const ctx = getAppContext();
@@ -99,6 +100,7 @@
       data-testid="portal-chooser"
       data-layout={compact ? "modal" : "card"}
       bind:this={dialogEl}
+      use:scrollFade
       onkeydown={onKeydown}
     >
       <h2 id={titleId}>{offer.prompt ?? t("portal.title")}</h2>
