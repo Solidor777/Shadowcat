@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, within } from "@testing-library/svelte";
 import { DocumentStore, buildNoteDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import NotesPanel from "./NotesPanel.svelte";
@@ -89,41 +89,50 @@ describe("NotesPanel create", () => {
   });
 });
 
+/** Opens the actions menu of the note row `id` by clicking that row's actions button.
+ * @param r The render result holding the panel.
+ * @param id The note's document id.
+ * @example
+ * ```
+ * await openRowMenu(render(NotesPanel, { context }), "n1");
+ * ```
+ */
+async function openRowMenu(r: ReturnType<typeof render>, id: string): Promise<void> {
+  const row = r.getAllByTestId("note-row").find((el) => el.dataset.noteId === id) as HTMLElement;
+  await fireEvent.click(within(row).getAllByRole("button", { name: "notes.actions" })[0]);
+}
+
 describe("NotesPanel row gating", () => {
-  it("shows Delete for a player whose fixture canDelete returns true, never keyed on raw owner", () => {
+  it("shows Delete in the row menu for a player whose fixture canDelete returns true, never keyed on raw owner", async () => {
     const doc = buildNoteDoc("w1", "Shared", "", { id: "n1" }); // no owner stamped
     const context = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => true });
-    const { getByTestId } = render(NotesPanel, { context });
-    expect(getByTestId("note-delete")).toBeTruthy();
+    const r = render(NotesPanel, { context });
+    await openRowMenu(r, "n1");
+    expect(r.getByRole("menuitem", { name: "notes.delete" })).toBeTruthy();
   });
 
-  it("hides Delete for a player whose fixture canDelete returns false", () => {
+  it("hides Delete from the row menu for a player whose fixture canDelete returns false", async () => {
     const doc = buildNoteDoc("w1", "Shared", "", { id: "n1", owner: "someone-else" });
     const context = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => false });
-    const { queryByTestId } = render(NotesPanel, { context });
-    expect(queryByTestId("note-delete")).toBeNull();
+    const r = render(NotesPanel, { context });
+    await openRowMenu(r, "n1");
+    expect(r.queryByRole("menuitem", { name: "notes.delete" })).toBeNull();
   });
 
-  it("renders Delete as a danger button and as the last button of the row", () => {
-    const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
-    const context = setAppContextForTest({ documents: storeWith(doc), role: "gm", canDelete: () => true });
-    const { getByTestId } = render(NotesPanel, { context });
-    const del = getByTestId("note-delete");
-    expect(del.classList.contains("btn-danger")).toBe(true);
-    const buttons = [...(del.closest(".row") as HTMLElement).querySelectorAll("button")];
-    expect(buttons[buttons.length - 1]).toBe(del);
-  });
-
-  it("shows Move-to for a GM", () => {
+  it("shows Move-to in the row menu for a GM", async () => {
     const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
     const gmCtx = setAppContextForTest({ documents: storeWith(doc), role: "gm" });
-    expect(render(NotesPanel, { context: gmCtx }).getByTestId("note-move")).toBeTruthy();
+    const r = render(NotesPanel, { context: gmCtx });
+    await openRowMenu(r, "n1");
+    expect(r.getByRole("menuitem", { name: "notes.moveTo" })).toBeTruthy();
   });
 
-  it("hides Move-to for a non-GM", () => {
+  it("hides Move-to from the row menu for a non-GM", async () => {
     const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
     const playerCtx = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => true });
-    expect(render(NotesPanel, { context: playerCtx }).queryByTestId("note-move")).toBeNull();
+    const r = render(NotesPanel, { context: playerCtx });
+    await openRowMenu(r, "n1");
+    expect(r.queryByRole("menuitem", { name: "notes.moveTo" })).toBeNull();
   });
 
   it("Move-to dispatches buildMoveOp's payload with the raw stored parent", async () => {
@@ -135,11 +144,11 @@ describe("NotesPanel row gating", () => {
       role: "gm",
       dispatchIntent: (ops) => calls.push(ops),
     });
-    const { getAllByTestId, getByTestId } = render(NotesPanel, { context });
-    const moveButtons = getAllByTestId("note-move").filter((b) => b.dataset.noteId === "n1");
-    await fireEvent.click(moveButtons[0]);
-    expect(getByTestId("note-move-target").getAttribute("aria-haspopup")).toBe("listbox");
-    await pickOption(getByTestId("note-move-target"), { value: "n2" });
+    const r = render(NotesPanel, { context });
+    await openRowMenu(r, "n1");
+    await fireEvent.click(r.getByRole("menuitem", { name: "notes.moveTo" }));
+    expect(r.getByTestId("note-move-target").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(r.getByTestId("note-move-target"), { value: "n2" });
     expect(calls).toEqual([[{ op: "move", doc_id: "n1", parent_id: "n2", old_parent_id: null }]]);
   });
 });

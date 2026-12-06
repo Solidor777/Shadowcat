@@ -126,3 +126,37 @@ test("notes: create, edit, share, roll from a shared body, and a shared child no
     await playerCtx.close();
   }
 });
+
+test("a long note name stays on one line beside the actions button in a narrow panel", async ({ page, account }) => {
+  await enterFreshWorld(page, `Notes Row World ${Date.now().toString(36)}`, account);
+  await openPanel(page, "notes:panel");
+  const longName = "A very long note name that would wrap over several lines in a narrow panel ".repeat(3).trim();
+  await page.getByTestId("notes-name").fill(longName);
+  await page.getByTestId("notes-create").click();
+  const row = page.getByTestId("note-row").first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  // Narrow the panel's content column so the name cannot fit on one line.
+  await page.locator(".notes").first().evaluate((el) => {
+    (el as HTMLElement).style.width = "260px";
+  });
+  const name = row.getByTestId("note-open");
+  const actions = row.getByRole("button", { name: "Actions" });
+  await expect(actions).toBeVisible();
+  const nameBox = await name.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const fontSize = parseFloat(style.fontSize);
+    const lineHeight = parseFloat(style.lineHeight);
+    return { height: el.getBoundingClientRect().height, lineHeight: Number.isNaN(lineHeight) ? fontSize * 1.2 : lineHeight };
+  });
+  expect(nameBox.height).toBeLessThanOrEqual(nameBox.lineHeight * 1.6);
+  const rowBox = await row.locator(".row").first().boundingBox();
+  const actionsBox = await actions.boundingBox();
+  expect(rowBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  const r = rowBox as NonNullable<typeof rowBox>;
+  const ab = actionsBox as NonNullable<typeof actionsBox>;
+  expect(ab.x).toBeGreaterThanOrEqual(r.x);
+  expect(ab.x + ab.width).toBeLessThanOrEqual(r.x + r.width + 1);
+  expect(ab.y).toBeGreaterThanOrEqual(r.y);
+  expect(ab.y + ab.height).toBeLessThanOrEqual(r.y + r.height + 1);
+});

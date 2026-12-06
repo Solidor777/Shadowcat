@@ -5,6 +5,7 @@ import { buildNoteDoc } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { confirmDialog } from "@shadowcat/ui-kit";
 import NoteTree from "./NoteTree.svelte";
+import treeSource from "./NoteTree.svelte?raw";
 import type { NoteTreeNode } from "./tree";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
@@ -46,23 +47,61 @@ describe("NoteTree drag handle", () => {
   });
 });
 
+/** Opens the actions menu of the `index`th row by clicking its trigger button.
+ * @param r The render result whose rows hold the triggers.
+ * @param index Which row's trigger to click.
+ * @example
+ * ```
+ * const r = renderSiblings([1000], { role: "gm" });
+ * await openRowMenu(r, 0);
+ * ```
+ */
+async function openRowMenu(r: { getAllByRole: ReturnType<typeof renderSiblings>["getAllByRole"] }, index = 0): Promise<void> {
+  await fireEvent.click(r.getAllByRole("button", { name: "notes.actions" })[index]);
+}
+
 describe("NoteTree row actions", () => {
-  it("the grip carries a visible tooltip, and Move to and Delete sit in their own labelled group apart from the name", () => {
+  it("the grip carries a visible tooltip", () => {
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     expect(r.getByTestId("note-drag-handle").getAttribute("title")).toBe("notes.dragHandle");
-    const group = r.getByTestId("note-actions");
-    expect(group.getAttribute("role")).toBe("group");
-    expect(group.contains(r.getByTestId("note-move"))).toBe(true);
-    expect(group.contains(r.getByTestId("note-delete"))).toBe(true);
-    expect(group.contains(r.getByTestId("note-open"))).toBe(false);
-    expect(r.getByTestId("note-move").getAttribute("title")).toBe("notes.moveToTitle");
+  });
+
+  it("a row shows one actions button and no inline Move to or Delete", () => {
+    const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
+    expect(r.getAllByRole("button", { name: "notes.actions" })).toHaveLength(1);
+    expect(r.queryByTestId("note-move")).toBeNull();
+    expect(r.queryByTestId("note-delete")).toBeNull();
+  });
+
+  it("the actions menu offers Move to for a GM and Delete when the user can delete", async () => {
+    const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
+    await openRowMenu(r);
+    expect(r.getByRole("menuitem", { name: "notes.moveTo" })).toBeTruthy();
+    expect(r.getByRole("menuitem", { name: "notes.delete" })).toBeTruthy();
+  });
+
+  it("the actions menu hides Move to from a player", async () => {
+    const r = renderSiblings([1000], { role: "player", canDelete: () => true });
+    await openRowMenu(r);
+    expect(r.queryByRole("menuitem", { name: "notes.moveTo" })).toBeNull();
+    expect(r.getByRole("menuitem", { name: "notes.delete" })).toBeTruthy();
+  });
+
+  it("the name button is one line and carries the full name as its title", () => {
+    const r = renderSiblings([1000]);
+    expect(r.getByTestId("note-open").getAttribute("title")).toBe("N0");
+    const rule = /\.open \{([^}]*)\}/.exec(treeSource)?.[1] ?? "";
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/text-overflow:\s*ellipsis/);
   });
 
   it("Delete asks for confirmation and dispatches nothing until it is confirmed", async () => {
     let answer!: (v: boolean) => void;
     vi.mocked(confirmDialog).mockImplementation(() => new Promise<boolean>((res) => (answer = res)));
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
-    await fireEvent.click(r.getByTestId("note-delete"));
+    await openRowMenu(r);
+    await fireEvent.click(r.getByRole("menuitem", { name: "notes.delete" }));
     expect(confirmDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ danger: true, messageParams: { name: "N0" } }));
     expect(r.dispatched).toHaveLength(0);
     answer(true);
@@ -73,7 +112,8 @@ describe("NoteTree row actions", () => {
   it("cancelling the confirmation keeps the note", async () => {
     vi.mocked(confirmDialog).mockResolvedValue(false);
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
-    await fireEvent.click(r.getByTestId("note-delete"));
+    await openRowMenu(r);
+    await fireEvent.click(r.getByRole("menuitem", { name: "notes.delete" }));
     await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     await tick();
     expect(r.dispatched).toHaveLength(0);
@@ -81,7 +121,7 @@ describe("NoteTree row actions", () => {
 });
 
 describe("NoteTree context menu", () => {
-  it("right-click offers Open, Move to and Delete, and each runs the handler its button runs", async () => {
+  it("right-click offers Open, Move to and Delete, and each runs the handler the row menu runs", async () => {
     const opened: unknown[] = [];
     const r = renderSiblings([1000, 2000], { role: "gm", canDelete: () => true, openDocument: (ref: unknown) => opened.push(ref) });
 
@@ -89,7 +129,7 @@ describe("NoteTree context menu", () => {
     await fireEvent.click(r.getByTestId("context-menu-item-open"));
     await fireEvent.contextMenu(r.rows[1]);
     await fireEvent.click(r.getByTestId("context-menu-item-move"));
-    expect(r.getAllByTestId("note-move-target")).toHaveLength(1); // the picker the Move to button opens
+    expect(r.getAllByTestId("note-move-target")).toHaveLength(1); // the picker the Move to item opens
     await fireEvent.contextMenu(r.rows[1]);
     await fireEvent.click(r.getByTestId("context-menu-item-delete"));
     await vi.waitFor(() => expect(r.dispatched).toHaveLength(1));
@@ -100,7 +140,7 @@ describe("NoteTree context menu", () => {
     expect(r.dispatched[0]).toEqual([{ op: "delete", doc: expect.objectContaining({ id: "n1" }) }]);
   });
 
-  it("the menu omits Move to for a non-GM and Delete when canDelete is false, as the buttons are omitted", async () => {
+  it("the menu omits Move to for a non-GM and Delete when canDelete is false, as the row menu omits them", async () => {
     const r = renderSiblings([1000], { role: "player", canDelete: () => false });
 
     await fireEvent.contextMenu(r.rows[0]);
@@ -108,6 +148,8 @@ describe("NoteTree context menu", () => {
     expect(r.queryByTestId("context-menu-item-open")).toBeTruthy();
     expect(r.queryByTestId("context-menu-item-move")).toBeNull();
     expect(r.queryByTestId("context-menu-item-delete")).toBeNull();
+    expect(r.queryByRole("menuitem", { name: "notes.moveTo" })).toBeNull();
+    expect(r.queryByRole("menuitem", { name: "notes.delete" })).toBeNull();
   });
 
   it("a touch drag that arms before the hold fires never also opens the menu", async () => {
