@@ -92,6 +92,7 @@ import stop from "@phosphor-icons/core/assets/regular/stop.svg?raw";
 import pencil from "@phosphor-icons/core/assets/regular/note-pencil.svg?raw";
 import eraser from "@phosphor-icons/core/assets/regular/eraser.svg?raw";
 import dice from "@phosphor-icons/core/assets/regular/dice-five.svg?raw";
+import eye from "@phosphor-icons/core/assets/regular/eye.svg?raw";
 import eyeSlash from "@phosphor-icons/core/assets/regular/eye-slash.svg?raw";
 import skull from "@phosphor-icons/core/assets/regular/skull.svg?raw";
 import smiley from "@phosphor-icons/core/assets/regular/smiley.svg?raw";
@@ -279,6 +280,8 @@ export const ICONS = {
   eraser,
   /** Roll dice. */
   dice,
+  /** A visible state: an open eye; the password toggle shows it while the text is masked. */
+  eye,
   /** A hidden state: an eye struck through. */
   eyeSlash,
   /** A defeated state. */

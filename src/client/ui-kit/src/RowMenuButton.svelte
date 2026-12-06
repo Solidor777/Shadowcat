@@ -8,6 +8,7 @@
     label,
     onOpen,
     disabled = false,
+    outlined = false,
   }: {
     /** Reads the row's menu items when the button is pressed; an empty list opens nothing. */
     getItems: () => ContextMenuItem[];
@@ -17,6 +18,8 @@
     onOpen: (request: ContextMenuRequest) => void;
     /** Renders the button inert when `true`. */
     disabled?: boolean;
+    /** Draws a border and a raised fill so the button reads as a control on a plain background. */
+    outlined?: boolean;
   } = $props();
 
   /**
@@ -40,6 +43,7 @@
 <button
   type="button"
   class="sc-row-menu-button btn-ghost"
+  class:outlined
   aria-haspopup="menu"
   aria-label={label}
   {disabled}
@@ -56,6 +60,10 @@
     min-height: var(--input-height-coarse);
     color: var(--text-muted);
     cursor: pointer;
+    &.outlined {
+      border: 1px solid var(--border);
+      background: var(--surface-raised);
+    }
     &:disabled {
       opacity: 0.5;
       cursor: default;

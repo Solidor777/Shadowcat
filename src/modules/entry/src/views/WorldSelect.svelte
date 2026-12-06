@@ -236,6 +236,7 @@
               getItems={() => [{ id: "delete", labelKey: "worlds.delete", danger: true, action: () => armDelete(world.id) }]}
               label={t("worlds.actions")}
               onOpen={(request) => (rowMenu = request)}
+              outlined
             />
           {/if}
         </div>
@@ -313,7 +314,7 @@
   }
   li .row .enter .chevron {
     flex: none;
-    color: var(--text-muted);
+    color: var(--on-accent);
   }
   /* A section groups one heading with its form; the heading sits close to the form it names. */
   section {

@@ -11,6 +11,9 @@ const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
   "submit",
 ]);
 
+/** Matches a form's submit button: an explicit submit control or a `<button>` with no `type`. */
+const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
+
 /**
  * Whether `el` is a field the user types into (a text-like input, a textarea or a contenteditable
  * region), the only elements that raise an on-screen keyboard.
@@ -31,7 +34,10 @@ function isTextEntry(el: Element | null): el is HTMLElement {
 /**
  * Keeps the focused text field visible when an on-screen keyboard shrinks the visible viewport.
  * The browser reports the shrink as a `visualViewport` `resize`; on each one the focused field is
- * scrolled into view with `block: "nearest"`, so a field already in view does not move. Pairs with
+ * scrolled into view with `block: "nearest"`, so a field already in view does not move. When the
+ * field is in a form, the form's submit button is then scrolled into view too, provided the span
+ * from the field's top to the button's bottom fits the visible height; otherwise only the field is
+ * scrolled, so the field never leaves the screen to show the button. Pairs with
  * the page viewport meta `interactive-widget=resizes-content`, which makes the layout viewport
  * shrink with the keyboard so the scroll has room to work. A browser without `visualViewport`
  * gets no listener.
@@ -48,7 +54,18 @@ export function installKeyboardInset(win: Window): () => void {
   if (!viewport) return () => {};
   const reveal = (): void => {
     const active = win.document.activeElement;
-    if (isTextEntry(active)) active.scrollIntoView({ block: "nearest" });
+    if (!isTextEntry(active)) return;
+    active.scrollIntoView({ block: "nearest" });
+    const form = (
+      active as HTMLElement & {
+        /** The form that owns the focused field; text-entry elements expose it, other elements do not. */
+        form?: HTMLFormElement | null;
+      }
+    ).form;
+    const button = form?.querySelector<HTMLElement>(SUBMIT_SELECTOR);
+    if (!button) return;
+    const span = button.getBoundingClientRect().bottom - active.getBoundingClientRect().top;
+    if (span <= viewport.height) button.scrollIntoView({ block: "nearest" });
   };
   viewport.addEventListener("resize", reveal);
   return () => viewport.removeEventListener("resize", reveal);

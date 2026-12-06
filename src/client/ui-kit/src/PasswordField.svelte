@@ -1,8 +1,11 @@
 <script lang="ts">
-  // Labelled password input with a button that reveals the typed text, so a user on a touch
-  // keyboard can check what they entered. The toggle is outside the <label> so pressing it
-  // never counts as a label click, and it is type="button" so it never submits the form.
+  // Labelled password input with an icon button inside the input's box that reveals the typed
+  // text, so a user on a touch keyboard can check what they entered. The toggle is outside the
+  // <label> so pressing it never counts as a label click, and it is type="button" so it never
+  // submits the form.
   import { t } from "./i18n.svelte";
+  import Icon from "./Icon.svelte";
+  import { ICONS } from "./icons";
 
   let {
     value = $bindable(""),
@@ -32,13 +35,13 @@
   const inputId = $derived(id ?? `password-${uid}`);
   /** True while the text is revealed. */
   let revealed = $state(false);
-  /** The toggle's text, which is also its accessible name: the action it performs. */
+  /** The toggle's accessible name: the action it performs. */
   const toggleText = $derived(revealed ? t("common.hidePassword") : t("common.showPassword"));
 </script>
 
 <div class="password-field">
   <label for={inputId}>{label}</label>
-  <div class="row">
+  <div class="box">
     <input
       id={inputId}
       type={revealed ? "text" : "password"}
@@ -50,8 +53,10 @@
     <button
       type="button"
       class="btn-ghost toggle"
+      aria-label={toggleText}
+      aria-pressed={revealed}
       onclick={() => (revealed = !revealed)}
-    >{toggleText}</button>
+    ><Icon svg={revealed ? ICONS.eyeSlash : ICONS.eye} /></button>
   </div>
 </div>
 
@@ -64,14 +69,26 @@
     color: var(--text-muted);
     font-size: var(--font-size-sm);
   }
-  .row {
-    display: flex;
-    gap: var(--gap-group);
-    align-items: stretch;
+  /* The input fills the box; its end padding reserves the room the overlaid toggle occupies. */
+  .box {
+    position: relative;
+    display: block;
   }
   input {
-    flex: 1;
+    box-sizing: border-box;
+    width: 100%;
     min-width: 0;
+    padding-inline-end: var(--input-height-coarse);
+  }
+  .toggle {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    color: var(--text-muted);
   }
   @media (pointer: fine) {
     input,
