@@ -85,6 +85,20 @@ describe("DuckingRuntime", () => {
     expect(osStop).toHaveBeenCalled();
   });
 
+  it("wires the depth accessor to the audio engine's duck depth and clears it on unmount", () => {
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
+    const setDepth = vi.fn();
+    const { audio } = audioFixture();
+    const context = setAppContextForTest({ audio: { ...audio, duck: { ...audio.duck, depth: 0.35, setDepth } } });
+    const { unmount } = render(DuckingRuntime, { props: { controller }, context });
+    expect(controller.depth?.get()).toBe(0.35);
+    controller.depth?.set(0.4);
+    expect(setDepth).toHaveBeenCalledWith(0.4);
+    unmount();
+    expect(controller.depth).toBeNull();
+    controller.dispose();
+  });
+
   it("micToggle('unknown') denies enabling before the engine's AudioContext is unlocked", async () => {
     const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
     const { audio } = audioFixture();

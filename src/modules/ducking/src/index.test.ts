@@ -27,7 +27,15 @@ describe("ducking module", () => {
     const list = contributions.contributionsFor(SETTINGS_SECTION_CONTRACT);
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe("ducking:settings");
-    expect(list[0].settingsSection).toEqual({ labelKey: "ducking.sectionTitle" });
+    expect(list[0].settingsSection).toEqual({
+      labelKey: "ducking.sectionTitle",
+      transfer: expect.objectContaining({
+        read: expect.any(Function),
+        accepts: expect.any(Function),
+        write: expect.any(Function),
+        reset: expect.any(Function),
+      }),
+    });
   });
 
   it("contributes its runtime wiring into the overlay surface", () => {

@@ -1,8 +1,15 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DEFAULT_DUCK_DEPTH } from "@shadowcat/core";
 import { DuckSourcesController } from "./controller";
-import { DEFAULT_DUCKING_PREFERENCES, DUCKING_MIRROR_STORAGE_KEY, type DuckingPreferences } from "./duckingMirror";
+import { createDuckingTransfer } from "./duckingTransfer";
+import {
+  DEFAULT_DUCKING_PREFERENCES,
+  DUCKING_MIRROR_STORAGE_KEY,
+  readDuckingMirror,
+  type DuckingPreferences,
+} from "./duckingMirror";
 import { makeBindings } from "./__fixtures__/bindings";
 import DuckingSettings from "./DuckingSettings.svelte";
 
@@ -58,6 +65,42 @@ function audioFixture(depth = 0.7, setDepth = vi.fn()) {
     transport: () => {},
     listenAs: () => {},
     preload: () => {},
+  };
+}
+
+/**
+ * Stores preferences that differ from the defaults in the key flag, the port and the watch list.
+ * @example
+ * ```
+ * storeNonDefault();
+ * ```
+ */
+function storeNonDefault(): void {
+  const prefs: DuckingPreferences = {
+    ...DEFAULT_DUCKING_PREFERENCES,
+    keyEnabled: !DEFAULT_DUCKING_PREFERENCES.keyEnabled,
+    osPort: 4000,
+    watchList: ["a.exe"],
+  };
+  localStorage.setItem(DUCKING_MIRROR_STORAGE_KEY, JSON.stringify(prefs));
+}
+
+/**
+ * Builds a recording depth accessor, the shape `DuckSourcesController.depth` takes.
+ * @param start The depth the accessor reads first.
+ * @returns The accessor.
+ * @example
+ * ```
+ * controller.depth = depthAccessor(0.2);
+ * ```
+ */
+function depthAccessor(start: number): NonNullable<DuckSourcesController["depth"]> {
+  let current = start;
+  return {
+    get: () => current,
+    set: (depth: number) => {
+      current = depth;
+    },
   };
 }
 
@@ -210,6 +253,65 @@ describe("DuckingSettings", () => {
     await fireEvent.input(slider, { target: { value: "0.3" } });
     expect(setDepth).toHaveBeenCalledWith(0.3);
     expect(localStorage.getItem(DUCKING_MIRROR_STORAGE_KEY) ?? "").not.toContain("depth");
+    controller.dispose();
+  });
+
+  it("shows the default values after the section's transfer resets while it is mounted", async () => {
+    storeNonDefault();
+    const controller = newController(readDuckingMirror(localStorage));
+    controller.depth = depthAccessor(0.2);
+    const context = setAppContextForTest({ audio: audioFixture(0.2) });
+    render(DuckingSettings, { props: { controller }, context });
+    const transfer = createDuckingTransfer(controller);
+    await transfer.reset();
+    await waitFor(() => {
+      expect((screen.getByLabelText("ducking.keySource.enable") as HTMLInputElement).checked).toBe(
+        DEFAULT_DUCKING_PREFERENCES.keyEnabled,
+      );
+      expect((screen.getByLabelText("ducking.osSource.port") as HTMLInputElement).value).toBe(
+        String(DEFAULT_DUCKING_PREFERENCES.osPort),
+      );
+      expect((screen.getByLabelText("ducking.osSource.watchList") as HTMLInputElement).value).toBe(
+        DEFAULT_DUCKING_PREFERENCES.watchList.join(", "),
+      );
+      expect((screen.getByLabelText("ducking.depth") as HTMLInputElement).value).toBe(String(DEFAULT_DUCK_DEPTH));
+    });
+    controller.dispose();
+  });
+
+  it("an edit after a reset persists the reset values with it", async () => {
+    storeNonDefault();
+    const controller = newController(readDuckingMirror(localStorage));
+    controller.depth = depthAccessor(0.2);
+    const context = setAppContextForTest({ audio: audioFixture(0.2) });
+    render(DuckingSettings, { props: { controller }, context });
+    await createDuckingTransfer(controller).reset();
+    const master = screen.getByLabelText("ducking.masterEnable") as HTMLInputElement;
+    await waitFor(() => {
+      expect((screen.getByLabelText("ducking.osSource.port") as HTMLInputElement).value).toBe(
+        String(DEFAULT_DUCKING_PREFERENCES.osPort),
+      );
+    });
+    await fireEvent.click(master);
+    const stored = JSON.parse(localStorage.getItem(DUCKING_MIRROR_STORAGE_KEY)!);
+    expect(stored.osPort).toBe(DEFAULT_DUCKING_PREFERENCES.osPort);
+    expect(stored.watchList).toEqual(DEFAULT_DUCKING_PREFERENCES.watchList);
+    expect(stored.masterEnabled).toBe(!DEFAULT_DUCKING_PREFERENCES.masterEnabled);
+    controller.dispose();
+  });
+
+  it("shows written values while it is mounted", async () => {
+    storeNonDefault();
+    const controller = newController(readDuckingMirror(localStorage));
+    controller.depth = depthAccessor(0.2);
+    const context = setAppContextForTest({ audio: audioFixture(0.2) });
+    render(DuckingSettings, { props: { controller }, context });
+    await createDuckingTransfer(controller).write({ preferences: { osPort: 5000, watchList: ["x"] }, depth: 0.3 });
+    await waitFor(() => {
+      expect((screen.getByLabelText("ducking.osSource.port") as HTMLInputElement).value).toBe("5000");
+      expect((screen.getByLabelText("ducking.osSource.watchList") as HTMLInputElement).value).toBe("x");
+      expect((screen.getByLabelText("ducking.depth") as HTMLInputElement).value).toBe("0.3");
+    });
     controller.dispose();
   });
 
