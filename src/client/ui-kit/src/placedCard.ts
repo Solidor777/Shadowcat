@@ -46,15 +46,20 @@ function rootFontPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
-/** The shell's default spot for a card: the top-left of the stage, below the top bar and the stage's
- * floor-button row and right of the tool rail (flush with the screen's left on the compact layout,
- * which has no rail). Read from the layout tokens each call, so it follows a layout change.
- * @returns A screen placement at `"top-left"` with pixel offsets.
+/** The shell's default spot for a card: the stage canvas's bottom-right corner, inside the canvas
+ * (`stage.canvas` is the `data-tour` anchor of the stage host), so notices and the tour cards sit clear of
+ * the panels docked beside and below the stage. Until the canvas mounts the card sits in the screen's
+ * bottom-right corner. The compact (phone) layout has no such corner and takes the top-left of the
+ * screen below the top bar and the stage's floor-button row (flush with the screen's left, which has no
+ * rail). The compact offsets are read from the layout tokens each call, so they follow a layout change.
+ * @returns A bottom-right placement anchored inside `stage.canvas`, with the phone layout's top-left spot under `compact`.
  * @example
  * ```ts
  * import { defaultCardPlacement } from "@shadowcat/ui-kit";
  *
- * const spot = defaultCardPlacement(); // { screen: "top-left", offset: { x: 76, y: 100 } }
+ * const spot = defaultCardPlacement();
+ * // { screen: "bottom-right", element: { id: "stage.canvas", spot: "bottom-right", inside: true },
+ * //   compact: { screen: "top-left", offset: { x: 12, y: 100 } } }
  * ```
  */
 export function defaultCardPlacement(): CardPlacement {
@@ -71,7 +76,11 @@ export function defaultCardPlacement(): CardPlacement {
   const x = Number.parseFloat(style.paddingLeft) || 0;
   const y = Number.parseFloat(style.paddingTop) || 0;
   probe.remove();
-  return { screen: "top-left", offset: { x, y } };
+  return {
+    screen: "bottom-right",
+    element: { id: "stage.canvas", spot: "bottom-right", inside: true },
+    compact: { screen: "top-left", offset: { x, y } },
+  };
 }
 
 /** Svelte action that positions a fixed-position card by a `CardPlacement`. The card's stylesheet
@@ -97,6 +106,8 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
   let member: CardStackMember | null = null;
   let frame = 0;
   let placedAgainst = "";
+  // The default placement, read once per `place()` so the per-frame anchor check never builds the probe.
+  let defaultSpot = defaultCardPlacement();
 
   const resizeObserver = new ResizeObserver(() => place());
 
@@ -117,7 +128,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
   }
 
   /** The placement the card uses on the current layout.
-   * @returns The card's `compact` placement in the phone layout when it gives one, else its own, else the default spot.
+   * @returns The card's `compact` placement in the phone layout when it gives one, else its own; a card with no placement uses the cached default spot the same way.
    * @example
    * ```
    * // private function of the action; read by `place` and `anchorSignature`
@@ -126,11 +137,11 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function layoutPlacement(): Omit<CardPlacement, "compact"> {
-    return current.placement === undefined ? defaultCardPlacement() : placementForLayout(current.placement, isCompactViewport());
+    return placementForLayout(current.placement ?? defaultSpot, isCompactViewport());
   }
 
   /** Whether the card has an element anchor on any layout, so a layout change can bring one in.
-   * @returns `true` when its placement or its compact placement names an element.
+   * @returns `true` when the card has no placement (the default names the stage canvas) or its placement or its compact placement names an element.
    * @example
    * ```
    * // private function of the action; gates the per-frame anchor check
@@ -139,7 +150,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function followsElement(): boolean {
-    return current.placement?.element !== undefined || current.placement?.compact?.element !== undefined;
+    return current.placement === undefined || current.placement.element !== undefined || current.placement.compact?.element !== undefined;
   }
 
   /** Reads the box the card's element anchor has now.
@@ -196,6 +207,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function place(): void {
+    if (current.placement === undefined) defaultSpot = defaultCardPlacement();
     const placement = layoutPlacement();
     const emPx = rootFontPx();
     const anchor = placement.element === undefined ? null : findTourAnchor(document, placement.element.id);
@@ -208,7 +220,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
         screen: placement.screen,
         ...(placement.element === undefined
           ? {}
-          : { element: { spot: placement.element.spot, box: box === null ? null : { left: box.left, top: box.top, width: box.width, height: box.height } } }),
+          : { element: { spot: placement.element.spot, ...(placement.element.inside === true ? { inside: true } : {}), box: box === null ? null : { left: box.left, top: box.top, width: box.width, height: box.height } } }),
         ...(placement.offset === undefined ? {} : { offset: placement.offset }),
         stackOffset: member?.offset(STACK_GAP_EM * emPx) ?? 0,
       },

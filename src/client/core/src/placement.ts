@@ -46,11 +46,16 @@ export interface ElementAnchor {
   id: string;
   /** Where around the element the card sits. */
   spot: ElementSpot;
+  /** When `true` the card sits inside the element's box at `spot` (a corner or an edge of the box)
+   * instead of around it; the stack grows toward the element's centre. Absent or `false`: the card
+   * sits outside the element. */
+  inside?: boolean;
 }
 
 /** Where a floating card goes. Without `element` the card sits at `screen`. With `element` it sits at
  * that spot around the element, flips to the opposite side when the first side has no room, and uses
- * `screen` when the element is not on screen. Either way the card stays fully on screen. With
+ * `screen` when the element is not on screen. An element anchor with `inside` puts the card within the
+ * element's box instead of beside it. Either way the card stays fully on screen. With
  * `compact`, the phone layout (viewport under 48rem) uses that second placement instead. */
 export interface CardPlacement {
   /** The screen spot: the anchor itself, or the fallback when `element` is not on screen. */
@@ -139,6 +144,8 @@ export function placementForLayout(placement: CardPlacement, compact: boolean): 
 export interface ResolvedElement {
   /** Where around the element the card sits. */
   spot: ElementSpot;
+  /** Whether the card sits inside the element's box; see `ElementAnchor.inside`. */
+  inside?: boolean;
   /** The element's box in viewport pixels; `null` when the element is not mounted. */
   box: Box | null;
 }
@@ -257,6 +264,24 @@ function aroundAxis(side: -1 | 0 | 1, start: number, extent: number, card: numbe
   return first >= 0 && first + card <= limit ? first : other;
 }
 
+/** Places one axis of a card inside an element: an edge spot measures the offset from the element's
+ * matching edge into the element, a centred spot centres on the element and shifts by the offset.
+ * @param side `-1` the start edge (left or top), `1` the end edge, `0` centred.
+ * @param start The element's start edge on this axis.
+ * @param extent The element's length on this axis.
+ * @param card The card's length on this axis.
+ * @param offset The gap from the edge (or, when centred, the shift) in pixels.
+ * @returns The card's start coordinate on this axis.
+ * @example
+ * ```ts
+ * // private helper of `placeCard`
+ * ```
+ */
+function insideAxis(side: -1 | 0 | 1, start: number, extent: number, card: number, offset: number): number {
+  if (side === 0) return start + extent / 2 - card / 2 + offset;
+  return side < 0 ? start + offset : start + extent - offset - card;
+}
+
 /** Places a card from its anchor, its size and the viewport.
  *
  * A screen anchor insets the card by the offset from the named edge (a gap between the card's edge
@@ -264,7 +289,9 @@ function aroundAxis(side: -1 | 0 | 1, start: number, extent: number, card: numbe
  * card outside the element by the offset (a gap between the card's edge and the element's edge) and
  * shifts it by the offset on a centred axis. When the first side of an element leaves the card off
  * screen on an axis, that axis uses the opposite side. With no element, or an element that is not
- * on screen, the screen anchor applies. The result is kept fully on screen.
+ * on screen, the screen anchor applies. An element anchor with `inside` puts the card within the element's
+ * box: an edge spot leaves the offset between the card's edge and the element's matching edge, and the
+ * stack offset pushes the card toward the element's centre. The result is kept fully on screen.
  * @param placement The anchor, with the element's box already measured.
  * @param card The card's measured size.
  * @param viewport The viewport size.
@@ -282,6 +309,15 @@ function aroundAxis(side: -1 | 0 | 1, start: number, extent: number, card: numbe
  *   16,
  * );
  * // corner is { left: 400, top: 704 }
+ *
+ * // Inside the element's bottom-right corner, 0.75em (12px) from its right and bottom edges.
+ * const inner = placeCard(
+ *   { screen: "bottom-right", element: { spot: "bottom-right", inside: true, box: { left: 100, top: 50, width: 800, height: 600 } } },
+ *   { width: 200, height: 80 },
+ *   { width: 1000, height: 800 },
+ *   16,
+ * );
+ * // inner is { left: 688, top: 558 }
  * ```
  */
 export function placeCard(placement: ResolvedPlacement, card: Size, viewport: Size, emPx: number): Pick<Box, "left" | "top"> {
@@ -295,8 +331,13 @@ export function placeCard(placement: ResolvedPlacement, card: Size, viewport: Si
   let top: number;
   if (element !== null) {
     const box = element.box as Box;
-    left = aroundAxis(col, box.left, box.width, card.width, offX, viewport.width);
-    top = aroundAxis(row, box.top, box.height, card.height, offY, viewport.height);
+    if (element.inside === true) {
+      left = insideAxis(col, box.left, box.width, card.width, offX);
+      top = insideAxis(row, box.top, box.height, card.height, offY);
+    } else {
+      left = aroundAxis(col, box.left, box.width, card.width, offX, viewport.width);
+      top = aroundAxis(row, box.top, box.height, card.height, offY, viewport.height);
+    }
   } else {
     left = col < 0 ? offX : col > 0 ? viewport.width - card.width - offX : (viewport.width - card.width) / 2 + offX;
     top = row < 0 ? offY : row > 0 ? viewport.height - card.height - offY : (viewport.height - card.height) / 2 + offY;

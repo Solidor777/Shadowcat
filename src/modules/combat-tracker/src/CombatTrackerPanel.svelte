@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, createArrowGroup, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, createArrowGroup, scrollFade, type NoticeHandle, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
@@ -56,6 +56,9 @@
     return doc.name;
   }
 
+  /** The own-turn notice while it is showing, so the turn ending can close it. */
+  let ownTurnNotice: NoticeHandle | null = null;
+
   /**
    * Posts the own-turn notice, naming the combatant when a name resolves.
    * @param combatantId The combatant whose turn started.
@@ -72,11 +75,19 @@
       [],
       nameOf,
     )[0];
-    ctx.notify(row?.name ? ctx.t("combatTracker.yourTurnNamed", { name: row.name }) : ctx.t("combatTracker.yourTurn"), "info");
+    ownTurnNotice?.dismiss();
+    ownTurnNotice = ctx.notify(row?.name ? ctx.t("combatTracker.yourTurnNamed", { name: row.name }) : ctx.t("combatTracker.yourTurn"), "info");
   }
 
   onMount(() => {
-    badge.bind((combatantId) => ctx.documents.get(combatantId)?.owner === ctx.selfId && ctx.role !== "gm", notifyOwnTurn);
+    badge.bind(
+      (combatantId) => ctx.documents.get(combatantId)?.owner === ctx.selfId && ctx.role !== "gm",
+      notifyOwnTurn,
+      () => {
+        ownTurnNotice?.dismiss();
+        ownTurnNotice = null;
+      },
+    );
   });
 
   const combats = $derived.by((): WireDocument[] => {
@@ -295,7 +306,7 @@
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
     <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
-    <div class="body" bind:this={bodyEl}>
+    <div class="body" bind:this={bodyEl} use:scrollFade>
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}
           <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">

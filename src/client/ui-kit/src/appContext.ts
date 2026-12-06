@@ -29,6 +29,19 @@ export type PluralFunc = (key: string, count: number, params?: Record<string, st
  * adapter supplies a reactive implementation). */
 export type CompareFunc = (a: string, b: string) => number;
 
+/** The handle `AppContext.notify` returns for one posted notice.
+ * @example
+ * ```ts
+ * declare const ctx: AppContext;
+ * const notice = ctx.notify("Saved");
+ * notice.dismiss();
+ * ```
+ */
+export interface NoticeHandle {
+  /** Closes the notice if it is still showing. */
+  dismiss(): void;
+}
+
 /** The handle `AppContext.notifyProgress` returns for one in-flight operation. */
 export interface ProgressNotification {
   /** The notification's id in the shared notification center. */
@@ -219,15 +232,17 @@ export interface AppContext {
    * a developer-facing diagnostic sink only. Not itself an i18n lookup; resolve any key via `t`
    * before calling this.
    * @param message The message text, already resolved/interpolated.
-   * @param level Severity, driving visual treatment; defaults to `"warning"` (the class of message
-   * this channel exists for is more often a warning than a pure info toast).
+   * @param level Severity, driving visual treatment; a call that names none is `"info"`, and an
+   * info notice closes by itself after 5 seconds.
    * @param placement Where the notice shows; notices with equal placements stack together. Absent,
-   * the notice takes the default spot at the stage's top-left.
+   * the notice takes the default spot inside the stage canvas's bottom-right corner, stacking upward; on
+   * the compact (phone) layout it takes the top-left spot under the top bar (`defaultCardPlacement`).
    * @param action An optional call-to-action button (`{ label, run, key? }`, label already resolved). A notice
    * with an action stays up until the user presses the button or dismisses it, and pressing the button runs
    * `run` and closes the notice. With a `key` (a superseding offer) the notice also closes by itself after
-   * 15 seconds, and a newer notice with the same key and placement replaces it. */
-  notify: (message: string, level?: NotificationLevel, placement?: CardPlacement, action?: NonNullable<Notification["action"]>) => void;
+   * 15 seconds, and a newer notice with the same key and placement replaces it.
+   * @returns A handle whose `dismiss` closes the notice if it is still showing. */
+  notify: (message: string, level?: NotificationLevel, placement?: CardPlacement, action?: NonNullable<Notification["action"]>) => NoticeHandle;
   /** Shows an info-level progress notification and returns the handle that ends it. Writes to the
    * same notification center as `notify`; the host never auto-dismisses it, so the caller MUST call
    * `dismiss` when the operation settles (success or failure).

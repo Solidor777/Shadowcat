@@ -39,9 +39,10 @@ export function placementKey(placement: CardPlacement | undefined): string {
     screen,
     element?.id ?? null,
     element?.spot ?? null,
+    element?.inside ?? null,
     offset?.x ?? null,
     offset?.y ?? null,
-    compact === undefined ? null : [compact.screen, compact.element?.id ?? null, compact.element?.spot ?? null, compact.offset?.x ?? null, compact.offset?.y ?? null],
+    compact === undefined ? null : [compact.screen, compact.element?.id ?? null, compact.element?.spot ?? null, compact.element?.inside ?? null, compact.offset?.x ?? null, compact.offset?.y ?? null],
   ]);
 }
 

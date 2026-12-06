@@ -132,10 +132,10 @@
 {/each}
 
 <style lang="scss">
-  // The card's `left` and `top` come from `placedCard`; the default spot is the stage's top-left, right of
-  // the tool rail and below the top bar and the stage's floor-button row (`defaultCardPlacement`). Panels
-  // dock full width along the bottom on a portrait tablet and in the right column elsewhere, so a stack at
-  // a bottom or right default would cover panel controls (the chat composer, a settings panel's buttons).
+  // The card's `left` and `top` come from `placedCard`; the default spot is the stage canvas's bottom-right
+  // corner, inside the canvas (`defaultCardPlacement`), and the stack grows upward. The canvas is the
+  // area no docked panel covers, so notices stand clear of panel controls (the chat composer, a settings
+  // panel's buttons). On the compact layout the default is the top-left of the screen.
   .sc-notify-host {
     position: fixed;
     z-index: var(--z-popover);

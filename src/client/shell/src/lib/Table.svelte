@@ -3,6 +3,7 @@
   import { t, plural, compare } from "@shadowcat/ui-kit";
   import type { TlsStatus } from "@shadowcat/types";
   import { consoleLogger } from "@shadowcat/core";
+  import { notifyWith } from "./notify";
   import { createSubscriber } from "svelte/reactivity";
   import { untrack } from "svelte";
   import { logout } from "./api";
@@ -10,6 +11,9 @@
   import { getPanelLayout, setPanelLayout, getNamedLayouts, setNamedLayouts, getSheetSizes, setSheetSize, getChatRead, setChatRead, getChatHistory, pushChatHistory, getDefaultActor, setDefaultActor, resetSessionState } from "./sessionState.svelte";
   import type { WorldSession } from "./worldSession.svelte";
   import { createPresentedNoteHandler } from "./presentedNote";
+
+  /** The notice function every context built here shares; no level means info. */
+  const notify = notifyWith((...a) => notifications.push(...a), (id) => notifications.dismiss(id));
 
   // `PanelHost` binds the real implementation into this bridge at its own
   // mount (later than `Table`'s own init); calls made before that bind are
@@ -99,7 +103,7 @@
     selfId: session.selfId,
     canEdit: (doc, path) => session.canEdit(doc, path),
     logger: consoleLogger(),
-    notify: (message, level) => notifications.push(level ?? "warning", message),
+    notify,
   });
 
   // Boot restore: re-open every persisted sheet whose document resolves. Sheets are
@@ -119,7 +123,7 @@
     documents: session.documents,
     selfId: session.selfId,
     openDocument: (ref) => sheets.openDocument(ref),
-    notify: (message, level) => notifications.push(level ?? "warning", message),
+    notify,
     t,
   });
   $effect(() => session.onPresentNote(onPresentNote));
@@ -152,7 +156,7 @@
     canCreate: (docType) => session.canCreate(docType),
     canDelete: (doc) => session.canDelete(doc),
     openDocument: (ref) => sheets.openDocument(ref),
-    notify: (message, level, placement, action) => notifications.push(level ?? "warning", message, action, undefined, placement),
+    notify,
     notifyProgress: (message, progress) => {
       const id = notifications.push("info", message, undefined, progress);
       return {

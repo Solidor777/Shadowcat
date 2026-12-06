@@ -12,7 +12,7 @@
   const { t } = getAppContext();
 </script>
 
-<!-- Placed like the tour offer, at the shell's default card spot. Tells the user how to start a tour later. It appears when a tour the user started ends, takes no
+<!-- Placed like the tour offer, at the shell's default card spot (the stage canvas's bottom-right corner). Tells the user how to start a tour later. It appears when a tour the user started ends, takes no
      focus, and goes away only through its button. -->
 <section class="hint" use:placedCard data-testid="tour-hint" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.hint.message")}</p>
@@ -24,7 +24,7 @@
 <style lang="scss">
   .hint {
     position: fixed;
-    // `placedCard` sets `left` and `top`. Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a portrait tablet.
+    // `placedCard` sets `left` and `top`. Narrower than a notice, so the stage's corner card leaves the stage's centre clear.
     max-width: min(18rem, calc(100vw - var(--space-3) * 2));
     // One layer under `--z-popover`, so a menu or popover the user opens (the panel launcher) draws over this card.
     z-index: calc(var(--z-popover) - 1);

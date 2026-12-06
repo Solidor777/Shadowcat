@@ -144,7 +144,7 @@
   function quickDraw(doc: WireDocument): void {
     if (channel === null) return;
     ctx.chat.drawTable({ tableId: doc.id, channel, count: 1 }).catch((e) => {
-      ctx.notify(String(e instanceof Error ? e.message : e));
+      ctx.notify(String(e instanceof Error ? e.message : e), "error");
     });
   }
 

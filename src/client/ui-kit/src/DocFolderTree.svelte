@@ -395,7 +395,7 @@
       await onDelete(folder, choiceId);
       if (selectedFolder === folder.id) onSelectFolder(null);
     } catch (e) {
-      ctx.notify(t(labels.error, { message: String(e) }));
+      ctx.notify(t(labels.error, { message: String(e) }), "error");
     }
   }
 

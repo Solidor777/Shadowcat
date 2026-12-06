@@ -12,8 +12,8 @@
   const { t } = getAppContext();
 </script>
 
-<!-- A dismissible card at the shell's default card spot (the stage's top-left, below the notice stack and the
-     floor-button row; see `defaultCardPlacement`), spanning the width on a narrow screen. It never takes
+<!-- A dismissible card at the shell's default card spot (the stage canvas's bottom-right corner, stacked with the
+     notices; see `defaultCardPlacement`), spanning the width on a narrow screen. It never takes
      focus or blocks input: the only ways it goes away are its three buttons. -->
 <section class="offer" use:placedCard data-testid="tour-offer" aria-label={t("onboarding.offer.label")}>
   <p class="message">{t("onboarding.offer.message")}</p>
@@ -33,7 +33,7 @@
 <style lang="scss">
   .offer {
     position: fixed;
-    // `placedCard` sets `left` and `top`. Narrower than a notice: the empty-scene button sits at the stage's centre, and a wider card reaches it on a landscape tablet. The message names where tours live, which adds a line, so the card is narrower still than the hint.
+    // `placedCard` sets `left` and `top`. Narrower than a notice, so the stage's corner card leaves the stage's centre clear. The message names where tours live, which adds a line, so the card is narrower still than the hint.
     max-width: min(15rem, calc(100vw - var(--space-3) * 2));
     // One layer under `--z-popover`, so a menu or popover the user opens (the panel launcher) draws over this card.
     z-index: calc(var(--z-popover) - 1);
