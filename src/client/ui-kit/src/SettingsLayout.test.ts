@@ -1,11 +1,14 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, fireEvent, cleanup, screen } from "@testing-library/svelte";
+import { render, fireEvent, cleanup, screen, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import Harness from "./__fixtures__/SettingsLayoutHarness.svelte";
 import SavedHarness from "./__fixtures__/SettingsSavedHarness.svelte";
+import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { i18n } from "./i18n.svelte";
+import type { ImportPlan, SettingsFile, SettingsScope, SettingsTransfer } from "./settingsTransfer";
 
-const device = vi.hoisted(() => ({ value: "pc" as "pc" | "tablet" | "phone" }));
-vi.mock("./deviceClass.svelte", () => ({ deviceClass: () => device.value }));
+/** The jsdom `clientWidth` descriptor captured before any test replaces it. */
+const originalClientWidth = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
 
 /** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
 const originalScrollIntoView = Element.prototype.scrollIntoView;
@@ -14,6 +17,15 @@ const scrolledSections: { el: Element; options: unknown }[] = [];
 
 beforeEach(() => {
   scrolledSections.length = 0;
+  // jsdom reports a clientWidth of 0 for every element, so the layout root reads the width the harness
+  // declares on its wrapper; an undeclared width stays 0, the "not measured yet" reading.
+  Object.defineProperty(Element.prototype, "clientWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.dataset.testid !== "settings-layout") return 0;
+      return parseFloat(this.closest<HTMLElement>("[data-testid='settings-harness']")?.style.width ?? "") || 0;
+    },
+  });
   Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
     scrolledSections.push({ el: this, options });
   };
@@ -21,12 +33,17 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  device.value = "pc";
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  if (originalClientWidth === undefined) Reflect.deleteProperty(Element.prototype, "clientWidth");
+  else Object.defineProperty(Element.prototype, "clientWidth", originalClientWidth);
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
   if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   else Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
-/** The category names in the category list or tab row, in order. */
+/** The category names in the category list, in order. */
 function categoryNames(container: HTMLElement): string[] {
   return [...container.querySelectorAll("[data-category]")].map((el) => el.textContent?.trim() ?? "");
 }
@@ -159,20 +176,6 @@ describe("SettingsLayout", () => {
     expect(container.querySelector("[data-category='all']")!.getAttribute("aria-current")).toBe("page");
     expect(onCategoryShown).toHaveBeenCalledTimes(1);
   });
-
-  it("renders the categories as tabs with arrow-key movement on a touch device", async () => {
-    device.value = "tablet";
-    const { container } = render(Harness);
-    const tabs = screen.getAllByRole("tab");
-    expect(screen.getByRole("tablist")).toBeTruthy();
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["All settings", "General", "Appearance", "Languages"]);
-    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
-    tabs[0]!.focus();
-    await fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(tabs[1]);
-    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector("[role='tabpanel']")).not.toBeNull();
-  });
 });
 
 describe("SettingsLayout arrow keys", () => {
@@ -228,5 +231,329 @@ describe("SettingsLayout saved note", () => {
     await fireEvent.click(screen.getByLabelText("Toggle"));
     await fireEvent.click(container.querySelector("[data-category='other']")!);
     expect(screen.getByRole("status").textContent).toBe("");
+  });
+});
+
+/**
+ * Makes `el` report more content below its visible box, then fires a scroll so the scroll-fade action
+ * re-reads its edges.
+ * @param el The scroller to give overflow.
+ * @example
+ * overflowBottom(screen.getByTestId("settings-content"));
+ */
+function overflowBottom(el: HTMLElement): void {
+  Object.defineProperty(el, "scrollHeight", { configurable: true, value: 1000 });
+  Object.defineProperty(el, "clientHeight", { configurable: true, value: 100 });
+  Object.defineProperty(el, "scrollTop", { configurable: true, writable: true, value: 0 });
+  el.dispatchEvent(new Event("scroll"));
+}
+
+describe("SettingsLayout wide", () => {
+  it("wide: the section search and the settings search are outside their scrollers", () => {
+    render(Harness);
+    const list = screen.getByTestId("settings-section-list");
+    const content = screen.getByTestId("settings-content");
+    const sectionSearch = screen.getByTestId("settings-section-search");
+    const settingsSearch = screen.getByTestId("settings-search");
+    expect(list.contains(sectionSearch)).toBe(false);
+    expect(content.contains(settingsSearch)).toBe(false);
+    expect(content.contains(sectionSearch)).toBe(false);
+    expect(list.contains(settingsSearch)).toBe(false);
+  });
+
+  it("wide: the section list and the settings content are separate scrollers with scroll fade", async () => {
+    render(Harness);
+    const list = screen.getByTestId("settings-section-list");
+    const content = screen.getByTestId("settings-content");
+    expect(list.contains(content)).toBe(false);
+    expect(content.contains(list)).toBe(false);
+    overflowBottom(list);
+    overflowBottom(content);
+    await vi.waitFor(() => expect(list.getAttribute("data-fade-bottom")).toBe("true"));
+    await vi.waitFor(() => expect(content.getAttribute("data-fade-bottom")).toBe("true"));
+  });
+
+  it("the section search keeps a category whose section label matches", async () => {
+    const { container } = render(Harness);
+    await fireEvent.input(screen.getByTestId("settings-section-search"), { target: { value: "PASSWORD" } });
+    expect(categoryNames(container)).toEqual(["All settings", "General"]);
+  });
+
+  it("choosing a section button scrolls the content to that section", async () => {
+    const { container } = render(Harness);
+    expect(container.querySelectorAll("button[data-subsection]")).toHaveLength(0);
+    await fireEvent.click(container.querySelector("[data-category='general']")!);
+    const subsections = [...container.querySelectorAll<HTMLElement>("button[data-subsection]")];
+    expect(subsections.map((el) => el.textContent?.trim())).toEqual(["Session", "Change password"]);
+    scrolledSections.length = 0;
+    await fireEvent.click(subsections[1]!);
+    const sections = [...container.querySelectorAll(".sc-settings-section")];
+    expect(scrolledSections.map((s) => s.el)).toEqual([sections[1]]);
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect([...container.querySelectorAll("button[data-subsection]")].map((el) => el.textContent?.trim())).toEqual(["Theme section"]);
+  });
+
+  it("a width of 0 is wide", () => {
+    render(Harness);
+    expect(screen.getByTestId("settings-section-list")).toBeTruthy();
+    expect(screen.queryByTestId("settings-section-button")).toBeNull();
+  });
+
+});
+
+describe("SettingsLayout narrow", () => {
+  it("narrow: shows a section button reading category and section, above the settings search", async () => {
+    render(Harness, { props: { width: 500, requestedCategory: "appearance" } });
+    await tick();
+    const button = screen.getByTestId("settings-section-button");
+    expect(button.textContent).toContain("Appearance");
+    expect(button.textContent).toContain("Theme section");
+    expect(button.getAttribute("aria-label")).toBe("Choose section");
+    expect(button.compareDocumentPosition(screen.getByTestId("settings-search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("settings-section-list")).toBeNull();
+  });
+
+  it("narrow: the section button opens a popover with the section search and list, and choosing closes it", async () => {
+    const { container } = render(Harness, { props: { width: 500 } });
+    expect(screen.queryByTestId("settings-section-popover")).toBeNull();
+    await fireEvent.click(screen.getByTestId("settings-section-button"));
+    const popover = await screen.findByTestId("settings-section-popover");
+    expect(within(popover).getByTestId("settings-section-search")).toBeTruthy();
+    expect(within(popover).getByTestId("settings-section-list")).toBeTruthy();
+    await fireEvent.click(popover.querySelector("[data-category='general']")!);
+    await vi.waitFor(() => expect(screen.queryByTestId("settings-section-popover")).toBeNull());
+    expect(screen.getByTestId("settings-section-button").textContent).toContain("General");
+    scrolledSections.length = 0;
+    await fireEvent.click(screen.getByTestId("settings-section-button"));
+    const reopened = await screen.findByTestId("settings-section-popover");
+    await fireEvent.click(reopened.querySelector("button[data-subsection]:not(:first-of-type)")!);
+    await vi.waitFor(() => expect(screen.queryByTestId("settings-section-popover")).toBeNull());
+    expect(screen.getByTestId("settings-section-button").textContent).toContain("Change password");
+    expect(scrolledSections.map((s) => s.el)).toEqual([container.querySelectorAll(".sc-settings-section")[1]]);
+  });
+
+  it("has no tablist", () => {
+    render(Harness);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    cleanup();
+    render(Harness, { props: { width: 500 } });
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+});
+
+/** The pieces a toolbar test needs from a fake transfer. */
+interface FakeTransfer {
+  /** The transfer handed to the layout. */
+  transfer: SettingsTransfer;
+  /** The `exportFile` spy. */
+  exportFile: ReturnType<typeof vi.fn>;
+  /** The `importFile` spy. */
+  importFile: ReturnType<typeof vi.fn>;
+  /** The `resetAll` spy. */
+  resetAll: ReturnType<typeof vi.fn>;
+  /** The `resetSection` spy. */
+  resetSection: ReturnType<typeof vi.fn>;
+}
+
+/** The result every fake `importFile` returns: three applied keys, one module kept unused, one key skipped. */
+const IMPORT_PLAN: ImportPlan = {
+  core: {},
+  modules: {},
+  unused: [{ moduleId: "mod-x", version: "1.0.0", reason: "not-enabled" }],
+  skipped: [{ moduleId: "core", key: "theme", reason: "invalid" }],
+  appliedCount: 3,
+};
+
+/**
+ * Builds the settings file a fake transfer exports for `scope`.
+ * @param scope The scope the file names.
+ * @returns A well-formed file holding one core key.
+ * @example
+ * const file = fileFor("user");
+ */
+function fileFor(scope: SettingsScope): SettingsFile {
+  return { format: "shadowcat-settings", formatVersion: 1, scope, core: { theme: "slate-dark" }, modules: {} };
+}
+
+/**
+ * Builds a fake transfer whose methods are spies; only the Appearance category can reset a section.
+ * @param scope The scope the fake covers.
+ * @returns The transfer and its spies.
+ * @example
+ * const { transfer, importFile } = fakeTransfer("user");
+ */
+function fakeTransfer(scope: SettingsScope = "user"): FakeTransfer {
+  const exportFile = vi.fn(async () => fileFor(scope));
+  const importFile = vi.fn(async (_file: SettingsFile) => IMPORT_PLAN);
+  const resetAll = vi.fn(async () => {});
+  const resetSection = vi.fn(async (_categoryId: string) => {});
+  const transfer: SettingsTransfer = {
+    scope,
+    fileName: () => "shadowcat-" + scope + "-settings.json",
+    exportFile,
+    importFile,
+    resetAll,
+    resetSection,
+    canResetSection: (categoryId) => categoryId === "appearance",
+  };
+  return { transfer, exportFile, importFile, resetAll, resetSection };
+}
+
+/**
+ * Renders the harness with a transfer inside a context that translates to English and records notices.
+ * @param transfer The transfer the layout gets.
+ * @returns The render result and the `notify` spy.
+ * @example
+ * const { notify } = renderWithTransfer(fakeTransfer().transfer);
+ */
+function renderWithTransfer(transfer: SettingsTransfer): ReturnType<typeof render> & { notify: ReturnType<typeof vi.fn> } {
+  const notify = vi.fn();
+  const context = setAppContextForTest({ t: (key, params) => i18n.t(key, params), notify });
+  return { ...render(Harness, { props: { transfer }, context }), notify };
+}
+
+/**
+ * Chooses `text` as the file in the import input.
+ * @param text The file's content.
+ * @example
+ * await chooseFile("{}");
+ */
+async function chooseFile(text: string): Promise<void> {
+  const file = new File([text], "settings.json", { type: "application/json" });
+  await fireEvent.change(screen.getByTestId("settings-import-input"), { target: { files: [file] } });
+}
+
+/**
+ * Reads a blob as text.
+ * @param blob The blob to read.
+ * @returns The blob's text.
+ * @example
+ * const text = await readBlob(new Blob(["x"]));
+ */
+function readBlob(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+/**
+ * Finds the open confirm dialog and returns its title text.
+ * @returns The dialog's heading.
+ * @example
+ * expect(await dialogTitle()).toBe("Import settings?");
+ */
+async function dialogTitle(): Promise<string> {
+  const dialog = await screen.findByTestId("confirm-dialog");
+  return within(dialog).getByRole("heading").textContent ?? "";
+}
+
+describe("SettingsLayout transfer toolbar", () => {
+  it("shows Export, Import and Reset all, and Reset section only when the section can reset", async () => {
+    const { container } = renderWithTransfer(fakeTransfer().transfer);
+    expect(screen.getByTestId("settings-transfer")).toBeTruthy();
+    expect(screen.getByTestId("settings-export").textContent?.trim()).toBe("Export");
+    expect(screen.getByTestId("settings-import").textContent?.trim()).toBe("Import");
+    expect(screen.getByTestId("settings-reset-all").textContent?.trim()).toBe("Reset all");
+    expect(screen.queryByTestId("settings-reset-section")).toBeNull();
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    expect(screen.getByTestId("settings-reset-section").textContent?.trim()).toBe("Reset section");
+    await fireEvent.click(container.querySelector("[data-category='general']")!);
+    expect(screen.queryByTestId("settings-reset-section")).toBeNull();
+  });
+
+  it("Export downloads a file named by fileName() holding the exported file", async () => {
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), "blob:settings"));
+    URL.revokeObjectURL = vi.fn();
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+    const fake = fakeTransfer();
+    renderWithTransfer(fake.transfer);
+    await fireEvent.click(screen.getByTestId("settings-export"));
+    await vi.waitFor(() => expect(clicked).toHaveLength(1));
+    expect(clicked[0]!.download).toBe(fake.transfer.fileName());
+    expect(JSON.parse(await readBlob(blobs[0]!))).toEqual(fileFor("user"));
+  });
+
+  it("Import asks for confirmation before it changes anything", async () => {
+    const fake = fakeTransfer();
+    renderWithTransfer(fake.transfer);
+    await chooseFile(JSON.stringify(fileFor("user")));
+    expect(await dialogTitle()).toBe("Import settings?");
+    expect(fake.importFile).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(fake.importFile).toHaveBeenCalledTimes(1));
+    expect(fake.importFile).toHaveBeenCalledWith(fileFor("user"));
+  });
+
+  it("Import cancelled changes nothing", async () => {
+    const fake = fakeTransfer();
+    renderWithTransfer(fake.transfer);
+    await chooseFile(JSON.stringify(fileFor("user")));
+    await screen.findByTestId("confirm-dialog");
+    await fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+    await vi.waitFor(() => expect(screen.queryByTestId("confirm-dialog")).toBeNull());
+    expect(fake.importFile).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("settings-transfer-summary")).toBeNull();
+  });
+
+  it("Import shows a summary of applied, unused and skipped, and a user import reloads the page on Done", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    renderWithTransfer(fakeTransfer("user").transfer);
+    await chooseFile(JSON.stringify(fileFor("user")));
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    const summary = await screen.findByTestId("settings-transfer-summary");
+    expect(summary.textContent).toContain("3 applied");
+    expect(screen.getByTestId("settings-summary-unused").textContent).toContain("mod-x");
+    expect(screen.getByTestId("settings-summary-skipped").textContent).toContain("theme");
+    expect(reload).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId("settings-summary-close"));
+    expect(screen.queryByTestId("settings-transfer-summary")).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a world import closes the summary without reloading the page", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    renderWithTransfer(fakeTransfer("world").transfer);
+    await chooseFile(JSON.stringify(fileFor("world")));
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await screen.findByTestId("settings-transfer-summary");
+    await fireEvent.click(screen.getByTestId("settings-summary-close"));
+    expect(screen.queryByTestId("settings-transfer-summary")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("a bad file shows the import error notice and changes nothing", async () => {
+    const fake = fakeTransfer();
+    const { notify } = renderWithTransfer(fake.transfer);
+    await chooseFile("this is not json");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("This file cannot be imported here", "error"));
+    expect(fake.importFile).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("settings-transfer-summary")).toBeNull();
+  });
+
+  it("Reset all and Reset section each ask for confirmation, then call resetAll or resetSection(activeId)", async () => {
+    const fake = fakeTransfer();
+    const { container } = renderWithTransfer(fake.transfer);
+    await fireEvent.click(screen.getByTestId("settings-reset-all"));
+    expect(await dialogTitle()).toBe("Reset all settings?");
+    expect(fake.resetAll).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(fake.resetAll).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(container.querySelector("[data-category='appearance']")!);
+    await fireEvent.click(screen.getByTestId("settings-reset-section"));
+    expect(await dialogTitle()).toBe("Reset this section?");
+    expect(fake.resetSection).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(fake.resetSection).toHaveBeenCalledWith("appearance"));
+    expect(fake.resetSection).toHaveBeenCalledTimes(1);
   });
 });
