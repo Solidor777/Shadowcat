@@ -2954,6 +2954,34 @@ test("apply() clamps a persisted zone size to the host it opens on", () => {
   expect(addGroupSpy).toHaveBeenCalledWith(expect.objectContaining({ initialWidth: 512, initialHeight: 512 }));
 });
 
+test("apply() sizes a new zone's groups to the tree's fractions and leaves a dragged sash alone afterwards", () => {
+  const eng = engineOnHost(["chat", "assets", "notes"], 1366, 600);
+  const sized: Array<{ id: string; size: { height?: number } }> = [];
+  const addGroup = eng.debugApi!.addGroup.bind(eng.debugApi!);
+  vi.spyOn(eng.debugApi!, "addGroup").mockImplementation((options) => {
+    const group = addGroup(options);
+    vi.spyOn(group.api, "setSize").mockImplementation((size) => {
+      if (size.height !== undefined) sized.push({ id: group.id, size });
+    });
+    return group;
+  });
+  let layout = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets" }, { id: "notes" }]);
+  layout = applyOp(layout, { op: "dock", id: "assets", zone: "right", group: "new" });
+  layout = applyOp(layout, { op: "dock", id: "notes", zone: "right", group: "new" });
+  layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 0, size: 2 / 3 });
+  layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 1, size: 1 / 6 });
+  layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 2, size: 1 / 6 });
+  eng.apply(layout.expanded, new Map());
+  expect(sized).toEqual([
+    { id: "sc-group:chat", size: { height: 400 } },
+    { id: "sc-group:assets", size: { height: 100 } },
+  ]);
+
+  sized.length = 0;
+  eng.apply(layout.expanded, new Map());
+  expect(sized).toEqual([]);
+});
+
 test("apply() re-sizes an existing zone group when the tree changes the zone size", () => {
   const eng = engineOnHost(["chat"], 1366, 768);
   const first = applyOp(defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]), {

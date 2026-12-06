@@ -172,6 +172,14 @@ function clampFloatingRectToContainer(rect: Rect, containerW: number, containerH
   return { x: 0, y: 0, w, h };
 }
 
+/** A live group of a zone with the share of the zone's extent the layout tree gives it. */
+interface StackedGroup {
+  /** The live dockview group. */
+  group: IDockviewGroupPanel;
+  /** The group's fraction of the zone, from the layout tree. */
+  fraction: number;
+}
+
 /** The dockview root element's current measurable content box — `#hostSize`'s
  * return shape. */
 interface FloatingContainerSize {
@@ -2175,6 +2183,9 @@ export class DockviewEngine implements EngineAdapter {
       for (const zone of ZONE_IDS) {
         const zoneNode = expanded.zones[zone];
         let previousGroupIdInZone: string | null = null;
+        /** The zone's live groups in stack order with the tree fraction each takes, and whether this pass created any. */
+        const stacked: StackedGroup[] = [];
+        let createdInZone = false;
 
         zoneNode.groups.forEach((groupNode, index) => {
           // Stage-relocation guard: a tree group whose tabs are entirely the
@@ -2234,6 +2245,7 @@ export class DockviewEngine implements EngineAdapter {
                   initialWidth: zonePx,
                   initialHeight: zonePx,
                 });
+            createdInZone = true;
             this.#groupZone.set(groupId, zone);
             this.#groupResizeSubs.set(
               groupId,
@@ -2245,6 +2257,7 @@ export class DockviewEngine implements EngineAdapter {
             );
           }
           previousGroupIdInZone = groupId;
+          stacked.push({ group, fraction: groupNode.size });
 
           groupNode.tabs.forEach((tabId, tabIndex) => {
             // Same stage-relocation guard as above, per-tab: never let the tree
@@ -2289,6 +2302,7 @@ export class DockviewEngine implements EngineAdapter {
             activePanel.api.setActive();
           }
         });
+        if (createdInZone) this.#applyGroupFractions(zone, zoneNode.size, stacked);
       }
 
       // Read ONCE per reconcile (same host container for every floating panel this pass
@@ -2394,6 +2408,31 @@ export class DockviewEngine implements EngineAdapter {
       this.#applying = false;
     }
     for (const listener of [...this.#collapseListeners]) listener();
+  }
+
+  /** Sizes a zone's stacked groups to the tree's fractions. Dockview splits a group added below another
+   * evenly with it, and `resizeGroup` flows only from the live layout to the tree, so a fraction the tree
+   * already holds (the short-screen main-group share, a saved layout) reaches the screen only through this
+   * call. The stack's extent is the host height for a side zone and the zone's px size for the bottom
+   * zone; the last group takes the remainder. Runs only when the pass created a group, so a dragged
+   * sash is never reset.
+   * @param zone The zone whose groups are sized.
+   * @param zonePx The zone's tree px size.
+   * @param stacked The zone's live groups in stack order with each one's tree fraction.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from apply()'s zone loop
+   * declare const zoneGroups: Array<{ group: import("dockview-core").IDockviewGroupPanel; fraction: number }>;
+   * this.#applyGroupFractions("right", 410, zoneGroups);
+   * ```
+   */
+  #applyGroupFractions(zone: ZoneId, zonePx: number, stacked: StackedGroup[]): void {
+    const host = this.#hostSize();
+    if (!host || stacked.length < 2) return;
+    const extent = zone === "bottom" ? clampZoneSize(zone, zonePx, { width: host.w, height: host.h }) : host.h;
+    for (const { group, fraction } of stacked.slice(0, -1)) {
+      group.api.setSize({ height: Math.round(extent * fraction) });
+    }
   }
 
   /** Renders the bottom zone collapsed to its tab strip or expanded to its tree `size`. A collapsed
