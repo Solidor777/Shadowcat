@@ -318,7 +318,7 @@ describe("CombatHeader rolls", () => {
 
   it("a roll button notifies instead of rolling when no channel is configured", async () => {
     const c = combat();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c), rows: [actorRow("npc", null)], notify });
     await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
     expect(combatApi.calls.roll).toBeUndefined();

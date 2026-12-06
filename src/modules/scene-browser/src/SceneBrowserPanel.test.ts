@@ -207,7 +207,7 @@ describe("SceneBrowserPanel", () => {
     const notices: { message: string; level: unknown; action?: { label: string; run: () => void } }[] = [];
     const context = setAppContextForTest({
       documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops),
-      notify: (message, level, _placement, action) => notices.push({ message, level, action }),
+      notify: (message, level, _placement, action) => { notices.push({ message, level, action }); return { dismiss() {} }; },
     });
     const utils = render(SceneBrowserPanel, { context });
     await chooseFromMenu(utils, 1, "activate"); // activate sB while sA is active
@@ -255,7 +255,7 @@ describe("SceneBrowserPanel", () => {
     const context = setAppContextForTest({
       documents: store, store, role: "gm", world: "w1", dispatchIntent: (ops) => sent.push(ops as never),
       setGmViewedScene: (id) => roams.push(id),
-      notify: (message, _level, _placement, action) => notices.push({ message, action }),
+      notify: (message, _level, _placement, action) => { notices.push({ message, action }); return { dismiss() {} }; },
     });
     const { getByRole } = render(SceneBrowserPanel, { context });
     await fireEvent.click(getByRole("button", { name: /create/i }));
@@ -274,7 +274,7 @@ describe("SceneBrowserPanel", () => {
       t: (key, params) => (params?.n !== undefined ? key + ":" + params.n : params?.name !== undefined ? key + "|" + params.name : key),
       // The live session applies an optimistic create to the store before dispatchIntent returns.
       dispatchIntent: (ops) => store.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 1, ops } as never),
-      notify: (message) => notices.push(message),
+      notify: (message) => { notices.push(message); return { dismiss() {} }; },
     });
     const { getByRole, container } = render(SceneBrowserPanel, { context });
     await fireEvent.click(getByRole("button", { name: /create/i }));

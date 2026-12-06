@@ -176,7 +176,7 @@ describe("ChatPanel — GM channel editor visibility", () => {
 
   it("removing the LAST channel is refused client-side with a notification, no dispatch", async () => {
     const dispatchIntent = vi.fn();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     const store = storeWith(buildChannelRegistryDoc("w1", { general: { name: "General" } }, "creg1"));
     render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, dispatchIntent, notify, contributions: new ContributionRegistry() }) });
     await fireEvent.click(screen.getByLabelText("chat.channels.edit"));

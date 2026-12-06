@@ -700,7 +700,7 @@ test("a rejected move outcome raises one warning notice; executed and truncated 
     context: setAppContextForTest({
       subscribeScene: () => ({ unsubscribe() {} }),
       t: (k) => k,
-      notify: (message, level) => { notices.push({ message, level }); },
+      notify: (message, level) => { notices.push({ message, level }); return { dismiss() {} }; },
       onMoveOutcome: (cb) => {
         capturedCb = cb;
         return () => { capturedCb = null; };
@@ -725,7 +725,7 @@ test("a rejected move outcome flagged paused raises the paused notice, not the g
     context: setAppContextForTest({
       subscribeScene: () => ({ unsubscribe() {} }),
       t: (k) => k,
-      notify: (message) => { notices.push(message); },
+      notify: (message) => { notices.push(message); return { dismiss() {} }; },
       onMoveOutcome: (cb) => {
         capturedCb = cb;
         return () => { capturedCb = null; };
@@ -747,7 +747,7 @@ test("rejections sharing one gesture raise one notice; a new gesture or a gestur
     context: setAppContextForTest({
       subscribeScene: () => ({ unsubscribe() {} }),
       t: (k) => k,
-      notify: (message) => { notices.push(message); },
+      notify: (message) => { notices.push(message); return { dismiss() {} }; },
       onMoveOutcome: (cb) => {
         capturedCb = cb;
         return () => { capturedCb = null; };
@@ -1746,7 +1746,7 @@ async function renderHeldStage(): Promise<{ container: HTMLElement; notices: { m
       documents: sceneDocs({ grid: { kind: "square", size: 100 } }),
       viewedSceneId: "s1",
       subscribeScene: () => ({ unsubscribe() {} }),
-      notify: (message, level) => { notices.push({ message, level }); },
+      notify: (message, level) => { notices.push({ message, level }); return { dismiss() {} }; },
     }),
   });
   const host = container.querySelector(".stage-host") as HTMLElement;

@@ -264,7 +264,7 @@ test("the wall editor's proximity controls write the whole /engine/proximity tie
   renderWithRail(InspectorPanel, {
     context: inspectorContext({
       role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops),
-      notify: (message, level) => notified.push({ message, level }),
+      notify: (message, level) => { notified.push({ message, level }); return { dismiss() {} }; },
     }),
   });
   tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);

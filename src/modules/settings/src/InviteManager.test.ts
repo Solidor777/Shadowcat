@@ -69,7 +69,7 @@ describe("InviteManager", () => {
   });
 
   it("copies the code with the shared helper and announces it", async () => {
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
     await fireEvent.click(screen.getByText("settings.invites.mint"));
     await screen.findByLabelText("settings.invites.code");
@@ -81,7 +81,7 @@ describe("InviteManager", () => {
 
   it("shows the fallback line and a selected read-only field when the copy fails", async () => {
     vi.mocked(copyText).mockResolvedValueOnce(false);
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", notify }) });
     await fireEvent.click(screen.getByText("settings.invites.mint"));
     await screen.findByLabelText("settings.invites.code");

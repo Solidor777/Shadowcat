@@ -411,7 +411,7 @@ describe("NoteSheet present to players", () => {
       canEdit: () => true,
       dispatchIntent: (ops) => intents.push(ops),
       notes: { present },
-      notify: (m) => notices.push(m),
+      notify: (m) => { notices.push(m); return { dismiss() {} }; },
     });
     const view = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
     return { ...view, intents, notices };
@@ -454,7 +454,7 @@ describe("NoteSheet present to players", () => {
         plural,
         canEdit: () => true,
         notes: { present: async () => {} },
-        notify: (m: string) => notices.push(m),
+        notify: (m: string) => { notices.push(m); return { dismiss() {} }; },
       });
       const { getByTestId } = render(NoteSheet, { props: { docId: "n1", systemPrefix: "/system" }, context });
       await fireEvent.click(getByTestId("note-present"));

@@ -421,7 +421,7 @@ test("a cancelled name prompt saves nothing", async () => {
 
 test("a save the panel manager refuses shows a warning notice", async () => {
   vi.mocked(promptDialog).mockResolvedValueOnce("Mock extra");
-  const notify = vi.fn();
+  const notify = vi.fn(() => ({ dismiss() {} }));
   const { bridge } = bridgeWith(META, ["Mock layout"], 1);
   render(LauncherMenu, { context: setAppContextForTest({ panels: bridge, notify }) });
   await fireEvent.click(screen.getByTestId("launcher-trigger"));

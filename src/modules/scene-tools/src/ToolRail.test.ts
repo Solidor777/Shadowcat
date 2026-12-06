@@ -585,7 +585,7 @@ test("a refused Use portal surfaces the server's text as a notification", async 
   render(ToolRail, {
     context: setAppContextForTest({
       role: "gm", scene, documents: portalStore(), tokenSelection: sel,
-      notify: (m) => notes.push(m),
+      notify: (m) => { notes.push(m); return { dismiss() {} }; },
       portal: { onOffer: () => () => {}, choose: async () => {}, decline: async () => {}, open: () => Promise.reject(new Error("portal rejected")) },
     }),
   });

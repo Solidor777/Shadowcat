@@ -128,7 +128,7 @@ describe("BackupManager", () => {
         () => new Promise((resolve) => (release = resolve)) as never,
       );
       const { events, notifyProgress } = seam();
-      const notify = vi.fn();
+      const notify = vi.fn(() => ({ dismiss() {} }));
       render(BackupManager, {
         context: setAppContextForTest({ serverRole: "admin", notifyProgress, notify }),
       });
@@ -147,7 +147,7 @@ describe("BackupManager", () => {
       const { adminBackup } = await import("@shadowcat/core");
       vi.mocked(adminBackup).mockRejectedValueOnce(new Error("disk full"));
       const { events, notifyProgress } = seam();
-      const notify = vi.fn();
+      const notify = vi.fn(() => ({ dismiss() {} }));
       render(BackupManager, {
         context: setAppContextForTest({ serverRole: "admin", notifyProgress, notify }),
       });
@@ -183,7 +183,7 @@ describe("BackupManager", () => {
     it("a confirmed restore stages it, tells the admin to start the server again and locks the actions", async () => {
       const { restoreBackup } = await import("@shadowcat/core");
       vi.mocked(confirmDialog).mockResolvedValue(true);
-      const notify = vi.fn();
+      const notify = vi.fn(() => ({ dismiss() {} }));
       render(BackupManager, { context: setAppContextForTest({ serverRole: "admin", notify }) });
       const buttons = await screen.findAllByRole("button", { name: "settings.backups.restoreRow" });
       await fireEvent.click(buttons[1]);

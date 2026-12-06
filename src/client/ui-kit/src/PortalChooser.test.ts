@@ -57,7 +57,7 @@ function mount(over: { choose?: (id: string, c: number) => Promise<void>; declin
       },
       open: () => Promise.resolve(),
     },
-    notify: (m) => notes.push(m),
+    notify: (m) => { notes.push(m); return { dismiss() {} }; },
   });
   const view = render(PortalChooser, { context });
   return { push: (o) => deliver(o), chosen, declined, notes, view };

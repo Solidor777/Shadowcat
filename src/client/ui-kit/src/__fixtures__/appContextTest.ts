@@ -81,7 +81,7 @@ export function setAppContextForTest(over: Partial<AppContext> = {}): Map<unknow
     canCreate: over.canCreate ?? (() => (over.role ?? "gm") === "gm"),
     canDelete: over.canDelete ?? (() => (over.role ?? "gm") === "gm"),
     openDocument: over.openDocument ?? (() => {}),
-    notify: over.notify ?? (() => {}),
+    notify: over.notify ?? (() => ({ dismiss() {} })),
     notifyProgress:
       over.notifyProgress ?? (() => ({ id: "progress", update: () => {}, dismiss: () => {} })),
     members: over.members ?? new Map(),
