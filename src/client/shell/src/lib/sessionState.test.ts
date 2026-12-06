@@ -204,6 +204,20 @@ test("a world-slice change persists ONLY the touched key within that world's sli
   expect(patch?.worlds?.wOther).toBeUndefined();
 });
 
+test("a null panel layout removes the stored key", async () => {
+  vi.spyOn(api, "getUiState").mockResolvedValue({
+    modules: {}, global: { locale: "en", lastWorld: null },
+    worlds: { w1: { panelLayout: { version: 1 } } },
+  });
+  const put = vi.spyOn(api, "putUiState").mockResolvedValue();
+  await loadSessionState();
+  setPanelLayout("w1", null);
+  expect(getPanelLayout("w1")).toBeNull();
+  await flushSessionState();
+  const patch = put.mock.calls.at(-1)?.[0];
+  expect(patch?.worlds).toEqual({ w1: { panelLayout: null } });
+});
+
 test("a global change persists ONLY the touched field within global", async () => {
   vi.spyOn(api, "getUiState").mockResolvedValue({
     modules: {}, global: { locale: "en", lastWorld: null }, // `locale` untouched below

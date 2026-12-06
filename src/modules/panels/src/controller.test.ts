@@ -298,7 +298,7 @@ test("an absent persisted blob builds the default without firing the reset callb
   expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
 });
 
-test("an invalid persisted blob resets to default, fires the reset callback, and persists the default", () => {
+test("an invalid persisted blob resets to default, fires the reset callback, and clears the stored layout", () => {
   const contributions = registry();
   const setPanelLayout = vi.fn();
   const onReset = vi.fn();
@@ -316,9 +316,10 @@ test("an invalid persisted blob resets to default, fires the reset callback, and
 
   expect(onReset).toHaveBeenCalledTimes(1);
   expect(onReset).toHaveBeenCalledWith("panels.layoutReset");
+  // The default layout is stored as nothing: the world's stored layout is cleared.
   expect(setPanelLayout).toHaveBeenCalledTimes(1);
-  expect(setPanelLayout).toHaveBeenCalledWith(encodeLayout(ctrl.layout));
-  // The persisted default places both regs per their own defaultPlacement.
+  expect(setPanelLayout).toHaveBeenCalledWith(null);
+  // The default places both regs per their own defaultPlacement.
   expect(locate(ctrl.layout, "a:panel").where).toBe("docked");
   expect(locate(ctrl.layout, "b:panel").where).toBe("docked");
 });
@@ -1036,7 +1037,7 @@ test("a saved layout is not touched by the viewport", () => {
   expect(setPanelLayout).not.toHaveBeenCalled();
 });
 
-test("resetLayout replaces the user's arrangement with the default for the current shape and persists it", () => {
+test("resetLayout replaces the user's arrangement with the default for the current shape and clears the stored layout", () => {
   const { ctrl, setPanelLayout } = controllerAt({ width: 1366, height: 768 });
   const rect: Rect = { x: 10, y: 10, w: 300, h: 300 };
   ctrl.dispatch({ op: "float", id: "a:panel", rect });
@@ -1054,7 +1055,31 @@ test("resetLayout replaces the user's arrangement with the default for the curre
   );
   expect(ctrl.layout).toEqual(expected);
   expect(setPanelLayout).toHaveBeenCalledTimes(1);
-  expect(setPanelLayout).toHaveBeenCalledWith(encodeLayout(expected));
+  expect(setPanelLayout).toHaveBeenCalledWith(null);
+});
+
+test("stores no layout while the world's layout equals the default", () => {
+  const { ctrl, setPanelLayout } = controllerAt({ width: 1366, height: 768 });
+  const original = ctrl.layout.expanded.zones.right.size;
+  ctrl.dispatch({ op: "resizeZone", zone: "right", size: original + 100 });
+  expect(setPanelLayout).toHaveBeenLastCalledWith(encodeLayout(ctrl.layout));
+  ctrl.dispatch({ op: "resizeZone", zone: "right", size: original });
+  const defaults = defaultLayout(
+    [
+      { id: "a:panel", placement: { kind: "docked", zone: "bottom" } },
+      { id: "b:panel", placement: { kind: "docked", zone: "right" } },
+    ],
+    { width: 1366, height: 768 },
+  );
+  expect(ctrl.layout).toEqual(defaults);
+  expect(setPanelLayout).toHaveBeenLastCalledWith(null);
+});
+
+test("stores the layout once it differs from the default", () => {
+  const { ctrl, setPanelLayout } = controllerAt({ width: 1366, height: 768 });
+  setPanelLayout.mockClear();
+  ctrl.dispatch({ op: "float", id: "a:panel", rect: { x: 10, y: 10, w: 300, h: 300 } });
+  expect(setPanelLayout).toHaveBeenLastCalledWith(encodeLayout(ctrl.layout));
 });
 
 test("resetLayout builds the arrangement for the shape the viewport has now", () => {
@@ -1331,6 +1356,7 @@ test("loading a saved layout restores it after the layout changed", () => {
 
 test("loading a saved layout persists it as the world's last layout", () => {
   const { ctrl, setPanelLayout } = namedController(registry(), { store: {} });
+  ctrl.dispatch({ op: "float", id: "a:panel", rect: { x: 10, y: 10, w: 300, h: 300 } });
   ctrl.layouts.save("Mock layout");
   ctrl.dispatch({ op: "minimize", id: "a:panel" });
   setPanelLayout.mockClear();

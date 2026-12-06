@@ -11,9 +11,12 @@ import {
   placementForShape,
   placeNewRegistrations,
   prune,
+  SHORT_SCREEN_HEIGHT,
+  SHORT_SCREEN_MAIN_GROUP_SHARE,
   type LayoutOp,
   type PanelLayoutV1,
 } from "./tree";
+import { decodeLayout } from "./persist";
 
 const REGS = [
   { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
@@ -1258,5 +1261,65 @@ describe("startClosed placement", () => {
     const opened = applyOp(l, { op: "open", id: "inspector", placement: regs[1].placement });
     expect(locate(opened, "inspector").where).toBe("docked");
     expect(opened.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"], ["inspector"]]);
+  });
+});
+
+/** Right-zone registrations: tool options above chat and the inspector below it, chat having no named group. */
+const RIGHT_ZONE_REGS = [
+  { id: "options", placement: { kind: "docked" as const, zone: "right" as const, group: "tool-options", order: -10 } },
+  { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+  { id: "inspector", placement: { kind: "docked" as const, zone: "right" as const, group: "inspector", order: 10 } },
+];
+
+/** Reads each right-zone group's tabs and size.
+ * @param l The layout to read.
+ * @returns One `{ tabs, size }` per right-zone group, top to bottom.
+ * @example
+ * ```
+ * rightGroups(defaultLayout([]));
+ * ```
+ */
+function rightGroups(l: PanelLayoutV1): { tabs: string[]; size: number }[] {
+  return l.expanded.zones.right.groups.map((g) => ({ tabs: g.tabs, size: g.size }));
+}
+
+describe("short-screen default split", () => {
+  it("gives the chat group two thirds of the right zone when the viewport is shorter than 700", () => {
+    const groups = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 600 }));
+    const chat = groups.find((g) => g.tabs.includes("chat"))!;
+    expect(chat.size).toBeCloseTo(2 / 3, 5);
+    for (const other of groups.filter((g) => g !== chat)) expect(other.size).toBeCloseTo(1 / 6, 5);
+    expect(groups).toHaveLength(3);
+  });
+
+  it("leaves the default sizes alone at 700 and taller", () => {
+    const short = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 699 }));
+    const edge = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 700 }));
+    const tall = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 1080 }));
+    expect(edge).toEqual(tall);
+    expect(edge.find((g) => g.tabs.includes("chat"))!.size).not.toBeCloseTo(2 / 3, 2);
+    expect(short.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
+  });
+
+  it("leaves the portrait shape alone", () => {
+    const portrait = defaultLayout(RIGHT_ZONE_REGS, { width: 400, height: 600 });
+    const taller = defaultLayout(RIGHT_ZONE_REGS, { width: 400, height: 900 });
+    expect(portrait.expanded.zones.right.groups).toEqual([]);
+    expect(portrait.expanded.zones.bottom.groups.map((g) => g.size)).toEqual(taller.expanded.zones.bottom.groups.map((g) => g.size));
+  });
+
+  it("never resizes a decoded layout", () => {
+    const viewport = { width: 1366, height: 600 };
+    let saved = defaultLayout(RIGHT_ZONE_REGS, viewport);
+    saved = applyOp(saved, { op: "resizeGroup", zone: "right", group: 1, size: 0.5 });
+    const known = new Set(RIGHT_ZONE_REGS.map((r) => r.id));
+    const { layout } = decodeLayout(saved, known, () => defaultLayout(RIGHT_ZONE_REGS, viewport));
+    expect(rightGroups(layout)).toEqual(rightGroups(saved));
+    expect(layout.expanded.zones.right.groups[1]!.size).toBe(0.5);
+  });
+
+  it("exports the thresholds", () => {
+    expect(SHORT_SCREEN_HEIGHT).toBe(700);
+    expect(SHORT_SCREEN_MAIN_GROUP_SHARE).toBe(2 / 3);
   });
 });
