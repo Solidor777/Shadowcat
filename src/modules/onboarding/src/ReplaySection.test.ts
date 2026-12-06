@@ -99,7 +99,7 @@ describe("ReplaySection", () => {
   });
 
   it("still posts the unavailable notice when the tour has no step to show", async () => {
-    const notify = vi.fn(() => ({ dismiss() {} }));
+    const notify = vi.fn((_key: string) => ({ dismiss() {} }));
     const { view, controller } = list([tour({ panel: "notes:panel" })], "gm", notify, { open: vi.fn() });
     await fireEvent.click(view.getByTestId("tour-replay-example.intro"));
     expect(controller.active).toBeNull();

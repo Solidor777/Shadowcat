@@ -76,15 +76,15 @@ describe("NoteTree row actions", () => {
   it("the actions menu offers Move to for a GM and Delete when the user can delete", async () => {
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
-    expect(r.getByRole("menuitem", { name: "notes.moveTo" })).toBeTruthy();
-    expect(r.getByRole("menuitem", { name: "notes.delete" })).toBeTruthy();
+    expect(r.getByRole("menuitem", { name: "Move to" })).toBeTruthy();
+    expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
   it("the actions menu hides Move to from a player", async () => {
     const r = renderSiblings([1000], { role: "player", canDelete: () => true });
     await openRowMenu(r);
-    expect(r.queryByRole("menuitem", { name: "notes.moveTo" })).toBeNull();
-    expect(r.getByRole("menuitem", { name: "notes.delete" })).toBeTruthy();
+    expect(r.queryByRole("menuitem", { name: "Move to" })).toBeNull();
+    expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
   it("the name button is one line and carries the full name as its title", () => {
@@ -101,7 +101,7 @@ describe("NoteTree row actions", () => {
     vi.mocked(confirmDialog).mockImplementation(() => new Promise<boolean>((res) => (answer = res)));
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
-    await fireEvent.click(r.getByRole("menuitem", { name: "notes.delete" }));
+    await fireEvent.click(r.getByRole("menuitem", { name: "Delete" }));
     expect(confirmDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ danger: true, messageParams: { name: "N0" } }));
     expect(r.dispatched).toHaveLength(0);
     answer(true);
@@ -113,7 +113,7 @@ describe("NoteTree row actions", () => {
     vi.mocked(confirmDialog).mockResolvedValue(false);
     const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
     await openRowMenu(r);
-    await fireEvent.click(r.getByRole("menuitem", { name: "notes.delete" }));
+    await fireEvent.click(r.getByRole("menuitem", { name: "Delete" }));
     await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     await tick();
     expect(r.dispatched).toHaveLength(0);
@@ -148,8 +148,8 @@ describe("NoteTree context menu", () => {
     expect(r.queryByTestId("context-menu-item-open")).toBeTruthy();
     expect(r.queryByTestId("context-menu-item-move")).toBeNull();
     expect(r.queryByTestId("context-menu-item-delete")).toBeNull();
-    expect(r.queryByRole("menuitem", { name: "notes.moveTo" })).toBeNull();
-    expect(r.queryByRole("menuitem", { name: "notes.delete" })).toBeNull();
+    expect(r.queryByRole("menuitem", { name: "Move to" })).toBeNull();
+    expect(r.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 
   it("a touch drag that arms before the hold fires never also opens the menu", async () => {

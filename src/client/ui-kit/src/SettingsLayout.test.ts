@@ -406,7 +406,7 @@ function fakeTransfer(scope: SettingsScope = "user"): FakeTransfer {
  * @example
  * const { notify } = renderWithTransfer(fakeTransfer().transfer);
  */
-function renderWithTransfer(transfer: SettingsTransfer): ReturnType<typeof render> & { notify: ReturnType<typeof vi.fn> } {
+function renderWithTransfer(transfer: SettingsTransfer) {
   const notify = vi.fn();
   const context = setAppContextForTest({ t: (key, params) => i18n.t(key, params), notify });
   return { ...render(Harness, { props: { transfer }, context }), notify };

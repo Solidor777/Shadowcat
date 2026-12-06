@@ -166,7 +166,7 @@ describe("userSettingsTransfer export", () => {
     expect(Object.keys(file.core).sort()).toEqual(["keybindings", "locale", "panelLayout", "panelLayouts", "performance", "theme"]);
     expect(file.core.locale).toBe("en");
     expect(file.core.theme).toEqual(theme.serialize());
-    expect(file.core.keybindings).toEqual({ "example:ping": "KeyJ" });
+    expect(file.core.keybindings).toEqual({ "example:ping": "keyj" });
     expect(file.core.performance).toEqual(rig.ctx.performance.serialize());
     expect(file.core.panelLayout).toEqual(CURRENT_LAYOUT);
     expect(file.core.panelLayouts).toEqual(NAMED_LAYOUTS);
@@ -218,7 +218,7 @@ describe("userSettingsTransfer import", () => {
     expect(theme.active).toBe("slate-light");
     expect(i18n.locale).toBe("en");
     expect(rig.ctx.performance.preset).toBe(preset);
-    expect(comboOf(rig.controller, "ping")).toBe("KeyJ");
+    expect(comboOf(rig.controller, "ping")).toBe("keyj");
     expect(rig.setNamedLayouts).toHaveBeenCalledTimes(1);
     rig.controller.dispose();
   });
@@ -227,9 +227,9 @@ describe("userSettingsTransfer import", () => {
     const rig = makeRig();
     rig.controller.rebind("example", "pong", "KeyM");
     await rig.transfer.importFile(buildSettingsFile("user", { keybindings: { "example:ping": "KeyU", "ghost:none": "KeyZ" } }, {}));
-    expect(comboOf(rig.controller, "ping")).toBe("KeyU");
-    expect(comboOf(rig.controller, "pong")).toBe("KeyM");
-    expect(rig.controller.serializeOverrides()).toEqual({ "example:ping": "KeyU", "example:pong": "KeyM" });
+    expect(comboOf(rig.controller, "ping")).toBe("keyu");
+    expect(comboOf(rig.controller, "pong")).toBe("keym");
+    expect(rig.controller.serializeOverrides()).toEqual({ "example:ping": "keyu", "example:pong": "keym" });
     rig.controller.dispose();
   });
 
@@ -331,7 +331,7 @@ describe("userSettingsTransfer reset", () => {
     expect(i18n.locale).toBe("en");
     expect(theme.active).toBe(DEFAULT_THEME_ID);
     expect(Object.keys(theme.customThemes)).toEqual(["mine"]);
-    expect(comboOf(rig.controller, "ping")).toBe("KeyK");
+    expect(comboOf(rig.controller, "ping")).toBe("keyk");
     expect(rig.ctx.performance.preset).toBe("auto");
     expect(rig.resetLayout).toHaveBeenCalledTimes(1);
     expect(rig.setNamedLayouts).not.toHaveBeenCalled();
@@ -361,7 +361,7 @@ describe("userSettingsTransfer reset", () => {
     expect(rig.setters.look).toHaveBeenCalledWith(true);
     expect(rig.setters.flag).not.toHaveBeenCalled();
     expect(i18n.locale).toBe("fr");
-    expect(comboOf(rig.controller, "ping")).toBe("KeyJ");
+    expect(comboOf(rig.controller, "ping")).toBe("keyj");
     expect(rig.ctx.performance.preset).toBe("quality");
     expect(rig.resetLayout).not.toHaveBeenCalled();
     rig.controller.dispose();
