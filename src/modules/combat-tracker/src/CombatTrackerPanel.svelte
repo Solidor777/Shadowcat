@@ -347,11 +347,13 @@
     }
   }
 
-  // The scroll region between the header and the bottom bar. The minimum height keeps rows
-  // visible when the dock is short instead of letting the flex column squeeze them to nothing.
+  // The scroll region between the header and the bottom bar. The minimum height keeps one row
+  // visible when the dock is short instead of letting the flex column squeeze them to nothing; it
+  // stays small enough that the header, the body and the bottom bar fit a dock about 300px tall,
+  // because a taller minimum pushes the bottom bar out of the dock.
   .body {
     flex: 1 1 auto;
-    min-height: calc(var(--input-height-coarse) * 2);
+    min-height: var(--input-height-coarse);
     overflow-y: auto;
     display: flex;
     flex-direction: column;

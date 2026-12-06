@@ -182,16 +182,18 @@
     gap: var(--gap-group);
   }
 
-  // Three columns keep the centre label centred whichever side holds controls.
+  // The outer columns take the width their controls need, down to one control when the dock is
+  // narrow (the controls wrap), and the centre takes the rest, so a row is never wider than the dock.
   .line {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: auto minmax(min-content, 1fr) auto;
     align-items: center;
     gap: var(--gap-group);
   }
 
   .slot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
 
@@ -203,11 +205,13 @@
   .switcher {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--gap-group);
   }
 
   .round {
     font-weight: 600;
+    text-align: center;
   }
 
   // The turn label and the roll notation share one line under the two reference rows, so the
