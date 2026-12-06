@@ -9,6 +9,7 @@
     type ContextMenuItem,
     type ContextMenuRequest,
     type ContextMenuTrigger,
+    RowMenuButton,
     Select,
   } from "@shadowcat/ui-kit";
   import { buildMoveOp, buildReorderOps, createDragController, dropIndex, type DropResult, type WireDocument } from "@shadowcat/core";
@@ -214,7 +215,7 @@
   /** The note whose row the current gesture started on, read by the shared trigger's `getItems`. */
   let gestureDoc: WireDocument | null = null;
 
-  /** The context-menu items for a note: the actions the row's buttons expose, under the same
+  /** The menu items for a note, shared by the row menu button and the right-click menu: the actions, under the same
    * gates (`canDelete` for Delete, the GM role for Move to).
    * @param doc The note the menu opens for.
    * @returns Open, then Move to and Delete when permitted.
@@ -302,30 +303,10 @@
         class="open"
         data-testid="note-open"
         data-note-id={node.doc.id}
+        title={node.doc.name ?? t("sheetNote.untitled")}
         onclick={() => openNote(node.doc)}
       >{node.doc.name ?? t("sheetNote.untitled")}</button>
-      {#if ctx.role === "gm" || ctx.canDelete(node.doc)}
-        <div class="actions" role="group" aria-label={t("notes.rowActions")} data-testid="note-actions">
-          {#if ctx.role === "gm"}
-            <button
-              type="button"
-              data-testid="note-move"
-              data-note-id={node.doc.id}
-              title={t("notes.moveToTitle")}
-              onclick={() => toggleMove(node.doc)}
-            >{t("notes.moveTo")}</button>
-          {/if}
-          {#if ctx.canDelete(node.doc)}
-            <button
-              type="button"
-              class="btn-danger"
-              data-testid="note-delete"
-              data-note-id={node.doc.id}
-              onclick={() => void deleteNote(node.doc)}
-            >{t("notes.delete")}</button>
-          {/if}
-        </div>
-      {/if}
+      <RowMenuButton getItems={() => contextItems(node.doc)} label={t("notes.actions")} onOpen={(request) => (contextMenu = request)} />
     </div>
     {#if moveOpenFor === node.doc.id}
       <Select
@@ -362,8 +343,7 @@
   .row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
   .row.drop-after { box-shadow: 0 2px 0 var(--accent); }
   .drag-handle { min-width: 44px; user-select: none; }
-  // The name takes the free width; the actions group sits at the row's end, apart from it.
-  .open { flex: 1 1 auto; min-width: 0; text-align: start; overflow-wrap: anywhere; }
-  .actions { display: flex; gap: var(--gap-group); margin-inline-start: auto; }
+  // The name takes the free width on one line, truncated with an ellipsis; the row menu button stays at the row's end.
+  .open { flex: 1 1 auto; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row button { min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
 </style>
