@@ -271,8 +271,8 @@ pub struct ExportedAssetRow {
     /// The uploading user's username, or `None` if the source account was
     /// already deleted at export time.
     pub created_by_username: Option<String>,
-    /// Last upload or file replace, Unix epoch milliseconds. A bundle written before the field
-    /// was renamed carries it as `created_at`.
+    /// Last upload or file replace, Unix epoch milliseconds. Older bundle files name this field
+    /// `created_at`, which the alias still reads.
     #[serde(alias = "created_at")]
     pub modified_at: i64,
     /// Replace-count watermark; preserved verbatim into the new row's ETag

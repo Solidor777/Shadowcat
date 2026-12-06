@@ -568,7 +568,7 @@ impl SqliteRepository {
     ///         content_type: "image/webp".into(),
     ///         byte_size: 10,
     ///         created_by: None,
-    ///         created_at: 0,
+    ///         modified_at: 0,
     ///         version: 1,
     ///         folder_id: None,
     ///         tags: vec![],

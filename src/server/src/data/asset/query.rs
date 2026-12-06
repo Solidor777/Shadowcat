@@ -29,7 +29,7 @@ use uuid::Uuid;
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -44,7 +44,7 @@ use uuid::Uuid;
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &root_only, Default::default(), None, 10)
+///     .query_assets(world.id, &root_only, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1);
@@ -58,7 +58,7 @@ use uuid::Uuid;
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &other_folder, Default::default(), None, 10)
+///     .query_assets(world.id, &other_folder, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
@@ -101,7 +101,7 @@ pub enum FolderFilter {
 ///     content_type: "text/plain".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -116,7 +116,7 @@ pub enum FolderFilter {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &images, Default::default(), None, 10)
+///     .query_assets(world.id, &images, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
@@ -126,7 +126,7 @@ pub enum FolderFilter {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &others, Default::default(), None, 10)
+///     .query_assets(world.id, &others, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1);
@@ -258,7 +258,7 @@ impl AssetSort {
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -273,7 +273,7 @@ impl AssetSort {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &filter, Default::default(), None, 10)
+///     .query_assets(world.id, &filter, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1, "every listed tag must be present");
@@ -283,7 +283,7 @@ impl AssetSort {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &filter, Default::default(), None, 10)
+///     .query_assets(world.id, &filter, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
