@@ -77,6 +77,9 @@ const CHAT_RESET_KEYS: readonly string[] = ["link_previews", "hyperlinks", "imag
 /** The `DiceSettingsEngine` keys. */
 const DICE_KEYS: readonly string[] = ["mode", "direction", "sound", "channel_overrides"];
 
+/** The roll mode a world uses until its dice settings say otherwise. */
+const DICE_DEFAULT_MODE = "total";
+
 /** The dice `mode` values the dice editor offers. */
 const DICE_MODES: readonly string[] = ["total", "success_count"];
 
@@ -277,12 +280,13 @@ function sessionWith(current: Record<string, unknown> | undefined, on: boolean):
  * (pointer, OCC pre-image, whole-object writes) are those of `GameSettingsPanel`'s `set`,
  * `setAudio` and `setPauseAudio` and of the page editors.
  * @param ctx The app context of the GM's session.
+ * @param shownSceneId Reads the id of the scene the Scene page edits; that page's reset covers only that scene.
  * @returns The transfer.
  * @example
  * declare const ctx: AppContext;
  * createWorldSettingsTransfer(ctx).fileName(); // "shadowcat-world-settings.json"
  */
-export function createWorldSettingsTransfer(ctx: AppContext): SettingsTransfer {
+export function createWorldSettingsTransfer(ctx: AppContext, shownSceneId?: () => string | undefined): SettingsTransfer {
   /**
    * The first document of a type.
    * @param docType The document type.
@@ -495,10 +499,11 @@ export function createWorldSettingsTransfer(ctx: AppContext): SettingsTransfer {
    * editor has no reset control, or whose stored value is already absent, queues nothing.
    * @param keys The core keys.
    * @param edits The queue.
+   * @param sceneId The only scene the `scenes` key resets; every scene when omitted.
    * @example
    * resetKeys(["combat"], new Map());
    */
-  function resetKeys(keys: readonly string[], edits: Edits): void {
+  function resetKeys(keys: readonly string[], edits: Edits, sceneId?: string): void {
     const ws = docOf("world-settings");
     const wsEngine = engineOf(ws);
     for (const key of keys) {
@@ -514,14 +519,20 @@ export function createWorldSettingsTransfer(ctx: AppContext): SettingsTransfer {
         addEdit(edits, ws.id, { path: "/engine/session", old: wsEngine.session, value: sessionWith(wsEngine.session, false) });
       } else if (key === "dice-settings") {
         const doc = docOf(key);
-        if (doc && engineOf(doc).sound != null) addEdit(edits, doc.id, { path: "/engine/sound", old: engineOf(doc).sound, value: null });
+        if (!doc) continue;
+        const engine = engineOf(doc);
+        if (engine.sound != null) addEdit(edits, doc.id, { path: "/engine/sound", old: engine.sound, value: null });
+        if (isRecord(engine.channel_overrides) && Object.keys(engine.channel_overrides).length > 0) {
+          addEdit(edits, doc.id, { path: "/engine/channel_overrides", old: engine.channel_overrides, value: {} });
+        }
+        if (engine.mode !== DICE_DEFAULT_MODE) addEdit(edits, doc.id, { path: "/engine/mode", old: engine.mode, value: DICE_DEFAULT_MODE });
       } else if (key === "chat-settings") {
         const doc = docOf(key);
         for (const field of CHAT_RESET_KEYS) {
           if (doc && engineOf(doc)[field] != null) addEdit(edits, doc.id, { path: "/engine/" + field, old: engineOf(doc)[field], value: null });
         }
       } else if (key === "scenes") {
-        for (const scene of queryScenesInCreationOrder(ctx.documents)) resetScene(scene, edits);
+        for (const scene of queryScenesInCreationOrder(ctx.documents)) if (sceneId === undefined || scene.id === sceneId) resetScene(scene, edits);
       }
     }
   }
@@ -602,7 +613,7 @@ export function createWorldSettingsTransfer(ctx: AppContext): SettingsTransfer {
     resetSection: async (categoryId) => {
       const edits: Edits = new Map();
       if (categoryId.startsWith("module:")) resetModuleRows(categoryId.slice("module:".length), edits);
-      else resetKeys(PAGE_KEYS[categoryId] ?? [], edits);
+      else resetKeys(PAGE_KEYS[categoryId] ?? [], edits, shownSceneId?.());
       flush(edits);
     },
     canResetSection: (categoryId) => {

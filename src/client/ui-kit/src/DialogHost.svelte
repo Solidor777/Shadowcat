@@ -3,6 +3,7 @@
   // shell beside `NotificationHost`, outside any surface, so no docked panel can clip a dialog.
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import PromptDialog from "./PromptDialog.svelte";
+  import SummaryDialog from "./SummaryDialog.svelte";
   import { dialogQueue } from "./dialogQueue.svelte";
 </script>
 
@@ -16,6 +17,14 @@
       danger={request.danger}
       onConfirm={() => request.settle(true)}
       onCancel={() => request.settle(false)}
+    />
+  {:else if request.kind === "summary"}
+    <SummaryDialog
+      title={request.title}
+      message={request.message}
+      groups={request.groups}
+      doneLabel={request.doneLabel}
+      onDone={() => request.settle()}
     />
   {:else}
     <PromptDialog

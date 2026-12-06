@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { __APP_CONTEXT_KEY__, type AppContext, type SettingsFile } from "@shadowcat/ui-kit";
+import { render, screen, fireEvent } from "@testing-library/svelte";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
+import { __APP_CONTEXT_KEY__, DialogHost, type AppContext, type SettingsFile } from "@shadowcat/ui-kit";
 import {
   ContributionRegistry,
   DocumentStore,
@@ -20,6 +21,13 @@ import {
 } from "@shadowcat/core";
 import { createWorldSettingsTransfer } from "./worldSettingsTransfer";
 import MockSection from "./__fixtures__/MockSection.svelte";
+import GameSettingsPanel from "./GameSettingsPanel.svelte";
+
+// The panel's dice-sound picker lists assets in an effect, which would hit the network in jsdom.
+vi.mock("@shadowcat/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/core")>();
+  return { ...actual, listAssets: vi.fn().mockResolvedValue([]) };
+});
 
 /** One field change of an Update, as the wire carries it. */
 interface Change {
@@ -59,7 +67,7 @@ function manifest(id: string, version: string): ModuleManifest {
  * const { transfer } = setup();
  */
 function setup() {
-  const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {}, sound: "snd-1" }, "dice1");
+  const dice = buildDiceSettingsDoc("w1", { mode: "success_count", direction: "low_wins", channel_overrides: { chan1: { mode: "success_count", direction: "high_wins" }, chan2: { mode: "total", direction: "low_wins" } }, sound: "snd-1" }, "dice1");
   const chat = buildChatSettingsDoc("w1", chatEngine(), "chat1");
   const registry = buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }, "rr1");
   const gradation = buildLightGradationDoc("w1", undefined, "lg1");
@@ -88,7 +96,7 @@ function setup() {
     },
     "s1",
   );
-  const sceneTwo = buildSceneDoc("w1", {}, "s2");
+  const sceneTwo = buildSceneDoc("w1", { vision: { losRestriction: null, fog: false, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null } }, "s2");
   const moduleSettings = envelope("w1", "module-settings", null, { "mod-a": { flag: true }, "mod-z": { x: 1 } }, "ms1", {}, null);
   const docs: WireDocument[] = [worldSettings, dice, chat, registry, gradation, modes, sceneOne, sceneTwo, moduleSettings];
   const documents = new DocumentStore();
@@ -344,13 +352,30 @@ describe("world settings reset", () => {
     expect(changesTo(dispatchIntent, "ms1")).toEqual(expect.arrayContaining([{ path: "/system/mod-a/flag", old: true, new: null, remove: true }]));
   });
 
-  it("leaves the registries, the dice mode and direction, and the grid kind and size as they are", async () => {
+  it("the Dice page's reset also clears every per-channel override and returns the roll mode to the engine default", async () => {
+    const { transfer, dispatchIntent } = setup();
+    await transfer.resetSection("dice");
+    expect(changesTo(dispatchIntent, "dice1")).toEqual(
+      expect.arrayContaining([
+        { path: "/engine/sound", old: "snd-1", new: null },
+        {
+          path: "/engine/channel_overrides",
+          old: { chan1: { mode: "success_count", direction: "high_wins" }, chan2: { mode: "total", direction: "low_wins" } },
+          new: {},
+        },
+        { path: "/engine/mode", old: "success_count", new: "total" },
+      ]),
+    );
+    expect([...new Set(updatesOf(dispatchIntent).map((op) => op.doc_id))]).toEqual(["dice1"]);
+  });
+
+  it("leaves the registries, the dice direction, and the grid kind and size as they are", async () => {
     const { transfer, dispatchIntent } = setup();
     await transfer.resetAll();
     const touched = updatesOf(dispatchIntent).map((op) => op.doc_id);
     for (const id of ["rr1", "lg1", "vm1"]) expect(touched).not.toContain(id);
     const paths = updatesOf(dispatchIntent).flatMap((op) => (op.changes as Change[]).map((change) => change.path));
-    for (const path of ["/engine/mode", "/engine/direction", "/engine/grid", "/engine/grid/kind", "/engine/grid/size"]) {
+    for (const path of ["/engine/direction", "/engine/grid", "/engine/grid/kind", "/engine/grid/size"]) {
       expect(paths).not.toContain(path);
     }
   });
@@ -368,5 +393,30 @@ describe("world settings reset", () => {
       expect(transfer.canResetSection(page), page).toBe(true);
     }
     expect(transfer.canResetSection("module:mod-a")).toBe(true);
+  });
+});
+
+describe("scene page reset in the panel", () => {
+  /** Opens the world settings panel on its Scene page, showing the scene `shown`.
+   * @param shown The id of the scene to pick in the page's scene picker.
+   * @returns The dispatch spy.
+   * @example
+   * const dispatchIntent = await openScenePage("s2");
+   */
+  async function openScenePage(shown: string): Promise<ReturnType<typeof vi.fn>> {
+    const { ctx, dispatchIntent } = setup();
+    render(DialogHost);
+    const { container } = render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: ctx.documents, dispatchIntent }) });
+    await fireEvent.click(container.querySelector("[data-category='scene']")!);
+    await pickOption(screen.getByLabelText("gameSettings.scene.pick"), { value: shown });
+    return dispatchIntent;
+  }
+
+  it("Reset section resets only the scene the page shows", async () => {
+    const dispatchIntent = await openScenePage("s2");
+    await fireEvent.click(screen.getByTestId("settings-reset-section"));
+    await fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    await vi.waitFor(() => expect(changesTo(dispatchIntent, "s2")).toEqual(expect.arrayContaining([{ path: "/engine/vision/fog", old: false, new: null }])));
+    expect(changesTo(dispatchIntent, "s1")).toEqual([]);
   });
 });

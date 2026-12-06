@@ -34,7 +34,7 @@
   const ctx = getAppContext();
 
   /** The export, import and reset adapter for the world settings; only a GM has settings to transfer. */
-  const transfer = ctx.role === "gm" ? createWorldSettingsTransfer(ctx) : undefined;
+  const transfer = ctx.role === "gm" ? createWorldSettingsTransfer(ctx, () => scene?.id) : undefined;
 
   // Reactive subscription: calling subscribe() inside a $derived/$effect registers a reactive
   // dependency on the document store so reads re-evaluate after the resync stream populates it

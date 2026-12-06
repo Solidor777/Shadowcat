@@ -5,6 +5,7 @@ import Harness from "./__fixtures__/SettingsLayoutHarness.svelte";
 import SavedHarness from "./__fixtures__/SettingsSavedHarness.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
 import { i18n } from "./i18n.svelte";
+import { dialogQueue } from "./dialogQueue.svelte";
 import type { ImportPlan, SettingsFile, SettingsScope, SettingsTransfer } from "./settingsTransfer";
 
 /** The jsdom `clientWidth` descriptor captured before any test replaces it. */
@@ -33,6 +34,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // The dialog queue is module-level, so a dialog a test leaves open would render in the next test.
+  for (const request of [...dialogQueue.items]) dialogQueue.close(request.id);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   if (originalClientWidth === undefined) Reflect.deleteProperty(Element.prototype, "clientWidth");
@@ -308,7 +311,7 @@ describe("SettingsLayout narrow", () => {
     const button = screen.getByTestId("settings-section-button");
     expect(button.textContent).toContain("Appearance");
     expect(button.textContent).toContain("Theme section");
-    expect(button.getAttribute("aria-label")).toBe("Choose section");
+    expect(button.getAttribute("aria-label")).toBe("Choose section, now Appearance › Theme section");
     expect(button.compareDocumentPosition(screen.getByTestId("settings-search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByTestId("settings-section-list")).toBeNull();
   });

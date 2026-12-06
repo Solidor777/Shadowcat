@@ -296,9 +296,13 @@
 {/snippet}
 
 <style lang="scss">
+  // Fills the panel slot and gives the layout one row of exactly that height, so the layout's two lists
+  // scroll on their own and the slot itself does not.
   .panel {
     display: grid;
-    gap: var(--gap-row);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
   }
   .role {
     color: var(--text-muted);

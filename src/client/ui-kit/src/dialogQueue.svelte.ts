@@ -38,8 +38,36 @@ export interface PromptRequest extends DialogRequestBase {
   settle: (value: string | null) => void;
 }
 
+/** One headed list of a summary dialog. */
+export interface SummaryGroup {
+  /** The `data-testid` of the group's container. */
+  testId: string;
+  /** The translated line introducing the list. */
+  heading: string;
+  /** The translated list lines; empty draws the heading alone. */
+  items: string[];
+}
+
+/** A queued summary request: a result with headed lists and one Done button; `settle` resolves the caller's promise. */
+export interface SummaryRequest {
+  /** Unique id keying the request in the host's each-block. */
+  id: number;
+  /** Discriminant selecting `SummaryDialog`. */
+  kind: "summary";
+  /** The dialog heading. */
+  title: string;
+  /** The line above the lists. */
+  message: string;
+  /** The lists, in display order. */
+  groups: SummaryGroup[];
+  /** The Done button's label. */
+  doneLabel: string;
+  /** Resolves the promise when the dialog is dismissed (Done or Escape). */
+  settle: () => void;
+}
+
 /** Any queued dialog request. */
-export type DialogRequest = ConfirmRequest | PromptRequest;
+export type DialogRequest = ConfirmRequest | PromptRequest | SummaryRequest;
 
 /**
  * The reactive list of open dialogs that `DialogHost` renders, oldest first. Module-level so

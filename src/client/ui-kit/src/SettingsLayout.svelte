@@ -3,13 +3,13 @@
   import { __APP_CONTEXT_KEY__, type AppContext } from "./appContext";
   import { createArrowGroup } from "./arrowGroup";
   import { confirmDialog } from "./confirmDialog";
-  import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import Popover from "./Popover.svelte";
   import SavedNote from "./SavedNote.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import { t } from "./i18n.svelte";
   import { scrollFade } from "./scrollFade";
-  import { parseSettingsFile, SettingsFileError, type ImportPlan, type SettingsTransfer } from "./settingsTransfer";
+  import { settingsSummaryDialog } from "./settingsSummaryDialog";
+  import { parseSettingsFile, SettingsFileError, type SettingsTransfer } from "./settingsTransfer";
   import {
     SETTINGS_FILTER_KEY,
     SETTINGS_SAVED_KEY,
@@ -53,6 +53,9 @@
     saved?: boolean;
   } = $props();
 
+  /** How long an export's object URL stays valid, in ms; long enough for the browser to start the download. */
+  const EXPORT_URL_LIFETIME_MS = 60_000;
+
   /** The id of the built-in page that holds every section. */
   const ALL_ID = "all";
 
@@ -89,10 +92,6 @@
   const ctx = getContext<AppContext | undefined>(__APP_CONTEXT_KEY__);
   /** The hidden file input the Import button opens. */
   let importInput = $state<HTMLInputElement | null>(null);
-  /** The result of the last import, shown in the summary dialog; null while no summary is open. */
-  let summary = $state<ImportPlan | null>(null);
-  /** The Done button of the summary dialog, focused when the dialog opens. */
-  let summaryClose = $state<HTMLButtonElement | null>(null);
   /** The element that holds the category buttons, for the arrow-key group. */
   let listEl = $state<HTMLElement | null>(null);
 
@@ -113,6 +112,8 @@
   const narrow = $derived(rootWidth > 0 && rootWidth < SETTINGS_NARROW_WIDTH);
   // The section the narrow button names: the one last chosen from the list, else the open page's first.
   const shownSection = $derived(active.sections.find((section) => section.id === chosenSectionId) ?? active.sections[0]);
+  // The path the narrow button shows, as its accessible name reads it.
+  const sectionPath = $derived(shownSection === undefined ? active.label : active.label + " › " + shownSection.label);
 
   // The note describes the page it was raised on, so opening another page clears it.
   $effect(() => {
@@ -153,21 +154,23 @@
     return group.attach(list);
   });
 
-  // Escape closes the summary dialog like Done does.
-  $effect(() => (summary === null ? undefined : escapeCoordinator.register(ESCAPE_PRIORITY.MODAL, closeSummary)));
-
-  $effect(() => {
-    summaryClose?.focus();
-  });
-
   /**
-   * Downloads the transfer's export as a JSON file named by `transfer.fileName()`.
+   * Downloads the transfer's export as a JSON file named by `transfer.fileName()`. A failed read posts
+   * the export error notice and downloads nothing. The object URL is released after a delay: revoking
+   * it right after the click cancels the download in Safari on iPad.
    * @example
    * await exportSettings();
    */
   async function exportSettings(): Promise<void> {
     if (transfer === undefined) return;
-    const blob = new Blob([JSON.stringify(await transfer.exportFile(), null, 2)], { type: "application/json" });
+    let file;
+    try {
+      file = await transfer.exportFile();
+    } catch {
+      ctx?.notify(t("ui.settingsExportError"), "error");
+      return;
+    }
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -175,12 +178,13 @@
     document.body.append(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_LIFETIME_MS);
   }
 
   /**
-   * Reads the chosen file, validates it for this window's scope, asks for confirmation and imports it.
-   * A file that is not a settings file for this scope posts the import error notice and changes nothing.
+   * Reads the chosen file, validates it for this window's scope, asks for confirmation, imports it and
+   * shows the summary; a user-scope import then reloads the page so every module reads the imported
+   * values (the shell flushes pending UI state on `pagehide`). A file that is not a settings file for this scope posts the import error notice and changes nothing.
    * @param event The change event of the file input.
    * @example
    * await importSettings(event);
@@ -199,23 +203,26 @@
       return;
     }
     if (!(await confirm("ui.settingsImportConfirm", false))) return;
-    summary = await transfer.importFile(file);
+    await settingsSummaryDialog({ t }, await transfer.importFile(file));
+    if (transfer.scope === "user") window.location.reload();
   }
 
   /**
    * Asks the user to confirm with the dialog texts under `prefix` (`Title`, `Body` and `Confirm` keys).
+   * A reset's body has a `World` variant, because the two windows keep different things.
    * @param prefix The i18n key prefix of the dialog's texts.
    * @param danger Whether the action is styled as destructive.
+   * @param byScope Whether the body text depends on the window's scope.
    * @returns Whether the user confirmed.
    * @example
    * if (await confirm("ui.settingsResetAllConfirm", true)) reset();
    */
-  function confirm(prefix: string, danger: boolean): Promise<boolean> {
+  function confirm(prefix: string, danger: boolean, byScope = false): Promise<boolean> {
     return confirmDialog(
       { t },
       {
         titleKey: prefix + "Title",
-        messageKey: prefix + "Body",
+        messageKey: prefix + "Body" + (byScope && transfer?.scope === "world" ? "World" : ""),
         confirmLabelKey: prefix + "Confirm",
         cancelLabelKey: "ui.settingsCancel",
         danger,
@@ -229,7 +236,7 @@
    * await resetAll();
    */
   async function resetAll(): Promise<void> {
-    if (transfer === undefined || !(await confirm("ui.settingsResetAllConfirm", true))) return;
+    if (transfer === undefined || !(await confirm("ui.settingsResetAllConfirm", true, true))) return;
     await transfer.resetAll();
   }
 
@@ -239,19 +246,8 @@
    * await resetSection();
    */
   async function resetSection(): Promise<void> {
-    if (transfer === undefined || !(await confirm("ui.settingsResetSectionConfirm", true))) return;
+    if (transfer === undefined || !(await confirm("ui.settingsResetSectionConfirm", true, true))) return;
     await transfer.resetSection(active.id);
-  }
-
-  /**
-   * Closes the import summary; a user-scope import then reloads the page so every module reads the
-   * imported values (the shell flushes pending UI state on `pagehide`).
-   * @example
-   * closeSummary();
-   */
-  function closeSummary(): void {
-    summary = null;
-    if (transfer?.scope === "user") window.location.reload();
   }
 
   /**
@@ -307,12 +303,12 @@
         type="button"
         class="sc-settings-section-button"
         data-testid="settings-section-button"
-        aria-label={t("ui.settingsChooseSection")}
+        aria-label={t("ui.settingsChooseSectionCurrent", { section: sectionPath })}
         aria-haspopup="dialog"
         aria-expanded={pickerOpen}
         bind:this={pickerButton}
         onclick={() => (pickerOpen = !pickerOpen)}
-        ><span>{active.label}</span>{#if shownSection !== undefined}<span aria-hidden="true"> › </span><span>{shownSection.label}</span>{/if}</button
+        ><span>{active.label}</span>{#if shownSection !== undefined}<span aria-hidden="true"> › </span><span>{shownSection.label}</span>{/if}<span aria-hidden="true"> ▾</span></button
       >
       <Popover anchor={pickerButton} open={pickerOpen} onClose={() => (pickerOpen = false)} label={t("ui.settingsChooseSection")}>
         <div class="sc-settings-picker" data-testid="settings-section-popover">
@@ -351,42 +347,6 @@
     </div>
   </div>
 </div>
-
-{#if summary !== null}
-  <div class="sc-settings-summary-scrim" role="presentation">
-    <div
-      class="sc-settings-summary"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sc-settings-summary-title"
-      data-testid="settings-transfer-summary"
-    >
-      <h2 id="sc-settings-summary-title" class="panel-title">{t("ui.settingsSummaryTitle")}</h2>
-      <p>{t("ui.settingsSummaryApplied", { count: summary.appliedCount })}</p>
-      {#if summary.unused.length > 0}
-        <div data-testid="settings-summary-unused">
-          <p>{t("ui.settingsSummaryUnused")}</p>
-          <ul>
-            {#each summary.unused as unused (unused.moduleId)}<li>{unused.moduleId}</li>{/each}
-          </ul>
-        </div>
-      {/if}
-      {#if summary.skipped.length > 0}
-        <div data-testid="settings-summary-skipped">
-          <p>{t("ui.settingsSummarySkipped")}</p>
-          <ul>
-            {#each summary.skipped as skipped (skipped.moduleId + ":" + skipped.key)}<li>{skipped.key}</li>{/each}
-          </ul>
-        </div>
-      {/if}
-      <div class="sc-settings-summary-actions">
-        <button type="button" class="btn-primary" data-testid="settings-summary-close" bind:this={summaryClose} onclick={closeSummary}
-          >{t("ui.settingsSummaryClose")}</button
-        >
-      </div>
-    </div>
-  </div>
-{/if}
 
 {#snippet sectionNav()}
   <div class="sc-settings-column sc-settings-nav">
@@ -460,37 +420,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--gap-group);
-  }
-  .sc-settings-summary-scrim {
-    position: fixed;
-    inset: 0;
-    background: var(--scrim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-popover);
-  }
-  .sc-settings-summary {
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-2);
-    padding: var(--space-3);
-    max-width: min(90vw, 28rem);
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-row);
-    p {
-      margin: 0;
-    }
-    ul {
-      margin: 0;
-      padding-inline-start: var(--space-3);
-    }
-  }
-  .sc-settings-summary-actions {
-    display: flex;
-    justify-content: flex-end;
   }
   .sc-settings-body {
     min-height: 0;
@@ -614,7 +543,6 @@
     .sc-settings-subsection,
     .sc-settings-section-button,
     .sc-settings-transfer button,
-    .sc-settings-summary-actions button,
     .sc-settings-search {
       min-height: var(--input-height-coarse);
     }
