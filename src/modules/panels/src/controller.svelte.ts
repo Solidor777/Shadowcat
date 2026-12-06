@@ -83,7 +83,7 @@ export interface PanelsControllerDeps {
   /** Reads the persisted layout blob (`unknown` — the shell's `panelLayout` storage is
    * Zod-free by design). */
   getPanelLayout: () => unknown;
-  /** Persists a new layout blob. */
+  /** Persists a new layout blob, or `null` to remove the stored layout (the layout equals the default). */
   setPanelLayout: (blob: unknown) => void;
   /** Reads the account's saved named layouts: a record of name to `encodeLayout` blob. */
   getNamedLayouts: () => Record<string, unknown>;
@@ -581,7 +581,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   }
 
   /** Encodes `l` and hands it to `deps.setPanelLayout` — the sole write path
-   * to persisted layout storage.
+   * to persisted layout storage. A layout whose encoding equals the encoding of the default
+   * layout for the registered panels and the current viewport (with no saved layout still being
+   * restored) is stored as `null`, which
+   * removes the world's stored layout key: the default is rebuilt on load, so a blob for it only
+   * grows the account's UI state.
    * @param l The layout to persist.
    * @example
    * ```
@@ -591,7 +595,16 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * ```
    */
   #persist(l: PanelLayoutV1): void {
-    this.#deps.setPanelLayout(encodeLayout(l));
+    const encoded = encodeLayout(l);
+    const regs = regsForRole(this.#deps.contributions.contributionsFor(PANEL_CONTRACT), this.#deps.role);
+    const defaults = defaultLayout(
+      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      this.#deps.viewport?.(),
+    );
+    // While a saved layout is still being restored (`#persistedSource`), a tree that momentarily
+    // equals the default is a partial restore, not the user's arrangement: it is stored as it is.
+    const isDefault = this.#persistedSource === null && JSON.stringify(encoded) === JSON.stringify(encodeLayout(defaults));
+    this.#deps.setPanelLayout(isDefault ? null : encoded);
   }
 
   // --- PanelsApi ---

@@ -1413,13 +1413,22 @@ export function clampZoneSize(zone: ZoneId, size: number, host: ViewportSize): n
   return Math.min(Math.max(floor, Math.round(extent * MAX_ZONE_SHARE)), Math.max(floor, size));
 }
 
+/** Viewport height in CSS px below which the default right zone gives its main group
+ * (the group chat, actors and combat share) most of the zone's height. */
+export const SHORT_SCREEN_HEIGHT = 700;
+
+/** Share of the right zone's height the main group takes on a short screen; the zone's other
+ * groups divide the rest equally. */
+export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
+
 /** Builds the initial layout for a module set at first launch — every `regs` entry is
  * "new" against an empty layout, so this is `placeNewRegistrations` applied to the empty
  * starting tree.
  * @param regs The panel registrations to seed the fresh layout with.
  * @param viewport The viewport to arrange for: sizes the zones to it and, in portrait, redirects
  * docked placements to the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
- * placements.
+ * placements. A viewport shorter than `SHORT_SCREEN_HEIGHT` gives the right zone's main group
+ * `SHORT_SCREEN_MAIN_GROUP_SHARE` of its height when other groups share the zone.
  * @returns A new `PanelLayoutV1` with every one of `regs` placed per its `placement`.
  * @example
  * ```ts
@@ -1448,8 +1457,15 @@ export function defaultLayout(
     compact: { activeView: null, order: [] },
   };
   const shape = viewport ? layoutShape(viewport) : "landscape";
-  return placeNewRegistrations(
+  const placed = placeNewRegistrations(
     empty,
     regs.map((r) => ({ ...r, placement: placementForShape(r.placement, shape) })),
   );
+  if (!viewport || viewport.height >= SHORT_SCREEN_HEIGHT) return placed;
+  const right = placed.expanded.zones.right;
+  const mainAt = right.groups.findIndex((g) => g.key === undefined || g.key === MAIN_GROUP);
+  if (mainAt === -1 || right.groups.length < 2) return placed;
+  const rest = (1 - SHORT_SCREEN_MAIN_GROUP_SHARE) / (right.groups.length - 1);
+  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? SHORT_SCREEN_MAIN_GROUP_SHARE : rest }));
+  return { ...placed, expanded: { ...placed.expanded, zones: { ...placed.expanded.zones, right: { ...right, groups } } } };
 }

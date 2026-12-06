@@ -414,7 +414,8 @@ export interface UiState {
     string,
     {
       /** Opaque blob owned by `@shadowcat/module-panels`' persistence codec
-       * (encodeLayout/decodeLayout) — the shell never inspects its shape. */
+       * (encodeLayout/decodeLayout) — the shell never inspects its shape. Absent (or `null` in a
+       * patch, which removes the key) while the world's layout equals the default. */
       panelLayout?: unknown;
       /** Opaque blob owned by the chat module's per-channel last-read-marker
        * tracking (unread tab badge) — the shell only stores it. */

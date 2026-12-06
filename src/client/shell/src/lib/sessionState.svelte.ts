@@ -202,7 +202,8 @@ function copyWorldKey(
 ): void {
   switch (key) {
     case "panelLayout":
-      slice.panelLayout = w.panelLayout;
+      // A cleared layout is sent as `null`, the leaf-removal value the server merge honours.
+      slice.panelLayout = w.panelLayout ?? null;
       return;
     case "chatRead":
       slice.chatRead = w.chatRead;
@@ -676,7 +677,7 @@ export function getPanelLayout(world: string): unknown | null {
  * persist. Creates the world's entry in `state.worlds` if it does not exist
  * yet.
  * @param world - World id.
- * @param blob - The opaque layout blob (see `getPanelLayout`).
+ * @param blob - The opaque layout blob (see `getPanelLayout`), or `null` to remove the stored key.
  * @example
  * ```
  * declare const encodedLayout: unknown;
@@ -685,7 +686,8 @@ export function getPanelLayout(world: string): unknown | null {
  */
 export function setPanelLayout(world: string, blob: unknown): void {
   const w = (state.worlds[world] ??= {});
-  w.panelLayout = blob;
+  if (blob === null) delete w.panelLayout;
+  else w.panelLayout = blob;
   markWorldDirty(world, "panelLayout");
   schedulePersist();
 }
