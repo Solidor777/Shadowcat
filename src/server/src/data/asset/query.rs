@@ -149,17 +149,70 @@ pub enum AssetKind {
 /// ```
 /// use shadowcat::data::asset::query::AssetSort;
 ///
-/// assert_eq!(AssetSort::default(), AssetSort::Created);
+/// assert_eq!(AssetSort::default(), AssetSort::Modified);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AssetSort {
     /// `lower(original_name)`, then id. SQLite's `lower` folds ASCII letters only.
     Name,
-    /// `created_at`, then id (the default).
+    /// `modified_at`, then id (the default).
     #[default]
-    Created,
+    Modified,
     /// `byte_size`, then id.
     Size,
+}
+
+/// Direction a query orders in; the id tie-break follows it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::asset::query::AssetSortDirection;
+///
+/// assert_eq!(AssetSortDirection::default(), AssetSortDirection::Asc);
+/// assert_eq!(AssetSortDirection::Desc.sql_word(), "DESC");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AssetSortDirection {
+    /// Smallest key first (the default).
+    #[default]
+    Asc,
+    /// Largest key first.
+    Desc,
+}
+
+impl AssetSortDirection {
+    /// The SQL keyword that orders in this direction.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::asset::query::AssetSortDirection;
+    ///
+    /// assert_eq!(AssetSortDirection::Asc.sql_word(), "ASC");
+    /// ```
+    pub fn sql_word(self) -> &'static str {
+        match self {
+            AssetSortDirection::Asc => "ASC",
+            AssetSortDirection::Desc => "DESC",
+        }
+    }
+
+    /// The SQL comparison that selects the rows after a cursor in this direction.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::asset::query::AssetSortDirection;
+    ///
+    /// assert_eq!(AssetSortDirection::Desc.sql_after(), "<");
+    /// ```
+    pub fn sql_after(self) -> &'static str {
+        match self {
+            AssetSortDirection::Asc => ">",
+            AssetSortDirection::Desc => "<",
+        }
+    }
 }
 
 impl AssetSort {
@@ -175,7 +228,7 @@ impl AssetSort {
     pub fn sql_key(self) -> &'static str {
         match self {
             AssetSort::Name => "lower(a.original_name)",
-            AssetSort::Created => "a.created_at",
+            AssetSort::Modified => "a.modified_at",
             AssetSort::Size => "a.byte_size",
         }
     }
@@ -297,7 +350,7 @@ pub struct AssetCursor {
 ///     content_type: "image/png".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 42,
+///     modified_at: 42,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -305,12 +358,12 @@ pub struct AssetCursor {
 ///     meta: AssetMeta::unprocessed("image/png", 10),
 /// };
 /// assert_eq!(sort_key_of(&asset, AssetSort::Name), "map.png");
-/// assert_eq!(sort_key_of(&asset, AssetSort::Created), "42");
+/// assert_eq!(sort_key_of(&asset, AssetSort::Modified), "42");
 /// ```
 pub fn sort_key_of(asset: &super::Asset, sort: AssetSort) -> String {
     match sort {
         AssetSort::Name => asset.original_name.to_ascii_lowercase(),
-        AssetSort::Created => asset.created_at.to_string(),
+        AssetSort::Modified => asset.modified_at.to_string(),
         AssetSort::Size => asset.byte_size.to_string(),
     }
 }

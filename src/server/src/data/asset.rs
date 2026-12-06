@@ -142,7 +142,7 @@ pub enum Provenance {
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 42,
+///     modified_at: 42,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -152,7 +152,7 @@ pub enum Provenance {
 /// // `sort_key_of` derives its output from the asset's fields; it is not a value
 /// // the literal above assigns directly.
 /// assert_eq!(sort_key_of(&asset, AssetSort::Name), "map.png");
-/// assert_eq!(sort_key_of(&asset, AssetSort::Created), "42");
+/// assert_eq!(sort_key_of(&asset, AssetSort::Modified), "42");
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 #[ts(export, export_to = "../../types/generated/")]
@@ -171,8 +171,9 @@ pub struct Asset {
     pub byte_size: i64,
     /// NULL when the uploading account has been deleted.
     pub created_by: Option<Uuid>,
-    /// Upload time, Unix epoch milliseconds.
-    pub created_at: i64,
+    /// Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and
+    /// favourites do not change it.
+    pub modified_at: i64,
     /// Bumped on every replace; backs the ETag and the resync source of truth.
     pub version: i64,
     /// Containing `asset_folder` document; `None` = world root.
@@ -411,7 +412,7 @@ pub async fn process_staged_blocking(
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -599,7 +600,7 @@ pub async fn create_asset_from_bytes(
         content_type: processed.content_type,
         byte_size: processed.byte_size,
         created_by,
-        created_at: now,
+        modified_at: now,
         version: 1,
         folder_id: None,
         tags: vec![],

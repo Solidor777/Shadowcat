@@ -147,7 +147,7 @@ impl SqliteRepository {
                 content_type: a.content_type,
                 byte_size: a.byte_size,
                 created_by_username: r.get::<Option<String>, _>("created_by_username"),
-                created_at: a.created_at,
+                modified_at: a.modified_at,
                 version: a.version,
                 folder_id: a.folder_id,
                 tags: a.tags,
@@ -785,7 +785,7 @@ impl SqliteRepository {
             sqlx::query(
                 "INSERT INTO assets \
                  (id, world_id, storage_key, original_name, content_type, byte_size, created_by, \
-                  created_at, version, folder_id, width, height, has_alpha, animated, \
+                  modified_at, version, folder_id, width, height, has_alpha, animated, \
                   original_content_type, original_byte_size, original_retained, conversion_note, \
                   duration_ms, sample_rate, \
                   sheet_rows, sheet_cols, sheet_count, sheet_frame_ms, sheet_width, sheet_height) \
@@ -798,7 +798,7 @@ impl SqliteRepository {
             .bind(&row.content_type)
             .bind(row.byte_size)
             .bind(created_by.map(|u| u.to_string()))
-            .bind(row.created_at)
+            .bind(row.modified_at)
             .bind(row.version)
             .bind(row.folder_id.map(|f| f.to_string()))
             .bind(meta.width.map(i64::from))

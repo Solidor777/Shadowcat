@@ -519,7 +519,7 @@ pub async fn upload(
             content_type: processed.content_type,
             byte_size: processed.byte_size,
             created_by: Some(user.id),
-            created_at: now,
+            modified_at: now,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -1045,7 +1045,16 @@ pub async fn replace(
             tracing::error!(?e, %id, "asset processing failed");
             AppError::Internal
         })?;
-        commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await
+        let replaced =
+            commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await?;
+        // Only an upload or a file replace moves the date; `commit_replacement` is shared with
+        // reconvert, which re-encodes the same upload and keeps it.
+        let modified_at = crate::ws::time::now_millis();
+        state.repo.set_asset_modified_at(id, modified_at).await?;
+        Ok(Asset {
+            modified_at,
+            ..replaced
+        })
     }
     .await;
 

@@ -307,6 +307,7 @@ impl SqliteRepository {
             world_id,
             &asset_filter,
             AssetSort::default(),
+            Default::default(),
             None,
             u32::MAX,
         )?

@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::auth::session::AuthUser;
 use crate::data::asset::query::{
-    sort_key_of, AssetCursor, AssetFilter, AssetKind, AssetSort, FolderFilter,
+    sort_key_of, AssetCursor, AssetFilter, AssetKind, AssetSort, AssetSortDirection, FolderFilter,
 };
 use crate::data::asset::Asset;
 use crate::http::error::AppError;
@@ -72,8 +72,10 @@ pub struct AssetQuery {
     pub q: Option<String>,
     /// Rust-syntax regex over the display name (size-capped).
     pub name_regex: Option<String>,
-    /// `name` | `created` | `size` (default `created`).
+    /// `name` | `modified` | `size` (default `modified`).
     pub sort: Option<String>,
+    /// `asc` | `desc` (default `asc`).
+    pub dir: Option<String>,
     /// Page size, 1..=`MAX_LIMIT` (default `DEFAULT_LIMIT`).
     pub limit: Option<u32>,
     /// Opaque keyset cursor from a previous page's `next_cursor`.
@@ -93,6 +95,7 @@ impl AssetQuery {
             && self.q.is_none()
             && self.name_regex.is_none()
             && self.sort.is_none()
+            && self.dir.is_none()
             && self.limit.is_none()
             && self.cursor.is_none()
             && self.ids.is_none()
@@ -201,6 +204,8 @@ struct Parsed {
     filter: AssetFilter,
     /// Sort key.
     sort: AssetSort,
+    /// Sort direction.
+    direction: AssetSortDirection,
     /// Page size.
     limit: u32,
     /// Start position.
@@ -261,11 +266,18 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
         }
     };
     let sort = match q.sort.as_deref() {
-        None | Some("created") => AssetSort::Created,
+        None | Some("modified") => AssetSort::Modified,
         Some("name") => AssetSort::Name,
         Some("size") => AssetSort::Size,
         Some(other) => {
             return Err(AppError::BadRequest(format!("unknown sort '{other}'")));
+        }
+    };
+    let direction = match q.dir.as_deref() {
+        None | Some("asc") => AssetSortDirection::Asc,
+        Some("desc") => AssetSortDirection::Desc,
+        Some(other) => {
+            return Err(AppError::BadRequest(format!("unknown direction '{other}'")));
         }
     };
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
@@ -286,6 +298,7 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
             ids,
         },
         sort,
+        direction,
         limit,
         after,
         regex,
@@ -355,6 +368,7 @@ pub async fn list(
     let Parsed {
         filter,
         sort,
+        direction,
         limit,
         after,
         regex,
@@ -367,7 +381,7 @@ pub async fn list(
         // One extra row tells us whether anything follows the page.
         let mut rows = state
             .repo
-            .query_assets(world, &filter, sort, after.as_ref(), limit + 1)
+            .query_assets(world, &filter, sort, direction, after.as_ref(), limit + 1)
             .await?;
         let has_more = rows.len() as u32 > limit;
         rows.truncate(limit as usize);

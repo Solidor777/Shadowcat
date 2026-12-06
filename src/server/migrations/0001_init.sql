@@ -101,7 +101,7 @@ CREATE TABLE assets (
   content_type          TEXT NOT NULL,
   byte_size             INTEGER NOT NULL,
   created_by            TEXT REFERENCES users(id) ON DELETE SET NULL,
-  created_at            INTEGER NOT NULL,
+  modified_at           INTEGER NOT NULL,
   version               INTEGER NOT NULL,
   -- Pipeline metadata. folder_id names an `asset_folder` document; the
   -- FK SET NULL is a safety net only — `delete_document_tx` reparents first.

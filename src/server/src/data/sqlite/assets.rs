@@ -4,7 +4,9 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use super::*;
-use crate::data::asset::query::{AssetCursor, AssetFilter, AssetKind, AssetSort, FolderFilter};
+use crate::data::asset::query::{
+    AssetCursor, AssetFilter, AssetKind, AssetSort, AssetSortDirection, FolderFilter,
+};
 use crate::data::asset::tags::{derive, provenance_of, DeriveInput};
 use crate::data::asset::{Asset, AssetMeta};
 use crate::data::engine::ASSET_FOLDER_DOC_TYPE;
@@ -161,7 +163,7 @@ impl SqliteRepository {
             "WITH RECURSIVE sub(id) AS (SELECT ? UNION SELECT d.id FROM documents d \
              JOIN sub ON d.parent_id = sub.id WHERE d.doc_type = 'asset_folder') \
              SELECT a.id AS id FROM assets a WHERE a.folder_id IN (SELECT id FROM sub) \
-             ORDER BY a.created_at, a.id",
+             ORDER BY a.modified_at, a.id",
         )
         .bind(folder.to_string())
         .fetch_all(&mut *tx)
@@ -234,7 +236,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -339,7 +341,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -427,7 +429,7 @@ impl SqliteRepository {
     ///     content_type: "image/png".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -520,7 +522,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -536,7 +538,7 @@ impl SqliteRepository {
         sqlx::query(
             "INSERT INTO assets \
              (id, world_id, storage_key, original_name, content_type, byte_size, created_by, \
-              created_at, version, folder_id, width, height, has_alpha, animated, \
+              modified_at, version, folder_id, width, height, has_alpha, animated, \
               original_content_type, original_byte_size, original_retained, conversion_note, \
               duration_ms, sample_rate, \
               sheet_rows, sheet_cols, sheet_count, sheet_frame_ms, sheet_width, sheet_height) \
@@ -549,7 +551,7 @@ impl SqliteRepository {
         .bind(&a.content_type)
         .bind(a.byte_size)
         .bind(a.created_by.map(|u| u.to_string()))
-        .bind(a.created_at)
+        .bind(a.modified_at)
         .bind(a.version)
         .bind(a.folder_id.map(|u| u.to_string()))
         .bind(a.meta.width.map(i64::from))
@@ -601,7 +603,7 @@ impl SqliteRepository {
                 .get::<Option<String>, _>("created_by")
                 .map(parse)
                 .transpose()?,
-            created_at: row.get("created_at"),
+            modified_at: row.get("modified_at"),
             version: row.get("version"),
             folder_id: row
                 .get::<Option<String>, _>("folder_id")
@@ -703,7 +705,7 @@ impl SqliteRepository {
     ) -> Result<Option<Uuid>, DataError> {
         let row = sqlx::query(
             "SELECT id FROM assets WHERE world_id = ? AND LOWER(original_name) = LOWER(?) \
-             ORDER BY created_at LIMIT 1",
+             ORDER BY modified_at LIMIT 1",
         )
         .bind(world.to_string())
         .bind(name)
@@ -740,7 +742,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -834,7 +836,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -907,7 +909,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -989,7 +991,7 @@ impl SqliteRepository {
     ///     content_type: "image/webp".into(),
     ///     byte_size: 10,
     ///     created_by: None,
-    ///     created_at: 0,
+    ///     modified_at: 0,
     ///     version: 1,
     ///     folder_id: None,
     ///     tags: vec![],
@@ -998,7 +1000,14 @@ impl SqliteRepository {
     /// };
     /// repo.insert_asset(&asset).await?;
     /// let page = repo
-    ///     .query_assets(world.id, &AssetFilter::default(), Default::default(), None, 10)
+    ///     .query_assets(
+    ///         world.id,
+    ///         &AssetFilter::default(),
+    ///         Default::default(),
+    ///         Default::default(),
+    ///         None,
+    ///         10,
+    ///     )
     ///     .await?;
     /// assert_eq!(page.len(), 1);
     /// assert_eq!(page[0].id, id);
@@ -1010,10 +1019,12 @@ impl SqliteRepository {
         world: Uuid,
         filter: &AssetFilter,
         sort: AssetSort,
+        direction: AssetSortDirection,
         after: Option<&AssetCursor>,
         limit: u32,
     ) -> Result<Vec<Asset>, DataError> {
-        let Some(mut qb) = Self::asset_query_builder(world, filter, sort, after, limit)? else {
+        let Some(mut qb) = Self::asset_query_builder(world, filter, sort, direction, after, limit)?
+        else {
             return Ok(Vec::new());
         };
         let rows = qb.build().fetch_all(&self.pool).await?;
@@ -1034,13 +1045,14 @@ impl SqliteRepository {
     /// # Examples
     ///
     /// ```text
-    /// let Some(mut qb) = Self::asset_query_builder(world, &filter, sort, None, 10)? else { return Ok(vec![]) };
+    /// let Some(mut qb) = Self::asset_query_builder(world, &filter, sort, direction, None, 10)? else { return Ok(vec![]) };
     /// let rows = qb.build().fetch_all(&mut *conn).await?;
     /// ```
     pub(super) fn asset_query_builder(
         world: Uuid,
         filter: &AssetFilter,
         sort: AssetSort,
+        direction: AssetSortDirection,
         after: Option<&AssetCursor>,
         limit: u32,
     ) -> Result<Option<sqlx::QueryBuilder<sqlx::Sqlite>>, DataError> {
@@ -1124,12 +1136,12 @@ impl SqliteRepository {
         }
         let key = sort.sql_key();
         if let Some(cur) = after {
-            qb.push(format!(" AND ({key}, a.id) > ("));
+            qb.push(format!(" AND ({key}, a.id) {} (", direction.sql_after()));
             match sort {
                 AssetSort::Name => {
                     qb.push_bind(cur.sort_key.clone());
                 }
-                AssetSort::Created | AssetSort::Size => {
+                AssetSort::Modified | AssetSort::Size => {
                     let n: i64 = cur
                         .sort_key
                         .parse()
@@ -1141,9 +1153,38 @@ impl SqliteRepository {
             qb.push_bind(cur.id.to_string());
             qb.push(")");
         }
-        qb.push(format!(" ORDER BY {key}, a.id LIMIT "));
+        let dir = direction.sql_word();
+        qb.push(format!(" ORDER BY {key} {dir}, a.id {dir} LIMIT "));
         qb.push_bind(i64::from(limit));
         Ok(Some(qb))
+    }
+
+    /// Stamps `modified_at` on asset `id`; the only write path of that column after insert, used by
+    /// the file replace. `NotFound` when no such asset exists.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let missing = repo.set_asset_modified_at(uuid::Uuid::nil(), 5).await;
+    /// assert!(missing.is_err());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn set_asset_modified_at(&self, id: Uuid, at: i64) -> Result<(), DataError> {
+        let updated = sqlx::query("UPDATE assets SET modified_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?
+            .rows_affected();
+        if updated == 0 {
+            return Err(DataError::NotFound);
+        }
+        Ok(())
     }
 
     /// All asset rows for `world`, oldest first, tags filled.
@@ -1161,7 +1202,7 @@ impl SqliteRepository {
     /// # }
     /// ```
     pub async fn list_assets_by_world(&self, world: Uuid) -> Result<Vec<Asset>, DataError> {
-        let rows = sqlx::query("SELECT * FROM assets WHERE world_id = ? ORDER BY created_at, id")
+        let rows = sqlx::query("SELECT * FROM assets WHERE world_id = ? ORDER BY modified_at, id")
             .bind(world.to_string())
             .fetch_all(&self.pool)
             .await?;
@@ -1190,7 +1231,7 @@ impl SqliteRepository {
     /// ```
     pub async fn list_transcoded_audio_assets(&self) -> Result<Vec<(Uuid, String)>, DataError> {
         let rows = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, storage_key FROM assets WHERE duration_ms IS NOT NULL ORDER BY created_at, id",
+            "SELECT id, storage_key FROM assets WHERE duration_ms IS NOT NULL ORDER BY modified_at, id",
         )
         .fetch_all(&self.pool)
         .await?;

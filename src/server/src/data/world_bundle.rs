@@ -248,7 +248,7 @@ pub struct ExportedInviteRow {
 ///     content_type: "image/png".to_string(),
 ///     byte_size: 2048,
 ///     created_by_username: Some("mock_gm".to_string()),
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec!["mock".to_string()],
@@ -271,8 +271,10 @@ pub struct ExportedAssetRow {
     /// The uploading user's username, or `None` if the source account was
     /// already deleted at export time.
     pub created_by_username: Option<String>,
-    /// Upload time, Unix epoch milliseconds.
-    pub created_at: i64,
+    /// Last upload or file replace, Unix epoch milliseconds. A bundle written before the field
+    /// was renamed carries it as `created_at`.
+    #[serde(alias = "created_at")]
+    pub modified_at: i64,
     /// Replace-count watermark; preserved verbatim into the new row's ETag
     /// basis.
     pub version: i64,

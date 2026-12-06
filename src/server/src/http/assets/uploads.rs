@@ -993,7 +993,7 @@ pub async fn complete_session(
             content_type: processed.content_type,
             byte_size: processed.byte_size,
             created_by: Some(user.id),
-            created_at: crate::ws::time::now_millis(),
+            modified_at: crate::ws::time::now_millis(),
             version: 1,
             folder_id,
             tags: session.tags.clone(),
