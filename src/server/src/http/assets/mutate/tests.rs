@@ -83,7 +83,7 @@ impl PairingFixture {
             content_type: content_type.into(),
             byte_size: 10,
             created_by: Some(self.gm),
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],

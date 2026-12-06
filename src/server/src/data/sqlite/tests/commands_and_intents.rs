@@ -3713,7 +3713,7 @@ async fn apply_command_replays_a_folder_move_and_refreshes_subtree_tags() {
         content_type: "image/png".into(),
         byte_size: 10,
         created_by: None,
-        created_at: 1,
+        modified_at: 1,
         version: 1,
         folder_id: Some(b.id),
         tags: vec![],

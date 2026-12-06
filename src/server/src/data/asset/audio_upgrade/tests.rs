@@ -51,7 +51,7 @@ async fn seed(
         content_type: "audio/wav".into(),
         byte_size: 0,
         created_by: None,
-        created_at: 0,
+        modified_at: 0,
         version: 7,
         folder_id: None,
         tags: vec![],

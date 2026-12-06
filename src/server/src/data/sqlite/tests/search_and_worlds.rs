@@ -1247,7 +1247,7 @@ async fn import_world_round_trips_every_table_through_a_real_tar_bundle() {
         content_type: "image/png".to_string(),
         byte_size: 10,
         created_by: Some(owner),
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -1375,6 +1375,7 @@ async fn import_world_round_trips_every_table_through_a_real_tar_bundle() {
                 ..Default::default()
             },
             Default::default(),
+            Default::default(),
             None,
             10,
         )
@@ -1389,6 +1390,7 @@ async fn import_world_round_trips_every_table_through_a_real_tar_bundle() {
                 query: Some("hero-token".to_string()),
                 ..Default::default()
             },
+            Default::default(),
             Default::default(),
             None,
             10,
@@ -1923,7 +1925,7 @@ async fn import_keeps_folder_tags_and_meta_but_clears_original_retained_without_
         content_type: "image/webp".to_string(),
         byte_size: 9,
         created_by: Some(gm),
-        created_at: 0,
+        modified_at: 0,
         version: 3,
         folder_id: Some(folder.id),
         tags: vec![],

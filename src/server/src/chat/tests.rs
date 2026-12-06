@@ -2058,7 +2058,7 @@ async fn editing_into_an_asset_span_stores_the_image_segment_when_images_are_ena
         content_type: "image/png".to_string(),
         byte_size: 10,
         created_by: None,
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: Vec::new(),

@@ -22,7 +22,7 @@ async fn seed_asset(
         content_type: "image/webp".into(),
         byte_size: 10,
         created_by: None,
-        created_at: 1,
+        modified_at: 1,
         version: 1,
         folder_id: folder,
         tags: vec![],

@@ -35,3 +35,38 @@ fn manifest_carries_world_seq_independent_of_row_counts() {
         *manifest.row_counts.get("documents").unwrap()
     );
 }
+
+#[test]
+fn an_asset_row_written_with_created_at_still_reads() {
+    let row: ExportedAssetRow = serde_json::from_value(serde_json::json!({
+        "id": crate::test_ids::test_uuid(5),
+        "original_name": "token.png",
+        "content_type": "image/png",
+        "byte_size": 1,
+        "created_by_username": null,
+        "created_at": 7,
+        "version": 1,
+    }))
+    .unwrap();
+    assert_eq!(row.modified_at, 7);
+}
+
+#[test]
+fn an_asset_row_serialises_as_modified_at() {
+    let row = ExportedAssetRow {
+        id: crate::test_ids::test_uuid(5),
+        original_name: "token.png".to_string(),
+        content_type: "image/png".to_string(),
+        byte_size: 1,
+        created_by_username: None,
+        modified_at: 7,
+        version: 1,
+        folder_id: None,
+        tags: vec![],
+        derived_tags: vec![],
+        meta: crate::data::asset::AssetMeta::default(),
+    };
+    let json = serde_json::to_value(&row).unwrap();
+    assert_eq!(json["modified_at"], 7);
+    assert!(json.get("created_at").is_none(), "{json}");
+}

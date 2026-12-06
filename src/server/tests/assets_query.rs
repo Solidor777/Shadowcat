@@ -43,7 +43,7 @@ struct Seed<'a> {
     name: &'a str,
     content_type: &'a str,
     size: i64,
-    created_at: i64,
+    modified_at: i64,
     folder: Option<Uuid>,
     explicit: &'a [&'a str],
     derived: &'a [&'a str],
@@ -60,7 +60,7 @@ async fn seed(h: &Harness, s: Seed<'_>) -> Uuid {
             content_type: s.content_type.into(),
             byte_size: s.size,
             created_by: Some(h.user),
-            created_at: s.created_at,
+            modified_at: s.modified_at,
             version: 1,
             folder_id: s.folder,
             tags: vec![],
@@ -116,7 +116,7 @@ async fn seed_world(h: &Harness) -> Seeded {
             name: "Map of Crypt.png",
             content_type: "image/webp",
             size: 10,
-            created_at: 1,
+            modified_at: 1,
             folder: None,
             explicit: &["hero"],
             derived: &["image", "webp"],
@@ -129,7 +129,7 @@ async fn seed_world(h: &Harness) -> Seeded {
             name: "notes.pdf",
             content_type: "application/pdf",
             size: 40,
-            created_at: 2,
+            modified_at: 2,
             folder: None,
             explicit: &["hero"],
             derived: &["other"],
@@ -142,7 +142,7 @@ async fn seed_world(h: &Harness) -> Seeded {
             name: "crypt",
             content_type: "image/webp",
             size: 30,
-            created_at: 3,
+            modified_at: 3,
             folder: Some(a),
             explicit: &[],
             derived: &["image", "webp", "A"],
@@ -155,7 +155,7 @@ async fn seed_world(h: &Harness) -> Seeded {
             name: "big map.jpg",
             content_type: "image/jpeg",
             size: 50,
-            created_at: 4,
+            modified_at: 4,
             folder: Some(a),
             explicit: &[],
             derived: &["image", "jpeg", "A"],
@@ -168,7 +168,7 @@ async fn seed_world(h: &Harness) -> Seeded {
             name: "goblin.png",
             content_type: "image/png",
             size: 20,
-            created_at: 5,
+            modified_at: 5,
             folder: Some(b),
             explicit: &["hero"],
             derived: &["image", "png", "A", "B"],
@@ -346,7 +346,7 @@ async fn query_is_membership_gated() {
     assert_eq!(res.status(), 403);
 }
 
-/// Seeds one image per `(name, created_at)` pair, oldest first.
+/// Seeds one image per `(name, modified_at)` pair, oldest first.
 async fn seed_named(h: &Harness, names: &[&str]) {
     for (i, name) in names.iter().enumerate() {
         seed(
@@ -355,7 +355,7 @@ async fn seed_named(h: &Harness, names: &[&str]) {
                 name,
                 content_type: "image/webp",
                 size: 1,
-                created_at: i as i64 + 1,
+                modified_at: i as i64 + 1,
                 folder: None,
                 explicit: &[],
                 derived: &[],
@@ -525,7 +525,7 @@ async fn ids_filter_never_reaches_another_worlds_asset() {
             content_type: "image/webp".into(),
             byte_size: 1,
             created_by: Some(h.user),
-            created_at: 1,
+            modified_at: 1,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -558,4 +558,89 @@ async fn ids_filter_is_capped_and_validated() {
     let over = vec![Uuid::new_v4().to_string(); cap + 1].join(",");
     assert_eq!(status_of(&h, h.world, &format!("ids={over}")).await, 400);
     assert_eq!(status_of(&h, h.world, "ids=not-a-uuid").await, 400);
+}
+
+/// The `id` of every item on `page`, in listed order.
+fn ids(page: &serde_json::Value) -> Vec<String> {
+    page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Seeds one pass-through asset named `name` stamped `modified_at`.
+async fn seed_dated(h: &Harness, name: &str, modified_at: i64) -> Uuid {
+    seed(
+        h,
+        Seed {
+            name,
+            content_type: "image/webp",
+            size: 1,
+            modified_at,
+            folder: None,
+            explicit: &[],
+            derived: &[],
+        },
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn modified_ascending_and_descending_follow_the_stored_date() {
+    let h = spawn().await;
+    for (name, date) in [("c", 30), ("a", 10), ("e", 50), ("b", 20), ("d", 40)] {
+        seed_dated(&h, name, date).await;
+    }
+    let asc = page(&h, "sort=modified&dir=asc&limit=10").await;
+    assert_eq!(names(&asc), vec!["a", "b", "c", "d", "e"]);
+    let dates: Vec<i64> = asc["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["modified_at"].as_i64().unwrap())
+        .collect();
+    assert_eq!(dates, vec![10, 20, 30, 40, 50]);
+    let desc = page(&h, "sort=modified&dir=desc&limit=10").await;
+    assert_eq!(names(&desc), vec!["e", "d", "c", "b", "a"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn descending_modified_pages_neither_skip_nor_repeat() {
+    let h = spawn().await;
+    // Equal dates must be ordered by id in the same direction as the date.
+    for (name, date) in [("a", 7), ("b", 7), ("c", 7), ("d", 9), ("e", 9)] {
+        seed_dated(&h, name, date).await;
+    }
+    let single = page(&h, "sort=modified&dir=desc&limit=50").await;
+    let single_ids = ids(&single);
+    assert_eq!(single_ids.len(), 5);
+    let rows: Vec<(i64, String)> = single["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["modified_at"].as_i64().unwrap(),
+                a["id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert!(
+        rows.windows(2).all(|w| w[0] >= w[1]),
+        "date then id, both descending: {rows:?}"
+    );
+
+    let mut chain = Vec::new();
+    let mut query = "sort=modified&dir=desc&limit=2".to_string();
+    for _ in 0..10 {
+        let p = page(&h, &query).await;
+        chain.extend(ids(&p));
+        match p["next_cursor"].as_str() {
+            Some(c) => query = format!("sort=modified&dir=desc&limit=2&cursor={c}"),
+            None => break,
+        }
+    }
+    assert_eq!(chain, single_ids);
 }

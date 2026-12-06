@@ -293,7 +293,7 @@ impl Harness {
                 content_type: content_type.into(),
                 byte_size: 0,
                 created_by: Some(self.user),
-                created_at: 0,
+                modified_at: 0,
                 version: 3,
                 folder_id: None,
                 tags: vec![],

@@ -491,7 +491,7 @@ async fn a_non_member_with_a_range_is_refused_before_any_file_access() {
             content_type: "image/webp".into(),
             byte_size: 1,
             created_by: Some(h.user),
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],

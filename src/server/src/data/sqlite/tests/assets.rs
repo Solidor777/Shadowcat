@@ -14,7 +14,7 @@ fn sample(world: Uuid) -> Asset {
         content_type: "image/webp".into(),
         byte_size: 10,
         created_by: None,
-        created_at: 1,
+        modified_at: 1,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -261,6 +261,7 @@ async fn query_ids(repo: &SqliteRepository, world: Uuid, query: &str) -> Vec<Uui
             ..Default::default()
         },
         Default::default(),
+        Default::default(),
         None,
         10,
     )
@@ -374,6 +375,7 @@ async fn query_assets_full_text_composes_with_folder_kind_tags_and_regex() {
                 ..Default::default()
             },
             Default::default(),
+            Default::default(),
             None,
             10,
         )
@@ -393,6 +395,7 @@ async fn query_assets_full_text_composes_with_folder_kind_tags_and_regex() {
                 query: Some("map".to_string()),
                 ..Default::default()
             },
+            Default::default(),
             Default::default(),
             None,
             10,
@@ -460,7 +463,7 @@ fn audio_sample(world: Uuid) -> Asset {
         content_type: "audio/wav".into(),
         byte_size: 100,
         created_by: None,
-        created_at: 1,
+        modified_at: 1,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -491,6 +494,7 @@ async fn query_assets_kind_audio_filters_the_content_type_prefix() {
             world.id,
             &filter(Some(AssetKind::Audio)),
             Default::default(),
+            Default::default(),
             None,
             10,
         )
@@ -504,6 +508,7 @@ async fn query_assets_kind_audio_filters_the_content_type_prefix() {
         .query_assets(
             world.id,
             &filter(Some(AssetKind::Other)),
+            Default::default(),
             Default::default(),
             None,
             10,
@@ -601,7 +606,7 @@ async fn name_sort_cursor_walk_visits_every_non_ascii_row_once() {
     for (i, name) in SORT_NAMES.iter().enumerate() {
         let mut a = sample(world.id);
         a.original_name = (*name).into();
-        a.created_at = i as i64;
+        a.modified_at = i as i64;
         repo.insert_asset(&a).await.unwrap();
     }
     let mut visited = Vec::new();
@@ -612,6 +617,7 @@ async fn name_sort_cursor_walk_visits_every_non_ascii_row_once() {
                 world.id,
                 &AssetFilter::default(),
                 AssetSort::Name,
+                Default::default(),
                 cursor.as_ref(),
                 1,
             )
@@ -628,4 +634,34 @@ async fn name_sort_cursor_walk_visits_every_non_ascii_row_once() {
     visited.sort();
     want.sort();
     assert_eq!(visited, want);
+}
+
+#[tokio::test]
+async fn the_assets_table_has_modified_at_and_no_created_at() {
+    let repo = repo().await;
+    let columns: Vec<(i64, String, String, i64, Option<String>, i64)> =
+        sqlx::query_as("PRAGMA table_info(assets)")
+            .fetch_all(repo.pool())
+            .await
+            .unwrap();
+    let names: Vec<&str> = columns.iter().map(|c| c.1.as_str()).collect();
+    assert!(names.contains(&"modified_at"), "{names:?}");
+    assert!(!names.contains(&"created_at"), "{names:?}");
+}
+
+#[tokio::test]
+async fn the_same_name_pick_prefers_the_earliest_modified_asset() {
+    let repo = repo().await;
+    let world = repo.create_world("w", 1).await.unwrap();
+    // The later date is inserted first so insertion order cannot decide the pick.
+    let mut later = sample(world.id);
+    later.original_name = "same.png".into();
+    later.modified_at = 20;
+    let mut earlier = sample(world.id);
+    earlier.original_name = "same.png".into();
+    earlier.modified_at = 10;
+    repo.insert_asset(&later).await.unwrap();
+    repo.insert_asset(&earlier).await.unwrap();
+    let found = repo.asset_id_by_name(world.id, "same.png").await.unwrap();
+    assert_eq!(found, Some(earlier.id));
 }
