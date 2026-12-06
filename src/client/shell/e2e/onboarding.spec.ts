@@ -538,7 +538,7 @@ for (const phone of PHONES) {
         await expect(page.getByTestId("tour-overlay")).toHaveCount(0, { timeout: 10_000 });
       }
       expect(covered, "tour steps whose card covers a target it could clear").toEqual([]);
-      expect(unclearable, "tour steps whose target fills the screen").toEqual(["stage.intro step 0", "settings.intro step 0", "chat.intro step 0"]);
+      expect(unclearable, "tour steps whose target fills the screen").toEqual(["stage.intro step 0", "settings.intro step 0", "actors.intro step 0", "chat.intro step 0"]);
     });
   });
 }
