@@ -1,9 +1,10 @@
 // The one place a floating card is positioned. A card element opts in with `use:placedCard`; the
 // action measures the card, the anchor element and the viewport, runs `placeCard` and writes the
 // card's fixed `left` and `top`. Cards that share a placement stack through `cardStacks`. A card with an
-// element anchor re-places on every animation frame in which the anchor's box differs from the one it
-// was placed against: no browser event reports an element mounting, or moving without a size change
-// (its panel docked elsewhere), so the box is the only signal.
+// element anchor that shows something re-places on every animation frame in which the anchor's box
+// differs from the one it was placed against: no browser event reports an element mounting, or moving
+// without a size change (its panel docked elsewhere), so the box is the only signal. A card with no
+// height shows nothing and runs no frame loop; its resize observer restarts the loop when it gains height.
 
 import { CardStacks, placeCard, placementForLayout, placementKey } from "@shadowcat/core";
 import type { CardPlacement, CardStackMember } from "@shadowcat/core";
@@ -106,10 +107,14 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
   let member: CardStackMember | null = null;
   let frame = 0;
   let placedAgainst = "";
-  // The default placement, read once per `place()` so the per-frame anchor check never builds the probe.
-  let defaultSpot = defaultCardPlacement();
+  // The default placement, read at most once per `place()` of a card with no placement, so the per-frame
+  // anchor check never builds the probe and a card with its own placement never does.
+  let defaultSpot: CardPlacement | null = null;
 
-  const resizeObserver = new ResizeObserver(() => place());
+  const resizeObserver = new ResizeObserver(() => {
+    place();
+    watchAnchor();
+  });
 
   /** Joins or leaves the stack so membership matches the current params.
    * @example
@@ -137,11 +142,11 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function layoutPlacement(): Omit<CardPlacement, "compact"> {
-    return placementForLayout(current.placement ?? defaultSpot, isCompactViewport());
+    return placementForLayout(current.placement ?? defaultSpot ?? (defaultSpot = defaultCardPlacement()), isCompactViewport());
   }
 
   /** Whether the card has an element anchor on any layout, so a layout change can bring one in.
-   * @returns `true` when the card has no placement (the default names the stage canvas) or its placement or its compact placement names an element.
+   * @returns `true` when the card shows something (it has height) and has no placement (the default names the stage canvas) or its placement or its compact placement names an element.
    * @example
    * ```
    * // private function of the action; gates the per-frame anchor check
@@ -150,7 +155,10 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function followsElement(): boolean {
-    return current.placement === undefined || current.placement.element !== undefined || current.placement.compact?.element !== undefined;
+    return (
+      node.offsetHeight > 0 &&
+      (current.placement === undefined || current.placement.element !== undefined || current.placement.compact?.element !== undefined)
+    );
   }
 
   /** Reads the box the card's element anchor has now.
@@ -207,7 +215,7 @@ export function placedCard(node: HTMLElement, params: PlacedCardParams = {}): Pl
    * ```
    */
   function place(): void {
-    if (current.placement === undefined) defaultSpot = defaultCardPlacement();
+    defaultSpot = current.placement === undefined ? defaultCardPlacement() : null;
     const placement = layoutPlacement();
     const emPx = rootFontPx();
     const anchor = placement.element === undefined ? null : findTourAnchor(document, placement.element.id);

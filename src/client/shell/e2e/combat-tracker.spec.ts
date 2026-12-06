@@ -191,10 +191,11 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
 
     await expect.poll(() => yourTurnNotice.seen(), { timeout: 60_000 }).toBe(true);
     await player.getByTestId("combat-tracker:end-my-turn").click();
-    await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await test.step("the own-turn notice is gone once the turn passes to another combatant", async () => {
-      await expect(player.getByText("It's your turn!")).toHaveCount(0, { timeout: 15_000 });
+      // Under the notice's 5 s self-close, so only the turn ending can have removed it.
+      await expect(player.getByText("It's your turn!")).toHaveCount(0, { timeout: 3_000 });
     });
+    await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
     // Advance through the event's own turn: its lifespan (1) exhausts and the row disappears —
     // asserted on both browsers.

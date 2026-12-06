@@ -44,8 +44,8 @@ export interface Notification {
    * it and never dismisses it on a row click, so the operation's owner ends it with `dismiss`. */
   progress?: NotificationProgress;
   /** Where the notice shows. Notices with equal placements stack together as one list; absent, the
-   * notice shows at the shell's default notice spot (top-left, under the top bar and the stage's
-   * floor buttons, right of the tool rail). */
+   * notice shows at the shell's default notice spot (inside the stage canvas's bottom-right corner;
+   * on a phone, the top-left under the top bar and the stage's floor buttons). */
   placement?: CardPlacement;
 }
 
