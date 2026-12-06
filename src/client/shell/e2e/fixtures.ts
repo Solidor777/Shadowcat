@@ -1,6 +1,7 @@
 import { test as base, expect } from "@playwright/test";
 import type { APIRequestContext, Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
 import { PERFORMANCE_STORAGE_KEY } from "@shadowcat/core";
+import { resolveAliasedUrl } from "../e2e-support/host-alias";
 
 /** The full-fidelity mirror seed every e2e session boots with. The shell's boot-time auto
  * resolution reads the runner's hardware (a 4-vCPU CI runner resolves the mobile budget,
@@ -323,19 +324,39 @@ export const test = base.extend<
   /** Hands the worker's account to a test, then clears the world slices the test left in its stored UI state.
    * @param root0 The fixtures this setup function depends on.
    * @param root0.workerAccount The worker-scoped account.
-   * @param root0.request The test's API request context, used to sign in and clear the slices.
+   * @param root0.playwright The Playwright instance, used to open the request context that clears the slices.
+   * @param root0.baseURL The project's base URL.
+   * @param root0.launchOptions The project's browser launch options, which carry its host alias.
+   * @param root0.ignoreHTTPSErrors Whether the project accepts the self-signed certificate.
    * @param use Playwright's fixture-provider callback; invoked once with the account.
    * @example
    * ```
    * declare const account: (
-   *   fx: { workerAccount: { username: string; password: string }; request: import("@playwright/test").APIRequestContext },
+   *   fx: {
+   *     workerAccount: { username: string; password: string };
+   *     playwright: typeof import("@playwright/test");
+   *     baseURL: string | undefined;
+   *     launchOptions: { args?: string[] };
+   *     ignoreHTTPSErrors: boolean | undefined;
+   *   },
    *   use: (v: unknown) => Promise<void>,
    * ) => Promise<void>;
    * ```
    */
-  account: async ({ workerAccount, request }, use) => {
+  account: async ({ workerAccount, playwright, baseURL, launchOptions, ignoreHTTPSErrors }, use) => {
     await use(workerAccount);
-    await clearWorldUiState(request, workerAccount);
+    // The test's own `request` fixture resolves names in Node, which does not see the browser's
+    // host-resolver alias, so the clear dials the aliased host's address; it keeps the project's
+    // certificate policy.
+    const request = await playwright.request.newContext({
+      baseURL: baseURL === undefined ? undefined : resolveAliasedUrl(baseURL, launchOptions.args ?? []),
+      ignoreHTTPSErrors,
+    });
+    try {
+      await clearWorldUiState(request, workerAccount);
+    } finally {
+      await request.dispose();
+    }
   },
   /** The worker-scoped fixture value: a `[setup, options]` tuple per Playwright's
    * fixture-registration shape, `options` selecting `scope: "worker"` (see the class doc above).

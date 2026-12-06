@@ -4,6 +4,7 @@ import path from "node:path";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { MEDIA_RANGE_EGRESS_WINDOW_SECS } from "./e2e-support/egress-window";
+import { LAN_HOST, hostResolverArg } from "./e2e-support/host-alias";
 import { pickLanAddress } from "./e2e-support/lan-address";
 import { BASE_LAUNCH_ARGS, CHROMIUM_LAUNCH } from "./e2e-support/launch-args";
 import { resolveE2ePorts } from "./e2e-support/ports";
@@ -41,11 +42,6 @@ const bin = serverBinaryPath(repoRoot, process.env);
 /** The installed-module root of the loopback server: test-only modules, one folder each, kept beside
  * the e2e support code so they never enter the client build or the release binary. */
 const FIXTURE_MODULES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "e2e-support", "fixture-modules");
-
-/** A hostname that is not loopback, so a browser treats an `http://` page on it as NOT a secure
- * context, exactly as it does for a LAN address. `--host-resolver-rules` maps it to the loopback
- * test server, so the origin is genuinely insecure with no network setup on any CI OS. */
-const LAN_HOST = "shadowcat.test";
 
 /** Every test-server port, derived from `SHADOWCAT_E2E_PORT_BASE` (unset gives the default ports),
  * so checkouts that run the suite at once can use disjoint ports. */
@@ -171,7 +167,7 @@ function lanProject(ip: string): Project {
     testMatch: LAN_SPEC,
     use: {
       baseURL: `http://${LAN_HOST}:${LAN_PORT}`,
-      launchOptions: { args: [...BASE_LAUNCH_ARGS, `--host-resolver-rules=MAP ${LAN_HOST} ${ip}`] },
+      launchOptions: { args: [...BASE_LAUNCH_ARGS, hostResolverArg(LAN_HOST, ip)] },
     },
   };
 }
@@ -257,7 +253,7 @@ function httpsProjects(LAN_IP: string): Project[] {
       use: {
         browserName: "chromium",
         baseURL: `http://${UPGRADE_HOST}:${HTTPS_PORT}`,
-        launchOptions: { args: [...BASE_LAUNCH_ARGS, `--host-resolver-rules=MAP ${UPGRADE_HOST} ${LAN_IP}`] },
+        launchOptions: { args: [...BASE_LAUNCH_ARGS, hostResolverArg(UPGRADE_HOST, LAN_IP)] },
       },
     },
     {
