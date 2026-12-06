@@ -44,7 +44,8 @@ test("rest-assets", async ({ openWalk, walkServer }) => {
     "choose-horizontal-layout",
     async (io) => {
       await io.tap(browser.getByTestId("filter-toggle"));
-      await io.choose(browser.getByTestId("filter-layout"), "Horizontal");
+      // The filters popover renders under the document body, outside the browser's own subtree.
+      await io.choose(page.getByTestId("filter-layout"), "Horizontal");
     },
     browser.getByTestId("asset-browser-tree"),
     { dependsOn: deps },
