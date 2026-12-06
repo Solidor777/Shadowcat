@@ -111,12 +111,12 @@ describe("NotesPanel row gating", () => {
     expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
-  it("hides Delete from the row menu for a player whose fixture canDelete returns false", async () => {
+  it("shows no row menu button for a player whose fixture canDelete returns false, as the menu would be empty", () => {
     const doc = buildNoteDoc("w1", "Shared", "", { id: "n1", owner: "someone-else" });
     const context = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => false });
     const r = render(NotesPanel, { context });
-    await openRowMenu(r, "n1");
-    expect(r.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    const row = r.getAllByTestId("note-row").find((el) => el.dataset.noteId === "n1") as HTMLElement;
+    expect(within(row).queryAllByRole("button", { name: "notes.actions" })).toHaveLength(0);
   });
 
   it("shows Move-to in the row menu for a GM", async () => {

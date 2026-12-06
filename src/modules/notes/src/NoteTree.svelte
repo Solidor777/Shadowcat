@@ -173,11 +173,11 @@
     ctx.openDocument({ docId: doc.id });
   }
 
-  /** Toggles a note's Move-to picker; the move button and the context menu's Move item both call this.
+  /** Toggles a note's Move-to picker; the Move to item of the row menu and the context menu both call this.
    * @param doc The note to move.
    * @example
    * ```
-   * // private function; wired to the move button and the context menu
+   * // private function; wired to the Move to menu items
    * declare const doc: WireDocument;
    * toggleMove(doc);
    * ```
@@ -186,13 +186,13 @@
     moveOpenFor = moveOpenFor === doc.id ? null : doc.id;
   }
 
-  /** Deletes a note after the shared confirm dialog; the delete button and the context menu's
-   * Delete item both call this. Cancelling leaves the note untouched.
+  /** Deletes a note after the shared confirm dialog; the Delete item of the row menu and the
+   * context menu both call this. Cancelling leaves the note untouched.
    * @param doc The note to delete.
    * @returns Resolves once the dialog is answered and, when confirmed, the delete is dispatched.
    * @example
    * ```
-   * // private function; wired to the delete button and the context menu
+   * // private function; wired to the Delete menu items
    * declare const doc: WireDocument;
    * void deleteNote(doc);
    * ```
@@ -231,6 +231,20 @@
     if (ctx.role === "gm") items.push({ id: "move", labelKey: "notes.moveTo", action: () => toggleMove(doc) });
     if (ctx.canDelete(doc)) items.push({ id: "delete", labelKey: "notes.delete", action: () => void deleteNote(doc) });
     return items;
+  }
+
+  /** The row "..." menu items for a note: Move to and Delete under the same gates as the context menu.
+   * @param doc The note the menu opens for.
+   * @returns The context menu's items without Open; empty when the user can neither move nor delete.
+   * @example
+   * ```
+   * // private function; read by the row's menu button
+   * declare const doc: WireDocument;
+   * rowMenuItems(doc);
+   * ```
+   */
+  function rowMenuItems(doc: WireDocument): ContextMenuItem[] {
+    return contextItems(doc).filter((item) => item.id !== "open");
   }
 
   /** The one trigger every row shares; an in-progress row drag suppresses the menu. The row
@@ -306,7 +320,9 @@
         title={node.doc.name ?? t("sheetNote.untitled")}
         onclick={() => openNote(node.doc)}
       >{node.doc.name ?? t("sheetNote.untitled")}</button>
-      <RowMenuButton getItems={() => contextItems(node.doc)} label={t("notes.actions")} onOpen={(request) => (contextMenu = request)} />
+      {#if rowMenuItems(node.doc).length > 0}
+        <RowMenuButton getItems={() => rowMenuItems(node.doc)} label={t("notes.actions")} onOpen={(request) => (contextMenu = request)} />
+      {/if}
     </div>
     {#if moveOpenFor === node.doc.id}
       <Select

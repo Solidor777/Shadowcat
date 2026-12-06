@@ -10,7 +10,7 @@ const KEYBOARD_HEIGHT = 300;
  * the browser computes (rgb, color-mix, oklch) comes back the same way.
  * @param page The page whose browser resolves the colour.
  * @param selector The element whose computed property is read.
- * @param property The computed property, `color` or `background-color`.
+ * @param property The computed property, such as `color`, `background-color` or `border-top-color`.
  * @returns The red, green and blue channels, 0 to 255.
  * @example
  * ```ts
@@ -95,14 +95,12 @@ test.describe("with a world listed", () => {
     expect(contrast(chevron, fill)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test("each world row's menu button has a visible outline", async ({ page }) => {
+  test("each world row's menu button has an outline at least 3:1 against the world card's fill", async ({ page }) => {
     const trigger = page.getByRole("button", { name: "Actions" }).first();
     await expect(trigger).toBeVisible({ timeout: 10_000 });
-    const edge = await trigger.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return { width: style.borderTopWidth, color: style.borderTopColor, rowBackground: getComputedStyle(el.closest("li")!).backgroundColor };
-    });
-    expect(edge.width).toBe("1px");
-    expect(edge.color).not.toBe(edge.rowBackground);
+    expect(await trigger.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+    const outline = await channels(page, "li .row [aria-label='Actions']", "border-top-color");
+    const cardFill = await channels(page, "main.entry", "background-color");
+    expect(contrast(outline, cardFill)).toBeGreaterThanOrEqual(3);
   });
 });

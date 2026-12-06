@@ -80,6 +80,17 @@ describe("NoteTree row actions", () => {
     expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
+  it("the actions menu holds Move to and Delete only", async () => {
+    const r = renderSiblings([1000], { role: "gm", canDelete: () => true });
+    await openRowMenu(r);
+    expect(r.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Move to", "Delete"]);
+  });
+
+  it("a row whose user can neither move nor delete shows no actions button", () => {
+    const r = renderSiblings([1000], { role: "player", canDelete: () => false });
+    expect(r.queryAllByRole("button", { name: "notes.actions" })).toHaveLength(0);
+  });
+
   it("the actions menu hides Move to from a player", async () => {
     const r = renderSiblings([1000], { role: "player", canDelete: () => true });
     await openRowMenu(r);

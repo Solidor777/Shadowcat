@@ -60,8 +60,12 @@
     min-height: var(--input-height-coarse);
     color: var(--text-muted);
     cursor: pointer;
+    // --border-field is the control-edge token (3:1 against the field fill); --border is a divider tone that vanishes on a card of the same fill.
+    // The raised fill is skipped on hover and press so the ghost hover fill stays visible regardless of cascade order.
     &.outlined {
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-field);
+    }
+    &.outlined:not(:hover, :active) {
       background: var(--surface-raised);
     }
     &:disabled {
