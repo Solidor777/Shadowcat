@@ -134,7 +134,9 @@ impl SqliteRepository {
     /// cover world_members/documents/world_events/assets/world_invites, and the
     /// FTS AFTER DELETE triggers fire under cascade (pinned by test).
     /// `explored_fog` and the per-world `settings` blobs have no FK and are
-    /// purged explicitly. Files on disk are the caller's concern — delete
+    /// purged explicitly, as is `worlds.<id>` in every account's stored `ui_state` (the
+    /// result equals `merge_ui_state` with a null `worlds.<id>` patch; an account with no
+    /// entry for the world is not rewritten). Files on disk are the caller's concern — delete
     /// ordering is rows-first, files-second (`http::assets` delete convention).
     ///
     /// # Examples
@@ -170,6 +172,13 @@ impl SqliteRepository {
                 .execute(&mut *tx)
                 .await?;
         }
+        sqlx::query(
+            "UPDATE users SET ui_state = json_remove(ui_state, '$.worlds.\"' || ?1 || '\"') \
+             WHERE json_type(ui_state, '$.worlds.\"' || ?1 || '\"') IS NOT NULL",
+        )
+        .bind(world.to_string())
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }
