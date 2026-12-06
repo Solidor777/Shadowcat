@@ -225,7 +225,7 @@ describe("SceneBrowserPanel", () => {
     const notices: { action?: { label: string; run: () => void } }[] = [];
     const context = setAppContextForTest({
       documents: store, store, role: "gm", dispatchIntent: (ops) => sent.push(ops),
-      notify: (_message, _level, _placement, action) => notices.push({ action }),
+      notify: (_message, _level, _placement, action) => { notices.push({ action }); return { dismiss() {} }; },
     });
     const utils = render(SceneBrowserPanel, { context });
     await chooseFromMenu(utils, 1, "activate");
@@ -239,7 +239,7 @@ describe("SceneBrowserPanel", () => {
     const notices: { action?: { key?: string } }[] = [];
     const context = setAppContextForTest({
       documents: store, store, role: "gm", world: "w1", dispatchIntent: () => {},
-      notify: (_message, _level, _placement, action) => notices.push({ action }),
+      notify: (_message, _level, _placement, action) => { notices.push({ action }); return { dismiss() {} }; },
     });
     const utils = render(SceneBrowserPanel, { context });
     await chooseFromMenu(utils, 1, "activate");
