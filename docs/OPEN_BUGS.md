@@ -2,18 +2,6 @@
 
 Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
-## UI state — an account with about 50 worlds can no longer save its theme or layout
-
-- [Medium] Each world adds an entry of about 1.3 KB to the account's stored UI
-  state, and the server refuses a save whose merged stored state passes 64 KiB (HTTP 422 "payload
-  too large"). Past about 50 worlds every UI-state save is refused, so a theme change or a panel
-  layout change is lost on reload. `SqliteRepository::delete_world` also leaves a deleted world's
-  entry in every user's stored state, so deleted worlds still count. Seen on the CI runner, where
-  one account creates every world of the ui-e2e suite (theme.spec PUT returned 422 at 65,902
-  bytes); the e2e account fixture now clears each test's world entries so the suite does not
-  depend on that limit. Owner decision (2026-12-06): prune a world's entries from every user's
-  stored state when the world is deleted, and shrink the per-world entry.
-
 ## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
 
 - [Medium, UNDIAGNOSED — product defect not excluded] In the `long-audio-https-webkit` leg on
@@ -67,24 +55,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   `PopoutWindow.dimensions()` reads). If the upstream defect is fixed, no Shadowcat
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
-
-## Assets — the sort labelled "Newest" lists the newest asset last
-
-- [Low, UNDIAGNOSED — product defect not excluded] In the final UX walk (ipad-landscape, rest-assets)
-  the asset query response lists a just-uploaded file last under the sort labelled "Newest", and the
-  DOM order matches. Read from the response order and the DOM only; not tried with a second sort or a
-  second asset, so the sort direction itself is unconfirmed. Because the listing is windowed (only
-  tiles near the scroll window are attached), the newest tile is also absent from the DOM on a narrow
-  panel, which stalled the walk's tap on it. Logged as final-walk-07 and final-walk-08 in
-  `docs/ux-audit/ux-audit.md`.
-
-## Notices — "It's X's turn" toast stays after the turn moves on
-
-- [Low, UNDIAGNOSED — product defect not excluded] In the final UX walk (player-play, desktop-1920 and
-  desktop-1366) the toast "It's Mock Hero A's turn!" is still on screen while the tracker reads
-  "Mock Hero B's turn" or "Mock Foe's turn". Whether the toast has no close timer or a newer turn
-  fails to replace it is not read from the code. Logged as final-walk-05 in
-  `docs/ux-audit/ux-audit.md`.
 
 ## Dock — on iPad the User settings tab is not the visible tab after a launcher click (suspected)
 

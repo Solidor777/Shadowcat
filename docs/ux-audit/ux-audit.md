@@ -6,17 +6,17 @@ Re-run any flow: `UX_WALK_LABEL=<label> pnpm --filter @shadowcat/shell ux:walk <
 
 ## Summary
 
-Every finding has a status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). The 210 findings of the audit are decided: none is open. The final walk added 21 findings, all proposed (see [Final walk: new findings](#final-walk-new-findings)). A fixed finding that the final walk did not verify says so in its Resolution line.
+Every finding has a status: fixed (built), approved (the owner approved it; it is not built and is logged in [docs/TODO.md](../TODO.md)), proposed (waiting for an owner answer) or skipped (declined, not a defect, or ruled out by the owner). The 210 findings of the audit are decided: none is open. The final walk added 21 findings: 19 fixed by commits 3a047b2a..HEAD and 2 skipped (see [Final walk: new findings](#final-walk-new-findings)). A fixed finding that the final walk did not verify says so in its Resolution line.
 
 | Severity | Fixed | Approved | Proposed | Skipped | Total |
 |---|---|---|---|---|---|
 | Blocker | 10 | 1 | 0 | 0 | 11 |
 | Major | 39 | 1 | 0 | 0 | 40 |
-| Minor | 100 | 15 | 0 | 7 | 122 |
-| Polish | 48 | 8 | 0 | 2 | 58 |
-| All | 197 | 25 | 0 | 9 | 231 |
+| Minor | 112 | 3 | 0 | 7 | 122 |
+| Polish | 55 | 1 | 0 | 2 | 58 |
+| All | 216 | 6 | 0 | 9 | 231 |
 
-Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none of those 10 is open. The final walk adds two open defects, logged in [docs/OPEN_BUGS.md](../OPEN_BUGS.md) (final-walk-05 and final-walk-07).
+Functional bugs (separate from the table): 10 (9 fixed, 1 skipped), tracked in [docs/CLOSED_BUGS.md](../CLOSED_BUGS.md); none of those 10 is open. The two defects the final walk added (the stale own-turn notice and the asset sort order) are fixed and logged in CLOSED_BUGS.md.
 
 ### Top issues
 
@@ -3535,13 +3535,13 @@ Video: [rest-panels/ipad-landscape/gm](media/before/rest-panels/ipad-landscape/g
 
 ## Final walk: new findings
 
-Problems the final walk, its picture verdicts and its live checks found that are not one of the findings above. Each is proposed and waits for an owner answer. Evidence paths are under `docs/ux-audit/media/final` (not committed) or name the run.
+Problems the final walk, its picture verdicts and its live checks found that are not one of the findings above. The owner decided each one; the Resolution line gives the commits (range 3a047b2a..HEAD) and the run notes are in `findings/verification-final2.md`. Evidence paths are under `docs/ux-audit/media/final` (not committed) or name the run.
 
 #### final-walk-01: Scene-created and scene-activated notices cover the Panels launcher's Inspector item and the stage for about 15 s
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 **Observed:** After a scene is created, the notice "Scene N created  View" stands at the top left of the stage (245x62 at (65,100)) for 13.8-14.9 s (keyed, closes at 15 s). Measured live on all five profiles (run final-live2, scenes.json): it covers the stage canvas, the Inspector item of the open Panels launcher, and Options on both iPads and android-tablet. The walk's open-inspector step was blocked ("covered by sc-notify-message") on all five profiles and left the launcher open, which blocked 12 later gm-scene-prep steps until the walk dismissed the notice first. The "is now active for everyone" notice also stays at the stage top left through steps 8-15 of gm-session-table.  **Fix:** draw the launcher menu above the notice stack, or place notices clear of the launcher column, and let a tap on a covered launcher item reach the item.
 
@@ -3549,11 +3549,13 @@ Evidence: docs/ux-audit/media/final/gm-scene-prep/desktop-1920/gm/08-create-scen
 
 **Owner decision (2026-12-06):** Notices move to the stage's bottom-right corner, stacks growing upward (measured best on all five PC/tablet profiles, run notice-spot); phones keep the top spot under the top bar, briefly covering the open menu's top item. Needs an inside-the-element corner anchor in the card placement model.
 
+**Resolution:** `c67c0869`, `68d480c6`, `112a7aa9`: notices stand in the stage's bottom-right corner and grow upward; phones keep the top spot. The world-invite card (which met the stack on ipad-portrait) stays centred on the stage below Open Scenes, shifted 6em left on PC and tablet so it clears the stack, because the owner's earlier ruling keeps it centred. Walked in run final2 (verification-final2.md): the card stands below Open Scenes, about 6em left of the stage centre, on desktop-1920 and ipad-portrait.
+
 #### final-walk-02: The actors, notes and scene-browser tours show "nothing to show" on a phone
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | phone 390x844 (an extra live-check profile, not one of the five) |
+| Minor | small | fixed | phone 390x844 (an extra live-check profile, not one of the five) |
 
 **Observed:** Replaying the scene-browser, actors and notes tours at 390x844 with touch shows "This tour has nothing to show on the current screen." for each (run final-live, phone.json). The tours are offered but have no step to show at the phone layout.  **Fix:** hide or disable a tour entry that has no step for the current layout, or give the phone layout its own steps.
 
@@ -3561,11 +3563,13 @@ Evidence: run final-live, data/android-tablet/phone.json (the phone viewport was
 
 **Owner decision (2026-12-06):** Each tour names the panel it belongs to (optional field in the tour description); Replay opens or fronts that panel, then starts the tour. Applies on every layout, not just phones.
 
+**Resolution:** `648b8b3f`, `a0af21aa`: each tour names its panel and Replay opens it first; the settings, scene-browser, notes and actors tours also give their cards a phone spot that clears the target.
+
 #### final-walk-03: Sign in stays under the keyboard on ipad-landscape and android-tablet
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | ipad-landscape, android-tablet (ipad-portrait is clear) |
+| Minor | small | fixed | ipad-landscape, android-tablet (ipad-portrait is clear) |
 
 **Observed:** With the on-screen keyboard emulated by a viewport shrink (run final-live2, join.json), the password field stays visible and Enter submits, but the Sign in button is below the keyboard top and is not scrolled into view: y 596-640 against a 484 px viewport on ipad-landscape, y 498-542 against 371 px on android-tablet. On ipad-portrait the button (y 776-820 against 836 px) stays clear. Not device-verified.  **Fix:** scroll the submit button into view with the focused field, or keep the field and button together above the keyboard.
 
@@ -3573,11 +3577,13 @@ Evidence: run final-live2, data/ipad-landscape/join.json and data/android-tablet
 
 **Owner decision (2026-12-06):** The shared keyboard helper also scrolls the focused field's form submit button into view when it fits; the focused field keeps priority. Helps every form.
 
+**Resolution:** `31d6a439`: the keyboard helper also reveals the focused form's submit button when it fits.
+
 #### final-walk-04: The presented-note toast stack covers the note's title bar
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 **Observed:** When the GM presents a note, the toast "The GM is presenting: Mock Briefing" (305x62 at (65,100), dismiss 44x44, gone 4.6 s after 700 ms; measured live, run final-live2, play.json) stands where the note sheet opens, so the stack covers the sheet's title bar and its first field label on every profile (the sheet is 221 px wide and 26 px high on desktop-1920, 62 px on android-tablet in the overlap).  **Fix:** open the sheet clear of the toast column, or move the toast.
 
@@ -3585,11 +3591,13 @@ Evidence: docs/ux-audit/media/final/player-play/desktop-1920/player-a/22-read-pr
 
 **Owner decision (2026-12-06):** Settled by final-walk-01's move; measure a presented note on all five profiles after it lands and fix any remaining overlap then.
 
+**Resolution:** Settled by the notice move (`c67c0869`). Measured in run final2 on the five profiles (verification-final2.md): the stack stays clear of the sheet's title bar. On ipad-portrait it overlaps the Note field instead.
+
 #### final-walk-05: A stale "It's X's turn" toast stays beside a tracker that names another combatant
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920, desktop-1366 |
+| Minor | small | fixed | desktop-1920, desktop-1366 |
 
 **Observed:** In the final walk's presented-note step, the toast "It's Mock Hero A's turn!" is still on screen while the tracker reads "Mock Hero B's turn" on desktop-1920 and "Mock Foe's turn" on desktop-1366. The toast names a turn that has passed. Logged in docs/OPEN_BUGS.md.  **Fix:** clear a turn toast when the turn moves on, or key it so a newer turn replaces it.
 
@@ -3597,11 +3605,13 @@ Evidence: docs/ux-audit/media/final/player-play/desktop-1920/player-a/22-read-pr
 
 **Owner decision (2026-12-06):** The tracker closes its own-turn notice when the turn moves on; a new own turn replaces it.
 
+**Resolution:** `c67c0869`, `694f6d90`: the combat tracker closes its own-turn notice when the turn moves on and a new own turn replaces it. Logged bug moved to CLOSED_BUGS.md.
+
 #### final-walk-06: The "Moved to" toast stays on screen for many steps
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | desktop-1920 |
+| Polish | small | fixed | desktop-1920 |
 
 **Observed:** After an asset is moved to a folder, the toast "Moved to Synthetic Assets" stays on screen through steps 12-17 (search, delete, confirm), at least six later steps. It sits over the canvas, not over a panel control.  **Fix:** close a plain notice after a few seconds, as the keyed notices do at 15 s.
 
@@ -3609,17 +3619,21 @@ Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/11-move-asset-to
 
 **Owner decision (2026-12-06):** A notice with no level named becomes info (closes after 5 s); the five unlevelled failure notices (folder tree, asset bulk bar, asset preview, table sheet, tables panel) are marked error; the module guide states the default.
 
+**Resolution:** `c67c0869`: a notice with no level is info; the five unlevelled failure notices are errors; the module guide states the default (`bd84906e`).
+
 #### final-walk-07: The asset sort labelled "Newest" lists the newest asset last
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | ipad-landscape (observed); all profiles share the code |
+| Minor | small | fixed | ipad-landscape (observed); all profiles share the code |
 
 **Observed:** After the walk uploaded "synthetic-upload.png", the asset query response lists it last under the sort labelled "Newest", and the DOM order matches it. Inferred from the response order and the DOM; not tested with a second sort or a second asset. Logged in docs/OPEN_BUGS.md.  **Fix:** check the sort direction behind "Newest" and list the newest first, or rename it.
 
 Evidence: run final, rest-assets ipad-landscape (trace network body lists synthetic-upload.png last; error-context snapshot).
 
 **Owner decision (2026-12-06):** All three asset sorts get a direction toggle. "Newest" is renamed "Date modified". Each asset keeps one date, "modified": set at upload and on file replace (rename, tags and folder moves do not count); existing assets take their upload date. Accepted side effect: the chat fx command's pick among same-named assets follows that date. Proposed starting directions (not yet confirmed by the owner): Date newest first, Name A to Z, Size largest first.
+
+**Resolution:** `3f1f248b`, `406a227b`: the three sorts take a direction toggle and "Newest" is "Date modified"; an asset keeps one modified date (upload and file replace). The date column edits the baseline migration `0001_init.sql` in place under the no-migration directive, so a local database made earlier must be recreated and existing assets do not take their upload date by migration; flagged for the owner. Logged bug moved to CLOSED_BUGS.md.
 
 #### final-walk-08: The windowed asset list does not attach a just-uploaded tile on a narrow panel
 
@@ -3637,7 +3651,7 @@ Evidence: run final, rest-assets ipad-landscape error-context.md; docs/ux-audit/
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | ipad-landscape |
+| Minor | small | fixed | ipad-landscape |
 
 **Observed:** The Panels launcher list ends at "Modules"; the Layouts group (Save layout, Reset layout), visible on desktop-1920, is cut off at the viewport bottom with no scroll cue in the picture.  **Fix:** cap the menu height to the viewport and let it scroll, with a cue.
 
@@ -3645,11 +3659,13 @@ Evidence: docs/ux-audit/media/final/rest-panels/ipad-landscape/gm/06-open-launch
 
 **Owner decision (2026-12-06):** Generalised by the owner: every scrollable container fades each edge with more content, in any direction, through one shared ui-kit piece, plus a build check that fails when a scroll area does not use it.
 
+**Resolution:** `be8abcd3`, `7e2cdecd`, `ac87e0b2`: every scroll area fades the edge with more content through one ui-kit action and `pnpm lint:scroll-fade` fails one that does not; framed overlays fade an inner scroller, scrolling textareas fade too, and popovers and context menus render under the document body so the mask cannot clip them. A `<select>` list is drawn by the OS and cannot be masked; dockview's own scrollers are library markup. Walked on ipad-landscape (verification-final2.md).
+
 #### final-walk-10: The combat tracker's "Add selected tokens" button is below the visible area on android-tablet
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 **Observed:** The walk's add-hero-a, add-hero-b and add-foe steps (gm-session-combat-audio 11, 13, 15; player-play 12, 14, 16) are blocked "offscreen: combat-tracker:add-selected", and the steps that depend on them were skipped (6 in gm-session-combat-audio, 3 in player-play). The red delete button at the panel's right edge is cut off by the viewport. A live run (run final-live, combat.json) completed combat on android-tablet by its own steps, so the button is reachable some way; a plain scroll was not measured.  **Fix:** keep the add button inside the tracker's visible area at 1024x640, or make the tracker body scroll to it.
 
@@ -3657,17 +3673,21 @@ Evidence: run final, gm-session-combat-audio android-tablet run.json steps 11, 1
 
 **Owner decision (2026-12-06):** Covered by the edge-fade rule and final-walk-13's split change; re-measure the first-add state on android-tablet afterwards.
 
+**Resolution:** `36e9e60f`, `6572581f`: the tracker header wraps inside a narrow dock, the body keeps one row, and the short-screen two-thirds share also applies when panels register after boot. Walked on android-tablet after the fix: add-hero-a, add-hero-b and add-foe ok (verification-final2.md). The first walk failed this check.
+
 #### final-walk-11: The account-name field and Create backup in User settings need a long scroll
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920, desktop-1366, android-tablet |
+| Minor | small | fixed | desktop-1920, desktop-1366, android-tablet |
 
 **Observed:** The walk's type-account-name step (gm-first-run step 20) is blocked on desktop-1920, desktop-1366 and android-tablet because the input lies beyond the walk's 10-wheel scroll budget, and rest-backups create-backup (step 8) stays blocked on desktop-1920 (offscreen button.btn-primary). Measured live (run final-live, settings.json): the Server chip jumps the scroller, "Back up now" sits at y 1668 in 1853 px of content below a 472 px viewport, and scrolling reaches it. The section chips help, but the panel shows no position cue (a 15 px scrollbar on desktop, an overlay one on iPad).  **Fix:** shorten the path to these controls (grouping, a sticky section nav that stays in view) and show a scroll cue.
 
 Evidence: run final, gm-first-run run.json step 20 and rest-backups run.json step 8; docs/ux-audit/media/final/rest-backups/desktop-1920/gm/08-create-backup.png; run final-live, data/*/settings.json.
 
 **Owner decision (2026-12-06):** Settings redesign: a pinned section search over a separately scrolling section list (sections with subsections) beside a pinned settings search over the separately scrolling settings; under about 640 px the section list becomes a pinned "Section › Subsection ▾" button above the settings search. One scroll area, not two nested. User settings and server settings each get Export, Import (replaces only the file's settings after a confirmation; module settings for modules not enabled or not installed are kept unused; version-mismatched settings applied when still valid, else skipped; a summary lists both), Reset all and Reset this section (each confirmed). Export carries each module's version. Layout reference: campaign/ux-audit/reference/settings-layout-editor-preferences.png.
+
+**Resolution:** `b480e1ad`, `05e157ac`, `1d424226`: pinned section and settings searches over separate scroll areas, a pinned section button under about 640 px, and Export, Import, Reset all and Reset this section for user and world settings. The Dice page's Reset covers the per-channel overrides and the roll mode and leaves the three registries (authored content) alone; the Scene page's Reset resets only the scene it shows.
 
 #### final-walk-12: The panel sash is covered by another sash when the walk resizes a split
 
@@ -3685,7 +3705,7 @@ Evidence: run final, rest-panels desktop-1920 run.json step 12.
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | android-tablet |
+| Minor | small | fixed | android-tablet |
 
 **Observed:** After the compact composer (gm-session-combat-audio-08), the list at 288x214 is 50 px high (it was 12 px) and scrolls (scrollHeight 212), so about one message is visible. The other profiles' lists are 282, 126, 194 and 147 px. The dock's default split gives the group 214 px and its minimum is 100.  **Fix:** give the chat group a larger default share on a short tablet, or let the composer take less.
 
@@ -3693,11 +3713,13 @@ Evidence: run final-live2, data/*/chat-gm.json (list height 50 px at 288x214; 12
 
 **Owner decision (2026-12-06):** On short screens (under about 700 px tall) the default split gives the Chat/Actors/Combat group about two-thirds of the column; a user's own split is kept.
 
+**Resolution:** `8f56b007`, `55b40bb2`, `6572581f`: on screens under about 700 px tall the main group takes two thirds of the column, new dockview groups take the layout-tree fractions, and a dragged size is kept.
+
 #### final-walk-14: The login Password input is narrower than the Username input
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 **Observed:** The Password input is about 156-160 px wide beside "Show password", while the Username input spans the card, so the two fields do not line up. Seen in the pictures of every profile checked.  **Fix:** put "Show password" under the field or give the input the full card width.
 
@@ -3705,11 +3727,13 @@ Evidence: docs/ux-audit/media/final/gm-session-table/ipad-portrait/gm/03-type-pa
 
 **Owner decision (2026-12-06):** An eye button inside the password box (show / hide, spoken label), so the box spans the card; applies to all four screens that share PasswordField.
 
+**Resolution:** `31d6a439`: the eye button sits inside the password box on all four screens that share the field.
+
 #### final-walk-15: The asset preview pane crowds a short desktop panel and clips the folder row
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | desktop-1920 |
+| Minor | small | fixed | desktop-1920 |
 
 **Observed:** With the preview pane open the docked asset panel is so short that the folder row is cut ("All assets" clips at y about 797) and the pane holds most of the panel. Seen before `690bebd3`, which changed only the narrow-panel layout; the desktop case was not re-measured.  **Fix:** limit the pane's height so the folder row stays visible, or let the panel scroll.
 
@@ -3717,11 +3741,13 @@ Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/13-open-asset-pr
 
 **Owner decision (2026-12-06):** The asset browser's search, filters and folder row stay pinned at the top; the preview picture is capped to about a third of the panel height.
 
+**Resolution:** `406a227b`, `40072ee1`: search, filters and folder row stay pinned, the preview is capped to about a third of the panel, and the panel fills its slot so the toolbar stays above the status bar.
+
 #### final-walk-16: The favourite star's backing covers audio tile names
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | desktop-1920 |
+| Polish | small | fixed | desktop-1920 |
 
 **Observed:** On audio tiles the dark square behind the star covers part of the file name ("mock-ambien..." is cut).  **Fix:** move the star clear of the name or shrink the backing on tiles without a picture.
 
@@ -3729,11 +3755,13 @@ Evidence: docs/ux-audit/media/final/rest-assets/desktop-1920/gm/07-open-asset-br
 
 **Owner decision (2026-12-06):** The favourite star moves to the top-left corner on every tile.
 
+**Resolution:** `406a227b`: the favourite star stands at the top-left of every grid tile. The list view's in-row star is not a tile and keeps its place.
+
 #### final-walk-17: Note rows wrap the name and "Move to" in a narrow panel
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | ipad-landscape, desktop-1920 (floating window) |
+| Polish | small | fixed | ipad-landscape, desktop-1920 (floating window) |
 
 **Observed:** In the narrow docked panel on ipad-landscape and in the floating Notes window on desktop-1920, the note name ("Mock Briefing") and "Move to" each wrap onto two lines in the row.  **Fix:** let the name truncate and keep "Move to" on one line, or stack the actions under the name.
 
@@ -3741,11 +3769,13 @@ Evidence: docs/ux-audit/media/final/rest-notes-tables/ipad-landscape/gm/07-open-
 
 **Owner decision (2026-12-06):** Note rows: Move to and Delete move into a "..." row menu; the name takes the row and truncates with a tooltip.
 
+**Resolution:** `621f4caa`, `9128fb9b`: note rows keep the name on one line and hold Move to and Delete in a "..." menu; a row whose user can do neither shows no button.
+
 #### final-walk-18: The tour offer card covers half the empty-stage text and a token on ipad-portrait
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Minor | small | approved | ipad-portrait |
+| Minor | small | fixed | ipad-portrait |
 
 **Observed:** In gm-first-run on ipad-portrait the offer card covers the left half of the empty-stage sentence ("ose a background in Scenes..." is all that shows), and in player-join it overlaps a token near x 305, y 224 at the card's right edge. Measured live (run final-live): the card is 240x178 at (65,100) and overlaps only the stage canvas on all five profiles.  **Fix:** place the card where it covers no stage content at 834 px wide, or shrink it.
 
@@ -3753,11 +3783,13 @@ Evidence: docs/ux-audit/media/final/gm-first-run/ipad-portrait/gm/12-see-tour-of
 
 **Owner decision (2026-12-06):** The tour offer card moves to the stage bottom-right with the notices; measure on all five profiles before calling it done.
 
+**Resolution:** `c67c0869`: the tour offer stands in the stage's bottom-right corner with the notices. Walked on ipad-portrait (verification-final2.md): not covering the sentence, about 1 to 2 px clear.
+
 #### final-walk-19: The chevron on the world button has 1.64:1 contrast
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
+| Polish | small | fixed | desktop-1920, desktop-1366, ipad-portrait, ipad-landscape, android-tablet |
 
 **Observed:** The chevron on the worlds-screen button measures 1.64:1 against the blue (run final-live, gm-a.json), as the "(gm)" suffix did before `e91a3977`. It is decorative, so a text ratio may not apply.  **Fix:** give the chevron the on-accent colour, as the suffix has.
 
@@ -3765,11 +3797,13 @@ Evidence: run final-live, data/*/gm-a.json.
 
 **Owner decision (2026-12-06):** The chevron takes the button's on-accent colour.
 
+**Resolution:** `31d6a439`: the chevron takes the button's on-accent colour.
+
 #### final-walk-20: The worlds-row "..." trigger is a small dim glyph
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | desktop-1920, ipad-portrait, android-tablet |
+| Polish | small | fixed | desktop-1920, ipad-portrait, android-tablet |
 
 **Observed:** With Delete moved into a row menu, the trigger is a "..." glyph about 38 px right of the world button, small and dim with no visible button edge, so it is a weak target on touch.  **Fix:** draw the trigger with a visible edge or fill and the 44 px hit area on touch.
 
@@ -3777,14 +3811,18 @@ Evidence: docs/ux-audit/media/final/gm-scene-prep/android-tablet/gm/04-log-in.pn
 
 **Owner decision (2026-12-06):** A visible outline on the worlds screen's "..." trigger only; list rows keep plain dots.
 
+**Resolution:** `31d6a439`, `9128fb9b`: the worlds screen's "..." trigger has an outline in the control-edge colour; list rows keep plain dots.
+
 #### final-walk-21: The Settings panel on iPad shows no scroll cue
 
 | Severity | Size | Status | Profiles |
 |---|---|---|---|
-| Polish | small | approved | ipad-landscape |
+| Polish | small | fixed | ipad-landscape |
 
 **Observed:** The section navigation is a single line cut at "Pe" with no scroll cue, and the panel's scrollbar is an overlay (width 0, measured live in run final-live, settings.json), so nothing shows that more sections lie below.  **Fix:** wrap the section chips or show a fade or arrow at the cut edge.
 
 Evidence: docs/ux-audit/media/final/rest-settings-keys/ipad-landscape/gm/07-open-settings.png; docs/ux-audit/media/final/rest-backups/ipad-landscape/gm/07-open-settings.png.
 
 **Owner decision (2026-12-06):** Superseded by final-walk-11's Settings redesign (section list replaces the chip row); check on both iPads after it lands.
+
+**Resolution:** `b480e1ad`, `05e157ac`: replaced by the Settings redesign; both iPads walked (verification-final2.md): ipad-portrait shows the section list (it fits, no cut) beside a settings page that fades at the bottom, ipad-landscape the pinned section button.

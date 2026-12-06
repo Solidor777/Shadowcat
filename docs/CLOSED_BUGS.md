@@ -1060,3 +1060,32 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   (run `final-live`, `combat.json`) tapped all three tokens, the foe included, without error
   (Measured: in-page Playwright run, 3 tokens tapped, 0 errors). The walk's own layout at that width
   was not re-checked beyond that. Reopen if a device shows it.
+
+## UI state — an account with about 50 worlds could no longer save its theme or layout
+
+- [Medium, FIXED] Each world added about 1.3 KB to the account's stored UI state and the server refused
+  a save past 64 KiB (HTTP 422), so past about 50 worlds a theme or layout change was lost on reload;
+  `SqliteRepository::delete_world` also left a deleted world's entry in every user's stored state.
+  Fixed (owner decision: prune on delete and shrink the per-world entry): deleting a world removes its
+  entry from every account's stored UI state, a layout whose whole encoding equals the default layout
+  (including the compact view's active panel) is stored as nothing, and a world that already stores
+  such a layout drops it on its next save. Covered by the server test for the prune and the panels
+  tests for the default layout; the e2e account fixture still clears each test's world entries.
+
+## Assets — the sort labelled "Newest" listed the newest asset last
+
+- [Low, FIXED] The asset query listed a just-uploaded file last under "Newest" and offered no
+  direction. Fixed (owner decision): the three sorts each take a direction toggle, "Newest" is renamed
+  "Date modified", and an asset carries one modified date set at upload and on file replace (rename,
+  tags and folder moves do not change it). The date column is an edit of the single baseline migration
+  `0001_init.sql`, not a new migration file (standing no-migration directive), so a local database
+  made before this change must be recreated; the owner's wording "existing assets take their upload
+  date" is not met by a migration for that reason and is flagged for the owner. Accepted side effect:
+  the chat fx command's pick among same-named assets follows the modified date.
+
+## Notices — "It's X's turn" toast stayed after the turn moved on
+
+- [Low, FIXED] The own-turn notice had no close and was not replaced when the turn moved on. Fixed:
+  `notify` returns a handle, the combat tracker closes its own-turn notice when the turn moves on and
+  a new own turn replaces it; a notice with no level is info and the five unlevelled failure notices
+  are errors.
