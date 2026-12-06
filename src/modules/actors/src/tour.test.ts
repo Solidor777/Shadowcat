@@ -38,6 +38,10 @@ describe("actors tour", () => {
     expect(actorsTour.trigger).toBe("manual");
   });
 
+  it("names its panel", () => {
+    expect(actorsTour.panel).toBe("actors:panel");
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [actorsTour.labelKey, ...actorsTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

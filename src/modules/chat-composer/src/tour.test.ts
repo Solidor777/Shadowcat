@@ -21,6 +21,10 @@ describe("dice tour", () => {
     expect(diceTour.audience).toBe("any");
   });
 
+  it("names its panel", () => {
+    expect(diceTour.panel).toBe("chat:panel");
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [diceTour.labelKey, ...diceTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

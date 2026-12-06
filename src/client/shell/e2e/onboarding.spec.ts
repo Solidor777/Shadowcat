@@ -167,15 +167,14 @@ test("a GM's Not now spends that tour's offer, and Start walks a tour whose fini
   const offer = page.getByTestId("tour-offer");
   await expect(offer).toBeVisible({ timeout: 15_000 });
 
-  // The offer takes the default card spot: it starts below the top bar.
-  const topbarBox = await page.locator("header").first().boundingBox({ timeout: 10_000 });
-  const offerBox = await offer.boundingBox({ timeout: 10_000 });
-  expect(offerBox?.y ?? 0).toBeGreaterThanOrEqual((topbarBox?.y ?? 0) + (topbarBox?.height ?? 0));
-
-  // On the expanded layout the offer starts right of the tool rail, so no tool sits under it.
-  const railBox = await page.locator(".toolrail").boundingBox();
-  const wideOffer = await offer.boundingBox();
-  expect(wideOffer?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0));
+  // On the expanded layout the offer stands in the stage canvas's bottom-right corner, 12 px from
+  // each edge, so no tool and no top-bar control sits under it.
+  const stageBox = await page.locator('[data-tour="stage.canvas"]').boundingBox({ timeout: 10_000 });
+  const wideOffer = await offer.boundingBox({ timeout: 10_000 });
+  expect(stageBox, "the stage canvas is on screen").not.toBeNull();
+  expect(wideOffer, "the offer is on screen").not.toBeNull();
+  expect(Math.abs(wideOffer!.x + wideOffer!.width - (stageBox!.x + stageBox!.width - 12))).toBeLessThanOrEqual(2);
+  expect(Math.abs(wideOffer!.y + wideOffer!.height - (stageBox!.y + stageBox!.height - 12))).toBeLessThanOrEqual(2);
 
   // On a narrow screen the offer sits under the top bar, clear of the panel switcher tabs along the
   // bottom and of the chat composer, which the compact layout draws mid-screen.
@@ -440,6 +439,29 @@ for (const profile of COVER_PROFILES) {
         await expectClearOfNotices(page, "invite-prompt");
         expect(await coveredControls(page, CARDS), "the invite card").toEqual([]);
       });
+    });
+  });
+}
+
+/** The profiles on which a panel starts closed, so replaying a panel's tour has to open it first. */
+const CLOSED_PANEL_PROFILES = ["android-tablet", "ipad-portrait"] as const;
+
+for (const profile of CLOSED_PANEL_PROFILES) {
+  test.describe(`on the ${profile} profile, with the panel closed`, () => {
+    test.use(profileOptions(profile));
+
+    test("replaying the notes tour from Settings opens the notes panel and shows its first step", async ({ page, browser }) => {
+      test.setTimeout(DUAL_SESSION_TIMEOUT_MS);
+      const gmName = await mintAccount(browser, test.info().project.use.baseURL, "notesreplay");
+      await login(page, gmName, MEMBER_PASSWORD);
+      await createAndEnterWorld(page, `Notes Replay World ${Date.now().toString(36)}`);
+      await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("tour-offer-later").click();
+
+      await openPanel(page, "settings:panel");
+      await page.getByTestId("tour-replay-notes.intro").click();
+      await expect(page.getByTestId("tour-card")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
     });
   });
 }

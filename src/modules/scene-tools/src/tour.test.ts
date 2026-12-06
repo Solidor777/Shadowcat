@@ -20,6 +20,10 @@ describe("scene tools tour", () => {
     for (const step of sceneToolsTour.steps) expect(step.placement.compact?.spot, step.target).toBe("top-middle");
   });
 
+  it("names no panel, because the tool rail is always on screen", () => {
+    expect(sceneToolsTour.panel).toBeUndefined();
+  });
+
   it("is offered on first use to everyone", () => {
     expect(sceneToolsTour.trigger).toBe("first-use");
     expect(sceneToolsTour.audience).toBe("any");

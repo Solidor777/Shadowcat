@@ -20,6 +20,10 @@ describe("notes tour", () => {
     expect(notesTour.trigger).toBe("manual");
   });
 
+  it("names its panel", () => {
+    expect(notesTour.panel).toBe("notes:panel");
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [notesTour.labelKey, ...notesTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

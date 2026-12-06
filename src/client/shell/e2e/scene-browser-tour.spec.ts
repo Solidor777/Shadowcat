@@ -1,5 +1,6 @@
 import { test, expect, login, openPanel } from "./fixtures";
 import type { Page } from "@playwright/test";
+import { profileOptions } from "./cover-support";
 
 // The GM scene-creation tour: replayed from the settings panel (the scene browser is closed by
 // default, so the tour is never offered automatically), it walks the panel, the create button and
@@ -15,6 +16,20 @@ async function enterFreshWorld(page: Page, name: string, account: { username: st
   await page.getByLabel("New world name").fill(name);
   await page.getByRole("button", { name: "Create world" }).click();
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+}
+
+for (const profile of ["android-tablet", "ipad-portrait"] as const) {
+  test.describe(`on the ${profile} profile, with the panel closed`, () => {
+    test.use(profileOptions(profile));
+
+    test("replaying the scene-browser tour from Settings opens the scene browser and shows its first step", async ({ page, account }) => {
+      await enterFreshWorld(page, `Scene Tour Closed ${profile} ${Date.now().toString(36)}`, account);
+      await openPanel(page, "settings:panel");
+      await page.getByTestId("tour-replay-scene-browser.intro").click();
+      await expect(page.getByTestId("tour-card")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText("This tour has nothing to show on the current screen.")).toHaveCount(0);
+    });
+  });
 }
 
 test("scene-browser tour: a GM replays it from settings and is walked through creating a scene", async ({ page, account }) => {

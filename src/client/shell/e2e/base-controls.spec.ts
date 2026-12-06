@@ -565,12 +565,15 @@ test("the indeterminate progress bar slides with motion allowed and stops under 
     await mainButton(page, "Back up now").click();
     const bar = page.locator(".sc-notify-progress-indeterminate");
     await expect(bar).toBeVisible();
-    // The toast host sits top-left: right of the tool rail and under the top bar.
-    const railBox = await page.locator(".toolrail").boundingBox();
-    const topbarBox = await page.locator("header").first().boundingBox();
+    // The toast host sits in the stage canvas's bottom-right corner, inside the canvas's box.
+    const stageBox = await page.locator('[data-tour="stage.canvas"]').boundingBox();
     const hostBox = await page.locator(".sc-notify-host").boundingBox();
-    expect(hostBox?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) + (railBox?.width ?? 0));
-    expect(hostBox?.y ?? 0).toBeGreaterThanOrEqual((topbarBox?.y ?? 0) + (topbarBox?.height ?? 0));
+    expect(stageBox, "the stage canvas is on screen").not.toBeNull();
+    expect(hostBox, "the notice host is on screen").not.toBeNull();
+    expect(hostBox!.x + hostBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width);
+    expect(hostBox!.y + hostBox!.height).toBeLessThanOrEqual(stageBox!.y + stageBox!.height);
+    expect(hostBox!.x + hostBox!.width / 2, "the host is in the right half").toBeGreaterThan(stageBox!.x + stageBox!.width / 2);
+    expect(hostBox!.y + hostBox!.height / 2, "the host is in the lower half").toBeGreaterThan(stageBox!.y + stageBox!.height / 2);
     const animationName = (): Promise<string> => bar.evaluate((el) => getComputedStyle(el, "::after").animationName);
     expect(await animationName()).toContain("sc-notify-slide");
     await page.getByLabel("Reduce motion").check();

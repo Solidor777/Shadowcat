@@ -26,6 +26,10 @@ describe("stage tour", () => {
     expect(tours[0].tour).toBe(stageTour);
   });
 
+  it("names no panel, because the stage is always on screen", () => {
+    expect(stageTour.panel).toBeUndefined();
+  });
+
   it("is offered on first use to everyone", () => {
     expect(stageTour.trigger).toBe("first-use");
     expect(stageTour.audience).toBe("any");

@@ -62,6 +62,18 @@ describe("validateTourMeta", () => {
     expect(() => validateTourMeta(tour({ steps: [unknown] as unknown as TourMeta["steps"] }))).toThrow(/compact/);
   });
 
+  test("accepts a panel id", () => {
+    expect(validateTourMeta({ ...tour(), panel: "notes:panel" }).panel).toBe("notes:panel");
+  });
+
+  test("rejects an empty panel id", () => {
+    expect(() => validateTourMeta({ ...tour(), panel: "" })).toThrow(/invalid tour: panel/);
+  });
+
+  test("accepts a tour with no panel", () => {
+    expect(validateTourMeta(tour()).panel).toBeUndefined();
+  });
+
   test("names the failing path", () => {
     expect(() => validateTourMeta(tour({ version: 0 }))).toThrow(/version/);
   });

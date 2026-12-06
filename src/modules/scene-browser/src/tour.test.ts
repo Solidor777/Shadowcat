@@ -44,6 +44,10 @@ describe("scene-browser tour", () => {
     expect(sceneBrowserTour.trigger).toBe("manual");
   });
 
+  it("names its panel", () => {
+    expect(sceneBrowserTour.panel).toBe("scene-browser:panel");
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [sceneBrowserTour.labelKey, ...sceneBrowserTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);

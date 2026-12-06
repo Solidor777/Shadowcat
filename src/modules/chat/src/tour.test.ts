@@ -27,6 +27,10 @@ describe("chat tour", () => {
     expect(compact("chat.messages")).toEqual({ screen: "bottom-middle" });
   });
 
+  it("names its panel", () => {
+    expect(chatTour.panel).toBe("chat:panel");
+  });
+
   it("names only strings that resolve in the English locale", () => {
     const keys = [chatTour.labelKey, ...chatTour.steps.flatMap((s) => [s.titleKey, s.bodyKey])];
     for (const key of keys) expect(t(key), key).not.toBe(key);
