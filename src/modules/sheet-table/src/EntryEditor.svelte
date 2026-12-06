@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { getAppContext, scrollFade, Select } from "@shadowcat/ui-kit";
   import { TABLE_DOC_TYPE, type TableEntry, type WireSearchHit } from "@shadowcat/core";
 
   // One result entry inside a `RowEditor` row. Purely presentational + local picker state —
@@ -90,7 +90,7 @@
     /></label>
 
   {#if entry.kind === "text"}
-    <textarea data-testid="entry-text" aria-label={t("sheetTable.kindText")} {disabled}
+    <textarea data-testid="entry-text" aria-label={t("sheetTable.kindText")} {disabled} use:scrollFade
       value={entry.text} onchange={(e) => onChange({ kind: "text", text: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
   {:else if entry.kind === "doc"}
     <label>{t("sheetTable.label")}

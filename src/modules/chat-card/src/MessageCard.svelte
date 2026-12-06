@@ -13,6 +13,7 @@
     type ContextMenuItem,
     type ContextMenuRequest,
     Select,
+    scrollFade,
   } from "@shadowcat/ui-kit";
   import {
     CHAT_CARD_EXTENSION_CONTRACT,
@@ -478,7 +479,7 @@
       <p class="tombstone">{t("chat.deleted")}</p>
     {:else if editing}
       <div class="edit-box">
-        <textarea aria-label={t("chat.edit")} bind:value={draft}></textarea>
+        <textarea aria-label={t("chat.edit")} bind:value={draft} use:scrollFade></textarea>
         <div class="edit-actions">
           <button type="button" onclick={saveEdit}>{t("chat.save")}</button>
           <button type="button" onclick={cancelEdit}>{t("chat.cancel")}</button>

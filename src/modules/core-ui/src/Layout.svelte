@@ -102,7 +102,7 @@
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
   <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
-  <div class="toolrail" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div>
+  <div class="toolrail"><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></div>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
 <!-- App-level overlay layer (modal scrims and similar fixed-position chrome).
@@ -162,28 +162,25 @@
     grid-area: toolrail;
     background-color: var(--surface-overlay);
     border-right: 1px solid var(--border);
-    /* The rail's contributions are plain stacked content, so this cell is their scroll
-     * container (the compact bottom strip scrolls itself horizontally instead; its `auto`
-     * row is content-sized, so nothing overflows here). Horizontal overflow is clipped, and the
-     * scrollbar is hidden: a classic scrollbar would take its width from the touch-target-sized
-     * content box and clip the buttons sideways. */
+    /* This cell is the frame (background and border) and never scrolls: the scroll-fade mask
+     * on a scroller dissolves its own border and background, so the scrolling is done by
+     * `.toolrail-scroll` inside it. */
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The rail's contributions are plain stacked content, so this inner element is their scroll
+   * container (the compact bottom strip scrolls itself horizontally instead; its `auto`
+   * row is content-sized, so nothing overflows here). Horizontal overflow is clipped, and the
+   * scrollbar is hidden: a classic scrollbar would take its width from the touch-target-sized
+   * content box and clip the buttons sideways. */
+  .toolrail-scroll {
+    flex: 1;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
-    /* Scroll cue (Lea Verou's scroll-shadow technique): a soft fade on each edge that has more
-     * content beyond it. The two `local` layers are opaque covers that scroll with the content
-     * and sit over the two `scroll` (viewport-fixed) fades, so a fade shows only while content
-     * is clipped on that side; with no overflow both stay covered. Listed first = painted on top. */
-    background-image:
-      linear-gradient(var(--surface-overlay), var(--surface-overlay)),
-      linear-gradient(var(--surface-overlay), var(--surface-overlay)),
-      linear-gradient(to top, var(--border), transparent),
-      linear-gradient(to bottom, var(--border), transparent);
-    background-position: bottom, top, bottom, top;
-    background-size: 100% 2rem, 100% 2rem, 100% 1.25rem, 100% 1.25rem;
-    background-repeat: no-repeat;
-    background-attachment: local, local, scroll, scroll;
   }
   .main {
     grid-area: main;

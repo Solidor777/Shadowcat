@@ -148,7 +148,7 @@
     </div>
 
     <label>{t("sheetTable.description")}
-      <textarea data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly}
+      <textarea data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly} use:scrollFade
         value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)}></textarea></label>
 
     <label>{t("sheetTable.drawRule")}

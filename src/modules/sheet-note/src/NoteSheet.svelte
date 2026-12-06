@@ -379,7 +379,7 @@
         {#if storedSource !== draftBase}
           <p class="changed-remotely">{t("sheetNote.changedRemotely")}</p>
         {/if}
-        <textarea data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft}></textarea>
+        <textarea data-testid="note-source" aria-label={t("sheetNote.edit")} bind:value={draft} use:scrollFade></textarea>
         <div class="editor-actions">
           <button type="button" class="btn-primary" data-testid="note-save" onclick={save}>{t("sheetNote.save")}</button>
           <button type="button" data-testid="note-cancel" onclick={cancelEdit}>{t("sheetNote.cancel")}</button>

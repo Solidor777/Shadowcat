@@ -100,9 +100,9 @@
       data-testid="portal-chooser"
       data-layout={compact ? "modal" : "card"}
       bind:this={dialogEl}
-      use:scrollFade
       onkeydown={onKeydown}
     >
+      <div class="body" use:scrollFade>
       <h2 id={titleId}>{offer.prompt ?? t("portal.title")}</h2>
       <div class="options">
         {#each offer.options as option (option.index)}
@@ -128,6 +128,7 @@
           <span class="more">{t("portal.more", { count: offers.length - 1 })}</span>
         {/if}
         <button type="button" data-testid="portal-decline" onclick={() => answer(offer, null)}>{t("portal.decline")}</button>
+      </div>
       </div>
     </div>
   </div>
@@ -160,6 +161,13 @@
     padding: var(--space-3);
     width: min(90vw, 24rem);
     max-height: 85vh;
+    // The frame never scrolls: the fade mask on a scroller would dissolve its border and background.
+    display: flex;
+    flex-direction: column;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
     display: flex;
     flex-direction: column;

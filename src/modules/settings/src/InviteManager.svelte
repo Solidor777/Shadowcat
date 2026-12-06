@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getAppContext, EmptyState, LiveRegion, Select, copyText } from "@shadowcat/ui-kit";
+  import { getAppContext, EmptyState, LiveRegion, scrollFade, Select, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -275,6 +275,7 @@
           aria-label={t("settings.invites.code")}
           value={minted}
           bind:this={codeEl}
+          use:scrollFade
           onfocus={(e) => e.currentTarget.select()}
         ></textarea>
         <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>

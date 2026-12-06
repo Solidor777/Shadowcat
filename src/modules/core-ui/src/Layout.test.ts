@@ -187,14 +187,26 @@ test("the toolrail column reads the one --toolrail-width token, and the cell dra
 });
 
 // jsdom resolves no scoped Svelte styles, so the vertical-scroll cue is read from the declared rule.
-test("the toolrail cell scrolls vertically, hides its scrollbar so the 44px buttons keep their width, and fades its clipped edges", () => {
-  const rule = layoutSource.match(/\.toolrail\s*\{([^}]*)\}/)![1];
+test("the toolrail's inner scroller scrolls vertically and hides its scrollbar so the 44px buttons keep their width", () => {
+  const rule = layoutSource.match(/\.toolrail-scroll\s*\{([^}]*)\}/)![1];
   expect(rule).toMatch(/overflow-y:\s*auto/);
   // A classic scrollbar would take its width from the touch-target-sized content box.
   expect(rule).toMatch(/scrollbar-width:\s*none/);
-  // Bottom and top fades: opaque `local` covers hide each fade at its own scroll end, so a fade
-  // shows only while content is clipped on that side. Only theme tokens colour them.
-  expect(rule).toMatch(/background-attachment:\s*local,\s*local,\s*scroll,\s*scroll/);
-  expect(rule).toMatch(/linear-gradient\([^)]*var\(--border\)/);
-  expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+});
+
+test("the toolrail paints no scroll-shadow gradient; the scroll fade is its one cue", () => {
+  const rule = layoutSource.match(/\.toolrail\s*\{([^}]*)\}/)![1];
+  expect(rule).not.toMatch(/linear-gradient|background-attachment/);
+});
+
+test("a toolrail taller than its cell fades its bottom edge", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const rail = container.querySelector(".toolrail") as HTMLElement;
+  for (const el of [rail, ...rail.querySelectorAll<HTMLElement>("*")]) {
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, writable: true, value: 0 });
+    el.dispatchEvent(new Event("scroll"));
+  }
+  await vi.waitFor(() => expect(rail.matches("[data-fade-bottom]") || rail.querySelector("[data-fade-bottom]") !== null).toBe(true));
 });

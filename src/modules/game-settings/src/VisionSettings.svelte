@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { getAppContext, scrollFade, Select, SettingsRow } from "@shadowcat/ui-kit";
   import {
     resolveGradation,
     VISION_TREATMENT_CONTRACT,
@@ -401,6 +401,7 @@
                 aria-label={ctx.t("gameSettings.renderHintParamsFor", { id: mode.id })}
                 aria-invalid={paramsInvalid[mode.id] ? "true" : undefined}
                 value={JSON.stringify(hint.params ?? null)}
+                use:scrollFade
                 onchange={(e) => commitHintParams(mode.id, (e.currentTarget as HTMLTextAreaElement).value)}
               ></textarea>
             </SettingsRow>

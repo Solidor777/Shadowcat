@@ -120,6 +120,27 @@ describe("Popover", () => {
     }
   });
 
+  it("keeps the bordered, shadowed frame unmasked and fades an inner scroller", async () => {
+    open(vi.fn());
+    const frame = screen.getByRole("dialog", { name: "Panel" });
+    for (const el of [frame, ...frame.querySelectorAll<HTMLElement>("*")]) {
+      Object.defineProperty(el, "scrollHeight", { configurable: true, value: 1000 });
+      Object.defineProperty(el, "clientHeight", { configurable: true, value: 100 });
+      Object.defineProperty(el, "scrollTop", { configurable: true, writable: true, value: 0 });
+      el.dispatchEvent(new Event("scroll"));
+    }
+    const scroller = await vi.waitFor(() => {
+      const found = frame.querySelector<HTMLElement>("[data-fade-bottom]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(scroller).not.toBe(frame);
+    expect(scroller.contains(screen.getByText("Inside"))).toBe(true);
+    expect(scroller.style.getPropertyValue("mask-image")).toContain("linear-gradient");
+    expect(frame.hasAttribute("data-fade-bottom")).toBe(false);
+    expect(frame.style.getPropertyValue("mask-image")).toBe("");
+  });
+
   it("calls onClose when focus tabs out", async () => {
     const onClose = vi.fn();
     open(onClose);

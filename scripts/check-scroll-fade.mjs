@@ -18,7 +18,8 @@
 // where the class is applied or fail the gate.
 //
 // Not covered: test, fixture, `e2e`, `e2e-support` and `ux-walk` files, `scrollFade.ts` itself, and rules whose
-// final selector is the bare element `textarea` or `select` (native controls scroll themselves).
+// final selector is the bare element `select` (a native control scrolls itself). A scrolling `textarea`
+// carries the action like any other scroll area.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -225,7 +226,7 @@ function detailedAreas(path, text) {
   } else {
     for (const a of cssAreas(stripComments(text, p.endsWith(".scss")), 1)) out.push({ path: p, ...a });
   }
-  return out.filter((a) => !/^(?:textarea|select)$/.test(finalCompound(a.selector)));
+  return out.filter((a) => finalCompound(a.selector) !== "select");
 }
 
 /** The scroll areas in one file.

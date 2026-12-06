@@ -33,8 +33,23 @@ test("finds overflow scroll", () => {
   expect(scrollAreasIn("src/a/src/a.css", ".a { overflow: scroll; }\n").map((r) => r.selector)).toEqual([".a"]);
 });
 
-test("skips a textarea or select selector", () => {
-  expect(scrollAreasIn("src/a/src/a.scss", "textarea { overflow-y: auto; }\n.form select { overflow: auto; }\n")).toEqual([]);
+test("skips a select selector", () => {
+  expect(scrollAreasIn("src/a/src/a.scss", ".form select { overflow: auto; }\n")).toEqual([]);
+});
+
+test("a scrolling textarea selector is a scroll area", () => {
+  expect(scrollAreasIn("src/a/src/a.scss", "textarea { overflow-y: auto; }\n").map((a) => a.selector)).toEqual(["textarea"]);
+});
+
+test("a scrolling textarea without the fade is a violation", () => {
+  const found = violations([{ path: "src/a/src/a.scss", text: "textarea { overflow-y: auto; }\n" }]);
+  expect(found).toHaveLength(1);
+  expect(found[0]).toMatchObject({ path: "src/a/src/a.scss", selector: "textarea" });
+});
+
+test("a scrolling textarea with the fade passes", () => {
+  const text = svelte('<textarea class="note" use:scrollFade></textarea>', ".note { overflow-y: auto; }");
+  expect(violations([{ path: "src/a/src/A.svelte", text }])).toEqual([]);
 });
 
 test("reads a style attribute", () => {

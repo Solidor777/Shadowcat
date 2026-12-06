@@ -122,12 +122,11 @@
     role="dialog"
     aria-label={label}
     bind:this={el}
-    use:scrollFade
     style:left="{left}px"
     style:top="{top}px"
     onfocusout={onFocusOut}
   >
-    {@render children()}
+    <div class="sc-popover-scroll" use:scrollFade>{@render children()}</div>
   </div>
 {/if}
 
@@ -137,7 +136,9 @@
     z-index: var(--z-popover);
     max-width: calc(100vw - 8px);
     max-height: calc(100vh - 8px);
-    overflow: auto;
+    // The frame never scrolls: the fade mask on a scroller would dissolve its border and shadow.
+    display: flex;
+    flex-direction: column;
     padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
@@ -145,5 +146,10 @@
     // Ghost buttons inside paint their hover fill against the popover's own fill.
     --ghost-hover-fill: var(--surface-base);
     box-shadow: var(--shadow-elevated);
+  }
+  .sc-popover-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 </style>

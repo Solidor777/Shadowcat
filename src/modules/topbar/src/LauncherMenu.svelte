@@ -321,8 +321,8 @@
       role="menu"
       aria-label={t("topbar.launcher")}
       data-testid="launcher-menu"
-      use:scrollFade
     >
+      <div class="sc-launcher-scroll" use:scrollFade>
       {#each sections as g (g.id)}
         <div role={g.headingKey ? "group" : "none"} aria-label={g.headingKey ? t(g.headingKey) : undefined}>
           {#if g.headingKey}
@@ -401,6 +401,7 @@
         <span class="sc-launcher-icon" aria-hidden="true">↺</span>
         <span>{t("panels.resetLayout")}</span>
       </button>
+      </div>
     </div>
   {/if}
   {#if contextMenu}
@@ -442,8 +443,7 @@
     min-width: 12rem;
     /* A tall panel list scrolls inside the viewport instead of running past its bottom edge. */
     max-height: calc(100dvh - var(--topbar-height, 3rem) - var(--space-3));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    // The frame never scrolls: the fade mask on a scroller would dissolve its border and shadow.
     // The menu is painted --surface-overlay, so a ghost item's default hover fill would match it.
     --ghost-hover-fill: var(--surface-base);
     padding: var(--space-1);
@@ -451,6 +451,14 @@
     border-radius: var(--radius-2);
     background: var(--surface-overlay);
     box-shadow: var(--shadow-elevated);
+  }
+  .sc-launcher-scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .sc-launcher-item {
     display: flex;

@@ -173,13 +173,11 @@ test("a floating actor sheet fits above the status bar and shows a scroll cue", 
   const statusBox = await page.locator("footer.statusbar").boundingBox();
   if (!windowBox || !statusBox) throw new Error("sheet window or status bar has no box");
   expect(windowBox.y + windowBox.height).toBeLessThanOrEqual(statusBox.y);
-  const cue = await sheet.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { image: style.backgroundImage, attachment: style.backgroundAttachment, overflows: el.scrollHeight > el.clientHeight };
-  });
-  expect(cue.overflows).toBe(true);
-  expect(cue.image.match(/linear-gradient/g)).toHaveLength(2);
-  expect(cue.attachment).toBe("local, scroll");
+  // The sheet body is the fading scroller; the old background gradient is gone.
+  const body = page.locator(".sheet-body").filter({ has: sheet });
+  expect(await sheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(body).toHaveAttribute("data-fade-bottom", "true");
+  expect(await sheet.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
 });
 
 // Chat scrolls only its message list: once the list overflows, the composer is still inside the

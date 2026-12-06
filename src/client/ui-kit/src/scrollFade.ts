@@ -109,7 +109,9 @@ export function scrollFade(node: HTMLElement): {
     read();
   });
 
+  // A textarea's value changes are not DOM mutations, so typing and pasting re-read through `input`.
   node.addEventListener("scroll", read, { passive: true });
+  node.addEventListener("input", read);
   mutationObserver.observe(node, { childList: true, subtree: true, characterData: true });
   observeSizes();
   read();
@@ -123,6 +125,7 @@ export function scrollFade(node: HTMLElement): {
      */
     destroy(): void {
       node.removeEventListener("scroll", read);
+      node.removeEventListener("input", read);
       mutationObserver.disconnect();
       resizeObserver.disconnect();
       for (const name of EDGE_ATTRIBUTES) node.removeAttribute(name);

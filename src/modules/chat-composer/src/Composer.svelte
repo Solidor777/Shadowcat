@@ -693,6 +693,7 @@
       data-tour="chat-composer.input"
       bind:this={textarea}
       bind:value
+      use:scrollFade
       {placeholder}
       onkeydown={onKeydown}
       oninput={onInput}

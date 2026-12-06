@@ -1,7 +1,6 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
 import SheetHost from "./SheetHost.svelte";
-import MultiRootSheet from "./__fixtures__/MultiRootSheet.svelte";
 import SingleRootSheet from "./__fixtures__/SingleRootSheet.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
 import hostSource from "./SheetHost.svelte?raw";
@@ -9,11 +8,11 @@ import hostSource from "./SheetHost.svelte?raw";
 /**
  * Installs the host's stylesheet in the document, with the SCSS line comments removed and the
  * Svelte `:global()` wrapper dropped, so selector matching runs against the real rules.
- * @returns The rules that paint a background image, as style rules.
+ * @returns The rules that paint a background, as style rules.
  * @example
- * const rules = installCueRules();
+ * const rules = installBackgroundRules();
  */
-function installCueRules(): CSSStyleRule[] {
+function installBackgroundRules(): CSSStyleRule[] {
   const css = /<style[^>]*>([\s\S]*)<\/style>/.exec(hostSource)![1]!
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"))
@@ -32,31 +31,21 @@ afterEach(() => {
 });
 
 describe("SheetHost scroll cue", () => {
-  it("applies to a sheet with one root element", () => {
-    const rules = installCueRules();
+  it("paints no background gradient on the sheet body or its content", () => {
+    expect(installBackgroundRules()).toHaveLength(0);
+    expect(hostSource).not.toMatch(/linear-gradient/);
+  });
+
+  it("fades the sheet body's bottom edge when the sheet is taller than its window", async () => {
     const { container } = render(SheetHost, {
       props: { docId: "D", systemPrefix: "", close: () => {}, inner: SingleRootSheet },
       context: setAppContextForTest({}),
     });
-    const root = container.querySelector(".sheet-body")!.firstElementChild!;
-    expect(rules.some((r) => root.matches(r.selectorText))).toBe(true);
-  });
-
-  it("leaves every top-level element of a multi-root sheet unstyled", () => {
-    const rules = installCueRules();
-    const { container } = render(SheetHost, {
-      props: { docId: "D", systemPrefix: "", close: () => {}, inner: MultiRootSheet },
-      context: setAppContextForTest({}),
-    });
-    const children = [...container.querySelector(".sheet-body")!.children];
-    expect(children.length).toBeGreaterThan(1);
-    for (const child of children) expect(rules.some((r) => child.matches(r.selectorText))).toBe(false);
-  });
-
-  it("sets background longhands only, so a root's own background-color survives", () => {
-    const rules = installCueRules();
-    expect(rules).toHaveLength(1);
-    expect(rules[0]!.cssText).not.toMatch(/background:/);
-    expect(rules[0]!.cssText).not.toMatch(/background-color/);
+    const body = container.querySelector(".sheet-body") as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(body, "scrollTop", { configurable: true, writable: true, value: 0 });
+    body.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(body.getAttribute("data-fade-bottom")).toBe("true"));
   });
 });

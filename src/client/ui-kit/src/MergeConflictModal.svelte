@@ -80,7 +80,8 @@
 
 <div class="modal-scrim" role="presentation">
   <div class="modal sc-enter" role="dialog" aria-modal="true" tabindex="-1" aria-label={t("templates.conflict.title")}
-       bind:this={modalEl} use:scrollFade>
+       bind:this={modalEl}>
+    <div class="body" use:scrollFade>
     <h2>{t("templates.conflict.title")}</h2>
     {#each groups as g (g.key)}
       {#if g.label !== null}<h3>{g.label}</h3>{/if}
@@ -109,12 +110,14 @@
       <button type="button" disabled={submitting} onclick={onCancel}>{t("templates.conflict.cancel")}</button>
       <button type="button" class="btn-primary" disabled={submitting} onclick={apply}>{t("templates.conflict.apply")}</button>
     </div>
+    </div>
   </div>
 </div>
 
 <style lang="scss">
   .modal-scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: var(--z-popover); }
-  .modal { background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-2); padding: var(--space-3); max-width: min(90vw, 40rem); max-height: 85vh; overflow: auto; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .modal { background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-2); padding: var(--space-3); max-width: min(90vw, 40rem); max-height: 85vh; display: flex; flex-direction: column; }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--gap-row); }
   h2 { margin: 0; font-size: var(--font-size-md); }
   h3 { margin: var(--gap-group) 0 0; font-size: var(--font-size-md); }
   .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }

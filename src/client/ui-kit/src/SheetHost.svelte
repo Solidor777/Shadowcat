@@ -31,22 +31,4 @@
 <style lang="scss">
   .sheet-host { display: flex; flex-direction: column; height: 100%; }
   .sheet-body { flex: 1; min-height: 0; overflow: auto; }
-  // Scroll cue for a sheet that renders ONE root element that is its own scroll container: the root's
-  // background carries a fade along its bottom edge. The cover layer (`local`) scrolls with the content
-  // and paints over the fade once the content's end is on screen, so the fade shows only while more is
-  // below. `:only-child` keeps a sheet with several top-level elements untouched (there `.sheet-body`
-  // is the scroller and no child scrolls). Only the image longhands are set, so the root's own
-  // `background-color` survives.
-  // Implicit coupling: the cover layer colour is `--surface-base`, the floating window background
-  // (panels.scss maps `--dv-group-view-background-color` to it); a window background change needs
-  // the same change here or a strip of the old colour shows below the content's end.
-  .sheet-body > :global(:only-child) {
-    background-image:
-      linear-gradient(var(--surface-base), var(--surface-base)),
-      linear-gradient(transparent, color-mix(in srgb, var(--text-muted) 35%, transparent));
-    background-size: 100% var(--space-4), 100% var(--space-4);
-    background-position: center bottom, center bottom;
-    background-repeat: no-repeat, no-repeat;
-    background-attachment: local, scroll;
-  }
 </style>
