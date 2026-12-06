@@ -39,7 +39,7 @@ test.describe("the Panels menu on a landscape tablet", () => {
   test("the Panels menu fades its bottom edge while more items are below and its top edge once scrolled", async ({ page, account }) => {
     await enterFreshWorld(page, "Menu Fade World", account);
     await page.getByTestId("launcher-trigger").click();
-    const menu = page.getByTestId("launcher-menu");
+    const menu = page.getByTestId("launcher-menu").locator(".sc-launcher-scroll");
     await expect(menu).toHaveAttribute("data-fade-bottom", "true");
     await expect(menu).not.toHaveAttribute("data-fade-top", "true");
     await menu.evaluate((el) => el.scrollTo(0, el.scrollHeight));

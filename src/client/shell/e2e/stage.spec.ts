@@ -512,7 +512,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
   await expect(host).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
   });
-  const rail = page.locator(".toolrail");
+  const rail = page.locator(".toolrail-scroll");
   await expect(rail.getByTestId("fit-view")).toBeAttached();
 
   // Positive control: the rail's content really is taller than its cell.

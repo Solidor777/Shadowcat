@@ -198,7 +198,8 @@ test.describe("on the Android tablet profile", () => {
     const menu = page.getByTestId("launcher-menu");
     const reset = page.getByTestId("launcher-reset-layout");
     // The cap only matters when the items overrun it: the menu must hold more than it shows.
-    const overflows = await menu.evaluate((el) => el.scrollHeight > el.clientHeight);
+    const scroller = menu.locator(".sc-launcher-scroll");
+    const overflows = await scroller.evaluate((el) => el.scrollHeight > el.clientHeight);
     expect(overflows).toBe(true);
     await reset.scrollIntoViewIfNeeded();
     await expect(reset).toBeInViewport();
