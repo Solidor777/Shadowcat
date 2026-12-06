@@ -5,6 +5,7 @@
   import { disabledReason } from "./disabledReason";
   import { ICONS, type IconName } from "./icons";
   import type { ContextMenuItem } from "./contextMenu";
+  import { toBody } from "./toBody";
 
   let {
     items,
@@ -97,46 +98,53 @@
   });
 </script>
 
-<!-- Outside-press dismissal; the menu itself sits one layer above this backdrop. -->
-<div
-  class="sc-context-backdrop"
-  role="presentation"
-  data-testid="context-menu-backdrop"
-  onpointerdown={() => close(false)}
-  oncontextmenu={(e) => {
-    e.preventDefault();
-    close(false);
-  }}
-></div>
-<div
-  class="sc-context-menu sc-enter-drop"
-  role="menu"
-  aria-label={t("contextMenu.label")}
-  data-testid="context-menu"
-  bind:this={menuEl}
-  style:left="{left}px"
-  style:top="{top}px"
->
-  {#each items as item, i (item.id)}
-    <button
-      type="button"
-      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-      aria-checked={item.checked}
-      class="sc-context-item btn-ghost"
-      class:danger={item.danger}
-      data-testid={"context-menu-item-" + item.id}
-      disabled={item.disabled && !item.reason}
-      aria-disabled={item.disabled && item.reason ? "true" : undefined}
-      title={item.disabled ? item.reason : undefined}
-      use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
-      bind:this={itemEls[i]}
-      onclick={() => choose(item)}
-      onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledEls().indexOf(itemEls[i] as HTMLButtonElement))}
-    >{#if item.checked !== undefined}<span class="sc-context-check" aria-hidden="true">{#if item.checked}<Icon svg={ICONS.check} />{/if}</span>{/if}{#if item.icon}<Icon svg={ICONS[item.icon as IconName]} />{/if}{t(item.labelKey)}</button>
-  {/each}
+<!-- The host is the template's single root and lives under the body (see `toBody`), so a scroll
+  area's fade mask around the opener cannot hold the menu below the status bar.
+  Outside-press dismissal: the menu itself sits one layer above the backdrop. -->
+<div class="sc-context-host" use:toBody>
+  <div
+    class="sc-context-backdrop"
+    role="presentation"
+    data-testid="context-menu-backdrop"
+    onpointerdown={() => close(false)}
+    oncontextmenu={(e) => {
+      e.preventDefault();
+      close(false);
+    }}
+  ></div>
+  <div
+    class="sc-context-menu sc-enter-drop"
+    role="menu"
+    aria-label={t("contextMenu.label")}
+    data-testid="context-menu"
+    bind:this={menuEl}
+    style:left="{left}px"
+    style:top="{top}px"
+  >
+    {#each items as item, i (item.id)}
+      <button
+        type="button"
+        role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+        aria-checked={item.checked}
+        class="sc-context-item btn-ghost"
+        class:danger={item.danger}
+        data-testid={"context-menu-item-" + item.id}
+        disabled={item.disabled && !item.reason}
+        aria-disabled={item.disabled && item.reason ? "true" : undefined}
+        title={item.disabled ? item.reason : undefined}
+        use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
+        bind:this={itemEls[i]}
+        onclick={() => choose(item)}
+        onkeydown={(e) => menuKeyboard.handleKeydown(e, enabledEls().indexOf(itemEls[i] as HTMLButtonElement))}
+      >{#if item.checked !== undefined}<span class="sc-context-check" aria-hidden="true">{#if item.checked}<Icon svg={ICONS.check} />{/if}</span>{/if}{#if item.icon}<Icon svg={ICONS[item.icon as IconName]} />{/if}{t(item.labelKey)}</button>
+    {/each}
+  </div>
 </div>
 
 <style lang="scss">
+  .sc-context-host {
+    display: contents;
+  }
   .sc-context-backdrop {
     position: fixed;
     inset: 0;

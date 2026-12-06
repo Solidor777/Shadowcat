@@ -1,7 +1,37 @@
+<script lang="ts" module>
+  /** The anchor of every open popover box, keyed by the box. */
+  const openBoxes = new Map<HTMLElement, HTMLElement>();
+
+  /**
+   * Whether a node belongs to a popover box: inside the box itself, or inside the box of a popover
+   * opened from within it (a listbox opened from a filter panel). Boxes sit under the document body,
+   * so DOM containment alone cannot tell a nested popover from an unrelated one.
+   * @param box - The popover box to test against.
+   * @param node - The node to look for.
+   * @returns `true` when the node is part of the box or of a popover nested in it.
+   * @example
+   * ```
+   * // private function; used by the outside-press and focus-out checks
+   * declare const box: HTMLElement;
+   * declare const node: Node | null;
+   * holds(box, node);
+   * ```
+   */
+  function holds(box: HTMLElement, node: Node | null): boolean {
+    if (!node) return false;
+    if (box.contains(node)) return true;
+    for (const [child, childAnchor] of openBoxes) {
+      if (child !== box && box.contains(childAnchor) && holds(child, node)) return true;
+    }
+    return false;
+  }
+</script>
+
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
   import { escapeCoordinator, ESCAPE_PRIORITY } from "./escapeCoordinator";
   import { scrollFade } from "./scrollFade";
+  import { toBody } from "./toBody";
 
   let {
     anchor,
@@ -54,7 +84,7 @@
      */
     function onPress(e: PointerEvent): void {
       const target = e.target as Node | null;
-      if (target && (el?.contains(target) || anchor?.contains(target))) return;
+      if (target && ((el && holds(el, target)) || anchor?.contains(target))) return;
       onClose();
     }
     document.addEventListener("pointerdown", onPress, true);
@@ -82,11 +112,13 @@
     return v && v.length === 6 ? [v[4], v[5]] : [0, 0];
   }
 
+  // The box lives under its document's body (`toBody`), never inside the anchor's own ancestors: a
+  // scroll area's fade mask would otherwise hold it below later siblings such as the status bar.
+  //
   // Place beside the anchor, then shift so the whole box stays inside the viewport. A transformed,
-  // filtered or contained ancestor (a floating panel group) becomes the containing block of a fixed
-  // box, so the applied left/top are relative to that ancestor's origin rather than the viewport; the
-  // origin is the box's measured viewport position minus the animation's translation and the
-  // left/top currently applied.
+  // filtered or contained ancestor becomes the containing block of a fixed box, so the applied
+  // left/top are relative to that ancestor's origin rather than the viewport; the origin is the box's
+  // measured viewport position minus the animation's translation and the left/top currently applied.
   $effect(() => {
     if (!open || !el || !anchor) return;
     const a = anchor.getBoundingClientRect();
@@ -97,6 +129,17 @@
     const wantedTop = placement === "above" ? a.top - rect.height - EDGE_PX : a.bottom + EDGE_PX;
     left = Math.max(EDGE_PX, Math.min(a.left, window.innerWidth - rect.width - EDGE_PX)) - originX;
     top = Math.max(EDGE_PX, Math.min(wantedTop, window.innerHeight - rect.height - EDGE_PX)) - originY;
+  });
+
+  // Registers the open box with its anchor so a popover opened from inside it counts as part of it.
+  $effect(() => {
+    const box = el;
+    const from = anchor;
+    if (!box || !from) return;
+    openBoxes.set(box, from);
+    return () => {
+      openBoxes.delete(box);
+    };
   });
 
   /**
@@ -112,7 +155,7 @@
    */
   function onFocusOut(e: FocusEvent): void {
     const next = e.relatedTarget as Node | null;
-    if (next && !el?.contains(next) && !anchor?.contains(next)) onClose();
+    if (next && !(el && holds(el, next)) && !anchor?.contains(next)) onClose();
   }
 </script>
 
@@ -125,6 +168,7 @@
     style:left="{left}px"
     style:top="{top}px"
     onfocusout={onFocusOut}
+    use:toBody
   >
     <div class="sc-popover-scroll" use:scrollFade>{@render children()}</div>
   </div>

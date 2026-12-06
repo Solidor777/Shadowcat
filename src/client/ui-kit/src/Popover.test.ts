@@ -141,6 +141,40 @@ describe("Popover", () => {
     expect(frame.style.getPropertyValue("mask-image")).toBe("");
   });
 
+  it("lives under the document body, outside the anchor's own ancestors", () => {
+    const area = document.body.appendChild(document.createElement("div"));
+    const anchor = area.appendChild(document.createElement("button"));
+    const children = createRawSnippet(() => ({ render: () => "<button>Inside</button>" }));
+    render(Popover, { props: { anchor, open: true, onClose: vi.fn(), label: "Panel", children }, target: area });
+    expect(screen.getByRole("dialog", { name: "Panel" }).parentElement).toBe(document.body);
+    area.remove();
+  });
+
+  it("removes its box when the popover is destroyed while open", () => {
+    const { unmount } = render(Popover, {
+      props: { anchor: document.body.appendChild(document.createElement("button")), open: true, onClose: vi.fn(), label: "Panel", children: createRawSnippet(() => ({ render: () => "<button>Inside</button>" })) },
+    });
+    unmount();
+    expect(screen.queryByRole("dialog", { name: "Panel" })).toBeNull();
+  });
+
+  it("treats a press and focus inside a popover opened from within it as inside", async () => {
+    const onCloseOuter = vi.fn();
+    const outerAnchor = document.body.appendChild(document.createElement("button"));
+    render(Popover, {
+      props: { anchor: outerAnchor, open: true, onClose: onCloseOuter, label: "Outer", children: createRawSnippet(() => ({ render: () => "<button>Open inner</button>" })) },
+    });
+    const innerAnchor = screen.getByText("Open inner");
+    render(Popover, {
+      props: { anchor: innerAnchor, open: true, onClose: vi.fn(), label: "Inner", children: createRawSnippet(() => ({ render: () => "<button>Choice</button>" })) },
+    });
+    await fireEvent.pointerDown(screen.getByText("Choice"));
+    await fireEvent.focusOut(screen.getByText("Open inner"), { relatedTarget: screen.getByText("Choice") });
+    expect(onCloseOuter).not.toHaveBeenCalled();
+    await fireEvent.pointerDown(document.body);
+    expect(onCloseOuter).toHaveBeenCalledOnce();
+  });
+
   it("calls onClose when focus tabs out", async () => {
     const onClose = vi.fn();
     open(onClose);
