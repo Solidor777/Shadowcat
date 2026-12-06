@@ -9,11 +9,10 @@
 </div>
 
 <style lang="scss">
-  // The panel's slot scrolls when the browser does not fit, so the browser keeps a floor tall
-  // enough for its filter bar, upload row and a usable listing instead of squeezing the listing
-  // to nothing in a short dock group.
+  // The browser fills the panel slot exactly, so the slot never scrolls for it: the pinned toolbar
+  // stays put and the browser's own body scrolls.
   .asset-browser-panel {
     height: 100%;
-    min-height: 24rem;
+    min-height: 0;
   }
 </style>
