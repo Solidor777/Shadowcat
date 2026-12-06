@@ -232,9 +232,40 @@ export interface SheetMeta {
   defaultSize?: Partial<Record<DeviceClass, PanelSize>>;
 }
 
+/** The transfer seam of a settings section that keeps its values outside the settings rows.
+ * @example
+ * ```ts
+ * const transfer: SettingsSectionTransfer = {
+ *   read: () => ({ volume: 1 }),
+ *   accepts: (value) => typeof value === "object" && value !== null,
+ *   write: () => {},
+ *   reset: () => {},
+ * };
+ * transfer.reset();
+ * ```
+ */
+export interface SettingsSectionTransfer {
+  /** Returns a JSON-safe snapshot of the section's values.
+   * @returns The snapshot. */
+  read(): unknown;
+  /** Says whether `write` would take `value`.
+   * @param value The candidate snapshot.
+   * @returns `true` when `write` would take the value. */
+  accepts(value: unknown): boolean;
+  /** Persists `value` and applies it live.
+   * @param value A snapshot `accepts` approved. */
+  write(value: unknown): void;
+  /** Restores the section's defaults and applies them live. */
+  reset(): void;
+}
+
 /** Metadata for the `shadowcat.settings-section` contract family: a labeled section
  * the settings window places in a category page (the settings-panel extension seam). */
 export interface SettingsSectionMeta {
+  /** Read, validate, write and reset hooks for a section that draws its own controls and keeps
+   * its values in the module's own storage; the user settings transfer treats such a section
+   * like a settings row. */
+  transfer?: SettingsSectionTransfer;
   /** i18n key for the section's heading, resolved by the host (the settings window) at render
    * (locale-reactive). */
   labelKey: string;

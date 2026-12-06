@@ -3,6 +3,7 @@ import DuckingSettings from "./DuckingSettings.svelte";
 import DuckingRuntime from "./DuckingRuntime.svelte";
 import { DuckSourcesController } from "./controller";
 import { readDuckingMirror } from "./duckingMirror";
+import { createDuckingTransfer } from "./duckingTransfer";
 
 export {
   KeySource,
@@ -70,7 +71,7 @@ export const ducking: Module = {
       contract: SETTINGS_SECTION_CONTRACT,
       component: DuckingSettings,
       props: { controller },
-      settingsSection: { labelKey: "ducking.sectionTitle" },
+      settingsSection: { labelKey: "ducking.sectionTitle", transfer: createDuckingTransfer(controller) },
     });
     ctx.contributions.contribute({
       id: "ducking:runtime",

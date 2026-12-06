@@ -50,11 +50,13 @@
       return mic.enable();
     };
     controller.micSetSensitivity = (sensitivity: number) => mic?.setSensitivity(sensitivity);
+    controller.depth = { get: () => ctx.audio.duck.depth, set: (depth) => ctx.audio.duck.setDepth(depth) };
   });
 
   onDestroy(() => {
     controller.micToggle = null;
     controller.micSetSensitivity = null;
+    controller.depth = null;
     // `WorldSession.leave()` never calls `ModuleRegistry.unload()` on an ordinary world leave,
     // so `unregister()`'s later `controller.dispose()` is unreachable in production — THIS is
     // the module's only reliably-firing teardown hook, so the key/OS-monitor sources are

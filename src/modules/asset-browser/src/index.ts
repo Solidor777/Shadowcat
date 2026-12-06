@@ -43,6 +43,7 @@ export const assetBrowser: Module = {
         kind: "select",
         get: () => assetLayoutPreference.value,
         set: (value) => assetLayoutPreference.set(value as LayoutChoice),
+        default: "auto",
         options: [
           { value: "auto", labelKey: "assetBrowser.layoutAuto" },
           { value: "vertical", labelKey: "assetBrowser.layoutVertical" },

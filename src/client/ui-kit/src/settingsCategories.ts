@@ -61,6 +61,25 @@ export interface SettingsCategory {
   sections: SettingsCategorySection[];
 }
 
+/** The measured layout width, in px, below which the settings layout collapses to one column with a
+ * section picker. A width of 0 means "not measured yet" and counts as wide. */
+export const SETTINGS_NARROW_WIDTH = 640;
+
+/**
+ * Whether a category belongs in the section list for a search: its label or any of its section labels
+ * contains the query, ignoring case.
+ * @param category The category to test.
+ * @param query The text typed in the section search; an empty query matches everything.
+ * @returns True when the category stays in the list.
+ * @example
+ * matchesSectionQuery({ id: "a", label: "Audio", description: "", group: "", sections: [] }, "aud");
+ */
+export function matchesSectionQuery(category: SettingsCategory, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return true;
+  return category.label.toLowerCase().includes(needle) || category.sections.some((section) => section.label.toLowerCase().includes(needle));
+}
+
 /** A settings-section contribution paired with the module that registered it. */
 export interface SettingsSectionEntry {
   /** The contribution; its `settingsSection.category` picks the page. */

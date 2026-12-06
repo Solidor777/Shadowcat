@@ -31,6 +31,7 @@ export const settings: Module = {
       contract: PANEL_CONTRACT,
       order: 6,
       component: Settings,
+      props: { keybindings: ctx.keybindings },
       panel: { icon: "settings", labelKey: "settings.userTab", group: "settings" },
     });
     ctx.contributions.contribute({

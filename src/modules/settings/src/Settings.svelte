@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { SETTINGS_SECTION_CONTRACT } from "@shadowcat/core";
+  import { SETTINGS_SECTION_CONTRACT, type ModuleContext } from "@shadowcat/core";
   import { getAppContext, confirmDialog } from "@shadowcat/ui-kit";
   import { i18n, locale, locales } from "@shadowcat/ui-kit";
   import {
@@ -20,8 +21,19 @@
   import TrashManager from "./TrashManager.svelte";
   import ThemeEditor from "./ThemeEditor.svelte";
   import PerformanceEditor from "./PerformanceEditor.svelte";
+  import { createUserSettingsTransfer } from "./userSettingsTransfer";
 
-  const { role, serverRole, t, leaveWorld, logout, contributions, activeModuleManifests } = getAppContext();
+  let {
+    keybindings,
+  }: {
+    /** The settings module's own keybindings slice, which the user-settings transfer reads and writes overrides through. */
+    keybindings: ModuleContext["keybindings"];
+  } = $props();
+
+  const ctx = getAppContext();
+  const { role, serverRole, t, leaveWorld, logout, contributions, activeModuleManifests } = ctx;
+  // The slice is fixed for the module's lifetime, so the adapter reads it once.
+  const transfer = createUserSettingsTransfer(ctx, untrack(() => keybindings));
 
   // Bridges the framework-neutral registry's subscribe/snapshot to Svelte's reactivity —
   // the same pattern `Surface` uses, inlined here (rather than reusing `<Surface>`)
@@ -210,7 +222,7 @@
 </script>
 
 <section class="panel" data-tour="settings.panel">
-  <SettingsLayout title={t("settings.title")} {groups} {categories} bind:saved />
+  <SettingsLayout title={t("settings.title")} {groups} {categories} {transfer} bind:saved />
 </section>
 
 {#snippet languageSection()}

@@ -15,6 +15,7 @@
     type AudioOverlay,
   } from "@shadowcat/core";
   import type { Asset } from "@shadowcat/types";
+  import { createWorldSettingsTransfer } from "./worldSettingsTransfer";
   import CombatSettings from "./CombatSettings.svelte";
   import ResourceRegistryEditor from "./ResourceRegistryEditor.svelte";
   import DiceSettings from "./DiceSettings.svelte";
@@ -31,6 +32,9 @@
   const PANEL_ID = "game-settings:panel";
 
   const ctx = getAppContext();
+
+  /** The export, import and reset adapter for the world settings; only a GM has settings to transfer. */
+  const transfer = ctx.role === "gm" ? createWorldSettingsTransfer(ctx) : undefined;
 
   // Reactive subscription: calling subscribe() inside a $derived/$effect registers a reactive
   // dependency on the document store so reads re-evaluate after the resync stream populates it
@@ -375,5 +379,6 @@
   {categories}
   {requestedCategory}
   onCategoryShown={() => ctx.settingsNav.consume(PANEL_ID)}
+  {transfer}
   bind:saved
 />

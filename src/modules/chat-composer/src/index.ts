@@ -31,6 +31,7 @@ export const chatComposer: Module = {
         kind: "select",
         get: () => composerLayoutPreference.value,
         set: (value) => composerLayoutPreference.set(value as LayoutChoice),
+        default: "auto",
         options: LAYOUT_CHOICES.map((value) => ({ value, labelKey: COMPOSER_LAYOUT_LABEL_KEYS[value] })),
       },
     });
@@ -38,7 +39,7 @@ export const chatComposer: Module = {
       id: "chat-composer.emoteOverToken",
       labelKey: "chatComposer.emoteOverToken",
       category: "appearance",
-      field: { kind: "toggle", get: () => emoteOverTokenPreference.enabled, set: (value) => emoteOverTokenPreference.set(value) },
+      field: { kind: "toggle", get: () => emoteOverTokenPreference.enabled, set: (value) => emoteOverTokenPreference.set(value), default: true },
     });
   },
 };

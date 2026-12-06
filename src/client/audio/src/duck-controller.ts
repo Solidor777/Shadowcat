@@ -1,11 +1,10 @@
-import type { DuckController, DuckSource } from "@shadowcat/core";
+import { DEFAULT_DUCK_DEPTH, type DuckController, type DuckSource } from "@shadowcat/core";
 
 /** Attack time constant, ms — how fast the duck gain drops when demand rises. */
 export const DUCK_ATTACK_MS = 50;
 /** Release time constant, ms — how fast the duck gain recovers when demand falls. */
 export const DUCK_RELEASE_MS = 600;
-/** Default duck depth: `gain = 1 - demand * depth` at full demand. */
-export const DEFAULT_DUCK_DEPTH = 0.7;
+export { DEFAULT_DUCK_DEPTH };
 
 /** Exponential one-pole smoothing toward `target` over `elapsedMs`, with time constant `tauMs`
  * (the SAME `1 - exp(-dt/tau)` shape `AudioParam.setTargetAtTime` uses, so the JS-level demand

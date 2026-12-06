@@ -40,6 +40,9 @@ export interface DuckSource {
   set(level: number): void;
 }
 
+/** Default duck depth: `gain = 1 - demand * depth` at full demand. */
+export const DEFAULT_DUCK_DEPTH = 0.7;
+
 /** The mixer's master ducking bus: any number of independent demand sources (mic voice-
  * activity, an OS audio-session monitor, a manual push-to-duck key) feed one shared duck gain,
  * applied to the `duckable` channels (music + ambience by default). */

@@ -20,6 +20,8 @@ export type SettingField =
       get: () => boolean;
       /** Writes a new value. */
       set: (value: boolean) => void;
+      /** The value a reset writes through `set`; a row without one is left alone by a reset. */
+      default?: boolean;
     }
   | {
       /** Discriminant: a dropdown. */
@@ -30,6 +32,8 @@ export type SettingField =
       set: (value: string) => void;
       /** The selectable options, in display order. */
       options: SettingSelectOption[];
+      /** The value a reset writes through `set`; a row without one is left alone by a reset. */
+      default?: string;
     }
   | {
       /** Discriminant: a single-line text input. */
@@ -40,6 +44,8 @@ export type SettingField =
       set: (value: string) => void;
       /** Placeholder text, already translated; omitted for none. */
       placeholder?: string;
+      /** The value a reset writes through `set`; a row without one is left alone by a reset. */
+      default?: string;
     };
 
 /** Options for `registerSetting`. */

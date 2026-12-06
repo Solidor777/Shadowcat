@@ -96,7 +96,7 @@ export {
 export type { ScreenSpot, ElementSpot, CardLength, CardOffset, ElementAnchor, CardPlacement, Box, Size, ResolvedElement, ResolvedPlacement } from "./placement";
 export { CardStacks, placementKey } from "./card-stacks";
 export type { CardStackMember, CardStacksListener } from "./card-stacks";
-export type { Contribution, Cardinality, PanelMeta, PanelBadge, PanelTitle, DefaultPlacement, PanelSize, DeviceClass, ZoneId, SheetMeta, SettingsSectionMeta, InspectorSectionMeta, SceneToolMeta, VisionTreatmentMeta, VisionTreatmentPaint, VisionTreatmentCell, ChatCardExtensionMeta } from "./contributions";
+export type { Contribution, Cardinality, PanelMeta, PanelBadge, PanelTitle, DefaultPlacement, PanelSize, DeviceClass, ZoneId, SheetMeta, SettingsSectionMeta, SettingsSectionTransfer, InspectorSectionMeta, SceneToolMeta, VisionTreatmentMeta, VisionTreatmentPaint, VisionTreatmentCell, ChatCardExtensionMeta } from "./contributions";
 export { reconcileTopology } from "./topology";
 export { I18n, isParseableLocale } from "./i18n";
 export type { Messages, I18nParams, AddMessagesOptions } from "./i18n";
@@ -289,6 +289,7 @@ export { NOTE_DOC_TYPE, buildNoteDoc, parseNoteBody, parseNotePageKind, appendNo
 export type { NoteEngine, NotePageKind, BuildNoteDocOptions } from "./note-docs";
 export { PLAYLIST_DOC_TYPE, AUDIO_STATE_DOC_TYPE, buildPlaylistDoc, resolveNextTrackAsset } from "./playlist-docs";
 export type { AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack, BuildPlaylistDocOptions } from "./playlist-docs";
+export { DEFAULT_DUCK_DEPTH } from "./audio";
 export type { AudioChannelId, AudioChannelPatch, AudioChannelState, AudioApi, OneShotOptions, DuckController, DuckSource } from "./audio";
 export { structuralDiff, deepEqual, isPlacementExcluded, restampSubtree, placementExclusions, isMergeableBandPointer, normalizeBase } from "./merge";
 export type { Diff, MergeBase, EmbeddedBaseChild } from "./merge";

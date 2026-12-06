@@ -39,7 +39,7 @@ export const chatBubbles: Module = {
       id: "chat-bubbles:setting",
       labelKey: "chatBubbles.setting",
       category: "appearance",
-      field: { kind: "toggle", get: () => preference.enabled, set: (value) => preference.set(value) },
+      field: { kind: "toggle", get: () => preference.enabled, set: (value) => preference.set(value), default: true },
     });
   },
 };

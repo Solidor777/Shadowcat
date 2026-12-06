@@ -2,7 +2,7 @@
 // import these seams from here — never from each other (the contract-only
 // element boundary).
 export { getAppContext, setAppContext, __APP_CONTEXT_KEY__ } from "./appContext";
-export type { AppContext, TFunc, HooksEmitApi, ProgressNotification, MemberProfile } from "./appContext";
+export type { AppContext, TFunc, HooksEmitApi, ProgressNotification, NoticeHandle, MemberProfile } from "./appContext";
 export { default as Surface } from "./Surface.svelte";
 export { default as Icon } from "./Icon.svelte";
 export { ICONS } from "./icons";
@@ -148,3 +148,15 @@ export { ThemeController, theme, activeTheme } from "./theme.svelte";
 export type { PersistedTheme, ThemeListener } from "./theme.svelte";
 export { PerformanceController, performanceController, activePerformance } from "./performance.svelte";
 export type { PerformanceStats, PerformanceListener } from "./performance.svelte";
+export { scrollFade } from "./scrollFade";
+export { SETTINGS_FILE_FORMAT, SettingsFileError, buildSettingsFile, parseSettingsFile, planImport } from "./settingsTransfer";
+export type {
+  SettingsScope,
+  SettingsFile,
+  InstalledModule,
+  UnusedModuleSettings,
+  SkippedSetting,
+  ImportPlan,
+  SettingsTransfer,
+  SettingsFileErrorCode,
+} from "./settingsTransfer";

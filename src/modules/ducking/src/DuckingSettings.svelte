@@ -56,6 +56,14 @@
 
   onMount(() => {
     controller.applyPreferences(prefs);
+    // A section transfer (write or reset) changes the stored values behind this component's
+    // snapshot; re-reading keeps the next edit from persisting the stale mount-time values.
+    return controller.onValuesChanged(() => {
+      prefs = readDuckingMirror(localStorage);
+      watchListText = prefs.watchList.join(", ");
+      depth = controller.depth?.get() ?? audio.duck.depth;
+      micDenial = null;
+    });
   });
 
   // Follows the current `controller`'s monitor: re-reads its status and re-subscribes when the

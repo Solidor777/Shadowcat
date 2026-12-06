@@ -48,7 +48,7 @@
   });
 </script>
 
-<details bind:this={sectionEl} class="sc-settings-section" class:filtering={query !== ""} class:matched class:landed data-landed={landed ? "true" : undefined} open>
+<details bind:this={sectionEl} data-section={section.id} class="sc-settings-section" class:filtering={query !== ""} class:matched class:landed data-landed={landed ? "true" : undefined} open>
   <summary>{section.label}</summary>
   {#if section.description}<p class="sc-settings-section-description">{section.description}</p>{/if}
   <div class="sc-settings-section-body">

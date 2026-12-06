@@ -107,6 +107,7 @@ export const sceneTools: Module = {
         kind: "select",
         get: () => toolLabelsPreference.labels,
         set: (value) => toolLabelsPreference.set(value as ToolLabels),
+        default: "names",
         options: TOOL_LABELS.map((value) => ({ value, labelKey: `tools.labels${value[0].toUpperCase()}${value.slice(1)}` })),
       },
     });
