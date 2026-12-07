@@ -1,3 +1,8 @@
+//! This module validates documents and field changes: size caps, ids and names, field paths, engine
+//! bodies, system schemas, property overrides and containment.
+//!
+//! `derive_engine_side_effects` derives the engine side-effect field changes.
+
 // Ratchet: every item in this module must carry a doc comment, enforced by
 // the two deny attributes below.
 #![deny(missing_docs)]
@@ -18,12 +23,124 @@ use crate::data::DataError;
 /// codebase, but it now bounds every block, not just `system`.
 pub const MAX_SYSTEM_BYTES: usize = 256 * 1024;
 
-/// Reject a document — and every embedded descendant — whose opaque `system`
-/// body, or (when present) typed `engine` body, or (when present) opaque
-/// `base` snapshot, exceeds the per-block size cap. Embedded children are
-/// stored inline in the parent JSON, so each body is bounded independently;
-/// the recursion mirrors `embedded`'s finite stored depth (a document cannot
-/// embed itself).
+/// Maximum UTF-8 byte length of `Document.name` — the ONE envelope field
+/// exempt from the `MAX_SYSTEM_BYTES`-style band caps (it lives outside all
+/// three opaque/typed bodies `validate_system_size` bounds). 512 bytes is
+/// generous for a display name — no client document-name input declares a
+/// `maxlength`, so this is sized purely to bound the field rather than to match a
+/// client limit; ordinary usage never approaches it, so it should
+/// never surface as a rejected-intent toast.
+pub const MAX_DOCUMENT_NAME_BYTES: usize = 512;
+
+/// Reject a client-supplied `Document.id` that is not a v4 (random) or v7
+/// (timestamp + random) UUID. `uuid::Uuid::get_version()` reads the VERSION
+/// nibble (octet 6's high nibble; the RFC-4122 variant lives separately, in
+/// octet 8's top bits, and is not what this check reads) — it never queries
+/// storage, so this is a format check only, mirroring every other
+/// `validate_*` structural gate in this module. v1 (`Version::Mac`) embeds
+/// the generating host's MAC
+/// address and a timestamp; a nil, max, or unrecognized-version id is
+/// likewise refused. Every server-generated id in the tree already uses
+/// `uuid::Uuid::new_v4()`, so this closes an ingress gap without touching any
+/// production id-generation path.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::validation::validate_document_id;
+///
+/// assert!(validate_document_id(uuid::Uuid::new_v4()).is_ok());
+/// // A v1 (MAC + timestamp) id is refused.
+/// let v1 = uuid::Uuid::from_bytes([0x11; 16]); // version nibble 1 -> Mac
+/// assert!(validate_document_id(v1).is_err());
+/// assert!(validate_document_id(uuid::Uuid::nil()).is_err());
+/// ```
+pub fn validate_document_id(id: uuid::Uuid) -> Result<(), DataError> {
+    match id.get_version() {
+        Some(uuid::Version::Random) | Some(uuid::Version::SortRand) => Ok(()),
+        _ => Err(DataError::OpFailed(
+            "document id must be a v4 or v7 uuid".to_string(),
+        )),
+    }
+}
+
+/// `validate_document_id`, recursed over `doc` and every embedded descendant. The document's
+/// OWN top-level id is assigned once at Create and never revisited by an `Operation::Update`
+/// (an Update's `doc_id` targets an existing row); an Update CAN still introduce a new id,
+/// though — a whole-collection embedded-child replacement, or an Update that adds an embedded
+/// child wholesale, carries child ids this walk has never checked before — so `apply_intent`'s
+/// Update arm runs this same recursion over the merged post-image, in lockstep with
+/// `validate_engine_tree`, not only at Create.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::document::{Document, PermissionSet, Scope};
+/// use shadowcat::data::validation::validate_document_id_tree;
+///
+/// fn doc(id: uuid::Uuid) -> Document {
+///     Document {
+///         id,
+///         scope: Scope::Compendium { pack: "core".into() },
+///         doc_type: "note".into(),
+///         schema_version: 1,
+///         name: None,
+///         source: None,
+///         base: None,
+///         owner: None,
+///         permissions: PermissionSet::default(),
+///         embedded: Default::default(),
+///         parent_id: None,
+///         engine: None,
+///         system: serde_json::json!({}),
+///         created_at: 0,
+///         updated_at: 0,
+///     }
+/// }
+///
+/// assert!(validate_document_id_tree(&doc(uuid::Uuid::new_v4())).is_ok());
+/// assert!(validate_document_id_tree(&doc(uuid::Uuid::nil())).is_err());
+/// ```
+pub fn validate_document_id_tree(doc: &Document) -> Result<(), DataError> {
+    validate_document_id(doc.id)?;
+    for children in doc.embedded.values() {
+        for child in children {
+            validate_document_id_tree(child)?;
+        }
+    }
+    Ok(())
+}
+
+/// Reject a `Document.name` whose UTF-8 byte length exceeds
+/// `MAX_DOCUMENT_NAME_BYTES`. `None` (no name) always passes.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::validation::validate_document_name;
+///
+/// assert!(validate_document_name(&None).is_ok());
+/// assert!(validate_document_name(&Some("Goblin Scout".to_string())).is_ok());
+/// let over = Some("x".repeat(shadowcat::data::validation::MAX_DOCUMENT_NAME_BYTES + 1));
+/// assert!(validate_document_name(&over).is_err());
+/// ```
+pub fn validate_document_name(name: &Option<String>) -> Result<(), DataError> {
+    if let Some(n) = name {
+        if n.len() > MAX_DOCUMENT_NAME_BYTES {
+            return Err(DataError::OpFailed(format!(
+                "document name exceeds {MAX_DOCUMENT_NAME_BYTES} bytes"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Reject a document — and every embedded descendant — whose envelope `name`
+/// exceeds `MAX_DOCUMENT_NAME_BYTES`, or whose opaque `system` body, or (when
+/// present) typed `engine` body, or (when present) opaque `base` snapshot,
+/// exceeds the per-block size cap. Embedded children are stored inline in
+/// the parent JSON, so each body is bounded independently; the recursion
+/// mirrors `embedded`'s finite stored depth (a document cannot embed itself).
 ///
 /// # Examples
 ///
@@ -57,6 +174,7 @@ pub const MAX_SYSTEM_BYTES: usize = 256 * 1024;
 /// assert!(validate_system_size(&doc(oversized)).is_err());
 /// ```
 pub fn validate_system_size(doc: &Document) -> Result<(), DataError> {
+    validate_document_name(&doc.name)?;
     let bytes = serde_json::to_vec(&doc.system)?.len();
     if bytes > MAX_SYSTEM_BYTES {
         return Err(DataError::TooLarge(bytes));
@@ -88,7 +206,7 @@ pub fn validate_system_size(doc: &Document) -> Result<(), DataError> {
 /// is the single chokepoint every persistence path (Create; Update
 /// post-image; embedded mutation) calls before storing a document.
 ///
-/// For `Update`, `apply_intent`'s Phase 2 additionally re-derives every
+/// For `Update`, `apply_intent`'s apply pass additionally re-derives every
 /// `/engine`(/*) `FieldChange.new` from this SAME normalized `doc` before the
 /// `world_events` INSERT, so the normalized form reaches not just the
 /// persisted row but also the broadcast delta and the permanent event log
@@ -146,6 +264,9 @@ pub fn validate_system_size(doc: &Document) -> Result<(), DataError> {
 /// ```
 pub fn validate_engine_tree(doc: &mut Document) -> Result<(), DataError> {
     doc.engine = engine::normalize_engine_opt(&doc.doc_type, doc.engine.as_ref())?;
+    if doc.doc_type == engine::NOTE_DOC_TYPE {
+        stamp_note_secret_overrides(doc)?;
+    }
     if let Some(mut base) = doc.base.take() {
         // `doc.base` is detached for the walk so the live tree can be read
         // for embedded-child correlation while the snapshot is mutated.
@@ -157,6 +278,26 @@ pub fn validate_engine_tree(doc: &mut Document) -> Result<(), DataError> {
             validate_engine_tree(child)?;
         }
     }
+    Ok(())
+}
+
+/// Rewrites the override keys a note's secret blocks own. A note's `body` is server-derived, so
+/// the property overrides that hide its `Segment::Secret` content are server-derived too: every
+/// stored `/engine/source` and `/engine/body`-rooted key is dropped (whatever a client wrote
+/// there is untrusted) and replaced by `NoteEngine::secret_property_overrides` of the freshly
+/// normalized engine band. Runs on every Create and Update post-image through
+/// `validate_engine_tree`, so the stored set always matches the stored body.
+fn stamp_note_secret_overrides(doc: &mut Document) -> Result<(), DataError> {
+    let Some(engine_value) = &doc.engine else {
+        return Ok(());
+    };
+    let note: engine::note::NoteEngine = serde_json::from_value(engine_value.clone())
+        .map_err(|e| DataError::BadEngine(format!("note: {e}")))?;
+    let overrides = &mut doc.permissions.property_overrides;
+    overrides.retain(|path, _| {
+        path != "/engine/source" && path != "/engine/body" && !path.starts_with("/engine/body/")
+    });
+    overrides.extend(note.secret_property_overrides());
     Ok(())
 }
 
@@ -250,11 +391,11 @@ pub fn derive_engine_side_effects(
 /// input: an absent `Option` field is re-serialized as an explicit `null`, so
 /// a client pre-image built from its own optimistic view (carrying only the
 /// keys it set) differs from the stored value by key count alone even when
-/// it is faithful. `SqliteRepository::apply_intent`'s Phase-1 OCC check
+/// it is faithful. `SqliteRepository::apply_intent`'s validation-pass OCC check
 /// therefore reads the pre-image through the SAME normalizer the stored value
 /// came from, by splicing it into a copy of the stored document at `path`
 /// and running `validate_engine_tree` on the result — the very function
-/// Phase 2 runs to produce what gets stored, which also normalizes an
+/// the apply pass runs to produce what gets stored, which also normalizes an
 /// embedded child's band under the CHILD's `doc_type` (a bare
 /// `normalize_engine_opt(root doc_type, …)` would misread
 /// `/embedded/actor/0/engine`). The value at `path` is then re-extracted.
@@ -671,7 +812,7 @@ fn check_value(
 /// Validate the POST-IMAGE `system` band against the world's registered
 /// structural schemas, recursing embedded descendants — each
 /// looked up by its OWN `doc_type`. READ-ONLY: unlike `validate_engine_tree`,
-/// there is no normalization; tier-2 only accepts/rejects and must not reshape
+/// there is no normalization; the structural-schema check only accepts/rejects and must not reshape
 /// the opaque `system` body. A subtree registered but absent in this document is
 /// NOT a violation (registering a schema governs shape-when-present, never
 /// compels presence). `subtree_pointer` is a strict `/system/…` descendant
@@ -769,12 +910,11 @@ pub fn validate_field_path(path: &str) -> Result<(), DataError> {
 /// meaning. Rejecting it is defence in depth for a real divergence class: `new` is
 /// checked by NEITHER the OCC pre-image comparison (which reads `old`) NOR
 /// `required_cap_for_path`, so any consumer that mirrors a change by unconditionally
-/// setting `new` — instead of branching on `remove` as `apply_intent` Phase 2 does —
-/// lands an attacker-chosen value while the store lands absence. The derived scene ECS
-/// had exactly that bug; `command::apply_field_change` is now the single store-equal
-/// rule, called by every authoritative path and every mirror. Denying the shape at
-/// ingress means no future mirror can be forked this way even if it re-introduces the
-/// same mistake.
+/// setting `new` — instead of branching on `remove` as `apply_intent`'s apply pass does —
+/// lands an attacker-chosen value while the store lands absence.
+/// `command::apply_field_change` is the store-equal rule the repository's apply paths
+/// share. Denying the shape at ingress means a mirror that sets `new` unconditionally
+/// cannot land a value the store does not.
 ///
 /// # Examples
 ///
@@ -872,8 +1012,10 @@ pub fn validate_property_overrides(doc: &Document) -> Result<(), DataError> {
 }
 
 /// Placement rules that need no database: a `combat` is never parented and
-/// never embedded; a `table` is likewise never parented and never embedded;
-/// a `combatant`/`combat-history` is always parented (its
+/// never embedded; a `table` and a `table_folder` are never embedded (their
+/// optional parent must be a `table_folder`, checked at the persistence
+/// chokepoint, `SqliteRepository::check_table_folder_parent`);
+/// a `combatant`/`combat-history`/`combatant-group` is always parented (its
 /// parent must be a `combat`, checked at the persistence chokepoint where
 /// the parent can be loaded) and never embedded; an `asset_folder` is never
 /// embedded (its parent-type rule lives at the persistence chokepoint,
@@ -917,12 +1059,9 @@ pub fn validate_containment(doc: &Document) -> Result<(), DataError> {
                 "a combat document cannot have a parent".into(),
             ));
         }
-        t if t == engine::TABLE_DOC_TYPE && doc.parent_id.is_some() => {
-            return Err(DataError::OpFailed(
-                "a table document cannot have a parent".into(),
-            ));
-        }
-        t if (t == engine::COMBATANT_DOC_TYPE || t == engine::COMBAT_HISTORY_DOC_TYPE)
+        t if (t == engine::COMBATANT_DOC_TYPE
+            || t == engine::COMBAT_HISTORY_DOC_TYPE
+            || t == engine::COMBATANT_GROUP_DOC_TYPE)
             && doc.parent_id.is_none() =>
         {
             return Err(DataError::OpFailed(format!(
@@ -936,7 +1075,9 @@ pub fn validate_containment(doc: &Document) -> Result<(), DataError> {
             if child.doc_type == engine::COMBAT_DOC_TYPE
                 || child.doc_type == engine::COMBATANT_DOC_TYPE
                 || child.doc_type == engine::COMBAT_HISTORY_DOC_TYPE
+                || child.doc_type == engine::COMBATANT_GROUP_DOC_TYPE
                 || child.doc_type == engine::ASSET_FOLDER_DOC_TYPE
+                || child.doc_type == engine::TABLE_FOLDER_DOC_TYPE
                 || child.doc_type == engine::TABLE_DOC_TYPE
                 || child.doc_type == engine::NOTE_DOC_TYPE
             {

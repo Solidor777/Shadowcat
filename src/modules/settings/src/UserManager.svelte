@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { tick } from "svelte";
+  import { getAppContext, confirmDialog, LiveRegion, PasswordField } from "@shadowcat/ui-kit";
   import { listUsers, createUser, deleteUser, type ServerUser } from "@shadowcat/core";
 
   // Server-administration surface: creating accounts and listing them are both
@@ -12,13 +13,25 @@
   let username = $state("");
   let password = $state("");
   let makeAdmin = $state(false);
+  // The floor the form shows beside the password field; the server enforces the real one.
+  const minLength = $derived(makeAdmin ? 12 : 8);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let created = $state<string | null>(null);
   let deleteError = $state<string | null>(null);
+  // The text the live region announces; written when a result arrives so assistive technology
+  // reads it once (the visible status lines carry no live-region attributes).
+  let announcement = $state("");
+  // The created-account notice; scrolled into view so the result is not left
+  // below the fold of a long user list.
+  let createdEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (created && createdEl) createdEl.scrollIntoView({ block: "nearest" });
+  });
 
   /**
-   * Deletes user `u` after an explicit confirm, then reloads the user list.
+   * Deletes user `u` after an explicit confirm dialog, then reloads the user list.
    * Reports failure on its OWN channel, `deleteError` — kept separate from
    * `load()`'s and `submit()`'s shared `error`, so a failed delete never
    * gets papered over by (or itself clears) an unrelated create/load
@@ -35,14 +48,29 @@
    * ```
    */
   async function removeUser(u: ServerUser): Promise<void> {
-    if (!window.confirm(t("settings.users.deleteConfirm", { username: u.username }))) return;
+    const confirmed = await confirmDialog(
+      { t },
+      {
+        titleKey: "settings.users.deleteTitle",
+        messageKey: "settings.users.deleteConfirm",
+        messageParams: { username: u.username },
+        confirmLabelKey: "settings.users.delete",
+        cancelLabelKey: "settings.users.cancel",
+        danger: true,
+      },
+    );
+    if (!confirmed) return;
     busy = true;
     deleteError = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
     try {
       await deleteUser(u.id);
       await load();
     } catch (e) {
       deleteError = e instanceof Error ? e.message : String(e);
+      announcement = t("settings.users.deleteError", { message: deleteError });
     } finally {
       busy = false;
     }
@@ -68,6 +96,7 @@
       users = await listUsers();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      announcement = t("settings.users.error", { message: error });
     } finally {
       loaded = true;
     }
@@ -102,6 +131,10 @@
     busy = true;
     error = null;
     created = null;
+    // The cleared text is flushed to the region before the result is written, so an identical
+    // result is a change and is announced again.
+    announcement = "";
+    await tick();
     try {
       const user = await createUser({
         username,
@@ -109,6 +142,7 @@
         serverRole: makeAdmin ? "admin" : "user",
       });
       created = user.username;
+      announcement = t("settings.users.created", { username: created });
       // Success path only — see this function's JSDoc for what a rejected
       // submit leaves in place.
       username = "";
@@ -117,6 +151,7 @@
       await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
+      announcement = t("settings.users.error", { message: error });
     } finally {
       busy = false;
     }
@@ -125,24 +160,29 @@
 
 {#if serverRole === "admin"}
   <section class="user-manager">
-    <h3>{t("settings.users.title")}</h3>
+    <h3 class="section-title">{t("settings.users.title")}</h3>
+    <LiveRegion message={announcement} />
     <form onsubmit={submit}>
       <label>
         {t("settings.users.username")}
         <input bind:value={username} autocomplete="off" required />
       </label>
-      <label>
-        {t("settings.users.password")}
-        <input type="password" bind:value={password} autocomplete="new-password" required />
-      </label>
+      <PasswordField
+        bind:value={password}
+        label={t("settings.users.password")}
+        autocomplete="new-password"
+        required
+        describedBy="user-manager-password-rule"
+      />
+      <p class="rule" id="user-manager-password-rule">{t("common.passwordRule", { min: minLength })}</p>
       <label class="inline">
         <input type="checkbox" bind:checked={makeAdmin} />
         {t("settings.users.makeAdmin")}
       </label>
-      <button type="submit" disabled={busy}>{t("settings.users.create")}</button>
+      <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.create")}</button>
     </form>
     {#if created}
-      <p class="ok">{t("settings.users.created", { username: created })}</p>
+      <p class="ok" bind:this={createdEl}>{t("settings.users.created", { username: created })}</p>
     {/if}
     {#if error}
       <p class="error">{t("settings.users.error", { message: error })}</p>
@@ -158,7 +198,7 @@
           <li>
             <span>{u.username} <span class="tier">{u.server_role}</span></span>
             {#if u.id !== selfId}
-              <button class="danger-outline" onclick={() => removeUser(u)} disabled={busy}>
+              <button class="btn-danger" onclick={() => removeUser(u)} disabled={busy}>
                 {t("settings.users.delete")}
               </button>
             {/if}
@@ -172,53 +212,60 @@
 <style lang="scss">
   .user-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
+  }
+  p {
+    margin: 0;
   }
   form {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .inline {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   .error {
     color: var(--danger);
+  }
+  .rule {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
   .tier {
     color: var(--text-muted);
   }
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   li {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
-  button.danger-outline {
-    background: transparent;
-    border: 1px solid var(--danger);
-    color: var(--danger);
-  }
-  @media (pointer: coarse) {
-    button.danger-outline {
-      min-height: var(--input-height-coarse);
+  @media (pointer: fine) {
+    input,
+    button {
+      min-height: 32px;
     }
-  }
-  input {
-    min-height: 32px;
   }
   input[type="checkbox"] {
     min-width: 36px;
     min-height: 36px;
   }
-  button {
-    min-height: 32px;
+  @media (pointer: coarse) {
+    button {
+      min-height: var(--input-height-coarse);
+    }
+    input[type="checkbox"] {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

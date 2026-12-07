@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
-
+  import { getAppContext, sizeClass, PanelIcon, createPanelNames } from "@shadowcat/ui-kit";
+  
   /** Bottom switcher for the compact (narrow-viewport) presentation: a full-
    * screen active view plus a tab strip listing every registered panel in
    * registry order. Adopts ONLY `activeView`'s slot into its content area;
@@ -17,6 +17,7 @@
     slotFor,
     release,
     onSwitch,
+    onClose,
   }: {
     /** Panel ids in display order for the tab strip; see `CompactLayout.order`. */
     order: string[];
@@ -30,10 +31,13 @@
     release: (el: HTMLElement) => void;
     /** Called when the user picks a different tab, with the newly-selected panel id. */
     onSwitch: (id: string) => void;
+    /** Called when the user closes the shown panel, with that panel's id. */
+    onClose: (id: string) => void;
   } = $props();
 
   const ctx = getAppContext();
   const t = ctx.t;
+  const nameOf = createPanelNames(() => meta, t);
 
   let contentEl: HTMLElement;
   let adoptedId: string | null = null;
@@ -77,7 +81,7 @@
 
   /** Resolves a switcher tab's accessible/tooltip label.
    * @param id The panel id to label.
-   * @returns The panel's translated `labelKey`, or `id` itself if it has no
+   * @returns The panel's display name (its live title, else its translated `labelKey`), or `id` itself if it has no
    * registered `PanelMeta`.
    * @example
    * ```
@@ -87,14 +91,14 @@
    * ```
    */
   function label(id: string): string {
-    const m = meta.get(id);
-    return m ? t(m.labelKey) : id;
+    return nameOf(id) ?? id;
   }
 </script>
 
 <div class="compact-switcher" hidden={sizeClass() !== "compact"}>
   <div class="active-view" bind:this={contentEl}></div>
-  <div class="switcher-bar" role="tablist">
+  <div class="switcher-bar">
+    <div class="switcher-tabs" role="tablist">
     {#each order as id (id)}
       {@const m = meta.get(id)}
       <button
@@ -106,8 +110,20 @@
         title={label(id)}
         data-testid="compact-switch-{id}"
         onclick={() => onSwitch(id)}
-      >{m?.icon ?? id.slice(0, 1)}</button>
+      ><PanelIcon icon={m?.icon ?? id.slice(0, 1)} /></button>
     {/each}
+    </div>
+    {#if activeView !== null}
+      <!-- The compact view has no tab menu, so the shown panel's close control lives here. -->
+      <button
+        type="button"
+        class="switcher-close"
+        aria-label={t("panels.close")}
+        title={t("panels.close")}
+        data-testid="compact-close"
+        onclick={() => onClose(activeView)}
+      ><PanelIcon icon="close" /></button>
+    {/if}
   </div>
 </div>
 
@@ -136,23 +152,31 @@
   .switcher-bar {
     display: flex;
     flex-direction: row;
-    gap: 0.25rem;
-    padding: 0.25rem;
+    align-items: center;
+    gap: var(--gap-group);
+    padding: var(--space-1);
     border-top: 1px solid var(--border);
     background: var(--surface-overlay);
+  }
+  .switcher-tabs {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    gap: var(--gap-group);
+    min-width: 0;
+  }
+  .switcher-close {
+    /* Touch target floor (mobile invariant). */
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 0.375rem;
+    font-size: var(--font-size-icon);
   }
   .switcher-btn {
     /* Touch target floor (mobile invariant). */
     min-width: 44px;
     min-height: 44px;
-    border: none;
     border-radius: 0.375rem;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 1.25rem;
-    cursor: pointer;
-  }
-  .switcher-btn[aria-selected="true"] {
-    background: var(--surface-base);
+    font-size: var(--font-size-icon);
   }
 </style>

@@ -2,10 +2,14 @@
 
 ## Purpose
 
-The default combat tracker panel: combats for the viewed scene, ordered
-combatant rows, clock controls (start/pause/advance/rewind/sort/end), add/
-remove/hide/reorder, per-row and roll-all initiative rolls, resource editing,
-and a "your turn" notice badge. Pure presentation over `AppContext.combat`/
+The default combat tracker panel: combats for the viewed scene behind an
+encounter switcher, ordered combatant rows, a two-line header (reset
+initiative, encounter label, tracker configuration; create, roll NPCs, round
+label, roll all, sort, delete), a bottom bar of clock steps (previous round,
+previous turn, start or end combat, next turn, next round), add/remove/hide/
+reorder, per-row initiative rolls, resource editing, and a "your turn" notice
+badge. Players see only the round label, the encounter label and their own
+end-turn button. Pure presentation over `AppContext.combat`/
 `ctx.documents`/`ctx.chat`/`ctx.panels`/`ctx.hooks` — replaceable by any
 system or community module contributing its own `shadowcat.panel`.
 
@@ -13,23 +17,28 @@ system or community module contributing its own `shadowcat.panel`.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `combat-tracker:panel` | `shadowcat.panel` | `CombatTrackerPanel` | order 2, icon ⚔️, labelKey `combatTracker.tab`, launcher-closed |
+| `combat-tracker:panel` | `shadowcat.panel` | `CombatTrackerPanel` | order 2, icon `combat`, labelKey `combatTracker.tab`, launcher-closed |
 
 ## Components
 
-- `CombatTrackerPanel.svelte` — scene scoping, combat picker, and row
-  composition (`CombatHeader` + `CombatantRow` + `AddCombatants`), plus
-  pointer-drag and Alt+arrow keyboard reordering.
-- `CombatHeader.svelte` — clock controls gated by `CombatAffordances`, the
-  two-click End confirm, and "Roll all".
+- `CombatTrackerPanel.svelte` — scene scoping, the selected encounter, and row
+  composition (`CombatHeader` + `CombatantRow` + `AddCombatants` + `CombatBottomBar`), plus
+  pointer-drag (the shared `createDragController` from `@shadowcat/core`) and Alt+arrow
+  keyboard reordering.
+- `CombatHeader.svelte` — the encounter switcher, reset initiative and delete
+  encounter (both confirmed), tracker configuration (opens the game-settings
+  panel on its combat section), and the roll-all-NPCs / roll-all-combatants
+  buttons.
+- `CombatBottomBar.svelte` — the clock steps gated by `CombatAffordances`;
+  End combat is confirmed.
+- `IconButton.svelte` — a 44px icon button with a long-press name.
 - `CombatantRow.svelte` — one combatant or event row: name/conditions,
   initiative, per-resource cells (tracked stepper, mirror read-only, error
   glyph), and GM-only hide/remove/drag controls.
 - `AddCombatants.svelte` — adds the current token selection and authors
   one-off events (name, lifespan, message, hidden).
 - `model.ts` — pure helpers: `rowsFor`, `moveInOrder`, `rollTargets`,
-  `firstChannel`, `formatResource`.
-- `reorder.ts` — the pointer-drag state machine `CombatTrackerPanel` drives.
+  `npcRollTargets`, `firstChannel`, `formatResource`.
 - `turnBadge.ts` — the launcher badge, lit for the viewer's own turn only.
 
 ## Contracts & seams

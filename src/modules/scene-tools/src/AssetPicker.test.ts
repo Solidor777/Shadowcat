@@ -22,7 +22,7 @@ function makeController(): ToolController {
 }
 
 const asset = (id: string, content_type: string, name: string): unknown => ({
-  id, world_id: "w1", storage_key: "", original_name: name, content_type, byte_size: 1, created_by: "u", created_at: 0, version: 1,
+  id, world_id: "w1", storage_key: "", original_name: name, content_type, byte_size: 1, created_by: "u", modified_at: 0, version: 1,
 });
 
 test("lists image assets and selecting one sets the controller's selectedAsset", async () => {

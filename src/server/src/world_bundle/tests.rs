@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 fn minimal_document() -> Document {
     Document {
-        id: Uuid::from_u128(1),
+        id: crate::test_ids::test_uuid(1),
         scope: Scope::World {
-            world_id: Uuid::from_u128(9),
+            world_id: crate::test_ids::test_uuid(9),
         },
         doc_type: "actor".into(),
         schema_version: 1,
@@ -64,7 +64,7 @@ fn sample_data(world: Uuid) -> WorldExportData {
 #[test]
 fn write_bundle_with_no_assets_produces_a_readable_manifest_entry() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(42);
+    let world = crate::test_ids::test_uuid(42);
     let data = sample_data(world);
 
     let bytes = write_bundle(&data, tmp.path(), Vec::new()).unwrap();
@@ -82,8 +82,8 @@ fn write_bundle_with_no_assets_produces_a_readable_manifest_entry() {
 #[test]
 fn write_bundle_streams_asset_bytes_from_disk() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(7);
-    let asset_id = Uuid::from_u128(100);
+    let world = crate::test_ids::test_uuid(7);
+    let asset_id = crate::test_ids::test_uuid(100);
     let asset_dir = tmp.path().join(world.to_string());
     std::fs::create_dir_all(&asset_dir).unwrap();
     std::fs::write(asset_dir.join(asset_id.to_string()), b"PNGDATA").unwrap();
@@ -96,7 +96,7 @@ fn write_bundle_streams_asset_bytes_from_disk() {
             content_type: "image/png".to_string(),
             byte_size: 7,
             created_by_username: None,
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -118,16 +118,16 @@ fn write_bundle_streams_asset_bytes_from_disk() {
 #[test]
 fn write_bundle_missing_asset_file_errors() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(8);
+    let world = crate::test_ids::test_uuid(8);
     let mut data = sample_data(world);
     data.assets
         .push(crate::data::world_bundle::ExportedAssetRow {
-            id: Uuid::from_u128(200),
+            id: crate::test_ids::test_uuid(200),
             original_name: "missing.png".to_string(),
             content_type: "image/png".to_string(),
             byte_size: 1,
             created_by_username: None,
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -141,8 +141,8 @@ fn write_bundle_missing_asset_file_errors() {
 #[test]
 fn read_bundle_round_trips_write_bundle_output() {
     let export_tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(55);
-    let asset_id = Uuid::from_u128(555);
+    let world = crate::test_ids::test_uuid(55);
+    let asset_id = crate::test_ids::test_uuid(555);
     let asset_dir = export_tmp.path().join(world.to_string());
     std::fs::create_dir_all(&asset_dir).unwrap();
     std::fs::write(asset_dir.join(asset_id.to_string()), b"BYTES").unwrap();
@@ -155,7 +155,7 @@ fn read_bundle_round_trips_write_bundle_output() {
             content_type: "image/png".to_string(),
             byte_size: 5,
             created_by_username: None,
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -169,7 +169,7 @@ fn read_bundle_round_trips_write_bundle_output() {
     std::fs::write(&tar_path, &bytes).unwrap();
 
     let import_tmp = tempfile::tempdir().unwrap();
-    let imported = read_bundle(&tar_path, import_tmp.path()).unwrap();
+    let imported = read_bundle(&tar_path, import_tmp.path(), &test_trash()).unwrap();
 
     assert_eq!(imported.manifest.world_id, world);
     assert_eq!(imported.documents.len(), 1);
@@ -187,7 +187,7 @@ fn read_bundle_round_trips_write_bundle_output() {
 #[test]
 fn read_bundle_rejects_row_count_mismatch() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(66);
+    let world = crate::test_ids::test_uuid(66);
     let mut data = sample_data(world);
     // Lie about the document count the manifest promises.
     data.manifest.row_counts.insert("documents".to_string(), 2);
@@ -197,7 +197,7 @@ fn read_bundle_rejects_row_count_mismatch() {
     std::fs::write(&tar_path, &bytes).unwrap();
 
     let import_tmp = tempfile::tempdir().unwrap();
-    let err = read_bundle(&tar_path, import_tmp.path()).unwrap_err();
+    let err = read_bundle(&tar_path, import_tmp.path(), &test_trash()).unwrap_err();
     assert!(matches!(
         err,
         WorldBundleError::RowCountMismatch {
@@ -211,7 +211,7 @@ fn read_bundle_rejects_row_count_mismatch() {
 #[test]
 fn read_bundle_rejects_unsupported_schema_version() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(77);
+    let world = crate::test_ids::test_uuid(77);
     let mut data = sample_data(world);
     data.manifest.schema_version = BUNDLE_SCHEMA_VERSION + 1;
 
@@ -220,7 +220,7 @@ fn read_bundle_rejects_unsupported_schema_version() {
     std::fs::write(&tar_path, &bytes).unwrap();
 
     let import_tmp = tempfile::tempdir().unwrap();
-    let err = read_bundle(&tar_path, import_tmp.path()).unwrap_err();
+    let err = read_bundle(&tar_path, import_tmp.path(), &test_trash()).unwrap_err();
     assert!(matches!(
         err,
         WorldBundleError::UnsupportedSchemaVersion(v) if v == BUNDLE_SCHEMA_VERSION + 1
@@ -243,15 +243,15 @@ fn read_bundle_rejects_archive_not_starting_with_manifest() {
     std::fs::write(&tar_path, &bytes).unwrap();
 
     let import_tmp = tempfile::tempdir().unwrap();
-    let err = read_bundle(&tar_path, import_tmp.path()).unwrap_err();
+    let err = read_bundle(&tar_path, import_tmp.path(), &test_trash()).unwrap_err();
     assert!(matches!(err, WorldBundleError::Malformed(_)));
 }
 
 #[test]
 fn read_bundle_rejects_duplicate_asset_entry_and_cleans_up_staged_files() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(88);
-    let asset_id = Uuid::from_u128(888);
+    let world = crate::test_ids::test_uuid(88);
+    let asset_id = crate::test_ids::test_uuid(888);
 
     let mut row_counts = std::collections::BTreeMap::new();
     for table in [
@@ -302,7 +302,7 @@ fn read_bundle_rejects_duplicate_asset_entry_and_cleans_up_staged_files() {
     std::fs::write(&tar_path, &bytes).unwrap();
 
     let import_tmp = tempfile::tempdir().unwrap();
-    let err = read_bundle(&tar_path, import_tmp.path()).unwrap_err();
+    let err = read_bundle(&tar_path, import_tmp.path(), &test_trash()).unwrap_err();
     assert!(
         matches!(&err, WorldBundleError::Malformed(m) if m.contains("duplicate asset entry")),
         "unexpected error: {err:?}"
@@ -317,12 +317,112 @@ fn read_bundle_rejects_duplicate_asset_entry_and_cleans_up_staged_files() {
     );
 }
 
+/// A rejected bundle's already staged canonical and sibling files land in the trash. Replacing the
+/// discards with outright removals leaves the trash empty; dropping the canonical loop leaves the
+/// canonical's staged file in the asset directory; dropping the sibling loop leaves the sibling's.
+#[test]
+fn read_bundle_trashes_the_staged_files_of_a_rejected_bundle() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = crate::test_ids::test_uuid(89);
+    let asset_id = crate::test_ids::test_uuid(889);
+
+    let mut row_counts = std::collections::BTreeMap::new();
+    for table in [
+        "documents",
+        "world_events",
+        "world_members",
+        "world_invites",
+        "explored_fog",
+        "settings",
+    ] {
+        row_counts.insert(table.to_string(), 0);
+    }
+    row_counts.insert("assets".to_string(), 1);
+    let manifest = crate::data::world_bundle::BundleManifest {
+        schema_version: BUNDLE_SCHEMA_VERSION,
+        world_id: world,
+        world_name: "Rejected".to_string(),
+        world_seq: 0,
+        world_created_at: 0,
+        world_updated_at: 0,
+        exported_at_unix_ms: 0,
+        row_counts,
+    };
+
+    let mut builder = tar::Builder::new(Vec::new());
+    append_bytes(
+        &mut builder,
+        "manifest.json",
+        &serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    for table in [
+        "documents",
+        "world_events",
+        "world_members",
+        "world_invites",
+        "assets",
+        "explored_fog",
+        "settings",
+    ] {
+        append_bytes(&mut builder, &format!("rows/{table}.jsonl"), b"").unwrap();
+    }
+    // A canonical and a sibling are staged before the repeated canonical rejects the bundle.
+    append_bytes(&mut builder, &format!("assets/{asset_id}"), b"FIRST").unwrap();
+    append_bytes(
+        &mut builder,
+        &format!("assets/{asset_id}.thumb.webp"),
+        b"THUMB",
+    )
+    .unwrap();
+    append_bytes(&mut builder, &format!("assets/{asset_id}"), b"SECOND").unwrap();
+    let tar_path = tmp.path().join("rejected.tar");
+    std::fs::write(&tar_path, builder.into_inner().unwrap()).unwrap();
+
+    let import_tmp = tempfile::tempdir().unwrap();
+    let trash_dir = tempfile::tempdir().unwrap();
+    let trash = crate::trash::Trash::new(
+        trash_dir.path().join("trash"),
+        crate::trash::TrashRetention::default(),
+    );
+    let err = read_bundle(&tar_path, import_tmp.path(), &trash).unwrap_err();
+    assert!(matches!(err, WorldBundleError::Malformed(_)), "{err:?}");
+
+    let world_asset_dir = import_tmp.path().join(world.to_string());
+    assert_eq!(std::fs::read_dir(&world_asset_dir).unwrap().count(), 0);
+    let mut trashed: Vec<String> = trash
+        .list()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            e.manifest
+                .original_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    trashed.sort();
+    assert_eq!(trashed.len(), 2, "{trashed:?}");
+    assert!(
+        trashed
+            .iter()
+            .any(|n| n.starts_with(&format!("{asset_id}.")) && !n.contains(".thumb.webp")),
+        "the canonical's staged file is trashed: {trashed:?}"
+    );
+    assert!(
+        trashed.iter().any(|n| n.contains(".thumb.webp.")),
+        "the sibling's staged file is trashed: {trashed:?}"
+    );
+}
+
 #[test]
 fn a_pre_pipeline_asset_row_deserializes_with_defaults() {
     // The row shape a bundle written before the pipeline carries: no folder,
     // tags, or metadata keys at all.
     let legacy = serde_json::json!({
-        "id": Uuid::from_u128(100),
+        "id": crate::test_ids::test_uuid(100),
         "original_name": "token.png",
         "content_type": "image/png",
         "byte_size": 7,
@@ -338,7 +438,7 @@ fn a_pre_pipeline_asset_row_deserializes_with_defaults() {
     assert!(!row.meta.original_retained);
     // A row with only SOME metadata keys also fills the rest from defaults.
     let partial = serde_json::json!({
-        "id": Uuid::from_u128(101),
+        "id": crate::test_ids::test_uuid(101),
         "original_name": "x.png",
         "content_type": "image/webp",
         "byte_size": 7,
@@ -355,8 +455,8 @@ fn a_pre_pipeline_asset_row_deserializes_with_defaults() {
 #[test]
 fn bundle_round_trips_asset_siblings_and_rejects_an_unknown_suffix() {
     let tmp = tempfile::tempdir().unwrap();
-    let world = Uuid::from_u128(7);
-    let asset_id = Uuid::from_u128(100);
+    let world = crate::test_ids::test_uuid(7);
+    let asset_id = crate::test_ids::test_uuid(100);
     let asset_dir = tmp.path().join(world.to_string());
     std::fs::create_dir_all(&asset_dir).unwrap();
     std::fs::write(asset_dir.join(asset_id.to_string()), b"WEBP").unwrap();
@@ -372,7 +472,7 @@ fn bundle_round_trips_asset_siblings_and_rejects_an_unknown_suffix() {
             content_type: "image/webp".to_string(),
             byte_size: 4,
             created_by_username: None,
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec!["hero".into()],
@@ -406,7 +506,7 @@ fn bundle_round_trips_asset_siblings_and_rejects_an_unknown_suffix() {
     let tar_path = tmp.path().join("bundle.tar");
     std::fs::write(&tar_path, &bytes).unwrap();
     let import_root = tempfile::tempdir().unwrap();
-    let imported = read_bundle(&tar_path, import_root.path()).unwrap();
+    let imported = read_bundle(&tar_path, import_root.path(), &test_trash()).unwrap();
     assert_eq!(imported.staged_assets.len(), 1);
     assert_eq!(imported.assets[0].tags, vec!["hero".to_string()]);
     assert!(imported.assets[0].meta.original_retained);
@@ -450,7 +550,7 @@ fn bundle_round_trips_asset_siblings_and_rejects_an_unknown_suffix() {
     let bad_path = tmp.path().join("bad.tar");
     std::fs::write(&bad_path, &bad).unwrap();
     let bad_root = tempfile::tempdir().unwrap();
-    let err = read_bundle(&bad_path, bad_root.path()).unwrap_err();
+    let err = read_bundle(&bad_path, bad_root.path(), &test_trash()).unwrap_err();
     assert!(
         matches!(err, WorldBundleError::Malformed(m) if m.contains("unknown asset sibling suffix"))
     );
@@ -458,4 +558,29 @@ fn bundle_round_trips_asset_siblings_and_rejects_an_unknown_suffix() {
         .map(|d| d.count())
         .unwrap_or(0);
     assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn a_pre_pooling_fog_row_deserializes_with_the_prior_semantics() {
+    // The row shape a bundle written before per-level fog and pooling existed carries: no
+    // `level_id`, no `pool` key at all — every such row is a real user's own ground-level
+    // memory, so the defaults must reproduce EXACTLY that, not an approximation.
+    let legacy = serde_json::json!({
+        "scene_id": crate::test_ids::test_uuid(200),
+        "username": "mock_player",
+        "cells": [1, 0, 1]
+    });
+    let row: crate::data::world_bundle::ExportedFogRow =
+        serde_json::from_value(legacy).expect("a pre-pooling bundle row must still import");
+    assert_eq!(row.level_id, "", "absent level_id means the ground level");
+    assert!(!row.pool, "absent pool means a real, resolved user");
+    assert_eq!(row.username, Some("mock_player".to_string()));
+}
+
+/// A trash that removes outright: these tests never inspect trashed files.
+fn test_trash() -> crate::trash::Trash {
+    crate::trash::Trash::new(
+        std::env::temp_dir().join("shadowcat-test-trash"),
+        crate::trash::TrashRetention::Disabled,
+    )
 }

@@ -9,6 +9,11 @@
   box-sizing: border-box;
 }
 
+// The browser's tap flash is off everywhere. Buttons draw their own pressed fill; an anchor or
+// another pressable element shows no tap feedback.
+html {
+  -webkit-tap-highlight-color: transparent;
+}
 html,
 body {
   margin: 0;
@@ -17,49 +22,423 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: var(--line-height-body);
 }
 
+// Headings take the shared weight and tight leading. Bare headings keep the browser's margins;
+// .panel-title and .section-title drop them for headings that sit in a layout of their own.
 h1,
-h2 {
-  font-weight: 600;
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-tight);
+}
+h1 {
+  font-size: var(--font-size-figure);
+}
+.panel-title,
+.section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-tight);
+}
+.section-title {
+  font-size: var(--font-size-section);
+}
+// A panel's heading repeats its tab name, so inside a panel it shows only while the group's tabs are
+// collapsed to icons (the group carries data-sc-tabs-icons). Dialogs and other headings outside a panel
+// slot are unaffected, and the compact switcher has no tabs, so its headings stay hidden.
+.panel-slot .panel-title:not([data-sc-tabs-icons="true"] .panel-title) {
+  display: none;
 }
 
 button {
   font: inherit;
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
   cursor: pointer;
-  background: var(--accent);
-  color: var(--on-accent);
-  border: 1px solid transparent;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  // --text-muted, not --border: the quiet button's edge is its boundary, and --border is under
+  // 3:1 against --surface-raised in the default themes.
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-1);
   padding: var(--space-2) var(--space-3);
 }
-button:hover {
-  background: var(--accent-hover);
+// Touch targets: a button is at least --input-height-coarse tall on a coarse pointer. The
+// element selector keeps this at (0,0,1), so a component's own min-height wins.
+@media (pointer: coarse) {
+  button {
+    min-height: var(--input-height-coarse);
+  }
 }
-button:active {
-  background: var(--accent-active);
+// Selected state: an accent border over an accent-tinted fill. --selected-fill holds the tint so
+// the hover and disabled rules reuse it; it is set on the button itself, so --accent resolves
+// in the button's own theme scope. :where() keeps specificity at (0,0,1) so a component's own
+// layout rules win.
+button:where([aria-pressed="true"], [aria-selected="true"]) {
+  --selected-fill: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+  background: var(--selected-fill);
+  border-color: var(--accent);
 }
+// A plain disabled button swaps to muted text on the base surface instead of fading, so its label
+// keeps 4.5:1 (--text-muted on --surface-base is an audited pairing); a selected disabled button
+// (rule below) sits on the tinted fill and falls short of that (about 4.18:1 in slate-dark). The (0,1,1) selector outranks
+// the variant fills, so a disabled primary or danger button goes flat as well.
 button:disabled {
-  opacity: 0.5;
+  color: var(--text-muted);
+  background: var(--surface-base);
+  border-color: var(--border);
   cursor: default;
+}
+// A selected disabled button keeps the accent border and tint under muted text, so a read-only
+// group of toggles still shows which are on. Same specificity as the rule above, so it follows it.
+button:where([aria-pressed="true"], [aria-selected="true"]):disabled {
+  background: var(--selected-fill);
+  border-color: var(--accent);
+}
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
 }
 button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-input {
+// --ghost-hover-fill is the fill a ghost button takes under the pointer and while pressed. A
+// container painted with --surface-overlay (a menu, a toast) sets it to a surface that contrasts
+// with that fill, because the default would match the container and hide the feedback.
+
+// Variant classes. A bare button is quiet; these mark the one main action of a view, a
+// destructive action, the confirm of a destructive dialog, and a deliberately unboxed button.
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+// The global `small` rule's muted colour is under 4.5:1 on the accent fill, so small text inside a
+// primary button (the role suffix on a world button) takes the on-accent colour.
+.btn-primary small {
+  color: var(--on-accent);
+}
+.btn-danger {
+  background: var(--surface-raised);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+// No hover or press rule: the generic ones sit at (0,0,1), so the fill and text stay put.
+.btn-danger-filled {
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: transparent;
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  // The border steps from --text-muted to --text-primary beside the fill: the fill alone moves
+  // under 1.2:1 in slate-dark.
+  button:where(:hover:not(:disabled)) {
+    background: var(--surface-overlay);
+    border-color: var(--text-primary);
+  }
+  // A selected button keeps its resting fill and accent border under the pointer.
+  button:where([aria-pressed="true"], [aria-selected="true"]):where(:hover:not(:disabled)) {
+    background: var(--selected-fill);
+    border-color: var(--accent);
+  }
+  // --accent-active, not --accent-hover: --on-accent on --accent-hover is under 4.5:1 in slate-dark.
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-active);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--surface-overlay);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--ghost-hover-fill, var(--surface-overlay));
+  }
+}
+
+// Press rules follow the hover and selected rules so a pressed button under a mouse shows its
+// pressed fill, selected or not: the selectors have equal specificity (or are more specific) and
+// the later one wins. The generic rule sits in :where() at (0,0,1), so a variant class or a
+// component's own class-level fill keeps its colors while pressed. A pressed selected button
+// takes the overlay fill and keeps its accent border.
+button:where(:active:not(:disabled)) {
+  background: var(--surface-overlay);
+}
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-active);
+}
+.btn-danger:active:not(:disabled) {
+  background: var(--surface-overlay);
+}
+.btn-ghost:active:not(:disabled) {
+  background: var(--ghost-hover-fill, var(--surface-overlay));
+}
+
+@keyframes sc-enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sc-enter-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// Motion is gated twice: the media query follows the OS setting, and :root:not([data-reduced-motion])
+// follows the in-app "Reduce motion" setting (mirrored onto the root by the shell and by pop-out
+// windows). Theme tokens are written inline on the root element, so CSS cannot zero a duration
+// token; gating the rules is the only way to stop motion.
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-reduced-motion])) button {
+    transition:
+      background-color var(--motion-in) var(--motion-ease),
+      border-color var(--motion-in) var(--motion-ease),
+      box-shadow var(--motion-in) var(--motion-ease),
+      transform var(--motion-press) var(--motion-ease);
+  }
+  :where(:root:not([data-reduced-motion])) button:where(:active:not(:disabled)) {
+    transform: translateY(1px) scale(0.985);
+  }
+  :where(:root:not([data-reduced-motion])) .sc-enter {
+    animation: sc-enter-fade var(--motion-in) var(--motion-ease);
+  }
+  :where(:root:not([data-reduced-motion])) .sc-enter-drop {
+    animation: sc-enter-drop var(--motion-in) var(--motion-ease);
+  }
+}
+
+// :where() keeps the field look at (0,0,1), so a component's own scoped field rules win.
+// Choice, slider, color and file inputs are styled separately below.
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])),
+select,
+textarea {
   font: inherit;
   background: var(--surface-overlay);
   color: var(--text-primary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-1);
   padding: var(--space-2);
 }
-input:focus-visible {
+// A single-row select drops the native arrow (appearance: none) and draws a chevron from two
+// gradient triangles in the muted text color, so the arrow follows the theme. A multiple or
+// sized select is a listbox and keeps its native look.
+select:where(:not([multiple], [size])) {
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 50%,
+    calc(100% - 9px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+// Forced-colors mode drops background images, so the drawn chevron would vanish; the native
+// arrow returns.
+@media (forced-colors: active) {
+  select:where(:not([multiple], [size])) {
+    appearance: auto;
+  }
+}
+// Same disabled look as a button, so an inert field reads as inert.
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+input[type="range"] {
+  accent-color: var(--accent);
+}
+// A checkbox or radio draws its own box so the edge uses the field-edge token (the native box
+// ignores it). It is a fixed 1.25rem square that never shrinks inside a flex row. The ::before
+// glyph (a tick for a checkbox, a dot for a radio) is scaled to zero until the control is
+// checked and drawn in --on-accent over the --accent fill. The keyboard focus ring comes from
+// the shared input:focus-visible rule.
+input:where([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-1);
+  &::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--on-accent);
+    // Standard check-mark outline in a 0-100% box.
+    clip-path: polygon(14% 44%, 0 59%, 50% 100%, 100% 17%, 84% 0, 43% 62%);
+    transform: scale(0);
+  }
+  &:checked {
+    background: var(--accent);
+    &::before {
+      transform: scale(1);
+    }
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+input[type="radio"] {
+  border-radius: 50%;
+  &::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    clip-path: none;
+    border-radius: 50%;
+  }
+}
+// Forced-colors mode drops author backgrounds, so the native box returns.
+@media (forced-colors: active) {
+  input:where([type="checkbox"], [type="radio"]) {
+    appearance: auto;
+  }
+}
+// A label wrapping a choice box lays box and text on one line; :where() keeps this at zero
+// specificity so a component's own label layout wins. On a coarse pointer the label is the
+// touch target and is at least --input-height-coarse tall.
+:where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+// A file input takes the body font (the native one is serif in WebKit) and the text color.
+input:where([type="file"]) {
+  font: inherit;
+  color: var(--text-primary);
+}
+// --accent-hover, not --accent: it keeps 4.5:1 against the base surface in every built-in theme.
+a {
+  color: var(--accent-hover);
+}
+input[type="file"]::file-selector-button {
+  font: inherit;
+  cursor: pointer;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-1);
+  padding: var(--space-1) var(--space-3);
+  margin-inline-end: var(--space-2);
+}
+// Touch targets: a text field, select or file button is at least --input-height-coarse tall on a
+// coarse pointer.
+@media (pointer: coarse) {
+  select,
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+    min-height: var(--input-height-coarse);
+  }
+  input[type="file"]::file-selector-button {
+    min-height: var(--input-height-coarse);
+  }
+  :where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+    min-height: var(--input-height-coarse);
+  }
+}
+
+// Touch hit areas: a control keeps its drawn box and gains an invisible 44px target. An absolutely
+// positioned ::after is out of flow, so the drawn size and the layout are unchanged, and a pointer
+// landing on it targets the control. :where() keeps specificity at 0 so a component's own
+// `position` wins and still anchors the pseudo-element. A label wrapping a checkbox or radio is
+// excluded: its own coarse min-height already reaches the target, and an overlay would sit over
+// the input it wraps. A component that draws its own ::after on
+// one of these controls sets `transform: none` there when it positions the box with `inset`.
+@media (pointer: coarse) {
+  :where(
+      button,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [role="option"],
+      a[href],
+      summary
+    ) {
+    position: relative;
+  }
+  :where(
+      button,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [role="option"],
+      a[href],
+      summary
+    )::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--input-height-coarse));
+    height: max(100%, var(--input-height-coarse));
+    transform: translate(-50%, -50%);
+  }
+  // The track is thin; the input box carries the 44px target.
+  input[type="range"] {
+    min-height: var(--input-height-coarse);
+  }
+  // Transparent padding grows the box to the target while the swatch keeps about its drawn size.
+  input[type="color"] {
+    box-sizing: border-box;
+    min-height: var(--input-height-coarse);
+    padding-block: calc((var(--input-height-coarse) - 1.75rem) / 2);
+    background: transparent;
+  }
+}
+
+// Placeholder text takes --text-muted, an audited pairing against every field surface
+// (--surface-overlay included). opacity: 1 cancels the dimming some engines apply on top of the
+// colour, which would drop it under 4.5:1.
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+// A fieldset draws no box; its legend is a muted section label at the label token (14px).
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+legend {
+  padding: 0;
+  margin-bottom: var(--gap-group);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+  color: var(--text-muted);
 }
 
 [role="alert"] {

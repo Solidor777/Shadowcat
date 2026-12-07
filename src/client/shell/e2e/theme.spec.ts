@@ -1,4 +1,5 @@
 import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 
 async function enterFreshWorld(
   page: import("@playwright/test").Page,
@@ -62,7 +63,7 @@ test("a theme switch applies immediately, persists to ui-state, and survives a r
       return false;
     }
   });
-  await themeSelect.selectOption("slate-light");
+  await pickDropdown(themeSelect, { label: "Slate (light)" });
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
   await persistResponse;
 
@@ -89,8 +90,8 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
   await enterFreshWorld(page, "Custom Theme World", account);
   await page.getByTestId("topbar-settings").click();
 
-  await page.getByRole("button", { name: "New custom theme" }).click();
-  await page.getByLabel("Theme name").fill("My Theme");
+  await page.getByRole("button", { name: "New theme", exact: true }).click();
+  await page.locator(".theme-editor").getByLabel("Name", { exact: true }).fill("My Theme");
 
   // Live preview: editing a token applies it immediately, before any save.
   const accentRow = page.locator(".row", {
@@ -120,7 +121,7 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
       return false;
     }
   });
-  await page.getByRole("button", { name: "Save theme" }).click();
+  await page.locator(".theme-editor").getByRole("button", { name: "Save", exact: true }).click();
   await persistResponse;
 
   await page.reload();
@@ -140,20 +141,21 @@ test("a custom theme is authored, persisted across reload, and deleted with fall
   // the reload and the panel layout is persisted, so it may already be
   // restored open — the topbar button toggles, so click it only when the
   // panel is not showing.
-  page.once("dialog", (d) => d.accept());
-  const newThemeButton = page.getByRole("button", { name: "New custom theme" });
+  const newThemeButton = page.getByRole("button", { name: "New theme", exact: true });
   if (!(await newThemeButton.isVisible())) {
     await page.getByTestId("topbar-settings").click();
   }
   await expect(newThemeButton).toBeVisible();
   const row = page.locator(".custom-theme-row", { hasText: "My Theme" });
   await row.getByRole("button", { name: "Delete" }).click();
+  // The delete asks through the in-app `confirmDialog`, not a native dialog.
+  await page.getByTestId("confirm-dialog-confirm").click();
   await expect
     .poll(() =>
       page.evaluate(() => document.documentElement.style.getPropertyValue("--accent")),
     )
     .toBe("#2d6ee8");
-  await expect(page.getByLabel("Theme")).toHaveValue("slate-dark");
+  await expect(page.getByLabel("Theme")).toHaveText("Slate (dark)");
 });
 
 // Theme isolation end to end in a real browser: with a non-default theme
@@ -168,7 +170,7 @@ test("an isolated subtree keeps engine defaults under a non-default theme", asyn
 }) => {
   await enterFreshWorld(page, "Theme Isolation World", account);
   await page.getByTestId("topbar-settings").click();
-  await page.getByLabel("Theme").selectOption("slate-light");
+  await pickDropdown(page.getByLabel("Theme"), { label: "Slate (light)" });
   await expect.poll(() => surfaceBase(page)).toBe("#e4e6f0");
 
   const probe = await page.evaluate(() => {

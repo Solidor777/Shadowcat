@@ -1,7 +1,8 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor } from "@shadowcat/ui-kit";
-  import { getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
+  import { getAppContext, SystemTreeEditor, setField, LightEmissionEditor, EmissionEditor, VisionAssignmentsEditor, MovementTagsEditor, EffectsList, Select, scrollFade } from "@shadowcat/ui-kit";
+  import { ACTOR_SHEET_SECTION_CONTRACT, getPointer, actorDisplayName, resolveVisionModes, DEFAULT_LIGHT_EMISSION, type WireDocument, type ActorEngine, type FactionRegistryEngine, type VisionMode } from "@shadowcat/core";
 
   // Actor sheet: envelope `name` + engine-known fields (displayName, faction, shape, size)
   // as real controls + the opaque `system` body as a tree editor + the embedded-items
@@ -14,15 +15,12 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The actor document (or its parent token, for an instanced actor) this sheet edits. */
     docId: string;
     /** The write root for the opaque `system` tree; `basePrefix`/`enginePrefix`/`namePrefix`
      * below are all derived from it — see the module-level comment. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -62,6 +60,25 @@
   const visionModes = $derived.by((): VisionMode[] => {
     subscribe();
     return Object.values(resolveVisionModes(ctx.documents));
+  });
+
+  /** The props an actor-sheet section component receives: the sheet's own write-site props. */
+  interface SectionProps {
+    /** The document the sheet edits. */
+    docId: string;
+    /** The sheet's write root for the opaque `system` tree. */
+    systemPrefix: string;
+  }
+
+  // Contributed sections (`ACTOR_SHEET_SECTION_CONTRACT`) in the registry's `entriesFor` order
+  // (ascending `order`, then insertion); the registry is not a Svelte rune, so it gets its own
+  // subscriber bridge.
+  const subscribeContributions = createSubscriber((update) => ctx.contributions.subscribe(update));
+  const sections = $derived.by(() => {
+    subscribeContributions();
+    return ctx.contributions
+      .entriesFor(ACTOR_SHEET_SECTION_CONTRACT)
+      .map((e) => e.contribution);
   });
 
   // Inventory: only embedded items directly under an actor doc (systemPrefix "/system")
@@ -112,11 +129,10 @@
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
-  <header class="sheet-header">
-    <h2>{engine ? actorDisplayName({ name, displayName: engine.displayName }) : t("sheets.title")}</h2>
-    <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
-  </header>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
+  <div class="sheet-header">
+    <h2 class="panel-title">{engine ? actorDisplayName({ name, displayName: engine.displayName }) : t("sheets.title")}</h2>
+  </div>
 
   {#if doc && engine}
     <div class="fields">
@@ -126,17 +142,34 @@
       <label>{t("sheetActor.displayName")}
         <input aria-label={t("sheetActor.displayName")} value={engine.displayName ?? ""} disabled={readOnly}
           onchange={(e) => setEngine("displayName", (e.currentTarget as HTMLInputElement).value)} /></label>
+      {#if ctx.role === "gm" && systemPrefix === "/system"}
+        <!-- Ownership is assigned once, on the actor: every linked token resolves through it
+             server-side (`effective_owner`), so re-assigning re-owns all of them with no per-token
+             write. `old` is the raw stored `owner`, which the server's field-level OCC check compares. -->
+        <label>{t("sheetActor.owner")}
+          <Select
+            label={t("sheetActor.owner")}
+            options={[{ value: "", label: t("sheetActor.ownerNobody") }, ...[...ctx.members.entries()].map(([uid, uname]) => ({ value: uid, label: uname }))]}
+            value={doc.owner ?? ""}
+            onchange={(picked) => setField(ctx, docId, "/owner", doc.owner ?? null, picked || null)}
+          /></label>
+      {/if}
       <label>{t("sheetActor.faction")}
-        <select aria-label={t("sheetActor.faction")} value={engine.faction ?? ""} disabled={readOnly}
-          onchange={(e) => setEngine("faction", (e.currentTarget as HTMLSelectElement).value || null)}>
-          <option value="">{t("sheetActor.noFaction")}</option>
-          {#each factions as [id, f] (id)}<option value={id}>{f.name}</option>{/each}
-        </select></label>
+        <Select
+          label={t("sheetActor.faction")}
+          options={[{ value: "", label: t("sheetActor.noFaction") }, ...factions.map(([id, f]) => ({ value: id, label: f.name }))]}
+          value={engine.faction ?? ""}
+          onchange={(picked) => setEngine("faction", picked || null)}
+          disabled={readOnly}
+        /></label>
       <label>{t("sheetActor.shape")}
-        <select aria-label={t("sheetActor.shape")} value={engine.shape} disabled={readOnly}
-          onchange={(e) => setEngine("shape", (e.currentTarget as HTMLSelectElement).value)}>
-          <option value="square">{t("actors.shapeSquare")}</option><option value="circle">{t("actors.shapeCircle")}</option>
-        </select></label>
+        <Select
+          label={t("sheetActor.shape")}
+          options={[{ value: "square", label: t("actors.shapeSquare") }, { value: "circle", label: t("actors.shapeCircle") }]}
+          value={engine.shape}
+          onchange={(picked) => setEngine("shape", picked)}
+          disabled={readOnly}
+        /></label>
       <label>{t("sheetActor.sizeW")}
         <input type="number" min="0" step="0.5" aria-label={t("sheetActor.sizeW")} value={engine.size?.w ?? 1} disabled={readOnly}
           onchange={(e) => {
@@ -175,7 +208,7 @@
         <!-- GM-only like the server's carried-light write gate (`carried_light_touched`):
              an emission edits the SHARED illumination field, unlike the owner-writable fields
              above. -->
-        <LightEmissionEditor value={engine.light} disabled={readOnly || ctx.role !== "gm"} onCommit={(next) => setEngine("light", next)} />
+        <LightEmissionEditor value={engine.light} carriedByToken disabled={readOnly || ctx.role !== "gm"} onCommit={(next) => setEngine("light", next)} />
       {/if}
       <!-- Aura/sound/VFX emissions: owner-writable like the fields above — unlike `light`
            just above (a shared, GM-only field), `aura`/`sound`/`vfx` carry no GM gate. -->
@@ -194,13 +227,20 @@
     </div>
 
     {#if inventory.length > 0}
-      <h3>{t("sheetActor.inventory")}</h3>
+      <h3 class="section-title">{t("sheetActor.inventory")}</h3>
       <ul class="inventory">
         {#each inventory as item (item.path)}
           <li><button type="button" onclick={() => ctx.openDocument({ docId, embeddedPath: item.path })}>{item.name}</button></li>
         {/each}
       </ul>
     {/if}
+
+    <EffectsList host={doc} heading={t("sheetActor.effects")} />
+
+    {#each sections as section (section.id)}
+      {@const SectionComponent = section.component as Component<SectionProps>}
+      <SectionComponent {docId} {systemPrefix} />
+    {/each}
 
     <details>
       <summary>{t("sheetActor.system")}</summary>
@@ -212,15 +252,14 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
+  .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
-  .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .fields { display: flex; flex-direction: column; gap: var(--space-1); }
+  .fields { display: flex; flex-direction: column; gap: var(--gap-row); }
   .emissions { border: 1px solid var(--border); border-radius: var(--radius-1); padding: var(--space-1); }
-  label, .vision-field, .movement-field { display: flex; flex-direction: column; gap: 2px; }
-  .inventory { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  .inventory button { min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  label, .vision-field, .movement-field { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .inventory { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-row); }
+  .inventory button { min-height: 44px; text-align: left; }
   .inventory button:focus-visible { outline: 2px solid var(--accent); }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

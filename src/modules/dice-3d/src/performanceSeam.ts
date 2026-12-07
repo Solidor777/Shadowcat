@@ -52,3 +52,15 @@ export function reducedMotionPreferred(ctx: PerformanceReader): boolean {
 export function antialiasPreferred(ctx: PerformanceReader): boolean {
   return ctx.performance.current.antialias;
 }
+
+/** The device's render scale multiplier for the dice canvas.
+ * @param ctx The caller's already-resolved `AppContext`.
+ * @returns The device's `PerformanceSettings.renderScale` budget.
+ * @example
+ * ```ts
+ * renderScalePreferred({ performance: { current: { renderScale: 0.5 } } } as Pick<AppContext, "performance">);
+ * ```
+ */
+export function renderScalePreferred(ctx: PerformanceReader): number {
+  return ctx.performance.current.renderScale;
+}

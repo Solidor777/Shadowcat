@@ -7,9 +7,12 @@ use serde_json::json;
 // --- Fixture helpers (mirrors `scene::mod`'s test `doc` helper verbatim) ---
 
 fn doc(id: u128, parent: Option<u128>, ty: &str) -> crate::data::document::Document {
-    let mut d =
-        crate::data::document::tests::world_scoped_doc(Uuid::from_u128(9), Uuid::from_u128(id), ty);
-    d.parent_id = parent.map(Uuid::from_u128);
+    let mut d = crate::data::document::tests::world_scoped_doc(
+        crate::test_ids::test_uuid(9),
+        crate::test_ids::test_uuid(id),
+        ty,
+    );
+    d.parent_id = parent.map(crate::test_ids::test_uuid);
     d
 }
 
@@ -31,8 +34,8 @@ fn entity_doc(
 
 /// Scene with a token at (0,0), no walls, cell=100.
 fn clear_scene() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -69,8 +72,8 @@ fn visible_grid(range: i32) -> BTreeSet<(i32, i32)> {
 /// Wall segment: x1=50,y1=100,x2=150,y2=100 — horizontal wall at y=100
 /// crossing any vertical move between y<100 and y>100 in the x=[50,150] band.
 fn walled_scene() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     // Wall segment perpendicular to the (100,0)→(100,100) step: a horizontal
     // line at y=50 that the vertical segment from (100,0) to (100,100) crosses.
     let ecs = SceneEcs::from_documents(
@@ -479,7 +482,7 @@ fn rejects_empty_path() {
 fn rejects_unknown_token() {
     let (ecs, scene, _token) = clear_scene();
     let v: BTreeSet<(i32, i32)> = BTreeSet::new();
-    let unknown = Uuid::from_u128(999);
+    let unknown = crate::test_ids::test_uuid(999);
     assert!(matches!(
         execute_move(
             &ecs,
@@ -551,8 +554,8 @@ fn region_doc(
 
 #[test]
 fn impassable_region_stops_before_entry_like_a_wall() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -609,8 +612,8 @@ fn impassable_region_stops_before_entry_like_a_wall() {
 /// reach now matches the wall gate's `point_segment_distance` reach at the identical anchor.
 #[test]
 fn continuous_axis_aligned_move_mask_gate_reaches_the_same_boundary_point_the_wall_gate_does() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -665,8 +668,8 @@ fn continuous_axis_aligned_move_mask_gate_reaches_the_same_boundary_point_the_wa
 
 #[test]
 fn arrest_region_stops_at_entry_including_final_step() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -716,8 +719,8 @@ fn arrest_region_stops_at_entry_including_final_step() {
 
 #[test]
 fn terrain_region_accumulates_weighted_cost() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -775,8 +778,8 @@ fn impassable_hex_region_stops_a_hex_move_at_the_correct_hex_cell() {
     let c10 = hex.cell_center((1, 0)); // (50·√3, 0) ≈ (86.6, 0)
     let pad = hex.size / 2.0;
 
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -809,7 +812,7 @@ fn impassable_hex_region_stops_a_hex_move_at_the_correct_hex_cell() {
     // move for a reason the test does not name, and a rect derived from the shape must be free
     // to move without that going unnoticed.
     let field = ecs
-        .region_field(scene_id, None, crate::scene::elevation::GROUND)
+        .region_field(scene_id, None, crate::scene::elevation::GROUND, None)
         .expect("scene exists");
     assert!(
         field.is_impassable((1, 0)),
@@ -872,8 +875,8 @@ fn arrest_hex_region_stops_at_entry_composed_with_a_hex_visibility_mask() {
     let c30 = hex.cell_center((3, 0)); // (150·√3, 0) ≈ (259.8, 0)
     let pad = hex.size / 2.0;
 
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -905,7 +908,7 @@ fn arrest_hex_region_stops_at_entry_composed_with_a_hex_visibility_mask() {
     // location, so the same loop pins the square-indexing claim the test is named for — a
     // square `floor(p/cell)` region lookup would consult (3,0) and find nothing.
     let field = ecs
-        .region_field(scene_id, None, crate::scene::elevation::GROUND)
+        .region_field(scene_id, None, crate::scene::elevation::GROUND, None)
         .expect("scene exists");
     assert!(
         field.is_arrest((2, 0)),
@@ -961,8 +964,8 @@ fn arrest_hex_region_stops_at_entry_composed_with_a_hex_visibility_mask() {
 fn authoritative_field_springs_a_secret_region_a_player_was_routed_through() {
     // A gm_only impassable region: move_exec must still enforce it (it always uses the
     // authoritative field), even though a player's pathfind field never saw it.
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut secret = region_doc(12, 10, "impassable", 1.0, (50.0, 0.0, 150.0, 100.0));
     secret
         .permissions
@@ -1025,8 +1028,8 @@ fn empty_mask() -> BTreeSet<(i32, i32)> {
 /// Token committed at (50,50); a `blocksMove` wall crosses the path's first step
 /// (50,50)->(150,50) at x=100, spanning y∈[0,100].
 fn scene_with_wall_across_the_path() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1060,8 +1063,8 @@ fn scene_with_wall_across_the_path() -> (SceneEcs, Uuid, Uuid) {
 /// arrest region covers [200,300)x[0,100), so a straight path through both crosses the
 /// impassable cell first, then the arrest cell.
 fn scene_with_impassable_then_arrest_region() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1087,8 +1090,8 @@ fn scene_with_impassable_then_arrest_region() -> (SceneEcs, Uuid, Uuid) {
 /// Token committed at (50,50); a terrain region with multiplier 3 covers the cell entered
 /// by the step (50,50)->(150,50).
 fn scene_with_terrain_multiplier_3() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1277,8 +1280,8 @@ fn continuous_any_angle_path_reaches_goal_when_fully_visible() {
 
 #[test]
 fn continuous_path_truncates_at_a_wall_crossed_mid_segment() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     // Vertical wall at x=250, spanning y in [-50,50] — crosses a horizontal move at y=0.
     let ecs = SceneEcs::from_documents(
         vec![
@@ -1339,8 +1342,8 @@ fn continuous_path_truncates_at_a_wall_crossed_mid_segment() {
 
 #[test]
 fn continuous_path_stops_before_entering_an_impassable_region_mid_segment() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1387,8 +1390,8 @@ fn continuous_path_stops_before_entering_an_impassable_region_mid_segment() {
 
 #[test]
 fn continuous_path_arrest_stops_at_entry_mid_segment_not_before() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1438,8 +1441,8 @@ fn execute_move_handles_an_any_angle_weighted_continuous_polyline() {
     // A continuous (any-angle) route whose vertices are > 1 cell apart, crossing a terrain
     // cell (mult 3) and stopping at an arrest cell. Proves gate_walk gates + accrues
     // terrain cost + arrests on a continuous polyline with no executor change.
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -1500,8 +1503,8 @@ fn scene_with_wall_and_region(
     region: Option<(&str, f64, f64, f64, f64, f64)>,
     secret_region: bool,
 ) -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut docs = vec![
         entity_doc(
             10,
@@ -2011,8 +2014,8 @@ fn hex_cell_center(q: i32, r: i32) -> (f64, f64) {
 
 /// Hex scene on `FIXTURE_GRID_SIZE` with a token at axial (0,0), no walls.
 fn hex_clear_scene() -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(20);
-    let token_id = Uuid::from_u128(21);
+    let scene_id = crate::test_ids::test_uuid(20);
+    let token_id = crate::test_ids::test_uuid(21);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -2036,8 +2039,8 @@ fn hex_clear_scene() -> (SceneEcs, Uuid, Uuid) {
 
 /// Hex scene on `FIXTURE_GRID_SIZE` with a vertical `blocksMove` wall at `wall_x`.
 fn hex_walled_scene(wall_x: f64) -> (SceneEcs, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(20);
-    let token_id = Uuid::from_u128(21);
+    let scene_id = crate::test_ids::test_uuid(20);
+    let token_id = crate::test_ids::test_uuid(21);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -2158,7 +2161,7 @@ fn entity_doc_top(id: u128, ty: &str, body: serde_json::Value) -> crate::data::d
 fn actor_body_shaped(shape: &str, w: f64, h: f64) -> serde_json::Value {
     json!({
         "displayName": "Fixture Actor",
-        "visual": { "kind": "image", "asset": "a.png" },
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
         "size": { "w": w, "h": h },
         "shape": shape,
         "conditions": [],
@@ -2175,7 +2178,7 @@ fn actor_body_shaped_with_vision(
 ) -> serde_json::Value {
     json!({
         "displayName": "Fixture Actor",
-        "visual": { "kind": "image", "asset": "a.png" },
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
         "size": { "w": w, "h": h },
         "shape": shape,
         "conditions": [],
@@ -2231,9 +2234,9 @@ fn scene_with_narrow_gap_and_wide_token(
     kind: &str,
     model: MovementModel,
 ) -> (SceneEcs, Uuid, Uuid, Uuid, (f64, f64), (f64, f64)) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
-    let user = Uuid::from_u128(1);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
+    let user = crate::test_ids::test_uuid(1);
     let model_str = match model {
         MovementModel::GridStepped => "grid-stepped",
         MovementModel::Continuous => "continuous",
@@ -2263,7 +2266,7 @@ fn scene_with_narrow_gap_and_wide_token(
         10,
         "token",
         json!({ "x": start.0, "y": start.1, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     tok.owner = Some(user);
     let wall = |id: u128, x1: f64, y1: f64, x2: f64, y2: f64| {
@@ -2311,9 +2314,9 @@ fn scene_with_narrow_gap_and_wide_token(
 /// different route, which the test cannot distinguish from a gate/router disagreement). The
 /// token carries no actor, so `resolve_token_footprint` falls back to the 0.4 default.
 fn scene_with_wall_between_adjacent_cells_and_default_footprint() -> (SceneEcs, Uuid, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
-    let user = Uuid::from_u128(1);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
+    let user = crate::test_ids::test_uuid(1);
     let mut tok = entity_doc(
         11,
         10,
@@ -2346,9 +2349,9 @@ fn scene_with_wall_between_adjacent_cells_and_default_footprint() -> (SceneEcs, 
 /// row (2,0) (2.0 cells away) — every one of which the 0.6-radius footprint disc at (1,0)
 /// overlaps, so each is a candidate the mask must include for the move to succeed.
 fn scene_with_lit_center_line_only() -> (SceneEcs, Uuid, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
-    let user = Uuid::from_u128(1);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
+    let user = crate::test_ids::test_uuid(1);
     let mut tok = entity_doc(
         11,
         10,
@@ -2385,9 +2388,9 @@ fn scene_with_lit_center_line_only() -> (SceneEcs, Uuid, Uuid, Uuid) {
 /// `is_gm`-free counterpart of the wall/region fixtures, for tests that need admissible
 /// footprint movement with nothing else in play.
 fn scene_with_open_lit_area() -> (SceneEcs, Uuid, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
-    let user = Uuid::from_u128(1);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
+    let user = crate::test_ids::test_uuid(1);
     let mut tok = entity_doc(
         11,
         10,
@@ -2412,15 +2415,15 @@ fn scene_with_open_lit_area() -> (SceneEcs, Uuid, Uuid, Uuid) {
 /// footprint disc at (1,0) overlaps (so it must stay in the mask, hence no vision override:
 /// unlimited range) but the mover's CENTER never enters. Arrest must not spring here.
 fn scene_with_arrest_cell_beside_the_path_and_wide_token() -> (SceneEcs, Uuid, Uuid, Uuid) {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
-    let user = Uuid::from_u128(1);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
+    let user = crate::test_ids::test_uuid(1);
     let mut tok = entity_doc(
         11,
         10,
         "token",
         json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     tok.owner = Some(user);
     let scene = entity_doc(
@@ -2494,6 +2497,7 @@ fn route_admissible_implies_gate_admissible_for_a_non_gm_grid() {
                     budget_cells: None,
                     traits: MoveTraits::default(),
                     elevation: crate::scene::elevation::GROUND,
+                    token: None,
                 },
             )
             .expect("the fixture is routable for this footprint");
@@ -2560,6 +2564,7 @@ fn route_admissible_implies_gate_admissible_for_a_non_gm_continuous() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: crate::scene::elevation::GROUND,
+                token: None,
             },
         )
         .expect("the fixture is routable for this footprint");
@@ -2644,6 +2649,7 @@ fn gate_refused_steps_are_absent_from_every_route_non_gm_grid() {
                     budget_cells: None,
                     traits: MoveTraits::default(),
                     elevation: crate::scene::elevation::GROUND,
+                    token: None,
                 },
             );
             if let Ok(r) = route {
@@ -2918,8 +2924,8 @@ fn entered_cells_reports_a_revisit_as_a_second_entry() {
 
 #[test]
 fn entered_cells_include_the_arrest_cell_and_set_the_arrest_flag() {
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let ecs = SceneEcs::from_documents(
         vec![
             entity_doc(
@@ -2990,4 +2996,306 @@ fn entered_cells_exclude_a_cell_the_walk_was_stopped_before() {
     assert!(!out.arrested);
 }
 
+// --- One-way walls (`WallEngine.direction`) at the movement gate ---
+
+/// Scene with a `blocksMove` wall along the y=100 grid line spanning x∈[0,100], carrying
+/// `blockingSide: 1.0`: the cross product `(b - a) × (p - a)` is `100 * (p.y - 100)` there,
+/// positive ABOVE the wall, so the blocking side is the y>100 side — a mover below the wall
+/// crosses it freely, a mover above it is gated exactly as by an ordinary wall. Two tokens:
+/// `token_below` at cell (0,0)'s center (50,50) and `token_above` at cell (0,1)'s center
+/// (50,150). Returns `(ecs, scene, token_below, token_above)`.
+fn one_way_wall_scene() -> (SceneEcs, Uuid, Uuid, Uuid) {
+    let scene_id = crate::test_ids::test_uuid(10);
+    let below_id = crate::test_ids::test_uuid(11);
+    let above_id = crate::test_ids::test_uuid(12);
+    let ecs = SceneEcs::from_documents(
+        vec![
+            entity_doc(
+                10,
+                0,
+                "scene",
+                json!({ "grid": { "kind": "square", "size": FIXTURE_GRID_SIZE }, "background": null }),
+            ),
+            entity_doc(
+                11,
+                10,
+                "token",
+                json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+            ),
+            entity_doc(
+                12,
+                10,
+                "token",
+                json!({ "x": 50.0, "y": 150.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+            ),
+            entity_doc(
+                13,
+                10,
+                "wall",
+                json!({
+                    "seg": { "x1": 0.0, "y1": 100.0, "x2": 100.0, "y2": 100.0 },
+                    "blocksMove": true,
+                    "direction": { "blockingSide": 1.0 }
+                }),
+            ),
+        ],
+        0,
+    );
+    (ecs, scene_id, below_id, above_id)
+}
+
+/// Run one step through the gate in `one_way_wall_scene`'s scene. `!truncated` = the gate
+/// accepted the step.
+fn gate_admits_step(
+    ecs: &SceneEcs,
+    scene: Uuid,
+    token: Uuid,
+    from: (f64, f64),
+    to: (f64, f64),
+) -> bool {
+    let visible = visible_grid(3);
+    let out = execute_move(
+        ecs,
+        MoveGateInputs {
+            scene,
+            restriction: MovementRestriction::Visible,
+            visible: &visible,
+            cell: FIXTURE_GRID_SIZE,
+            budget: None,
+            traits: MoveTraits::default(),
+            mover_elevation: crate::scene::elevation::GROUND,
+        },
+        token,
+        &[from, to],
+        false,
+        0.4,
+    )
+    .expect("a well-formed step is never rejected outright");
+    !out.truncated
+}
+
+#[test]
+fn execute_move_one_way_wall_permits_crossing_from_transparent_side() {
+    let (ecs, scene, below, _above) = one_way_wall_scene();
+    assert!(
+        gate_admits_step(&ecs, scene, below, (50.0, 50.0), (50.0, 150.0)),
+        "the mover starts on the transparent side: the wall is absent for this step"
+    );
+    // The same geometry with `direction` absent is the ordinary-wall behavior — pinned here
+    // so the permission above is attributable to the one-way sign and nothing else.
+    let (mut ecs2, scene2, below2, _above2) = one_way_wall_scene();
+    ecs2.apply_op(&crate::data::command::Operation::Update {
+        doc_id: crate::test_ids::test_uuid(13),
+        changes: vec![crate::data::command::FieldChange {
+            path: "/engine/direction".to_string(),
+            old: serde_json::json!({ "blockingSide": 1.0 }),
+            new: serde_json::Value::Null,
+            remove: true,
+        }],
+    });
+    assert!(
+        !gate_admits_step(&ecs2, scene2, below2, (50.0, 50.0), (50.0, 150.0)),
+        "with no direction the same wall blocks the same step"
+    );
+}
+
+#[test]
+fn execute_move_one_way_wall_blocks_crossing_from_solid_side() {
+    let (ecs, scene, _below, above) = one_way_wall_scene();
+    assert!(
+        !gate_admits_step(&ecs, scene, above, (50.0, 150.0), (50.0, 50.0)),
+        "the mover starts on the blocking side: the wall gates the step exactly as an ordinary wall"
+    );
+}
+
+#[test]
+fn route_admissible_iff_gate_admissible_holds_across_a_one_way_wall() {
+    // The GridStepped bidirectional parity, extended to a scene containing a one-way wall:
+    // the router's `cell_enterable` and the executor's per-step wall gate must answer the
+    // SAME way for a step across the wall in BOTH directions — this is the regression pin
+    // against the router dropping its half of the one-way filter.
+    let (ecs, scene, below, above) = one_way_wall_scene();
+    let walls = ecs.move_walls(scene, None, crate::scene::elevation::GROUND);
+    let shape = crate::scene::grid_shape::SquareGrid {
+        cell: FIXTURE_GRID_SIZE,
+        rule: crate::scene::pathfinding::DiagonalRule::Chebyshev,
+    };
+    let path_grid = crate::scene::pathfinding::PathGrid {
+        inputs: crate::scene::pathfinding::PathInputs {
+            footprint_radius_cells: 0.4,
+            cell: FIXTURE_GRID_SIZE,
+            walls: &walls,
+            mask: None,
+            regions: None,
+            shape: &shape,
+            budget_cells: None,
+            traits: MoveTraits::default(),
+        },
+        window: (-10, -10, 10, 10),
+    };
+    for (from_cell, to_cell, token, from_pos, to_pos) in [
+        ((0, 0), (0, 1), below, (50.0, 50.0), (50.0, 150.0)),
+        ((0, 1), (0, 0), above, (50.0, 150.0), (50.0, 50.0)),
+    ] {
+        let router_admits =
+            crate::scene::pathfinding::cell_enterable(&path_grid, from_cell, to_cell);
+        let gate_admits = gate_admits_step(&ecs, scene, token, from_pos, to_pos);
+        assert_eq!(
+            router_admits, gate_admits,
+            "route-admissible must equal gate-admissible for {from_cell:?} -> {to_cell:?}"
+        );
+    }
+}
+
+#[test]
+fn router_preview_never_offers_a_route_the_executor_would_reject_through_a_one_way_wall() {
+    // The route ⊆ gate-allowed direction through genuine routing: a route from ABOVE the
+    // one-way wall to below it must not be the straight line through the wall (the router's
+    // filter refuses that step, forcing a detour around the wall's end), and whatever route
+    // the router does offer must execute un-truncated.
+    let (ecs, scene, _below, above) = one_way_wall_scene();
+    let route = ecs
+        .pathfind(
+            crate::scene::RouteRequester {
+                user: crate::test_ids::test_uuid(9),
+                is_gm: true,
+                world_role: WorldRole::Gm,
+                world_defaults: &WorldCapDefaults::default(),
+                explored: None,
+            },
+            scene,
+            (50.0, 150.0),
+            &[(50.0, 50.0)],
+            crate::scene::RouteMover {
+                footprint_radius: 0.4,
+                budget_cells: None,
+                traits: MoveTraits::default(),
+                elevation: crate::scene::elevation::GROUND,
+                token: None,
+            },
+        )
+        .expect("a detour around the wall's end exists");
+    assert!(
+        route.path.len() > 2,
+        "the router must not offer the straight line through the wall's blocking side, got {:?}",
+        route.path
+    );
+    let visible = visible_grid(3);
+    let out = execute_move(
+        &ecs,
+        MoveGateInputs {
+            scene,
+            restriction: MovementRestriction::Visible,
+            visible: &visible,
+            cell: FIXTURE_GRID_SIZE,
+            budget: None,
+            traits: MoveTraits::default(),
+            mover_elevation: crate::scene::elevation::GROUND,
+        },
+        above,
+        &route.path,
+        false,
+        0.4,
+    )
+    .expect("the routed path is well-formed");
+    assert!(
+        !out.truncated,
+        "every route the router offers must survive the gate"
+    );
+}
+
+/// A scene with a carrier at (0,0) and a second token at (300,0), plus an impassable aura
+/// anchored to the carrier covering the carrier's neighbour cell to its right
+/// (`include_carrier` per the argument). Returns `(ecs, scene, carrier, other)`.
+fn scene_with_an_impassable_aura(include_carrier: bool) -> (SceneEcs, Uuid, Uuid, Uuid) {
+    let scene_id = crate::test_ids::test_uuid(10);
+    let carrier = crate::test_ids::test_uuid(11);
+    let other = crate::test_ids::test_uuid(13);
+    let ecs = SceneEcs::from_documents(
+        vec![
+            entity_doc(
+                10,
+                0,
+                "scene",
+                json!({ "grid": { "kind": "square", "size": FIXTURE_GRID_SIZE }, "background": null }),
+            ),
+            entity_doc(
+                11,
+                10,
+                "token",
+                json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+            ),
+            entity_doc(
+                13,
+                10,
+                "token",
+                json!({ "x": 300.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+            ),
+            entity_doc(
+                12,
+                10,
+                "region",
+                json!({
+                    "shape": { "kind": "rect", "points": [50.0, -50.0, 150.0, 50.0] },
+                    "behavior": "impassable",
+                    "cost": 1.0,
+                    "enabled": true,
+                    "anchor": { "token": carrier.to_string(), "include_carrier": include_carrier },
+                }),
+            ),
+        ],
+        0,
+    );
+    (ecs, scene_id, carrier, other)
+}
+
+/// Moves `token` along `path` as a non-GM with no mask and returns the outcome.
+fn move_unmasked(ecs: &SceneEcs, scene: Uuid, token: Uuid, path: &[(f64, f64)]) -> MoveOutcome {
+    let visible = visible_grid(3);
+    execute_move(
+        ecs,
+        MoveGateInputs {
+            scene,
+            restriction: MovementRestriction::Unrestricted,
+            visible: &visible,
+            cell: FIXTURE_GRID_SIZE,
+            budget: None,
+            traits: MoveTraits::default(),
+            mover_elevation: crate::scene::elevation::GROUND,
+        },
+        token,
+        path,
+        false,
+        0.4,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_carrier_walks_through_its_own_impassable_aura_but_another_token_is_stopped_by_it() {
+    let (ecs, scene, carrier, other) = scene_with_an_impassable_aura(false);
+    // The aura sits on the cell right of the carrier (x in [50, 150] around the carrier at the
+    // origin), so the carrier's own step east enters it.
+    let own = move_unmasked(&ecs, scene, carrier, &[(0.0, 0.0), (100.0, 0.0)]);
+    assert!(!own.truncated, "the carrier is exempt from its own aura");
+    assert_eq!(own.stop, (100.0, 0.0));
+    // The aura is read at the carrier's position (0,0), so a second token stepping toward it
+    // is stopped at the aura's edge.
+    let blocked = move_unmasked(&ecs, scene, other, &[(300.0, 0.0), (200.0, 0.0)]);
+    assert!(blocked.truncated, "another token is stopped by the aura");
+    assert_eq!(blocked.stop, (300.0, 0.0));
+}
+
+#[test]
+fn include_carrier_makes_the_carrier_feel_its_own_impassable_aura() {
+    let (ecs, scene, carrier, _) = scene_with_an_impassable_aura(true);
+    let own = move_unmasked(&ecs, scene, carrier, &[(0.0, 0.0), (100.0, 0.0)]);
+    assert!(
+        own.truncated,
+        "include_carrier puts the carrier under its own aura"
+    );
+    assert_eq!(own.stop, (0.0, 0.0));
+}
+
+mod bearing;
 mod unified_cost;

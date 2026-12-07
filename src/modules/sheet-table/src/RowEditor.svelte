@@ -110,7 +110,7 @@
   <button type="button" data-testid="row-up" disabled={disabled || !onMoveUp} onclick={onMoveUp}>{t("sheetTable.moveUp")}</button>
   <button type="button" data-testid="row-down" disabled={disabled || !onMoveDown} onclick={onMoveDown}>{t("sheetTable.moveDown")}</button>
 
-  <h4>{t("sheetTable.results")}</h4>
+  <h4 class="section-title">{t("sheetTable.results")}</h4>
   {#each row.results as entry, i (i)}
     <EntryEditor {entry} {disabled} onChange={(next) => setEntry(i, next)} onRemove={() => removeEntry(i)} />
   {/each}
@@ -118,5 +118,5 @@
 </div>
 
 <style lang="scss">
-  .row { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
+  .row { display: flex; flex-direction: column; gap: var(--gap-row); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
 </style>

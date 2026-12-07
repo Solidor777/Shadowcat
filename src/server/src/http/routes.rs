@@ -1,3 +1,7 @@
+//! This module holds the REST route handlers for the server, user, world and document routes.
+//!
+//! The asset, installed-module and world-bundle handlers live in sibling modules.
+
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
@@ -55,6 +59,10 @@ use crate::ws::room::RoomStatsSnapshot;
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let status = health(State(state)).await;
 /// assert!(status.0.db_connected);
@@ -93,6 +101,10 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthStatus> {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let admin = AdminUser(AuthUser { id: uuid::Uuid::new_v4(), username: "admin".into(), role: ServerRole::Admin });
 /// let rooms = debug_rooms(admin, State(state)).await;
@@ -104,69 +116,6 @@ pub async fn debug_rooms(
     State(state): State<AppState>,
 ) -> Json<Vec<RoomStatsSnapshot>> {
     Json(state.ws.rooms.snapshot())
-}
-
-/// `POST /api/admin/backup` — in-server whole-server backup (admin only). Holds
-/// the write barrier in write mode across the snapshot, so no asset
-/// commit+rename interleaves with the `VACUUM INTO` + assets copy — the
-/// backup's DB metadata and file bytes are mutually consistent. DB writers
-/// need no gating: `VACUUM INTO` is transactionally consistent against a live
-/// writer by itself.
-///
-/// # Examples
-///
-/// ```no_run
-/// # #[tokio::main] async fn main() {
-/// use axum::extract::State;
-/// use shadowcat::auth::role::ServerRole;
-/// use shadowcat::auth::session::{AdminUser, AuthUser};
-/// use shadowcat::data::sqlite::SqliteRepository;
-/// use shadowcat::http::routes::admin_backup;
-/// use shadowcat::http::AppState;
-///
-/// // `no_run`: writes a real `VACUUM INTO` snapshot + asset copy to disk.
-/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
-/// let state = AppState {
-///     repo,
-///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
-///     setup_token: None,
-///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-///     ws: shadowcat::ws::WsState::new(),
-///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
-///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
-///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
-///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
-///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
-/// };
-/// let admin = AdminUser(AuthUser { id: uuid::Uuid::new_v4(), username: "admin".into(), role: ServerRole::Admin });
-/// let manifest = admin_backup(admin, State(state)).await.unwrap();
-/// assert!(manifest.0.db_bytes > 0);
-/// # }
-/// ```
-pub async fn admin_backup(
-    _admin: AdminUser,
-    State(state): State<AppState>,
-) -> Result<Json<crate::backup::BackupManifest>, AppError> {
-    let _quiesce = state.write_barrier.write().await;
-    let out = state
-        .config
-        .backups_path()
-        .join(format!("backup-{}", now_millis()));
-    // `create_backup` opens its own single-connection pool against the same
-    // SQLite file; a `VACUUM INTO` "database is locked" from racing the live
-    // pool surfaces as an ordinary Internal error for the admin to retry —
-    // no busy-loop.
-    let manifest = crate::backup::create_backup(
-        std::path::Path::new(&state.config.db),
-        &state.config.assets_path(),
-        &out,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!(error = %e, "in-server backup failed");
-        AppError::Internal
-    })?;
-    Ok(Json(manifest))
 }
 
 /// `POST /api/login` body.
@@ -265,6 +214,10 @@ const MAX_UI_STATE_BYTES: usize = 64 * 1024;
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: uid, username: "gm".into(), role: ServerRole::User };
 /// let val = get_ui_state(user, State(state)).await.unwrap();
@@ -287,7 +240,7 @@ pub async fn get_ui_state(
 /// Merge a partial UI-state patch into the caller's stored state; the merge
 /// rule itself is stated once, on `SqliteRepository::merge_ui_state`,
 /// including its `null`-removes-key/entry semantics. This route validates
-/// the wire shape (`body` and any `worlds` value must be JSON objects), then
+/// the wire shape (`body` and any `worlds` or `modules` value must be JSON objects), then
 /// runs two DISTINCT size checks that catch two DISTINCT cases — neither is
 /// a duplicate of the other: this route's own pre-check rejects a patch
 /// whose OWN serialized size already exceeds the cap before the pool is
@@ -326,6 +279,10 @@ pub async fn get_ui_state(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: uid, username: "gm".into(), role: ServerRole::User };
 /// let result = put_ui_state(user, State(state), Json(serde_json::json!({"theme": "dark"}))).await;
@@ -342,11 +299,11 @@ pub async fn put_ui_state(
             "ui_state must be a JSON object".into(),
         ));
     }
-    if let Some(worlds) = body.get("worlds") {
-        if !worlds.is_object() {
-            return Err(AppError::Unprocessable(
-                "ui_state `worlds` must be a JSON object".into(),
-            ));
+    for key in crate::data::sqlite::PER_ID_NAMESPACES {
+        if body.get(key).is_some_and(|ns| !ns.is_object()) {
+            return Err(AppError::Unprocessable(format!(
+                "ui_state `{key}` must be a JSON object"
+            )));
         }
     }
     let patch_bytes = serde_json::to_vec(&body)
@@ -365,22 +322,34 @@ pub async fn put_ui_state(
 }
 
 /// Public server bootstrap info for the SPA's first-load routing (setup vs
-/// login). Exposes nothing beyond the `initialized` bit the setup-409 already
-/// reveals.
+/// login) plus the built-in HTTPS status. Exposes nothing beyond the `initialized` bit the
+/// setup-409 already reveals and the non-secret `tls` block (no fingerprint, no paths).
 ///
 /// # Examples
 ///
 /// ```
 /// use shadowcat::http::routes::ServerConfig;
 ///
-/// let cfg = ServerConfig { initialized: true };
-/// assert_eq!(serde_json::to_value(&cfg).unwrap(), serde_json::json!({"initialized": true}));
+/// let cfg = ServerConfig {
+///     initialized: true,
+///     tls: shadowcat::tls::TlsRuntime::disabled().status(),
+///     onboarding_enabled: true,
+/// };
+/// let json = serde_json::to_value(&cfg).unwrap();
+/// assert_eq!(json["initialized"], true);
+/// assert_eq!(json["onboarding_enabled"], true);
+/// assert_eq!(json["tls"]["enabled"], false);
 /// ```
 #[derive(Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
 pub struct ServerConfig {
     /// Whether a first admin exists (routes the SPA to setup vs login).
     pub initialized: bool,
+    /// Built-in HTTPS status: whether TLS is answered, the source of the certificate, the
+    /// published `https://` origins and the negotiated ALPN protocols.
+    pub tls: crate::tls::TlsStatus,
+    /// Whether clients offer the guided onboarding tours (`Config.onboarding_enabled`).
+    pub onboarding_enabled: bool,
 }
 
 /// Whether a first admin exists. Unauthenticated; reachable before init.
@@ -406,6 +375,10 @@ pub struct ServerConfig {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let resp = config(State(state)).await;
 /// assert!(resp.0.initialized);
@@ -414,7 +387,66 @@ pub struct ServerConfig {
 pub async fn config(State(state): State<AppState>) -> Json<ServerConfig> {
     Json(ServerConfig {
         initialized: state.initialized.load(Ordering::Relaxed),
+        tls: state.tls.status(),
+        onboarding_enabled: state.config.onboarding_enabled,
     })
+}
+
+/// The admin-only TLS diagnostics: certificate fingerprints (the out-of-band value an operator
+/// compares against the browser's certificate viewer), expiry, the source a failed configuration
+/// degraded from, and the last TLS-side error. Gated by the `AdminUser` extractor — a
+/// server-tier gate, never a world role. The fingerprint is deliberately absent from the public
+/// `/api/config`: a fingerprint fetched over the very channel it would verify proves nothing.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::State;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::{AdminUser, AuthUser};
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::admin_tls;
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// let admin = AdminUser(AuthUser { id: uuid::Uuid::new_v4(), username: "admin".into(), role: ServerRole::Admin });
+/// let status = admin_tls(admin, State(state), None).await;
+/// assert!(!status.0.public.enabled);
+/// # }
+/// ```
+pub async fn admin_tls(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    conn: Option<axum::Extension<axum::extract::ConnectInfo<crate::tls::ConnMeta>>>,
+) -> Json<crate::tls::TlsAdminStatus> {
+    // The self-signed certificate reported is the one this admin's own connection received
+    // (`PeerScope::of` is the one decision); without connect-info the peer is treated as LAN.
+    let scope = conn.map_or(crate::tls::resolver::PeerScope::Lan, |c| {
+        let ip = c.0 .0.peer.ip();
+        crate::tls::resolver::PeerScope::of(ip, state.config.is_trusted_proxy(ip))
+    });
+    Json(
+        state
+            .tls
+            .admin_status_for(scope, time::OffsetDateTime::now_utc()),
+    )
 }
 
 /// A real Argon2id hash of a throwaway password, computed once. The unknown-user
@@ -456,6 +488,10 @@ fn anti_enumeration_phc() -> &'static str {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let server = axum_test::TestServer::new(router(state).await).unwrap();
 /// let resp = server
@@ -557,6 +593,10 @@ pub async fn login(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let server = axum_test::TestServer::new(router(state).await).unwrap();
 /// let resp = server.post("/api/logout").await;
@@ -615,8 +655,12 @@ pub struct SetupRequest {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
-/// let body = SetupRequest { username: "admin".into(), password: "pw-admin".into(), token: None };
+/// let body = SetupRequest { username: "admin".into(), password: "pw-admin-12345".into(), token: None };
 /// let result = setup(State(state), Json(body)).await;
 /// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
 /// # }
@@ -661,6 +705,10 @@ const MAX_USERNAME_LEN: usize = 32;
 /// Floor on an admin-issued password. The server never stores plaintext, so
 /// this only guards against trivially guessable seeded accounts.
 const MIN_PASSWORD_LEN: usize = 8;
+/// Floor on the password of a server-admin account (first-run setup, the configured
+/// admin, and any create, change or reset that targets an admin). An admin can read
+/// every world, so the account gets a longer floor than `MIN_PASSWORD_LEN`.
+const MIN_ADMIN_PASSWORD_LEN: usize = 12;
 /// Ceiling on the plaintext handed to Argon2. Hash cost grows with input past
 /// the block size, so an unbounded password is a CPU amplification vector.
 const MAX_PASSWORD_BYTES: usize = 256;
@@ -674,19 +722,49 @@ const MAX_PASSWORD_BYTES: usize = 256;
 pub(crate) fn validate_username(raw: &str) -> Result<String, AppError> {
     let name = raw.trim();
     if name.len() < MIN_USERNAME_LEN || name.len() > MAX_USERNAME_LEN {
-        return Err(AppError::Unprocessable(format!(
-            "username must be {MIN_USERNAME_LEN}-{MAX_USERNAME_LEN} characters"
-        )));
+        return Err(AppError::UnprocessableField {
+            field: "username",
+            message: format!("username must be {MIN_USERNAME_LEN}-{MAX_USERNAME_LEN} characters"),
+        });
     }
     if !name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err(AppError::Unprocessable(
-            "username may contain only letters, digits, '.', '_' and '-'".into(),
-        ));
+        return Err(AppError::UnprocessableField {
+            field: "username",
+            message: "username may contain only letters, digits, '.', '_' and '-'".into(),
+        });
     }
     Ok(name.to_owned())
+}
+
+/// Validate a plaintext password against the account policy (length floor/ceiling). Applied
+/// at EVERY password-setting path — `create_user`, `reset_user_password`,
+/// `change_own_password` and `create_admin` — so the routes can never drift on what password
+/// is admissible (never fork a decision two call sites must agree on). `admin` is whether
+/// the account is, or is being made, a server admin: it selects the 12-character floor
+/// (`MIN_ADMIN_PASSWORD_LEN`) over the 8-character one (`MIN_PASSWORD_LEN`). A failure names
+/// the `password` field.
+pub(crate) fn validate_password_policy(password: &str, admin: bool) -> Result<(), AppError> {
+    let floor = if admin {
+        MIN_ADMIN_PASSWORD_LEN
+    } else {
+        MIN_PASSWORD_LEN
+    };
+    if password.len() < floor {
+        return Err(AppError::UnprocessableField {
+            field: "password",
+            message: format!("password must be at least {floor} characters"),
+        });
+    }
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(AppError::UnprocessableField {
+            field: "password",
+            message: format!("password must be at most {MAX_PASSWORD_BYTES} bytes"),
+        });
+    }
+    Ok(())
 }
 
 /// `POST /api/users` body (admin-only route).
@@ -765,6 +843,10 @@ pub struct UserEntry {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let admin = AdminUser(AuthUser { id: uuid::Uuid::new_v4(), username: "admin".into(), role: ServerRole::Admin });
 /// let body = CreateUserRequest { username: "player1".into(), password: "pw-player".into(), server_role: None };
@@ -778,17 +860,8 @@ pub async fn create_user(
     Json(body): Json<CreateUserRequest>,
 ) -> Result<Json<UserEntry>, AppError> {
     let username = validate_username(&body.username)?;
-    if body.password.len() < MIN_PASSWORD_LEN {
-        return Err(AppError::Unprocessable(format!(
-            "password must be at least {MIN_PASSWORD_LEN} characters"
-        )));
-    }
-    if body.password.len() > MAX_PASSWORD_BYTES {
-        return Err(AppError::Unprocessable(format!(
-            "password must be at most {MAX_PASSWORD_BYTES} bytes"
-        )));
-    }
     let server_role = body.server_role.unwrap_or(ServerRole::User);
+    validate_password_policy(&body.password, server_role == ServerRole::Admin)?;
     let hash = crate::auth::password::hash_password_async(body.password)
         .await
         .map_err(|_| AppError::Internal)?;
@@ -834,6 +907,10 @@ pub async fn create_user(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let admin = AdminUser(AuthUser { id: uuid::Uuid::new_v4(), username: "admin".into(), role: ServerRole::Admin });
 /// let users = list_users(admin, State(state)).await.unwrap();
@@ -891,6 +968,10 @@ pub async fn list_users(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// // `delete_user` also clears the caller's session-store row, so the
 /// // `tower_sessions` table must exist first — the same migration the real
@@ -911,6 +992,220 @@ pub async fn delete_user(
     }
     state.repo.delete_user(target).await?;
     state.ws.rooms.evict_user(target);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/users/{id}/password` body.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::routes::ResetPasswordRequest;
+///
+/// let body: ResetPasswordRequest = serde_json::from_str(r#"{"password":"a-new-password"}"#).unwrap();
+/// assert_eq!(body.password, "a-new-password");
+/// ```
+#[derive(Deserialize)]
+pub struct ResetPasswordRequest {
+    /// The account's new plaintext password (Argon2-hashed before storage;
+    /// checked against the same policy `create_user` applies).
+    pub password: String,
+}
+
+/// POST /api/users/{id}/password — server-admin only (`AdminUser`, the same guard
+/// `create_user` uses). Resets the target account's password and, in the same
+/// transaction as the hash update, revokes every existing session for that account
+/// (`SqliteRepository::set_user_password`) — the identical live-eviction reasoning
+/// `delete_user` already documents (a surviving session would keep the OLD password's
+/// authenticated state alive). Live WS connections are kicked via `state.ws.rooms.
+/// evict_user`, the SAME call `delete_user`'s route makes, never a second eviction
+/// mechanism. An admin resetting their OWN password is not special-cased: their own
+/// sessions and live connections are evicted too, the same as any other target —
+/// intended, since a password change invalidates every session for the account, self
+/// included. Failure mapping is condition-specific, not uniform: an unknown target id is
+/// `AppError::NotFound` (404, existence-hiding, matching `create_user`/`delete_user`'s own
+/// routes); a password failing `validate_password_policy` is `AppError::Unprocessable`
+/// (422); an Argon2 hashing failure is `AppError::Internal` (500).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::{Path, State};
+/// use axum::Json;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::{AdminUser, AuthUser};
+/// use shadowcat::data::repository::Repository;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::{reset_user_password, ResetPasswordRequest};
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let admin_id = repo.create_user("admin", None, ServerRole::Admin, 0).await.unwrap();
+/// let target = repo.create_user("gm", Some("old-hash"), ServerRole::User, 0).await.unwrap();
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// // `reset_user_password` also clears the target's session-store rows, so the
+/// // `tower_sessions` table must exist first, same as `delete_user`'s own example.
+/// let _ = shadowcat::http::router(state.clone()).await;
+/// let admin_user = AdminUser(AuthUser { id: admin_id, username: "admin".into(), role: ServerRole::Admin });
+/// let body = ResetPasswordRequest { password: "a-new-password".into() };
+/// let result = reset_user_password(admin_user, State(state), Path(target), Json(body)).await;
+/// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
+/// # }
+/// ```
+pub async fn reset_user_password(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(target): Path<Uuid>,
+    Json(body): Json<ResetPasswordRequest>,
+) -> Result<StatusCode, AppError> {
+    // The target's tier picks the floor; an unknown id is the same `NotFound` that
+    // `set_user_password` reports.
+    let target_is_admin = state
+        .repo
+        .user_by_id(target)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .server_role
+        == ServerRole::Admin;
+    validate_password_policy(&body.password, target_is_admin)?;
+    let hash = crate::auth::password::hash_password_async(body.password)
+        .await
+        .map_err(|_| AppError::Internal)?;
+    state.repo.set_user_password(target, &hash).await?;
+    state.ws.rooms.evict_user(target);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Body of `POST /api/account/password`: the self-service change. Distinct from
+/// `ResetPasswordRequest` (admin reset) because this route also requires the caller's
+/// current password.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::routes::ChangePasswordRequest;
+///
+/// let body: ChangePasswordRequest =
+///     serde_json::from_str(r#"{"current_password":"old-password","new_password":"a-new-password"}"#).unwrap();
+/// assert_eq!(body.new_password, "a-new-password");
+/// ```
+#[derive(Deserialize)]
+pub struct ChangePasswordRequest {
+    /// The caller's current plaintext password, re-verified; a mismatch rejects the request.
+    pub current_password: String,
+    /// The new plaintext password, checked by `validate_password_policy` (the same policy
+    /// `create_user` and `reset_user_password` apply).
+    pub new_password: String,
+}
+
+/// POST /api/account/password — any authenticated account changes its OWN password.
+/// There is no path parameter, so the target is always the caller and no cross-account
+/// write surface exists. `current_password` is re-verified through the same
+/// `verify_password_async` path `login` uses, exactly one Argon2 verify per call, so a
+/// session stolen without the password cannot lock the real owner out. After the check the
+/// route shares `validate_password_policy`, `SqliteRepository::set_user_password` (which
+/// revokes every session for the account in the hash-update transaction) and
+/// `evict_user` with `reset_user_password`; the caller's own session and live connections
+/// end too, as for any password change. A wrong current password, or an account with no
+/// stored credential, is a uniform `AppError::Unauthorized` (401); a new password failing
+/// policy is `AppError::Unprocessable` (422). Each call first spends one unit of the
+/// per-account `password_change:u:<uuid>` budget in `AuthThrottle`
+/// (`PASSWORD_CHANGE_PER_MIN_PER_ACCOUNT` per minute, successes included, like `login`); an
+/// exhausted budget is `AppError::TooManyRequests` (429) before any Argon2 verify.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::State;
+/// use axum::Json;
+/// use shadowcat::auth::password::hash_password;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::AuthUser;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::{change_own_password, ChangePasswordRequest};
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let hash = hash_password("old-password").unwrap();
+/// let id = repo.create_user("gm", Some(&hash), ServerRole::User, 0).await.unwrap();
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// // The change also clears the account's session-store rows, so the `tower_sessions`
+/// // table must exist first, same as `reset_user_password`'s own example.
+/// let _ = shadowcat::http::router(state.clone()).await;
+/// let user = AuthUser { id, username: "gm".into(), role: ServerRole::User };
+/// let body = ChangePasswordRequest {
+///     current_password: "old-password".into(),
+///     new_password: "a-new-password".into(),
+/// };
+/// let result = change_own_password(user, State(state), Json(body)).await;
+/// assert_eq!(result.unwrap(), axum::http::StatusCode::NO_CONTENT);
+/// # }
+/// ```
+pub async fn change_own_password(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<ChangePasswordRequest>,
+) -> Result<StatusCode, AppError> {
+    // Every attempt spends budget before any Argon2 work, as in `login`; an exhausted budget
+    // is a 429 with no verify, so a stolen session cannot guess the current password.
+    let throttle_key = format!("password_change:u:{}", user.id);
+    if !state.auth_throttle.check(
+        &throttle_key,
+        now_millis(),
+        crate::http::throttle::PASSWORD_CHANGE_PER_MIN_PER_ACCOUNT,
+    ) {
+        return Err(AppError::TooManyRequests("try again later".into()));
+    }
+    let record = state.repo.user_by_id(user.id).await?;
+    // Exactly one Argon2 verify on every path, like `login`: a missing credential still pays
+    // for a throwaway-hash verify so the cost does not depend on the account's state.
+    let verify_target = record
+        .as_ref()
+        .and_then(|u| u.password_hash.as_deref())
+        .map(str::to_owned)
+        .unwrap_or_else(|| anti_enumeration_phc().to_owned());
+    let verified = verify_password_async(body.current_password, verify_target).await;
+    if !verified || record.is_none_or(|u| u.password_hash.is_none()) {
+        return Err(AppError::Unauthorized);
+    }
+    validate_password_policy(&body.new_password, user.role == ServerRole::Admin)?;
+    let hash = crate::auth::password::hash_password_async(body.new_password)
+        .await
+        .map_err(|_| AppError::Internal)?;
+    state.repo.set_user_password(user.id, &hash).await?;
+    state.ws.rooms.evict_user(user.id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1052,6 +1347,10 @@ pub struct WorldEntry {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let worlds = list_worlds(user, State(state)).await.unwrap();
@@ -1075,7 +1374,12 @@ pub async fn list_worlds(
     ))
 }
 
-/// Any authenticated user may create a world; the creator is seated as its GM.
+/// Any authenticated user may create a world; the creator is seated as its GM. Throttled
+/// per-account via `AppState.auth_throttle` (`throttle::WORLD_CREATE_PER_MIN_PER_ACCOUNT`,
+/// overridable via `Config.world_create_per_min_per_account` exactly like `login`'s
+/// `Config.login_per_min_per_identity` — the same sliding-window limiter the login/invite
+/// endpoints share) — `AuthThrottle::check` rejects with `AppError::TooManyRequests` before
+/// any world row is created.
 ///
 /// # Examples
 ///
@@ -1103,6 +1407,10 @@ pub async fn list_worlds(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let body = CreateWorldRequest { name: "Curse of Strahd".into() };
@@ -1115,6 +1423,17 @@ pub async fn create_world(
     State(state): State<AppState>,
     Json(body): Json<CreateWorldRequest>,
 ) -> Result<Json<World>, AppError> {
+    use crate::http::throttle::WORLD_CREATE_PER_MIN_PER_ACCOUNT;
+    let per_account = state
+        .config
+        .world_create_per_min_per_account
+        .unwrap_or(WORLD_CREATE_PER_MIN_PER_ACCOUNT);
+    let key = format!("world_create:u:{}", user.id);
+    if !state.auth_throttle.check(&key, now_millis(), per_account) {
+        return Err(AppError::TooManyRequests(
+            "too many worlds created; try again later".to_string(),
+        ));
+    }
     let world = state
         .repo
         .create_world_owned(&body.name, user.id, now_millis())
@@ -1176,6 +1495,10 @@ pub async fn create_world(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let result = delete_world(user, State(state), Path(world.id)).await;
@@ -1197,12 +1520,9 @@ pub async fn delete_world(
         let _read_permit = state.write_barrier.read().await;
         state.repo.delete_world(world).await?;
         let dir = state.config.assets_path().join(world.to_string());
-        match tokio::fs::remove_dir_all(&dir).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                tracing::warn!(?e, %world, "world asset dir removal failed after row delete")
-            }
+        // `discard` treats a missing directory as already gone.
+        if let Err(e) = state.trash.discard(&dir).await {
+            tracing::warn!(?e, %world, "world asset dir trash move failed after row delete")
         }
         Ok::<(), AppError>(())
     }
@@ -1220,9 +1540,17 @@ pub async fn delete_world(
 /// use shadowcat::data::document::WorldRole;
 /// use shadowcat::http::routes::MemberEntry;
 ///
-/// let entry = MemberEntry { user: uuid::Uuid::new_v4(), username: "pl".into(), role: WorldRole::Player };
+/// let entry = MemberEntry {
+///     user: uuid::Uuid::new_v4(),
+///     username: "pl".into(),
+///     role: WorldRole::Player,
+///     colour: Some("#336699".into()),
+///     pronouns: None,
+///     has_avatar: false,
+/// };
 /// let value = serde_json::to_value(&entry).unwrap();
 /// assert_eq!(value["username"], "pl");
+/// assert_eq!(value["colour"], "#336699");
 /// ```
 #[derive(Serialize)]
 pub struct MemberEntry {
@@ -1232,6 +1560,13 @@ pub struct MemberEntry {
     pub username: String,
     /// Member's world role.
     pub role: WorldRole,
+    /// Account colour accent as `#rrggbb`, or `null` when unset.
+    pub colour: Option<String>,
+    /// Account pronouns, or `null` when unset.
+    pub pronouns: Option<String>,
+    /// Whether the account has an avatar; the client builds the avatar URL from this flag, the
+    /// world and the user, so the roster payload never embeds bytes.
+    pub has_avatar: bool,
 }
 
 /// List the world's roster. Any member may call it (chat resolves user ids to
@@ -1265,6 +1600,10 @@ pub struct MemberEntry {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let members = list_members(user, State(state), Path(world.id)).await.unwrap();
@@ -1289,13 +1628,341 @@ pub async fn list_members(
     Ok(Json(
         members
             .into_iter()
-            .map(|(user, username, role)| MemberEntry {
-                user,
-                username,
-                role,
+            .map(|m| MemberEntry {
+                user: m.user,
+                username: m.username,
+                role: m.role,
+                colour: m.colour,
+                pronouns: m.pronouns,
+                has_avatar: m.has_avatar,
             })
             .collect(),
     ))
+}
+
+/// Longest account pronouns text, in characters (display bound, like `MAX_USERNAME_LEN`).
+const MAX_PRONOUNS_CHARS: usize = 32;
+/// Largest accepted avatar upload, in bytes. An avatar is a small fixed class of upload (the
+/// client resizes to a small square first), so this is independent of `upload_max_bytes`.
+pub const MAX_AVATAR_BYTES: usize = 128 * 1024;
+/// The only avatar content types: the sniffed type must be one of these.
+const AVATAR_CONTENT_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+
+/// Normalize and validate account pronouns: trimmed, at most `MAX_PRONOUNS_CHARS` characters,
+/// no control characters. Free display text (unlike a username), so any printable character is
+/// admissible. A blank value reads as "not set" and yields `None`.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::routes::validate_pronouns;
+///
+/// assert_eq!(validate_pronouns("  they/them ").unwrap().as_deref(), Some("they/them"));
+/// assert_eq!(validate_pronouns("   ").unwrap(), None);
+/// assert!(validate_pronouns(&"x".repeat(33)).is_err());
+/// ```
+pub fn validate_pronouns(raw: &str) -> Result<Option<String>, AppError> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.chars().count() > MAX_PRONOUNS_CHARS {
+        return Err(AppError::Unprocessable(format!(
+            "pronouns must be at most {MAX_PRONOUNS_CHARS} characters"
+        )));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(AppError::Unprocessable(
+            "pronouns may not contain control characters".into(),
+        ));
+    }
+    Ok(Some(text.to_owned()))
+}
+
+/// Body of `PUT /api/account/profile`. Both fields are replaced together; `null` clears one.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::http::routes::ProfileRequest;
+///
+/// let body: ProfileRequest =
+///     serde_json::from_str(r##"{"colour":"#336699","pronouns":null}"##).unwrap();
+/// assert_eq!(body.colour.as_deref(), Some("#336699"));
+/// ```
+#[derive(Deserialize)]
+pub struct ProfileRequest {
+    /// Colour accent as `#rrggbb` (`validate_hex_color`, the shape every colour field shares),
+    /// or `null` to clear.
+    pub colour: Option<String>,
+    /// Pronouns text (`validate_pronouns`), or `null` to clear.
+    pub pronouns: Option<String>,
+}
+
+/// PUT /api/account/profile — any authenticated account sets its OWN colour and pronouns.
+/// There is no path parameter, so the target is always the caller. The colour goes through the
+/// shared `validate_hex_color` and an invalid value is `AppError::Unprocessable` (422).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::State;
+/// use axum::Json;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::AuthUser;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::{put_profile, ProfileRequest};
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let id = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+/// let state = AppState {
+///     repo: repo.clone(),
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// let user = AuthUser { id, username: "gm".into(), role: ServerRole::User };
+/// let body = ProfileRequest { colour: Some("#336699".into()), pronouns: Some("she/her".into()) };
+/// let status = put_profile(user, State(state), Json(body)).await.unwrap();
+/// assert_eq!(status, axum::http::StatusCode::NO_CONTENT);
+/// let record = repo.user_by_id(id).await.unwrap().unwrap();
+/// assert_eq!(record.colour.as_deref(), Some("#336699"));
+/// # }
+/// ```
+pub async fn put_profile(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<ProfileRequest>,
+) -> Result<StatusCode, AppError> {
+    if let Some(colour) = body.colour.as_deref() {
+        crate::data::engine::geometry::validate_hex_color(colour)
+            .map_err(AppError::Unprocessable)?;
+    }
+    let pronouns = match body.pronouns.as_deref() {
+        Some(raw) => validate_pronouns(raw)?,
+        None => None,
+    };
+    state
+        .repo
+        .set_profile(user.id, body.colour.as_deref(), pronouns.as_deref())
+        .await?;
+    state
+        .ws
+        .rooms
+        .broadcast_member_profile(state.repo.as_ref(), user.id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// PUT /api/account/avatar — any authenticated account sets its OWN avatar from the raw request
+/// body. The route layer caps the body at `MAX_AVATAR_BYTES` (413 beyond it, before this
+/// handler runs). The content type is sniffed from the bytes with `detect_image_type`, never
+/// taken from the request, and must be PNG, JPEG or WebP; the bytes must then decode under
+/// the asset pipeline's decode bound (`check_decodable`), so a decompression bomb is refused
+/// before it is stored. Either failure is `AppError::Unprocessable` (422). The avatar lives on
+/// the `users` row, not in the per-world asset store, so one avatar serves every world the
+/// account belongs to.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::body::Bytes;
+/// use axum::extract::State;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::AuthUser;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::put_avatar;
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let id = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// let user = AuthUser { id, username: "gm".into(), role: ServerRole::User };
+/// // Not an image: refused with 422.
+/// assert!(put_avatar(user, State(state), Bytes::from_static(b"not an image")).await.is_err());
+/// # }
+/// ```
+pub async fn put_avatar(
+    user: AuthUser,
+    State(state): State<AppState>,
+    body: axum::body::Bytes,
+) -> Result<StatusCode, AppError> {
+    let content_type = crate::http::assets::detect_image_type(&body)
+        .filter(|t| AVATAR_CONTENT_TYPES.contains(t))
+        .ok_or_else(|| {
+            AppError::Unprocessable("avatar must be a PNG, JPEG or WebP image".into())
+        })?;
+    let probe = body.clone();
+    tokio::task::spawn_blocking(move || crate::data::asset::process::check_decodable(&probe))
+        .await
+        .map_err(|_| AppError::Internal)?
+        .map_err(|e| AppError::Unprocessable(format!("avatar image cannot be decoded: {e}")))?;
+    state
+        .repo
+        .set_avatar(user.id, Some((&body, content_type)))
+        .await?;
+    state
+        .ws
+        .rooms
+        .broadcast_member_profile(state.repo.as_ref(), user.id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// DELETE /api/account/avatar — clears the caller's OWN avatar. Idempotent: clearing an absent
+/// avatar is also 204.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::State;
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::AuthUser;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::delete_avatar;
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let id = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// let user = AuthUser { id, username: "gm".into(), role: ServerRole::User };
+/// let status = delete_avatar(user, State(state)).await.unwrap();
+/// assert_eq!(status, axum::http::StatusCode::NO_CONTENT);
+/// # }
+/// ```
+pub async fn delete_avatar(
+    user: AuthUser,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    state.repo.set_avatar(user.id, None).await?;
+    state
+        .ws
+        .rooms
+        .broadcast_member_profile(state.repo.as_ref(), user.id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// GET /api/worlds/{id}/members/{user}/avatar — a member's avatar bytes. Scoped under the world
+/// route family so the roster's own visibility boundary applies: the caller must be a member of
+/// the world (`permission_context`, 403 otherwise) AND the target must also be a member of that
+/// world, else 404 — the same answer as "no avatar", so the route cannot be used to learn which
+/// accounts share a world with someone else. The stored sniffed content type is served with
+/// `nosniff`; `no-cache` makes a changed avatar visible on the next load.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main] async fn main() {
+/// use axum::extract::{Path, State};
+/// use shadowcat::auth::role::ServerRole;
+/// use shadowcat::auth::session::AuthUser;
+/// use shadowcat::data::repository::Repository;
+/// use shadowcat::data::sqlite::SqliteRepository;
+/// use shadowcat::http::routes::get_member_avatar;
+/// use shadowcat::http::AppState;
+///
+/// let repo = std::sync::Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+/// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+/// let world = repo.create_world_owned("test", gm, 0).await.unwrap();
+/// let state = AppState {
+///     repo,
+///     config: std::sync::Arc::new(shadowcat::config::Config::default()),
+///     setup_token: None,
+///     initialized: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+///     ws: shadowcat::ws::WsState::new(),
+///     upload_rate: std::sync::Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
+///     uploads: std::sync::Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
+///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
+///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
+///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
+/// };
+/// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
+/// // The GM is a member but has set no avatar: 404.
+/// assert!(get_member_avatar(user, State(state), Path((world.id, gm))).await.is_err());
+/// # }
+/// ```
+pub async fn get_member_avatar(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path((world, target)): Path<(Uuid, Uuid)>,
+) -> Result<axum::response::Response, AppError> {
+    use axum::response::IntoResponse;
+    state
+        .repo
+        .permission_context(world, user.id, user.role)
+        .await?;
+    if state.repo.member_role(world, target).await?.is_none() {
+        return Err(AppError::NotFound);
+    }
+    let (bytes, content_type) = state
+        .repo
+        .avatar_for(target)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, content_type),
+            (
+                axum::http::header::X_CONTENT_TYPE_OPTIONS,
+                "nosniff".to_owned(),
+            ),
+            (
+                axum::http::header::CACHE_CONTROL,
+                "private, no-cache".to_owned(),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 /// Identifies the target of a membership write.
@@ -1367,6 +2034,10 @@ pub struct AddMemberRequest {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let body = AddMemberRequest { user: pl, role: WorldRole::Player };
@@ -1385,6 +2056,16 @@ pub async fn add_member(
         .repo
         .upsert_member(world, body.user, body.role)
         .await?;
+    // The seat is committed; a failed announcement must not report the seating as failed. The
+    // member then appears for connected clients at their next `Welcome`.
+    if let Err(e) = state
+        .ws
+        .rooms
+        .announce_member_seated(state.repo.as_ref(), world, body.user)
+        .await
+    {
+        tracing::warn!(?e, %world, user = %body.user, "member seated announcement failed");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1526,6 +2207,10 @@ impl From<crate::data::sqlite::InviteRecord> for InviteEntry {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let body = CreateInviteRequest { role: WorldRole::Player };
@@ -1599,6 +2284,10 @@ pub async fn create_invite(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let invites = list_invites(user, State(state), Path(world.id)).await.unwrap();
@@ -1647,6 +2336,10 @@ pub async fn list_invites(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let result = revoke_invite(user, State(state), Path((world.id, uuid::Uuid::new_v4()))).await;
@@ -1743,6 +2436,10 @@ pub struct AcceptInviteRequest {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: pl, username: "pl".into(), role: ServerRole::User };
 /// let body = AcceptInviteRequest { code: minted.code };
@@ -1815,6 +2512,16 @@ pub async fn accept_invite(
     else {
         return Err(AppError::NotFound);
     };
+    // The invite is already burned; a failed announcement must not report the redemption as
+    // failed. The member then appears for connected clients at their next `Welcome`.
+    if let Err(e) = state
+        .ws
+        .rooms
+        .announce_member_seated(state.repo.as_ref(), seated.world, user.id)
+        .await
+    {
+        tracing::warn!(?e, world = %seated.world, user = %user.id, "member seated announcement failed");
+    }
     Ok(Json(WorldEntry {
         id: seated.world,
         name: seated.world_name,
@@ -1854,6 +2561,10 @@ pub async fn accept_invite(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let result = remove_member(user, State(state), Path((world.id, pl))).await;
@@ -1901,6 +2612,10 @@ pub async fn remove_member(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let doc = Document {
@@ -1917,7 +2632,7 @@ pub async fn remove_member(
 ///     parent_id: None,
 ///     engine: Some(serde_json::json!({
 ///         "displayName": "Player Dragon",
-///         "visual": { "kind": "image", "asset": "dragon.png" },
+///         "visual": { "kind": "image", "asset": "77777777-7777-7777-7777-777777777777" },
 ///         "size": { "w": 1.0, "h": 1.0 },
 ///         "shape": "square",
 ///         "faction": null,
@@ -1986,6 +2701,10 @@ pub struct DocQuery {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let q = DocQuery { r#type: "actor".into() };
@@ -2097,6 +2816,10 @@ pub struct WorldSnapshot {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let snapshot = world_snapshot(user, State(state), Path(world.id)).await.unwrap();
@@ -2204,6 +2927,10 @@ fn by_id_not_found(e: crate::data::DataError) -> AppError {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let result = get_document(user, State(state), Path(uuid::Uuid::new_v4())).await;
@@ -2309,7 +3036,7 @@ pub struct PatchRequest {
 ///     parent_id: None,
 ///     engine: Some(serde_json::json!({
 ///         "displayName": "Player Dragon",
-///         "visual": { "kind": "image", "asset": "dragon.png" },
+///         "visual": { "kind": "image", "asset": "77777777-7777-7777-7777-777777777777" },
 ///         "size": { "w": 1.0, "h": 1.0 },
 ///         "shape": "square",
 ///         "faction": null,
@@ -2335,6 +3062,10 @@ pub struct PatchRequest {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let body = PatchRequest {
@@ -2419,7 +3150,7 @@ pub async fn patch_document(
 ///     parent_id: None,
 ///     engine: Some(serde_json::json!({
 ///         "displayName": "Player Dragon",
-///         "visual": { "kind": "image", "asset": "dragon.png" },
+///         "visual": { "kind": "image", "asset": "77777777-7777-7777-7777-777777777777" },
 ///         "size": { "w": 1.0, "h": 1.0 },
 ///         "shape": "square",
 ///         "faction": null,
@@ -2445,6 +3176,10 @@ pub async fn patch_document(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let cmd = delete_document(user, State(state), Path(doc_id)).await.unwrap();
@@ -2544,6 +3279,10 @@ fn validate_grants(defaults: &WorldCapDefaults) -> Result<(), AppError> {
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let defaults = get_world_capability_defaults(user, State(state), Path(world.id)).await.unwrap();
@@ -2589,6 +3328,10 @@ pub async fn get_world_capability_defaults(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let result = set_world_capability_defaults(user, State(state), Path(world.id), Json(WorldCapDefaults::default())).await;
@@ -2640,6 +3383,10 @@ const MAX_CAPABILITY_REQUIREMENTS: usize = 256;
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let reqs = get_world_capability_requirements(user, State(state), Path(world.id)).await.unwrap();
@@ -2685,6 +3432,10 @@ pub async fn get_world_capability_requirements(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let reqs = vec![CapabilityRequirement {
@@ -2857,6 +3608,10 @@ fn validate_contract_declarations(decls: &[ContractDeclaration]) -> Result<(), A
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let decls = get_world_contract_declarations(user, State(state), Path(world.id)).await.unwrap();
@@ -2902,6 +3657,10 @@ pub async fn get_world_contract_declarations(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let decls = vec![ContractDeclaration {
@@ -3105,6 +3864,10 @@ fn validate_schema_declarations(decls: &[SchemaDeclaration]) -> Result<(), AppEr
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let decls = get_world_schema_declarations(user, State(state), Path(world.id)).await.unwrap();
@@ -3150,6 +3913,10 @@ pub async fn get_world_schema_declarations(
 ///     auth_throttle: std::sync::Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
 ///     write_barrier: std::sync::Arc::new(tokio::sync::RwLock::new(())),
 ///     preview_fetch_locks: std::sync::Arc::new(dashmap::DashMap::new()),
+///     file_permits: std::sync::Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
+///     tls: shadowcat::tls::TlsRuntime::disabled(),
+///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
+///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
 /// };
 /// let user = AuthUser { id: gm, username: "gm".into(), role: ServerRole::User };
 /// let decls = vec![SchemaDeclaration {

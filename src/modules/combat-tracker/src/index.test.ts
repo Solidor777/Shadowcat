@@ -28,7 +28,7 @@ describe("combatTracker module", () => {
     expect(list.length).toBe(1);
     expect(list[0].id).toBe("combat-tracker:panel");
     expect(list[0].order).toBe(2);
-    expect(list[0].panel?.icon).toBe("⚔️");
+    expect(list[0].panel?.icon).toBe("combat");
     expect(list[0].panel?.labelKey).toBe("combatTracker.tab");
     expect(list[0].panel?.defaultPlacement).toBeUndefined();
     expect(list[0].panel?.badge).toBeInstanceOf(TurnBadge);

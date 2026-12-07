@@ -1,11 +1,75 @@
-import { test, expect, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/svelte";
+import { test, expect, afterEach, vi } from "vitest";
+import { render, cleanup, screen } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import Layout from "./Layout.svelte";
 import layoutSource from "./Layout.svelte?raw";
 import OverlayProbe from "./__fixtures__/OverlayProbe.svelte";
 
 afterEach(() => cleanup());
+
+/** Resolves after one animation frame, once pending mutation records have been delivered.
+ * @returns A promise that settles on the next frame.
+ * @example
+ * await nextFrame();
+ */
+async function nextFrame(): Promise<void> {
+  await Promise.resolve();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+test("the first focusable element is the skip link to the panels, and only its own target exists", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const first = container.querySelector("a[href], button, input, [tabindex]") as HTMLAnchorElement;
+  expect(first.textContent?.trim()).toBe("Skip to panels");
+  expect(first.getAttribute("href")).toBe("#sc-panels");
+  expect(container.querySelector(".main")?.id).toBe("sc-panels");
+  expect(screen.queryByText("Skip to map")).toBeNull();
+  expect(screen.queryByText("Skip to chat")).toBeNull();
+});
+
+test("a skip link to chat follows the panels link while its target exists in the document", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const chat = document.createElement("div");
+  chat.id = "sc-chat";
+  document.body.appendChild(chat);
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
+  const links = [...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim());
+  expect(links).toEqual(["Skip to panels", "Skip to chat"]);
+  chat.remove();
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
+});
+
+test("a skip link shows only while its target is rendered, and follows later visibility changes", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const slot = document.createElement("div");
+  slot.style.display = "none";
+  const chat = document.createElement("div");
+  chat.id = "sc-chat";
+  slot.appendChild(chat);
+  document.body.appendChild(slot);
+  await nextFrame();
+  expect(screen.queryByText("Skip to chat")).toBeNull();
+  slot.style.display = "";
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
+  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat"]);
+  slot.style.display = "none";
+  await nextFrame();
+  await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
+  slot.remove();
+});
+
+test("activating a skip link focuses its target and leaves the hash router's location alone", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const before = location.hash;
+  const link = container.querySelector("a.skip-link") as HTMLAnchorElement;
+  const notPrevented = link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  expect(notPrevented).toBe(false);
+  expect(location.hash).toBe(before);
+  expect(document.activeElement).toBe(container.querySelector("#sc-panels"));
+});
 
 test("renders the four region cells inside the layout grid", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
@@ -65,6 +129,15 @@ test("renders overlay-surface contributions outside the layout grid", async () =
 // (`min-height: 44px`, the mobile touch-target floor) hosted in the statusbar row would
 // otherwise do. Enumerated so a region added to either row without the cap fails here
 // rather than in a real layout.
+// The compact grid's single column is `1fr`, i.e. `minmax(auto, 1fr)`: it grows to the widest item's minimum
+// content width, so the top bar's flex children (all `min-width: 0`) never shrink and the row pushes its
+// last control past a phone's edge. A zero minimum on the track is the horizontal twin of the growth cap.
+// jsdom applies no component styles, so the rule is read from the source.
+test("the compact column track has a zero minimum so the top bar's children can shrink", () => {
+  const rule = layoutSource.match(/\.layout\.compact\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(rule).toMatch(/grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*;/);
+});
+
 test("every region carrying the growth cap enforces it, 1fr row and fixed-row alike", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
   for (const selector of [".main", ".toolrail", ".statusbar"]) {
@@ -106,29 +179,34 @@ test("the statusbar's growth cap holds with an oversized (touch-target-floor) ch
   expect(["hidden", "auto", "scroll", "clip"]).toContain(overflowY);
 });
 
-// jsdom performs no real layout, so the toolrail column's actual pixel width can't be read via
-// getComputedStyle — it echoes the declared calc()/var() expression back unresolved (confirmed
-// against a runtime probe render). This test instead reads the declared formula from source and
-// evaluates it against the `--input-height-coarse`/`--space-1` token values (duplicated here as
-// literals, mirroring their declared pixel values in the shell's shared `:root` primitives — a
-// cross-package raw import of that stylesheet resolves to an empty string under this package's
-// vitest/Vite pipeline, so the numbers can't be sourced live without that fragility instead).
-test("the toolrail column derives from the touch-target floor, wide enough after its border for a full touch target", () => {
-  const touchTargetPx = 44; // --input-height-coarse
-  const space1Px = 4; // --space-1 (0.25rem at the shell's 16px root font-size)
+// jsdom performs no real layout, so the column's pixel width can't be read here: the grid reads the
+// one `--toolrail-width` token (declared and size-checked in the shell's `toolrailWidth` styles test).
+test("the toolrail column reads the one --toolrail-width token, and the cell draws its own right border", () => {
+  expect(layoutSource).toMatch(/grid-template-columns:\s*var\(--toolrail-width\)\s+1fr;/);
+  expect(layoutSource).toMatch(/\.toolrail\s*\{[^}]*border-right:\s*1px/);
+});
 
-  const columnMatch = layoutSource.match(
-    /grid-template-columns:\s*calc\(var\(--input-height-coarse\)\s*\+\s*var\(--space-1\)\s*\*\s*(\d+)\s*\+\s*(\d+)px\)\s+1fr;/,
-  );
-  expect(columnMatch, "expected the toolrail column to derive from var(--input-height-coarse)").toBeTruthy();
-  const paddingMultiplier = Number(columnMatch![1]);
-  const borderPx = Number(columnMatch![2]);
-  const columnWidthPx = touchTargetPx + space1Px * paddingMultiplier + borderPx;
+// jsdom resolves no scoped Svelte styles, so the vertical-scroll cue is read from the declared rule.
+test("the toolrail's inner scroller scrolls vertically and hides its scrollbar so the 44px buttons keep their width", () => {
+  const rule = layoutSource.match(/\.toolrail-scroll\s*\{([^}]*)\}/)![1];
+  expect(rule).toMatch(/overflow-y:\s*auto/);
+  // A classic scrollbar would take its width from the touch-target-sized content box.
+  expect(rule).toMatch(/scrollbar-width:\s*none/);
+});
 
-  const cellBorderMatch = layoutSource.match(/\.toolrail\s*\{[^}]*border-right:\s*(\d+)px/);
-  expect(cellBorderMatch, "expected `.toolrail`'s own border-right width").toBeTruthy();
-  const cellBorderPx = Number(cellBorderMatch![1]);
+test("the toolrail paints no scroll-shadow gradient; the scroll fade is its one cue", () => {
+  const rule = layoutSource.match(/\.toolrail\s*\{([^}]*)\}/)![1];
+  expect(rule).not.toMatch(/linear-gradient|background-attachment/);
+});
 
-  const contentBoxPx = columnWidthPx - cellBorderPx;
-  expect(contentBoxPx).toBeGreaterThanOrEqual(touchTargetPx);
+test("a toolrail taller than its cell fades its bottom edge", async () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const rail = container.querySelector(".toolrail") as HTMLElement;
+  for (const el of [rail, ...rail.querySelectorAll<HTMLElement>("*")]) {
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, writable: true, value: 0 });
+    el.dispatchEvent(new Event("scroll"));
+  }
+  await vi.waitFor(() => expect(rail.matches("[data-fade-bottom]") || rail.querySelector("[data-fade-bottom]") !== null).toBe(true));
 });

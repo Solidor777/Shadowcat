@@ -63,6 +63,5 @@ dist-docs/
 docs/site/.vitepress/cache/
 docs/site/.vitepress/dist/
 
-# Kimi Code plugin shim + per-repo agent copies (local install artifacts)
-.claude/kimi.plugin.json
-.kimi-code/
+# The UX walk suite regenerates this folder; its label comes from UX_WALK_LABEL (POSIX: UX_WALK_LABEL=before pnpm ux:walk:run; PowerShell: $env:UX_WALK_LABEL="before"; pnpm ux:walk:run).
+/docs/ux-audit/media/

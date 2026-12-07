@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { tick } from "svelte";
+  import { getAppContext, EmptyState, LiveRegion, Select, TextBox, copyText } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
@@ -17,7 +18,7 @@
   // band, revoke it if it goes astray. The GM never names an account — naming
   // one would make the membership route a username-existence oracle — so the
   // invited user redeems the code from their own session.
-  const { t, role, world } = getAppContext();
+  const { t, role, world, notify } = getAppContext();
 
   const ROLES: WorldRole[] = ["player", "spectator", "gm"];
 
@@ -29,6 +30,35 @@
   // The code is shown exactly once: the server stores only a hash of it, so it
   // is unrecoverable after this render.
   let minted = $state<string | null>(null);
+  // The minted-result block; scrolled into view when a code appears so the
+  // one-time code is not left below the fold.
+  let resultEl = $state<HTMLElement | null>(null);
+  // The code's read-only field; selected when the clipboard write fails so a manual copy is one gesture.
+  let codeEl = $state<HTMLTextAreaElement | undefined>(undefined);
+  // True after a failed copy; shows the manual-copy line.
+  let copyFailed = $state(false);
+  // The text the live region announces; written when a result arrives so assistive technology
+  // reads it once (the visible status lines carry no live-region attributes).
+  let announcement = $state("");
+
+  $effect(() => {
+    if (minted && resultEl) resultEl.scrollIntoView({ block: "nearest" });
+  });
+
+  /**
+   * Shows an error and announces its text through the live region.
+   * @param reason The caught value; an `Error`'s message is used, anything else is stringified.
+   * @returns Nothing.
+   * @example
+   * ```
+   * // private function; not part of the public API — called from each catch below
+   * fail(new Error("offline"));
+   * ```
+   */
+  function fail(reason: unknown): void {
+    error = reason instanceof Error ? reason.message : String(reason);
+    announcement = t("settings.invites.error", { message: error });
+  }
 
   /**
    * Re-reads this GM's invite list and the world roster from the server. Not
@@ -67,7 +97,7 @@
     const failed = [gotInvites, gotMembers].find((r) => r.status === "rejected");
     if (failed) {
       const reason = (failed as PromiseRejectedResult).reason;
-      error = reason instanceof Error ? reason.message : String(reason);
+      fail(reason);
     }
   }
   if (role === "gm") void refresh();
@@ -77,7 +107,8 @@
    * list. `minted` is set from the response's `code` — the only point in
    * this component's life the plaintext code exists (see the `minted`
    * declaration above: only its hash is persisted).
-   * @param e The form's submit event; only `preventDefault` is used.
+   * @param e The form's submit event; only `preventDefault` is used. Omitted when the empty
+   *   state's button calls it.
    * @returns Resolves once `minted`/`error`/`invites` reflect the outcome;
    *   never rejects.
    * @example
@@ -87,19 +118,52 @@
    * await mint(submitEvent);
    * ```
    */
-  async function mint(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function mint(e?: SubmitEvent): Promise<void> {
+    e?.preventDefault();
     busy = true;
     error = null;
+    // The cleared text is flushed to the region before the result is written, so an identical
+    // result is a change and is announced again.
+    announcement = "";
+    await tick();
     minted = null;
+    copyFailed = false;
     try {
       minted = (await createWorldInvite(world, worldRole)).code;
+      announcement = t("settings.invites.minted");
       await refresh();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      fail(err);
     } finally {
       busy = false;
     }
+  }
+
+  /**
+   * Copies the minted code with the shared `copyText` helper, which also works on plain-HTTP LAN
+   * pages. Success is announced through the notification host; failure shows the manual-copy line
+   * and selects the code field.
+   * @returns Resolves once the outcome is shown; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Copy button
+   * await copyCode();
+   * ```
+   */
+  async function copyCode(): Promise<void> {
+    if (minted === null) return;
+    copyFailed = false;
+    // Flush the cleared text first so a repeated copy failure re-announces.
+    announcement = "";
+    await tick();
+    if (await copyText(minted)) {
+      notify(t("settings.invites.copied"));
+      return;
+    }
+    copyFailed = true;
+    announcement = t("settings.invites.copyFailed");
+    codeEl?.focus();
+    codeEl?.select();
   }
 
   /**
@@ -118,11 +182,14 @@
    */
   async function revoke(id: string): Promise<void> {
     error = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
     try {
       await revokeWorldInvite(world, id);
       await refresh();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      fail(err);
     }
   }
 
@@ -180,20 +247,41 @@
 </script>
 
 {#if role === "gm"}
-  <section class="invite-manager">
-    <h3>{t("settings.invites.title")}</h3>
+  <section class="invite-manager" data-tour="settings.invites">
+    <h3 class="section-title">{t("settings.invites.title")}</h3>
+    <LiveRegion message={announcement} />
     <form onsubmit={mint}>
-      <label>
+      <div>
         {t("settings.invites.role")}
-        <select bind:value={worldRole}>
-          {#each ROLES as r (r)}<option value={r}>{r}</option>{/each}
-        </select>
-      </label>
-      <button type="submit" disabled={busy}>{t("settings.invites.mint")}</button>
+        <Select
+          label={t("settings.invites.role")}
+          options={ROLES.map((r) => ({ value: r, label: r }))}
+          value={worldRole}
+          onchange={(next) => (worldRole = next as WorldRole)}
+        />
+      </div>
+      <button type="submit" class="btn-primary" disabled={busy}>{t("settings.invites.mint")}</button>
     </form>
     {#if minted}
-      <p class="ok">{t("settings.invites.minted")}</p>
-      <input class="code" readonly value={minted} aria-label={t("settings.invites.code")} />
+      <div class="result" bind:this={resultEl}>
+        <p class="ok">{t("settings.invites.minted")}</p>
+        <!-- A textarea wraps the 65-character code instead of clipping it;
+             focusing selects it so the GM can copy without a clipboard API
+             (plain-HTTP LAN has none). -->
+        <TextBox
+          class="code"
+          readonly
+          rows={3}
+          aria-label={t("settings.invites.code")}
+          value={minted}
+          bind:element={codeEl}
+          onfocus={(e) => e.currentTarget.select()}
+        />
+        <button type="button" onclick={copyCode}>{t("settings.invites.copy")}</button>
+        {#if copyFailed}
+          <p class="error">{t("settings.invites.copyFailed")}</p>
+        {/if}
+      </div>
     {/if}
     {#if error}
       <p class="error">{t("settings.invites.error", { message: error })}</p>
@@ -203,18 +291,34 @@
         <li>
           <span>{invite.role} — {status(invite)}</span>
           {#if !spent(invite)}
-            <button type="button" onclick={() => revoke(invite.id)}>
+            <button type="button" class="btn-danger" onclick={() => revoke(invite.id)}>
               {t("settings.invites.revoke")}
             </button>
           {/if}
         </li>
       {/each}
-      {#if invites.length === 0}<li class="empty">{t("settings.invites.empty")}</li>{/if}
+      {#if invites.length === 0}
+        <li class="empty">
+          <EmptyState
+            icon="ticket"
+            message={t("settings.invites.empty")}
+            actionLabel={t("settings.invites.emptyAction")}
+            onaction={() => {
+              if (!busy) void mint();
+            }}
+          />
+        </li>
+      {/if}
     </ul>
-    <h3>{t("settings.invites.members")}</h3>
+    <h3 class="section-title">{t("settings.invites.members")}</h3>
     <!-- A redemption happens in the invitee's session, so nothing here can
          observe it: the GM re-reads on demand. -->
-    <button type="button" onclick={() => refresh()}>{t("settings.invites.refresh")}</button>
+    <button type="button" onclick={async () => {
+      // Flush the cleared text first so a repeated failure re-announces.
+      announcement = "";
+      await tick();
+      await refresh();
+    }}>{t("settings.invites.refresh")}</button>
     <ul>
       {#each members as member (member.user)}
         <li><span>{member.username} — {member.role}</span></li>
@@ -226,36 +330,53 @@
 <style lang="scss">
   .invite-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
+    justify-items: start;
   }
   form {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-group);
+    justify-items: start;
+  }
+  p {
+    margin: 0;
   }
   .error {
     color: var(--danger);
   }
-  .code {
-    font-family: monospace;
+  .result {
+    display: grid;
+    gap: var(--gap-row);
+    justify-self: stretch;
+  }
+  .result :global(.sc-textbox.code) {
+    justify-self: stretch;
+  }
+  .result :global(.sc-textbox.code textarea) {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
   }
   .empty {
-    color: var(--text-muted);
+    justify-content: center;
   }
   ul {
     list-style: none;
+    margin: 0;
     padding: 0;
+    justify-self: stretch;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   li {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;
   }
-  input,
-  select,
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    .result :global(.sc-textbox textarea),
+    button {
+      min-height: 32px;
+    }
   }
 </style>

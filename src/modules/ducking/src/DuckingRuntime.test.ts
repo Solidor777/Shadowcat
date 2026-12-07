@@ -4,6 +4,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DuckSourcesController } from "./controller";
 import { DEFAULT_DUCKING_PREFERENCES } from "./duckingMirror";
 import DuckingRuntime from "./DuckingRuntime.svelte";
+import { makeBindings } from "./__fixtures__/bindings";
 
 const logger = { debug() {}, warn() {}, error() {} };
 
@@ -30,12 +31,14 @@ function audioFixture() {
     },
     setChannel: () => {},
     unlock: async () => {},
+    needsGesture: false,
     context: () => null,
     duck: { addSource, removeSource, gain: 1, depth: 0.7, setDepth: () => {} },
     playOneShot: () => {},
     serverNow: () => 0,
     transport: () => {},
     listenAs: () => {},
+    preload: () => {},
   };
   return { audio, addSource, removeSource };
 }
@@ -46,7 +49,7 @@ describe("DuckingRuntime", () => {
   });
 
   it("adds exactly the key and os-monitor duck sources on mount and wires them into the controller", () => {
-    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger);
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
     const { audio, addSource } = audioFixture();
     const context = setAppContextForTest({ audio });
     render(DuckingRuntime, { props: { controller }, context });
@@ -58,7 +61,7 @@ describe("DuckingRuntime", () => {
   });
 
   it("removes exactly the key and os-monitor sources on unmount, never the mic source before it was ever added", () => {
-    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger);
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
     const { audio, removeSource } = audioFixture();
     const context = setAppContextForTest({ audio });
     const { unmount } = render(DuckingRuntime, { props: { controller }, context });
@@ -71,7 +74,7 @@ describe("DuckingRuntime", () => {
   });
 
   it("stops the key and OS-monitor sources on unmount — the only reliably-firing teardown hook in production, since WorldSession.leave() never calls ModuleRegistry.unload()", () => {
-    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger);
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
     const keyStop = vi.spyOn(controller.key, "stop");
     const osStop = vi.spyOn(controller.osMonitor, "stop");
     const { audio } = audioFixture();
@@ -82,8 +85,22 @@ describe("DuckingRuntime", () => {
     expect(osStop).toHaveBeenCalled();
   });
 
+  it("wires the depth accessor to the audio engine's duck depth and clears it on unmount", () => {
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
+    const setDepth = vi.fn();
+    const { audio } = audioFixture();
+    const context = setAppContextForTest({ audio: { ...audio, duck: { ...audio.duck, depth: 0.35, setDepth } } });
+    const { unmount } = render(DuckingRuntime, { props: { controller }, context });
+    expect(controller.depth?.get()).toBe(0.35);
+    controller.depth?.set(0.4);
+    expect(setDepth).toHaveBeenCalledWith(0.4);
+    unmount();
+    expect(controller.depth).toBeNull();
+    controller.dispose();
+  });
+
   it("micToggle('unknown') denies enabling before the engine's AudioContext is unlocked", async () => {
-    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger);
+    const controller = new DuckSourcesController(DEFAULT_DUCKING_PREFERENCES, logger, makeBindings(new EventTarget()).bindings);
     const { audio } = audioFixture();
     const context = setAppContextForTest({ audio });
     render(DuckingRuntime, { props: { controller }, context });

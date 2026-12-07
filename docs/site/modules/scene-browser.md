@@ -11,16 +11,15 @@ players render).
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `scene-browser:panel` | `shadowcat.panel` | `SceneBrowserPanel` | order 6, icon 🗺️, labelKey `sceneBrowser.tab`, **gmOnly**, launcher-closed |
+| `scene-browser:panel` | `shadowcat.panel` | `SceneBrowserPanel` | order 6, icon `sceneBrowser`, labelKey `sceneBrowser.tab`, **gmOnly**, launcher-closed |
+| `scene-browser:tour` | `shadowcat.tour` | none (tour data) | `scene-browser.intro`: GM audience, manual (replay only, because the panel is closed by default); steps on the anchors `scene-browser.panel`, `scene-browser.create`, `scene-browser.list`, and `scene-browser.actions` (first scene row; skipped while no scene exists) |
 
 ## Components
 
 - `SceneBrowserPanel.svelte` — the list + actions.
-- `LevelsEditor.svelte` — a scene's floor authoring UI (toggled per-scene via
-  the panel's `levels-toggle` button): add/remove/edit a level's name,
-  elevation band (`[bottom, top)`), and background image. Commits the WHOLE
-  `SceneEngine.levels` array on any single edit (`structuredClone` + mutate +
-  one `/engine/levels` write) — never a per-field patch.
+- The row menu's "Levels…" entry views that scene (when it is not the viewed one)
+  and turns on the scene-tools levels tool through `ctx.scene.requestTool("levels")`;
+  the floor editor itself lives in [scene-tools](scene-tools).
 
 ## Contracts & seams
 
@@ -28,11 +27,8 @@ players render).
 - Multi-scene seams on AppContext: `viewedSceneId` (what this client renders),
   `setGmViewedScene` (GM local roam), `sceneSelection` (deep-link into
   game-settings); activation writes `world-settings.activeScene`.
-- `LevelsEditor` writes `world-settings.activeScene`'s sibling per-scene field
-  `/engine/levels` directly (no separate config document); a level's id is
-  server-opaque (`crypto.randomUUID()`, generated client-side at author time,
-  never re-derived) and is what `AppContext.viewedLevel`/`LevelSwitcher`/scene-
-  tools' elevation-band stamping all key on.
+- `ctx.scene.requestTool` — the scene-browser asks scene-tools for its levels tool; a
+  player's request is refused because the levels tool is GM only.
 
 ## Pointers
 

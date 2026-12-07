@@ -93,7 +93,6 @@
 </div>
 
 <style>
-  .sheet { padding: 0.5rem; }
   input { min-height: 44px; }
   button { min-height: 44px; min-width: 44px; }
 </style>

@@ -1,7 +1,8 @@
-//! GM placement mutation over the live HTTP surface: `PATCH` rename / move /
-//! retag with the `moved` notice, the bulk route's single transaction, the
-//! `created` notice on upload, folder delete with the reparent default and
-//! the purge option, and the folder-rename → derived-tag refresh.
+//! GM placement mutation over the live HTTP surface.
+//!
+//! The tests cover `PATCH` rename / move / retag with the `moved` notice, the bulk route's single
+//! transaction, the `created` notice on upload, folder delete with the reparent default and the
+//! purge option, and the folder-rename → derived-tag refresh.
 
 use common::{drain_until_type, spawn, Harness, PNG_1X1};
 use futures_util::StreamExt;
@@ -387,4 +388,79 @@ async fn folder_rename_refreshes_contained_assets_derived_tags() {
         after.derived_tags
     );
     assert!(has_tag(&after.derived_tags, "B"));
+}
+
+/// Milliseconds since the Unix epoch, the unit the server stamps an asset's date in.
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+}
+
+/// Overwrites an asset's stored date with `value` directly on the repository's pool.
+async fn set_stored_date(h: &Harness, id: &str, value: i64) {
+    sqlx::query("UPDATE assets SET modified_at = ? WHERE id = ?")
+        .bind(value)
+        .bind(id)
+        .execute(h.repo.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn replacing_the_file_sets_modified_at() {
+    let h = spawn().await;
+    let id = upload_png(&h, "m.png").await;
+    set_stored_date(&h, &id, 1).await;
+    let before = now_ms();
+    let res = h.replace(&id, "r.png", "image/png", PNG_1X1.to_vec()).await;
+    let after = now_ms();
+    assert_eq!(res.status(), 200, "{:?}", res.text().await);
+    let modified = get_asset(&h, &id).await.modified_at;
+    assert!(modified > 1, "{modified}");
+    assert!(modified >= before && modified <= after, "{modified}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rename_tag_move_and_favourite_leave_modified_at_unchanged() {
+    let h = spawn().await;
+    let maps = create_folder(&h, "Maps", None).await;
+    let id = upload_png(&h, "m.png").await;
+    set_stored_date(&h, &id, 1).await;
+    let patch = |body: serde_json::Value| {
+        h.client
+            .patch(format!("http://{}/api/assets/{id}", h.addr))
+            .json(&body)
+            .send()
+    };
+
+    let res = patch(serde_json::json!({ "name": "renamed.png" }))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(get_asset(&h, &id).await.modified_at, 1, "rename");
+
+    let res = patch(serde_json::json!({ "tags": ["hero"] }))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(get_asset(&h, &id).await.modified_at, 1, "tag");
+
+    let res = patch(serde_json::json!({ "folder_id": maps }))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(get_asset(&h, &id).await.modified_at, 1, "move");
+
+    // A favourite is kept in the account's stored UI state, never on the asset row.
+    h.repo
+        .merge_ui_state(
+            h.user,
+            &serde_json::json!({ "modules": { "asset-browser": { "favorites": [id] } } }),
+            64 * 1024,
+        )
+        .await
+        .unwrap();
+    assert_eq!(get_asset(&h, &id).await.modified_at, 1, "favourite");
 }

@@ -1,18 +1,24 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
+  import { duckPercent } from "./duckPercent";
+  import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
   import {
     buildPlaylistDoc,
-    listAssets,
+    getAssetMeta,
     AUDIO_STATE_DOC_TYPE,
     PLAYLIST_DOC_TYPE,
     type AudioChannelId,
     type AudioStateEngine,
     type PlayingTrack,
+    type PlaylistEngine,
+    type PlaylistTrack,
     type WireAudioOp,
     type WireDocument,
     type WireSearchHit,
     type SubscriptionHandle,
+    actorDisplayName,
+    resolveTokenActor,
   } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -20,6 +26,9 @@
   // Reactive subscription bridge: every derived below calls subscribe() before reading the
   // document store (the sheets-skill invariant — a plain read establishes no dependency).
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
+
+  /** The token the GM listens as; "" follows the GM's own token. */
+  let listenAsChoice = $state("");
 
   const CHANNELS: AudioChannelId[] = ["master", "music", "ambience", "sfx", "ui"];
   const CHANNEL_LABEL: Record<AudioChannelId, string> = {
@@ -38,28 +47,37 @@
    * spec can assert (it cannot inspect Web Audio internals). */
   const liveCount = $derived((audioState?.playing ?? []).filter((p) => p.pausedAt == null).length);
 
-  // Asset durations for the seek slider's max (the asset listing is the only client surface
-  // carrying durationMs).
+  // Asset durations in seconds for the seek slider's max, each read from its asset's own metadata
+  // the first time an entry for it plays. (A listing fetched once at mount misses an asset created
+  // after the panel opened, and a failed read is retried on the next state change.)
   let durations = $state(new Map<string, number>());
+  // Each playing asset's original file name, read by the same metadata fetch as the duration;
+  // the now-playing row falls back to it when no playlist track name resolves.
+  let fileNames = $state(new Map<string, string>());
+  const requested = new Set<string>();
+  let mounted = true;
+  $effect(() => () => {
+    mounted = false;
+  });
   $effect(() => {
-    let cancelled = false;
-    void listAssets(ctx.world)
-      .then((assets) => {
-        if (cancelled) return;
-        durations = new Map(
-          assets
-            .filter((a) => a.duration_ms != null)
-            .map((a) => [a.id, Number(a.duration_ms)]),
-        );
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    for (const p of audioState?.playing ?? []) {
+      if (requested.has(p.asset)) continue;
+      requested.add(p.asset);
+      void getAssetMeta(p.asset)
+        .then((asset) => {
+          if (!mounted) return;
+          if (asset.original_name) fileNames = new Map(fileNames).set(p.asset, asset.original_name);
+          if (asset.duration_ms != null) durations = new Map(durations).set(p.asset, Number(asset.duration_ms) / 1000);
+        })
+        .catch(() => {
+          requested.delete(p.asset);
+        });
+    }
   });
 
   // Playlists live search — the ActorsPanel $effect shape (cancel guard, handle capture,
-  // server-side docTypes filter as the ONE filter).
+  // server-side docTypes filter as the ONE filter). An empty query skips the search and lists
+  // every playlist document the store holds (see `playlists`).
   let query = $state("");
   let hits = $state<WireDocument[]>([]);
   let newName = $state("");
@@ -87,15 +105,41 @@
     };
   });
 
+  // The rows of the playlist list: search hits for a non-empty query, else every playlist
+  // document in the store (read through the subscription bridge so a new playlist appears at once).
+  const playlists = $derived.by((): WireDocument[] => {
+    subscribe();
+    return query.trim() ? hits : ctx.documents.query(PLAYLIST_DOC_TYPE);
+  });
+
   const canCreate = $derived(ctx.canCreate(PLAYLIST_DOC_TYPE));
   const isGm = $derived(ctx.role === "gm");
-  // The GM listen-as picker's candidates: every token of the viewed scene (the
-  // reactive-subscription bridge every other derived read in this panel uses).
+  // The GM's listen-as picker candidates: every token of the viewed scene, read through the
+  // reactive-subscription bridge every other derived read in this panel uses. Only the GM sees the
+  // picker (it is rendered under `isGm`), so a candidate's actor name, even for a hidden-identity
+  // token, never reaches a player.
   const sceneTokens = $derived.by((): WireDocument[] => {
     subscribe();
     const scene = ctx.viewedSceneId;
     return ctx.documents.query("token").filter((d) => d.parent_id === scene);
   });
+
+  /** The listen-as option label for a scene token: its own name, else its actor's display name,
+   * else "Token N" by its position in the list. Never the document id.
+   * @param tok The token document.
+   * @param index The token's zero-based position in the candidate list.
+   * @returns The label text.
+   * @example
+   * ```
+   * // private helper; rendered as the listen-as option text
+   * ```
+   */
+  function tokenLabel(tok: WireDocument, index: number): string {
+    if (tok.name) return tok.name;
+    const eff = resolveTokenActor(tok, ctx.documents);
+    const actorName = eff ? actorDisplayName(eff, "") : "";
+    return actorName || t("audio.listenAsToken", { n: index + 1 });
+  }
 
   // Ticks the now-playing position readout at ~1Hz — a plain `ctx.audio.serverNow()` call
   // establishes no Svelte dependency, so without this the readout only re-renders when an
@@ -135,8 +179,8 @@
     return `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
   }
 
-  /** The now-playing row's display name — the raw asset id today (a playlist track's own
-   * `name` rides the playlist document, which this panel does not join per row).
+  /** The now-playing row's display name: the playing playlist track's own `name` when it has
+   * one, else the asset's original file name, else the "Untitled track" label. Never the asset id.
    * @param p The playing entry.
    * @returns The display string.
    * @example
@@ -145,7 +189,10 @@
    * ```
    */
   function displayName(p: PlayingTrack): string {
-    return p.asset;
+    subscribe();
+    const playlist = p.playlist == null ? undefined : (ctx.documents.get(p.playlist)?.engine as PlaylistEngine | undefined);
+    const track: PlaylistTrack | undefined = playlist?.tracks?.[p.trackIndex ?? -1];
+    return track?.name || fileNames.get(p.asset) || t("audio.untitledTrack");
   }
 
   /** Send a GM `play` transport op for a playlist, with every override absent.
@@ -206,12 +253,12 @@
 
 <section class="audio-panel" data-testid="audio-panel" data-audio-playing={liveCount}>
   <p class="duck-gain" data-testid="duck-gain" data-duck-gain={ctx.audio.duck.gain}>
-    {t("audio.duckGain", { gain: ctx.audio.duck.gain.toFixed(2) })}
+    {t("audio.duckGain", { percent: duckPercent(ctx.audio.duck.gain) })}
   </p>
-  <h3>{t("audio.channelsTitle")}</h3>
+  <h3 class="section-title">{t("audio.channelsTitle")}</h3>
   {#each CHANNELS as id (id)}
     <div class="channel-row">
-      <label>
+      <label class="channel-label">
         {t(CHANNEL_LABEL[id])}
         <input
           type="range"
@@ -220,36 +267,39 @@
           step="0.05"
           data-testid={`channel-gain-${id}`}
           aria-label={t("audio.channelGainFor", { channel: t(CHANNEL_LABEL[id]) })}
-          value={ctx.audio.channels[id].gain}
-          onchange={(e) => ctx.audio.setChannel(id, { gain: Number((e.currentTarget as HTMLInputElement).value) })}
+          value={gainToSliderPosition(ctx.audio.channels[id].gain)}
+          onchange={(e) =>
+            ctx.audio.setChannel(id, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
         />
       </label>
+      <output class="channel-value" data-testid={`channel-value-${id}`}>{duckPercent(ctx.audio.channels[id].gain)}%</output>
       <button
         type="button"
         data-testid={`channel-mute-${id}`}
         aria-label={t(ctx.audio.channels[id].muted ? "audio.unmuteChannel" : "audio.muteChannel", { channel: t(CHANNEL_LABEL[id]) })}
         onclick={() => ctx.audio.setChannel(id, { muted: !ctx.audio.channels[id].muted })}
-      >{ctx.audio.channels[id].muted ? "🔇" : "🔊"}</button>
+      ><Icon svg={ctx.audio.channels[id].muted ? ICONS.muted : ICONS.audio} /></button>
     </div>
   {/each}
 
   {#if isGm}
-    <label>
+    <label class="listen-as">
       {t("audio.listenAs")}
-      <select
-        data-testid="audio-listen-as"
-        aria-label={t("audio.listenAs")}
-        onchange={(e) => ctx.audio.listenAs((e.currentTarget as HTMLSelectElement).value || null)}
-      >
-        <option value="">{t("audio.listenAsOwn")}</option>
-        {#each sceneTokens as tok (tok.id)}
-          <option value={tok.id}>{tok.name ?? tok.id}</option>
-        {/each}
-      </select>
+      <Select
+        label={t("audio.listenAs")}
+        options={[{ value: "", label: t("audio.listenAsOwn") }, ...sceneTokens.map((tok, i) => ({ value: tok.id, label: tokenLabel(tok, i) }))]}
+        value={listenAsChoice}
+        onchange={(picked) => {
+        listenAsChoice = picked;
+        ctx.audio.listenAs(picked || null);
+        }}
+        testid="audio-listen-as"
+      />
     </label>
   {/if}
 
-  <h3>{t("audio.nowPlaying")}</h3>  <ul class="now-playing">
+  <h3 class="section-title">{t("audio.nowPlaying")}</h3>
+  <ul class="now-playing">
     {#each audioState?.playing ?? [] as p (p.id)}
       <li data-testid="playing-row" data-playing-id={p.id}>
         <span class="playing-name">{displayName(p)}</span>
@@ -278,18 +328,25 @@
       </li>
     {/each}
   </ul>
+  {#if (audioState?.playing.length ?? 0) === 0}
+    <p class="empty-line" data-testid="playing-empty">{t("audio.nothingPlaying")}</p>
+  {/if}
   {#if isGm && (audioState?.playing.length ?? 0) > 0}
     <button type="button" data-testid="stop-all" onclick={() => playOp({ type: "stop_all" })}>{t("audio.stopAll")}</button>
   {/if}
 
-  <h3>{t("audio.playlists")}</h3>
+  <h3 class="section-title">{t("audio.playlists")}</h3>
   <input type="search" data-testid="playlists-search" aria-label={t("audio.search")} placeholder={t("audio.search")} bind:value={query} />
   <ul class="playlists">
-    {#each hits as hit (hit.id)}
+    {#each playlists as hit (hit.id)}
       <li data-testid="playlist-row" data-playlist-id={hit.id}>
         <span>{hit.name ?? hit.id}</span>
         {#if isGm}
-          <button type="button" data-testid="playlist-play" onclick={() => play(hit.id)}>{t("audio.play")}</button>
+          {#if (hit.engine as PlaylistEngine | undefined)?.mode === "simultaneous"}
+            <button type="button" data-testid="playlist-play-all" onclick={() => play(hit.id)}>{t("audio.playAll")}</button>
+          {:else}
+            <button type="button" data-testid="playlist-play" onclick={() => play(hit.id)}>{t("audio.play")}</button>
+          {/if}
         {/if}
         {#if ctx.canDelete(hit)}
           <button type="button" data-testid="playlist-delete" onclick={() => deletePlaylist(hit)}>{t("audio.delete")}</button>
@@ -298,8 +355,65 @@
       </li>
     {/each}
   </ul>
+  {#if playlists.length === 0 && !query.trim()}
+    <p class="empty-line" data-testid="playlists-empty">{t("audio.noPlaylists")}</p>
+  {/if}
   {#if canCreate}
     <input type="text" data-testid="playlists-name" aria-label={t("audio.newPlaylistName")} placeholder={t("audio.newPlaylistName")} bind:value={newName} />
-    <button type="button" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
+    <button type="button" class="btn-primary" data-testid="playlists-create" onclick={createPlaylist}>{t("audio.create")}</button>
   {/if}
 </section>
+
+<style lang="scss">
+  .audio-panel .section-title {
+    margin-block: var(--gap-section) var(--gap-group);
+  }
+  /* Label, slider, value readout and mute button share four columns so every slider starts at one x
+   * and ends at one x. The label is display: contents so its text and its input become the first two
+   * grid items. minmax(0, 1fr) lets the slider column shrink below its intrinsic width. */
+  .audio-panel .channel-row {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) 3.5ch auto;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .audio-panel .channel-label {
+    display: contents;
+  }
+  .audio-panel .channel-value {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The listen-as trigger shrinks and truncates inside the panel instead of sizing to its longest
+   * label; min-width: 0 lets the flex item go below its content width. */
+  .audio-panel .listen-as {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    min-width: 0;
+  }
+  .audio-panel .listen-as :global(.sc-select),
+  .audio-panel .listen-as :global(select) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .audio-panel input[type="range"] {
+    accent-color: var(--accent);
+  }
+  .audio-panel input[type="range"]::-webkit-slider-runnable-track {
+    background: var(--surface-overlay);
+  }
+  .audio-panel input[type="range"]::-moz-range-track {
+    background: var(--surface-overlay);
+  }
+  .audio-panel .now-playing,
+  .audio-panel .playlists {
+    list-style: none;
+    padding: 0;
+  }
+  .audio-panel .playing-pos {
+    margin-inline-start: var(--gap-group);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

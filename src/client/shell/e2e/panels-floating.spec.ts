@@ -1,4 +1,4 @@
-import { test, expect, login, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { COOLDOWN_MS } from "../src/lib/uiStatePersistCooldown";
 
@@ -23,11 +23,13 @@ async function enterFreshWorld(
   );
 }
 
-/** Opens the chat tab's per-tab command menu (the `⋮` button the tab renderer
- * appends) and clicks one command item. */
+/** Opens the command menu of the group holding the chat tab (the `⋮` button in its header, which
+ * acts on the group's active panel) and clicks one command item. */
 async function chatTabMenu(page: Page, commandTestId: string): Promise<void> {
   const chatTab = page.locator(".dv-tab", { hasText: "Chat" }).first();
-  await chatTab.locator(".sc-tab-menu-btn").click();
+  // The header menu acts on the group's active panel, so activate Chat first.
+  await chatTab.click();
+  await page.locator(".dv-groupview", { has: chatTab }).locator(".sc-group-menu-btn").click();
   await page.getByTestId(commandTestId).click();
 }
 
@@ -72,6 +74,66 @@ function chatFloating(layout: unknown): FloatingEntry | undefined {
     ?.expanded;
   return expanded?.floating?.find((f) => f.id === "chat:panel");
 }
+
+// A floating window has no separate drag strip: its tab row's empty space
+// moves it, and the moved rect keeps its size and survives a reload.
+test("dragging a floating window by its tab row moves it, keeps its size, and survives a reload", async ({
+  page,
+  account,
+}) => {
+  await enterFreshWorld(page, "Floating Drag World", account);
+
+  const floatPut = layoutPut(page, (l) => chatFloating(l) !== undefined);
+  await chatTabMenu(page, "panel-menu-float");
+  const dialog = page.locator('[role="dialog"]');
+  await expect(dialog).toBeVisible();
+  const floated = ((await floatPut).request().postDataJSON() as {
+    worlds: Record<string, { panelLayout: unknown }>;
+  }).worlds;
+  const initial = Object.values(floated)
+    .map((w) => chatFloating(w.panelLayout))
+    .find((r) => r !== undefined)!;
+  const before = (await dialog.boundingBox())!;
+  const handle = (await dialog.locator(".dv-void-container").boundingBox())!;
+  const startX = handle.x + handle.width / 2;
+  const startY = handle.y + handle.height / 2;
+
+  const dragPut = layoutPut(page, (l) => {
+    const f = chatFloating(l);
+    return f !== undefined && Math.abs(f.rect.x - initial.rect.x - 120) < 1;
+  });
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  // The window follows the pointer's travel from the first move event after the press, so a
+  // zero-distance move first pins that origin to the press point.
+  await page.mouse.move(startX, startY);
+  await page.mouse.move(startX + 120, startY + 80, { steps: 10 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await dialog.boundingBox())!.x)
+    .toBeCloseTo(before.x + 120, 0);
+  const after = (await dialog.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y + 80, 0);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  expect(after.height).toBeCloseTo(before.height, 0);
+  await dragPut;
+
+  await page.reload();
+  await expect(page.locator(".stage-host")).toHaveAttribute(
+    "data-render-ready",
+    "true",
+    {
+      timeout: 30_000,
+    },
+  );
+  const restoredDialog = page.locator('[role="dialog"]');
+  await expect(restoredDialog).toBeVisible();
+  await expect
+    .poll(async () => (await restoredDialog.boundingBox())!.x)
+    .toBeCloseTo(after.x, 0);
+  const restored = (await restoredDialog.boundingBox())!;
+  expect(restored.y).toBeCloseTo(after.y, 0);
+});
 
 // Keyboard resize is a command path over the same `resizeFloating` op a
 // pointer drag emits: the focused floating dialog turns Ctrl+ArrowRight into
@@ -283,4 +345,45 @@ test("the restore action reopens a multi-panel arrangement into one window hosti
   // persisted one window record listing both panels.
   await restoredPut;
   await restored.close();
+});
+
+// A sheet kind declares its default size per device class and remembers the size it was last
+// resized to: the note sheet's window opens at the bigger default, a keyboard resize (the same
+// `resizeFloating` op a pointer drag emits) is stored under `global.sheetSizes`, and the next
+// note sheet's window opens at that size.
+test("a sheet opens at its bigger default and reopens at the size it was resized to", async ({
+  page,
+  account,
+}) => {
+  // A window wide and tall enough that the built-in default fits the floating area beside the docked panels.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await enterFreshWorld(page, "Sheet Size World", account);
+
+  /** The floating window (the frame's dialog) that holds the sheet whose own dialog shows `title`. */
+  const frameOf = (title: string) =>
+    page.locator('[role="dialog"]').filter({ has: page.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: title }) });
+
+  await openPanel(page, "notes:panel");
+  await page.getByTestId("notes-name").fill("Session 1");
+  await page.getByTestId("notes-create").click();
+  const first = frameOf("Session 1");
+  await expect(first).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await first.boundingBox())?.width).toBe(760);
+  await expect.poll(async () => (await first.boundingBox())?.height).toBe(820);
+
+  const sizePut = page.waitForResponse((r) => {
+    if (!/\/api\/me\/ui-state$/.test(r.url()) || r.request().method() !== "PUT" || !r.ok()) return false;
+    const body = r.request().postDataJSON() as { global?: { sheetSizes?: Record<string, { w: number }> } };
+    return Object.values(body?.global?.sheetSizes ?? {}).some((s) => s.w === 768);
+  });
+  await first.focus();
+  await page.keyboard.press("Control+ArrowRight");
+  await sizePut;
+  await expect.poll(async () => (await first.boundingBox())?.width).toBe(768);
+
+  await page.getByTestId("notes-name").fill("Session 2");
+  await page.getByTestId("notes-create").click();
+  const second = frameOf("Session 2");
+  await expect(second).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await second.boundingBox())?.width).toBe(768);
 });

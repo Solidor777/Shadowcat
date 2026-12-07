@@ -1,0 +1,36 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/svelte";
+import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DocumentStore, buildWorldSettingsDoc, type WorldSettingsEngine } from "@shadowcat/core";
+import AudioSettings from "./AudioSettings.svelte";
+
+/** Renders the category over a world-settings document.
+ * @returns The `setAudio` spy.
+ * @example
+ * renderCategory({ audio: { spatial: false } });
+ */
+function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
+  const setAudio = vi.fn();
+  const doc = buildWorldSettingsDoc("w1", engine, "ws1");
+  render(AudioSettings, {
+    context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore() }),
+    props: { wsys: doc.engine as WorldSettingsEngine, setAudio, setPauseAudio: vi.fn() },
+  });
+  return setAudio;
+}
+
+describe("AudioSettings", () => {
+  it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
+    renderCategory();
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(4);
+    expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
+    expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
+  });
+
+  it("shows a reset arrow for a set value, and the arrow clears just that leaf", async () => {
+    const setAudio = renderCategory({ audio: { spatial: true, occlusion: null, throughWallGain: null } });
+    expect(document.querySelectorAll(".sc-settings-row-reset")).toHaveLength(1);
+    await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.audio.spatial" }));
+    expect(setAudio).toHaveBeenCalledWith({ spatial: null });
+  });
+});

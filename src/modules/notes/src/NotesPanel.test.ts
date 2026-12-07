@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@testing-library/svelte";
+import { render, fireEvent, within } from "@testing-library/svelte";
 import { DocumentStore, buildNoteDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import NotesPanel from "./NotesPanel.svelte";
+import panelSource from "./NotesPanel.svelte?raw";
 
 const SELF = "u-self";
 
@@ -88,31 +89,50 @@ describe("NotesPanel create", () => {
   });
 });
 
+/** Opens the actions menu of the note row `id` by clicking that row's actions button.
+ * @param r The render result holding the panel.
+ * @param id The note's document id.
+ * @example
+ * ```
+ * await openRowMenu(render(NotesPanel, { context }), "n1");
+ * ```
+ */
+async function openRowMenu(r: { getAllByTestId: (id: string) => HTMLElement[] }, id: string): Promise<void> {
+  const row = r.getAllByTestId("note-row").find((el) => el.dataset.noteId === id) as HTMLElement;
+  await fireEvent.click(within(row).getAllByRole("button", { name: "notes.actions" })[0]);
+}
+
 describe("NotesPanel row gating", () => {
-  it("shows Delete for a player whose fixture canDelete returns true, never keyed on raw owner", () => {
+  it("shows Delete in the row menu for a player whose fixture canDelete returns true, never keyed on raw owner", async () => {
     const doc = buildNoteDoc("w1", "Shared", "", { id: "n1" }); // no owner stamped
     const context = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => true });
-    const { getByTestId } = render(NotesPanel, { context });
-    expect(getByTestId("note-delete")).toBeTruthy();
+    const r = render(NotesPanel, { context });
+    await openRowMenu(r, "n1");
+    expect(r.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
   });
 
-  it("hides Delete for a player whose fixture canDelete returns false", () => {
+  it("shows no row menu button for a player whose fixture canDelete returns false, as the menu would be empty", () => {
     const doc = buildNoteDoc("w1", "Shared", "", { id: "n1", owner: "someone-else" });
     const context = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => false });
-    const { queryByTestId } = render(NotesPanel, { context });
-    expect(queryByTestId("note-delete")).toBeNull();
+    const r = render(NotesPanel, { context });
+    const row = r.getAllByTestId("note-row").find((el) => el.dataset.noteId === "n1") as HTMLElement;
+    expect(within(row).queryAllByRole("button", { name: "notes.actions" })).toHaveLength(0);
   });
 
-  it("shows Move-to for a GM", () => {
+  it("shows Move-to in the row menu for a GM", async () => {
     const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
     const gmCtx = setAppContextForTest({ documents: storeWith(doc), role: "gm" });
-    expect(render(NotesPanel, { context: gmCtx }).getByTestId("note-move")).toBeTruthy();
+    const r = render(NotesPanel, { context: gmCtx });
+    await openRowMenu(r, "n1");
+    expect(r.getByRole("menuitem", { name: "Move to" })).toBeTruthy();
   });
 
-  it("hides Move-to for a non-GM", () => {
+  it("hides Move-to from the row menu for a non-GM", async () => {
     const doc = buildNoteDoc("w1", "A", "", { id: "n1" });
     const playerCtx = setAppContextForTest({ documents: storeWith(doc), role: "player", canDelete: () => true });
-    expect(render(NotesPanel, { context: playerCtx }).queryByTestId("note-move")).toBeNull();
+    const r = render(NotesPanel, { context: playerCtx });
+    await openRowMenu(r, "n1");
+    expect(r.queryByRole("menuitem", { name: "Move to" })).toBeNull();
   });
 
   it("Move-to dispatches buildMoveOp's payload with the raw stored parent", async () => {
@@ -124,10 +144,27 @@ describe("NotesPanel row gating", () => {
       role: "gm",
       dispatchIntent: (ops) => calls.push(ops),
     });
-    const { getAllByTestId, getByTestId } = render(NotesPanel, { context });
-    const moveButtons = getAllByTestId("note-move").filter((b) => b.dataset.noteId === "n1");
-    await fireEvent.click(moveButtons[0]);
-    await fireEvent.change(getByTestId("note-move-target"), { target: { value: "n2" } });
+    const r = render(NotesPanel, { context });
+    await openRowMenu(r, "n1");
+    await fireEvent.click(r.getByRole("menuitem", { name: "Move to" }));
+    expect(r.getByTestId("note-move-target").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(r.getByTestId("note-move-target"), { value: "n2" });
     expect(calls).toEqual([[{ op: "move", doc_id: "n1", parent_id: "n2", old_parent_id: null }]]);
+  });
+});
+
+describe("NotesPanel primary button", () => {
+  it("notes panel has exactly one primary button", () => {
+    const context = setAppContextForTest({ documents: storeWith(), canCreate: () => true });
+    const { container } = render(NotesPanel, { context });
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries.length).toBe(1);
+    expect(primaries[0]?.textContent).toBe("notes.newNote");
+  });
+});
+
+describe("NotesPanel layout", () => {
+  it("caps the content width so the search field and rows do not span a wide panel", () => {
+    expect(panelSource).toMatch(/\.notes \{[^}]*max-width: 40rem;/);
   });
 });

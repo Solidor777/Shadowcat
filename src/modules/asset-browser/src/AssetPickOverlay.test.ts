@@ -17,7 +17,7 @@ function pageWith(ids: string[]) {
       content_type: "image/webp",
       byte_size: 1,
       created_by: null,
-      created_at: 0,
+      modified_at: 0,
       version: 1,
       folder_id: null,
       tags: [],
@@ -74,6 +74,7 @@ test("the request's tag presets seed the filter chips", async () => {
   const c = overlay();
   void c.request({ tags: ["map"] });
   await screen.findByTestId("asset-pick-dialog");
+  await fireEvent.click(await screen.findByTestId("filter-toggle"));
   expect(await screen.findByTestId("filter-tag-remove-map")).toBeTruthy();
 });
 

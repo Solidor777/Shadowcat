@@ -10,7 +10,7 @@ toggling conditions on selected tokens. Replaceable by a game-system module.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `conditions:panel` | `shadowcat.panel` | `ConditionsPanel` | order 4, icon ✨, labelKey `conditions.tab`, launcher-closed |
+| `conditions:panel` | `shadowcat.panel` | `ConditionsPanel` | order 4, icon `conditions`, labelKey `conditions.tab`, launcher-closed |
 
 ## Components
 

@@ -3,6 +3,7 @@ import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, ShapeNod
 import type { LightingFrame } from "./lighting";
 import type { PingRing } from "./ping-view";
 import type { EmoteGlyph } from "./emote-view";
+import type { RemoteRulerPath } from "./remote-ruler-view";
 
 /** A recording DisplayBackend for unit tests — never touches Pixi/GL. */
 export class MockBackend implements DisplayBackend {
@@ -14,10 +15,19 @@ export class MockBackend implements DisplayBackend {
   background: BackgroundSpec | null = null;
   /** Last `setClearColor` value, recorded verbatim; `null` before the first call. */
   clearColor: number | null = null;
+  /** Last `setDefaultTokenArt` text, recorded verbatim; `null` before the first call. */
+  defaultTokenArtSvg: string | null = null;
   /** Count of lines passed to the last `drawGrid` call — the geometry itself is discarded. */
   gridLineCount = 0;
   /** Color passed to the last `drawGrid` call, `0xRRGGBB`. */
   gridColor: number | null = null;
+  /** Opacity passed to the last `drawGrid` call, `0..1`; `null` before the first call. */
+  gridAlpha: number | null = null;
+  /** Segments of the last `drawBoundsOutline` call, recorded verbatim; empty before the first
+   * call or after a clear. */
+  boundsOutline: LineSeg[] = [];
+  /** Color passed to the last `drawBoundsOutline` call, `0xRRGGBB`; `null` before the first call. */
+  boundsOutlineColor: number | null = null;
   /** Last `setCameraTransform` value, recorded verbatim. */
   camera: CameraTransform | null = null;
   /** Last applied visibility mask — either the last `setVisibility` input, or the
@@ -74,6 +84,8 @@ export class MockBackend implements DisplayBackend {
   pings: PingRing[] = [];
   /** Last `drawEmotes` glyphs, recorded verbatim. */
   emotes: EmoteGlyph[] = [];
+  /** Last `drawRulers` rulers, recorded verbatim. */
+  rulers: RemoteRulerPath[] = [];
   /** Last `setLighting` frame, recorded verbatim. */
   lighting: LightingFrame | null = null;
   /** The callback recorded by `startTicker`, driven manually via `runTicker` — see
@@ -88,6 +100,13 @@ export class MockBackend implements DisplayBackend {
   renderScale: number | null = null;
   /** Count of `render()` calls — the idle-skip assertion surface. */
   renderCount = 0;
+  /** The callback recorded by `setContentChangedListener`; `null` until one is set. */
+  contentChangedListener: (() => void) | null = null;
+  /** The last `setSceneVisible` value; `true` until the first call. */
+  sceneVisible = true;
+  /** What `settleLoads` returns: a test installs a promise to hold the engine's reveal, or leaves
+   * `null` for "nothing in flight". */
+  pendingLoads: Promise<boolean> | null = null;
 
   /** `DisplayBackend.ensureLayers`: records the requested z-order verbatim into `this.layers`,
    * replacing any previous value. Unlike `PixiBackend`, which idempotently creates/re-parents real
@@ -142,6 +161,20 @@ export class MockBackend implements DisplayBackend {
   setClearColor(color: number): void {
     this.clearColor = color;
   }
+  /** `DisplayBackend.setDefaultTokenArt`: records `svg` verbatim into `this.defaultTokenArtSvg`.
+   * @param svg The SVG text to record.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.setDefaultTokenArt("<svg></svg>");
+   * backend.defaultTokenArtSvg; // "<svg></svg>"
+   * ```
+   */
+  setDefaultTokenArt(svg: string): void {
+    this.defaultTokenArtSvg = svg;
+  }
   /** `DisplayBackend.drawGrid`: records only `lines.length` (as `gridLineCount`) and `color` — NOT
    * the line geometry itself. Unlike `PixiBackend`, which strokes every segment's exact
    * coordinates, a test using this mock can assert line COUNT and color but cannot assert the
@@ -149,18 +182,37 @@ export class MockBackend implements DisplayBackend {
    * `Grid.lines()` directly, upstream of the backend).
    * @param lines The grid line segments (only the count is retained).
    * @param color The stroke color, packed `0xRRGGBB`.
+   * @param alpha The stroke opacity, `0..1`.
    * @example
    * ```ts
    * import { MockBackend } from "@shadowcat/render";
    *
    * const backend = new MockBackend();
-   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a);
+   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.5);
    * backend.gridLineCount; // 1
    * ```
    */
-  drawGrid(lines: LineSeg[], color: number): void {
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void {
     this.gridLineCount = lines.length;
     this.gridColor = color;
+    this.gridAlpha = alpha;
+  }
+  /** `DisplayBackend.drawBoundsOutline`: records the segments verbatim into `boundsOutline`
+   * (replacing the previous set) and the color into `boundsOutlineColor`.
+   * @param lines The outline segments; an empty array clears the recorded outline.
+   * @param color The stroke color, packed `0xRRGGBB`.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.drawBoundsOutline([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0xd9a441);
+   * backend.boundsOutline.length; // 1
+   * ```
+   */
+  drawBoundsOutline(lines: LineSeg[], color: number): void {
+    this.boundsOutline = lines;
+    this.boundsOutlineColor = color;
   }
   /** `DisplayBackend.setCameraTransform`: records `t` verbatim into `this.camera`.
    * @param t The camera transform: translation `(x,y)` plus uniform `scale`.
@@ -477,11 +529,24 @@ export class MockBackend implements DisplayBackend {
    * import { MockBackend } from "@shadowcat/render";
    *
    * const backend = new MockBackend();
-   * backend.drawEmotes([{ x: 0, y: 0, emote: "😀", alpha: 0.8 }]);
+   * backend.drawEmotes([{ x: 0, y: 0, emote: "😀", kind: "glyph", alpha: 0.8 }]);
    * ```
    */
   drawEmotes(glyphs: EmoteGlyph[]): void {
     this.emotes = glyphs;
+  }
+  /** `DisplayBackend.drawRulers`: records `rulers` verbatim into `this.rulers`.
+   * @param rulers The current remote rulers to record.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.drawRulers([{ user: "u1", origin: "conn-1", points: [[0, 0], [10, 0]], color: 0x4fc3f7 }]);
+   * ```
+   */
+  drawRulers(rulers: RemoteRulerPath[]): void {
+    this.rulers = rulers;
   }
   /** `DisplayBackend.setLighting`: records `frame` verbatim into `this.lighting`.
    * @param frame The resolved per-cell lighting to record.
@@ -559,6 +624,22 @@ export class MockBackend implements DisplayBackend {
   setRenderScale(scale: number): void {
     this.renderScale = scale;
   }
+  /** Last `setTextureBudget` value, recorded verbatim; `null` before the first call. */
+  textureBudgetBytes: number | null = null;
+  /** `DisplayBackend.setTextureBudget`: records `bytes` verbatim into `this.textureBudgetBytes`
+   * — this mock tracks no textures at all, so there is nothing to sweep.
+   * @param bytes The new byte budget.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.setTextureBudget(128 * 1024 * 1024);
+   * ```
+   */
+  setTextureBudget(bytes: number): void {
+    this.textureBudgetBytes = bytes;
+  }
   /** `DisplayBackend.render`: increments `this.renderCount`.
    * @example
    * ```ts
@@ -571,6 +652,60 @@ export class MockBackend implements DisplayBackend {
    */
   render(): void {
     this.renderCount++;
+  }
+  /** `DisplayBackend.setContentChangedListener`: records the listener for `signalContentChanged`.
+   * @param listener Called by `signalContentChanged`.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * let changed = false;
+   * backend.setContentChangedListener(() => { changed = true; });
+   * backend.signalContentChanged();
+   * changed; // true
+   * ```
+   */
+  setContentChangedListener(listener: () => void): void {
+    this.contentChangedListener = listener;
+  }
+  /** `DisplayBackend.setSceneVisible`: records `visible` into `this.sceneVisible`.
+   * @param visible The requested visibility.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * const backend = new MockBackend();
+   * backend.setSceneVisible(false);
+   * backend.sceneVisible; // false
+   * ```
+   */
+  setSceneVisible(visible: boolean): void {
+    this.sceneVisible = visible;
+  }
+  /** `DisplayBackend.settleLoads`: returns `this.pendingLoads`.
+   * @returns The test-installed promise, or `null` when none is installed.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * new MockBackend().settleLoads(); // null
+   * ```
+   */
+  settleLoads(): Promise<boolean> | null {
+    return this.pendingLoads;
+  }
+  /** Test helper: stands in for a texture load resolving after the draw call that requested it —
+   * invokes the recorded content-changed listener, if any.
+   * @example
+   * ```ts
+   * import { MockBackend } from "@shadowcat/render";
+   *
+   * new MockBackend().signalContentChanged(); // no listener: no-op
+   * ```
+   */
+  signalContentChanged(): void {
+    this.contentChangedListener?.();
   }
   /** `DisplayBackend.destroy`: sets `this.destroyed = true`. Does not release any resources (this
    * mock never allocates GPU state) — a test asserts teardown was requested by reading

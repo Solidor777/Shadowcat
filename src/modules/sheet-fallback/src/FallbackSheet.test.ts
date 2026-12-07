@@ -21,7 +21,7 @@ describe("FallbackSheet reactive doc", () => {
     const documents = storeWith(doc);
     render(FallbackSheet, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent, canEdit: () => true }),
-      props: { docId: "d1", systemPrefix: "/system", close: () => {} },
+      props: { docId: "d1", systemPrefix: "/system" },
     });
 
     const input = screen.getByLabelText("foo") as HTMLInputElement;
@@ -47,5 +47,38 @@ describe("FallbackSheet reactive doc", () => {
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "d1", changes: [{ path: "/system/foo", old: "baz", new: "qux" }] },
     ]);
+  });
+});
+
+describe("FallbackSheet primary button", () => {
+  it("fallback sheet has no primary button", () => {
+    const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
+    const { container, getByLabelText } = render(FallbackSheet, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
+      props: { docId: "d1", systemPrefix: "/system" },
+    });
+    expect(getByLabelText("foo")).toBeTruthy();
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("FallbackSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
+    const { container } = render(FallbackSheet, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
+      props: { docId: "d1", systemPrefix: "/system" },
+    });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+
+  it("renders no close control of its own; the panel frame owns closing", () => {
+    const documents = storeWith(envelope("w1", "widget", null, { foo: "bar" }, "d1"));
+    const { queryByRole } = render(FallbackSheet, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, canEdit: () => true }),
+      props: { docId: "d1", systemPrefix: "/system" },
+    });
+    expect(queryByRole("button", { name: /close/i })).toBeNull();
   });
 });

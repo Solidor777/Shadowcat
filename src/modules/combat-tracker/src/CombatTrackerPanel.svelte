@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass } from "@shadowcat/ui-kit";
-  import type { WireDocument, ResourceRegistryEngine, Resource } from "@shadowcat/core";
+  import { getAppContext, createArrowGroup, scrollFade, type NoticeHandle, sizeClass, ContextMenu, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { createDragController, resolveTokenActor, dropIndex, sessionFreezes, SessionPausedError, type DropResult, type WireDocument, type ResourceRegistryEngine, type Resource } from "@shadowcat/core";
   import type { TurnBadge } from "./turnBadge";
   import { rowsFor, moveInOrder, type Row } from "./model";
-  import { createReorder } from "./reorder";
   import CombatHeader from "./CombatHeader.svelte";
+  import CombatBottomBar from "./CombatBottomBar.svelte";
   import CombatantRow from "./CombatantRow.svelte";
   import AddCombatants from "./AddCombatants.svelte";
 
@@ -37,10 +37,56 @@
   const subscribeDocs = createSubscriber((update) => ctx.documents.subscribe(update));
   const subscribeResolved = createSubscriber((update) => ctx.combat.subscribe(update));
 
+  /**
+   * Resolves a token or actor document id to its readable name. A token reads through its
+   * effective actor (linked or embedded, with overrides) before its own envelope name; an actor
+   * reads its envelope name. `null` when the document is absent, unnamed or redacted.
+   * @param id A token or actor document id.
+   * @returns The readable name, or `null`.
+   * @example
+   * ```
+   * // private function; not part of the public API — passed to rowsFor and the turn notice
+   * nameOf("token-1");
+   * ```
+   */
+  function nameOf(id: string): string | null {
+    const doc = ctx.documents.get(id);
+    if (!doc) return null;
+    if (doc.doc_type === "token") return resolveTokenActor(doc, ctx.documents)?.name ?? doc.name;
+    return doc.name;
+  }
+
+  /** The own-turn notice while it is showing, so the turn ending can close it. */
+  let ownTurnNotice: NoticeHandle | null = null;
+
+  /**
+   * Posts the own-turn notice, naming the combatant when a name resolves.
+   * @param combatantId The combatant whose turn started.
+   * @example
+   * ```
+   * // private function; not part of the public API — the badge's own-turn notifier
+   * notifyOwnTurn("combatant-1");
+   * ```
+   */
+  function notifyOwnTurn(combatantId: string): void {
+    const row = rowsFor(
+      [ctx.documents.get(combatantId)].filter((d): d is WireDocument => d !== undefined),
+      { combats: [] },
+      [],
+      nameOf,
+    )[0];
+    ownTurnNotice?.dismiss();
+    ownTurnNotice = ctx.notify(row?.name ? ctx.t("combatTracker.yourTurnNamed", { name: row.name }) : ctx.t("combatTracker.yourTurn"), "info");
+  }
+
   onMount(() => {
     badge.bind(
       (combatantId) => ctx.documents.get(combatantId)?.owner === ctx.selfId && ctx.role !== "gm",
-      () => ctx.notify(ctx.t("combatTracker.yourTurn"), "info"),
+      notifyOwnTurn,
+      () => {
+        ownTurnNotice?.dismiss();
+        ownTurnNotice = null;
+      },
     );
   });
 
@@ -60,7 +106,12 @@
     subscribeDocs();
     subscribeResolved();
     if (!selectedCombat) return [];
-    return rowsFor(ctx.combat.combatants(selectedCombat.id), ctx.combat.resolved);
+    return rowsFor(ctx.combat.combatants(selectedCombat.id), ctx.combat.resolved, ctx.combat.groups(selectedCombat.id), nameOf);
+  });
+
+  const groups = $derived.by((): WireDocument[] => {
+    subscribeDocs();
+    return selectedCombat ? ctx.combat.groups(selectedCombat.id) : [];
   });
 
   const registry = $derived.by((): [string, Resource][] => {
@@ -71,6 +122,12 @@
   });
 
   const can = $derived.by(() => (selectedCombat ? ctx.combat.canAct(selectedCombat.id) : null));
+  // The whole-session pause refuses a non-GM's combat intents and combat-document writes, so every
+  // control that issues one is disabled; opening a combatant's sheet stays available.
+  const frozen = $derived.by((): boolean => {
+    subscribeDocs();
+    return sessionFreezes(ctx.documents, ctx.role);
+  });
   const compact = $derived(sizeClass() === "compact");
 
   let busy = $state(false);
@@ -91,7 +148,10 @@
     try {
       await fn();
     } catch (e) {
-      ctx.notify(e instanceof Error ? e.message : String(e), "warning");
+      ctx.notify(
+        e instanceof SessionPausedError ? ctx.t("intent.rejected.paused") : e instanceof Error ? e.message : String(e),
+        "warning",
+      );
     } finally {
       busy = false;
     }
@@ -135,7 +195,22 @@
     rowEls.set(id, node);
     return { destroy: () => rowEls.delete(id) };
   }
-  const reorder = createReorder(() => rows.map((r) => rowEls.get(r.doc.id)?.getBoundingClientRect() ?? new DOMRect()));
+  let hover = $state<DropResult | null>(null);
+  // The one open row menu: every row reports its request here, so a single `ContextMenu` serves all rows.
+  let rowMenu = $state<ContextMenuRequest | null>(null);
+  const drag = createDragController({
+    axis: "vertical",
+    snapToNearest: true,
+    getTargets: () => rows.map((r) => ({ id: r.doc.id, rect: () => rowEls.get(r.doc.id)?.getBoundingClientRect() ?? new DOMRect() })),
+    onHover: (result) => (hover = result),
+    onDrop: (result) => {
+      if (!result.over || result.placement === "into") return;
+      const ids = rows.map((r) => r.doc.id);
+      const from = ids.indexOf(result.dragged);
+      const to = dropIndex(ids, result.dragged, result.over, result.placement);
+      if (to !== null && to !== from) dispatchReorder(from, to);
+    },
+  });
 
   /**
    * Computes the reordered turn sequence via `moveInOrder` and dispatches the one `reorder`
@@ -156,8 +231,8 @@
   }
 
   /**
-   * Begins a pointer-drag reorder on the row at `index`, tracking pointer move/up on `window`
-   * until release, at which point the computed move (if any) dispatches via
+   * Begins a pointer-drag reorder on the row at `index`; the shared drag controller tracks the
+   * pointer on `window` until release, at which point the computed move (if any) dispatches via
    * {@link dispatchReorder}. A no-op without edit capability.
    * @param index The dragged row's index.
    * @param ev The originating `pointerdown` event.
@@ -169,17 +244,8 @@
    * ```
    */
   function onDragStart(index: number, ev: PointerEvent): void {
-    if (!can?.edit) return;
-    reorder.beginDrag(index, ev);
-    const onMove = (e: PointerEvent) => reorder.move(e);
-    const onUp = (e: PointerEvent) => {
-      const move = reorder.end(e);
-      if (move) dispatchReorder(move.from, move.to);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    if (!can?.edit || frozen) return;
+    drag.beginDrag(rows[index].doc.id, ev);
   }
 
   /**
@@ -196,7 +262,7 @@
    * ```
    */
   function onRowKeydown(index: number, ev: KeyboardEvent): void {
-    if (!can?.edit || !ev.altKey) return;
+    if (!can?.edit || !ev.altKey || frozen) return;
     if (ev.key === "ArrowUp" && index > 0) {
       ev.preventDefault();
       dispatchReorder(index, index - 1);
@@ -205,34 +271,55 @@
       dispatchReorder(index, index + 1);
     }
   }
+
+  /** The scroll region holding the rows, for the current-turn scroll. */
+  let bodyEl = $state<HTMLElement | null>(null);
+  const currentTurn = $derived((selectedCombat?.engine as CombatTurnShape | undefined)?.turn ?? null);
+  // Scrolls the current-turn row into the rows region whenever the turn changes, so a short dock
+  // still shows whose turn it is. Only the region's own scrollTop moves: scrollIntoView would also
+  // scroll the dock and push the header or bottom bar out of view.
+  $effect(() => {
+    const body = bodyEl;
+    const row = currentTurn === null ? undefined : rowEls.get(currentTurn);
+    if (body === null || row === undefined) return;
+    const bodyRect = body.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < bodyRect.top || rowRect.bottom > bodyRect.bottom) body.scrollTop += rowRect.top - bodyRect.top;
+  });
+
+  /** The row list element, for the arrow-key group. */
+  let listEl = $state<HTMLElement | null>(null);
+  // The row list is one Tab stop: arrow keys move between the rows' name buttons.
+  $effect(() => {
+    const list = listEl;
+    if (list === null) return;
+    return createArrowGroup({ getItems: () => [...list.querySelectorAll<HTMLElement>(".name")], orientation: "vertical" }).attach(list);
+  });
 </script>
 
 <section class="combat-tracker" class:compact aria-label={ctx.t("combatTracker.title")}>
-  <h2>{ctx.t("combatTracker.title")}</h2>
-
-  {#if combats.length > 1}
-    <label>
-      {ctx.t("combatTracker.pick")}
-      <select aria-label={ctx.t("combatTracker.pick")} value={selectedCombat?.id}
-        onchange={(e) => (selectedId = (e.currentTarget as HTMLSelectElement).value)}>
-        {#each combats as c (c.id)}
-          <option value={c.id}>{c.name ?? c.id}</option>
-        {/each}
-      </select>
-    </label>
+  <h2 class="panel-title">{ctx.t("combatTracker.title")}</h2>
+  {#if frozen}
+    <p role="status" data-testid="combat-tracker:paused" title={ctx.t("combatTracker.paused")}>{ctx.t("combatTracker.paused")}</p>
   {/if}
 
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} {busy} {run} {compact} bind:notation />
-    <div class="rows" class:compact>
-      {#each rows as row, i (row.doc.id)}
-        <div class="row-wrap" class:stacked={compact} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
-          <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} {busy} {run} {notation} {onDragStart} index={i} {compact} />
-        </div>
-      {/each}
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
+    <div class="body" bind:this={bodyEl} use:scrollFade>
+      <div class="rows" class:compact bind:this={listEl}>
+        {#each rows as row, i (row.doc.id)}
+          <div class="row-wrap" class:stacked={compact} class:drop-before={hover?.over === row.doc.id && hover.placement === "before"} class:drop-after={hover?.over === row.doc.id && hover.placement === "after"} use:trackRow={row.doc.id} onkeydown={(e) => onRowKeydown(i, e)} role="presentation">
+            <CombatantRow {row} combatId={selectedCombat.id} {registry} isTurn={(selectedCombat.engine as CombatTurnShape).turn === row.doc.id} {can} busy={busy || frozen} {frozen} {run} {notation} {onDragStart} index={i} onMenu={(request) => (rowMenu = request)} canOpen={() => drag.dragging === null} {compact} />
+          </div>
+        {/each}
+      </div>
+      {#if rowMenu}
+        <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+      {/if}
+      <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
     </div>
-    <AddCombatants combatId={selectedCombat.id} {rows} />
+    <CombatBottomBar combat={selectedCombat} busy={busy || frozen} {run} />
   {:else if ctx.role === "gm"}
     <p>{ctx.t("combatTracker.noCombat")}</p>
     <button type="button" data-testid="combat-tracker:create" disabled={busy} onclick={create}>{ctx.t("combatTracker.create")}</button>
@@ -246,29 +333,48 @@
   .combat-tracker {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    color: var(--text);
-
-    button,
-    select {
-      min-height: var(--input-height, 32px);
-    }
+    gap: var(--gap-row);
+    color: var(--text-primary);
+    // Fills the dock so the header and bottom bar stay in view while only .body scrolls.
+    height: 100%;
+    min-height: 0;
 
     &.compact {
       button,
-      select {
+      :global(.sc-select) {
         min-height: 44px;
       }
     }
   }
 
+  // The scroll region between the header and the bottom bar. The minimum height keeps one row
+  // visible when the dock is short instead of letting the flex column squeeze them to nothing; it
+  // stays small enough that the header, the body and the bottom bar fit a dock about 300px tall,
+  // because a taller minimum pushes the bottom bar out of the dock.
+  .body {
+    flex: 1 1 auto;
+    min-height: var(--input-height-coarse);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-row);
+  }
+
   .rows {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-row);
 
     &.compact {
       grid-template-columns: 1fr;
     }
+  }
+
+  .row-wrap.drop-before {
+    box-shadow: 0 -2px 0 var(--accent);
+  }
+
+  .row-wrap.drop-after {
+    box-shadow: 0 2px 0 var(--accent);
   }
 
   .row-wrap.stacked {

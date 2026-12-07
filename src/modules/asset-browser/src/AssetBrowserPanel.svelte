@@ -4,4 +4,15 @@
   import AssetBrowser from "./AssetBrowser.svelte";
 </script>
 
-<AssetBrowser mode="manage" />
+<div class="asset-browser-panel">
+  <AssetBrowser mode="manage" />
+</div>
+
+<style lang="scss">
+  // The browser fills the panel slot exactly, so the slot never scrolls for it: the pinned toolbar
+  // stays put and the browser's own body scrolls.
+  .asset-browser-panel {
+    height: 100%;
+    min-height: 0;
+  }
+</style>

@@ -169,7 +169,7 @@ function isGroupNode(v: unknown): v is GroupNode {
 /** Type guard for a `ZoneNode`.
  * @param v The value to check.
  * @returns Whether `v` structurally satisfies `ZoneNode` (an array of `GroupNode`s plus a
- * non-negative `size`).
+ * non-negative `size`, plus an optional boolean `collapsed`).
  * @example
  * ```
  * // private function; not part of the public API — used by isExpandedLayout to
@@ -180,7 +180,7 @@ function isGroupNode(v: unknown): v is GroupNode {
 function isZoneNode(v: unknown): v is ZoneNode {
   if (typeof v !== "object" || v === null) return false;
   const z = v as Record<string, unknown>;
-  return Array.isArray(z.groups) && z.groups.every(isGroupNode) && isFiniteNonNeg(z.size);
+  return Array.isArray(z.groups) && z.groups.every(isGroupNode) && isFiniteNonNeg(z.size) && (z.collapsed === undefined || typeof z.collapsed === "boolean");
 }
 
 /** Type guard for an `ExpandedLayout`. `popouts` is back-compat-optional (see the inline
@@ -380,7 +380,7 @@ function withPopouts(l: PanelLayoutV1): PanelLayoutV1 {
  * validity, not membership drift.
  *
  * `source` carries the SAME guard-validated blob `layout` was pruned FROM — `null` on
- * `reset`, otherwise the normalized blob (`withPopouts(raw)`: `raw` itself, by reference,
+ * `reset` and when nothing was stored (absent or empty-object blob), otherwise the normalized blob (`withPopouts(raw)`: `raw` itself, by reference,
  * when `expanded.popouts` is already an array; a NEW object with `popouts` migrated/filled
  * in when a blob predating the `popouts` field omits it — so `source` is `raw` by reference only in the
  * common/current-version case, not unconditionally), already known to satisfy
@@ -397,8 +397,8 @@ function withPopouts(l: PanelLayoutV1): PanelLayoutV1 {
  * by the post-validation `prune` pass, not by the structural/referential validity check.
  * @param fallback Builds the layout to use when `raw` fails validation — typically
  * `defaultLayout` seeded with the caller's current registrations.
- * @returns `layout` (the value to use), `reset` (`true` iff `raw` failed validation), and
- * `source` (the pre-prune normalized blob, or `null` on reset) for later-registering panels to
+ * @returns `layout` (the value to use), `reset` (`true` iff `raw` was present but failed validation; an absent or empty blob yields the fallback with `reset` false), and
+ * `source` (the pre-prune normalized blob, or `null` on reset and when nothing was stored) for later-registering panels to
  * reconstruct their persisted position from.
  * @example
  * ```ts
@@ -423,10 +423,14 @@ export function decodeLayout(
   /** `true` iff `raw` failed structural or referential validation (see this function's own
    * doc); pruning alone never sets this. */
   reset: boolean;
-  /** The pre-prune normalized blob, or `null` on `reset`; see this function's own doc for
+  /** The pre-prune normalized blob, or `null` on `reset` and when nothing was stored; see this function's own doc for
    * why later-registering panels need it. */
   source: PanelLayoutV1 | null;
 } {
+  // Nothing stored (a world's first load) is not a malformed blob: build the default silently.
+  if (raw == null || (typeof raw === "object" && !Array.isArray(raw) && Object.keys(raw).length === 0)) {
+    return { layout: fallback(), reset: false, source: null };
+  }
   if (!isPanelLayoutV1(raw) || !isReferentiallyConsistent(raw)) return { layout: fallback(), reset: true, source: null };
   const normalized = withPopouts(raw);
   return { layout: prune(normalized, known), reset: false, source: normalized };

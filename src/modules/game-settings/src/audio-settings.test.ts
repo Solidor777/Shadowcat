@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 
@@ -26,7 +26,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.spatial"), { target: { value: "false" } });
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -41,7 +41,7 @@ describe("world audio overlay editor", () => {
       },
     ]);
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.occlusion"), { target: { value: "none" } });
+    await pickOption(screen.getByLabelText("gameSettings.audio.occlusion"), { value: "none" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -77,7 +77,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: false, occlusion: null, throughWallGain: 0.5 } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.spatial"), { target: { value: "" } });
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -98,12 +98,44 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", {}, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.spatial"), { target: { value: "false" } });
+    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
         doc_id: "ws1",
         changes: [{ path: "/engine/audio", old: null, new: { spatial: false } }],
+      },
+    ]);
+  });
+
+  it("the pause-audio row writes the whole session block, keeping paused and message", async () => {
+    const dispatchIntent = vi.fn();
+    const session = { paused: true, message: "Break", pauseAudio: false };
+    const ws = buildWorldSettingsDoc("w1", { session }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
+
+    await fireEvent.click(screen.getByLabelText("gameSettings.audio.pause"));
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      {
+        op: "update",
+        doc_id: "ws1",
+        changes: [{ path: "/engine/session", old: session, new: { paused: true, message: "Break", pauseAudio: true } }],
+      },
+    ]);
+  });
+
+  it("with no session block, turning pause audio on writes { paused: false, pauseAudio: true }", async () => {
+    const dispatchIntent = vi.fn();
+    const ws = buildWorldSettingsDoc("w1", {}, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
+
+    await fireEvent.click(screen.getByLabelText("gameSettings.audio.pause"));
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      {
+        op: "update",
+        doc_id: "ws1",
+        changes: [{ path: "/engine/session", old: null, new: { paused: false, pauseAudio: true } }],
       },
     ]);
   });
@@ -114,5 +146,6 @@ describe("world audio overlay editor", () => {
     expect(screen.queryByLabelText("gameSettings.audio.spatial")).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.occlusion")).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.throughWallGain")).toBeNull();
+    expect(screen.queryByLabelText("gameSettings.audio.pause")).toBeNull();
   });
 });

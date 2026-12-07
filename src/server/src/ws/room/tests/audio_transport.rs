@@ -1,3 +1,7 @@
+//! These tests cover GM audio-transport handling and the activeScene ambience swap.
+//!
+//! They also cover the track-ended report gate and the refusal of a playlist from another world.
+
 use super::*;
 use crate::audio::transport::{handle_transport, TransportError};
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
@@ -27,7 +31,7 @@ async fn seeded_room(
 fn playlist_doc(world: Uuid) -> crate::data::document::Document {
     let engine = PlaylistEngine {
         tracks: vec![PlaylistTrack {
-            asset: "tavern-loop".into(),
+            asset: "11111111-1111-1111-1111-111111111111".into(),
             name: None,
             gain: 0.8,
             loop_: false,
@@ -62,15 +66,20 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
             kind: "square".into(),
             size: 100.0,
             distance: None,
+            opacity: None,
         },
         background: None,
         bounds: None,
+        padding: None,
         snap_to_grid: None,
         vision: None,
         lighting: None,
         combat: None,
         levels: Vec::new(),
         ambience: Some(crate::data::engine::scene::SceneAmbience { playlist, gain }),
+        walls_visible: None,
+        background_offset: None,
+        background_scale: None,
     };
     crate::data::document::Document {
         id: Uuid::new_v4(),
@@ -136,7 +145,7 @@ async fn a_gm_play_through_handle_transport_commits_the_new_playing_entry() {
     assert_eq!(state.playing.len(), 1);
     let entry = &state.playing[0];
     assert_eq!(entry.playlist, Some(playlist_id));
-    assert_eq!(entry.asset, "tavern-loop");
+    assert_eq!(entry.asset, "11111111-1111-1111-1111-111111111111");
     assert_eq!(entry.channel, AudioChannel::Music);
     assert_eq!(entry.started_at, 1_000.0);
 }
@@ -251,7 +260,7 @@ async fn insert_audio_asset(repo: &SqliteRepository, world: Uuid, id: Uuid, dura
         content_type: "audio/wav".into(),
         byte_size: 100,
         created_by: None,
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -408,7 +417,7 @@ async fn insert_audio_asset_no_duration(repo: &SqliteRepository, world: Uuid, id
         content_type: "audio/wav".into(),
         byte_size: 100,
         created_by: None,
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -534,4 +543,274 @@ async fn a_playlist_from_another_world_is_refused_as_unknown() {
         TransportError::Op(crate::audio::state::AudioError::UnknownPlaylist)
     ));
     assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+/// Starts a one-track playlist, then has the GM write `/engine/session` from `old` to `new`.
+async fn play_then_set_session(old: serde_json::Value, new: serde_json::Value) -> SessionAudio {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let playlist = playlist_doc(world);
+    let playlist_id = playlist.id;
+    repo.apply_intent(
+        &ctx,
+        world,
+        vec![Operation::Create { doc: playlist }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let op = AudioOp::Play {
+        playlist: Some(playlist_id),
+        asset: None,
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: None,
+    };
+    handle_transport(&repo, &ctx, &room, op, 1_000)
+        .await
+        .unwrap();
+    let settings = repo
+        .query_documents(world, WORLD_SETTINGS_DOC_TYPE)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("the seed pass created the world-settings singleton");
+    room.publish(
+        &repo,
+        &ctx,
+        vec![Operation::Update {
+            doc_id: settings.id,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/engine/session".into(),
+                old,
+                new,
+            }],
+        }],
+        2_000,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    SessionAudio {
+        repo,
+        world,
+        room,
+        ctx,
+        settings: settings.id,
+    }
+}
+
+/// What `play_then_set_session` leaves behind for a follow-up write and read.
+struct SessionAudio {
+    /// The repository holding the world.
+    repo: SqliteRepository,
+    /// The world id.
+    world: Uuid,
+    /// The world's open room.
+    room: std::sync::Arc<Room>,
+    /// The GM context that wrote every document.
+    ctx: PermissionContext,
+    /// The world-settings document id.
+    settings: Uuid,
+}
+
+#[tokio::test]
+async fn a_session_pause_with_the_audio_switch_on_pauses_every_track() {
+    let s = play_then_set_session(
+        serde_json::json!(null),
+        serde_json::json!({ "paused": true, "pauseAudio": true }),
+    )
+    .await;
+    let state = audio_state(&s.repo, s.world).await;
+    assert_eq!(state.playing.len(), 1);
+    assert_eq!(state.playing[0].paused_at, Some(2_000.0));
+}
+
+#[tokio::test]
+async fn resuming_the_session_resumes_the_tracks_it_paused() {
+    let paused = serde_json::json!({ "paused": true, "pauseAudio": true });
+    let s = play_then_set_session(serde_json::json!(null), paused.clone()).await;
+    let started = audio_state(&s.repo, s.world).await.playing[0].started_at;
+    s.room
+        .publish(
+            &s.repo,
+            &s.ctx,
+            vec![Operation::Update {
+                doc_id: s.settings,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/engine/session".into(),
+                    old: paused,
+                    new: serde_json::json!({ "paused": false, "pauseAudio": true }),
+                }],
+            }],
+            5_000,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    let track = audio_state(&s.repo, s.world).await.playing.remove(0);
+    assert_eq!(track.paused_at, None);
+    assert_eq!(track.started_at, started + 3_000.0);
+}
+
+#[tokio::test]
+async fn resuming_the_session_leaves_a_track_paused_by_hand_paused() {
+    let s = play_then_set_session(
+        serde_json::json!(null),
+        serde_json::json!({ "paused": false, "pauseAudio": true }),
+    )
+    .await;
+    let playlist_track = audio_state(&s.repo, s.world).await.playing[0].id;
+    handle_transport(
+        &s.repo,
+        &s.ctx,
+        &s.room,
+        AudioOp::Play {
+            playlist: None,
+            asset: Some("22222222-2222-2222-2222-222222222222".into()),
+            track_index: None,
+            channel: None,
+            gain: None,
+            loop_: None,
+        },
+        2_100,
+    )
+    .await
+    .unwrap();
+    let by_hand = audio_state(&s.repo, s.world)
+        .await
+        .playing
+        .iter()
+        .find(|t| t.id != playlist_track)
+        .expect("the direct play added a second track")
+        .id;
+    handle_transport(
+        &s.repo,
+        &s.ctx,
+        &s.room,
+        AudioOp::Pause { id: by_hand },
+        2_500,
+    )
+    .await
+    .unwrap();
+
+    let running = serde_json::json!({ "paused": false, "pauseAudio": true });
+    let paused = serde_json::json!({ "paused": true, "pauseAudio": true });
+    for (old, new, now) in [
+        (running, paused.clone(), 3_000),
+        (
+            paused.clone(),
+            serde_json::json!({ "paused": false, "pauseAudio": true }),
+            6_000,
+        ),
+    ] {
+        s.room
+            .publish(
+                &s.repo,
+                &s.ctx,
+                vec![Operation::Update {
+                    doc_id: s.settings,
+                    changes: vec![FieldChange {
+                        remove: false,
+                        path: "/engine/session".into(),
+                        old,
+                        new,
+                    }],
+                }],
+                now,
+                WriteOrigin::Client,
+            )
+            .await
+            .unwrap();
+    }
+
+    let state = audio_state(&s.repo, s.world).await;
+    let hand = state.playing.iter().find(|t| t.id == by_hand).unwrap();
+    let other = state
+        .playing
+        .iter()
+        .find(|t| t.id == playlist_track)
+        .unwrap();
+    assert_eq!(
+        hand.paused_at,
+        Some(2_500.0),
+        "the hand-paused track stays paused"
+    );
+    assert_eq!(
+        other.paused_at, None,
+        "the session-paused track plays again"
+    );
+}
+
+#[tokio::test]
+async fn a_session_pause_leaves_audio_playing_by_default() {
+    let s = play_then_set_session(
+        serde_json::json!(null),
+        serde_json::json!({ "paused": true }),
+    )
+    .await;
+    let state = audio_state(&s.repo, s.world).await;
+    assert_eq!(state.playing.len(), 1);
+    assert_eq!(state.playing[0].paused_at, None);
+}
+
+/// Publishes the session write `old` to `new` at `now` on `s`'s world.
+async fn write_session(s: &SessionAudio, old: serde_json::Value, new: serde_json::Value, now: i64) {
+    s.room
+        .publish(
+            &s.repo,
+            &s.ctx,
+            vec![Operation::Update {
+                doc_id: s.settings,
+                changes: vec![FieldChange {
+                    remove: false,
+                    path: "/engine/session".into(),
+                    old,
+                    new,
+                }],
+            }],
+            now,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn unticking_pause_audio_mid_pause_resumes_the_tracks_it_paused() {
+    let on = serde_json::json!({ "paused": true, "pauseAudio": true });
+    let off = serde_json::json!({ "paused": true, "pauseAudio": false });
+    let s = play_then_set_session(serde_json::json!(null), on.clone()).await;
+    write_session(&s, on, off.clone(), 4_000).await;
+    let track = audio_state(&s.repo, s.world).await.playing.remove(0);
+    assert_eq!(
+        track.paused_at, None,
+        "the untick resumes the flagged track"
+    );
+    assert!(!track.session_paused, "no marker outlives the switch");
+    // The resume that follows leaves the playing track alone.
+    write_session(
+        &s,
+        off,
+        serde_json::json!({ "paused": false, "pauseAudio": false }),
+        5_000,
+    )
+    .await;
+    let track = audio_state(&s.repo, s.world).await.playing.remove(0);
+    assert_eq!(track.paused_at, None);
+}
+
+#[tokio::test]
+async fn ticking_pause_audio_mid_pause_pauses_every_track() {
+    let off = serde_json::json!({ "paused": true });
+    let on = serde_json::json!({ "paused": true, "pauseAudio": true });
+    let s = play_then_set_session(serde_json::json!(null), off.clone()).await;
+    write_session(&s, off, on, 4_000).await;
+    let track = audio_state(&s.repo, s.world).await.playing.remove(0);
+    assert_eq!(track.paused_at, Some(4_000.0));
 }

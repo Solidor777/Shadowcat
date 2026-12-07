@@ -1,8 +1,18 @@
 import type { Logger } from "@shadowcat/core";
-import { KeySource, NULL_SINK, type DuckSink } from "./keySource";
+import { KeySource, NULL_SINK, type DuckSink, type KeySourceBindings } from "./keySource";
 import { OsMonitorSource } from "./osMonitor";
 import type { DuckingPreferences } from "./duckingMirror";
 import type { MicVadDenialReason } from "./micVad";
+
+/** Reads and sets the audio engine's duck depth. */
+export interface DuckDepthAccessor {
+  /** Returns the current depth.
+   * @returns The depth, `0..=1`. */
+  get(): number;
+  /** Sets the depth.
+   * @param depth The new depth, `0..=1`. */
+  set(depth: number): void;
+}
 
 /**
  * Owns the two sources that need no `AudioContext` (`KeySource`, `OsMonitorSource`) and
@@ -31,38 +41,78 @@ export class DuckSourcesController {
    * drag needs this seam to reach the running instance rather than waiting for a re-enable).
    * `null` until `DuckingRuntime` has wired it, same lifecycle as `micToggle`. */
   micSetSensitivity: ((sensitivity: number) => void) | null = null;
+  /** Reads and sets the audio engine's duck depth. `null` until `DuckingRuntime` wires it on
+   * mount from `ctx.audio.duck`; set back to `null` when the runtime is destroyed (same
+   * lifecycle as `micToggle`). */
+  depth: DuckDepthAccessor | null = null;
+  /** Listeners told that the stored values changed outside the settings section's own controls. */
+  readonly #valuesListeners = new Set<() => void>();
 
   /**
    * Constructs a controller owning the key and OS-monitor sources.
    * @param prefs The initial preferences snapshot (from `readDuckingMirror`).
    * @param logger Diagnostic sink, forwarded to `OsMonitorSource`.
+   * @param keybindings The module's `ctx.keybindings`, where the push-to-duck binding registers.
    * @example
    * ```
-   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} });
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
    * ```
    */
-  constructor(prefs: DuckingPreferences, logger: Logger) {
-    this.key = new KeySource(NULL_SINK, prefs.keyBinding);
+  constructor(prefs: DuckingPreferences, logger: Logger, keybindings: KeySourceBindings) {
+    this.key = new KeySource(keybindings, NULL_SINK);
     this.osMonitor = new OsMonitorSource({ port: prefs.osPort, watch: prefs.watchList, logger });
     this.osMonitor.setThreshold(prefs.osThreshold);
     this.applyEnablement(prefs);
   }
 
   /**
-   * Applies a preferences snapshot's binding/threshold/watch-list/enablement fields to the
+   * Applies a preferences snapshot's threshold/watch-list/enablement fields to the
    * running sources. Called on every settings change, not just construction.
    * @param prefs The preferences snapshot to apply.
    * @example
    * ```
-   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} });
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
    * controller.applyPreferences(({} as DuckingPreferences));
    * ```
    */
   applyPreferences(prefs: DuckingPreferences): void {
-    this.key.setKey(prefs.keyBinding);
     this.osMonitor.setThreshold(prefs.osThreshold);
     this.osMonitor.setWatch(prefs.watchList);
     this.applyEnablement(prefs);
+  }
+
+  /**
+   * Subscribes to value changes made by a settings transfer (write or reset).
+   * @param listener Called after each change.
+   * @returns The unsubscribe function.
+   * @example
+   * ```
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
+   * const off = controller.onValuesChanged(() => {});
+   * off();
+   * ```
+   */
+  onValuesChanged(listener: () => void): () => void {
+    this.#valuesListeners.add(listener);
+    return () => {
+      this.#valuesListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Tells every `onValuesChanged` listener that the stored values changed.
+   * @example
+   * ```
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
+   * controller.emitValuesChanged();
+   * ```
+   */
+  emitValuesChanged(): void {
+    for (const listener of [...this.#valuesListeners]) listener();
   }
 
   /**
@@ -73,7 +123,8 @@ export class DuckSourcesController {
    * @param osSink The sink for the OS monitor source's demand.
    * @example
    * ```
-   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} });
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
    * controller.wireToAudioDuck(NULL_SINK, NULL_SINK);
    * ```
    */
@@ -86,7 +137,8 @@ export class DuckSourcesController {
    * Tears down both sources (called from the module's `unregister()`).
    * @example
    * ```
-   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} });
+   * declare const keybindings: KeySourceBindings;
+   * const controller = new DuckSourcesController(({} as DuckingPreferences), { debug() {}, warn() {}, error() {} }, keybindings);
    * controller.dispose();
    * ```
    */

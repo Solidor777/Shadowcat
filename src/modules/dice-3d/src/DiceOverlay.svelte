@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { DiceEngine, type DieThrowSpec } from "./DiceEngine";
+  import { DiceEngine, dicePixelRatio, type DieThrowSpec } from "./DiceEngine";
   import { shapeFor, realFaceCountOf } from "./shapes";
   import { readDice3DSettings } from "./settings";
   import {
@@ -8,9 +8,9 @@
     createRollQueue, enqueueRoll, dequeueRoll, toQueuedRoll,
     type RollQueue, type RollPlay, type QueuedRoll,
   } from "./trigger";
-  import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred } from "./performanceSeam";
+  import { dice3dEnabled, reducedMotionPreferred, antialiasPreferred, renderScalePreferred } from "./performanceSeam";
   import { playThrowSound } from "./audioSeam";
-  import { DICE_SETTINGS_DOC_TYPE, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
+  import { DICE_SETTINGS_DOC_TYPE, consoleLogger, type DieRecord, type DiceSettingsEngine } from "@shadowcat/core";
 
   /** How long an idle (no roll tumbling, no roll queued) engine stays alive before
    * `dispose()` releases its WebGL context: disposed after 60 s idle,
@@ -18,6 +18,7 @@
   const IDLE_DISPOSE_MS = 60_000;
 
   const ctx = getAppContext();
+  const log = consoleLogger();
   let host: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let engine: DiceEngine | null = null;
@@ -25,6 +26,12 @@
   let queue: RollQueue = createRollQueue();
   let settledState = $state<"idle" | "tumbling" | "settled">("idle");
   let lastSettledValues = $state("");
+  /** Bumped by every dismissal and failure; a roll started under an older value is
+   * abandoned, so a late-resolving throw cannot re-show the dismiss layer. */
+  let generation = 0;
+  /** Set once 3D rendering failed (no WebGL context, a failed init or throw): later rolls
+   * skip the overlay for the rest of the session, as when 3D dice are off. */
+  let renderFailed = false;
 
   /** This device's resolved die-body and label colors (a named interface rather than an
    * inline object-literal type so both properties can be documented). */
@@ -100,8 +107,15 @@
       idleTimer = null;
     }
     if (!engine) {
-      engine = new DiceEngine(canvas, { antialias: antialiasPreferred(ctx), ...resolveDeviceColors() });
+      engine = new DiceEngine(canvas, {
+        antialias: antialiasPreferred(ctx),
+        pixelRatio: dicePixelRatio(globalThis.devicePixelRatio, renderScalePreferred(ctx)),
+        ...resolveDeviceColors(),
+      });
       await engine.init();
+      // The ResizeObserver fires before the engine exists and again only on a size change, so
+      // a new engine is sized here to apply the camera distance for the current height.
+      engine.resize(host.clientWidth, host.clientHeight);
     }
     return engine;
   }
@@ -201,6 +215,7 @@
    * ```
    */
   async function playQueued(q: QueuedRoll): Promise<void> {
+    const startedIn = generation;
     settledState = "tumbling";
     const specs = throwSpecsFor(q.outcome.records.slice(0, specsCap(q)));
     if (reducedMotionPreferred(ctx)) {
@@ -208,20 +223,70 @@
       settledState = "settled";
       lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     } else {
-      const e = await ensureEngine();
-      await e.throwDice(specs, q.rollId);
+      try {
+        const e = await ensureEngine();
+        // A dismissal while the engine loaded: spawn nothing.
+        if (startedIn !== generation) {
+          releaseIfIdle();
+          return;
+        }
+        await e.throwDice(specs, q.rollId);
+      } catch (error) {
+        abandonRendering(error);
+        return;
+      }
+      if (startedIn !== generation) {
+        releaseIfIdle();
+        return;
+      }
       settledState = "settled";
       lastSettledValues = q.outcome.records.map((r) => r.value).join(",");
     }
     setTimeout(() => {
+      if (startedIn !== generation) return;
       const result = dequeueRoll(queue, q.rollId);
       queue = result.queue;
       if (result.promoted) void playQueued(result.promoted);
       if (queue.active.length === 0) {
+        engine?.clearDice();
         settledState = "idle";
         scheduleIdleDisposal();
       }
     }, reducedMotionPreferred(ctx) ? 0 : 2500);
+  }
+
+  /** Clears the stage and schedules engine disposal when no roll is active; a roll still
+   * tumbling keeps its dice.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when a dismissed roll ends
+   * releaseIfIdle();
+   * ```
+   */
+  function releaseIfIdle(): void {
+    if (queue.active.length > 0) return;
+    engine?.clearDice();
+    scheduleIdleDisposal();
+  }
+
+  /** Gives up on 3D rendering for the session: drops every queued roll and the engine,
+   * hides the dismiss layer, and makes `handlePlay` skip later rolls. The chat card stays
+   * the source of truth for the roll.
+   * @param error What the engine or throw rejected with; logged at debug level only.
+   * @example
+   * ```
+   * // private helper; not part of the public API — invoked when the engine fails
+   * abandonRendering(new Error("no webgl"));
+   * ```
+   */
+  function abandonRendering(error: unknown): void {
+    log.debug("dice-3d: 3D rendering failed; the overlay is skipped for this session", error);
+    renderFailed = true;
+    generation += 1;
+    queue = createRollQueue();
+    settledState = "idle";
+    engine?.dispose();
+    engine = null;
   }
 
   /** Reads the world's `dice-settings.sound` asset id, or `null` if the singleton doc is
@@ -252,7 +317,7 @@
    * ```
    */
   function handlePlay(play: RollPlay): void {
-    if (!dice3dEnabled(ctx)) return; // seen-bookkeeping already ran in scanForPlays
+    if (renderFailed || !dice3dEnabled(ctx)) return; // seen-bookkeeping already ran in scanForPlays
     const queued = toQueuedRoll(play);
     const before = queue.active.length;
     queue = enqueueRoll(queue, queued);
@@ -270,8 +335,11 @@
     const detach = ctx.dice3d.attach({
       roll: (outcome, rollId) => handlePlay({ rollId, recalcCount: 0, outcome }),
       clear: () => {
+        generation += 1;
         queue = createRollQueue();
         settledState = "idle";
+        engine?.clearDice();
+        scheduleIdleDisposal();
       },
     });
     const observer = new ResizeObserver(() => {
@@ -288,16 +356,151 @@
     };
   });
 
-  /** A click on the overlay while dice are visible dismisses them.
+  /** Ids of the primary-button pointers that went down and were not taken by the dice, and are
+   * still down. */
+  const earlyPointerIds = new Set<number>();
+  /** Set when a press was taken to dismiss the dice, so the click that press still synthesizes on
+   * release is swallowed too. Cleared by the next pointerdown. */
+  let swallowClick = false;
+
+  /** Whether a pointerdown is a press the dice take: dice are showing, the press is a
+   * primary-button press (left mouse button, touch contact or pen tip; a right or middle press
+   * is never taken), it lands on the stage canvas this overlay sits over, and no earlier
+   * primary pointer is still down (its gesture belongs to the stage, so a gesture begun before
+   * the dice appeared is never taken).
+   * @param e The window-level pointerdown event.
+   * @returns `true` when the press dismisses the dice instead of reaching the stage.
    * @example
    * ```
-   * // private helper; not part of the public API — bound to the dismiss layer's `onclick`
-   * dismiss();
+   * // private helper; not part of the public API — called by `trackPointerDown`
+   * declare const e: PointerEvent;
+   * pressDismissesDice(e);
    * ```
    */
-  function dismiss(): void {
-    ctx.dice3d.clear();
+  function pressDismissesDice(e: PointerEvent): boolean {
+    if (settledState === "idle" || e.button !== 0 || earlyPointerIds.size > 0) return false;
+    const stage = host?.closest(".stage-host");
+    return e.target instanceof HTMLCanvasElement && !!stage && stage.contains(e.target);
   }
+
+  /** A take listener registered on the stage host (a named interface so both members can be documented). */
+  interface PendingTake {
+    /** The stage host the listener is registered on. */
+    stage: Element;
+    /** The one-shot capture listener. */
+    listener: (e: Event) => void;
+  }
+
+  /** The stage host a taken press is being delivered through, with the one-shot capture listener
+   * that takes it there; both are cleared once the listener runs or the next press starts. */
+  let pendingTake: PendingTake | null = null;
+
+  /** Drops a take listener whose press never reached the stage host (stopped earlier in the path).
+   * @example
+   * ```
+   * // private helper; not part of the public API — called when the next press starts and on teardown
+   * cancelPendingTake();
+   * ```
+   */
+  function cancelPendingTake(): void {
+    if (!pendingTake) return;
+    pendingTake.stage.removeEventListener("pointerdown", pendingTake.listener, true);
+    pendingTake = null;
+  }
+
+  /** Decides a window-level pointerdown. A primary press on the stage while dice show is taken:
+   * a one-shot capture listener on the stage host (the closest ancestor of the stage canvas, so
+   * it runs after every window and document capture listener, such as an open popover's
+   * outside-press closer, and before the canvas's own listeners) dismisses the dice and stops
+   * the press there, so the stage never sees it. Any other pointerdown (a right or middle press,
+   * a press off the stage, a press during an earlier gesture) is left untouched; a primary one
+   * is recorded so the gesture that owns it is never taken. The dice cover nothing, so a right
+   * press and its contextmenu reach the stage exactly as with no dice.
+   * @param e The window-level pointerdown event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: PointerEvent;
+   * trackPointerDown(e);
+   * ```
+   */
+  function trackPointerDown(e: PointerEvent): void {
+    cancelPendingTake();
+    swallowClick = false;
+    if (pressDismissesDice(e)) {
+      const stage = host.closest(".stage-host")!;
+      const listener = (taken: Event): void => {
+        pendingTake = null;
+        taken.preventDefault();
+        taken.stopImmediatePropagation();
+        swallowClick = true;
+        ctx.dice3d.clear();
+      };
+      stage.addEventListener("pointerdown", listener, { capture: true, once: true });
+      pendingTake = { stage, listener };
+      return;
+    }
+    if (e.button === 0) earlyPointerIds.add(e.pointerId);
+  }
+
+  /** Swallows the click a taken press still synthesizes on release (a keyboard activation, which
+   * has no pointer, is not a pointer click and passes).
+   * @param e The window-level click event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: MouseEvent;
+   * swallowTakenClick(e);
+   * ```
+   */
+  function swallowTakenClick(e: MouseEvent): void {
+    if (!swallowClick || e.detail === 0) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  /** Forgets every recorded pointer: a release the window never sees (focus lost mid-press) must
+   * not leave the dice unable to take a press.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window blur by the effect below
+   * forgetAllPointers();
+   * ```
+   */
+  function forgetAllPointers(): void {
+    earlyPointerIds.clear();
+  }
+
+  /** Forgets a pointer once its gesture ends (release or cancel).
+   * @param e The window-level pointerup or pointercancel event.
+   * @example
+   * ```
+   * // private helper; not part of the public API — registered on window by the effect below
+   * declare const e: PointerEvent;
+   * trackPointerEnd(e);
+   * ```
+   */
+  function trackPointerEnd(e: PointerEvent): void {
+    earlyPointerIds.delete(e.pointerId);
+  }
+
+  // Capture phase so the press is taken or recorded before any stage handler can see it.
+  $effect(() => {
+    window.addEventListener("pointerdown", trackPointerDown, true);
+    window.addEventListener("pointerup", trackPointerEnd, true);
+    window.addEventListener("pointercancel", trackPointerEnd, true);
+    window.addEventListener("click", swallowTakenClick, true);
+    window.addEventListener("blur", forgetAllPointers);
+    return () => {
+      window.removeEventListener("pointerdown", trackPointerDown, true);
+      window.removeEventListener("pointerup", trackPointerEnd, true);
+      window.removeEventListener("pointercancel", trackPointerEnd, true);
+      window.removeEventListener("click", swallowTakenClick, true);
+      window.removeEventListener("blur", forgetAllPointers);
+      cancelPendingTake();
+    };
+  });
 </script>
 
 <div
@@ -312,7 +515,7 @@
       type="button"
       class="dice3d-dismiss"
       aria-label={ctx.t("dice3d.dismiss")}
-      onclick={dismiss}
+      onclick={() => ctx.dice3d.clear()}
     ></button>
   {/if}
 </div>
@@ -330,14 +533,15 @@
     height: 100%;
     display: block;
   }
+  // Keyboard-only dismissal: the button is never a pointer target, so a press of any kind goes
+  // to the stage and the window-level handler decides whether the dice take it.
   .dice3d-dismiss {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    pointer-events: auto;
+    pointer-events: none;
     background: transparent;
     border: none;
-    cursor: pointer;
   }
 </style>

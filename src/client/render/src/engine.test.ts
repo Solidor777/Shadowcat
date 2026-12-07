@@ -1,8 +1,9 @@
-import { test, expect, describe, it, vi } from "vitest";
-import { DocumentStore, OptimisticClient, AssetResolver, buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, PRESETS } from "@shadowcat/core";
-import { RenderEngine, MockBackend } from "./index";
+import { test, expect, describe, it, vi, afterEach } from "vitest";
+import { DocumentStore, OptimisticClient, AssetResolver, DEFAULT_SCENE_BOUNDS, buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, PRESETS, parseBars, EMPTY_BARS } from "@shadowcat/core";
+import { RenderEngine, MockBackend, RULER_STALE_MS, STAGE_REVEAL_TIMEOUT_MS, fitTransform } from "./index";
+import type { RevealOutcome } from "./index";
 import type { SceneTool } from "./index";
-import type { FootprintLookup } from "@shadowcat/core";
+import type { FootprintLookup, WireDocument } from "@shadowcat/core";
 
 const noopTool = (over: Partial<SceneTool> = {}): SceneTool => ({
   onPointerDown: () => false,
@@ -41,6 +42,24 @@ test("start ensures layers, draws the grid, and applies the camera", () => {
   expect(backend.camera).toEqual({ x: 0, y: 0, scale: 1 });
 });
 
+test("defaultTokenArtSvg reaches the backend, and is absent when not given", () => {
+  const store = new DocumentStore();
+  const withArt = new MockBackend();
+  new RenderEngine({ store, assets: new AssetResolver(), backend: withArt, grid: { kind: "square", size: 100 }, defaultTokenArtSvg: "<svg></svg>" });
+  expect(withArt.defaultTokenArtSvg).toBe("<svg></svg>");
+  const without = new MockBackend();
+  new RenderEngine({ store, assets: new AssetResolver(), backend: without, grid: { kind: "square", size: 100 } });
+  expect(without.defaultTokenArtSvg).toBeNull();
+});
+
+test("a backend without setDefaultTokenArt still constructs and starts when art is given", () => {
+  const backend = new MockBackend();
+  Reflect.set(backend, "setDefaultTokenArt", undefined);
+  const engine = new RenderEngine({ store: new DocumentStore(), assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, defaultTokenArtSvg: "<svg></svg>" });
+  expect(() => engine.start()).not.toThrow();
+  expect(backend.defaultTokenArtSvg).toBeNull();
+});
+
 test("a store change triggers a re-reconcile", () => {
   const { store, backend, engine } = makeEngine();
   engine.start();
@@ -76,7 +95,7 @@ test("reconcileNow re-resolves the background after an asset rev bump", () => {
   expect(first).toBe(assets.url("u1"));
   // An out-of-band AssetChanged(replaced) bumps the resolver rev (no store change);
   // reconcileNow must re-resolve to the cache-busted URL.
-  assets.onAssetChanged({ uuid: "u1", op: "replaced", version: 1 });
+  assets.onAssetChanged({ uuid: "u1", op: "replaced", version: 2 });
   engine.reconcileNow();
   expect(backend.background?.url).not.toBe(first);
   expect(backend.background?.url).toBe(assets.url("u1"));
@@ -272,6 +291,38 @@ test("setFogPreview renders a GM no-fog frame as full fog and restores on toggle
   expect(modes).toEqual(["all", "masked", "all"]);
 });
 
+test("isTokenRevealed follows the applied fog mask and onVisibilityApplied fires per mask", () => {
+  const store = new DocumentStore();
+  store.applyCommand(sceneCmd(1, "s1"));
+  const backend = new MockBackend();
+  let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+  let applied = 0;
+  const engine = new RenderEngine({
+    store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+    subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    onVisibilityApplied: () => { applied++; },
+  });
+  engine.start();
+  const inside = { x: 150, y: 150 };
+  const outside = { x: 900, y: 900 };
+  onUpdate({ payload: { mode: "all" }, computedAtSeq: 0 });
+  expect(applied).toBe(1);
+  expect(engine.isTokenRevealed("t", outside)).toBe(true);
+  // The GM fog preview paints full fog: nothing is revealed, and the mask change is announced.
+  engine.setFogPreview(true);
+  expect(applied).toBe(2);
+  expect(engine.isTokenRevealed("t", inside)).toBe(false);
+  engine.setFogPreview(false);
+  // A masked frame whose only visible polygon is the square (100,100)-(200,200).
+  onUpdate({
+    payload: { mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 200, 100, 200, 200, 100, 200] }] },
+    computedAtSeq: 1,
+  });
+  expect(backend.visibility!.visible).toHaveLength(1);
+  expect(engine.isTokenRevealed("t", inside)).toBe(true);
+  expect(engine.isTokenRevealed("t", outside)).toBe(false);
+});
+
 test("setViewAsUser re-subscribes vision with as_user and resets the watermark", () => {
   const store = new DocumentStore();
   store.applyCommand(sceneCmd(1, "s1"));
@@ -465,7 +516,7 @@ test("reconcileNow re-resolves token images (AssetChanged path)", () => {
   });
   engine.start();
   const before = backend.tokens.get("t1")!.visual;
-  assets.onAssetChanged({ uuid: "i1", op: "replaced", version: 1 }); // cache-bust, no store change
+  assets.onAssetChanged({ uuid: "i1", op: "replaced", version: 2 }); // cache-bust, no store change
   engine.reconcileNow();
   expect(backend.tokens.get("t1")!.visual).not.toEqual(before);
   expect((backend.tokens.get("t1")!.visual as { kind: "image"; url: string }).url).toBe(assets.url("i1"));
@@ -499,6 +550,36 @@ test("addEmote anchors above the token at fire time, driven by the ticker; unkno
   expect(backend.emotes).toHaveLength(1);
 });
 
+test("remote rulers are keyed per sending connection, drawn from the ticker, cleared per connection, and a scene switch drops them all", () => {
+  const { backend, engine } = makeEngine();
+  engine.start();
+  engine.setRemoteRuler("a", "o1", [[0, 0], [10, 0]]);
+  engine.setRemoteRuler("b", "o2", [[0, 5], [10, 5]]);
+  backend.tick!(16);
+  expect(backend.rulers.map((r) => r.user)).toEqual(["a", "b"]);
+  expect(backend.rulers[0].points).toEqual([[0, 0], [10, 0]]);
+
+  // A stop for one sender leaves the other untouched.
+  engine.clearRemoteRuler("a", "o1");
+  backend.tick!(16);
+  expect(backend.rulers.map((r) => r.user)).toEqual(["b"]);
+
+  // A scene switch ends every remote ruler; the ticker sends the one clearing draw.
+  engine.reapplyViewedScene();
+  backend.tick!(16);
+  expect(backend.rulers).toEqual([]);
+});
+
+test("a remote ruler that is never refreshed expires on its own", () => {
+  const { backend, engine } = makeEngine();
+  engine.start();
+  engine.setRemoteRuler("a", "o1", [[0, 0], [10, 0]]);
+  backend.tick!(16);
+  expect(backend.rulers).toHaveLength(1);
+  backend.tick!(RULER_STALE_MS);
+  expect(backend.rulers).toEqual([]);
+});
+
 test("start registers the backend ticker", () => {
   const store = new DocumentStore();
   const backend = new MockBackend();
@@ -530,6 +611,31 @@ test("a tool that does not handle pointerdown falls back to camera pan", () => {
   expect(backend.camera!.x).toBe(40); // panned by the screen delta
 });
 
+test("setAuthoredBounds draws the authored rectangle's outline; null clears it; setGrid redraws it", () => {
+  const { engine, backend } = makeEngine(); // square / 100
+  engine.start();
+  expect(backend.boundsOutline).toEqual([]);
+
+  engine.setAuthoredBounds({ width: 10, height: 6 });
+  expect(backend.boundsOutline[0]).toEqual({ x1: 0, y1: 0, x2: 1000, y2: 0 });
+  expect(backend.boundsOutline).toHaveLength(4);
+
+  engine.setGrid({ kind: "square", size: 50 });
+  expect(backend.boundsOutline[0]).toEqual({ x1: 0, y1: 0, x2: 500, y2: 0 });
+
+  engine.setAuthoredBounds(null);
+  expect(backend.boundsOutline).toEqual([]);
+});
+
+test("a camera redraw leaves the bounds outline alone", () => {
+  const { engine, backend } = makeEngine();
+  engine.start();
+  engine.setAuthoredBounds({ width: 4, height: 4 });
+  engine.setViewport(300, 200);
+  engine.applyCamera();
+  expect(backend.boundsOutline).toHaveLength(4);
+});
+
 test("snap delegates to the active grid; setGrid changes it", () => {
   const { engine } = makeEngine(); // square / 100
   expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 150, y: 150 });
@@ -544,6 +650,172 @@ test("setSnapEnabled(false) makes snap identity; true restores the active grid's
   expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 140, y: 160 }); // identity
   engine.setSnapEnabled(true);
   expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 150, y: 150 }); // restored
+});
+
+test("setSnapMode('vertex') routes the single snap chokepoint through snapVertex; every ctx.scene.snap caller inherits it", () => {
+  const { engine } = makeEngine(); // square / 100
+  expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 150, y: 150 }); // default: center mode
+  engine.setSnapMode("vertex");
+  expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 100, y: 200 }); // nearest vertex
+  engine.setSnapMode("center");
+  expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 150, y: 150 }); // back to cell centers
+});
+
+test("setSnapMode('edge') routes the single snap chokepoint through snapEdge", () => {
+  const { engine } = makeEngine(); // square / 100
+  engine.setSnapMode("edge");
+  expect(engine.snap({ x: 140, y: 170 })).toEqual({ x: 140, y: 200 }); // nearest edge point, not a corner
+  engine.setSnapEnabled(false);
+  expect(engine.snap({ x: 140, y: 170 })).toEqual({ x: 140, y: 170 }); // snap-off stays identity
+  engine.setSnapEnabled(true);
+  engine.setSnapMode("center");
+  expect(engine.snap({ x: 140, y: 170 })).toEqual({ x: 150, y: 150 }); // back to cell centers
+});
+
+describe("camera pan-to", () => {
+  /** An engine over a 800x600 viewport, with a reduced-motion switch and a token at (1000,500). */
+  function makePanEngine(reducedMotion: boolean) {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      performance: () => ({ ...PRESETS.quality, reducedMotion }),
+    });
+    store.applyCommand(tokenCmd(1, "tok1", 1000));
+    engine.setViewport(800, 600);
+    engine.start();
+    return { engine, backend };
+  }
+  /** The scene point at the viewport center, per the camera transform the backend last received. */
+  const centerOf = (backend: MockBackend) => ({
+    x: (400 - backend.camera!.x) / backend.camera!.scale,
+    y: (300 - backend.camera!.y) / backend.camera!.scale,
+  });
+
+  it("panToPoint tweens the camera across ticker frames and lands on the point", () => {
+    const { engine, backend } = makePanEngine(false);
+    engine.setAnimation({ speedCellsPerSec: 6, easing: "linear" });
+    engine.panToPoint(2000, 300, { durationMs: 400 });
+    backend.runTicker(200);
+    expect(centerOf(backend).x).toBeCloseTo(1200); // halfway from 400 to 2000, linear
+    backend.runTicker(200);
+    expect(centerOf(backend).x).toBeCloseTo(2000);
+    expect(centerOf(backend).y).toBeCloseTo(300);
+  });
+
+  it("panToPoint reuses the resolved token-move easing: easeInOut trails linear early in the tween", () => {
+    const eased = makePanEngine(false);
+    eased.engine.setAnimation({ speedCellsPerSec: 6, easing: "easeInOut" });
+    eased.engine.panToPoint(2000, 300, { durationMs: 400 });
+    eased.backend.runTicker(100);
+    expect(centerOf(eased.backend).x).toBeGreaterThan(400); // the tween has started
+    expect(centerOf(eased.backend).x).toBeLessThan(400 + 1600 * 0.25);
+  });
+
+  it("panToToken follows the token's live position and ends on it", () => {
+    const { engine, backend } = makePanEngine(false);
+    engine.setAnimation({ speedCellsPerSec: 6, easing: "linear" });
+    engine.panToToken("tok1", { durationMs: 400 });
+    backend.runTicker(400);
+    expect(centerOf(backend).x).toBeCloseTo(1000);
+    expect(centerOf(backend).y).toBeCloseTo(0);
+  });
+
+  it.each([false, true])("panToToken with flash highlights the token for a fixed time then clears it, reduced motion %s", (reducedMotion) => {
+    vi.useFakeTimers();
+    try {
+      const { engine, backend } = makePanEngine(reducedMotion);
+      const highlighted = () => (backend.tokens.get("tok1")!.fx ?? []).some((f) => f.kind === "highlight");
+      expect(highlighted()).toBe(false);
+      engine.panToToken("tok1", { flash: true });
+      expect(highlighted()).toBe(true);
+      vi.advanceTimersByTime(1400);
+      expect(highlighted()).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(highlighted()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("panToToken without flash adds no highlight", () => {
+    const { engine, backend } = makePanEngine(false);
+    engine.panToToken("tok1");
+    expect(backend.tokens.get("tok1")!.fx ?? []).toEqual([]);
+  });
+
+  it("panToToken on an untracked token leaves the camera alone", () => {
+    const { engine, backend } = makePanEngine(false);
+    const before = { ...backend.camera! };
+    engine.panToToken("nobody");
+    backend.runTicker(500);
+    expect(backend.camera).toEqual(before);
+  });
+
+  it("reduced motion snaps the camera immediately, with no ticker frame needed", () => {
+    const { engine, backend } = makePanEngine(true);
+    engine.panToPoint(2000, 300);
+    expect(centerOf(backend).x).toBeCloseTo(2000);
+    expect(centerOf(backend).y).toBeCloseTo(300);
+  });
+
+  it("onCameraApplied reports the scene point at the viewport center on start and after a pan", () => {
+    const centers: Array<{ x: number; y: number }> = [];
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      performance: () => ({ ...PRESETS.quality, reducedMotion: true }),
+      onCameraApplied: (c) => centers.push(c),
+    });
+    engine.setViewport(800, 600);
+    engine.start();
+    expect(centers.at(-1)).toEqual({ x: 400, y: 300 });
+    engine.panToPoint(2000, 700);
+    expect(centers.at(-1)).toEqual({ x: 2000, y: 700 });
+  });
+
+  it("onTransformApplied reports the applied camera transform on start, after a pan and after a zoom", () => {
+    const transforms: Array<{ x: number; y: number; scale: number }> = [];
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      performance: () => ({ ...PRESETS.quality, reducedMotion: true }),
+      onTransformApplied: (t) => transforms.push(t),
+    });
+    engine.setViewport(800, 600);
+    engine.start();
+    expect(transforms.at(-1)).toEqual(backend.camera);
+    engine.panToPoint(2000, 700);
+    expect(transforms.at(-1)).toEqual(backend.camera);
+    expect(transforms.at(-1)?.x).not.toBe(0);
+    engine.camera.zoomAt(2, 0, 0);
+    engine.applyCamera();
+    expect(transforms.at(-1)?.scale).toBe(2);
+    expect(transforms.at(-1)).toEqual(backend.camera);
+  });
+
+  it("a user pan mid-tween cancels the pan", () => {
+    const { engine, backend } = makePanEngine(false);
+    engine.panToPoint(2000, 300, { durationMs: 400 });
+    backend.runTicker(100);
+    expect(centerOf(backend).x).toBeGreaterThan(400); // the pan was under way
+    engine.dispatchPointerDown({ x: 0, y: 0 }, { pointerId: 1 } as PointerEvent);
+    engine.dispatchPointerMove({ x: 10, y: 0 }, { pointerId: 1 } as PointerEvent);
+    const held = { ...backend.camera! };
+    backend.runTicker(300);
+    expect(backend.camera).toEqual(held);
+  });
+});
+
+test("the snap mode is orthogonal to setSnapEnabled: a snap-off scene stays identity under vertex mode", () => {
+  const { engine } = makeEngine(); // square / 100
+  engine.setSnapMode("vertex");
+  engine.setSnapEnabled(false);
+  expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 140, y: 160 }); // identity, mode irrelevant
+  engine.setSnapEnabled(true);
+  expect(engine.snap({ x: 140, y: 160 })).toEqual({ x: 100, y: 200 }); // mode applies again
 });
 
 test("a second pointer mid-gesture is ignored (single-pointer dispatch)", () => {
@@ -603,7 +875,7 @@ test("start renders existing drawing and template docs", () => {
     seq: 1, world_id: "w1", author: "a", ts: 0,
     ops: [
       { op: "create", doc: { id: "d1", scope: { kind: "world", world_id: "w1" }, doc_type: "drawing", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { shape: { kind: "freehand", points: [0, 0, 5, 5] }, stroke: { color: "#fff", width: 1 }, fill: null }, system: {}, created_at: 0, updated_at: 0 } },
-      { op: "create", doc: { id: "tm1", scope: { kind: "world", world_id: "w1" }, doc_type: "template", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { shape: { kind: "circle", x: 0, y: 0, size: 10, direction: 0 }, color: "#3388ff" }, system: {}, created_at: 0, updated_at: 0 } },
+      { op: "create", doc: { id: "tm1", scope: { kind: "world", world_id: "w1" }, doc_type: "template", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { shape: { kind: "circle", x: 0, y: 0, size: 10, direction: 0, angle: null, width: null }, color: "#3388ff" }, system: {}, created_at: 0, updated_at: 0 } },
     ],
   });
   engine.start();
@@ -611,13 +883,73 @@ test("start renders existing drawing and template docs", () => {
   expect(backend.shapes.has("tm1")).toBe(true);
 });
 
+/** A store holding scene `s1` (walls flag as given) and one wall parented to it, with an engine viewing it. */
+function wallsHarness(wallsVisible: boolean | null | undefined): { store: DocumentStore; backend: MockBackend; engine: RenderEngine } {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
+  const scene = buildSceneDoc("w1", wallsVisible === undefined ? {} : { wallsVisible }, "s1");
+  store.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [
+      { op: "create", doc: scene },
+      { op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } },
+    ],
+  });
+  engine.start();
+  return { store, backend, engine };
+}
+
+test("walls draw only when the scene's wallsVisible is true", () => {
+  expect(wallsHarness(true).backend.shapes.get("wl1")?.layer).toBe("walls");
+  expect(wallsHarness(false).backend.shapes.has("wl1")).toBe(false);
+  expect(wallsHarness(null).backend.shapes.has("wl1")).toBe(false);
+  expect(wallsHarness(undefined).backend.shapes.has("wl1")).toBe(false);
+});
+
+test("a tool that reveals walls draws them while active and hides them again on a swap", () => {
+  const { backend, engine } = wallsHarness(false);
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  expect(backend.shapes.has("wl1")).toBe(true);
+  engine.setActiveTool(noopTool());
+  expect(backend.shapes.has("wl1")).toBe(false);
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  engine.setActiveTool(null);
+  expect(backend.shapes.has("wl1")).toBe(false);
+});
+
+test("turning wallsVisible on or off in the scene document redraws the walls", () => {
+  const { store, backend } = wallsHarness(false);
+  expect(backend.shapes.has("wl1")).toBe(false);
+  store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: false, new: true }] }] });
+  expect(backend.shapes.has("wl1")).toBe(true);
+  store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: true, new: false }] }] });
+  expect(backend.shapes.has("wl1")).toBe(false);
+});
+
+test("a scene that hides its walls still draws its door walls, in the style of any wall, and no plain wall", () => {
+  const store = new DocumentStore();
+  const backend = new MockBackend();
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
+  const wall = (id: string, door: string | null): WireDocument => ({ id, scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true, ...(door ? { door } : {}) }, system: {}, created_at: 0, updated_at: 0 });
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", {}, "s1") }, { op: "create", doc: wall("plain", null) }, { op: "create", doc: wall("door", "closed") }] });
+  engine.start();
+  const wallShapes = (): string[] => [...backend.shapes].filter(([, s]) => s.layer === "walls").map(([id]) => id).sort();
+  expect(wallShapes()).toEqual(["door", "door#edge"]);
+  expect(backend.shapes.get("door")?.stroke).toEqual({ color: 0xe0a23b, width: 4 });
+  engine.setActiveTool(noopTool({ revealsWalls: true }));
+  expect(wallShapes()).toEqual(["door", "door#edge", "plain", "plain#edge"]);
+  engine.setActiveTool(noopTool());
+  expect(wallShapes()).toEqual(["door", "door#edge"]);
+});
+
 test("start renders existing wall docs into the walls layer", () => {
   const store = new DocumentStore();
   const backend = new MockBackend();
-  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 } });
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, viewedSceneId: () => "s1" });
   store.applyCommand({
     seq: 1, world_id: "w1", author: "a", ts: 0,
-    ops: [{ op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } }],
+    ops: [{ op: "create", doc: buildSceneDoc("w1", { wallsVisible: true }, "s1") }, { op: "create", doc: { id: "wl1", scope: { kind: "world", world_id: "w1" }, doc_type: "wall", schema_version: 1, name: null, source: null, owner: null, permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null }, embedded: {}, parent_id: "s1", engine: { seg: { x1: 0, y1: 0, x2: 50, y2: 50 }, blocksSight: true, blocksMove: true, blocksLight: true }, system: {}, created_at: 0, updated_at: 0 } }],
   });
   engine.start();
   expect(backend.shapes.get("wl1")?.layer).toBe("walls");
@@ -707,7 +1039,7 @@ test("applying a derived frame drives the lighting overlay; GM clears it", () =>
   });
   onUpdate({ payload: {
     mode: "masked", polygons: [], bands: [{ name: "bright", min: 0.67 }, { name: "dim", min: 0.34 }, { name: "dark", min: 0 }],
-    renderHints: ["desaturate"], lit: [{ scene: "s1", cell: 100, cells: [0, 0, 2, 0, 0] }],
+    renderHints: [{ kind: "desaturate" }], lit: [{ scene: "s1", cell: 100, cells: [0, 0, 2, 0, 0] }],
   }, computedAtSeq: 1 });
   backend.tick?.(1000); // settle the fade
   expect(backend.lighting!.cells.length).toBe(1);
@@ -716,6 +1048,30 @@ test("applying a derived frame drives the lighting overlay; GM clears it", () =>
   onUpdate({ payload: { mode: "all" }, computedAtSeq: 2 });
   backend.tick?.(1000);
   expect(backend.lighting!.cells).toEqual([]); // GM → no overlay
+});
+
+test("toLighting narrows tagged renderHints entries and reads a bare string entry as no treatment", () => {
+  const store = new DocumentStore();
+  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend: new MockBackend(), grid: { kind: "square", size: 100 } });
+  engine.start();
+  store.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [{ op: "create", doc: {
+      id: "s1", scope: { kind: "world", world_id: "w1" }, doc_type: "scene", schema_version: 1, name: null,
+      source: null, owner: null,
+      permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
+      embedded: {}, parent_id: null, engine: { grid: { kind: "square", size: 100, distance: null }, background: null, bounds: null, snapToGrid: null, vision: null, lighting: null }, system: {}, created_at: 0, updated_at: 0,
+    } }],
+  });
+  const input = engine.toLightingForTest({
+    mode: "masked", bands: [], lit: [{ scene: "s1", cell: 100, cells: [] }],
+    renderHints: [{ kind: "colorWash", color: "#00aa00", opacity: 0.25 }, "desaturate", { kind: "custom", treatment: "t", params: { x: 1 } }],
+  });
+  expect(input!.hints).toEqual([
+    { kind: "colorWash", color: "#00aa00", opacity: 0.25 },
+    { kind: "none" },
+    { kind: "custom", treatment: "t", params: { x: 1 } },
+  ]);
 });
 
 test("lighting is applied eagerly on a deferred fog frame; fog flush does not restart the fade", () => {
@@ -783,6 +1139,38 @@ test("animateAlongPath forwards to the token view (SceneToolHost seam)", () => {
   engine.animateAlongPath("tok1", [[0, 0], [300, 0]]);
   backend.runTicker(500); // advance the injected ticker by 500ms
   expect(backend.lastTokenX("tok1")).toBeCloseTo(300, 0);
+});
+
+test("an anchored region rides its carrier's move animation, frame by frame, not only at the end", () => {
+  const { store, engine, backend } = makeEngineWithToken("tok1", { x: 0, y: 0 });
+  const region = {
+    ...tokenCmd(2, "r1", 0).ops[0].doc,
+    doc_type: "region",
+    engine: {
+      shape: { kind: "circle", points: [0, 0, 50] }, behavior: "terrain", cost: 1, cost_by_tag: {}, enabled: true,
+      triggers: [], elevation: null, ambient_override: null, occludes: null,
+      anchor: { token: "tok1", include_carrier: false, follow_rotation: false },
+    },
+  };
+  store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: region }] });
+  engine.setGrid({ kind: "square", size: 100 });
+  engine.setAnimation({ speedCellsPerSec: 6, easing: "linear" });
+  engine.start();
+  const centreX = () => {
+    const xs = backend.shapes.get("r1")!.points.filter((_, i) => i % 2 === 0);
+    return (Math.min(...xs) + Math.max(...xs)) / 2;
+  };
+  expect(centreX()).toBeCloseTo(0, 5);
+  engine.animateAlongPath("tok1", [[0, 0], [300, 0]]);
+  backend.runTicker(100);
+  const mid = backend.lastTokenX("tok1");
+  expect(mid).toBeGreaterThan(0);
+  expect(mid).toBeLessThan(300);
+  // The region sits where the token's tween currently is. Fails if the engine's ticker stops
+  // calling `RegionView.tick` or the view stops reading the token's live transform.
+  expect(centreX()).toBeCloseTo(mid, 5);
+  backend.runTicker(500);
+  expect(centreX()).toBeCloseTo(300, 0);
 });
 
 // Invariant: a hex `RenderEngine` must time a token tween against `Grid.worldUnitsPerCell()`
@@ -1038,7 +1426,7 @@ test("toLighting parses lit cells for the active scene and fails safe", () => {
   });
   const li = engine.toLightingForTest({
     mode: "masked", bands: [{ name: "bright", min: 0.67 }, { name: "dim", min: 0.34 }, { name: "dark", min: 0 }],
-    renderHints: ["desaturate"],
+    renderHints: [{ kind: "desaturate" }],
     lit: [
       { scene: "s1", cell: 100, cells: [0, 0, 2, 0, 0] },      // active: dark band, hint "desaturate"
       { scene: "other", cell: 100, cells: [9, 9, 0, 0, -1] },  // other scene: dropped
@@ -1049,7 +1437,7 @@ test("toLighting parses lit cells for the active scene and fails safe", () => {
   expect(li!.cells).toEqual([
     { i: 0, j: 0, band: 2, tint: 0, hint: 0, corners: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] },
   ]);
-  expect(li!.hints).toEqual(["desaturate"]);
+  expect(li!.hints).toEqual([{ kind: "desaturate" }]);
   expect(li!.bands).toEqual([{ name: "bright", min: 0.67 }, { name: "dim", min: 0.34 }, { name: "dark", min: 0 }]);
   // GM / garbled → null (cosmetic, no overlay).
   expect(engine.toLightingForTest({ mode: "all" })).toBeNull();
@@ -1150,8 +1538,8 @@ describe("multi-scene render filtering", () => {
     store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [
       { op: "create", doc: buildSceneDoc("w1", { background: "bgA" }, "sA") },
       { op: "create", doc: buildSceneDoc("w1", { background: "bgB" }, "sB") },
-      { op: "create", doc: buildTokenDoc("w1", "sA", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null }, "t-a") },
-      { op: "create", doc: buildTokenDoc("w1", "sB", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null }, "t-b") },
+      { op: "create", doc: buildTokenDoc("w1", "sA", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "t-a") },
+      { op: "create", doc: buildTokenDoc("w1", "sB", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "t-b") },
     ] });
     return store;
   }
@@ -1615,6 +2003,69 @@ describe("carried-light sweep (moverLight)", () => {
   });
 });
 
+describe("grid opacity and map placement", () => {
+  /** An engine over one scene authored with `engine`, started and viewing that scene. */
+  function sceneEngine(engine: Parameters<typeof buildSceneDoc>[1], gridOpacity?: number) {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", engine, "s1") }] });
+    const backend = new MockBackend();
+    const render = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100, opacity: gridOpacity }, viewedSceneId: () => "s1" });
+    render.setViewport(300, 200);
+    render.start();
+    return { backend, render };
+  }
+
+  it("pushes the scene's offset and scale with the background", () => {
+    const { backend } = sceneEngine({ background: "bg", backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 });
+    expect(backend.background).toMatchObject({ x: 20, y: 10, scale: 1.1 });
+  });
+
+  it("pushes no placement for an unplaced background", () => {
+    const { backend } = sceneEngine({ background: "bg" });
+    expect(backend.background).toEqual({ url: new AssetResolver().url("bg") });
+  });
+
+  it("strokes the grid at the authored opacity", () => {
+    const { backend } = sceneEngine({}, 0.3);
+    expect(backend.gridAlpha).toBe(0.3);
+    expect(backend.gridLineCount).toBeGreaterThan(0);
+  });
+
+  it("strokes the grid at the default opacity when none is authored", () => {
+    const { backend } = sceneEngine({});
+    expect(backend.gridAlpha).toBe(0.5);
+  });
+
+  it("previewGrid redraws the grid at the draft size and moves the background, and null restores both", () => {
+    const { backend, render } = sceneEngine({ background: "bg", backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 });
+    const storedLines = backend.gridLineCount;
+    render.previewGrid({ size: 50, offsetX: 25, offsetY: 5, scale: 2 });
+    expect(backend.background).toMatchObject({ x: 25, y: 5, scale: 2 });
+    expect(backend.gridLineCount).toBeGreaterThan(storedLines);
+    render.previewGrid(null);
+    expect(backend.background).toMatchObject({ x: 20, y: 10, scale: 1.1 });
+    expect(backend.gridLineCount).toBe(storedLines);
+  });
+
+  it("a setGrid while previewing keeps the draft size until the preview ends", () => {
+    const { backend, render } = sceneEngine({});
+    render.previewGrid({ size: 50, offsetX: 0, offsetY: 0, scale: 1 });
+    const previewLines = backend.gridLineCount;
+    render.setGrid({ kind: "square", size: 100, opacity: 0.4 });
+    expect(backend.gridLineCount).toBe(previewLines);
+    render.previewGrid(null);
+    expect(backend.gridLineCount).toBeLessThan(previewLines);
+  });
+
+  it("draws no grid lines at opacity 0, and draws them again when setGrid raises it", () => {
+    const { backend, render } = sceneEngine({}, 0);
+    expect(backend.gridLineCount).toBe(0);
+    render.setGrid({ kind: "square", size: 100, opacity: 0.4 });
+    expect(backend.gridLineCount).toBeGreaterThan(0);
+    expect(backend.gridAlpha).toBe(0.4);
+  });
+});
+
 test("setThemeColors routes the background to the backend clear color and redraws the grid in the new color", () => {
   const { backend, engine } = makeEngine();
   engine.setViewport(300, 200);
@@ -1835,6 +2286,17 @@ describe("idle-skip", () => {
     expect(backend.renderCount).toBe(settled); // idle again
   });
 
+  it("a texture that finishes loading after start makes the next tick render exactly once", () => {
+    const { backend } = makeIdleEngine();
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(0);
+    backend.signalContentChanged(); // the backend's late texture attach
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(1);
+    backend.runTicker(16);
+    expect(backend.renderCount).toBe(1); // consumed; back to idle
+  });
+
   it("!idleSkip renders every tick regardless of dirty state", () => {
     const { backend } = makeIdleEngine({ idleSkip: false });
     backend.runTicker(16);
@@ -1865,6 +2327,26 @@ describe("idle-skip", () => {
     backend.runTicker(16);
     expect(capSpy).toHaveBeenCalledTimes(2);
     expect(scaleSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies the texture budget at start and re-pushes only on change", () => {
+    const settings: import("@shadowcat/core").PerformanceSettings = { ...PRESETS.quality, textureBudgetBytes: 111 };
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const budgetSpy = vi.spyOn(backend, "setTextureBudget");
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      performance: () => settings,
+    });
+    engine.start();
+    expect(budgetSpy).toHaveBeenCalledTimes(1);
+    expect(backend.textureBudgetBytes).toBe(111);
+    backend.runTicker(16);
+    expect(budgetSpy).toHaveBeenCalledTimes(1); // unchanged: no re-push
+    settings.textureBudgetBytes = 222;
+    backend.runTicker(16);
+    expect(budgetSpy).toHaveBeenCalledTimes(2);
+    expect(backend.textureBudgetBytes).toBe(222);
   });
 
   it("a renderScale change on an idle engine renders on that tick (the backing-store realloc blanks the canvas)", () => {
@@ -1900,6 +2382,57 @@ describe("idle-skip", () => {
     expect(backend.renderCount).toBe(1); // the re-reconcile's setToken marked dirty
   });
 
+  it("a nameplatesAndBars flip re-reconciles the token view and drops the plate on that tick", () => {
+    const settings: import("@shadowcat/core").PerformanceSettings = { ...PRESETS.quality, idleSkip: true };
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const bars = parseBars({ scenes: { s1: { tokens: { t1: { nameplate: "Goblin", nameplate_mode: "always", bars: [] } } } } });
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      performance: () => settings, bars: () => bars,
+    });
+    engine.start();
+    store.applyCommand(tokenCmd(1, "t1", 0));
+    backend.runTicker(16);
+    expect(backend.tokens.get("t1")!.nameplate).toBe("Goblin");
+    settings.nameplatesAndBars = false;
+    backend.runTicker(16);
+    expect(backend.tokens.get("t1")!.nameplate).toBeUndefined();
+  });
+
+  it("reapplyBars projects a newly arrived bars frame without a store commit", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    let bars = EMPTY_BARS;
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, bars: () => bars,
+    });
+    engine.start();
+    store.applyCommand(tokenCmd(1, "t1", 0));
+    expect(backend.tokens.get("t1")!.nameplate).toBeUndefined();
+    bars = parseBars({ scenes: { s1: { tokens: { t1: { nameplate: "Goblin", nameplate_mode: "always", bars: [] } } } } });
+    engine.reapplyBars();
+    expect(backend.tokens.get("t1")!.nameplate).toBe("Goblin");
+  });
+
+  it("a pointer move over a token reveals its hover nameplate and leaving the canvas hides it", () => {
+    const store = new DocumentStore();
+    const backend = new MockBackend();
+    const bars = parseBars({ scenes: { s1: { tokens: { t1: { nameplate: "Goblin", nameplate_mode: "hover", bars: [] } } } } });
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 }, bars: () => bars,
+    });
+    engine.setViewport(400, 400);
+    engine.start();
+    store.applyCommand(tokenCmd(1, "t1", 0));
+    expect(backend.tokens.get("t1")!.nameplate).toBeUndefined();
+    const center = engine.camera.sceneToScreen({ x: 0, y: 0 });
+    engine.dispatchPointerMove(center, { pointerId: 1 } as PointerEvent);
+    expect(backend.tokens.get("t1")!.nameplate).toBe("Goblin");
+    engine.clearHoveredToken();
+    expect(backend.tokens.get("t1")!.nameplate).toBeUndefined();
+  });
+
   it("maps fpsCap uncapped to a 0 frame cap", () => {
     const { backend } = makeIdleEngine({ fpsCap: "uncapped" });
     backend.runTicker(16);
@@ -1918,5 +2451,227 @@ describe("lighting budget", () => {
     engine.start();
     expect(backend.lighting).toEqual({ cell: 0, cells: [], darkness: [] });
 
+  });
+});
+
+test("a RenderEngine given no viewedSceneId resolves the OLDEST scene, whatever the store order", () => {
+  const { store, backend, engine } = makeEngine();
+  const withBg = (id: string, background: string, createdAt: number) => ({
+    ...buildSceneDoc("w1", { background }, id), created_at: createdAt,
+  });
+  store.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [
+      { op: "create", doc: withBg("a-newer", "newer-bg", 200) },
+      { op: "create", doc: withBg("z-older", "older-bg", 100) },
+    ],
+  });
+  engine.start();
+  expect(backend.background?.url).toBe(new AssetResolver().url("older-bg"));
+});
+
+describe("fit to the visible map", () => {
+  /** An engine over scene `s1` with a 1280x800 viewport and a capturable vision channel. */
+  function makeFitEngine() {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    return { backend, engine, frame: (payload: unknown, computedAtSeq = 1) => onUpdate({ payload, computedAtSeq }) };
+  }
+  const view = { w: 1280, h: 800 };
+
+  it("a GM's first frame fits the scene bounds", () => {
+    const { backend, frame } = makeFitEngine();
+    backend.runTicker(16);
+    expect(backend.camera).toEqual({ x: 0, y: 0, scale: 1 }); // no vision frame yet: waits
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
+  });
+
+  it("a player's first frame fits the revealed cells' box", () => {
+    const { backend, frame } = makeFitEngine();
+    frame({ mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 500, 100, 500, 300, 100, 300] }] });
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
+  });
+
+  it("fits from a vision frame the document watermark still defers", () => {
+    const { backend, frame } = makeFitEngine();
+    frame({ mode: "masked", polygons: [{ scene: "s1", points: [100, 100, 500, 100, 500, 300, 100, 300] }] }, 9);
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 100, y: 100, w: 400, h: 200 }, view));
+  });
+
+  it("refits when the viewed scene's background picture changes, and not on other changes", () => {
+    const { backend, engine, frame } = makeFitEngine();
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const fitted = { ...backend.camera! };
+    engine.camera.panBy(40, 0);
+    engine.applyCamera();
+    const store = (engine as unknown as { opts: { store: DocumentStore } }).opts.store;
+    store.applyCommand({ seq: 2, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [{ path: "/engine/wallsVisible", old: null, new: true }] }] });
+    backend.runTicker(16);
+    expect(backend.camera!.x).toBe(fitted.x + 40);
+    store.applyCommand({ seq: 3, world_id: "w1", author: "a", ts: 0, ops: [{ op: "update", doc_id: "s1", changes: [
+      { path: "/engine/background", old: null, new: "asset-1" },
+      { path: "/engine/bounds", old: null, new: { width: 14, height: 11 } },
+    ] }] });
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 0, y: 0, w: 1400, h: 1100 }, view));
+  });
+
+  it("does not refit on a later frame, and fitToVisible refits", () => {
+    const { backend, engine, frame } = makeFitEngine();
+    frame({ mode: "all" });
+    backend.runTicker(16);
+    const fitted = { ...backend.camera! };
+    engine.camera.panBy(40, 0);
+    engine.applyCamera();
+    backend.runTicker(16);
+    expect(backend.camera!.x).toBe(fitted.x + 40);
+    engine.fitToVisible();
+    expect(backend.camera).toEqual(fitted);
+  });
+
+  /** An engine over scenes `sA` and `sB` whose viewed scene the returned `view` setter switches. */
+  function makeSwitchEngine() {
+    const store = new DocumentStore();
+    store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [
+      { op: "create", doc: buildSceneDoc("w1", {}, "sA") },
+      { op: "create", doc: buildSceneDoc("w1", {}, "sB") },
+    ] });
+    const backend = new MockBackend();
+    let viewed = "sA";
+    let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      viewedSceneId: () => viewed,
+      subscribeScene: (_c, cb) => { onUpdate = cb; return { unsubscribe: () => {} }; },
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    return {
+      backend,
+      frame: (payload: unknown, computedAtSeq: number) => onUpdate({ payload, computedAtSeq }),
+      switchTo: (id: string) => { viewed = id; engine.reapplyViewedScene(); },
+    };
+  }
+
+  it("a fogged viewer's later scene waits for its own vision frame instead of fitting the previous scene's fog", () => {
+    const { backend, frame, switchTo } = makeSwitchEngine();
+    frame({ mode: "masked", polygons: [{ scene: "sA", points: [100, 100, 500, 100, 500, 300, 100, 300] }] }, 1);
+    backend.runTicker(16);
+    const fittedA = { ...backend.camera! };
+    switchTo("sB");
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fittedA); // no fit yet: sB has no frame of its own
+    frame({ mode: "masked", polygons: [{ scene: "sB", points: [200, 200, 600, 200, 600, 400, 200, 400] }] }, 2);
+    backend.runTicker(16);
+    expect(backend.camera).toEqual(fitTransform({ x: 200, y: 200, w: 400, h: 200 }, view));
+  });
+
+  it("fitWaitsForVision: false fits at once without any vision frame", () => {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    const engine = new RenderEngine({
+      store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 },
+      fitWaitsForVision: false,
+      subscribeScene: () => ({ unsubscribe: () => {} }),
+    });
+    engine.setViewport(1280, 800);
+    engine.start();
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
+  });
+
+  it("a GM's later scene fits at once from the cached unfogged frame, with no new frame", () => {
+    const { backend, frame, switchTo } = makeSwitchEngine();
+    frame({ mode: "all" }, 1);
+    backend.runTicker(16);
+    backend.camera = { x: 5, y: 5, scale: 2 }; // marks the camera as moved off the sA fit
+    switchTo("sB");
+    backend.runTicker(16);
+    const want = fitTransform({ x: 0, y: 0, w: DEFAULT_SCENE_BOUNDS.width * 100, h: DEFAULT_SCENE_BOUNDS.height * 100 }, view);
+    expect(backend.camera).toEqual(want);
+  });
+});
+
+describe("scene reveal", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** An engine over scene `s1` whose backend holds its first-frame loads on the returned `settle`. */
+  function makeRevealEngine(withLoads: boolean) {
+    const store = new DocumentStore();
+    store.applyCommand(sceneCmd(1, "s1"));
+    const backend = new MockBackend();
+    let settle!: (loaded: boolean) => void;
+    if (withLoads) backend.pendingLoads = new Promise<boolean>((resolve) => { settle = resolve; });
+    const engine = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 } });
+    const outcomes: RevealOutcome[] = [];
+    engine.onReveal((o) => outcomes.push(o));
+    return { backend, engine, outcomes, settle: (loaded: boolean) => settle(loaded) };
+  }
+
+  it("hides the scene content while the first-frame pictures load", () => {
+    const { backend, engine, outcomes } = makeRevealEngine(true);
+    engine.start();
+    expect(backend.sceneVisible).toBe(false);
+    expect(outcomes).toEqual([]);
+  });
+
+  it("shows the content and reports loaded once every picture loaded", async () => {
+    const { backend, engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    settle(true);
+    await vi.waitFor(() => expect(outcomes).toEqual(["loaded"]));
+    expect(backend.sceneVisible).toBe(true);
+  });
+
+  it("shows the content and reports failed when a picture failed", async () => {
+    const { backend, engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    settle(false);
+    await vi.waitFor(() => expect(outcomes).toEqual(["failed"]));
+    expect(backend.sceneVisible).toBe(true);
+  });
+
+  it("shows the content and reports timeout when a picture never settles", () => {
+    vi.useFakeTimers();
+    const { backend, engine, outcomes } = makeRevealEngine(true);
+    engine.start();
+    vi.advanceTimersByTime(STAGE_REVEAL_TIMEOUT_MS - 1);
+    expect(backend.sceneVisible).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(backend.sceneVisible).toBe(true);
+    expect(outcomes).toEqual(["timeout"]);
+  });
+
+  it("a settle after the timeout reports nothing more", async () => {
+    vi.useFakeTimers();
+    const { engine, outcomes, settle } = makeRevealEngine(true);
+    engine.start();
+    vi.advanceTimersByTime(STAGE_REVEAL_TIMEOUT_MS);
+    settle(true);
+    await Promise.resolve();
+    expect(outcomes).toEqual(["timeout"]);
+  });
+
+  it("reveals at once when nothing is loading", () => {
+    const { backend, engine, outcomes } = makeRevealEngine(false);
+    engine.start();
+    expect(backend.sceneVisible).toBe(true);
+    expect(outcomes).toEqual(["loaded"]);
   });
 });

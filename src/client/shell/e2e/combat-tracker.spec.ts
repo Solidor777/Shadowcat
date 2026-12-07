@@ -1,6 +1,8 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
-import { clickScene } from "./stage-gestures";
+import { activateTool, clickScene } from "./stage-gestures";
+import { latchTextSeen } from "./transient-latch";
 import type { ScenePoint } from "./stage-gestures";
 
 // A 1×1 PNG used as token art (same fixture `hex-movement.spec.ts`/`assets.spec.ts` use).
@@ -67,9 +69,9 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await mainButton(gm, "Create invite").click();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {
@@ -104,12 +106,12 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-asset-browser:panel").click();
 
-    // Assign the first token's owner to the player via the actors panel.
+    // Assign the first token's owner to the player via the inspector.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
+    await activateTool(gm, "select");
     await clickScene(gm, { x: 200, y: 300 });
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // Extend the selection to the NPC token for the tracker's "add selected": Shift+click adds
@@ -138,20 +140,36 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     // Roll all with 1d20 — both actor rows gain an initiative value, and the two rolls
     // (the event never rolls) each post a roll card to chat — combat intents reach chat, not
     // just the tracker's own state.
-    await gm.getByLabel("Notation", { exact: true }).fill("1d20");
     await gm.getByTestId("combat-tracker:roll-all").click();
     await expect(gm.getByLabel("Initiative", { exact: true }).first()).not.toHaveValue("", { timeout: 15_000 });
+    // Chat and Combat are tabs of one group: bring Chat forward to read the roll cards, then
+    // Combat back for the tracker controls.
+    await openPanel(gm, "chat:panel");
+    await openPanel(player, "chat:panel");
     await expect(gm.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
     await expect(player.locator(".roll-block")).toHaveCount(2, { timeout: 15_000 });
+    await openPanel(gm, "combat-tracker:panel");
+    await openPanel(player, "combat-tracker:panel");
 
-    // The "your turn" notice is an auto-dismissing toast that fires the moment the clock lands on
-    // the player's own row — which may be the very first turn — so the watch for it starts
-    // BEFORE Start and is awaited once the advance loop below has landed there.
-    const yourTurnNotice = expect(player.getByText("It's your turn!")).toBeVisible({ timeout: 60_000 });
+    // No tracker row is wider than the tracker's panel at laptop and tablet widths: every control
+    // wraps inside the row instead of overflowing it.
+    for (const width of [1366, 1024]) {
+      await gm.setViewportSize({ width, height: VIEWPORT.height });
+      const overflow = await gm.locator(".combat-tracker .row").evaluateAll((rows) =>
+        rows.filter((row) => row.scrollWidth > (row.closest(".combat-tracker") as HTMLElement).clientWidth).length,
+      );
+      expect(overflow, `rows wider than the panel at ${width}px`).toBe(0);
+    }
+    await gm.setViewportSize(VIEWPORT);
+    // The "your turn" notice is a toast that auto-dismisses after 5 s and fires the moment the clock
+    // lands on the player's own row — which may be the very first turn — so its latch is installed
+    // BEFORE Start and read once the advance loop below has landed there. A polled visibility
+    // assertion could straddle the toast's lifetime.
+    const yourTurnNotice = await latchTextSeen(player, "It's your turn!");
 
     // Start the combat — round 1, the first row is aria-current on BOTH browsers.
-    await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByText("Round 1", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await gm.getByTestId("combat-tracker:start").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -171,8 +189,12 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
       await expect(player.locator('[aria-current="true"]')).toHaveAttribute("data-testid", after!, { timeout: 15_000 });
     }
 
-    await yourTurnNotice;
+    await expect.poll(() => yourTurnNotice.seen(), { timeout: 60_000 }).toBe(true);
     await player.getByTestId("combat-tracker:end-my-turn").click();
+    await test.step("the own-turn notice is gone once the turn passes to another combatant", async () => {
+      // Under the notice's 5 s self-close, so only the turn ending can have removed it.
+      await expect(player.getByText("It's your turn!")).toHaveCount(0, { timeout: 3_000 });
+    });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
     // Advance through the event's own turn: its lifespan (1) exhausts and the row disappears —
@@ -187,8 +209,12 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
 
     // The event's own turn posted its authored message to chat (a public "combat" channel
     // notice, `resolve_event`'s own message doc) — visible to both browsers.
+    await openPanel(gm, "chat:panel");
+    await openPanel(player, "chat:panel");
     await expect(gm.getByText("The floor gives way!")).toBeVisible({ timeout: 15_000 });
     await expect(player.getByText("The floor gives way!")).toBeVisible({ timeout: 15_000 });
+    await openPanel(gm, "combat-tracker:panel");
+    await openPanel(player, "combat-tracker:panel");
 
     // Hide the NPC (unassigned) row — it vanishes from the player's tracker live; reveal returns.
     // The NPC row is the one the PLAYER cannot act on: their own row carries the editable
@@ -205,14 +231,48 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     await expect(player.getByTestId(npcRowTestId!)).toHaveCount(1, { timeout: 15_000 });
 
     // Rewind — the previous row is current again on both browsers.
+    // The round readout changes in the same command as the current row, and rewinding from a round's
+    // first turn also steps the round back, so the round is read only once the current row has moved.
+    const currentBeforeRewind = await gm.locator('[aria-current="true"]').getAttribute("data-testid");
     await gm.getByTestId("combat-tracker:rewind").click();
+    await expect(gm.locator('[aria-current="true"]')).not.toHaveAttribute("data-testid", currentBeforeRewind!, { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
-    // End — a two-click confirm — the tracker shows the empty state and the combat is gone for
-    // the player.
+    // Next round skips to the first turn of the following round on both browsers; Previous round
+    // returns to the first turn of the round before.
+    const roundText = (await gm.getByTestId("combat-tracker:round").textContent()) ?? "";
+    const round = Number(roundText.replace(/\D+/g, ""));
+    await gm.getByTestId("combat-tracker:advance-round").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
+    await gm.getByTestId("combat-tracker:rewind-round").click();
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
+
+    // The row menu: the GM's "…" button opens the four entries; Clear initiative empties that row's
+    // initiative (its dice button returns); Remove asks first, and cancelling keeps the row. The row
+    // is one that does not hold the turn: the turn-holder's Remove is disabled, and which row holds
+    // the turn follows the random initiative.
+    const menuRowTestId = await gm
+      .locator('[data-testid^="combat-tracker:row-"]:not([aria-current="true"])')
+      .first()
+      .getAttribute("data-testid");
+    expect(menuRowTestId).toBeTruthy();
+    const menuRow = gm.getByTestId(menuRowTestId!);
+    await menuRow.getByRole("button", { name: "Combatant actions" }).click();
+    await expect(gm.getByTestId("context-menu").getByRole("menuitem")).toHaveCount(4);
+    await gm.getByTestId("context-menu-item-clear").click();
+    await expect(menuRow.getByTestId(menuRowTestId!.replace("combat-tracker:row-", "combat-tracker:roll-"))).toBeVisible({ timeout: 15_000 });
+    await menuRow.getByRole("button", { name: "Combatant actions" }).click();
+    await gm.getByTestId("context-menu-item-remove").click();
+    await gm.getByTestId("confirm-dialog-cancel").click();
+    await expect(gm.getByTestId(menuRowTestId!)).toHaveCount(1);
+
+    // End combat asks for confirmation, then the tracker shows the empty state and the combat is
+    // gone for the player.
     await gm.getByTestId("combat-tracker:end").click();
-    await gm.getByTestId("combat-tracker:end").click();
+    await gm.getByTestId("confirm-dialog-confirm").click();
     await expect(gm.getByText("No combat running on this scene.")).toBeVisible({ timeout: 15_000 });
     await expect(player.getByText("No combat is running.")).toBeVisible({ timeout: 15_000 });
 
@@ -228,4 +288,53 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   } finally {
     await playerCtx.close();
   }
+});
+
+// A dock of the default desktop size (1280x800) is shorter than the rows: scrolling them to the end
+// moves only the rows region, so the header and the bottom bar stay inside the dock's visible area
+// and the window and the dock itself does not scroll.
+test("the combat tracker keeps its header and bottom bar in view while the rows scroll", async ({
+  page,
+  account,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(`Tracker Layout World ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await openTracker(page);
+  await page.getByTestId("combat-tracker:create").click();
+  await expect(page.getByRole("button", { name: "Add event" })).toBeVisible({ timeout: 15_000 });
+  for (const n of [1, 2, 3, 4]) {
+    await page.getByRole("button", { name: "Add event" }).click();
+    await page.getByLabel("Event name", { exact: true }).fill(`Trap ${n}`);
+    await page.getByLabel("Turns remaining", { exact: true }).fill("1");
+    await page.getByLabel("Message", { exact: true }).fill("The floor gives way!");
+    await page.getByTestId("combat-tracker:add-event").click();
+    await expect(page.getByText(`Trap ${n}`)).toBeVisible({ timeout: 15_000 });
+  }
+
+  const tracker = page.locator(".combat-tracker");
+  await expect
+    .poll(
+      () =>
+        tracker.evaluate((el) => {
+          const body = el.querySelector(".body") as HTMLElement;
+          const rowsScroll = body.scrollHeight > body.clientHeight;
+          body.scrollTop = body.scrollHeight;
+          const box = (node: Element) => node.getBoundingClientRect();
+          const clip = box(el.closest(".panel-slot") as Element);
+          const header = box(el.querySelector("header") as Element);
+          const bar = box(el.querySelector(".bar") as Element);
+          return {
+            rowsScroll,
+            headerInside: header.top >= clip.top - 1,
+            barInside: bar.bottom <= clip.bottom + 1 && bar.bottom <= window.innerHeight,
+            dockScrolled: (el.closest(".panel-slot") as HTMLElement | null)?.scrollTop ?? 0,
+          };
+        }),
+      { message: "header and bottom bar stay in view while the rows scroll", timeout: 10_000 },
+    )
+    .toEqual({ rowsScroll: true, headerInside: true, barInside: true, dockScrolled: 0 });
 });

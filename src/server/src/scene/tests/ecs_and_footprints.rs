@@ -1,5 +1,6 @@
 //! `SceneEcs` hydration/apply-op, movement-collision geometry, the `footprints` derived channel, and the vision/lighting config-doc resolvers.
 use super::*;
+use crate::data::engine::RenderHint;
 use crate::scene::pathfinding::MoveTraits;
 
 #[test]
@@ -18,10 +19,10 @@ fn hydrate_counts_scene_entities_only() {
 
 #[test]
 fn a_combatant_hydrates_as_an_inert_scene_entity() {
-    let scene_id = Uuid::from_u128(1);
-    let combat_id = Uuid::from_u128(2);
+    let scene_id = crate::test_ids::test_uuid(1);
+    let combat_id = crate::test_ids::test_uuid(2);
     let mut combatant = crate::data::document::tests::sample_doc();
-    combatant.id = Uuid::from_u128(3);
+    combatant.id = crate::test_ids::test_uuid(3);
     combatant.doc_type = "combatant".into();
     combatant.parent_id = Some(combat_id);
     combatant.engine = crate::data::document::tests::default_test_engine("combatant");
@@ -35,7 +36,7 @@ fn a_combatant_hydrates_as_an_inert_scene_entity() {
 
 #[test]
 fn resolve_grid_shape_selects_hex_grid_for_hex_kind_scenes() {
-    let scene_id = Uuid::from_u128(10);
+    let scene_id = crate::test_ids::test_uuid(10);
     let scene = entity_doc_top_eng(
         10,
         "scene",
@@ -58,7 +59,7 @@ fn resolve_grid_shape_selects_hex_grid_for_hex_kind_scenes() {
 
 #[test]
 fn resolve_grid_shape_falls_back_to_square_grid_for_unrecognized_kind() {
-    let scene_id = Uuid::from_u128(10);
+    let scene_id = crate::test_ids::test_uuid(10);
     let scene = entity_doc_top_eng(
         10,
         "scene",
@@ -87,7 +88,7 @@ fn engine_as_cache_invalidates_on_engine_mutation() {
         ],
         0,
     );
-    let wall_id = Uuid::from_u128(12);
+    let wall_id = crate::test_ids::test_uuid(12);
     let doc1 = {
         let e = ecs.index[&wall_id];
         ecs.world.get::<&SceneEntity>(e).unwrap().doc.clone()
@@ -126,7 +127,7 @@ fn apply_op_create_update_delete() {
     });
     assert_eq!(ecs.entity_count(), 1);
     ecs.apply_op(&Operation::Update {
-        doc_id: Uuid::from_u128(11),
+        doc_id: crate::test_ids::test_uuid(11),
         changes: vec![crate::data::command::FieldChange {
             remove: false,
             path: "/system/x".into(),
@@ -134,7 +135,7 @@ fn apply_op_create_update_delete() {
             new: json!(5),
         }],
     });
-    let e = ecs.index[&Uuid::from_u128(11)];
+    let e = ecs.index[&crate::test_ids::test_uuid(11)];
     let comp = ecs.world.get::<&SceneEntity>(e).unwrap();
     assert_eq!(comp.doc.system["x"], json!(5));
     drop(comp);
@@ -186,8 +187,8 @@ fn segments_cross_truth_table() {
 
 #[test]
 fn blocks_move_geometry_scene_scoping_and_filters() {
-    let scene = Uuid::from_u128(10);
-    let other = Uuid::from_u128(20);
+    let scene = crate::test_ids::test_uuid(10);
+    let other = crate::test_ids::test_uuid(20);
     let cross = json!({ "seg": {"x1":0,"y1":10,"x2":10,"y2":0}, "blocksMove": true });
 
     // Scene 10 has one crossing blocksMove wall.
@@ -232,16 +233,19 @@ fn blocks_move_geometry_scene_scoping_and_filters() {
 }
 
 /// Anti-drift check: `blocks_move` (the reference implementation) must agree with the
-/// production traversal path (`move_walls(scene, None, mover_elevation)` filtered by
-/// `segments_cross`, as used by `move_exec`'s per-cell wall gate) on every segment tried here,
-/// evaluated against BOTH scenes in the fixture and at BOTH an elevation inside the banded
-/// wall's band and one outside it — including the case where a segment would cross a wall that
-/// belongs to the OTHER scene. A mutation of either `blocks_move`'s or `move_walls`'s wall
-/// filter is expected to fail this test.
+/// production traversal path (`move_walls(scene, None, mover_elevation)`, filtered against the
+/// segment's START by `vision::Seg::transparent_from` — a one-way wall whose transparent side
+/// faces the mover is absent for the step — then tested by `segments_cross`, exactly as
+/// `move_exec`'s per-cell wall gate composes them) on every segment tried here, evaluated
+/// against BOTH scenes in the fixture, at BOTH an elevation inside the banded wall's band and
+/// one outside it, and in BOTH directions across the one-way wall — including the case where a
+/// segment would cross a wall that belongs to the OTHER scene. A mutation of either
+/// `blocks_move`'s or `move_walls`'s wall filter — including dropping the one-way filter from
+/// exactly one side of this pair — is expected to fail this test.
 #[test]
 fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
-    let scene = Uuid::from_u128(10);
-    let other_scene = Uuid::from_u128(20);
+    let scene = crate::test_ids::test_uuid(10);
+    let other_scene = crate::test_ids::test_uuid(20);
     let blocking = json!({ "seg": {"x1":0,"y1":10,"x2":10,"y2":0}, "blocksMove": true });
     let non_blocking = json!({ "seg": {"x1":0,"y1":0,"x2":0,"y2":20}, "blocksMove": false });
     let banded_blocking = json!({
@@ -249,6 +253,13 @@ fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
         "elevation": { "bottom": 10.0, "top": 20.0 },
     });
     let other_scene_wall = json!({ "seg": {"x1":20,"y1":30,"x2":30,"y2":20}, "blocksMove": true });
+    // A one-way wall on y=10 spanning x∈[30,40]: `(b - a) × (p - a)` = `10 * (p.y - 10)`, so
+    // `blockingSide: 1.0` makes the y>10 side the solid one — a segment crossing it upward
+    // (starting below, y<10) is unblocked, the same segment starting above is stopped.
+    let one_way_blocking = json!({
+        "seg": {"x1":30,"y1":10,"x2":40,"y2":10}, "blocksMove": true,
+        "direction": { "blockingSide": 1.0 },
+    });
 
     let ecs = SceneEcs::from_documents(
         vec![
@@ -257,6 +268,7 @@ fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
             entity_doc_eng(12, 10, "wall", blocking),
             entity_doc_eng(13, 10, "wall", non_blocking),
             entity_doc_eng(14, 10, "wall", banded_blocking),
+            entity_doc_eng(15, 10, "wall", one_way_blocking),
             entity_doc_eng(24, 20, "wall", other_scene_wall),
         ],
         0,
@@ -268,6 +280,8 @@ fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
         ((0.0, 5.0), (5.0, 5.0)),     // crosses the scene-10 non-blocking wall only
         ((20.0, 20.0), (30.0, 30.0)), // would cross the OTHER scene's wall, not scene 10's
         ((0.0, 20.0), (20.0, 0.0)),   // crosses the scene-10 banded wall only
+        ((35.0, 5.0), (35.0, 15.0)),  // crosses the one-way wall from its transparent side
+        ((35.0, 15.0), (35.0, 5.0)),  // crosses the one-way wall from its blocking side
     ];
     // `elevation::GROUND` is outside the banded wall's `[10, 20]` band; `15.0` is inside it.
     for mover_elevation in [elevation::GROUND, 15.0] {
@@ -276,7 +290,7 @@ fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
                 let production = ecs
                     .move_walls(s, None, mover_elevation)
                     .iter()
-                    .any(|w| segments_cross(a0, a1, w.a, w.b));
+                    .any(|w| !w.transparent_from(a0) && segments_cross(a0, a1, w.a, w.b));
                 assert_eq!(
                     ecs.blocks_move(s, a0, a1, mover_elevation),
                     production,
@@ -288,6 +302,11 @@ fn blocks_move_agrees_with_the_production_move_walls_segments_cross_path() {
     // The band itself decides: the banded wall blocks only inside its band.
     assert!(ecs.blocks_move(scene, (0.0, 20.0), (20.0, 0.0), 15.0));
     assert!(!ecs.blocks_move(scene, (0.0, 20.0), (20.0, 0.0), elevation::GROUND));
+    // The one-way wall's direction decides: open from the transparent side, stopped from the
+    // blocking side. These absolute pins keep the pair honest — an agreement-only check would
+    // still pass with the filter missing from BOTH sides.
+    assert!(!ecs.blocks_move(scene, (35.0, 5.0), (35.0, 15.0), elevation::GROUND));
+    assert!(ecs.blocks_move(scene, (35.0, 15.0), (35.0, 5.0), elevation::GROUND));
 }
 
 #[test]
@@ -304,7 +323,7 @@ fn token_move_uses_post_image_resisting_forged_bypasses() {
         ],
         0,
     );
-    let id = Uuid::from_u128(11);
+    let id = crate::test_ids::test_uuid(11);
     // A normal two-axis move.
     let (s, a0, a1) = ecs
         .token_move(
@@ -312,7 +331,7 @@ fn token_move_uses_post_image_resisting_forged_bypasses() {
             &[fc("/engine/x", json!(10)), fc("/engine/y", json!(10))],
         )
         .unwrap();
-    assert_eq!(s, Uuid::from_u128(10));
+    assert_eq!(s, crate::test_ids::test_uuid(10));
     assert_eq!(a0, (0.0, 0.0));
     assert_eq!(a1, (10.0, 10.0));
     // Bypass A: a wholesale `/engine` write — the post-image reads the new x/y.
@@ -339,13 +358,15 @@ fn token_move_uses_post_image_resisting_forged_bypasses() {
         "/system writes are not position and must not move the gate's post-image"
     );
     // A non-token id resolves to nothing.
-    assert!(ecs.token_move(Uuid::from_u128(99), &[]).is_none());
+    assert!(ecs
+        .token_move(crate::test_ids::test_uuid(99), &[])
+        .is_none());
 }
 
 #[test]
 fn vision_channel_is_per_recipient() {
     use crate::data::document::WorldRole;
-    let player = Uuid::from_u128(7);
+    let player = crate::test_ids::test_uuid(7);
     let mut token = entity_doc_eng(
         11,
         10,
@@ -367,7 +388,7 @@ fn vision_channel_is_per_recipient() {
         0,
     );
     let gm = PermissionContext {
-        user_id: Uuid::from_u128(1),
+        user_id: crate::test_ids::test_uuid(1),
         world_role: WorldRole::Gm,
     };
     let pl = PermissionContext {
@@ -375,7 +396,7 @@ fn vision_channel_is_per_recipient() {
         world_role: WorldRole::Player,
     };
     let other = PermissionContext {
-        user_id: Uuid::from_u128(9),
+        user_id: crate::test_ids::test_uuid(9),
         world_role: WorldRole::Player,
     };
 
@@ -389,7 +410,10 @@ fn vision_channel_is_per_recipient() {
     let pv = compute_derived("vision", &ecs, &pl, &WorldCapDefaults::default(), None).unwrap();
     assert_eq!(pv["mode"], "masked");
     assert_eq!(pv["polygons"].as_array().unwrap().len(), 1);
-    assert_eq!(pv["polygons"][0]["scene"], json!(Uuid::from_u128(10)));
+    assert_eq!(
+        pv["polygons"][0]["scene"],
+        json!(crate::test_ids::test_uuid(10))
+    );
     assert!(!pv["polygons"][0]["points"].as_array().unwrap().is_empty());
     // A player who controls no token gets empty polygons → full fog (never see-all).
     let ov = compute_derived("vision", &ecs, &other, &WorldCapDefaults::default(), None).unwrap();
@@ -403,7 +427,7 @@ fn vision_channel_is_per_recipient() {
 fn vision_payload_carries_lit_mask_for_players_not_gm() {
     use crate::data::document::WorldRole;
     use serde_json::json;
-    let player = Uuid::from_u128(7);
+    let player = crate::test_ids::test_uuid(7);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -430,7 +454,7 @@ fn vision_payload_carries_lit_mask_for_players_not_gm() {
         .as_array()
         .expect("lit present for masked payload");
     assert_eq!(lit.len(), 1);
-    assert_eq!(lit[0]["scene"], json!(Uuid::from_u128(10)));
+    assert_eq!(lit[0]["scene"], json!(crate::test_ids::test_uuid(10)));
     let cells = lit[0]["cells"].as_array().unwrap();
     assert!(!cells.is_empty());
     assert_eq!(
@@ -450,7 +474,7 @@ fn vision_payload_carries_lit_mask_for_players_not_gm() {
 
     // GM payload is unchanged — no lit key or bands key.
     let gm = PermissionContext {
-        user_id: Uuid::from_u128(1),
+        user_id: crate::test_ids::test_uuid(1),
         world_role: WorldRole::Gm,
     };
     let gv = compute_derived("vision", &ecs, &gm, &WorldCapDefaults::default(), None).unwrap();
@@ -464,7 +488,7 @@ fn vision_payload_carries_lit_mask_for_players_not_gm() {
 fn vision_payload_resolves_render_hint_index() {
     use crate::data::document::WorldRole;
     use serde_json::json;
-    let player = Uuid::from_u128(7);
+    let player = crate::test_ids::test_uuid(7);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -487,20 +511,65 @@ fn vision_payload_resolves_render_hint_index() {
     };
     let pv = compute_derived("vision", &ecs, &pl, &WorldCapDefaults::default(), None).unwrap();
     let hints = pv["renderHints"].as_array().unwrap();
-    assert!(hints.iter().any(|h| h == "desaturate"));
+    assert!(hints.iter().any(|h| *h == json!({ "kind": "desaturate" })));
     let cells = pv["lit"][0]["cells"].as_array().unwrap();
     let hint_idx = cells[4].as_i64().unwrap(); // 5th int of the first cell
     assert!(
         hint_idx >= 0,
         "first cell must have a resolved hint, not -1"
     );
-    assert_eq!(pv["renderHints"][hint_idx as usize], json!("desaturate"));
+    assert_eq!(
+        pv["renderHints"][hint_idx as usize],
+        json!({ "kind": "desaturate" })
+    );
+}
+
+/// A `Custom` hint (opaque `params`) travels through the masked vision payload as its own tagged
+/// wire object, and every cell it governs shares ONE table entry.
+#[test]
+fn vision_payload_carries_a_custom_hint_once() {
+    use crate::data::document::WorldRole;
+    use serde_json::json;
+    let player = crate::test_ids::test_uuid(7);
+    let mut tok = entity_doc_eng(
+        11,
+        10,
+        "token",
+        json!({ "x": 50, "y": 50, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+    );
+    tok.owner = Some(player);
+    tok.embedded.insert(
+        "actor".into(),
+        vec![{
+            let mut a = doc(99, None, "actor");
+            a.engine = Some(actor_body(json!([{ "mode": "echo", "range": 6 }])));
+            a
+        }],
+    );
+    let mut vm = entity_doc_eng(30, 10, "vision-modes", json!({}));
+    vm.parent_id = None;
+    let custom = json!({ "kind": "custom", "treatment": "echo", "params": { "ring": 3 } });
+    vm.engine = Some(json!({ "modes": { "echo": {
+        "id": "echo", "name": "Echo", "illuminationFloor": "dark", "defaultRange": 6,
+        "renderHint": custom
+    } } }));
+    let mut ecs = SceneEcs::from_documents(vec![doc(10, None, "scene"), tok], 0);
+    ecs.set_world_config(None, None, Some(vm), None, None, None);
+    let pl = PermissionContext {
+        user_id: player,
+        world_role: WorldRole::Player,
+    };
+    let pv = compute_derived("vision", &ecs, &pl, &WorldCapDefaults::default(), None).unwrap();
+    assert_eq!(pv["renderHints"], json!([custom]));
+    let cells = pv["lit"][0]["cells"].as_array().unwrap();
+    assert!(cells.len() > 5, "several cells, so sharing is observable");
+    assert!(cells.chunks(5).all(|c| c[4] == json!(0)));
 }
 
 #[test]
 fn resolvers_layer_world_then_scene_and_fail_closed() {
     use serde_json::json;
-    let scene_id = Uuid::from_u128(10);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut ecs = SceneEcs::from_documents(vec![doc(10, None, "scene")], 0);
 
     // No config docs → built-in defaults (lighting on, environmentLight, env intensity 0).
@@ -581,13 +650,13 @@ fn pathfind_refuses_a_scene_with_no_document() {
     let ecs = SceneEcs::new();
     let out = ecs.pathfind(
         RouteRequester {
-            user: Uuid::from_u128(7),
+            user: crate::test_ids::test_uuid(7),
             is_gm: true,
             world_role: WorldRole::Gm,
             world_defaults: &no_world_grants(),
             explored: None,
         },
-        Uuid::from_u128(404),
+        crate::test_ids::test_uuid(404),
         (50.0, 50.0),
         &[(450.0, 50.0)],
         crate::scene::RouteMover {
@@ -595,6 +664,7 @@ fn pathfind_refuses_a_scene_with_no_document() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     assert!(
@@ -610,8 +680,8 @@ fn user_owns_token_in_scene_follows_the_actor_join_and_is_scene_scoped() {
     // `token_effective_owner` (never a raw `doc.owner` read) and must be scoped to the
     // named scene, or a player is either locked out of a scene they hold an
     // actor-inherited token in, or admitted to one they hold nothing in.
-    let player = Uuid::from_u128(7);
-    let stranger = Uuid::from_u128(8);
+    let player = crate::test_ids::test_uuid(7);
+    let stranger = crate::test_ids::test_uuid(8);
     let mut actor = entity_doc_top_eng(200, "actor", actor_body(json!([])));
     actor.owner = Some(player);
 
@@ -621,7 +691,7 @@ fn user_owns_token_in_scene_follows_the_actor_join_and_is_scene_scoped() {
         10,
         "token",
         json!({ "x": 0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     // Scene 20 holds only a token nobody in this test owns.
     let unowned = entity_doc_eng(
@@ -643,15 +713,15 @@ fn user_owns_token_in_scene_follows_the_actor_join_and_is_scene_scoped() {
     ecs.set_actors(vec![actor.clone()]);
 
     assert!(
-        ecs.user_owns_token_in_scene(player, Uuid::from_u128(10)),
+        ecs.user_owns_token_in_scene(player, crate::test_ids::test_uuid(10)),
         "an actor-inherited owner controls a token in scene 10"
     );
     assert!(
-        !ecs.user_owns_token_in_scene(player, Uuid::from_u128(20)),
+        !ecs.user_owns_token_in_scene(player, crate::test_ids::test_uuid(20)),
         "presence is scene-scoped: scene 20 holds no token of theirs"
     );
     assert!(
-        !ecs.user_owns_token_in_scene(stranger, Uuid::from_u128(10)),
+        !ecs.user_owns_token_in_scene(stranger, crate::test_ids::test_uuid(10)),
         "a stranger controls nothing"
     );
 
@@ -660,10 +730,10 @@ fn user_owns_token_in_scene_follows_the_actor_join_and_is_scene_scoped() {
     reassigned.owner = Some(stranger);
     ecs.set_actors(vec![reassigned]);
     assert!(
-        !ecs.user_owns_token_in_scene(player, Uuid::from_u128(10)),
+        !ecs.user_owns_token_in_scene(player, crate::test_ids::test_uuid(10)),
         "presence follows the actor live — nothing is stamped on the token"
     );
-    assert!(ecs.user_owns_token_in_scene(stranger, Uuid::from_u128(10)));
+    assert!(ecs.user_owns_token_in_scene(stranger, crate::test_ids::test_uuid(10)));
 }
 
 /// The derived ECS must reach the SAME document state the authoritative store
@@ -680,10 +750,10 @@ fn ecs_and_db_agree_on_ownership_after_a_remove_change_carrying_a_non_null_new()
     use crate::data::command::FieldChange;
     use serde_json::json;
 
-    let p = Uuid::from_u128(7); // owns actor A
-    let q = Uuid::from_u128(8); // owns actor B — the injected target
-    let a_id = Uuid::from_u128(200);
-    let b_id = Uuid::from_u128(201);
+    let p = crate::test_ids::test_uuid(7); // owns actor A
+    let q = crate::test_ids::test_uuid(8); // owns actor B — the injected target
+    let a_id = crate::test_ids::test_uuid(200);
+    let b_id = crate::test_ids::test_uuid(201);
     let mut actor_a = entity_doc_top_eng(200, "actor", actor_body(json!([])));
     actor_a.owner = Some(p);
     let mut actor_b = entity_doc_top_eng(201, "actor", actor_body(json!([])));
@@ -708,7 +778,7 @@ fn ecs_and_db_agree_on_ownership_after_a_remove_change_carrying_a_non_null_new()
     }];
 
     // What the AUTHORITATIVE store reaches. Calls the hoisted rule
-    // (`command::apply_field_change`) that `apply_intent` Phase 2 itself calls, so
+    // (`command::apply_field_change`) that `apply_intent`'s apply pass itself calls, so
     // this oracle cannot drift from the store — hand-copying the remove/set branch
     // here would silently go stale the moment `apply_intent` changed. NOT tautological
     // with respect to what this test pins: reverting the ECS mirror to an
@@ -768,10 +838,10 @@ fn ecs_and_db_agree_when_a_set_change_relinks_a_token() {
     use crate::data::command::FieldChange;
     use serde_json::json;
 
-    let p = Uuid::from_u128(7);
-    let q = Uuid::from_u128(8);
-    let a_id = Uuid::from_u128(200);
-    let b_id = Uuid::from_u128(201);
+    let p = crate::test_ids::test_uuid(7);
+    let q = crate::test_ids::test_uuid(8);
+    let a_id = crate::test_ids::test_uuid(200);
+    let b_id = crate::test_ids::test_uuid(201);
     let mut actor_a = entity_doc_top_eng(200, "actor", actor_body(json!([])));
     actor_a.owner = Some(p);
     let mut actor_b = entity_doc_top_eng(201, "actor", actor_body(json!([])));
@@ -821,9 +891,9 @@ fn ecs_actor_index_honors_a_remove_change_on_owner() {
     use crate::data::command::FieldChange;
     use serde_json::json;
 
-    let p = Uuid::from_u128(7);
-    let q = Uuid::from_u128(8);
-    let a_id = Uuid::from_u128(200);
+    let p = crate::test_ids::test_uuid(7);
+    let q = crate::test_ids::test_uuid(8);
+    let a_id = crate::test_ids::test_uuid(200);
     let mut actor_a = entity_doc_top_eng(200, "actor", actor_body(json!([])));
     actor_a.owner = Some(p);
     let token = entity_doc_eng(
@@ -969,7 +1039,7 @@ fn config_singleton_mirror_honors_a_remove_change() {
 
     // A vision-modes doc with two modes; the change removes one of them while
     // naming a replacement in `new` (the value an unconditional set would land).
-    let vm_id = Uuid::from_u128(300);
+    let vm_id = crate::test_ids::test_uuid(300);
     let mut vm = doc(300, None, "vision-modes");
     vm.engine = Some(json!({ "modes": {
         "darkvision": { "id": "darkvision", "name": "Darkvision",
@@ -1085,8 +1155,8 @@ fn token_ownership_resolves_through_the_actor_join_for_vision() {
     // Vision/mask ownership MUST be the same rule the write-authz path uses
     // (`permission::effective_owner`), or a player could move a token that
     // contributes no vision — or see through one they cannot move.
-    let player = Uuid::from_u128(7);
-    let other = Uuid::from_u128(8);
+    let player = crate::test_ids::test_uuid(7);
+    let other = crate::test_ids::test_uuid(8);
     let mut actor = entity_doc_top_eng(200, "actor", actor_body(json!([])));
     actor.owner = Some(player);
 
@@ -1096,7 +1166,7 @@ fn token_ownership_resolves_through_the_actor_join_for_vision() {
         10,
         "token",
         json!({ "x": 0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     // Linked to the SAME actor but overridden to `other`: the override wins.
     let mut overridden = entity_doc_eng(
@@ -1104,7 +1174,7 @@ fn token_ownership_resolves_through_the_actor_join_for_vision() {
         10,
         "token",
         json!({ "x": 200.0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     overridden.owner = Some(other);
     // Linked to an actor that does not exist: fails closed to no owner.
@@ -1113,7 +1183,7 @@ fn token_ownership_resolves_through_the_actor_join_for_vision() {
         10,
         "token",
         json!({ "x": 400.0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(999).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(999).to_string() }),
     );
 
     let mut ecs = SceneEcs::from_documents(
@@ -1157,8 +1227,12 @@ fn token_ownership_resolves_through_the_actor_join_for_vision() {
         1
     );
     assert!(
-        ecs.player_vision_polygons(Uuid::from_u128(99), WorldRole::Player, &no_world_grants())
-            .is_empty(),
+        ecs.player_vision_polygons(
+            crate::test_ids::test_uuid(99),
+            WorldRole::Player,
+            &no_world_grants()
+        )
+        .is_empty(),
         "a stranger owns nothing"
     );
 
@@ -1198,11 +1272,14 @@ fn token_vision_floors_resolve_through_actor_join() {
         10,
         "token",
         json!({ "x": 0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     let floors = ecs.token_vision_floors(&linked);
     assert_eq!(floors.len(), 1);
-    assert_eq!(floors[0], (0.0, 6.0, Some("desaturate".to_string()))); // dark floor, 6-cell range, darkvision hint
+    assert_eq!(
+        floors[0],
+        (0.0, 6.0, Some(std::sync::Arc::new(RenderHint::Desaturate)))
+    ); // dark floor, 6-cell range, darkvision hint
 
     // A per-token override REPLACES the actor's vision entirely.
     linked.engine.as_mut().unwrap()["overrides"] =
@@ -1225,7 +1302,7 @@ fn token_vision_floors_resolve_through_actor_join() {
         10,
         "token",
         json!({ "x": 0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(200).to_string(),
+                "actor_id": crate::test_ids::test_uuid(200).to_string(),
                 "overrides": { "vision": [] } }),
     );
     assert_eq!(
@@ -1247,7 +1324,7 @@ fn token_vision_floors_resolve_through_actor_join() {
     // actor 200 grants darkvision range 6 → linked wins → (0.0, 6.0), not the embedded normal.
     assert_eq!(
         ecs.token_vision_floors(&linked_empty),
-        vec![(0.0, 6.0, Some("desaturate".to_string()))]
+        vec![(0.0, 6.0, Some(std::sync::Arc::new(RenderHint::Desaturate)))]
     );
 
     // A DANGLING link (actor_id with no matching actor) + an overrides.vision is normal — the
@@ -1257,7 +1334,7 @@ fn token_vision_floors_resolve_through_actor_join() {
         10,
         "token",
         json!({ "x": 0, "y": 0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(999).to_string(),
+                "actor_id": crate::test_ids::test_uuid(999).to_string(),
                 "overrides": { "vision": [{ "mode": "darkvision", "range": 9 }] } }),
     );
     assert_eq!(ecs.token_vision_floors(&dangling), vec![(0.34, 0.0, None)]);
@@ -1268,7 +1345,7 @@ fn token_vision_floors_resolve_through_actor_join() {
 fn actor_body_shaped(shape: &str, w: f64, h: f64) -> serde_json::Value {
     json!({
         "displayName": "Fixture Actor",
-        "visual": { "kind": "image", "asset": "a.png" },
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
         "size": { "w": w, "h": h },
         "shape": shape,
         "conditions": [],
@@ -1285,7 +1362,7 @@ fn scene_with_linked_token_sized(shape: &str, w: f64, h: f64) -> (SceneEcs, Uuid
 
 /// `scene_with_linked_token_sized` generalized to an explicit `grid.kind`.
 fn scene_with_linked_token_sized_kind(kind: &str, shape: &str, w: f64, h: f64) -> (SceneEcs, Uuid) {
-    let token_id = Uuid::from_u128(11);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut ecs = SceneEcs::from_documents(
         vec![
             entity_doc_top_eng(
@@ -1298,7 +1375,7 @@ fn scene_with_linked_token_sized_kind(kind: &str, shape: &str, w: f64, h: f64) -
                 10,
                 "token",
                 json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                        "actor_id": Uuid::from_u128(200).to_string() }),
+                        "actor_id": crate::test_ids::test_uuid(200).to_string() }),
             ),
         ],
         0,
@@ -1313,7 +1390,7 @@ fn scene_with_linked_token_sized_kind(kind: &str, shape: &str, w: f64, h: f64) -
 
 /// A hydrated ECS with one raw (actorless) token (id 12) — no `actor_id`, no embedded actor.
 fn scene_with_raw_token_no_actor() -> (SceneEcs, Uuid) {
-    let token_id = Uuid::from_u128(12);
+    let token_id = crate::test_ids::test_uuid(12);
     let ecs = SceneEcs::from_documents(
         vec![
             doc(10, None, "scene"),
@@ -1332,7 +1409,7 @@ fn scene_with_raw_token_no_actor() -> (SceneEcs, Uuid) {
 /// A hydrated ECS with one LINKED token (id 11) referencing a "square" 1x1 actor (id 200),
 /// with a per-token `overrides.size` of the caller's `shape`/`(w, h)`.
 fn scene_with_linked_token_overriding_size(shape: &str, w: f64, h: f64) -> (SceneEcs, Uuid) {
-    let token_id = Uuid::from_u128(11);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut ecs = SceneEcs::from_documents(
         vec![
             doc(10, None, "scene"),
@@ -1341,7 +1418,7 @@ fn scene_with_linked_token_overriding_size(shape: &str, w: f64, h: f64) -> (Scen
                 10,
                 "token",
                 json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                        "actor_id": Uuid::from_u128(200).to_string(),
+                        "actor_id": crate::test_ids::test_uuid(200).to_string(),
                         "overrides": { "shape": shape, "size": { "w": w, "h": h } } }),
             ),
         ],
@@ -1358,7 +1435,7 @@ fn scene_with_linked_token_overriding_size(shape: &str, w: f64, h: f64) -> (Scen
 /// The scene id every `scene_with_linked_token_sized*`/`scene_with_raw_token_no_actor`
 /// fixture in this block builds its scene document at — read once rather than restated at
 /// every `resolve_token_footprint` call site below.
-const FOOTPRINT_TEST_SCENE: Uuid = Uuid::from_u128(10);
+const FOOTPRINT_TEST_SCENE: Uuid = crate::test_ids::test_uuid(10);
 
 #[test]
 fn footprint_radius_on_square_is_the_conservative_enclosure_of_the_authored_block() {
@@ -1457,7 +1534,7 @@ fn footprint_radius_admits_a_token_exactly_at_the_bound() {
 /// A GM context, for the footprint-payload tests that are not about the read filter.
 fn footprint_gm_ctx() -> PermissionContext {
     PermissionContext {
-        user_id: Uuid::from_u128(1),
+        user_id: crate::test_ids::test_uuid(1),
         world_role: crate::data::document::WorldRole::Gm,
     }
 }
@@ -1467,7 +1544,7 @@ fn footprint_gm_ctx() -> PermissionContext {
 /// measures nothing.
 fn footprint_player_ctx() -> PermissionContext {
     PermissionContext {
-        user_id: Uuid::from_u128(77),
+        user_id: crate::test_ids::test_uuid(77),
         world_role: crate::data::document::WorldRole::Player,
     }
 }
@@ -1503,7 +1580,7 @@ fn linked_token_doc(id: u128, scene: u128, actor: u128) -> Document {
         scene,
         "token",
         json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "actor_id": Uuid::from_u128(actor).to_string() }),
+                "actor_id": crate::test_ids::test_uuid(actor).to_string() }),
     )
 }
 
@@ -1638,8 +1715,8 @@ fn footprints_payload_omits_a_token_no_actor_sizes() {
 
 #[test]
 fn footprints_payload_withholds_a_token_the_recipient_cannot_read() {
-    let scene = Uuid::from_u128(10);
-    let open_token = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let open_token = crate::test_ids::test_uuid(12);
     let mut ecs = SceneEcs::from_documents(
         vec![
             // Readable, so the scene entry survives its own READ gate and the token gate is
@@ -1675,8 +1752,8 @@ fn footprints_payload_withholds_a_token_the_recipient_cannot_read() {
 
 #[test]
 fn footprints_payload_withholds_a_scene_entry_the_recipient_cannot_read() {
-    let open_scene = Uuid::from_u128(10);
-    let secret_scene = Uuid::from_u128(20);
+    let open_scene = crate::test_ids::test_uuid(10);
+    let secret_scene = crate::test_ids::test_uuid(20);
     let mut secret = entity_doc_top_eng(
         20,
         "scene",
@@ -1695,7 +1772,7 @@ fn footprints_payload_withholds_a_scene_entry_the_recipient_cannot_read() {
                 20,
                 "token",
                 json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                        "actor_id": Uuid::from_u128(200).to_string() }),
+                        "actor_id": crate::test_ids::test_uuid(200).to_string() }),
             ),
         ],
         0,
@@ -1736,8 +1813,8 @@ fn footprints_payload_withholds_a_scene_entry_the_recipient_cannot_read() {
 
 #[test]
 fn footprints_payload_withholds_a_scene_whose_engine_band_the_recipient_may_not_see() {
-    let open_scene = Uuid::from_u128(10);
-    let banded_scene = Uuid::from_u128(20);
+    let open_scene = crate::test_ids::test_uuid(10);
+    let banded_scene = crate::test_ids::test_uuid(20);
     let ecs = SceneEcs::from_documents(
         vec![
             readable_scene_doc(10, scene_body("square")),
@@ -1768,8 +1845,8 @@ fn footprints_payload_withholds_a_scene_whose_engine_band_the_recipient_may_not_
 
 #[test]
 fn footprints_payload_withholds_a_token_whose_engine_band_the_recipient_may_not_see() {
-    let scene = Uuid::from_u128(10);
-    let open_token = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let open_token = crate::test_ids::test_uuid(12);
     let mut ecs = SceneEcs::from_documents(
         vec![
             readable_scene_doc(10, scene_body("square")),
@@ -1802,8 +1879,8 @@ fn footprints_payload_withholds_a_token_whose_engine_band_the_recipient_may_not_
 
 #[test]
 fn footprints_payload_withholds_a_token_whose_actors_engine_band_the_recipient_may_not_see() {
-    let scene = Uuid::from_u128(10);
-    let open_token = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let open_token = crate::test_ids::test_uuid(12);
     let mut ecs = SceneEcs::from_documents(
         vec![
             readable_scene_doc(10, scene_body("square")),
@@ -1843,8 +1920,8 @@ fn footprints_payload_withholds_a_token_whose_actors_engine_band_the_recipient_m
 
 #[test]
 fn footprints_payload_withholds_a_token_whose_actor_document_the_recipient_may_not_read() {
-    let scene = Uuid::from_u128(10);
-    let open_token = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let open_token = crate::test_ids::test_uuid(12);
     let mut ecs = SceneEcs::from_documents(
         vec![
             readable_scene_doc(10, scene_body("square")),
@@ -1880,8 +1957,8 @@ fn footprints_payload_withholds_a_token_whose_actor_document_the_recipient_may_n
 
 #[test]
 fn footprints_payload_withholds_a_token_whose_embedded_actors_band_the_recipient_may_not_see() {
-    let scene = Uuid::from_u128(10);
-    let open_token = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let open_token = crate::test_ids::test_uuid(12);
     let ecs = SceneEcs::from_documents(
         vec![
             readable_scene_doc(10, scene_body("square")),
@@ -1922,7 +1999,7 @@ fn footprints_payload_withholds_a_token_whose_embedded_actors_band_the_recipient
 #[test]
 fn light_and_blockslight_wall_accessors_filter_by_scene() {
     use serde_json::json;
-    let scene = Uuid::from_u128(10);
+    let scene = crate::test_ids::test_uuid(10);
     let ecs = SceneEcs::from_documents(
         vec![
             doc(10, None, "scene"),
@@ -1964,7 +2041,7 @@ fn light_and_blockslight_wall_accessors_filter_by_scene() {
 
     // Cross-scene isolation: a second scene (id 20) with its own enabled light and a
     // blocksLight:true wall must NOT appear in scene 10's results.
-    let scene2 = Uuid::from_u128(20);
+    let scene2 = crate::test_ids::test_uuid(20);
     let ecs2 = SceneEcs::from_documents(
         vec![
             doc(10, None, "scene"),
@@ -2004,7 +2081,7 @@ fn light_and_blockslight_wall_accessors_filter_by_scene() {
     assert_eq!(ecs2.scene_lights(scene).len(), 1);
     assert_eq!(ecs2.light_walls(scene).len(), 1);
     // The second scene (id 30 via Uuid) has its own light and wall.
-    let scene3 = Uuid::from_u128(30);
+    let scene3 = crate::test_ids::test_uuid(30);
     assert_eq!(ecs2.scene_lights(scene3).len(), 1);
     assert_eq!(ecs2.light_walls(scene3).len(), 1);
     // Cross-check: scene 10's light is NOT scene2's light and vice-versa.
@@ -2028,8 +2105,8 @@ fn parse_hex_color_handles_6_and_3_digit() {
 #[test]
 fn lit_mask_gates_los_by_illumination_and_darkvision() {
     use serde_json::json;
-    let player = Uuid::from_u128(7);
-    let scene = Uuid::from_u128(10);
+    let player = crate::test_ids::test_uuid(7);
+    let scene = crate::test_ids::test_uuid(10);
 
     // A normal-vision token at origin in a walled-open scene. lightingEnabled defaults true,
     // environmentLight, env intensity 0 → with NO lights the scene is dark → normal vision sees
@@ -2143,7 +2220,7 @@ fn lit_mask_gates_los_by_illumination_and_darkvision() {
 #[test]
 fn lit_mask_tags_darkvision_only_cells_with_hint() {
     use serde_json::json;
-    let player = Uuid::from_u128(7);
+    let player = crate::test_ids::test_uuid(7);
     // Dark scene (no lights, environmentLight, lighting on) → only darkvision admits cells.
     let mut tok = entity_doc_eng(
         11,
@@ -2176,12 +2253,12 @@ fn lit_mask_tags_darkvision_only_cells_with_hint() {
         mask[0]
             .cells
             .iter()
-            .all(|(_, _, _, _, h)| h.as_deref() == Some("desaturate")),
+            .all(|(_, _, _, _, h)| h.as_deref() == Some(&RenderHint::Desaturate)),
         "dark cells perceived only via darkvision carry the desaturate hint"
     );
 
     // Bright cell under a light, seen by normal vision → no hint (normal floor suppresses it).
-    let player2 = Uuid::from_u128(8);
+    let player2 = crate::test_ids::test_uuid(8);
     let mut tok2 = entity_doc_eng(
         12,
         10,
@@ -2239,7 +2316,7 @@ fn config_and_actor_side_tables_track_ops() {
         "actor",
         json!({ "vision": [] }),
     )]);
-    assert!(ecs.actor(&Uuid::from_u128(200)).is_some());
+    assert!(ecs.actor(&crate::test_ids::test_uuid(200)).is_some());
 
     // A live Create of a vision-modes doc lands in the side table.
     ecs.apply_op(&Operation::Create {
@@ -2251,11 +2328,14 @@ fn config_and_actor_side_tables_track_ops() {
     ecs.apply_op(&Operation::Create {
         doc: doc(110, None, "world-settings"),
     });
-    assert_eq!(ecs.world_settings_doc().unwrap().id, Uuid::from_u128(110));
+    assert_eq!(
+        ecs.world_settings_doc().unwrap().id,
+        crate::test_ids::test_uuid(110)
+    );
 
     // A field Update to the current world-settings singleton (id 110) is mirrored.
     ecs.apply_op(&Operation::Update {
-        doc_id: Uuid::from_u128(110),
+        doc_id: crate::test_ids::test_uuid(110),
         changes: vec![crate::data::command::FieldChange {
             remove: false,
             path: "/system/scene/lightingEnabled".into(),
@@ -2275,7 +2355,7 @@ fn config_and_actor_side_tables_track_ops() {
     ecs.apply_op(&Operation::Delete {
         doc: doc(200, None, "actor"),
     });
-    assert!(ecs.actor(&Uuid::from_u128(200)).is_none());
+    assert!(ecs.actor(&crate::test_ids::test_uuid(200)).is_none());
 }
 
 #[test]
@@ -2285,7 +2365,7 @@ fn vision_modes_carry_render_hint() {
     let seeded = SceneEcs::from_documents(vec![doc(10, None, "scene")], 0);
     let m = seeded.resolved_vision_modes();
     assert_eq!(m["normal"].render_hint, None);
-    assert_eq!(m["darkvision"].render_hint.as_deref(), Some("desaturate"));
+    assert_eq!(m["darkvision"].render_hint, Some(RenderHint::Desaturate));
 
     // Present doc → renderHint parsed; absent field → None.
     let mut vm = entity_doc_eng(30, 10, "vision-modes", json!({}));
@@ -2293,14 +2373,20 @@ fn vision_modes_carry_render_hint() {
     vm.parent_id = None;
     vm.engine = Some(json!({ "modes": {
         "truesight": { "id": "truesight", "name": "Truesight",
-                       "illuminationFloor": "dark", "defaultRange": 8, "renderHint": "outline" },
+                       "illuminationFloor": "dark", "defaultRange": 8,
+                       "renderHint": { "kind": "outline", "color": "#ffffff" } },
         "plain":     { "id": "plain", "name": "Plain",
                        "illuminationFloor": "dim",  "defaultRange": 0 }
     }}));
     let mut ecs = SceneEcs::new();
     ecs.set_world_config(None, None, Some(vm), None, None, None);
     let m = ecs.resolved_vision_modes();
-    assert_eq!(m["truesight"].render_hint.as_deref(), Some("outline"));
+    assert_eq!(
+        m["truesight"].render_hint,
+        Some(RenderHint::Outline {
+            color: "#ffffff".to_string()
+        })
+    );
     assert_eq!(m["plain"].render_hint, None);
 }
 
@@ -2330,7 +2416,7 @@ fn token_vision_floors_include_render_hint() {
     // darkvision entry carries the desaturate hint; normal carries none.
     assert!(floors
         .iter()
-        .any(|(_, _, h)| h.as_deref() == Some("desaturate")));
+        .any(|(_, _, h)| h.as_deref() == Some(&RenderHint::Desaturate)));
     assert!(floors.iter().any(|(_, _, h)| h.is_none()));
 }
 
@@ -2356,29 +2442,32 @@ fn token_vision_floors_falls_back_to_mode_default_range_when_assignment_omits_ra
     let floors = ecs.token_vision_floors(&tok);
     // No vision-modes doc set -> `resolved_vision_modes`'s built-in fallback seed, whose
     // darkvision entry carries `default_range: 12.0`.
-    assert_eq!(floors, vec![(0.0, 12.0, Some("desaturate".to_string()))]);
+    assert_eq!(
+        floors,
+        vec![(0.0, 12.0, Some(std::sync::Arc::new(RenderHint::Desaturate)))]
+    );
 }
 
 #[test]
 fn apply_op_move_reparents_a_token_between_scenes() {
-    let user = Uuid::from_u128(77);
+    let user = crate::test_ids::test_uuid(77);
     let mut tok = doc(30, Some(1), "token");
     tok.owner = Some(user);
     let mut ecs =
         SceneEcs::from_documents(vec![doc(1, None, "scene"), doc(2, None, "scene"), tok], 0);
-    assert!(ecs.user_owns_token_in_scene(user, Uuid::from_u128(1)));
-    assert!(!ecs.user_owns_token_in_scene(user, Uuid::from_u128(2)));
+    assert!(ecs.user_owns_token_in_scene(user, crate::test_ids::test_uuid(1)));
+    assert!(!ecs.user_owns_token_in_scene(user, crate::test_ids::test_uuid(2)));
 
     ecs.apply_op(&Operation::Move {
-        doc_id: Uuid::from_u128(30),
-        parent_id: Some(Uuid::from_u128(2)),
-        old_parent_id: Some(Uuid::from_u128(1)),
+        doc_id: crate::test_ids::test_uuid(30),
+        parent_id: Some(crate::test_ids::test_uuid(2)),
+        old_parent_id: Some(crate::test_ids::test_uuid(1)),
     });
 
     // Membership is derived from the doc's own parent_id: the source scene
     // forgets the token, the destination gains it.
-    assert!(!ecs.user_owns_token_in_scene(user, Uuid::from_u128(1)));
-    assert!(ecs.user_owns_token_in_scene(user, Uuid::from_u128(2)));
+    assert!(!ecs.user_owns_token_in_scene(user, crate::test_ids::test_uuid(1)));
+    assert!(ecs.user_owns_token_in_scene(user, crate::test_ids::test_uuid(2)));
 }
 
 #[test]
@@ -2388,9 +2477,9 @@ fn apply_op_move_to_top_level_despawns_the_scene_entity() {
     assert_eq!(ecs.entity_count(), 2);
 
     ecs.apply_op(&Operation::Move {
-        doc_id: Uuid::from_u128(30),
+        doc_id: crate::test_ids::test_uuid(30),
         parent_id: None,
-        old_parent_id: Some(Uuid::from_u128(1)),
+        old_parent_id: Some(crate::test_ids::test_uuid(1)),
     });
 
     // A parentless non-scene doc is no scene entity; it leaves the runtime.
@@ -2404,31 +2493,31 @@ fn apply_op_move_refields_a_region_into_the_destination_scene() {
         vec![doc(10, None, "scene"), doc(11, None, "scene"), region],
         0,
     );
-    let s10 = Uuid::from_u128(10);
-    let s11 = Uuid::from_u128(11);
+    let s10 = crate::test_ids::test_uuid(10);
+    let s11 = crate::test_ids::test_uuid(11);
     assert!(ecs
-        .region_field(s10, None, elevation::GROUND)
+        .region_field(s10, None, elevation::GROUND, None)
         .expect("scene exists")
-        .has_terrain_or_impassable());
+        .has_terrain_or_impassable(&std::collections::BTreeSet::new()));
     assert!(!ecs
-        .region_field(s11, None, elevation::GROUND)
+        .region_field(s11, None, elevation::GROUND, None)
         .expect("scene exists")
-        .has_terrain_or_impassable());
+        .has_terrain_or_impassable(&std::collections::BTreeSet::new()));
 
     ecs.apply_op(&Operation::Move {
-        doc_id: Uuid::from_u128(20),
+        doc_id: crate::test_ids::test_uuid(20),
         parent_id: Some(s11),
         old_parent_id: Some(s10),
     });
 
     assert!(!ecs
-        .region_field(s10, None, elevation::GROUND)
+        .region_field(s10, None, elevation::GROUND, None)
         .expect("scene exists")
-        .has_terrain_or_impassable());
+        .has_terrain_or_impassable(&std::collections::BTreeSet::new()));
     assert!(ecs
-        .region_field(s11, None, elevation::GROUND)
+        .region_field(s11, None, elevation::GROUND, None)
         .expect("scene exists")
-        .has_terrain_or_impassable());
+        .has_terrain_or_impassable(&std::collections::BTreeSet::new()));
 }
 
 #[test]
@@ -2450,7 +2539,7 @@ fn footprints_payload_tags_each_token_with_its_resolved_level() {
         10,
         "token",
         json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0, "rotation": 0.0,
-                "elevation": 15.0, "actor_id": Uuid::from_u128(200).to_string() }),
+                "elevation": 15.0, "actor_id": crate::test_ids::test_uuid(200).to_string() }),
     );
     let mut ecs = SceneEcs::from_documents(vec![scene, token], 0);
     ecs.set_actors(vec![entity_doc_top_eng(

@@ -8,7 +8,7 @@ import {
   type WireDocument,
   type WireOperation,
 } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import PlaylistSheet from "./PlaylistSheet.svelte";
 
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
@@ -41,6 +41,16 @@ function confirmingDispatch(documents: DocumentStore, calls: unknown[]) {
 const TRACK_A = { asset: "a1", name: null, gain: 1, loop: false };
 const TRACK_B = { asset: "b2", name: "Second", gain: 0.5, loop: true };
 
+describe("PlaylistSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const doc = buildPlaylistDoc("w1", "Mock Ambience", engine(), { id: "p1" });
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container } = render(PlaylistSheet, { props: { docId: "p1", systemPrefix: "/system" }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});
+
 describe("PlaylistSheet", () => {
   it("edits scalar fields with the real pre-image", async () => {
     const calls: unknown[] = [];
@@ -52,10 +62,12 @@ describe("PlaylistSheet", () => {
       canEdit: () => true,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
-    await fireEvent.change(getByTestId("playlist-mode"), { target: { value: "shuffle" } });
+    expect(getByTestId("playlist-mode").getAttribute("aria-haspopup")).toBe("listbox");
+    expect(getByTestId("playlist-channel").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByTestId("playlist-mode"), { value: "shuffle" });
     expect(calls).toEqual([
       [{ op: "update", doc_id: doc.id, changes: [{ path: "/engine/mode", old: "sequential", new: "shuffle" }] }],
     ]);
@@ -75,7 +87,7 @@ describe("PlaylistSheet", () => {
       canEdit: () => true,
     });
     const { getAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getAllByTestId("track-up")[1]);
@@ -94,6 +106,37 @@ describe("PlaylistSheet", () => {
         changes: [{ path: "/engine/tracks", old: [TRACK_B, TRACK_A], new: [TRACK_B] }],
       },
     ]);
+  });
+
+  it("the preview and move controls draw svg icons, hold no glyph text and keep their names", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { getAllByTestId } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system" },
+      context,
+    });
+    for (const [id, label] of [["track-preview", "sheetPlaylist.trackPreview"], ["track-up", "sheetPlaylist.trackUp"], ["track-down", "sheetPlaylist.trackDown"]] as const) {
+      const button = getAllByTestId(id)[0];
+      expect(button.querySelector("svg"), id).not.toBeNull();
+      expect(button.textContent?.trim(), id).toBe("");
+      expect(button.getAttribute("aria-label"), id).toBe(label);
+    }
+  });
+
+  it("the sheet has no close control of its own (the panel frame carries it) and the remove-track control draws an svg icon with an accessible name", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { getByTestId, queryByLabelText } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system" },
+      context,
+    });
+    expect(queryByLabelText("sheetPlaylist.close")).toBeNull();
+    const remove = getByTestId("track-remove");
+    expect(remove.querySelector("svg")).not.toBeNull();
+    expect(remove.textContent?.trim()).toBe("");
+    expect(remove.getAttribute("aria-label")).toBe("sheetPlaylist.trackRemove");
   });
 
   it("the preview button plays the track's asset as a one-shot", async () => {
@@ -115,11 +158,51 @@ describe("PlaylistSheet", () => {
       } as unknown as AudioApi,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("track-preview"));
     expect(playOneShot).toHaveBeenCalledWith("a1");
+  });
+
+  it("a soundboard track's trigger sends the transport play op and never the local one-shot", async () => {
+    const playOneShot = vi.fn();
+    const transport = vi.fn();
+    const calls: unknown[] = [];
+    const doc = buildPlaylistDoc("w1", "Board", engine([TRACK_A, TRACK_B]));
+    const documents = storeWith(doc);
+    const context = setAppContextForTest({
+      documents,
+      dispatchIntent: confirmingDispatch(documents, calls),
+      canEdit: () => true,
+      audio: {
+        channels: { master: { gain: 1, muted: false } },
+        setChannel: () => {},
+        unlock: async () => {},
+        duck: { addSource: () => ({ set: () => {} }), removeSource: () => {}, gain: 1, depth: 0.7, setDepth: () => {} },
+        playOneShot,
+        serverNow: () => 0,
+        transport,
+      } as unknown as AudioApi,
+    });
+    const { getByTestId, getAllByTestId, queryAllByTestId } = render(PlaylistSheet, {
+      props: { docId: doc.id, systemPrefix: "/system" },
+      context,
+    });
+    // The trigger exists only in soundboard mode.
+    expect(queryAllByTestId("track-trigger")).toHaveLength(0);
+    await pickOption(getByTestId("playlist-mode"), { value: "soundboard" });
+    await fireEvent.click(getAllByTestId("track-trigger")[0]);
+    expect(transport).toHaveBeenCalledWith({
+      type: "play",
+      playlist: doc.id,
+      asset: null,
+      track_index: 0,
+      channel: null,
+      gain: null,
+      loop: null,
+    });
+    expect(playOneShot).not.toHaveBeenCalled();
   });
 
   it("the asset picker is scoped to the audio kind", async () => {
@@ -134,7 +217,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     expect(getByTestId("track-asset").getAttribute("aria-label")).toBe("sheetPlaylist.trackAsset");
@@ -168,7 +251,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("playlist-add-track"));
@@ -202,7 +285,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getAllByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     // Pick the SECOND track (index 1), but don't resolve the pick yet.
@@ -236,7 +319,7 @@ describe("PlaylistSheet", () => {
       pickAsset: pickAsset as never,
     });
     const { getByTestId } = render(PlaylistSheet, {
-      props: { docId: doc.id, systemPrefix: "/system", close: () => {} },
+      props: { docId: doc.id, systemPrefix: "/system" },
       context,
     });
     await fireEvent.click(getByTestId("playlist-add-track"));
@@ -244,5 +327,25 @@ describe("PlaylistSheet", () => {
     // Let any (unexpected) resolve-then-dispatch microtask chain settle.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("PlaylistSheet primary button", () => {
+  it("playlist sheet has no primary button", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container, getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    expect(getByTestId("playlist-add-track")).toBeTruthy();
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("PlaylistSheet headings", () => {
+  it("titles the tracks section with an h3, not a level-skipping h4", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine());
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { container } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    expect(container.querySelector("h4")).toBeNull();
+    expect(container.querySelector("h3.section-title")).not.toBeNull();
   });
 });

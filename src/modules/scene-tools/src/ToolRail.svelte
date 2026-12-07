@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, sizeClass, LightEmissionEditor } from "@shadowcat/ui-kit";
-  import { resolveSceneSettings, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type LightEngine, type WallEngine, type RegionEngine, type DrawingEngine, type TemplateEngine, type RegionTrigger, type TriggerEvent, type NoticeAudience, type SceneEngine, type ElevationBand, type SceneToolMeta } from "@shadowcat/core";
-  import { ToolController, type HostToolContext, type ToolId, type DrawMode, type TemplateMode, type RegionShapeMode, type RegionBehaviorMode, type ViewedLevelBand } from "./controller.svelte";
-  import AssetPicker from "./AssetPicker.svelte";
-  import RegionTriggerTeleportEditor from "./RegionTriggerTeleportEditor.svelte";
+  import { getAppContext, sizeClass, escapeCoordinator, ESCAPE_PRIORITY, createArrowGroup, scrollFade, Icon, ICONS, longPressLabel, ownedTokenIds, disabledReason, type IconName } from "@shadowcat/ui-kit";
+  import { resolveSceneSettings, sessionFreezes, SessionPausedError, ownerFloorApplies, buildUpdate, SCENE_TOOL_CONTRACT, type WireDocument, type TokenEngine, type SceneEngine, type SceneToolMeta } from "@shadowcat/core";
+  import { ToolController, toolAllowed, type HostToolContext, type ToolId, type ViewedLevelBand } from "./controller.svelte";
+  import { portalTokens } from "./portal-use";
+  import type { SnapMode } from "@shadowcat/render";
+  import { toolControllerHost } from "./toolControllerHost.svelte";
+  import { toolLabelsPreference } from "./toolLabels.svelte";
 
   const ctx = getAppContext();
 
@@ -33,7 +36,6 @@
   // here, so a seam the host has can never be left out of this literal without a type error.
   // The two viewedLevel* fields below are ToolContext-only (no AppContext counterpart), so they
   // sit OUTSIDE this checked literal — spread in below — rather than widening the check itself.
-  // svelte-ignore state_referenced_locally
   const hostToolContext = {
     scene: ctx.scene,
     actorSelection: ctx.actorSelection,
@@ -44,8 +46,13 @@
     world: ctx.world,
     role: ctx.role,
     sendPing: ctx.sendPing,
+    shareRuler: ctx.shareRuler,
+    sendRulerUpdate: ctx.sendRulerUpdate,
     pathfind: ctx.pathfind,
     moveRequest: ctx.moveRequest,
+    toggleDoor: ctx.toggleDoor,
+    notify: ctx.notify,
+    selfId: ctx.selfId,
     combat: ctx.combat,
     viewedSceneId: () => ctx.viewedSceneId,
     footprints: () => ctx.footprints,
@@ -56,6 +63,30 @@
     ...hostToolContext,
     viewedLevelBand: () => resolvedViewedLevel(),
     viewedLevelBottom: () => resolvedViewedLevel()?.bottom ?? null,
+    movesFrozen: () => movesFrozen,
+  });
+  // Other modules turn a tool on by id through the scene bridge; the options panel opens so the
+  // requested tool's options show.
+  $effect(() =>
+    ctx.scene.onToolRequest((id) => {
+      const ok = controller.requestTool(id);
+      if (ok) ctx.panels.open("scene-tools:options");
+      return ok;
+    }),
+  );
+  // Escape cancels the grid edit mode. The rail owns the registration so it holds while the options
+  // panel is closed; the TOOL band loses to any open menu, dialog or popover.
+  $effect(() => {
+    if (controller.active !== "grid") return;
+    return escapeCoordinator.register(ESCAPE_PRIORITY.TOOL, () => controller.cancelGrid());
+  });
+  // The options and inspector panels render this controller's state; they read it from the host.
+  toolControllerHost.current = controller;
+  // The rail's unmount (a world session ending included) deactivates the active tool, so a live
+  // shared ruler's keepalive timer stops with it.
+  onDestroy(() => {
+    controller.release();
+    if (toolControllerHost.current === controller) toolControllerHost.current = null;
   });
   const t = ctx.t;
   // Authoring is GM-gated (the server is authoritative; this hides the controls).
@@ -67,6 +98,65 @@
   // it into the compact grid's bottom row); expanded: a vertical side rail.
   const compact = $derived(sizeClass() === "compact");
 
+  // Whether the primary pointer is coarse (touch). Read at mount from `matchMedia` and kept live by
+  // its change event; a runtime without `matchMedia` reads as a fine pointer.
+  const coarseQuery = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
+  let coarse = $state(coarseQuery?.matches ?? false);
+  /** Re-reads whether the primary pointer is coarse when the media query flips.
+   * @example
+   * ```ts
+   * onCoarseChange();
+   * ```
+   */
+  const onCoarseChange = (): void => {
+    coarse = coarseQuery?.matches ?? false;
+  };
+  coarseQuery?.addEventListener("change", onCoarseChange);
+  onDestroy(() => coarseQuery?.removeEventListener("change", onCoarseChange));
+  // On a coarse pointer the `"names"` choice prints a short name under each tool icon and the
+  // `"hold"` choice shows the name while a finger rests on the icon; a fine pointer has the
+  // `title` tooltip and gets neither.
+  const showNames = $derived(coarse && toolLabelsPreference.labels === "names");
+  const holdNames = $derived(coarse && toolLabelsPreference.labels === "hold");
+
+  /** The parameters of the `holdName` action. */
+  interface HoldNameParams {
+    /** The translated name shown on hold. */
+    label: string;
+    /** Whether the hold behaviour is active. */
+    enabled: boolean;
+  }
+
+  /**
+   * Applies `longPressLabel` to a tool button only while `enabled`, so the hold choice can switch
+   * on and off without remounting the button.
+   * @param node The tool button.
+   * @param params The action parameters.
+   * @param params.label The translated name to show on hold.
+   * @param params.enabled Whether the hold behaviour is on.
+   * @returns The action's `update` and `destroy` hooks.
+   * @example
+   * ```ts
+   * const action = holdName(document.createElement("button"), { label: "Pan", enabled: true });
+   * action.destroy();
+   * ```
+   */
+  function holdName(node: HTMLElement, params: HoldNameParams) {
+    let inner = params.enabled ? longPressLabel(node, { label: params.label }) : null;
+    return {
+      update(next: HoldNameParams): void {
+        if (next.enabled && inner === null) inner = longPressLabel(node, { label: next.label });
+        else if (!next.enabled && inner !== null) {
+          inner.destroy();
+          inner = null;
+        } else inner?.update({ label: next.label });
+      },
+      destroy(): void {
+        inner?.destroy();
+      },
+    };
+  }
+
   // Reactive subscription mirrors GameSettingsPanel's registry-seed pattern: calling
   // subscribe() inside each $derived.by registers a reactive dependency on the document
   // store so the snap toggle re-resolves as the active scene's doc changes.
@@ -74,12 +164,21 @@
   const activeScene = $derived.by((): WireDocument | undefined => {
     subscribe();
     const vsid = ctx.viewedSceneId;
-    return vsid ? ctx.documents.get(vsid) : ctx.documents.query("scene")[0];
+    return vsid ? ctx.documents.get(vsid) : undefined;
   });
   const snapToGrid = $derived.by((): boolean => {
     subscribe();
     return resolveSceneSettings(activeScene, ctx.documents).snapToGrid;
   });
+  // The whole-session pause freezes a non-GM's token movement. The select and measure tools stay
+  // usable (selection, doors, route previews); their move commits are what the controller
+  // refuses, and their tooltip says why.
+  const movesFrozen = $derived.by((): boolean => {
+    subscribe();
+    return sessionFreezes(ctx.documents, ctx.role);
+  });
+  /** The tools whose gestures commit token movement. */
+  const MOVE_TOOLS: readonly ToolId[] = ["select", "measure"];
 
   // Contributed scene tools (SCENE_TOOL_CONTRACT): contribution changes are NOT document-store
   // changes, so this needs its own `ctx.contributions.subscribe` bridge, separate from the
@@ -115,689 +214,294 @@
     ctx.dispatchIntent([buildUpdate(scene.id, [{ path: "/engine/snapToGrid", old: rawSnap, value: !snapToGrid }])]);
   }
 
-  /** `gmOnly` marks a tool that AUTHORS scene content (creates or edits a document other
-   * than a token's own position). The three ungated tools each go through a path the server
-   * already polices for a non-GM — but select/move does NOT go through the same path for every
-   * role: `commitMoves` branches on `ctx.role`. A GM writes
-   * `/engine/x,y` directly via `dispatchIntent` — an ordinary permission-checked `Update`, with
-   * NO movement gate at all, since `Room::publish`'s non-GM position-refusal block
-   * does not apply to a GM's own write. A non-GM's move is
-   * request-only and never writes `/engine/x,y` directly: per selected token, `Pathfind` then
-   * `MoveRequest` → `execute_move`'s per-cell wall/mask/footprint gate — the same mechanism the
-   * measure tool's `commitRoute` uses. Measure previews via the per-requester-masked `Pathfind`
-   * and commits a route the same request-only way (`MoveRequest`/`execute_move`); ping is the
-   * rate-limited per-user relay.
-   *
-   * `place` in particular MUST stay `gmOnly`, for a reason that is not fully visible from this
-   * file: `Room::publish`'s `Create` gate authorizes a
-   * placed token's CENTER cell against the requester's visibility mask (matching
-   * `movement_restriction` — no check at all under `Unrestricted`) but NEVER checks walls: a
-   * placement is a single point, not a traversal, so there is no `line_traversal`/supercover call
-   * to run a wall test against. A `Create` can
-   * therefore still place a token behind/through a wall the
-   * movement gate would otherwise block. The other server-side check on a player `Create` is
-   * `apply_intent`'s `core:create` world-capability grant, which is world-CONFIGURABLE —
-   * fail-closed by default, but a world that granted it would have a real wall-bypass placement
-   * hole if this tool were ungated. Ungating an authoring tool therefore requires checking what
-   * gates its op KIND, not just that some gate exists on the path. */
-  const tools: {
-    /** The tool id, passed to `controller.toggle`. */
-    id: ToolId;
-    /** The button's visible label and title (already localized via `t`). */
-    label: string;
-    /** Whether the tool authors content and must therefore hide from non-GMs (see the doc
-     * comment above this array for the per-tool rationale). */
-    gmOnly: boolean;
-  }[] = [
-    { id: "select", label: t("tools.select"), gmOnly: false },
-    { id: "place", label: t("tools.place"), gmOnly: true },
-    { id: "draw", label: t("tools.draw"), gmOnly: true },
-    { id: "template", label: t("tools.template"), gmOnly: true },
-    { id: "measure", label: t("tools.measure"), gmOnly: false },
-    { id: "ping", label: t("tools.ping"), gmOnly: false },
-    { id: "wall", label: t("tools.wall"), gmOnly: true },
-    { id: "region", label: t("tools.region"), gmOnly: true },
-    { id: "light", label: t("tools.light"), gmOnly: true },
-  ];
-  const visibleTools = tools.filter((tool) => isGm || !tool.gmOnly);
-  // Speak-as + emote affordance gate: exactly one token selected and the current user may
-  // plausibly act as it (GM, or the effective owner) — advisory only, mirroring the
-  // client-side offer/server-reauthorizes split (the server enforces both `SendMessage`'s
-  // `actor_owner` and the emote relay's effective-ownership gate). Reuses the subscriber
-  // bridge already established above for `activeScene`/`snapToGrid`.
-  const selectedSingleToken = $derived.by((): WireDocument | null => {
-    subscribe();
-    const ids = ctx.tokenSelection.ids;
-    if (ids.size !== 1) return null;
-    const [id] = ids;
-    return ctx.documents.get(id) ?? null;
-  });
-  const canActAsSelected = $derived.by((): boolean => {
-    subscribe();
-    const tok = selectedSingleToken;
-    if (!tok) return false;
-    return ctx.role === "gm" || ownerFloorApplies(tok, ctx.selfId, ctx.documents);
-  });
+  /** The snap-mode button's icon for each mode. */
+  const SNAP_MODE_ICON: Record<SnapMode, IconName> = { center: "snapCenter", vertex: "snapVertex", edge: "snapEdge" };
 
-  /** Sets the pending speak-as-token selection from the currently selected token (a no-op if
-   * none is selected, guarded by `canActAsSelected` at the call site).
+  /** The icon markup for a contributed scene tool: the curated icon its `SceneToolMeta.icon` names,
+   * or the generic tool icon when it names none.
+   * @param name The `SceneToolMeta.icon` identifier.
+   * @returns The raw SVG markup.
    * @example
    * ```
-   * // internal; wired to the "speak as this token" button
-   * speakAsSelectedToken();
+   * contributedIcon("measure");
    * ```
    */
-  function speakAsSelectedToken(): void {
-    const tok = selectedSingleToken;
-    if (tok) ctx.speakAsToken.select(tok.id);
+  function contributedIcon(name: string): string {
+    return Object.hasOwn(ICONS, name) ? ICONS[name as IconName] : ICONS.tool;
   }
 
-  /** The palette's stock emote glyphs — every entry well under the server's per-emote byte
-   * cap (16 bytes covers 1–4 emoji graphemes), so a palette click can never silent-drop. */
-  const emoteChoices = ["😀", "😂", "😮", "😢", "😡", "👍", "❤️", "🎉", "🔥", "⚔️"];
-  /** The free-input emote draft, cleared after a successful send. */
-  let emoteDraft = $state("");
-  /** Byte length of `s` (UTF-8) — the unit the server's emote bound is stated in.
-   * @param s The emote draft to measure.
-   * @returns The UTF-8 byte length of `s`.
+  /** The snap modes in the order the mode button cycles through them. */
+  const SNAP_MODE_CYCLE: SnapMode[] = ["center", "vertex", "edge"];
+
+  /** The mode button's visible label for `mode`.
+   * @param mode The snap mode to label.
+   * @returns The localized label.
    * @example
    * ```
-   * emoteByteLength("😀"); // 4
+   * snapModeLabel("edge");
    * ```
    */
-  function emoteByteLength(s: string): number {
-    return new TextEncoder().encode(s).length;
-  }
-  /** The draft is sendable when it is non-blank and within the server's byte bound —
-   * client-advisory, so an over-long draft can't vanish into the server's silent drop. */
-  const emoteDraftSendable = $derived(emoteDraft.trim() !== "" && emoteByteLength(emoteDraft.trim()) <= 16);
-
-  /** Send an emote over the currently selected token (a no-op without an effectively-owned
-   * selection — `canActAsSelected` guards the call sites). The server relays it back to all
-   * members (incl. us), so the local overlay arrives via the emote listener like any other.
-   * @param emote The emote glyph(s) to send.
-   * @example
-   * ```
-   * // internal; wired to the emote palette buttons
-   * sendEmoteAsSelected("😀");
-   * ```
-   */
-  function sendEmoteAsSelected(emote: string): void {
-    const tok = selectedSingleToken;
-    if (!tok || !canActAsSelected) return;
-    ctx.sendEmote(tok.id, emote);
-  }
-
-  /** Send the free-input draft and clear it (guarded by `emoteDraftSendable`).
-   * @example
-   * ```
-   * // internal; wired to the emote send button
-   * sendEmoteDraft();
-   * ```
-   */
-  function sendEmoteDraft(): void {
-    const draft = emoteDraft.trim();
-    if (!emoteDraftSendable) return;
-    sendEmoteAsSelected(draft);
-    emoteDraft = "";
-  }
-
-  const drawModes: DrawMode[] = ["freehand", "rect", "ellipse", "line"];
-  const templateModes: TemplateMode[] = ["circle", "cone", "rect", "line"];
-  const regionShapeModes: RegionShapeMode[] = ["rect", "circle", "polygon"];
-  const regionBehaviors: RegionBehaviorMode[] = ["terrain", "impassable", "arrest"];
-
-  // The open editor's target document, resolved live from the shared editing selection
-  // (reactive: re-reads on every store commit, so the inputs reflect the server's state).
-  const editingDoc = $derived.by((): WireDocument | null => {
-    subscribe();
-    const sel = controller.editingEntity;
-    if (!sel) return null;
-    const doc = ctx.documents.get(sel.id);
-    // A deleted/elsewhere-moved doc drops the selection rather than editing a ghost.
-    if (!doc || doc.doc_type !== sel.kind) return null;
-    return doc;
-  });
-  // Keep the controller's selection honest when the target disappears.
-  $effect(() => {
-    if (controller.editingEntity && !editingDoc) controller.editingEntity = null;
-  });
-
-  /** Dispatch one field-level update against the entity open in the editor. `old` MUST be the
-   * RAW stored value at `path` (the server's field-level optimistic-concurrency check compares
-   * against it) — never a resolved/defaulted value. The standing raw-`old` convention.
-   * @param path The engine-band JSON pointer being written.
-   * @param oldRaw The raw stored value currently at `path` (`null` when absent).
-   * @param value The new value to write.
-   * @example
-   * ```
-   * editSelected("/engine/emission/enabled", true, false);
-   * ```
-   */
-  function editSelected(path: string, oldRaw: unknown, value: unknown): void {
-    const doc = editingDoc;
-    if (!doc) return;
-    ctx.dispatchIntent([buildUpdate(doc.id, [{ path, old: oldRaw, value }])]);
-  }
-
-  /** Delete the document open in the editor (full pre-image op) and clear the selection.
-   * @example
-   * ```
-   * deleteSelected();
-   * ```
-   */
-  function deleteSelected(): void {
-    const doc = editingDoc;
-    if (!doc) return;
-    ctx.dispatchIntent([{ op: "delete", doc }]);
-    controller.editingEntity = null;
-  }
-
-  /** Parse an elevation input's raw string: empty means "absent" (ground for a light, an
-   * unbounded end for a wall band); a finite number is the value; anything else is ignored
-   * (never dispatch a NaN).
-   * @param raw The input's raw string value.
-   * @returns The parsed elevation, `null` for absent, or `undefined` for "ignore this edit".
-   * @example
-   * ```
-   * parseElevation("");    // null  (absent)
-   * parseElevation("2.5"); // 2.5
-   * parseElevation("abc"); // undefined — no write
-   * ```
-   */
-  function parseElevation(raw: string): number | null | undefined {
-    if (raw.trim() === "") return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : undefined;
-  }
-
-  /** Write the edited light's `/engine/elevation`. Ground (`0`/empty) normalizes to `null`
-   * (canonical absent, matching `elevation_or_ground`'s None = 0 read); `old` is the raw
-   * stored value.
-   * @param raw The elevation input's raw string value.
-   * @example
-   * ```
-   * editLightElevation("10"); // a light 10 units above the ground plane
-   * ```
-   */
-  function editLightElevation(raw: string): void {
-    const doc = editingDoc;
-    if (!doc) return;
-    const eng = doc.engine as LightEngine;
-    const parsed = parseElevation(raw);
-    if (parsed === undefined) return;
-    const next = parsed === 0 ? null : parsed;
-    const old = eng.elevation ?? null;
-    if (next === old) return;
-    editSelected("/engine/elevation", old, next);
-  }
-
-  /** Write one end of an edited entity's `/engine/elevation` band, preserving the other end —
-   * the shared body behind `editEntityElevation`, the one band editor every band-shaped kind
-   * (wall, region, drawing, template) uses: they all carry the identical `Option<ElevationBand>`
-   * shape. An emptied end is unbounded (`null`); when BOTH ends are unbounded the whole field
-   * resolves to `null` (canonical "every elevation" — an absent band, matching
-   * `band_contains`/`wall_occludes`).
-   * @param old The raw stored band object (or `null`).
-   * @param end Which band end this edit changes; the other end is carried forward unchanged.
-   * @param raw The input's raw string value.
-   * @returns The next band value, or `undefined` when `raw` doesn't parse (no write).
-   * @example
-   * ```
-   * editElevationBand(null, "bottom", "2"); // { bottom: 2, top: null }
-   * ```
-   */
-  function editElevationBand(
-    old: ElevationBand | null,
-    end: "bottom" | "top",
-    raw: string,
-  ): ElevationBand | null | undefined {
-    const parsed = parseElevation(raw);
-    if (parsed === undefined) return undefined;
-    const bottom = end === "bottom" ? parsed : (old?.bottom ?? null);
-    const top = end === "top" ? parsed : (old?.top ?? null);
-    return bottom === null && top === null ? null : { bottom, top };
-  }
-
-  /** Write one end of the edited entity's `/engine/elevation` band, preserving the other end.
-   * `old` is the raw stored band object (or `null`). One shared body for every band-shaped kind
-   * (wall/region/drawing/template) — they all carry the identical `elevation: ElevationBand |
-   * null` engine field, so a per-kind cast would only fork this decision, never change it.
-   * @param end Which band end this edit changes; the other end is carried forward unchanged.
-   * @param raw The input's raw string value.
-   * @example
-   * ```
-   * editEntityElevation("bottom", "2"); // band starts at elevation 2, top unchanged
-   * ```
-   */
-  function editEntityElevation(end: "bottom" | "top", raw: string): void {
-    const doc = editingDoc;
-    if (!doc) return;
-    const eng = doc.engine as {
-      /** The raw stored elevation band; absent/`null` means "every elevation". */
-      elevation?: ElevationBand | null;
-    };
-    const old = eng.elevation ?? null;
-    const next = editElevationBand(old, end, raw);
-    if (next === undefined) return;
-    editSelected("/engine/elevation", old, next);
-  }
-
-  /** Escape backs out of any open scene-entity editor (clears the editing selection). Tool
-   * deactivation itself stays with the rail's re-select-clears rule (`controller.toggle`).
-   * @param event The window keydown event.
-   * @example
-   * ```
-   * onWindowKeydown(new KeyboardEvent("keydown", { key: "Escape" }));
-   * ```
-   */
-  function onWindowKeydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || !controller.editingEntity) return;
-    // Only a canvas-context Escape backs out of the editor: a keydown originating inside a
-    // dialog (a floating panel closing on the same keystroke) or a focused form control is not
-    // aimed at the canvas selection.
-    const origin = event.target;
-    if (
-      origin instanceof Element &&
-      (origin.closest('[role="dialog"]') !== null ||
-        origin instanceof HTMLInputElement ||
-        origin instanceof HTMLSelectElement ||
-        origin instanceof HTMLTextAreaElement)
-    )
-      return;
-    controller.editingEntity = null;
-  }
-
-  const triggerEvents: TriggerEvent[] = ["enter", "arrest"];
-  /** The `TriggerEffect` discriminant vocabulary, mirroring the server's serde `type` tag. */
-  type TriggerEffectType = RegionTrigger["effect"]["type"];
-  const triggerEffectTypes: TriggerEffectType[] = ["condition_add", "condition_remove", "resource_delta", "chat_notice", "teleport"];
-  const noticeAudiences: NoticeAudience[] = ["public", "gm_only", "owner"];
-
-  /** Append a blank trigger row (a `condition_add` on `enter`) to the region tool's authored
-   * list, persisted onto the next region the tool creates.
-   * @example
-   * ```
-   * addRegionTrigger();
-   * ```
-   */
-  function addRegionTrigger(): void {
-    controller.regionTriggers.push({ on: "enter", effect: { type: "condition_add", condition: "" } });
-  }
-
-  /** Re-seat a row's effect when its type select changes. Each effect kind carries disjoint
-   * fields, so a kind switch starts that row's payload fresh rather than carrying stale keys.
-   * @param trig The trigger row being edited.
-   * @param type The newly selected `TriggerEffect` discriminant.
-   * @example
-   * ```
-   * declare const trig: RegionTrigger;
-   * setRegionTriggerEffectType(trig, "chat_notice");
-   * ```
-   */
-  function setRegionTriggerEffectType(trig: RegionTrigger, type: string): void {
-    if (trig.effect.type === type) return;
-    switch (type) {
-      case "condition_remove": trig.effect = { type: "condition_remove", condition: "" }; break;
-      case "resource_delta": trig.effect = { type: "resource_delta", resource: "", amount: 0 }; break;
-      case "chat_notice": trig.effect = { type: "chat_notice", text: "", audience: "gm_only" }; break;
-      case "teleport": trig.effect = { type: "teleport", target: { scene: null, x: 0, y: 0, elevation: null, vfx: null } }; break;
-      default: trig.effect = { type: "condition_add", condition: "" };
+  function snapModeLabel(mode: SnapMode): string {
+    switch (mode) {
+      case "vertex": return t("tools.snapModeVertex");
+      case "edge": return t("tools.snapModeEdge");
+      case "center": return t("tools.snapModeCenter");
     }
   }
 
-  /** Parse an amount field into a `Formula`: a finite numeric literal stays a number, anything
-   * else is kept as formula source text (the server parse-checks it at ingress).
-   * @param trig The trigger row being edited (a no-op unless it is a `resource_delta`).
-   * @param raw The raw text the amount input reports.
+  /** Advances the session's snap-MODE preference to the next mode in the cell-center, vertex,
+   * edge cycle. Client-local session state (`ctx.snapModePreference`), never a document write —
+   * unlike `toggleSnap` above, nothing here is shared with other clients; `Stage` observes
+   * the preference and re-pushes it to the engine's `setSnapMode` chokepoint.
    * @example
    * ```
-   * declare const trig: RegionTrigger;
-   * setRegionTriggerAmount(trig, "1d6");
+   * toggleSnapMode();
    * ```
    */
-  function setRegionTriggerAmount(trig: RegionTrigger, raw: string): void {
-    if (trig.effect.type !== "resource_delta") return;
-    const n = Number(raw);
-    trig.effect.amount = raw.trim() !== "" && Number.isFinite(n) ? n : raw;
+  function toggleSnapMode(): void {
+    const next = (SNAP_MODE_CYCLE.indexOf(ctx.snapModePreference.mode) + 1) % SNAP_MODE_CYCLE.length;
+    ctx.snapModePreference.set(SNAP_MODE_CYCLE[next]);
+  }
+
+  const tools: {
+    /** The tool id, passed to `controller.toggle`. */
+    id: ToolId;
+    /** The button's accessible name and tooltip (already localized via `t`). */
+    label: string;
+    /** The short name printed under the icon on a touch screen (already localized via `t`). */
+    short: string;
+    /** The curated icon the button shows in place of text. */
+    icon: IconName;
+  }[] = [
+    { id: "select", label: t("tools.select"), short: t("tools.selectShort"), icon: "select" },
+    { id: "place", label: t("tools.place"), short: t("tools.placeShort"), icon: "place" },
+    { id: "draw", label: t("tools.draw"), short: t("tools.draw"), icon: "draw" },
+    { id: "template", label: t("tools.template"), short: t("tools.templateShort"), icon: "template" },
+    { id: "measure", label: t("tools.measure"), short: t("tools.measureShort"), icon: "measure" },
+    { id: "ping", label: t("tools.ping"), short: t("tools.ping"), icon: "ping" },
+    { id: "wall", label: t("tools.wall"), short: t("tools.wall"), icon: "wall" },
+    { id: "region", label: t("tools.region"), short: t("tools.region"), icon: "region" },
+    { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
+    { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
+  ];
+  /** The rail element, for the arrow-key group. */
+  let railEl = $state<HTMLElement | null>(null);
+  // The rail is one Tab stop; arrow keys move along it (down the column, or across the compact strip).
+  $effect(() => {
+    const rail = railEl;
+    if (rail === null) return;
+    return createArrowGroup({
+      getItems: () => [...rail.querySelectorAll<HTMLElement>(":scope > button")],
+      orientation: compact ? "horizontal" : "vertical",
+      // A button that explains its unavailability on activation stays reachable by arrow keys
+      // (WAI-ARIA Authoring Practices, Toolbar: disabled items may remain focusable for discovery).
+      focusableWhenDisabled: (el) => el.hasAttribute("data-explains-disabled"),
+    }).attach(rail);
+  });
+  const visibleTools = tools.filter((tool) => toolAllowed(tool.id, ctx.role));
+  // "Use portal" affordance: the selected tokens that stand in a portal region and that this user
+  // may plausibly act for (GM, or the effective owner). Advisory only, like `canActAsSelected`:
+  // the server re-checks the token's stored membership and ownership before it re-offers.
+  const portalTokenIds = $derived.by((): string[] => {
+    subscribe();
+    return portalTokens(ctx.tokenSelection.ids, ctx.documents).filter((id) => {
+      const tok = ctx.documents.get(id);
+      return tok !== undefined && (ctx.role === "gm" || ownerFloorApplies(tok, ctx.selfId, ctx.documents));
+    });
+  });
+
+  /** Ask the server to re-offer the portal for every selected token that stands in one; a
+   * refusal surfaces as a notification carrying the server's wording.
+   * @example
+   * ```
+   * usePortal();
+   * ```
+   */
+  function usePortal(): void {
+    for (const id of portalTokenIds) {
+      ctx.portal.open(id).catch((e: unknown) => {
+        ctx.notify(e instanceof SessionPausedError ? t("intent.rejected.paused") : e instanceof Error ? e.message : String(e), "error");
+      });
+    }
+  }
+
+  /** The viewed scene's tokens this user effectively owns (`ownerFloorApplies`: direct owner, or
+   * the linked actor's owner). The pan-to-owned button's subject and its enablement. */
+  const ownedTokens = $derived.by((): WireDocument[] => {
+    subscribe();
+    return ownedTokenIds(ctx.documents, ctx.selfId, ctx.viewedSceneId)
+      .map((id) => ctx.documents.get(id))
+      .filter((tok): tok is WireDocument => tok !== undefined);
+  });
+
+  /** Pans the camera to the average position of the user's owned tokens on the viewed scene
+   * (a token's `engine.x`/`engine.y` is its center). A no-op with none; the button is disabled
+   * then.
+   * @example
+   * ```
+   * // wired to the "center on my tokens" button
+   * panToOwnedTokens();
+   * ```
+   */
+  function panToOwnedTokens(): void {
+    const owned = ownedTokens;
+    if (owned.length === 0) return;
+    let x = 0;
+    let y = 0;
+    for (const tok of owned) {
+      const eng = tok.engine as TokenEngine;
+      x += eng.x;
+      y += eng.y;
+    }
+    ctx.scene.panToPoint(x / owned.length, y / owned.length);
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
-
-<div class="tool-rail" class:compact role="toolbar" aria-label={t("tools.title")}>
+<div class="tool-rail" class:compact bind:this={railEl} use:scrollFade role="toolbar" aria-label={t("tools.title")} data-tour="scene-tools.rail">
   {#each visibleTools as tool (tool.id)}
     <button
       type="button"
-      class="tool"
-      class:active={controller.active === tool.id}
+      class="tool icon-only"
+      class:with-name={showNames}
       aria-pressed={controller.active === tool.id}
       data-testid="tool-{tool.id}"
-      title={tool.label}
+      data-tour="scene-tools.{tool.id}"
+      data-moves-frozen={movesFrozen && MOVE_TOOLS.includes(tool.id) ? "true" : undefined}
+      aria-label={tool.label}
+      title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? `${tool.label}: ${t("tools.paused")}` : tool.label}
       onclick={() => controller.toggle(tool.id)}
+      use:holdName={{ label: tool.label, enabled: holdNames }}
     >
-      {tool.label}
+      <Icon svg={ICONS[tool.icon]} />
+      {#if showNames}<span class="tool-name">{tool.short}</span>{/if}
     </button>
   {/each}
+
+  <!-- The reason the move tools do nothing while the session is paused. The compact strip has
+       room for the sentence; the vertical rail is too narrow for it, so it shows an icon chip
+       whose accessible name and tooltip carry the sentence. -->
+  {#if movesFrozen}
+    {#if compact}
+      <span class="hint" data-testid="moves-paused-note">{t("tools.paused")}</span>
+    {:else}
+      <span class="paused-chip" role="img" aria-label={t("tools.paused")} title={t("tools.paused")} data-testid="moves-paused-note">
+        <Icon svg={ICONS.pause} />
+      </span>
+    {/if}
+  {/if}
 
   {#each sceneTools as tool (tool.id)}
     <button
       type="button"
-      class="tool"
-      class:active={controller.activeContributedId === tool.id}
+      class="tool icon-only"
+      class:with-name={showNames}
       aria-pressed={controller.activeContributedId === tool.id}
       data-testid="scene-tool-{tool.id}"
+      aria-label={t(tool.labelKey)}
       title={t(tool.labelKey)}
       onclick={() => controller.toggleContributed(tool)}
+      use:holdName={{ label: t(tool.labelKey), enabled: holdNames }}
     >
-      {t(tool.labelKey)}
+      <Icon svg={contributedIcon(tool.icon)} />
+      {#if showNames}<span class="tool-name">{t(tool.labelKey)}</span>{/if}
     </button>
   {/each}
+
+  {#if portalTokenIds.length > 0}
+    <button
+      type="button"
+      class="tool icon-only"
+      data-testid="use-portal"
+      aria-label={t("tools.usePortal")}
+      title={t("tools.usePortal")}
+      onclick={usePortal}
+    >
+      <Icon svg={ICONS.usePortal} />
+    </button>
+  {/if}
 
   <!-- Snap is a scene-document write (`/engine/snapToGrid`), i.e. authoring: GM-only. -->
   {#if isGm && activeScene}
     <button
       type="button"
-      class="tool"
+      class="tool icon-only"
       aria-pressed={snapToGrid}
       data-testid="snap-toggle"
+      aria-label={t("tools.snap")}
       title={t("tools.snap")}
       onclick={toggleSnap}
     >
-      {t("tools.snap")}
+      <Icon svg={ICONS.snap} />
     </button>
   {/if}
 
-  {#if canActAsSelected}
+  <!-- Snap MODE (center, vertex or edge) steers only this client's own tool clicks, so it is
+       client-local session state (`ctx.snapModePreference`), not a scene-document write;
+       GM-only like the snap toggle beside it. -->
+  {#if isGm && activeScene}
     <button
       type="button"
-      class="tool"
-      data-testid="speak-as-token"
-      title={t("tools.speakAsToken")}
-      onclick={speakAsSelectedToken}
+      class="tool icon-only"
+      aria-pressed={ctx.snapModePreference.mode !== "center"}
+      data-testid="snap-mode-toggle"
+      aria-label={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
+      title={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
+      onclick={toggleSnapMode}
     >
-      {t("tools.speakAsToken")}
+      <Icon svg={ICONS[SNAP_MODE_ICON[ctx.snapModePreference.mode]]} />
     </button>
   {/if}
 
-  <!-- The emote palette is always rendered but disabled without a selection the user
-       effectively owns (client-advisory; the server re-authorizes the relay). -->
-  <div class="controls emote-palette" role="group" aria-label={t("tools.emote")}>
-    {#each emoteChoices as emoji, i (emoji)}
-      <button
-        type="button"
-        class="tool emote"
-        disabled={!canActAsSelected}
-        data-testid="emote-{i}"
-        title={emoji}
-        onclick={() => sendEmoteAsSelected(emoji)}
-      >
-        {emoji}
-      </button>
-    {/each}
-    <input
-      type="text"
-      data-testid="emote-input"
-      aria-label={t("tools.emoteCustom")}
-      placeholder={t("tools.emoteCustom")}
-      disabled={!canActAsSelected}
-      bind:value={emoteDraft}
-    />
+  <!-- The shared live ruler's toggle: client-local, per-user, OFF by default
+       (`ctx.shareRuler`). Shown beside the measure tool's own controls, where the measure tool is
+       active; never a document write. -->
+  {#if controller.active === "measure"}
     <button
       type="button"
-      class="tool"
-      data-testid="emote-send"
-      disabled={!canActAsSelected || !emoteDraftSendable}
-      title={t("tools.emoteSend")}
-      onclick={sendEmoteDraft}
+      class="tool icon-only"
+      aria-pressed={ctx.shareRuler.enabled}
+      aria-label={t("tools.shareRuler")}
+      data-testid="share-ruler-toggle"
+      title={t("tools.shareRuler")}
+      onclick={() => ctx.shareRuler.set(!ctx.shareRuler.enabled)}
     >
-      {t("tools.emoteSend")}
+      <Icon svg={ICONS.shareRuler} />
     </button>
-  </div>
-
-  <!-- Every mode control below belongs to a gmOnly tool. Gated on `isGm` as well as the
-       active tool so the branch cannot render even if an authoring tool somehow became
-       active for a non-GM. -->
-  {#if isGm}
-    {#if controller.active === "place"}
-      <AssetPicker {controller} />
-    {:else if controller.active === "draw"}
-      <div class="controls">
-        <select data-testid="draw-mode" aria-label={t("tools.shape")} bind:value={controller.drawMode}>
-          {#each drawModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
-        <input type="color" data-testid="draw-color" aria-label={t("tools.color")} bind:value={controller.strokeColor} />
-      </div>
-    {:else if controller.active === "template"}
-      <div class="controls">
-        <select data-testid="template-mode" aria-label={t("tools.shape")} bind:value={controller.templateMode}>
-          {#each templateModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
-        <input type="color" data-testid="template-color" aria-label={t("tools.color")} bind:value={controller.templateColor} />
-      </div>
-    {:else if controller.active === "region"}
-      <div class="controls">
-        <select data-testid="region-shape" aria-label={t("tools.shape")} bind:value={controller.regionShapeMode}>
-          {#each regionShapeModes as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
-        <select data-testid="region-behavior" aria-label={t("tools.behavior")} bind:value={controller.regionBehavior}>
-          {#each regionBehaviors as b (b)}<option value={b}>{b}</option>{/each}
-        </select>
-        <input type="number" data-testid="region-cost" aria-label={t("tools.cost")} min="1" step="0.5" bind:value={controller.regionCost} disabled={controller.regionBehavior !== "terrain"} />
-        <label>
-          <input type="checkbox" data-testid="region-secret" bind:checked={controller.regionSecret} />
-          {t("tools.secret")}
-        </label>
-        {#each controller.regionTriggers as trig, i (i)}
-          <div class="trigger-row">
-            <select data-testid="region-trigger-on" aria-label={t("tools.triggerOn")} bind:value={trig.on}>
-              {#each triggerEvents as ev (ev)}<option value={ev}>{ev}</option>{/each}
-            </select>
-            <select
-              data-testid="region-trigger-effect"
-              aria-label={t("tools.triggerEffect")}
-              value={trig.effect.type}
-              onchange={(e) => setRegionTriggerEffectType(trig, e.currentTarget.value)}
-            >
-              {#each triggerEffectTypes as et (et)}<option value={et}>{et}</option>{/each}
-            </select>
-            {#if trig.effect.type === "condition_add" || trig.effect.type === "condition_remove"}
-              <input data-testid="region-trigger-condition" aria-label={t("tools.triggerCondition")} bind:value={trig.effect.condition} />
-            {:else if trig.effect.type === "resource_delta"}
-              <input data-testid="region-trigger-resource" aria-label={t("tools.triggerResource")} bind:value={trig.effect.resource} />
-              <input
-                data-testid="region-trigger-amount"
-                aria-label={t("tools.triggerAmount")}
-                value={String(trig.effect.amount)}
-                onchange={(e) => setRegionTriggerAmount(trig, e.currentTarget.value)}
-              />
-            {:else if trig.effect.type === "chat_notice"}
-              <input data-testid="region-trigger-text" aria-label={t("tools.triggerText")} bind:value={trig.effect.text} />
-              <select data-testid="region-trigger-audience" aria-label={t("tools.triggerAudience")} bind:value={trig.effect.audience}>
-                {#each noticeAudiences as a (a)}<option value={a}>{a}</option>{/each}
-              </select>
-            {:else if trig.effect.type === "teleport"}
-              <RegionTriggerTeleportEditor bind:target={trig.effect.target} row={i} {controller} />
-            {/if}
-            <button type="button" data-testid="region-trigger-remove" title={t("tools.removeTrigger")} onclick={() => controller.regionTriggers.splice(i, 1)}>×</button>
-          </div>
-        {/each}
-        <button type="button" data-testid="region-trigger-add" onclick={addRegionTrigger}>{t("tools.addTrigger")}</button>
-      </div>
-    {/if}
-
-    <!-- Every entity editor below keys off the shared editing selection, not the active tool:
-         both the select tool and the light tool can open one. The light editor reuses
-         `LightEmissionEditor` (the same field set every emission surface edits) and commits the
-         WHOLE `/engine/emission` payload with the raw stored emission as `old` — the same
-         whole-payload convention the actor/sheet/token surfaces use. The wall/region/drawing/
-         template editors share `editElevationBand` for their `/engine/elevation` band inputs. -->
-    {#if editingDoc && controller.editingEntity?.kind === "light"}
-      {@const eng = editingDoc.engine as LightEngine}
-      <div class="controls" data-testid="light-editor">
-        <LightEmissionEditor
-          value={eng.emission}
-          onCommit={(next) => editSelected("/engine/emission", eng.emission, next)}
-        />
-        <!-- The light's own elevation (absent = ground): a raised light shines over any wall
-             whose band ends below it (`wall_occludes`'s source-elevation band test). -->
-        <label>
-          {t("tools.lightElevation")}
-          <input
-            type="number"
-            step="1"
-            data-testid="light-elevation"
-            value={eng.elevation ?? 0}
-            onchange={(e) => editLightElevation(e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="tool" data-testid="light-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
-      </div>
-    {:else if editingDoc && controller.editingEntity?.kind === "wall"}
-      <!-- `?? null` on each flag read: `WallEngine`'s flags are optional on the wire, so an
-           absent key reads `undefined` at runtime — and `undefined` is dropped by JSON
-           serialization, which would corrupt the OCC pre-image (the raw-`old` convention). -->
-      {@const eng = editingDoc.engine as WallEngine}
-      <div class="controls" data-testid="wall-editor">
-        <label>
-          <input
-            type="checkbox"
-            data-testid="wall-blocks-sight"
-            checked={eng.blocksSight}
-            onchange={(e) => editSelected("/engine/blocksSight", eng.blocksSight ?? null, e.currentTarget.checked)}
-          />
-          {t("tools.blocksSight")}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            data-testid="wall-blocks-move"
-            checked={eng.blocksMove}
-            onchange={(e) => editSelected("/engine/blocksMove", eng.blocksMove ?? null, e.currentTarget.checked)}
-          />
-          {t("tools.blocksMove")}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            data-testid="wall-blocks-light"
-            checked={eng.blocksLight}
-            onchange={(e) => editSelected("/engine/blocksLight", eng.blocksLight ?? null, e.currentTarget.checked)}
-          />
-          {t("tools.blocksLight")}
-        </label>
-        <!-- The elevation band the wall's sight/light occlusion applies to; both ends empty =
-             unbounded (stored as an absent band, which occludes every elevation). -->
-        <label>
-          {t("tools.wallElevationBottom")}
-          <input
-            type="number"
-            step="1"
-            data-testid="wall-elevation-bottom"
-            value={eng.elevation?.bottom ?? ""}
-            onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          {t("tools.wallElevationTop")}
-          <input
-            type="number"
-            step="1"
-            data-testid="wall-elevation-top"
-            value={eng.elevation?.top ?? ""}
-            onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="tool" data-testid="wall-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
-      </div>
-    {:else if editingDoc && controller.editingEntity?.kind === "region"}
-      <!-- The elevation band a region's geometry occupies; both ends empty = unbounded
-           (stored as an absent band, occupying every level — `band_contains`). -->
-      {@const eng = editingDoc.engine as RegionEngine}
-      <div class="controls" data-testid="region-editor">
-        <label>
-          {t("tools.regionElevationBottom")}
-          <input
-            type="number"
-            step="1"
-            data-testid="region-elevation-bottom"
-            value={eng.elevation?.bottom ?? ""}
-            onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          {t("tools.regionElevationTop")}
-          <input
-            type="number"
-            step="1"
-            data-testid="region-elevation-top"
-            value={eng.elevation?.top ?? ""}
-            onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="tool" data-testid="region-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
-      </div>
-    {:else if editingDoc && controller.editingEntity?.kind === "drawing"}
-      <!-- The elevation band a drawing's geometry occupies; both ends empty = unbounded. -->
-      {@const eng = editingDoc.engine as DrawingEngine}
-      <div class="controls" data-testid="drawing-editor">
-        <label>
-          {t("tools.drawingElevationBottom")}
-          <input
-            type="number"
-            step="1"
-            data-testid="drawing-elevation-bottom"
-            value={eng.elevation?.bottom ?? ""}
-            onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          {t("tools.drawingElevationTop")}
-          <input
-            type="number"
-            step="1"
-            data-testid="drawing-elevation-top"
-            value={eng.elevation?.top ?? ""}
-            onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="tool" data-testid="drawing-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
-      </div>
-    {:else if editingDoc && controller.editingEntity?.kind === "template"}
-      <!-- The elevation band a template's geometry occupies; both ends empty = unbounded. -->
-      {@const eng = editingDoc.engine as TemplateEngine}
-      <div class="controls" data-testid="template-editor">
-        <label>
-          {t("tools.templateElevationBottom")}
-          <input
-            type="number"
-            step="1"
-            data-testid="template-elevation-bottom"
-            value={eng.elevation?.bottom ?? ""}
-            onchange={(e) => editEntityElevation("bottom", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          {t("tools.templateElevationTop")}
-          <input
-            type="number"
-            step="1"
-            data-testid="template-elevation-top"
-            value={eng.elevation?.top ?? ""}
-            onchange={(e) => editEntityElevation("top", e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="tool" data-testid="template-delete" onclick={deleteSelected}>{t("tools.delete")}</button>
-      </div>
-    {/if}
   {/if}
+
+  <!-- Camera shortcut for every role: centers on the average position of the viewer's own
+       tokens on the viewed scene; unavailable (with a tap-to-read reason) while the viewer owns none there. -->
+  <button
+    type="button"
+    class="tool icon-only"
+    aria-label={t("tools.panToOwnedTokens")}
+    data-testid="pan-to-owned"
+    data-explains-disabled
+    title={ownedTokens.length === 0 ? `${t("tools.panToOwnedTokens")}: ${t("tools.panToOwnedTokensNone")}` : t("tools.panToOwnedTokens")}
+    use:disabledReason={{ disabled: ownedTokens.length === 0, reason: t("tools.panToOwnedTokensNone") }}
+    onclick={panToOwnedTokens}
+  >
+    <Icon svg={ICONS.panToOwned} />
+  </button>
+
+  <!-- Fits the camera to the part of the map the viewer can see. -->
+  <button
+    type="button"
+    class="tool icon-only"
+    aria-label={t("tools.fit")}
+    data-testid="fit-view"
+    title={t("tools.fit")}
+    onclick={() => ctx.scene.fitToVisible()}
+  >
+    <Icon svg={ICONS.fit} />
+  </button>
 </div>
 
 <style lang="scss">
   .tool-rail {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
   }
   .tool {
@@ -808,76 +512,71 @@
     min-width: var(--input-height-coarse);
     max-width: 100%;
     box-sizing: border-box;
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
+    padding: var(--space-1);
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: var(--text-primary);
-    cursor: pointer;
   }
-  .tool.active {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
+  /* An icon-only tool button holds one centered icon; its name is the accessible label and the
+   * tooltip. Text buttons in the active tool's controls keep the ordinary font size. */
+  .tool.icon-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-icon);
+  }
+  /* A tool button that also carries its short name: icon above, name below. */
+  .tool.with-name {
+    flex-direction: column;
+    gap: 0;
+    padding-inline: 0; /* the rail column is one touch target wide; the name needs all of it */
+  }
+  .tool-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-caption);
+    line-height: 1.1;
+  }
+  /* The paused note as an icon chip in the vertical rail. */
+  .paused-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    font-size: var(--font-size-icon);
+    color: var(--text-muted);
   }
   .tool:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .controls {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+  .hint {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+    font-size: var(--font-size-label);
+    color: var(--text-muted);
   }
-  .controls select,
-  .controls input {
-    min-height: 32px;
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-
-    @media (pointer: coarse) {
-      min-height: var(--input-height-coarse);
-    }
-  }
-  .trigger-row {
-    display: flex;
-    flex-direction: row;
-    gap: var(--space-1);
-    align-items: center;
-  }
-  .trigger-row input {
-    min-width: 0;
-    flex: 1;
-  }
-
-  /* Emote palette: a wrapping row of glyph buttons plus the free input. */
-  .emote-palette {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .tool.emote {
-    font-size: 1.25rem;
-    padding: var(--space-1);
-  }
-  .emote-palette input {
-    min-width: 0;
-    width: 8rem;
-    max-width: 100%; /* the vertical rail is narrower than 8rem; fit it rather than overflow */
-    box-sizing: border-box;
+  /* The paused note is a direct child of the rail. A full-width basis would shrink every tool
+   * button in the compact row, so it takes its content width up to a readable cap and wraps there.
+   * The cap keeps the sentence to two lines in the bundled UI font: two label-size lines fit the
+   * touch-target height, a third would make the strip taller while paused. */
+  .tool-rail > .hint {
+    flex: 0 0 auto;
+    max-width: 20rem;
   }
 
   /* Compact bottom strip: lay tools out horizontally with overflow scroll
-   * instead of a vertical column; the active-tool controls follow suit. */
+   * instead of a vertical column. */
   .tool-rail.compact {
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
     overflow-x: auto;
   }
-  .tool-rail.compact .controls {
-    flex-direction: row;
-    align-items: center;
+  /* A tool button in the scrolling strip keeps its natural width (the touch-target floor); shrinking
+   * it would clip the icon, and the strip scrolls instead. */
+  .tool-rail.compact > .tool {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 </style>

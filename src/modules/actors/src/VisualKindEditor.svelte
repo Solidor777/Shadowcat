@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { type TokenVisual, type RenderVisual, type FaceVisual, type AnimatedSource, type Condition, type GeneratedCrop } from "@shadowcat/core";
+  import { untrack } from "svelte";
+  import { createSubscriber } from "svelte/reactivity";
+  import { getAppContext, TagChips, Select } from "@shadowcat/ui-kit";
+  import { queryAssets, type TokenVisual, type RenderVisual, type VisualTransform, type FaceVisual, type AnimatedSource, type Condition, type GeneratedCrop } from "@shadowcat/core";
+  // The random-variant kind nests this same editor for its fallback visual (self-import).
+  import VisualKindEditor from "./VisualKindEditor.svelte";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -9,7 +13,11 @@
     conditionOptions,
     onBuild,
     initial,
+    allowRandomVariant = true,
   }: {
+    /** Whether the "Random variant" kind is offered. The nested fallback editor turns it off:
+     * a pool's fallback can never itself be a pool (`TokenVisual::validate` refuses it). */
+    allowRandomVariant?: boolean;
     /** `[id, Condition]` pairs from the world's condition registry, populating the face-map
      * editor's condition dropdown. */
     conditionOptions: [string, Condition][];
@@ -23,10 +31,10 @@
     initial?: TokenVisual;
   } = $props();
 
-  // Seeds from `initial` once at mount — see the block comment above the other initial-seeded
-  // states below; capturing the initial prop value is the intended semantics.
-  // svelte-ignore state_referenced_locally
-  let assetId = $state<string | null>(initial?.kind === "image" ? initial.asset : null);
+  // `initial` is read once at mount: the editor owns its state afterward (a host switching edit
+  // targets remounts via `{#key}`), so every state below seeds from this untracked snapshot.
+  const seed = untrack(() => initial);
+  let assetId = $state<string | null>(seed?.kind === "image" ? seed.asset : null);
 
   /** Editor-local flat state for one `AnimatedSource`; `animSourceToSource` projects it into
    * the wire union, keeping only the fields for the active `sourceType`. */
@@ -104,6 +112,87 @@
     return (anim.sourceType === "frames" && anim.frames.length > 0) || (anim.sourceType === "sheet" && !!anim.sheetAsset);
   }
 
+  /** Editor-local state for one art slot's `VisualTransform`. It belongs to the SLOT (the
+   * top-level visual, a face row, or the generated art), not to the slot's image-or-animated
+   * kind, so switching kind keeps the framing. */
+  type TransformState = {
+    /** Horizontal anchor fraction; `0.5` is centered. Not clamped, matching the server. */
+    anchorX: number;
+    /** Vertical anchor fraction; `0.5` is centered. Not clamped, matching the server. */
+    anchorY: number;
+    /** Art size multiplier against the token's box; must be finite and positive to build. */
+    scale: number;
+    /** Multiply tint as a css `#rrggbb` string, or `null` for none. */
+    tint: string | null;
+    /** Degrees the art faces as drawn, in the token rotation convention (0 right, 90 down, 180 left,
+     * 270 up); any finite number, normalised into `[0, 360)` when built. `0` is the default. */
+    facing: number;
+  };
+  /**
+   * Fresh `TransformState` at the default framing (centered, unscaled, untinted). Every call
+   * returns a distinct object — the same no-aliasing rule as `newAnimSourceState`.
+   * @returns A new default `TransformState`.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * newTransformState(); // { anchorX: 0.5, anchorY: 0.5, scale: 1, tint: null, facing: 0 }
+   * ```
+   */
+  function newTransformState(): TransformState {
+    return { anchorX: 0.5, anchorY: 0.5, scale: 1, tint: null, facing: 0 };
+  }
+  /**
+   * The inverse projection of `buildTransform`: unfolds a wire `VisualTransform` into editor
+   * state, for `initial`-driven initialization. An absent transform unfolds as the default.
+   * @param t The wire transform to unfold, or absent.
+   * @returns A fresh `TransformState` projecting back onto `t` via `buildTransform`.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * transformStateFrom({ anchor: { x: 0.5, y: 0.75 }, scale: 1.5, tint: "#ff8800", facing: 270 });
+   * ```
+   */
+  function transformStateFrom(t: VisualTransform | null | undefined): TransformState {
+    return t ? { anchorX: t.anchor.x, anchorY: t.anchor.y, scale: t.scale, tint: t.tint ?? null, facing: t.facing ?? 0 } : newTransformState();
+  }
+  /**
+   * Whether a transform state builds into a `VisualTransform` the server and `resolveTokenVisual`
+   * accept: finite anchors, a finite facing and a finite positive scale (a cleared number input reads as `0`/`NaN`
+   * and blocks the build rather than emitting a visual the renderer would reject).
+   * @param s The transform editor state to check.
+   * @returns `true` iff `s` is acceptable.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * transformComplete({ anchorX: 0.5, anchorY: 0.5, scale: 0, tint: null, facing: 0 }); // false
+   * ```
+   */
+  function transformComplete(s: TransformState): boolean {
+    return Number.isFinite(s.anchorX) && Number.isFinite(s.anchorY) && Number.isFinite(s.scale) && s.scale > 0 && Number.isFinite(s.facing);
+  }
+  /**
+   * Projects a transform state into the object spread into an image/animated visual literal:
+   * `{ transform }` when the framing differs from the default, otherwise `{}` — so a default
+   * framing emits NO `transform` key and builds a visual identical to one authored without the
+   * disclosure.
+   * @param s The transform editor state to project.
+   * @returns `{ transform: VisualTransform }` or an empty object.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * buildTransform({ anchorX: 0.5, anchorY: 0.5, scale: 2, tint: null, facing: 0 }); // { transform: { anchor: { x: 0.5, y: 0.5 }, scale: 2 } }
+   * ```
+   */
+  function buildTransform(s: TransformState): {
+    /** The authored framing; absent for the default. */
+    transform?: VisualTransform;
+  } {
+    if (s.anchorX === 0.5 && s.anchorY === 0.5 && s.scale === 1 && s.tint === null && s.facing === 0) return {};
+    // Normalised into [0, 360), the range the server accepts; a facing of 0 (or any multiple of 360) emits no key.
+    const facing = ((s.facing % 360) + 360) % 360;
+    return { transform: { anchor: { x: s.anchorX, y: s.anchorY }, scale: s.scale, ...(s.tint === null ? {} : { tint: s.tint }), ...(facing === 0 ? {} : { facing }) } };
+  }
+
   /** Editor-local state for one row of a `"faces"`-kind visual's face map. */
   type FaceRowState = {
     /** The face name this row is keyed under in the built `faces` map. */
@@ -114,6 +203,8 @@
     asset: string | null;
     /** The row's own animated-source editor state (`kind: "animated"` only). */
     anim: AnimSourceState;
+    /** The row's art framing, applied to whichever kind the row builds. */
+    transform: TransformState;
   };
   /**
    * Projects one face-row's editor state into the `FaceVisual` stored under its name in the
@@ -128,11 +219,13 @@
    * @example
    * ```
    * // private helper; not part of the public API
-   * faceRowToVisual({ name: "front", kind: "image", asset: "a1", anim: newAnimSourceState() });
+   * faceRowToVisual({ name: "front", kind: "image", asset: "a1", anim: newAnimSourceState(), transform: newTransformState() });
    * ```
    */
   function faceRowToVisual(f: FaceRowState): FaceVisual {
-    return f.kind === "image" ? { kind: "image", asset: f.asset ?? "" } : { kind: "animated", source: animSourceToSource(f.anim), fps: f.anim.fps, loop: f.anim.loop };
+    return f.kind === "image"
+      ? { kind: "image", asset: f.asset ?? "", ...buildTransform(f.transform) }
+      : { kind: "animated", source: animSourceToSource(f.anim), fps: f.anim.fps, loop: f.anim.loop, ...buildTransform(f.transform) };
   }
   /**
    * Whether a face row has enough data to be included in a save — an `"image"` row needs a
@@ -144,11 +237,11 @@
    * @example
    * ```
    * // private helper; not part of the public API
-   * faceRowComplete({ name: "front", kind: "image", asset: "a1", anim: newAnimSourceState() }); // true
+   * faceRowComplete({ name: "front", kind: "image", asset: "a1", anim: newAnimSourceState(), transform: newTransformState() }); // true
    * ```
    */
   function faceRowComplete(f: FaceRowState): boolean {
-    return f.kind === "image" ? !!f.asset : animSourceComplete(f.anim);
+    return transformComplete(f.transform) && (f.kind === "image" ? !!f.asset : animSourceComplete(f.anim));
   }
 
   /**
@@ -189,9 +282,9 @@
    */
   function faceRowStatesFrom(faces: Record<string, FaceVisual>): FaceRowState[] {
     return Object.entries(faces).map(([name, v]): FaceRowState => {
-      if (v.kind === "image") return { name, kind: "image", asset: v.asset, anim: newAnimSourceState() };
-      if (v.kind === "animated") return { name, kind: "animated", asset: null, anim: animSourceStateFrom(v.source, v.fps, v.loop) };
-      return { name, kind: "image", asset: null, anim: newAnimSourceState() };
+      if (v.kind === "image") return { name, kind: "image", asset: v.asset, anim: newAnimSourceState(), transform: transformStateFrom(v.transform) };
+      if (v.kind === "animated") return { name, kind: "animated", asset: null, anim: animSourceStateFrom(v.source, v.fps, v.loop), transform: transformStateFrom(v.transform) };
+      return { name, kind: "image", asset: null, anim: newAnimSourceState(), transform: newTransformState() };
     });
   }
 
@@ -204,6 +297,8 @@
     asset: string | null;
     /** The art's own animated-source editor state (`artKind: "animated"` only). */
     anim: AnimSourceState;
+    /** The art's own framing (anchor/scale/tint), applied before the crop. */
+    transform: TransformState;
     /** The shape the art is cropped to. */
     crop: GeneratedCrop;
     /** Whether a decorative border ring is emitted (`buildVisual` reads the color/width only
@@ -230,7 +325,7 @@
    * ```
    */
   function newGeneratedState(): GeneratedState {
-    return { artKind: "image", asset: null, anim: newAnimSourceState(), crop: "circle", borderOn: false, borderColor: "#ff8800", borderWidth: 0.06, backgroundOn: false, backgroundColor: "#102030" };
+    return { artKind: "image", asset: null, anim: newAnimSourceState(), transform: newTransformState(), crop: "circle", borderOn: false, borderColor: "#ff8800", borderWidth: 0.06, backgroundOn: false, backgroundColor: "#102030" };
   }
   /**
    * Unfolds a `"generated"`-kind `initial` visual into its `GeneratedState`, for `initial`-driven
@@ -251,6 +346,7 @@
       artKind: v.art.kind === "animated" ? "animated" : "image",
       asset: v.art.kind === "image" ? v.art.asset : null,
       anim: v.art.kind === "animated" ? animSourceStateFrom(v.art.source, v.art.fps, v.art.loop) : newAnimSourceState(),
+      transform: v.art.kind === "generated" ? newTransformState() : transformStateFrom(v.art.transform),
       crop: v.crop,
       borderOn: v.border !== null,
       borderColor: v.border?.color ?? "#ff8800",
@@ -273,22 +369,64 @@
    * ```
    */
   function generatedArtComplete(g: GeneratedState): boolean {
+    if (!transformComplete(g.transform)) return false;
     if (g.artKind === "image") return !!g.asset;
     return animSourceComplete(g.anim) && Number.isFinite(g.anim.fps) && g.anim.fps > 0;
   }
 
-  // Every state below seeds from the `initial` prop ONCE at mount — the editor owns its state
-  // afterward (a host switching edit targets remounts via `{#key}` instead), so capturing the
-  // initial prop value is the intended semantics, per the prop's own doc.
-  // svelte-ignore state_referenced_locally
-  let visualKind = $state<"image" | "faces" | "animated" | "generated">(initial?.kind ?? "image");
-  // svelte-ignore state_referenced_locally
-  let topAnim = $state<AnimSourceState>(initial?.kind === "animated" ? animSourceStateFrom(initial.source, initial.fps, initial.loop) : newAnimSourceState());
-  // svelte-ignore state_referenced_locally
-  let faceRows = $state<FaceRowState[]>(initial?.kind === "faces" ? faceRowStatesFrom(initial.faces) : []);
-  // svelte-ignore state_referenced_locally
-  let defaultFace = $state(initial?.kind === "faces" ? initial.default : "");
-  // svelte-ignore state_referenced_locally
+  /** Editor-local state for the `"randomVariant"` kind: the pool's filter plus the nested
+   * fallback editor's latest built visual. */
+  type RandomVariantState = {
+    /** The `asset_folder` document id the pool is restricted to (its subtree), or `null` for the
+     * whole world. */
+    folder: string | null;
+    /** Tags every pool member must carry. */
+    tags: string[];
+  };
+  /**
+   * Fresh `RandomVariantState` (whole world, no tags). Every call returns a distinct object.
+   * @returns A new default `RandomVariantState`.
+   * @example
+   * ```
+   * // private helper; not part of the public API
+   * newRandomVariantState(); // { folder: null, tags: [] }
+   * ```
+   */
+  function newRandomVariantState(): RandomVariantState {
+    return { folder: null, tags: [] };
+  }
+
+  // Every state below seeds from `seed`, the one-time snapshot of the `initial` prop.
+  let visualKind = $state<"image" | "faces" | "animated" | "generated" | "randomVariant">(seed?.kind ?? "image");
+  let rv = $state<RandomVariantState>(seed?.kind === "randomVariant" ? { folder: seed.filter.folder ?? null, tags: [...seed.filter.tags] } : newRandomVariantState());
+  /** The nested fallback editor's latest built visual (`null` while incomplete). `$state.raw`:
+   * the value is a finished object this editor never mutates, and deep-proxying it would leak a
+   * reactive Proxy into the built document (see `animSourceToSource`). */
+  let rvFallback = $state.raw<TokenVisual | null>(null);
+  /** The fallback editor's seed, read once at mount from a `"randomVariant"` `initial`. */
+  const rvFallbackInitial = seed?.kind === "randomVariant" ? seed.fallback : undefined;
+  /** The deterministic preview of the pool: the first image the filter matches (the same asset
+   * `queryAssets` lists first, never a live random pick), `null` while none matches or loading. */
+  let rvPreviewAsset = $state<string | null>(null);
+  /** Monotonic marker: a slower earlier preview query must not overwrite a newer one. */
+  let rvPreviewGeneration = 0;
+  /** The `asset_folder` documents offered by the pool's folder select, in document order. */
+  const subscribeFolders = createSubscriber((update) => ctx.documents.subscribe(update));
+  const folderDocs = $derived.by(() => {
+    subscribeFolders();
+    return ctx.documents.query("asset_folder");
+  });
+  let topAnim = $state<AnimSourceState>(seed?.kind === "animated" ? animSourceStateFrom(seed.source, seed.fps, seed.loop) : newAnimSourceState());
+  let topTransform = $state<TransformState>(seed?.kind === "image" || seed?.kind === "animated" ? transformStateFrom(seed.transform) : newTransformState());
+  let faceRows = $state<FaceRowState[]>(seed?.kind === "faces" ? faceRowStatesFrom(seed.faces) : []);
+  let defaultFace = $state(seed?.kind === "faces" ? seed.default : "");
+  // The choosable face names: the blank placeholder plus each distinct non-empty name. A face row
+  // still being typed (empty name) or sharing a name offers no extra choice, and `Select` keys its
+  // options by value, so they must be unique.
+  const faceNameOptions = $derived([
+    { value: "", label: "—" },
+    ...[...new Set(faceRows.map((f) => f.name).filter((name) => name !== ""))].map((name) => ({ value: name, label: name })),
+  ]);
   let faceMapRows = $state<{
     /** The condition registry id this row maps from; `""` when unset. */
     conditionId: string;
@@ -296,12 +434,11 @@
      * renamed/removed (dropped by `buildVisual`, not fatal). */
     faceName: string;
   }[]>(
-    initial?.kind === "faces" && initial.faceMap
-      ? Object.entries(initial.faceMap).map(([conditionId, faceName]) => ({ conditionId, faceName }))
+    seed?.kind === "faces" && seed.faceMap
+      ? Object.entries(seed.faceMap).map(([conditionId, faceName]) => ({ conditionId, faceName }))
       : [],
   );
-  // svelte-ignore state_referenced_locally
-  let gen = $state<GeneratedState>(initial?.kind === "generated" ? generatedStateFrom(initial) : newGeneratedState());
+  let gen = $state<GeneratedState>(seed?.kind === "generated" ? generatedStateFrom(seed) : newGeneratedState());
 
   /**
    * Builds the `TokenVisual` the host should save (via `onBuild`), or `null` when the current
@@ -340,18 +477,18 @@
    * ```
    */
   function buildVisual(): TokenVisual | null {
-    if (visualKind === "image") return assetId ? { kind: "image", asset: assetId } : null;
+    if (visualKind === "image") return assetId && transformComplete(topTransform) ? { kind: "image", asset: assetId, ...buildTransform(topTransform) } : null;
     if (visualKind === "animated") {
-      if (!animSourceComplete(topAnim)) return null;
-      return { kind: "animated", source: animSourceToSource(topAnim), fps: topAnim.fps, loop: topAnim.loop };
+      if (!animSourceComplete(topAnim) || !transformComplete(topTransform)) return null;
+      return { kind: "animated", source: animSourceToSource(topAnim), fps: topAnim.fps, loop: topAnim.loop, ...buildTransform(topTransform) };
     }
     if (visualKind === "generated") {
       if (!generatedArtComplete(gen)) return null;
       if (gen.borderOn && (!Number.isFinite(gen.borderWidth) || gen.borderWidth <= 0)) return null;
       const art: RenderVisual =
         gen.artKind === "image"
-          ? { kind: "image", asset: gen.asset ?? "" }
-          : { kind: "animated", source: animSourceToSource(gen.anim), fps: gen.anim.fps, loop: gen.anim.loop };
+          ? { kind: "image", asset: gen.asset ?? "", ...buildTransform(gen.transform) }
+          : { kind: "animated", source: animSourceToSource(gen.anim), fps: gen.anim.fps, loop: gen.anim.loop, ...buildTransform(gen.transform) };
       return {
         kind: "generated",
         art,
@@ -359,6 +496,10 @@
         border: gen.borderOn ? { color: gen.borderColor, width: gen.borderWidth } : null,
         background: gen.backgroundOn ? { color: gen.backgroundColor } : null,
       };
+    }
+    if (visualKind === "randomVariant") {
+      if (!rvFallback) return null;
+      return { kind: "randomVariant", filter: { ...(rv.folder ? { folder: rv.folder } : {}), tags: [...rv.tags] }, fallback: rvFallback };
     }
     if (faceRows.length === 0 || !defaultFace || faceRows.some((f) => !f.name)) return null;
     const names = faceRows.map((f) => f.name);
@@ -390,11 +531,15 @@
   function resetVisualEditor(): void {
     visualKind = "image";
     topAnim = newAnimSourceState();
+    topTransform = newTransformState();
     faceRows = [];
     defaultFace = "";
     faceMapRows = [];
     assetId = null;
     gen = newGeneratedState();
+    rv = newRandomVariantState();
+    rvFallback = null;
+    rvPreviewAsset = null;
   }
 
   /**
@@ -418,16 +563,38 @@
   $effect(() => {
     onBuild(buildVisual());
   });
+
+  // The pool's live preview: re-queries on every filter change while the kind is selected and
+  // shows the first match. The query reads `rv` synchronously (the effect's dependencies) before
+  // awaiting; `rvPreviewGeneration` drops a stale response.
+  $effect(() => {
+    if (visualKind !== "randomVariant") return;
+    const query = { folder: rv.folder ?? undefined, recursive: rv.folder ? true : undefined, tags: rv.tags.length > 0 ? [...rv.tags] : undefined, kind: "image" as const, sort: "modified" as const, limit: 1 };
+    const generation = ++rvPreviewGeneration;
+    void queryAssets(ctx.world, query)
+      .then((page) => {
+        if (generation === rvPreviewGeneration) rvPreviewAsset = page.items[0]?.id ?? null;
+      })
+      .catch(() => {
+        if (generation === rvPreviewGeneration) rvPreviewAsset = null;
+      });
+  });
 </script>
 
-<label>{t("actors.visualKind")}
-  <select bind:value={visualKind} aria-label={t("actors.visualKind")}>
-    <option value="image">{t("actors.visualKindImage")}</option>
-    <option value="faces">{t("actors.visualKindFaces")}</option>
-    <option value="animated">{t("actors.visualKindAnimated")}</option>
-    <option value="generated">{t("actors.visualKindGenerated")}</option>
-  </select>
-</label>
+<div class="field">{t("actors.visualKind")}
+  <Select
+    label={t("actors.visualKind")}
+    options={[
+      { value: "image", label: t("actors.visualKindImage") },
+      { value: "faces", label: t("actors.visualKindFaces") },
+      { value: "animated", label: t("actors.visualKindAnimated") },
+      { value: "generated", label: t("actors.visualKindGenerated") },
+      ...(allowRandomVariant ? [{ value: "randomVariant", label: t("actors.visualKindRandomVariant") }] : []),
+    ]}
+    value={visualKind}
+    onchange={(next) => (visualKind = next as typeof visualKind)}
+  />
+</div>
 
 {#snippet assetPicker(selected: string | null, onPick: (id: string) => void)}
   <div class="picker">
@@ -446,12 +613,17 @@
 {/snippet}
 
 {#snippet animatedEditor(anim: AnimSourceState)}
-  <label>{t("actors.animSourceType")}
-    <select bind:value={anim.sourceType}>
-      <option value="frames">{t("actors.animSourceFrames")}</option>
-      <option value="sheet">{t("actors.animSourceSheet")}</option>
-    </select>
-  </label>
+  <div class="field">{t("actors.animSourceType")}
+    <Select
+      label={t("actors.animSourceType")}
+      options={[
+        { value: "frames", label: t("actors.animSourceFrames") },
+        { value: "sheet", label: t("actors.animSourceSheet") },
+      ]}
+      value={anim.sourceType}
+      onchange={(next) => (anim.sourceType = next as typeof anim.sourceType)}
+    />
+  </div>
   {#if anim.sourceType === "frames"}
     <p class="hint">{t("actors.animFramesHint")}</p>
     <button
@@ -478,31 +650,82 @@
   <label><input type="checkbox" bind:checked={anim.loop} /> {t("actors.animLoop")}</label>
 {/snippet}
 
+{#snippet transformEditor(s: TransformState)}
+  <details class="transform-editor">
+    <summary>{t("actors.transformAdvanced")}</summary>
+    <!-- value + onchange/oninput (not bind:value): same fireEvent.change test-sync reason as the animated source's numeric inputs above. -->
+    <!-- step="any": the authored values are arbitrary fractions, and a step mismatch would make the host form refuse to submit. -->
+    <label>{t("actors.transformAnchorX")}
+      <input type="number" step="any" aria-label={t("actors.transformAnchorX")} value={s.anchorX} onchange={(e) => (s.anchorX = Number(e.currentTarget.value))} oninput={(e) => (s.anchorX = Number(e.currentTarget.value))} />
+    </label>
+    <label>{t("actors.transformAnchorY")}
+      <input type="number" step="any" aria-label={t("actors.transformAnchorY")} value={s.anchorY} onchange={(e) => (s.anchorY = Number(e.currentTarget.value))} oninput={(e) => (s.anchorY = Number(e.currentTarget.value))} />
+    </label>
+    <label>{t("actors.transformScale")}
+      <input type="number" min="0.01" step="any" aria-label={t("actors.transformScale")} value={s.scale} onchange={(e) => (s.scale = Number(e.currentTarget.value))} oninput={(e) => (s.scale = Number(e.currentTarget.value))} />
+    </label>
+    <label>{t("actors.transformTint")}
+      <input type="color" aria-label={t("actors.transformTint")} value={s.tint ?? "#ffffff"} onchange={(e) => (s.tint = e.currentTarget.value)} oninput={(e) => (s.tint = e.currentTarget.value)} />
+    </label>
+    <button type="button" disabled={s.tint === null} onclick={() => (s.tint = null)}>{t("actors.transformClearTint")}</button>
+    <div class="field">{t("actors.transformFacing")}
+      <Select
+        label={t("actors.transformFacing")}
+        options={[
+          { value: "0", label: t("actors.transformFacingRight") },
+          { value: "90", label: t("actors.transformFacingDown") },
+          { value: "180", label: t("actors.transformFacingLeft") },
+          { value: "270", label: t("actors.transformFacingUp") },
+          { value: "", label: t("actors.transformFacingOther") },
+        ]}
+        value={[0, 90, 180, 270].includes(s.facing) ? String(s.facing) : ""}
+        onchange={(next) => { if (next !== "") s.facing = Number(next); }}
+      />
+    </div>
+    <label>{t("actors.transformFacingDegrees")}
+      <input type="number" step="any" aria-label={t("actors.transformFacingDegrees")} value={s.facing} onchange={(e) => (s.facing = Number(e.currentTarget.value))} oninput={(e) => (s.facing = Number(e.currentTarget.value))} />
+    </label>
+  </details>
+{/snippet}
+
 {#if visualKind === "image"}
   {@render assetPicker(assetId, (id: string) => (assetId = id))}
+  {@render transformEditor(topTransform)}
 {:else if visualKind === "animated"}
   {@render animatedEditor(topAnim)}
+  {@render transformEditor(topTransform)}
 {:else if visualKind === "generated"}
   <div class="generated-editor">
     <!-- The art sub-editor is the face-row pattern one level down: an image-or-animated kind
          select gating the same `assetPicker`/`animatedEditor` snippets each face row nests. -->
-    <label>{t("actors.genArt")}
-      <select bind:value={gen.artKind} aria-label={t("actors.genArt")}>
-        <option value="image">{t("actors.visualKindImage")}</option>
-        <option value="animated">{t("actors.visualKindAnimated")}</option>
-      </select>
-    </label>
+    <div class="field">{t("actors.genArt")}
+      <Select
+        label={t("actors.genArt")}
+        options={[
+          { value: "image", label: t("actors.visualKindImage") },
+          { value: "animated", label: t("actors.visualKindAnimated") },
+        ]}
+        value={gen.artKind}
+        onchange={(next) => (gen.artKind = next as typeof gen.artKind)}
+      />
+    </div>
     {#if gen.artKind === "image"}
       {@render assetPicker(gen.asset, (id: string) => (gen.asset = id))}
     {:else}
       {@render animatedEditor(gen.anim)}
     {/if}
-    <label>{t("actors.genCrop")}
-      <select bind:value={gen.crop} aria-label={t("actors.genCrop")}>
-        <option value="circle">{t("actors.shapeCircle")}</option>
-        <option value="square">{t("actors.shapeSquare")}</option>
-      </select>
-    </label>
+    {@render transformEditor(gen.transform)}
+    <div class="field">{t("actors.genCrop")}
+      <Select
+        label={t("actors.genCrop")}
+        options={[
+          { value: "circle", label: t("actors.shapeCircle") },
+          { value: "square", label: t("actors.shapeSquare") },
+        ]}
+        value={gen.crop}
+        onchange={(next) => (gen.crop = next as GeneratedCrop)}
+      />
+    </div>
     <label><input type="checkbox" bind:checked={gen.borderOn} /> {t("actors.genBorder")}</label>
     {#if gen.borderOn}
       <label>{t("actors.genBorderColor")}
@@ -520,42 +743,92 @@
       </label>
     {/if}
   </div>
+{:else if visualKind === "randomVariant"}
+  <div class="random-variant-editor">
+    <p class="hint">{t("actors.randomVariantHint")}</p>
+    <div class="field">{t("actors.randomVariantFolder")}
+      <Select
+        testid="random-variant-folder"
+        label={t("actors.randomVariantFolder")}
+        options={[
+          { value: "", label: t("actors.randomVariantAnyFolder") },
+          ...folderDocs.map((f) => ({ value: f.id, label: f.name ?? f.id })),
+        ]}
+        value={rv.folder ?? ""}
+        onchange={(next) => (rv.folder = next === "" ? null : next)}
+      />
+    </div>
+    <div class="pool-tags">
+      <span>{t("actors.randomVariantTags")}</span>
+      <TagChips
+        tags={rv.tags}
+        onChange={(next) => (rv.tags = next)}
+        placeholder={t("actors.randomVariantTagPlaceholder")}
+        removeLabel={(tag) => t("actors.randomVariantRemoveTag", { tag })}
+        testIdPrefix="random-variant-tag"
+      />
+    </div>
+    <div class="preview">
+      <span>{t("actors.randomVariantPreview")}</span>
+      {#if rvPreviewAsset}
+        <img data-testid="random-variant-preview" class="current" src={ctx.assets.url(rvPreviewAsset)} alt="" />
+      {:else if rvFallback?.kind === "image"}
+        <img data-testid="random-variant-preview-fallback" class="current" src={ctx.assets.url(rvFallback.asset)} alt="" />
+      {/if}
+    </div>
+    <fieldset class="fallback">
+      <legend>{t("actors.randomVariantFallback")}</legend>
+      <VisualKindEditor {conditionOptions} initial={rvFallbackInitial} allowRandomVariant={false} onBuild={(v) => (rvFallback = v)} />
+    </fieldset>
+  </div>
 {:else}
   <div class="faces-editor">
     {#each faceRows as f, i (i)}
       <div class="face-row">
         <input placeholder={t("actors.faceName")} aria-label={t("actors.faceName")} bind:value={f.name} />
-        <select bind:value={f.kind} aria-label={t("actors.faceKind")}>
-          <option value="image">{t("actors.visualKindImage")}</option>
-          <option value="animated">{t("actors.visualKindAnimated")}</option>
-        </select>
+        <Select
+          label={t("actors.faceKind")}
+          options={[
+            { value: "image", label: t("actors.visualKindImage") },
+            { value: "animated", label: t("actors.visualKindAnimated") },
+          ]}
+          value={f.kind}
+          onchange={(next) => (f.kind = next as typeof f.kind)}
+        />
         {#if f.kind === "image"}
           {@render assetPicker(f.asset, (id: string) => (f.asset = id))}
         {:else}
           {@render animatedEditor(f.anim)}
         {/if}
+        {@render transformEditor(f.transform)}
         <button type="button" onclick={() => (faceRows = faceRows.filter((_, j) => j !== i))}>{t("actors.faceRemove")}</button>
       </div>
     {/each}
-    <button type="button" onclick={() => (faceRows = [...faceRows, { name: "", kind: "image", asset: null, anim: newAnimSourceState() }])}>{t("actors.faceAdd")}</button>
-    <label>{t("actors.faceDefault")}
-      <select bind:value={defaultFace} aria-label={t("actors.faceDefault")}>
-        <option value="">—</option>
-        {#each faceRows as f, fi (fi)}<option value={f.name}>{f.name}</option>{/each}
-      </select>
-    </label>
+    <button type="button" onclick={() => (faceRows = [...faceRows, { name: "", kind: "image", asset: null, anim: newAnimSourceState(), transform: newTransformState() }])}>{t("actors.faceAdd")}</button>
+    <div class="field">{t("actors.faceDefault")}
+      <Select
+        label={t("actors.faceDefault")}
+        options={faceNameOptions}
+        value={defaultFace}
+        onchange={(next) => (defaultFace = next)}
+      />
+    </div>
     <div class="face-map-editor">
       <p class="hint">{t("actors.faceMapHint")}</p>
       {#each faceMapRows as r, i (i)}
         <div class="face-map-row">
-          <select bind:value={r.conditionId} aria-label={t("actors.faceMapCondition")}>
-            <option value="">—</option>
-            {#each conditionOptions as [id, c] (id)}<option value={id}>{c.name}</option>{/each}
-          </select>
-          <select bind:value={r.faceName} aria-label={t("actors.faceMapFace")}>
-            <option value="">—</option>
-            {#each faceRows as f, fi (fi)}<option value={f.name}>{f.name}</option>{/each}
-          </select>
+          <Select
+            label={t("actors.faceMapCondition")}
+            options={[{ value: "", label: "—" }, ...conditionOptions.map(([id, c]) => ({ value: id, label: c.name }))]}
+            value={r.conditionId}
+            onchange={(next) => (r.conditionId = next)}
+          />
+          <Select
+            label={t("actors.faceMapFace")}
+            options={faceNameOptions}
+            value={r.faceName}
+            onchange={(next) => (r.faceName = next)}
+          />
           <button type="button" onclick={() => (faceMapRows = faceMapRows.filter((_, j) => j !== i))}>{t("actors.faceRemove")}</button>
         </div>
       {/each}
@@ -568,12 +841,12 @@
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
   .picker {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .picker button {
     min-height: 2rem;
@@ -586,7 +859,16 @@
     display: block;
   }
   input,
-  label {
+  label,
+  .field {
     min-height: 32px;
+  }
+  // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+  @media (pointer: coarse) {
+    input,
+    label,
+    .field {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

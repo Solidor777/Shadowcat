@@ -1,7 +1,8 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { clickScene, dblclickScene, dragScene, sceneOrigin } from "./stage-gestures";
+import { canvasPoint, clickAt, dblclickAt, dragAt, sceneOrigin, frameStage } from "./stage-gestures";
 import type { ScenePoint } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgAB" +
@@ -12,8 +13,8 @@ const PNG_1X1 = Buffer.from(
 const VIEWPORT = { width: 1600, height: 1000 };
 test.use({ viewport: VIEWPORT });
 
-// Scene-space geometry: the camera starts at its default offset (0,0) scale 1, so a scene
-// coordinate is exactly a canvas-local pixel. This scene is left at the default square grid
+// Scene-space geometry: every gesture converts a scene point through the frame `frameStage`
+// recorded, so authored coordinates are scene units. This scene is left at the default square grid
 // (size 100) — the movement-budget gate is grid-shape-agnostic (it counts cells, not geometry),
 // so a square grid keeps the arithmetic below simple and independent of any hex axial math.
 // The token rides a cell-CENTER row: a start on a cell boundary leaves the router's start cell
@@ -68,13 +69,23 @@ async function activateTool(page: Page, id: "select" | "measure"): Promise<void>
 
 /** The single token's committed center, parsed from `data-token-positions` (`id:x,y`).
  * @param page The page whose stage to read.
- * @returns The token's center in scene units (canvas-local pixels at the default camera).
+ * @returns The token's center in scene units.
  */
 async function tokenCenter(page: Page): Promise<ScenePoint> {
   const positions = (await stageHost(page).getAttribute("data-token-positions")) ?? "";
   const m = /:(-?[\d.]+),(-?[\d.]+)/.exec(positions);
   expect(m, `one token position in ${JSON.stringify(positions)}`).not.toBeNull();
   return { x: Number(m![1]), y: Number(m![2]) };
+}
+
+/** Waits until the single token's committed center x is within half a scene unit of `x`. A raw GM
+ * drag commits the scene point the framed pointer maps to, which carries sub-unit float error, so
+ * an exact match on the printed value would fail.
+ * @param page The page whose stage to read.
+ * @param x The expected center x, in scene units.
+ */
+async function expectTokenNearX(page: Page, x: number): Promise<void> {
+  await expect.poll(async () => (await tokenCenter(page)).x, { timeout: 20_000 }).toBeCloseTo(x, 0);
 }
 
 /** Route mode — the ONE interaction that produces a budget-labelled route preview: with the
@@ -89,9 +100,14 @@ async function tokenCenter(page: Page): Promise<ScenePoint> {
  * level (`makeMeasureTool`'s and `ToolRail`'s own unit tests). The hover is re-nudged on every poll so
  * a preview requested before the player's client held the combat's current rules is refreshed
  * rather than frozen (the preview fires per pointer move, leading-edge).
+ *
+ * INVARIANT: the helper swaps tools immediately after the double-click, so the commit must
+ * complete despite the tool's deactivation (the measure tool's `activeCommit` detaches rather
+ * than aborts). `data-last-move-outcome` is cleared before the commit so the caller's
+ * assertion reads THIS commit's outcome, never the previous move's identical value.
  * @param page The routing player's page.
- * @param from The token's center (the press point), in stage-canvas-local pixels.
- * @param to The route's goal, in stage-canvas-local pixels.
+ * @param from The token's center (the press point), in scene units.
+ * @param to The route's goal, in scene units.
  * @param labelSubstring The substring the route-preview label must contain before the commit.
  */
 async function routeExpectingLabel(
@@ -101,23 +117,25 @@ async function routeExpectingLabel(
   labelSubstring: string,
 ): Promise<void> {
   await activateTool(page, "select");
-  await clickScene(page, from);
+  await clickAt(page, from);
   await activateTool(page, "measure");
   // The press-and-hold below runs on raw pointer primitives (they take page coordinates and
   // carry no actionability wait), so the origin comes from `sceneOrigin`, whose hover both
   // settles the layout and leaves the pointer on the press point.
-  const o = await sceneOrigin(page, from);
+  const o = await sceneOrigin(page, await canvasPoint(page, from));
+  const goal = await canvasPoint(page, to);
   await page.mouse.down();
   let nudge = 0;
   await expect
     .poll(async () => {
       nudge = (nudge + 1) % 2;
-      await page.mouse.move(o.x + to.x + nudge, o.y + to.y);
+      await page.mouse.move(o.x + goal.x + nudge, o.y + goal.y);
       return (await stageHost(page).getAttribute("data-measure-label")) ?? "";
     }, { timeout: 15_000 })
     .toContain(labelSubstring);
   await page.mouse.up();
-  await dblclickScene(page, to);
+  await stageHost(page).evaluate((el) => el.removeAttribute("data-last-move-outcome"));
+  await dblclickAt(page, to);
   await activateTool(page, "select");
 }
 
@@ -140,9 +158,9 @@ test("the resource registry and combat chain editors drive a real movement-budge
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await mainButton(gm, "Create invite").click();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   const playerCtx = await newE2EContext(browser, {
@@ -156,12 +174,14 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
 
     // "Leave world" lives inside the settings panel's content, so that panel stays open until
     // this click; the persisted layout re-docks it on re-entry, and it closes only then.
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-settings:panel").click();
     await disableSnap(gm);
@@ -194,7 +214,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(pickDialog).toHaveCount(0);
     await actorsPanel.getByRole("button", { name: "Create actor" }).click();
 
-    await actorsPanel.getByRole("button", { name: "Open sheet" }).click();
+    await actorsPanel.getByTestId("actor-open").click();
     // `exact`: the floating panel wrapping the sheet is itself a dialog named "Sheet — …".
     const sheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
     await expect(sheet).toBeVisible();
@@ -203,11 +223,11 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await sheet.getByLabel("New field value").fill("2");
     await sheet.getByRole("button", { name: "Add field" }).click();
     await expect(sheet.getByLabel("speed", { exact: true })).toHaveValue("2");
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]").locator(".sc-group-actions").getByRole("button", { name: "Close" }).click();
 
-    await actorsPanel.getByRole("button", { name: "PlayerChar" }).click();
+    await actorsPanel.getByRole("button", { name: "Select PlayerChar" }).click();
     await gm.getByTestId("tool-place").click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-actors:panel").click();
@@ -218,56 +238,60 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // confines a player's route to the cells their token can see, and this token carries no
     // vision source. The gate under proof is the movement BUDGET, so the world tier lifts the
     // restriction (`hex-movement.spec.ts` authors the same).
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue("unrestricted");
+    // The world rows and the scene override rows share their labels, so each tier is a group.
+    const worldTier = gm.getByRole("group").filter({ hasText: "Combat rules Movement" });
+    const sceneTier = gm.getByRole("group").filter({ hasText: "Scene 1 settings" });
+    const worldMovement = gm.getByRole("group").filter({ hasText: "Movement Restriction" });
+    await pickDropdown(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
 
     // --- Resources editor: add a Tracked "movement" resource. `max`/`turnStart` reference the
     // actor's own named `system.speed` leaf authored above.
     await gm.getByLabel("Key", { exact: true }).fill("movement");
-    await gm.getByRole("button", { name: "Add resource" }).click();
-    await gm.getByLabel("Kind for resource movement", { exact: true }).selectOption("tracked");
+    await gm.getByRole("button", { name: "Add", exact: true }).click();
+    await pickDropdown(gm.getByLabel("Kind for resource movement", { exact: true }), "tracked");
     await gm.getByLabel("Max for resource movement", { exact: true }).fill("speed");
     await gm.getByLabel("Turn start for resource movement", { exact: true }).fill("speed");
 
     // --- Chain editor (world tier): movementResource = movement, interpretation = per_cell,
     // enforcement = hard.
-    await gm.getByLabel("Movement resource", { exact: true }).selectOption("movement");
-    await expect(gm.getByTestId("provenance:combat.movementResource")).toHaveText("World setting");
+    await pickDropdown(worldTier.getByLabel("Movement resource", { exact: true }), "movement");
+    await expect(worldTier.getByRole("button", { name: "Reset Movement resource", exact: true })).toBeVisible();
     // `spaces`: the resource IS the cell count (`per_cell` would divide `speed` by the scene's
     // distance-per-cell), so `speed` = 2 is the 2-cell budget the geometry above assumes.
-    await gm.getByLabel("Budget interpretation", { exact: true }).selectOption("spaces");
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("hard");
-    await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("World setting");
+    await pickDropdown(worldTier.getByLabel("Budget", { exact: true }), "spaces");
+    await pickDropdown(worldTier.getByLabel("Enforcement", { exact: true }), "hard");
+    await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // --- Scene tier: enforcement = warn overrides the world's hard on the selected scene.
-    await gm.getByLabel("Enforcement (override)", { exact: true }).selectOption("warn");
+    await pickDropdown(sceneTier.getByLabel("Enforcement", { exact: true }), "warn");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
-    await expect(gm.getByTestId("provenance:combat.scene.enforcement")).toHaveText("Scene override");
+    await expect(sceneTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
 
     // Reset the scene override — falls back to the world's hard.
-    await gm.getByLabel("Enforcement (override)", { exact: true }).selectOption("__inherit");
+    await sceneTier.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // World reset — falls all the way back to the engine default (none) — then re-arm hard for
     // the gate proof below.
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("__inherit");
-    await expect(gm.getByTestId("provenance:combat.enforcement")).toHaveText("Engine default");
+    await worldTier.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
+    await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toHaveCount(0);
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"none"');
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("hard");
+    await pickDropdown(worldTier.getByLabel("Enforcement", { exact: true }), "hard");
     await closeGameSettings(gm);
 
     // --- Assign the seated token's ownership (the actor + linked token were placed above,
     // before the game-settings edits).
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
+    await activateTool(gm, "select");
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
     // That click also left the token selected for the tracker's "add selected" below.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // --- Combat: create, add the selected token, start.
     await gm.getByTestId("launcher-trigger").click();
@@ -282,11 +306,9 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // Happens-before barrier: the GM's own handoff nudge, observed by the player, precedes every
     // player drag below (`hex-movement.spec.ts`'s pattern — frames arrive in sequence order on
     // one socket).
-    await dragScene(gm, { x: PLACE_X, y: TOKEN_Y }, { x: HANDOFF_X, y: TOKEN_Y });
-    await player.getByTestId("tool-select").click();
-    await expect
-      .poll(async () => (await stageHost(player).getAttribute("data-token-positions")) ?? "", { timeout: 20_000 })
-      .toContain(":" + HANDOFF_X + ",");
+    await dragAt(gm, { x: PLACE_X, y: TOKEN_Y }, { x: HANDOFF_X, y: TOKEN_Y });
+    await activateTool(player, "select");
+    await expectTokenNearX(player, HANDOFF_X);
 
     // --- Gate proof, hard enforcement: a route spanning 3 cells against a 2-cell budget is cut
     // at the 2-cell mark. Under Hard the cut happens at the server's route preview (the same
@@ -314,19 +336,22 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // combat: end this one, then create and start another over the same selected token — its
     // fresh combatant reads its budget as full (lazy-full), so no refill is needed.
     await openGameSettings(gm);
-    await gm.getByLabel("Enforcement", { exact: true }).selectOption("warn");
+    await pickDropdown(
+      gm.getByRole("group").filter({ hasText: "Combat rules Movement" }).getByLabel("Enforcement", { exact: true }),
+      "warn",
+    );
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
     await closeGameSettings(gm);
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();
     await gm.getByTestId("combat-tracker:end").click();
-    await gm.getByTestId("combat-tracker:end").click();
+    await gm.getByTestId("confirm-dialog-confirm").click();
     await expect(gm.getByText("No combat running on this scene.")).toBeVisible({ timeout: 15_000 });
     await gm.getByTestId("combat-tracker:create").click();
     await expect(gm.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
     await gm.getByTestId("combat-tracker:add-selected").click();
     await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByText("Round 1", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();
 

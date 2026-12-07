@@ -2,13 +2,17 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import {
   DocumentStore,
+  buildPlaylistDoc,
   type AudioApi,
   type AudioStateEngine,
   type PlayingTrack,
   type WireDocument,
 } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import AudioPanel from "./AudioPanel.svelte";
+
+/** The asset id the playing-track naming test plays. */
+const ASSET_ID = "asset-9";
 
 function track(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
   return {
@@ -21,6 +25,7 @@ function track(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
     loop: false,
     startedAt: 0,
     pausedAt: null,
+    sessionPaused: false,
     ...over,
   };
 }
@@ -78,6 +83,46 @@ function audioFixture(over: Partial<AudioApi> = {}): AudioApi {
   } as unknown as AudioApi;
 }
 
+describe("AudioPanel channel rows", () => {
+  it("lays every channel row out on the shared label-slider-mute grid", () => {
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ documents: storeWith(), role: "gm", audio: audioFixture() }),
+    });
+    const rows = container.querySelectorAll(".channel-row");
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.querySelector(":scope > label.channel-label input[type=range]")).not.toBeNull();
+      expect(row.querySelector(":scope > button")).not.toBeNull();
+    }
+  });
+});
+
+describe("AudioPanel channel values and listen-as", () => {
+  it("shows each channel's volume as a percentage in the row's value column", () => {
+    const audio = audioFixture({
+      channels: {
+        master: { gain: 1, muted: false },
+        music: { gain: 0.5, muted: false },
+        ambience: { gain: 0.25, muted: true },
+        sfx: { gain: 0, muted: false },
+        ui: { gain: 1, muted: false },
+      },
+    });
+    const { container } = render(AudioPanel, { context: setAppContextForTest({ documents: storeWith(), role: "gm", audio }) });
+    expect(screen.getByTestId("channel-value-music").textContent).toBe("50%");
+    expect(screen.getByTestId("channel-value-ambience").textContent).toBe("25%");
+    expect(screen.getByTestId("channel-value-sfx").textContent).toBe("0%");
+    for (const row of container.querySelectorAll(".channel-row")) {
+      expect(row.querySelector(":scope > output.channel-value")).not.toBeNull();
+    }
+  });
+
+  it("wraps the GM listen-as picker in the shrinkable listen-as row", () => {
+    const { container } = render(AudioPanel, { context: setAppContextForTest({ documents: storeWith(), role: "gm", audio: audioFixture() }) });
+    expect(container.querySelector("label.listen-as [data-testid=audio-listen-as]")).not.toBeNull();
+  });
+});
+
 describe("AudioPanel", () => {
   it("renders transport buttons for a GM and hides them for a player", () => {
     const documents = storeWith(audioStateDoc([track("e1")]));
@@ -120,10 +165,74 @@ describe("AudioPanel", () => {
     render(AudioPanel, {
       context: setAppContextForTest({ role: "gm", documents: storeWith(), audio }),
     });
-    await fireEvent.change(screen.getByTestId("channel-gain-music"), { target: { value: "0.4" } });
-    expect(audio.setChannel).toHaveBeenCalledWith("music", { gain: 0.4 });
+    // The slider position goes through the perceptual cubic taper: 0.5 of travel is 0.125 gain.
+    await fireEvent.change(screen.getByTestId("channel-gain-music"), { target: { value: "0.5" } });
+    expect(audio.setChannel).toHaveBeenCalledWith("music", { gain: 0.125 });
     await fireEvent.click(screen.getByTestId("channel-mute-sfx"));
     expect(audio.setChannel).toHaveBeenCalledWith("sfx", { muted: true });
+  });
+
+  it("the seek slider spans the stored track length in seconds, so the control reaches the last seconds of a long track", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "asset-1", duration_ms: 1_200_000 }) });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(AudioPanel, {
+        context: setAppContextForTest({
+          role: "gm",
+          documents: storeWith(audioStateDoc([track("e1")])),
+          audio: audioFixture(),
+        }),
+      });
+      await waitFor(() => expect(screen.getByTestId("playing-seek").getAttribute("max")).toBe("1200"));
+      expect(fetchMock).toHaveBeenCalledWith("/api/assets/asset-1/meta");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a playing track shows its playlist track name, then the asset's file name, never the asset id", async () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      { tracks: [{ asset: "asset-1", name: "Rain loop", gain: 1, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
+      { id: "pl1" },
+    );
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => ({ id: url.split("/")[3], original_name: `${url.split("/")[3]}.ogg`, duration_ms: 1000 }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(AudioPanel, {
+        context: setAppContextForTest({
+          role: "gm",
+          documents: storeWith(playlist, audioStateDoc([track("e1"), track("e2", { playlist: null, asset: ASSET_ID })])),
+          audio: audioFixture(),
+        }),
+      });
+      expect(await screen.findByText("Rain loop")).toBeTruthy();
+      expect(await screen.findByText(`${ASSET_ID}.ogg`)).toBeTruthy();
+      expect(screen.queryByText(ASSET_ID)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a playing track with no playlist name and no readable file name shows the untitled label, never the asset id", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    try {
+      render(AudioPanel, {
+        context: setAppContextForTest({
+          role: "gm",
+          documents: storeWith(audioStateDoc([track("e2", { playlist: null, asset: ASSET_ID })])),
+          audio: audioFixture(),
+        }),
+      });
+      expect(await screen.findByText("audio.untitledTrack")).toBeTruthy();
+      expect(screen.queryByText(ASSET_ID)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("transport buttons send the expected ops; seek reports position_ms", async () => {
@@ -224,6 +333,70 @@ describe("AudioPanel", () => {
     expect(screen.getByTestId("playlist-open")).toBeTruthy();
   });
 
+  it("a channel slider's handle sits at the inverse-curve position of the stored gain", () => {
+    const audio = audioFixture({
+      channels: {
+        master: { gain: 1, muted: false },
+        music: { gain: 0.125, muted: false },
+        ambience: { gain: 1, muted: false },
+        sfx: { gain: 1, muted: false },
+        ui: { gain: 1, muted: false },
+      },
+    });
+    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents: storeWith(), audio }) });
+    expect(Number((screen.getByTestId("channel-gain-music") as HTMLInputElement).value)).toBeCloseTo(0.5, 5);
+  });
+
+  it("a simultaneous playlist shows Play all, which plays the whole playlist; other modes keep Play", async () => {
+    const playlistHit = (id: string, mode: string) => ({
+      document: {
+        id,
+        scope: { kind: "world", world_id: "w1" },
+        doc_type: "playlist",
+        schema_version: 1,
+        name: id,
+        source: null,
+        owner: null,
+        permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
+        embedded: {},
+        parent_id: null,
+        engine: { tracks: [], mode, channel: "music", fadeMs: 0 },
+        system: {},
+        created_at: 0,
+        updated_at: 0,
+      },
+    });
+    const searchDocuments = vi.fn().mockImplementation((_q, _o, onUpdate) => {
+      onUpdate([playlistHit("layers", "simultaneous"), playlistHit("plain", "sequential")]);
+      return Promise.resolve({ unsubscribe: () => {} });
+    });
+    const audio = audioFixture();
+    render(AudioPanel, {
+      context: setAppContextForTest({
+        role: "gm",
+        documents: storeWith(),
+        audio,
+        searchDocuments: searchDocuments as never,
+        canCreate: () => false,
+        canDelete: () => false,
+      }),
+    });
+    await fireEvent.input(screen.getByTestId("playlists-search"), { target: { value: "x" } });
+    await screen.findAllByTestId("playlist-row");
+    expect(screen.getAllByTestId("playlist-play-all")).toHaveLength(1);
+    expect(screen.getAllByTestId("playlist-play")).toHaveLength(1);
+    await fireEvent.click(screen.getByTestId("playlist-play-all"));
+    expect(audio.transport).toHaveBeenCalledWith({
+      type: "play",
+      playlist: "layers",
+      asset: null,
+      track_index: null,
+      channel: null,
+      gain: null,
+      loop: null,
+    });
+  });
+
   it("channel sliders and mute icons re-render on an external channel-state change", async () => {
     // A fixture mirroring the shell wrapper's bridge (`AudioEngine.subscribe` behind a
     // createSubscriber): `channels` reads register the render effect, fired mutations re-run it.
@@ -251,12 +424,15 @@ describe("AudioPanel", () => {
       context: setAppContextForTest({ role: "gm", documents: storeWith(), audio }),
     });
     const mute = screen.getByTestId("channel-mute-sfx");
-    expect(mute.textContent).toBe("🔊");
+    const unmuted = mute.querySelector("svg")?.outerHTML;
+    expect(unmuted).toBeTruthy();
+    expect(mute.textContent?.trim()).toBe("");
     // An external change (another surface, the mirror restore) flips the state; the panel
     // must re-render without any action of its own.
     state.sfx = { gain: 1, muted: true };
     for (const fn of [...listeners]) fn();
-    await waitFor(() => expect(mute.textContent).toBe("🔇"));
+    await waitFor(() => expect(mute.querySelector("svg")?.outerHTML).not.toBe(unmuted));
+    expect(mute.querySelector("svg")).not.toBeNull();
   });
 
   it("the GM listen-as picker sends the selected token id, or null for follow-my-own", async () => {
@@ -285,11 +461,11 @@ describe("AudioPanel", () => {
     });
     const select = screen.getByTestId("audio-listen-as");
     // Only the viewed scene's tokens are candidates (tok-9 of scene-2 is absent).
-    const values = Array.from(select.querySelectorAll("option")).map((o) => (o as HTMLOptionElement).value);
-    expect(values).toEqual(["", "tok-1", "tok-2"]);
-    await fireEvent.change(select, { target: { value: "tok-1" } });
+    expect(select.getAttribute("aria-haspopup")).toBe("listbox");
+    expect((await readOptions(select)).values).toEqual(["", "tok-1", "tok-2"]);
+    await pickOption(select, { value: "tok-1" });
     expect(listenAs).toHaveBeenCalledWith("tok-1");
-    await fireEvent.change(select, { target: { value: "" } });
+    await pickOption(select, { value: "" });
     expect(listenAs).toHaveBeenCalledWith(null);
     unmount();
 
@@ -320,5 +496,76 @@ describe("AudioPanel", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("AudioPanel buttons", () => {
+  it("audio panel has exactly one primary button", () => {
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(audioStateDoc([track("e1")])), audio: audioFixture() }),
+    });
+    const primary = container.querySelectorAll(".btn-primary");
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent?.trim()).toBe("audio.create");
+  });
+});
+
+describe("AudioPanel playlist list and token labels", () => {
+  const baseDoc = (id: string, docType: string, name: string | null, engine: unknown, parent: string | null = null): WireDocument =>
+    ({ ...audioStateDoc([]), id, doc_type: docType, name, parent_id: parent, engine }) as WireDocument;
+  const playlistDoc = (id: string, name: string): WireDocument =>
+    baseDoc(id, "playlist", name, { tracks: [], mode: "sequential", channel: "music", fadeMs: 0 });
+
+  it("lists every playlist document while the search query is empty", () => {
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(playlistDoc("pl-a", "Mock Ambience")), audio: audioFixture() }),
+    });
+    const rows = screen.getAllByTestId("playlist-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("Mock Ambience");
+    expect(screen.queryByTestId("playlists-empty")).toBeNull();
+  });
+
+  it("shows the empty lines when no playlist exists and nothing plays", () => {
+    render(AudioPanel, {
+      context: setAppContextForTest({ role: "gm", documents: storeWith(), audio: audioFixture() }),
+    });
+    expect(screen.queryByTestId("playlist-row")).toBeNull();
+    expect(screen.getByTestId("playlists-empty").textContent).toBe("audio.noPlaylists");
+    expect(screen.getByTestId("playing-empty").textContent).toBe("audio.nothingPlaying");
+  });
+
+  it("labels a token without a name by its actor's name, never its id", async () => {
+    const documents = storeWith(
+      baseDoc("actor-1", "actor", "Goblin", {}),
+      baseDoc("tok-1", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0, actor_id: "actor-1" }, "scene-1"),
+      baseDoc("tok-2", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, "scene-1"),
+    );
+    render(AudioPanel, {
+      context: setAppContextForTest({
+        role: "gm",
+        documents,
+        viewedSceneId: "scene-1",
+        audio: audioFixture(),
+        t: (key: string, params?: Record<string, unknown>) => (params?.n === undefined ? key : `${key}|${params.n}`),
+      }),
+    });
+    const { labels } = await readOptions(screen.getByTestId("audio-listen-as"));
+    expect(labels[1]).toBe("Goblin");
+    // The unnamed, unlinked token is the second candidate, so its fallback label carries n = 2.
+    expect(labels[2]).toBe("audio.listenAsToken|2");
+    expect(labels.join("|")).not.toContain("tok-");
+  });
+
+  it("never shows a hidden-identity token's actor name, since the listen-as picker is GM-only", () => {
+    const documents = storeWith(
+      baseDoc("actor-1", "actor", "Goblin", {}),
+      baseDoc("tok-1", "token", null, { x: 0, y: 0, w: 100, h: 100, rotation: 0, actor_id: "actor-1", identity_hidden: true }, "scene-1"),
+    );
+    const { container } = render(AudioPanel, {
+      context: setAppContextForTest({ role: "player", documents, viewedSceneId: "scene-1", audio: audioFixture() }),
+    });
+    expect(screen.queryByTestId("audio-listen-as")).toBeNull();
+    expect(container.textContent).not.toContain("Goblin");
   });
 });

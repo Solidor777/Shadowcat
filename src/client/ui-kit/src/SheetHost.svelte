@@ -3,6 +3,7 @@
   // host-owned template chrome above the picked sheet body, so any doc_type gets template
   // controls without opting in. `inner` is the picked sheet component; props are forwarded.
   import type { Component } from "svelte";
+  import { scrollFade } from "./scrollFade";
   import TemplateControls from "./TemplateControls.svelte";
 
   let { docId, systemPrefix, close, inner }: {
@@ -10,7 +11,8 @@
     docId: string;
     /** The write-target's system-body prefix, forwarded to `inner`. */
     systemPrefix: string;
-    /** Closes this sheet's panel; forwarded to `inner` for its own Close control. */
+    /** Closes this sheet's panel; forwarded to `inner` for a sheet that needs to close itself
+     * (the panel frame carries the close control every sheet shares). */
     close: () => void;
     /** The doc_type-picked sheet component this host wraps with template chrome. */
     inner: Component<Record<string, unknown>>;
@@ -21,7 +23,7 @@
 
 <div class="sheet-host">
   <TemplateControls {docId} />
-  <div class="sheet-body">
+  <div class="sheet-body" use:scrollFade>
     <Inner {docId} {systemPrefix} {close} />
   </div>
 </div>

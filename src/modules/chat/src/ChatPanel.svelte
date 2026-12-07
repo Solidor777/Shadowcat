@@ -2,8 +2,9 @@
   import type { Component } from "svelte";
   import { untrack } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { createArrowGroup, getAppContext, Icon, ICONS, scrollFade } from "@shadowcat/ui-kit";
   import {
+    randomUuid,
     buildUpdate,
     type ChannelRegistryEngine,
     type WireAudience,
@@ -142,7 +143,7 @@
    */
   function addChannel(): void {
     if (!registry) return;
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     const name = newChannelName.trim() || t("chat.channels.newName");
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/channels/${id}`, old: null, value: { name } }])]);
     newChannelName = "";
@@ -228,11 +229,34 @@
           audience: WireAudience;
           /** The active view's display name, forwarded for the composer's placeholder text. */
           placeholderName: string;
+          /** The panel's own height in CSS pixels, 0 until measured. */
+          panelHeight: number;
         }>
       | undefined;
   });
 
   let container = $state<HTMLElement | undefined>(undefined);
+  // The panel root's height in CSS pixels (0 before the first observation). The composer draws its compact
+  // shape only in a short panel, and the panel's own height is fixed by its host, not by the composer, so
+  // reading it here cannot feed back into the shape the composer takes.
+  let panelEl = $state<HTMLElement | undefined>(undefined);
+  let panelHeight = $state(0);
+  $effect(() => {
+    if (!panelEl) return;
+    const observer = new ResizeObserver((entries) => {
+      panelHeight = entries[entries.length - 1].contentRect.height;
+    });
+    observer.observe(panelEl);
+    return () => observer.disconnect();
+  });
+  /** The channel strip (tabs and the Edit channels button), for the arrow-key group. */
+  let stripEl = $state<HTMLElement | null>(null);
+  // The channel tabs and the Edit channels button are one Tab stop; arrow keys move focus between them.
+  $effect(() => {
+    const strip = stripEl;
+    if (strip === null) return;
+    return createArrowGroup({ getItems: () => [...strip.querySelectorAll<HTMLElement>('[role="tab"], .edit-toggle')], orientation: "horizontal" }).attach(strip);
+  });
   let atBottom = $state(true);
   let showNewMessagesPill = $state(false);
   // Non-reactive: this checkpoint's decision is "did the rendered count grow"
@@ -415,15 +439,17 @@
   });
 </script>
 
-<section class="chat">
-  <div class="strip" role="tablist" aria-label={t("chat.channels")}>
-    <button type="button" class:active={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
-    {#each channelEntries as [id, c] (id)}
-      <button type="button" class:active={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>
-    {/each}
-    <button type="button" class:active={view.kind === "gm"} onclick={() => (view = { kind: "gm" })}>{t("chat.gmChannel")}</button>
+<section class="chat" id="sc-chat" data-tour="chat.panel" bind:this={panelEl}>
+  <div class="strip" data-tour="chat.channels" bind:this={stripEl}>
+    <div class="tabs" role="tablist" aria-label={t("chat.channels")}>
+      <button type="button" role="tab" aria-selected={view.kind === "all"} onclick={() => (view = { kind: "all" })}>{t("chat.all")}</button>
+      {#each channelEntries as [id, c] (id)}
+        <button type="button" role="tab" aria-selected={view.kind === "channel" && view.id === id} onclick={() => (view = { kind: "channel", id })}>{c.name}</button>
+      {/each}
+      <button type="button" role="tab" aria-selected={view.kind === "gm"} onclick={() => (view = { kind: "gm" })}>{t("chat.gmChannel")}</button>
+    </div>
     {#if ctx.role === "gm"}
-      <button type="button" class="edit-toggle" aria-label={t("chat.channels.edit")} aria-pressed={editing} onclick={() => (editing = !editing)}>⚙</button>
+      <button type="button" class="edit-toggle" aria-label={t("chat.channels.edit")} aria-pressed={editing} onclick={() => (editing = !editing)}><Icon svg={ICONS.gear} /></button>
     {/if}
   </div>
 
@@ -442,7 +468,10 @@
     </div>
   {/if}
 
-  <div class="messages" bind:this={container} onscroll={checkAtBottom}>
+  <div class="messages" data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
+    {#if visibleDocs.length === 0}
+      <p class="empty" data-testid="chat-empty">{t("chat.empty")}</p>
+    {/if}
     {#if windowed.start > 0}
       <div class="row-spacer" style="height: {windowed.start * avgRowHeight}px" aria-hidden="true"></div>
     {/if}
@@ -467,7 +496,7 @@
     {#if composerComp}
       {@const Composer = composerComp}
       {@const target = postTarget(view, channelEntries.map(([id]) => id).sort())}
-      <Composer {...target} placeholderName={channelDisplayName(target.channel)} />
+      <Composer {...target} placeholderName={channelDisplayName(target.channel)} {panelHeight} />
     {/if}
   </div>
 </section>
@@ -478,20 +507,23 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    gap: var(--space-1);
-    padding: var(--space-1);
+    gap: var(--gap-row);
   }
   .strip {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
+  }
+  .tabs {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-group);
   }
   .strip button {
     min-height: 44px;
     min-width: 44px;
-  }
-  .strip button.active {
-    font-weight: 700;
   }
   .edit-toggle {
     margin-left: auto;
@@ -499,12 +531,12 @@
   .editor {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .editor-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .editor-row input,
   .editor-row button {
@@ -516,7 +548,16 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
+    // Fades the top edge so scrolled-away messages dissolve instead of being cut off. The top padding
+    // equals the fade height, so at scrollTop 0 the fade covers only empty space, not the first message.
+    padding-top: var(--space-3);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--space-3));
+  }
+  .empty {
+    margin: 0;
+    padding: var(--space-2);
+    color: var(--text-muted);
   }
   .new-messages-pill {
     align-self: center;

@@ -9,6 +9,8 @@ import {
   type TableDrawSegment,
 } from "@shadowcat/core";
 import SegmentList from "./SegmentList.svelte";
+import { BUILTIN_THEMES } from "./theme";
+import segmentSource from "./SegmentList.svelte?raw";
 
 afterEach(() => cleanup());
 
@@ -47,6 +49,25 @@ describe("SegmentList — the {@html} boundary", () => {
     const strong = container.querySelector(".seg-html strong");
     expect(strong).not.toBeNull();
     expect(strong?.textContent).toBe("bold");
+  });
+
+  it("cancels a click on a same-page fragment link and leaves an external link alone", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [
+          { kind: "html", sanitized_html: '<a href="#intro">in</a> <a href="https://example.com/">out</a>' },
+        ],
+        channel: "general",
+      },
+      context: setAppContextForTest({}),
+    });
+    const click = (link: Element): MouseEvent => {
+      const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(ev);
+      return ev;
+    };
+    expect(click(container.querySelector('a[href="#intro"]')!).defaultPrevented).toBe(true);
+    expect(click(container.querySelector('a[href^="https"]')!).defaultPrevented).toBe(false);
   });
 
   it("filters out an unknown segment kind without crashing, rendering only known segments", () => {
@@ -220,6 +241,118 @@ describe("SegmentList — doc_link", () => {
   });
 });
 
+/** A world document fixture for the live-label tests; `name` is the only varying field. */
+function namedDoc(id: string, docType: string, name: string | null): WireDocument {
+  return {
+    id,
+    scope: { kind: "world", world_id: "w1" },
+    doc_type: docType,
+    schema_version: 1,
+    name,
+    source: null,
+    owner: null,
+    permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
+    embedded: {},
+    parent_id: null,
+    engine: {},
+    system: {},
+    created_at: 0,
+    updated_at: 0,
+  };
+}
+
+describe("SegmentList — doc_link live-resolved label", () => {
+  it("shows the target's current name for a link with no label", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "doc_link", target: { kind: "doc", doc_id: "d1" } }], channel: "general" },
+      context: setAppContextForTest({ documents: storeWith(namedDoc("d1", "actor", "Goblin King")) }),
+    });
+    expect(container.querySelector("button.doc-link")?.textContent).toBe("Goblin King");
+  });
+
+  it("follows a rename of the target without the message changing", async () => {
+    const store = storeWith(namedDoc("d1", "actor", "Old Name"));
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "doc_link", target: { kind: "doc", doc_id: "d1" }, label: null }], channel: "general" },
+      context: setAppContextForTest({ documents: store }),
+    });
+    expect(container.querySelector("button.doc-link")?.textContent).toBe("Old Name");
+    store.applyCommand({
+      seq: 2, world_id: "w1", author: "a", ts: 0,
+      ops: [{ op: "update", doc_id: "d1", changes: [{ path: "/name", old: "Old Name", new: "New Name" }] }],
+    });
+    await Promise.resolve();
+    expect(container.querySelector("button.doc-link")?.textContent).toBe("New Name");
+  });
+
+  it("falls back to the document placeholder when the target is absent", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "doc_link", target: { kind: "doc", doc_id: "gone" } }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    expect(container.querySelector("button.doc-link")).toBeNull();
+    expect(container.querySelector(".seg-text")?.textContent).toBe("chat.docLink.unknownDocument");
+  });
+
+  it("falls back to the token placeholder when the target's name is withheld", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "doc_link", target: { kind: "token", token_id: "t9" } }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT, documents: storeWith(namedDoc("t9", "token", null)) }),
+    });
+    expect(container.querySelector(".doc-link")?.textContent).toBe("chat.docLink.unknownToken");
+  });
+
+  it("keeps an explicit label even when the target has a different current name", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [{ kind: "doc_link", target: { kind: "doc", doc_id: "d1" }, label: "The Villain" }],
+        channel: "general",
+      },
+      context: setAppContextForTest({ documents: storeWith(namedDoc("d1", "actor", "Renamed")) }),
+    });
+    expect(container.querySelector("button.doc-link")?.textContent).toBe("The Villain");
+  });
+});
+
+describe("SegmentList — roll flavor", () => {
+  it("renders a roll_embed flavor as escaped text beside the roll", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [{ kind: "roll_embed", formula: "1d6", outcome: rollOutcome(), flavor: "<b>Attack</b>" }],
+        channel: "general",
+      },
+      context: setAppContextForTest({}),
+    });
+    const flavor = container.querySelector("[data-testid='roll-flavor']");
+    expect(flavor?.textContent).toBe("<b>Attack</b>");
+    expect(flavor?.querySelector("b")).toBeNull();
+  });
+
+  it("renders a legacy roll_embed with no flavor key identically to before (no caption)", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "roll_embed", formula: "1d6", outcome: rollOutcome() }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector("[data-testid='roll-flavor']")).toBeNull();
+  });
+
+  it("a flavored roll_button re-sends its flavor after a pipe", async () => {
+    const send = vi.fn(() => Promise.resolve());
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [{ kind: "roll_button", formula: "1d20", label: "Attack", flavor: "Swing" }],
+        channel: "general",
+      },
+      context: setAppContextForTest({
+        chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: vi.fn() },
+      }),
+    });
+    expect(container.querySelector("[data-testid='roll-flavor']")?.textContent).toBe("Swing");
+    (container.querySelector("button.roll-btn") as HTMLButtonElement).click();
+    expect(send).toHaveBeenCalledWith({ channel: "general", content: "/roll 1d20 | Swing" });
+  });
+});
+
 describe("SegmentList — roll_button", () => {
   it("renders a button with the label, falling back to the formula", () => {
     const { container } = render(SegmentList, {
@@ -317,6 +450,47 @@ const tableDoc: WireDocument = {
 };
 
 describe("SegmentList — table_draw", () => {
+  it("shows the table name as the title, the roll in a chip and the row as the main line", () => {
+    const { container } = render(SegmentList, {
+      props: {
+        segments: [tableDraw({ table_name: "Mock Loot", formula: "1d6", row: { index: 0, label: "Mock gem", content: [], nested: [] } })],
+        channel: "general",
+      },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("Mock Loot");
+    expect(container.querySelector(".table-draw-roll")?.textContent?.replace(/\s+/g, "")).toBe("1d6:4");
+    expect(container.querySelector(".table-draw-row-label")?.textContent).toBe("Mock gem");
+  });
+
+  it("styles the drawn result larger and heavier than the card title", () => {
+    const tokens = BUILTIN_THEMES[0]!.tokens as Record<string, string>;
+    /** Reads the token a rule in the component's style block gives `property`.
+     * @param selector The rule's class selector.
+     * @param property The CSS property.
+     * @returns The theme token's value.
+     * @example
+     * ```ts
+     * ruleValue(".table-draw-title", "font-size");
+     * ```
+     */
+    const ruleValue = (selector: string, property: string): number => {
+      const rule = segmentSource.match(new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+      const token = rule.match(new RegExp(`${property}:\\s*var\\(--([a-z-]+)\\)`))?.[1] ?? "";
+      return Number.parseFloat(tokens[token] ?? "0");
+    };
+    expect(ruleValue(".table-draw-row-label", "font-size")).toBeGreaterThan(ruleValue(".table-draw-title", "font-size"));
+    expect(ruleValue(".table-draw-row-label", "font-weight")).toBeGreaterThan(ruleValue(".table-draw-title", "font-weight"));
+  });
+
+  it("titles a draw from an unnamed table with the generic table label", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [tableDraw({ table_name: "" })], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".table-draw-title")?.textContent).toBe("chat.table.title");
+  });
+
   it("renders a nested draw indented under its parent", () => {
     const nested = tableDraw({
       table_id: "t2",
@@ -389,12 +563,114 @@ describe("SegmentList — table_draw", () => {
       },
       context: setAppContextForTest({
         documents: storeWith(tableDoc),
-        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable },
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
       }),
     });
     const btn = container.querySelector('[data-testid="table-draw-button"]') as HTMLButtonElement;
     btn.click();
     await Promise.resolve();
     expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "ic" });
+  });
+});
+
+describe("SegmentList — secret", () => {
+  it("renders the content a recipient received inside a labelled frame", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "secret", visibility: "gm_only", content: [{ kind: "text", text: "the vault" }] }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    const el = container.querySelector("[data-testid=secret-segment]");
+    expect(el?.textContent).toContain("the vault");
+    expect(el?.textContent).toContain("chat.secret.label");
+  });
+
+  it("renders nothing for a secret the server stripped", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "secret", content: [] }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    expect(container.querySelector("[data-testid=secret-segment]")).toBeNull();
+  });
+});
+
+describe("SegmentList — blind rolls the server withheld", () => {
+  it("draws a roll_embed with no outcome as a 'rolled blind' card, with no tooltip and no digits", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "Perception: " }, { kind: "roll_embed", roll_id: "r1" }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    expect(container.querySelector("[data-testid=blind-roll-card]")?.textContent).toBe("chat.blind.rolled");
+    expect(container.querySelector(".roll-chip, [role=tooltip]")).toBeNull();
+    expect(container.textContent).not.toMatch(/\d/);
+  });
+
+  it("draws a table_draw with no outcome as the same card and no row", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "table_draw", table_id: "t1", table_name: "Loot", roll_id: "d1" }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    expect(container.querySelector("[data-testid=blind-roll-card]")).not.toBeNull();
+    expect(container.querySelector(".table-draw-no-row")).toBeNull();
+    expect(container.querySelector(".table-draw-row-label")).toBeNull();
+  });
+
+  it("draws no blind card for a roll that carries its outcome", () => {
+    const outcome = {
+      total: 7, records: [], successes: null, pass: null, margin: null, tier_label: null, tier_value: null,
+      crit_successes: 0, crit_fails: 0, positive_counter: 0, negative_counter: 0, symbol_counts: {}, labeled_consts: [],
+    } satisfies RollOutcome;
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "roll_embed", formula: "1d8", outcome, roll_id: "r1" }], channel: "general" },
+      context: setAppContextForTest({ t: fakeT }),
+    });
+    expect(container.querySelector("[data-testid=blind-roll-card]")).toBeNull();
+    expect(container.textContent).toContain("7");
+  });
+});
+
+describe("SegmentList — emoji-only body", () => {
+  it("marks a body of one to three emoji as emoji-only", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-text.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves a body with text, and emoji inside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "hi 😀" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+    expect(container.querySelector(".seg-text")?.textContent).toBe("hi 😀");
+  });
+
+  it("marks an html body whose visible text is only emoji", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>😀</p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".seg-html.emoji-only")?.textContent).toBe("😀");
+  });
+
+  it("leaves an html body with text, or with a formatted emoji beside text, at text size", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "html", sanitized_html: "<p>hi <b>😀</b></p>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
+  it("does not mark an emoji beside another segment", () => {
+    const { container } = render(SegmentList, {
+      props: { segments: [{ kind: "text", text: "😀" }, { kind: "html", sanitized_html: "<b>x</b>" }], channel: "general" },
+      context: setAppContextForTest({}),
+    });
+    expect(container.querySelector(".emoji-only")).toBeNull();
+  });
+
+  it("sizes the emoji-only body with the figure font size token", () => {
+    expect(segmentSource).toMatch(/\.emoji-only\s*\{[^}]*font-size:\s*var\(--font-size-figure\)/);
   });
 });

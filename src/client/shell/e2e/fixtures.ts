@@ -1,6 +1,7 @@
 import { test as base, expect } from "@playwright/test";
-import type { Page, Browser, BrowserContext } from "@playwright/test";
+import type { APIRequestContext, Page, Browser, BrowserContext, Request, Locator } from "@playwright/test";
 import { PERFORMANCE_STORAGE_KEY } from "@shadowcat/core";
+import { resolveAliasedUrl } from "../e2e-support/host-alias";
 
 /** The full-fidelity mirror seed every e2e session boots with. The shell's boot-time auto
  * resolution reads the runner's hardware (a 4-vCPU CI runner resolves the mobile budget,
@@ -49,13 +50,19 @@ export async function newE2EContext(
 
 /** Logs `page` in as `username`/`password` via the real login form. Shared by every spec (in
  * place of each file's own duplicated inline sequence) and by the worker `account` fixture below.
+ *
+ * INVARIANT: a failed same-origin `/assets/` fetch while the login page loads fails this call at
+ * once, naming the request and its network error. The client is a module graph, so one failed
+ * module fetch (measured: `net::ERR_NO_BUFFER_SPACE`, an OS socket-buffer error on the Windows
+ * loopback) means the form can never mount, and without this the only symptom is a 120 s test
+ * timeout reading "waiting for Username" that points at nothing.
  * @param page - The page to log in.
  * @param username - The account's username.
  * @param password - The account's password.
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
- * await login(page, "ops", "pw-boot");
+ * await login(page, "ops", "pw-boot-admin-1");
  * ```
  */
 export async function login(
@@ -63,20 +70,39 @@ export async function login(
   username: string,
   password: string,
 ): Promise<void> {
-  await page.goto("/");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
+  let onFailed: (request: Request) => void = () => {};
+  const appLoadFailure = new Promise<never>((_, reject) => {
+    onFailed = (request) => {
+      const errorText = request.failure()?.errorText ?? "";
+      if (errorText === "net::ERR_ABORTED" || !request.url().includes("/assets/")) return;
+      reject(new Error(`login page never loaded: ${request.url()} failed with ${errorText}`));
+    };
+  });
+  appLoadFailure.catch(() => {});
+  page.on("requestfailed", onFailed);
+  try {
+    await page.goto("/");
+    const usernameField = page.getByLabel("Username");
+    await Promise.race([usernameField.waitFor({ state: "visible" }), appLoadFailure]);
+    await usernameField.fill(username);
+  } finally {
+    page.off("requestfailed", onFailed);
+  }
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** Idempotently opens a launcher panel by its contribution id: checks the launcher item's
- * `aria-checked` (driven by `LauncherMenu`'s live `ctx.panels.isOpen` read — the item is a
- * `role="menuitemcheckbox"` toggle, since `aria-pressed` is invalid ARIA on `role="menuitem"`)
- * and clicks only when the panel is not already open — a second call with the panel already open
- * is a no-op, unlike clicking the launcher item unconditionally (`activate`'s `ctx.panels.toggle`
- * would instead CLOSE it). Shared by every spec that reaches a launcher-closed panel (in place of
- * each file's own duplicated copy — see `combat-settings.spec.ts`'s `activateTool` for the same
- * check-before-click idiom applied to a tool-rail button).
+/** How long `openPanel` waits for an open panel's slot to appear before treating the panel as a
+ * background tab. Covers the layout settling after a panel opens, not a product wait. */
+const OPEN_PANEL_SETTLE_MS = 1_500;
+
+/** Idempotently shows a launcher panel by its contribution id: opens the launcher, then clicks the
+ * panel's item only when the panel's slot is not visible on screen. A panel that is minimized,
+ * closed, or docked as a background tab is not visible, and the launcher item brings it to the
+ * front. A panel already visible is left alone: clicking its launcher item would minimize it
+ * (`LauncherMenu`'s `activate` calls `ctx.panels.toggle`). Shared by every spec that reaches a
+ * launcher panel (in place of each file's own duplicated copy — see `combat-settings.spec.ts`'s
+ * `activateTool` for the same check-before-click idiom applied to a tool-rail button).
  * @param page - The page to drive.
  * @param contributionId - The panel contribution's id (e.g. `"notes:panel"`).
  * @example
@@ -88,16 +114,52 @@ export async function login(
 export async function openPanel(page: Page, contributionId: string): Promise<void> {
   await page.getByTestId("launcher-trigger").click();
   const item = page.getByTestId(`launcher-item-${contributionId}`);
-  if ((await item.getAttribute("aria-checked")) !== "true") {
+  const slot = page.locator(`[data-panel="${contributionId}"]`);
+  // The item's aria-checked reads the layout, which a just-opened panel updates before its slot
+  // is on screen. An open panel is given the layout's settling time to appear; one that stays
+  // hidden is a background tab, which the item brings forward. Clicking the item of an open panel
+  // that is about to appear would minimize it.
+  const open = (await item.getAttribute("aria-checked")) === "true";
+  const visible = open
+    ? await slot.waitFor({ state: "visible", timeout: OPEN_PANEL_SETTLE_MS }).then(
+        () => true,
+        () => false,
+      )
+    : false;
+  if (!visible) {
     await item.click();
   } else {
-    // Already open: dismiss the menu we just opened via Escape rather than re-clicking the
+    // Already visible: dismiss the menu we just opened via Escape rather than re-clicking the
     // trigger — the full-viewport `sc-launcher-backdrop` (`onpointerdown` dismissal) sits above
     // the trigger while the menu is open and intercepts a second trigger click, hanging the
-    // action on actionability retries forever. `openMenu` already moved focus onto the first
-    // item, whose own `onkeydown` handles Escape (`MenuKeyboard`'s Escape branch) identically to
-    // the trigger's.
+    // action on actionability retries forever. The open menu's `MenuKeyboard` registration with
+    // `escapeCoordinator` closes it on Escape wherever focus sits.
     await page.keyboard.press("Escape");
+  }
+}
+
+/** Opens one settings category in an open settings panel. A wide panel lists its categories beside the
+ * settings and a narrow one (under 640 px) lists them in the section button's popover; either way the
+ * category button is clicked.
+ * @param page - The page to drive.
+ * @param contributionId - The settings panel's contribution id (e.g. `"game-settings:panel"`), already open.
+ * @param category - The category id (the `data-category` value, e.g. `"chat"`).
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await openSettingsCategory(page, "game-settings:panel", "chat");
+ * ```
+ */
+export async function openSettingsCategory(page: Page, contributionId: string, category: string): Promise<void> {
+  const slot = page.locator(`[data-panel="${contributionId}"]`);
+  const button = slot.getByTestId("settings-section-button");
+  const target = slot.getByTestId("settings-section-list").or(button);
+  await target.waitFor({ state: "visible" });
+  if (await button.isVisible()) {
+    await button.click();
+    await page.getByTestId("settings-section-popover").locator(`[data-category='${category}']`).click();
+  } else {
+    await slot.locator(`[data-category='${category}']`).click();
   }
 }
 
@@ -134,7 +196,7 @@ const ACCOUNT_CREATED_TIMEOUT_MS = 60_000;
  * @param username - The account name to create.
  * @param password - The new account's password.
  * @param opts - Creation options.
- * @param opts.admin - Whether to tick "Server administrator".
+ * @param opts.admin - Whether to tick "Administrator".
  * @example
  * ```
  * declare const page: import("@playwright/test").Page;
@@ -146,17 +208,53 @@ export async function createAccount(
   username: string,
   password: string,
   opts: {
-    /** Whether to tick "Server administrator" on the creation form. */
+    /** Whether to tick "Administrator" on the creation form. */
     admin?: boolean;
   } = {},
 ): Promise<void> {
-  await page.getByLabel("Account name").fill(username);
+  await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  if (opts.admin === true) await page.getByLabel("Server administrator").check();
+  if (opts.admin === true) await page.getByLabel("Administrator", { exact: true }).check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText(`Created account ${username}.`)).toBeVisible({
+  // The result shows in the form and again, visually hidden, in the live region; the form line is the one a user sees.
+  await expect(page.getByText(`Created account ${username}.`).and(page.locator(":not([aria-live])"))).toBeVisible({
     timeout: ACCOUNT_CREATED_TIMEOUT_MS,
   });
+}
+
+/**
+ * Finds the main button of that name inside `scope`, leaving out the empty-state shortcut that
+ * repeats its label, so the locator matches the one button a form or header carries.
+ * @param scope - The page or panel holding the button.
+ * @param name - The button's accessible name.
+ * @returns A locator for the button.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await mainButton(page, "Create invite").click();
+ * ```
+ */
+export function mainButton(scope: Page | Locator, name: string): Locator {
+  return scope.getByRole("button", { name }).and(scope.locator(":not(.sc-empty-state-action)"));
+}
+
+/**
+ * Closes a floating sheet through its group's Close button, as a user does to reach the panel the
+ * sheet opened over.
+ * @param sheet - The sheet's dialog.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await closeSheet(page.getByRole("dialog", { name: "Sheet" }));
+ * ```
+ */
+export async function closeSheet(sheet: Locator): Promise<void> {
+  await sheet
+    .locator("xpath=ancestor::*[contains(@class,'dv-groupview')][1]")
+    .locator(".sc-group-actions")
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(sheet).toHaveCount(0);
 }
 
 /** One Playwright worker's dedicated server-admin account. */
@@ -167,7 +265,31 @@ export interface WorkerAccount {
   password: string;
 }
 
-/** Custom `test`, extended with a worker-scoped `account` fixture: a fresh server-admin account
+/** Forgets the per-world slices of `account`'s stored UI state, through the account's own session.
+ *
+ * INVARIANT: the server caps one account's whole stored UI state (`MAX_UI_STATE_BYTES`), and every
+ * world a test creates adds a `worlds.<id>` slice (its panel layout) to the creating account. A
+ * worker account that outlives its tests therefore fills the cap after enough worlds, and from then
+ * on every UI-state save is refused, so a test waiting on a save times out. Clearing the slices after
+ * each test keeps the stored size independent of how many tests a worker runs.
+ * @param request - The API request context to sign in through (its own cookie jar).
+ * @param account - The account whose world slices are cleared.
+ * @example
+ * ```
+ * declare const request: import("@playwright/test").APIRequestContext;
+ * await clearWorldUiState(request, { username: "e2e-worker-0", password: "pw-e2e-worker" });
+ * ```
+ */
+async function clearWorldUiState(request: APIRequestContext, account: WorkerAccount): Promise<void> {
+  const signIn = await request.post("api/login", { data: { username: account.username, password: account.password } });
+  expect(signIn.ok()).toBe(true);
+  const stored = (await (await request.get("api/me/ui-state")).json()) as { /** The stored per-world slices, keyed by world id. */ worlds?: Record<string, unknown> };
+  const cleared = Object.fromEntries(Object.keys(stored.worlds ?? {}).map((id) => [id, null]));
+  if (Object.keys(cleared).length === 0) return;
+  expect((await request.put("api/me/ui-state", { data: { worlds: cleared } })).ok()).toBe(true);
+}
+
+/** Custom `test`, extended with an `account` fixture backed by a worker-scoped account: a fresh server-admin account
  * created once per Playwright worker (not once per test, and never the shared seeded `ops`
  * account) so parallel workers stop contending on `ops`'s own `ui_state.global.lastWorld` — the
  * deeper hygiene fix behind flaky reload assertions under a full parallel run. Admin (not a plain
@@ -181,9 +303,8 @@ export const test = base.extend<
   {
     /** The auto performance-budget pin's marker type — the fixture yields no value. */
     performanceBudgetPin: void;
-  },
-  {
-    /** The worker-scoped account fixture — see the class doc above.
+    /** The worker's account, handed to each test that asks for it; its stored world slices are cleared
+     * when the test ends (see `clearWorldUiState`).
      * @example
      * ```
      * declare const account: { username: string; password: string };
@@ -191,6 +312,16 @@ export const test = base.extend<
      * ```
      */
     account: WorkerAccount;
+  },
+  {
+    /** The worker-scoped account the per-test `account` fixture hands out — see the class doc above.
+     * @example
+     * ```
+     * declare const workerAccount: { username: string; password: string };
+     * workerAccount.username;
+     * ```
+     */
+    workerAccount: WorkerAccount;
   }
 >({
   /** Auto fixture: seeds the per-device performance mirror with the full-fidelity budget on
@@ -215,6 +346,43 @@ export const test = base.extend<
     },
     { auto: true },
   ],
+  /** Hands the worker's account to a test, then clears the world slices the test left in its stored UI state.
+   * @param root0 The fixtures this setup function depends on.
+   * @param root0.workerAccount The worker-scoped account.
+   * @param root0.playwright The Playwright instance, used to open the request context that clears the slices.
+   * @param root0.baseURL The project's base URL.
+   * @param root0.launchOptions The project's browser launch options, which carry its host alias.
+   * @param root0.ignoreHTTPSErrors Whether the project accepts the self-signed certificate.
+   * @param use Playwright's fixture-provider callback; invoked once with the account.
+   * @example
+   * ```
+   * declare const account: (
+   *   fx: {
+   *     workerAccount: { username: string; password: string };
+   *     playwright: typeof import("@playwright/test");
+   *     baseURL: string | undefined;
+   *     launchOptions: { args?: string[] };
+   *     ignoreHTTPSErrors: boolean | undefined;
+   *   },
+   *   use: (v: unknown) => Promise<void>,
+   * ) => Promise<void>;
+   * ```
+   */
+  account: async ({ workerAccount, playwright, baseURL, launchOptions, ignoreHTTPSErrors }, use) => {
+    await use(workerAccount);
+    // The test's own `request` fixture resolves names in Node, which does not see the browser's
+    // host-resolver alias, so the clear dials the aliased host's address; it keeps the project's
+    // certificate policy.
+    const request = await playwright.request.newContext({
+      baseURL: baseURL === undefined ? undefined : resolveAliasedUrl(baseURL, launchOptions.args ?? []),
+      ignoreHTTPSErrors,
+    });
+    try {
+      await clearWorldUiState(request, workerAccount);
+    } finally {
+      await request.dispose();
+    }
+  },
   /** The worker-scoped fixture value: a `[setup, options]` tuple per Playwright's
    * fixture-registration shape, `options` selecting `scope: "worker"` (see the class doc above).
    * The setup function itself mints the worker's admin account (see the class doc above) and
@@ -235,14 +403,14 @@ export const test = base.extend<
    * ];
    * ```
    */
-  account: [
+  workerAccount: [
     async ({ browser }, use, workerInfo) => {
       const suffix = `${workerInfo.parallelIndex}-${Date.now().toString(36)}`;
       const username = `e2e-worker-${suffix}`;
       const password = "pw-e2e-worker";
       const context = await newE2EContext(browser);
       const page = await context.newPage();
-      await login(page, "ops", "pw-boot");
+      await login(page, "ops", "pw-boot-admin-1");
       await page.getByLabel("New world name").fill(`Worker Setup ${suffix}`);
       await page.getByRole("button", { name: "Create world" }).click();
       await page.getByTestId("launcher-trigger").click();

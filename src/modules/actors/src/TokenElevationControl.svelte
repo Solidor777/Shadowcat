@@ -94,7 +94,7 @@
   .token-elevation {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-elevation input {
     min-height: 44px;

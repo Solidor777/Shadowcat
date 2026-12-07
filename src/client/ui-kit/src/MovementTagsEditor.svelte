@@ -81,7 +81,6 @@
       <button
         type="button"
         class="chip toggle"
-        class:active={tags.includes(tag)}
         aria-pressed={tags.includes(tag)}
         data-testid="movement-toggle-{tag}"
         {disabled}
@@ -93,6 +92,7 @@
         {tag}
         <button
           type="button"
+          class="btn-ghost"
           aria-label={t("actors.movementRemove", { tag })}
           data-testid="movement-remove-{tag}"
           {disabled}
@@ -123,36 +123,33 @@
   .movement-tags {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: center;
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-0-5);
     min-height: 32px;
     padding: 0 var(--space-1);
-    border: 1px solid var(--border);
     border-radius: var(--radius-1);
+  }
+  // A static chip (a free-form tag) is a span, so it carries its own frame; a toggle chip is a
+  // button and takes the shared button look.
+  span.chip {
+    border: 1px solid var(--border);
     background: var(--surface-raised);
     color: var(--text-primary);
   }
   button.chip {
     cursor: pointer;
   }
-  .chip.active {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
-  }
   .chip button {
-    border: none;
-    background: none;
     color: inherit;
     cursor: pointer;
     min-width: 24px;
@@ -160,7 +157,7 @@
   }
   .add-row {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .movement-tags input,
   .movement-tags .add-row button {

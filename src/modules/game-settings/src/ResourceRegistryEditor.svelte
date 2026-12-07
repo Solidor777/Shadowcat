@@ -1,10 +1,13 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { parseFormula } from "@shadowcat/formula";
-  import { buildUpdate, type WireDocument, type ResourceRegistryEngine, type Resource, type ResourceBinding, type Formula } from "@shadowcat/core";
+  import { getContext } from "svelte";
+  import { getAppContext, Select, SettingsRow, SETTINGS_SAVED_KEY, type SettingsSaved } from "@shadowcat/ui-kit";
+  import { coerceFormula } from "@shadowcat/formula";
+  import { buildUpdate, type WireDocument, type ResourceRegistryEngine, type Resource, type ResourceBinding } from "@shadowcat/core";
 
   const ctx = getAppContext();
+  // Present inside a `SettingsLayout`; a dispatched write shows its "Saved" note.
+  const saved = getContext<SettingsSaved | undefined>(SETTINGS_SAVED_KEY);
 
   const subscribe = createSubscriber((update) => ctx.documents.subscribe(update));
   const registry = $derived.by((): WireDocument | undefined => {
@@ -15,25 +18,6 @@
     const eng = registry?.engine as ResourceRegistryEngine | undefined;
     return Object.entries(eng?.resources ?? {}).sort((a, b) => a[1].order - b[1].order);
   });
-
-  /** Coerces a text input into a `Formula`: a finite numeric literal becomes a number, else a
-   * valid formula string is kept trimmed, else `null` (the caller shows the inline error and
-   * skips the write). Mirrors `CombatSettings.onLifecycleInput`'s coercion rule.
-   * @param text The raw input value.
-   * @returns The coerced `Formula`, or `null` when `text` is neither a number nor a valid formula.
-   * @example
-   * ```
-   * coerceFormula("2"); // 2
-   * ```
-   */
-  function coerceFormula(text: string): Formula | null {
-    const trimmed = text.trim();
-    const n = Number(trimmed);
-    if (trimmed !== "" && Number.isFinite(n)) return n;
-    const parsed = parseFormula(trimmed);
-    if ("error" in parsed) return null;
-    return trimmed;
-  }
 
   let errors = $state<Record<string, string | null>>({});
 
@@ -52,6 +36,7 @@
   function writeField(key: string, path: string, old: unknown, value: unknown): void {
     if (!registry) return;
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/resources/${key}${path}`, old, value }])]);
+    saved?.mark();
   }
 
   /** Coerces a formula-bearing input's text and writes it, or surfaces the inline error for
@@ -69,7 +54,7 @@
    */
   function onFormulaInput(key: string, errKey: string, path: string, old: unknown, text: string): void {
     const coerced = coerceFormula(text);
-    if (coerced === null) {
+    if (typeof coerced === "object") {
       errors[errKey] = ctx.t("gameSettings.resources.invalid", { detail: text });
       return;
     }
@@ -125,6 +110,7 @@
     const order = Object.keys(eng.resources).length;
     const entry: Resource = { name: key, order, binding: { kind: "mirror", value: 0 } };
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/resources/${key}`, old: null, value: entry }])]);
+    saved?.mark();
     newKey = "";
   }
 
@@ -144,70 +130,83 @@
     const next = { ...eng.resources };
     delete next[key];
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: "/engine/resources", old: eng.resources, value: next }])]);
+    saved?.mark();
   }
 </script>
 
+{#snippet textRow(label: string, ariaLabel: string, value: string, onchange: (text: string) => void, error: string | undefined)}
+  <SettingsRow {label}>
+    <input type="text" aria-label={ariaLabel} {value} onchange={(e) => onchange((e.currentTarget as HTMLInputElement).value)} />
+  </SettingsRow>
+  {#if error}<p class="error">{error}</p>{/if}
+{/snippet}
+
 {#if ctx.role === "gm" && registry}
-  <fieldset>
-    <legend>{ctx.t("gameSettings.resources.title")}</legend>
+  {#each entries as [key, entry] (key)}
+    <fieldset>
+      <legend>{key}</legend>
+      {@render textRow(ctx.t("gameSettings.resources.name"), ctx.t("gameSettings.resources.nameFor", { key }), entry.name, (text) => writeField(key, "/name", entry.name, text), undefined)}
+      <SettingsRow label={ctx.t("gameSettings.resources.order")}>
+        <input
+          type="number" step="1"
+          aria-label={ctx.t("gameSettings.resources.orderFor", { key })}
+          value={entry.order}
+          onchange={(e) => writeField(key, "/order", entry.order, Number((e.currentTarget as HTMLInputElement).value))}
+        />
+      </SettingsRow>
+      <SettingsRow label={ctx.t("gameSettings.resources.kind")}>
+        <Select
+          label={ctx.t("gameSettings.resources.kindFor", { key })}
+          options={[{ value: "mirror", label: ctx.t("gameSettings.resources.mirror") }, { value: "tracked", label: ctx.t("gameSettings.resources.tracked") }]}
+          value={entry.binding.kind}
+          onchange={(picked) => switchKind(key, entry.binding, picked as ResourceBinding["kind"])}
+        />
+      </SettingsRow>
 
-    {#each entries as [key, entry] (key)}
-      <fieldset>
-        <legend>{key}</legend>
-        <label>
-          {ctx.t("gameSettings.resources.name")}
-          <input type="text" aria-label={ctx.t("gameSettings.resources.nameFor", { key })} value={entry.name}
-            onchange={(e) => writeField(key, "/name", entry.name, (e.currentTarget as HTMLInputElement).value)} />
-        </label>
-        <label>
-          {ctx.t("gameSettings.resources.order")}
-          <input type="number" step="1" aria-label={ctx.t("gameSettings.resources.orderFor", { key })} value={entry.order}
-            onchange={(e) => writeField(key, "/order", entry.order, Number((e.currentTarget as HTMLInputElement).value))} />
-        </label>
-        <label>
-          {ctx.t("gameSettings.resources.kind")}
-          <select aria-label={ctx.t("gameSettings.resources.kindFor", { key })} value={entry.binding.kind}
-            onchange={(e) => switchKind(key, entry.binding, (e.currentTarget as HTMLSelectElement).value as ResourceBinding["kind"])}>
-            <option value="mirror">{ctx.t("gameSettings.resources.mirror")}</option>
-            <option value="tracked">{ctx.t("gameSettings.resources.tracked")}</option>
-          </select>
-        </label>
+      {#if entry.binding.kind === "mirror"}
+        {@const binding = entry.binding}
+        {@render textRow(ctx.t("gameSettings.resources.value"), ctx.t("gameSettings.resources.valueFor", { key }), String(binding.value), (text) => onFormulaInput(key, key + ":value", "/binding/value", binding.value, text), errors[key + ":value"] ?? undefined)}
+      {:else}
+        {@const binding = entry.binding}
+        {@render textRow(ctx.t("gameSettings.resources.max"), ctx.t("gameSettings.resources.maxFor", { key }), String(binding.max), (text) => onFormulaInput(key, key + ":max", "/binding/max", binding.max, text), errors[key + ":max"] ?? undefined)}
+        {#each [["turnStart", "turn_start"], ["turnEnd", "turn_end"], ["roundStart", "round_start"], ["roundEnd", "round_end"]] as [labelKey, field] (field)}
+          {@const old = binding.recover[field as keyof typeof binding.recover]}
+          {@render textRow(ctx.t("gameSettings.resources." + labelKey), ctx.t("gameSettings.resources." + labelKey + "For", { key }), String(old), (text) => onFormulaInput(key, key + ":" + field, "/binding/recover/" + field, old, text), errors[key + ":" + field] ?? undefined)}
+        {/each}
+      {/if}
 
-        {#if entry.binding.kind === "mirror"}
-          <label>
-            {ctx.t("gameSettings.resources.value")}
-            <input type="text" aria-label={ctx.t("gameSettings.resources.valueFor", { key })} value={String(entry.binding.value)}
-              onchange={(e) => onFormulaInput(key, key + ":value", "/binding/value", entry.binding.kind === "mirror" ? entry.binding.value : null, (e.currentTarget as HTMLInputElement).value)} />
-          </label>
-          {#if errors[key + ":value"]}<p class="error">{errors[key + ":value"]}</p>{/if}
-        {:else}
-          <label>
-            {ctx.t("gameSettings.resources.max")}
-            <input type="text" aria-label={ctx.t("gameSettings.resources.maxFor", { key })} value={String(entry.binding.max)}
-              onchange={(e) => onFormulaInput(key, key + ":max", "/binding/max", entry.binding.kind === "tracked" ? entry.binding.max : null, (e.currentTarget as HTMLInputElement).value)} />
-          </label>
-          {#if errors[key + ":max"]}<p class="error">{errors[key + ":max"]}</p>{/if}
-          {#each [["turnStart", "turn_start"], ["turnEnd", "turn_end"], ["roundStart", "round_start"], ["roundEnd", "round_end"]] as [labelKey, field] (field)}
-            <label>
-              {ctx.t("gameSettings.resources." + labelKey)}
-              <input type="text" aria-label={ctx.t("gameSettings.resources." + labelKey + "For", { key })}
-                value={String(entry.binding.kind === "tracked" ? entry.binding.recover[field as keyof typeof entry.binding.recover] : "")}
-                onchange={(e) => onFormulaInput(key, key + ":" + field, "/binding/recover/" + field, entry.binding.kind === "tracked" ? entry.binding.recover[field as keyof typeof entry.binding.recover] : null, (e.currentTarget as HTMLInputElement).value)} />
-            </label>
-            {#if errors[key + ":" + field]}<p class="error">{errors[key + ":" + field]}</p>{/if}
-          {/each}
-        {/if}
+      <button type="button" aria-label={ctx.t("gameSettings.resources.removeFor", { key })} onclick={() => remove(key)}>{ctx.t("gameSettings.resources.remove")}</button>
+    </fieldset>
+  {/each}
 
-        <button type="button" aria-label={ctx.t("gameSettings.resources.removeFor", { key })} onclick={() => remove(key)}>{ctx.t("gameSettings.resources.remove")}</button>
-      </fieldset>
-    {/each}
-
-    <label>
-      {ctx.t("gameSettings.resources.key")}
-      <input type="text" aria-label={ctx.t("gameSettings.resources.key")} value={newKey}
-        onchange={(e) => (newKey = (e.currentTarget as HTMLInputElement).value)} />
-    </label>
-    <button type="button" onclick={add}>{ctx.t("gameSettings.resources.add")}</button>
-    {#if addError}<p class="error">{addError}</p>{/if}
-  </fieldset>
+  <SettingsRow label={ctx.t("gameSettings.resources.key")}>
+    <input
+      type="text"
+      aria-label={ctx.t("gameSettings.resources.key")}
+      value={newKey}
+      onchange={(e) => (newKey = (e.currentTarget as HTMLInputElement).value)}
+    />
+  </SettingsRow>
+  <button type="button" onclick={add}>{ctx.t("gameSettings.resources.add")}</button>
+  {#if addError}<p class="error">{addError}</p>{/if}
 {/if}
+
+<style lang="scss">
+  input,
+  button {
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
+    }
+  }
+  fieldset {
+    display: grid;
+    gap: var(--gap-row);
+    margin: 0 0 var(--gap-row);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+  }
+  .error {
+    margin: 0;
+    color: var(--danger);
+  }
+</style>

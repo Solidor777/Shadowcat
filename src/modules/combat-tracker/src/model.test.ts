@@ -1,23 +1,53 @@
 import { describe, it, expect } from "vitest";
-import { rowsFor, moveInOrder, rollTargets, formatResource, type Row } from "./model";
-import { buildCombatantDoc, type CombatantEngine, type WireDocument, type CombatsView } from "@shadowcat/core";
+import { rowsFor, moveInOrder, rollTargets, npcRollTargets, formatResource, type Row } from "./model";
+import { buildCombatantDoc, buildCombatantGroupDoc, type CombatantEngine, type WireDocument, type CombatsView } from "@shadowcat/core";
 
 function actorCombatant(id: string, opts: { initiative?: number | null; owner?: string | null; tokenId?: string; hidden?: boolean } = {}): WireDocument {
   const engine: CombatantEngine = {
     kind: { type: "actor", token_id: opts.tokenId ?? null, actor_id: null },
     initiative: opts.initiative ?? null,
-    tiebreak: 0,
+    tiebreak: 0, defeated: false, group: null,
     resources: {},
   };
   return buildCombatantDoc("w1", "combat-1", engine, { id, owner: opts.owner, hidden: opts.hidden, name: id });
 }
 
 function eventCombatant(id: string, lifespan: number | null = 1): WireDocument {
-  const engine: CombatantEngine = { kind: { type: "event", lifespan, message: null }, initiative: null, tiebreak: 0, resources: {} };
+  const engine: CombatantEngine = { kind: { type: "event", lifespan, message: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
   return buildCombatantDoc("w1", "combat-1", engine, { id, name: "An event" });
 }
 
 describe("rowsFor", () => {
+  it("names an unnamed combatant from its token, then from its actor, via the name lookup", () => {
+    const unnamed = (id: string, tokenId: string | null, actorId: string | null): WireDocument => {
+      const engine: CombatantEngine = { kind: { type: "actor", token_id: tokenId, actor_id: actorId }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+      return buildCombatantDoc("w1", "combat-1", engine, { id, name: null });
+    };
+    const names: Record<string, string | null> = { tok: "Token Name", act: "Actor Name", redacted: null };
+    const nameOf = (id: string): string | null => names[id] ?? null;
+    const rows = rowsFor(
+      [unnamed("a", "tok", "act"), unnamed("b", null, "act"), unnamed("c", "redacted", null), unnamed("d", "redacted", "act")],
+      { combats: [] },
+      [],
+      nameOf,
+    );
+    expect(rows.map((r) => r.name)).toEqual(["Token Name", "Actor Name", null, null]);
+  });
+
+  it("never falls back to the actor's name when the combatant's token name is hidden", () => {
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: "secret-tok", actor_id: "act" }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    const doc = buildCombatantDoc("w1", "combat-1", engine, { id: "x", name: null });
+    const names: Record<string, string | null> = { "secret-tok": null, act: "Actor Name" };
+    const rows = rowsFor([doc], { combats: [] }, [], (id) => names[id] ?? null);
+    expect(rows[0].name).toBeNull();
+  });
+
+  it("keeps the combatant's own name ahead of any looked-up name", () => {
+    const own = actorCombatant("a", { tokenId: "tok" });
+    const rows = rowsFor([own], { combats: [] }, [], () => "Token Name");
+    expect(rows[0].name).toBe("a");
+  });
+
   it("joins combatant docs with their resolved view, keeping input order", () => {
     const a = actorCombatant("a");
     const b = actorCombatant("b");
@@ -76,6 +106,18 @@ describe("moveInOrder", () => {
   });
 });
 
+describe("npcRollTargets", () => {
+  it("keeps only combatants no player owns, still without an initiative", () => {
+    const docs = [
+      actorCombatant("npc", { owner: null }),
+      actorCombatant("pc", { owner: "user-1" }),
+      actorCombatant("npc-rolled", { owner: null, initiative: 7 }),
+      eventCombatant("e"),
+    ];
+    expect(npcRollTargets(rowsFor(docs, { combats: [] }), "gm-1")).toEqual(["npc"]);
+  });
+});
+
 describe("rollTargets", () => {
   const rows = (docs: WireDocument[]): Row[] => rowsFor(docs, { combats: [] });
 
@@ -99,6 +141,44 @@ describe("rollTargets", () => {
     const targets = rollTargets(rows([mine]), "player", "user-1");
     expect(targets).toEqual([]);
   });
+
+  const inGroup = (id: string, group: string, owner: string): WireDocument => {
+    const doc = actorCombatant(id, { owner });
+    (doc.engine as CombatantEngine).group = group;
+    return doc;
+  };
+
+  it("GM: a group collapses to one target, its group id, at the group's first row", () => {
+    const docs = [inGroup("a", "g1", "u2"), actorCombatant("solo"), inGroup("b", "g1", "u2")];
+    expect(rollTargets(rows(docs), "gm", "gm-1")).toEqual(["g1", "solo"]);
+  });
+
+  it("player: a group is a target only when every member is theirs", () => {
+    const allMine = [inGroup("a", "g1", "user-1"), inGroup("b", "g1", "user-1")];
+    expect(rollTargets(rows(allMine), "player", "user-1")).toEqual(["g1"]);
+    const mixed = [inGroup("a", "g1", "user-1"), inGroup("b", "g1", "user-2")];
+    expect(rollTargets(rows(mixed), "player", "user-1")).toEqual([]);
+  });
+
+  it("a group whose members all have an initiative is not a target", () => {
+    const a = inGroup("a", "g1", "user-1");
+    (a.engine as CombatantEngine).initiative = 4;
+    expect(rollTargets(rows([a]), "gm", "gm-1")).toEqual([]);
+  });
+});
+
+describe("rowsFor groups", () => {
+  it("joins a combatant to its group's name and color, and leaves an unknown group null", () => {
+    const a = actorCombatant("a");
+    (a.engine as CombatantEngine).group = "g1";
+    const b = actorCombatant("b");
+    (b.engine as CombatantEngine).group = "ghost";
+    const g = buildCombatantGroupDoc("w1", "combat-1", "Wolves", "#112233", "g1");
+    const rows = rowsFor([a, b, actorCombatant("c")], { combats: [] }, [g]);
+    expect(rows[0].group).toEqual({ id: "g1", name: "Wolves", color: "#112233" });
+    expect(rows[1].group).toBeNull();
+    expect(rows[2].group).toBeNull();
+  });
 });
 
 describe("formatResource", () => {
@@ -109,10 +189,6 @@ describe("formatResource", () => {
 
   it("renders a mirror resource as its current value alone", () => {
     expect(formatResource({ binding: "mirror", current: 4, max: null, error: null })).toBe("4");
-  });
-
-  it("renders the warning glyph on an evaluation error", () => {
-    expect(formatResource({ binding: "tracked", current: null, max: null, error: "bad formula" })).toBe("⚠");
   });
 
   it("renders an em dash for an undefined view", () => {

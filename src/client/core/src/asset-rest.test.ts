@@ -60,6 +60,7 @@ test("queryAssets encodes every filter and always selects the page form", async 
     sort: "size",
     limit: 5,
     cursor: "abc",
+    ids: ["a1", "a2"],
   });
   const url = new URL(String(f.mock.calls[0][0]), "http://x");
   expect(url.pathname).toBe("/api/worlds/w1/assets");
@@ -73,10 +74,26 @@ test("queryAssets encodes every filter and always selects the page form", async 
     sort: "size",
     limit: "5",
     cursor: "abc",
+    ids: "a1,a2",
   });
   const g = mockFetch(200, { items: [], next_cursor: null });
   await api.queryAssets("w1", {});
   expect(String(g.mock.calls.at(-1)?.[0])).toBe("/api/worlds/w1/assets?limit=200");
+});
+
+test("queryAssets sends sort and dir", async () => {
+  const f = mockFetch(200, { items: [], next_cursor: null });
+  await api.queryAssets("w1", { sort: "modified", dir: "desc" });
+  const url = new URL(String(f.mock.calls[0][0]), "http://x");
+  expect(url.searchParams.get("sort")).toBe("modified");
+  expect(url.searchParams.get("dir")).toBe("desc");
+});
+
+test("queryAssets sends no dir when none is given", async () => {
+  const f = mockFetch(200, { items: [], next_cursor: null });
+  await api.queryAssets("w1", { sort: "name" });
+  const url = new URL(String(f.mock.calls[0][0]), "http://x");
+  expect(url.searchParams.has("dir")).toBe(false);
 });
 
 test("patchAsset PATCHes JSON and surfaces the server's error text", async () => {

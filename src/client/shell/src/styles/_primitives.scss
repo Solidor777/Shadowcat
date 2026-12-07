@@ -1,6 +1,6 @@
-// Tier 1 — raw primitives. Palette sampled from assets/icon-256.png (cool
+// Raw primitive tokens. Palette sampled from assets/icon-256.png (cool
 // slate-violet charcoal + brand blue), PROVISIONAL. Components must not reference
-// these directly — use the tier-2 semantic tokens.
+// these directly — use the semantic tokens.
 :root {
   // Slate (surface) ramp
   --slate-950: #16161f;
@@ -24,7 +24,9 @@
   --amber-500: #e0a23b;
 
   // Scales
+  --space-0-5: 0.125rem;
   --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
@@ -32,7 +34,9 @@
   --space-8: 2rem;
   --radius-1: 4px;
   --radius-2: 8px;
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Lato", "Open Sans", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   // Type scale. --font-size-md matches the body default.
   --font-size-caption: 0.75rem;
@@ -44,4 +48,35 @@
   // reads shell's :root custom properties this way (--space-*, --accent, etc.)
   // without a Sass `@use` dependency, so this follows the same convention.
   --input-height-coarse: 44px;
+  --statusbar-height: 2rem; // the layout's status bar row
+  --topbar-height: 2.5rem; // the layout's top bar row; the notice stack and the tour cards sit below it, under the stage's floor-button row
+  // The layout's tool rail column: one touch target plus its padding and right border. The layout grid and the tour toasts read it, so a toast always starts right of the rail.
+  --toolrail-width: calc(var(--input-height-coarse) + var(--space-1) * 2 + 1px);
+  // The stage's top-left row of floor buttons: its top offset, one touch target and a gap below. The stage reserves it for in-flow overlays and the notice stack and tour cards start below it, so none covers a floor button.
+  --stage-level-row: calc(var(--space-2) * 2 + var(--input-height-coarse));
+
+  // Type scale additions: --font-size-label (14px) is the smallest text for labels, hints and chips; smaller text still exists (--font-size-caption, 12px, for count badges, the panel tab chip and the stats readout).
+  --font-size-label: 0.875rem;
+  --font-size-section: 0.9375rem;
+  --font-size-title: 1.125rem;
+  --font-size-icon: 1.25rem;
+  --font-size-figure: 1.5rem;
+  --line-height-body: 1.5;
+  --line-height-tight: 1.25;
+  --font-weight-label: 500;
+  --font-weight-heading: 700;
+  --font-weight-bold: 700;
+
+  // Motion durations and easing. A rule that consumes them must sit inside the reduced-motion gate (the prefers-reduced-motion media query and :root:not([data-reduced-motion])); the button transitions and entrance animations in global.scss do.
+  --motion-in: 150ms;
+  --motion-out: 120ms;
+  --motion-press: 90ms;
+  --motion-panel: 200ms;
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  // Spacing rhythm: inside a group, between rows, between sections, and the panel host's padding.
+  --gap-group: 0.5rem;
+  --gap-row: 0.75rem;
+  --gap-section: 1.5rem;
+  --panel-padding: 1rem;
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -14,7 +14,7 @@ import {
 } from "@shadowcat/core";
 import TokenLightControl from "./TokenLightControl.svelte";
 
-const torch: LightEmission = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true };
+const torch: LightEmission = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true, rotation: 0, followTokenRotation: false };
 
 const actorEngine = {
   displayName: "G", visual: { kind: "image" as const, asset: "a1" }, size: { w: 1, h: 1 },
@@ -39,7 +39,7 @@ describe("TokenLightControl", () => {
   it("renders nothing for a raw token, an instanced token, or a non-GM", () => {
     // A genuinely raw token (no actor link, no embedded copy).
     const raw = buildTokenDoc("w1", "scene1", {
-      x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null,
+      x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
     }, "tok-raw");
     render(TokenLightControl, {
       context: setAppContextForTest({ documents: storeWith(raw), dispatchIntent: vi.fn(), role: "gm" }),
@@ -69,9 +69,9 @@ describe("TokenLightControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-light-mode") as HTMLSelectElement;
-    expect(select.value).toBe("inherit");
-    await fireEvent.change(select, { target: { value: "suppress" } });
+    const select = screen.getByTestId("token-light-mode");
+    expect(selectedLabel(select)).toBe("actors.lightInherit");
+    await pickOption(select, "actors.lightSuppress");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -80,7 +80,7 @@ describe("TokenLightControl", () => {
           {
             path: "/engine/overrides",
             old: null, // the RAW stored overrides object (absent on a fresh linked token)
-            new: { name: null, visual: null, size: null, shape: null, vision: null, light: { ...torch, enabled: false }, movement: null, aura: null, sound: null, vfx: null },
+            new: { name: null, visual: null, size: null, shape: null, vision: null, light: { ...torch, enabled: false }, movement: null, aura: null, sound: null, vfx: null, disposition: null },
           },
         ],
       },
@@ -90,12 +90,12 @@ describe("TokenLightControl", () => {
   it("custom mode opens the field editor, which commits whole-payload override writes with the raw stored old", async () => {
     const dispatchIntent = vi.fn();
     const prior: LightEmission = { ...DEFAULT_LIGHT_EMISSION, enabled: true };
-    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: prior, movement: null, aura: null, sound: null, vfx: null });
+    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: prior, movement: null, aura: null, sound: null, vfx: null, disposition: null });
     render(TokenLightControl, {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-light-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-light-mode"))).toBe("actors.lightCustom");
     await fireEvent.change(screen.getByTestId("emission-dim"), { target: { value: "9" } });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -104,8 +104,8 @@ describe("TokenLightControl", () => {
         changes: [
           {
             path: "/engine/overrides",
-            old: { name: null, visual: null, size: null, shape: null, vision: null, light: prior, movement: null, aura: null, sound: null, vfx: null },
-            new: { name: null, visual: null, size: null, shape: null, vision: null, light: { ...prior, dimRadius: 9 }, movement: null, aura: null, sound: null, vfx: null },
+            old: { name: null, visual: null, size: null, shape: null, vision: null, light: prior, movement: null, aura: null, sound: null, vfx: null, disposition: null },
+            new: { name: null, visual: null, size: null, shape: null, vision: null, light: { ...prior, dimRadius: 9 }, movement: null, aura: null, sound: null, vfx: null, disposition: null },
           },
         ],
       },
@@ -115,13 +115,13 @@ describe("TokenLightControl", () => {
   it("switching back to inherit clears the override (light: null)", async () => {
     const dispatchIntent = vi.fn();
     const suppressed: LightEmission = { ...torch, enabled: false };
-    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: suppressed, movement: null, aura: null, sound: null, vfx: null });
+    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: suppressed, movement: null, aura: null, sound: null, vfx: null, disposition: null });
     render(TokenLightControl, {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-light-mode") as HTMLSelectElement).value).toBe("suppress");
-    await fireEvent.change(screen.getByTestId("token-light-mode"), { target: { value: "inherit" } });
+    expect(selectedLabel(screen.getByTestId("token-light-mode"))).toBe("actors.lightSuppress");
+    await pickOption(screen.getByTestId("token-light-mode"), "actors.lightInherit");
     const call = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];
     if (call[0].op !== "update") throw new Error("expected update");
     expect(call[0].changes[0].new).toMatchObject({ light: null });

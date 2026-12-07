@@ -2,7 +2,7 @@
 // no dockview, no ui-kit — a host component maps this state onto whatever docking widget
 // it renders (dockview-core, in this codebase). All mutating functions return a NEW object;
 // unchanged-input calls return the SAME reference so a host can cheaply skip a re-render.
-import type { ZoneId, DefaultPlacement } from "@shadowcat/core";
+import type { ZoneId, DefaultPlacement, PanelSize } from "@shadowcat/core";
 
 /** A floating panel's position and size, in CSS px relative to the panel host's own
  * container (not the viewport). Carried on `floating` entries and on the `float`/
@@ -71,12 +71,21 @@ export interface GroupNode {
   active: string;
   /** This group's fraction (0..1) of the zone; see this interface's own doc. */
   size: number;
+  /** The `DefaultPlacement` docked `group` id this group was created for; absent on a group no
+   * grouped placement created. A placement naming a group joins the group carrying that key. */
+  key?: string;
+  /** Lowest `DefaultPlacement` `order` among the panels placed into this group; absent reads as 0.
+   * Groups of a zone stack top to bottom in ascending `order` at creation. */
+  order?: number;
 }
 
 /** A dock zone. `size` is the zone's own px basis (independent of its groups' fractions). */
 export interface ZoneNode {
   /** The zone's tab groups, in display order. */
   groups: GroupNode[];
+  /** True while the zone renders at its tab-strip height only; `size` is kept for the expand.
+   * Absent means expanded. */
+  collapsed?: boolean;
   /** The zone's own px basis, independent of its groups' fractions; see this interface's
    * own doc. */
   size: number;
@@ -147,9 +156,12 @@ export type LayoutOp =
       /** The panel to surface. */
       id: string;
       /** Where to place `id` when it is currently minimized or closed; ignored when `id`
-       * is already docked or floating. Absent falls back to a new docked group in zone
-       * `"right"` (see `placeByPlacement`). */
+       * is already docked or floating. Absent docks it in zone `"right"`, joining that
+       * zone's first group as a focused tab (see `placeByPlacement`). */
       placement?: DefaultPlacement;
+      /** The size of the area floating windows live in. A floating `placement.size` is clamped
+       * to it, leaving `FLOAT_MARGIN` px on every side. Absent leaves the size as given. */
+      container?: ViewportSize;
     }
   | {
       /** Detach `id` from wherever it currently lives. */
@@ -188,11 +200,14 @@ export type LayoutOp =
       id: string;
     }
   | {
-      /** Restore a minimized `id` to a new docked `"right"` group; a no-op if `id` is not
-       * currently minimized. */
+      /** Restore a minimized `id` into a docked zone (joining the zone's first group as a
+       * focused tab); a no-op if `id` is not currently minimized. */
       op: "restore";
       /** The panel to restore. */
       id: string;
+      /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
+       * zone for the device shape. */
+      placement?: DefaultPlacement;
     }
   | {
       /** Activate one tab within a docked group; a no-op if `id` is not a member of that
@@ -214,6 +229,15 @@ export type LayoutOp =
       size: number;
     }
   | {
+      /** Collapse a zone to its tab strip or expand it again, keeping the zone's `size`; a no-op
+       * if the zone is already in the requested state. */
+      op: "collapseZone";
+      /** The zone to collapse or expand. */
+      zone: ZoneId;
+      /** True to collapse, false to expand. */
+      collapsed: boolean;
+    }
+  | {
       /** Set one group's fraction of its zone; a no-op if unchanged. */
       op: "resizeGroup";
       /** The zone containing the target group. */
@@ -232,6 +256,10 @@ export type LayoutOp =
       id: string;
       /** The panel's new position/size. */
       rect: Rect;
+      /** `true` when the gesture only moved the window: its size is the size it was already shown at
+       * (possibly clamped smaller than its stored size), not a size the user chose, so a listener
+       * remembering user-chosen sizes ignores it. Absent for a resize. */
+      moveOnly?: boolean;
     }
   | {
       /** Select `id` as the compact view's shown panel; a no-op if `id` is not in
@@ -277,11 +305,21 @@ export type LayoutOp =
       key: string;
     }
   | {
-      /** Return a popped-out `id` to a new docked `"right"` group; a no-op if `id` is not
-       * currently popped-out. */
+      /** Return a popped-out `id` into a docked zone (joining the zone's first group as a
+       * focused tab); a no-op if `id` is not currently popped-out. */
       op: "popIn";
       /** The panel returning from a popped-out window. */
       id: string;
+      /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
+       * zone for the device shape. */
+      placement?: DefaultPlacement;
+    }
+  | {
+      /** Replace the whole arrangement with `layout` (loading a saved layout). The caller
+       * supplies a layout already pruned to the registered panels. */
+      op: "replace";
+      /** The layout that becomes the live one. */
+      layout: PanelLayoutV1;
     };
 
 /** Where a single panel id currently lives, as returned by `locate`. Mutually exclusive
@@ -340,6 +378,37 @@ const ZONE_DEFAULT_SIZE: Record<ZoneId, number> = { right: 320, bottom: 240, lef
 // a rehydrated popout land on the identical rect" test, not a runtime assertion here.
 const SHEET_CASCADE_BASE: Rect = { x: 96, y: 96, w: 420, h: 520 };
 const SHEET_CASCADE_STEP = 28;
+/** Space in px kept free on every side of a floating window whose size is clamped to its container. */
+const FLOAT_MARGIN = 16;
+
+/** The rect a new floating window opens at: the cascade slot for the `n`th floating window at
+ * `size` (the cascade base size when absent). With a `container`, the size is clamped to the
+ * container minus `FLOAT_MARGIN` on each side and the window is shifted back inside that margin,
+ * so a large window never hangs off the container's bottom or right edge.
+ * @param n How many windows are already floating; picks the cascade slot.
+ * @param size The requested size, or `undefined` for the cascade base size.
+ * @param container The area floating windows live in, or `undefined` to leave the size unclamped.
+ * @returns The rect to float the new window at.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by placeByPlacement
+ * floatingRect(0, { w: 760, h: 820 }, { width: 1280, height: 800 });
+ * ```
+ */
+function floatingRect(n: number, size: PanelSize | undefined, container: ViewportSize | undefined): Rect {
+  const off = (n % 6) * SHEET_CASCADE_STEP;
+  let w = size?.w ?? SHEET_CASCADE_BASE.w;
+  let h = size?.h ?? SHEET_CASCADE_BASE.h;
+  let x = SHEET_CASCADE_BASE.x + off;
+  let y = SHEET_CASCADE_BASE.y + off;
+  if (container) {
+    w = Math.min(w, container.width - 2 * FLOAT_MARGIN);
+    h = Math.min(h, container.height - 2 * FLOAT_MARGIN);
+    x = Math.max(FLOAT_MARGIN, Math.min(x, container.width - FLOAT_MARGIN - w));
+    y = Math.max(FLOAT_MARGIN, Math.min(y, container.height - FLOAT_MARGIN - h));
+  }
+  return { x, y, w, h };
+}
 
 /** Builds the zones sub-tree for a brand-new `PanelLayoutV1` — every zone
  * present with no groups, at its `ZONE_DEFAULT_SIZE` px basis.
@@ -489,17 +558,37 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
   }
 }
 
-/** Places a detached panel per an explicit or defaulted placement. Falls back to a new
- * docked group in "right" when no zone is given — used by op-driven `open`/`restore`,
+/** The group key a docked placement that names no `group` belongs to. */
+const MAIN_GROUP = "main";
+
+/** Inserts `node` into a zone's groups before the first group with a strictly greater `order`
+ * (an absent `order` reads as 0), else last: groups with equal `order` keep creation order.
+ * @param groups The zone's groups, without `node`.
+ * @param node The group to insert.
+ * @returns A new array with `node` inserted.
+ * @example
+ * ```
+ * // private function; not part of the public API — called only by placeByPlacement
+ * insertGroupByOrder([], { tabs: ["chat"], active: "chat", size: 1 });
+ * ```
+ */
+function insertGroupByOrder(groups: GroupNode[], node: GroupNode): GroupNode[] {
+  const at = groups.findIndex((g) => (g.order ?? 0) > (node.order ?? 0));
+  return at === -1 ? [...groups, node] : [...groups.slice(0, at), node, ...groups.slice(at)];
+}
+
+/** Places a detached panel per an explicit or defaulted placement. Falls back to the
+ * "right" zone when no zone is given — used by op-driven `open`/`restore`,
  * where the caller is actively surfacing the panel (unlike `defaultLayout`, where an
  * absent `PanelMeta.defaultPlacement` means launcher-only/closed).
- * `DefaultPlacement.order` is not consumed here: callers pass registrations pre-sorted
- * by contribution order; a docked default always opens its own group.
+ * A docked placement joins the zone's group for its `group` key as a focused tab, or starts
+ * that group, ordered among the zone's groups by `order`.
  * @param l The layout to place `id` into. Caller guarantees `id` is already detached (not
  * present in any zone/floating/minimized/popped-out location).
  * @param id The panel id to place.
- * @param placement The explicit or defaulted placement; `undefined` falls back to a new
- * docked group in zone "right".
+ * @param placement The explicit or defaulted placement; `undefined` docks the panel in zone
+ * "right" (a focused tab of that zone's main group, or a new group when the zone has none).
+ * @param container The area floating windows live in; a floating placement's size is clamped to it. Absent leaves the size as given.
  * @returns The resulting layout, with `id` placed per `placement`.
  * @example
  * ```
@@ -509,11 +598,9 @@ function detach(l: PanelLayoutV1, id: string): [PanelLayoutV1, PanelLocation] {
  * placeByPlacement(layout, "chat", { kind: "docked", zone: "right" });
  * ```
  */
-function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement): PanelLayoutV1 {
+function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   if (placement?.kind === "floating") {
-    const n = l.expanded.floating.length;
-    const off = (n % 6) * SHEET_CASCADE_STEP;
-    const rect: Rect = { x: SHEET_CASCADE_BASE.x + off, y: SHEET_CASCADE_BASE.y + off, w: SHEET_CASCADE_BASE.w, h: SHEET_CASCADE_BASE.h };
+    const rect = floatingRect(l.expanded.floating.length, placement.size, container);
     const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
     const floating = compactZ([...l.expanded.floating, { id, rect, z: maxZ + 1 }]);
     return { ...l, expanded: { ...l.expanded, floating } };
@@ -521,10 +608,123 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
   if (placement?.kind === "minimized") {
     return { ...l, expanded: { ...l.expanded, minimized: [...l.expanded.minimized, id] } };
   }
-  const zone: ZoneId = placement?.kind === "docked" ? placement.zone : "right";
+  const docked = placement?.kind === "docked" ? placement : undefined;
+  const zone: ZoneId = docked?.zone ?? "right";
   const zoneNode = l.expanded.zones[zone];
-  const groups = renormalize([...zoneNode.groups, { tabs: [id], active: id, size: 0 }]);
+  const key = docked?.group ?? MAIN_GROUP;
+  const order = docked?.order ?? 0;
+  // A panel joins the zone's group for its `group` key as a focused tab: a new group per opened
+  // panel would split the zone into slivers. The "main" key (the default for a panel that names
+  // none) also matches the first group no grouped placement created, so a layout built before
+  // groups existed keeps its single shared group. A key with no group yet starts one, inserted
+  // by ascending `order` (an explicit `dock` op with `group: "new"` is the way to ask for an
+  // unkeyed separate one).
+  const gi = zoneNode.groups.findIndex((g) => (key === MAIN_GROUP ? g.key === undefined || g.key === MAIN_GROUP : g.key === key));
+  let groups: GroupNode[];
+  if (gi === -1) {
+    const created: GroupNode = {
+      tabs: [id],
+      active: id,
+      size: 0,
+      ...(key === MAIN_GROUP ? {} : { key }),
+      ...(order === 0 ? {} : { order }),
+    };
+    groups = renormalize(insertGroupByOrder(zoneNode.groups, created));
+  } else {
+    const joined = zoneNode.groups[gi];
+    const lowered = order < (joined.order ?? 0);
+    const node: GroupNode = { ...joined, tabs: [...joined.tabs, id], active: id, ...(lowered ? { order } : {}) };
+    groups = lowered
+      ? insertGroupByOrder(
+          zoneNode.groups.filter((_, i) => i !== gi),
+          node,
+        )
+      : zoneNode.groups.map((g, i) => (i === gi ? node : g));
+  }
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [zone]: { ...zoneNode, groups } } } };
+}
+
+/** The `open` op's expanded-tree effect: surfaces `o.id` wherever it lives (raising a docked
+ * tab or the top floating window, or detaching a minimized/closed/popped-out panel and
+ * placing it). Same-reference no-op when the panel is already in front.
+ * @param l The layout to open the panel in.
+ * @param id The panel id to open.
+ * @param placement Where to place the panel when it is not already docked or floating; absent docks it in zone "right".
+ * @param container The area floating windows live in, forwarded to `placeByPlacement`.
+ * @returns The resulting layout, or `l` itself when the panel is already in front.
+ * @example
+ * ```
+ * // private function; not part of the public API — called only by applyOp's "open" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * openPanel(layout, "chat");
+ * ```
+ */
+function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
+  const loc = locate(l, id);
+  if (loc.where === "docked") {
+    const zoneNode = l.expanded.zones[loc.zone];
+    const group = zoneNode.groups[loc.group];
+    if (group.active === id) return l;
+    const groups = zoneNode.groups.map((g, i) => (i === loc.group ? { ...g, active: id } : g));
+    return {
+      ...l,
+      expanded: { ...l.expanded, zones: { ...l.expanded.zones, [loc.zone]: { ...zoneNode, groups } } },
+    };
+  }
+  if (loc.where === "floating") {
+    const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
+    const current = l.expanded.floating[loc.index];
+    if (current.z === maxZ) return l;
+    const floating = compactZ(
+      l.expanded.floating.map((f, i) => (i === loc.index ? { ...f, z: maxZ + 1 } : f)),
+    );
+    return { ...l, expanded: { ...l.expanded, floating } };
+  }
+  // minimized, closed, or popped-out: detach (no-op if already closed), then surface it.
+  const [l1] = detach(l, id);
+  return placeByPlacement(l1, id, placement, container);
+}
+
+/** Makes `id` the compact view's shown panel when it is a member of `compact.order`.
+ * @param l The layout to update.
+ * @param id The panel id to show.
+ * @returns The resulting layout, or `l` itself when `id` is not in `compact.order` or is already shown.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by applyOp's "open" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * showInCompact(layout, "chat");
+ * ```
+ */
+function showInCompact(l: PanelLayoutV1, id: string): PanelLayoutV1 {
+  if (!l.compact.order.includes(id) || l.compact.activeView === id) return l;
+  return { ...l, compact: { ...l.compact, activeView: id } };
+}
+
+/** Moves the compact view off `id` after it closes: to the nearest open panel after it in
+ * `compact.order`, else the nearest before it, else none. `compact.order` itself is left
+ * alone: it records every panel the layout has seen, so a closed panel stays known and is
+ * never re-placed by a registration sync.
+ * @param l The layout, with `id` already detached.
+ * @param id The panel id that closed.
+ * @returns The resulting layout, or `l` itself when `id` was not the shown view.
+ * @example
+ * ```
+ * // private function; not part of the public API — called by applyOp's "close" case
+ * declare const layout: import("./tree").PanelLayoutV1;
+ * leaveCompact(layout, "chat");
+ * ```
+ */
+function leaveCompact(l: PanelLayoutV1, id: string): PanelLayoutV1 {
+  if (l.compact.activeView !== id) return l;
+  const at = l.compact.order.indexOf(id);
+  const isOpen = (other: string): boolean => {
+    const where = locate(l, other).where;
+    return where !== "closed" && where !== "minimized";
+  };
+  const after = l.compact.order.slice(at + 1).find(isOpen);
+  const before = l.compact.order.slice(0, Math.max(at, 0)).reverse().find(isOpen);
+  return { ...l, compact: { ...l.compact, activeView: after ?? before ?? null } };
 }
 
 /** The sole mutator of `PanelLayoutV1` — every panel-manager state change is a `LayoutOp`
@@ -548,34 +748,14 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
 export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
   switch (o.op) {
     case "open": {
-      const loc = locate(l, o.id);
-      if (loc.where === "docked") {
-        const zoneNode = l.expanded.zones[loc.zone];
-        const group = zoneNode.groups[loc.group];
-        if (group.active === o.id) return l;
-        const groups = zoneNode.groups.map((g, i) => (i === loc.group ? { ...g, active: o.id } : g));
-        return {
-          ...l,
-          expanded: { ...l.expanded, zones: { ...l.expanded.zones, [loc.zone]: { ...zoneNode, groups } } },
-        };
-      }
-      if (loc.where === "floating") {
-        const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
-        const current = l.expanded.floating[loc.index];
-        if (current.z === maxZ) return l;
-        const floating = compactZ(
-          l.expanded.floating.map((f, i) => (i === loc.index ? { ...f, z: maxZ + 1 } : f)),
-        );
-        return { ...l, expanded: { ...l.expanded, floating } };
-      }
-      // minimized, closed, or popped-out: detach (no-op if already closed), then surface it.
-      const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, o.placement);
+      const opened = openPanel(l, o.id, o.placement, o.container);
+      // An already-in-front panel leaves `l` untouched; only a real open changes the compact view.
+      return opened === l ? l : showInCompact(opened, o.id);
     }
 
     case "close": {
       const [l1] = detach(l, o.id);
-      return l1;
+      return leaveCompact(l1, o.id);
     }
 
     case "dock": {
@@ -654,7 +834,7 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
       const loc = locate(l, o.id);
       if (loc.where !== "minimized") return l;
       const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, { kind: "docked", zone: "right" });
+      return placeByPlacement(l1, o.id, o.placement ?? { kind: "docked", zone: "right" });
     }
 
     case "activeTab": {
@@ -669,6 +849,13 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
       const zoneNode = l.expanded.zones[o.zone];
       if (zoneNode.size === o.size) return l;
       return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [o.zone]: { ...zoneNode, size: o.size } } } };
+    }
+
+    case "collapseZone": {
+      const { collapsed: wasCollapsed, ...rest } = l.expanded.zones[o.zone];
+      if ((wasCollapsed ?? false) === o.collapsed) return l;
+      const zoneNode = o.collapsed ? { ...rest, collapsed: true } : rest;
+      return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, [o.zone]: zoneNode } } };
     }
 
     case "resizeGroup": {
@@ -757,16 +944,18 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
     }
 
     case "popIn": {
-      // Returns a popped-out panel to a new docked "right" group (mirrors
-      // "restore"). Emitted by the engine when a popout window closes; the
-      // menu's dock/float/minimize commands pop a panel in via their own ops
+      // Returns a popped-out panel to a docked zone (mirrors "restore"). Emitted by the engine
+      // when a popout window closes; the menu's dock/float/minimize commands pop a panel in via their own ops
       // (detach handles the "popped-out" source location, dropping the window
       // entry entirely when its `panels` list empties).
       const loc = locate(l, o.id);
       if (loc.where !== "popped-out") return l;
       const [l1] = detach(l, o.id);
-      return placeByPlacement(l1, o.id, { kind: "docked", zone: "right" });
+      return placeByPlacement(l1, o.id, o.placement ?? { kind: "docked", zone: "right" });
     }
+
+    case "replace":
+      return o.layout;
   }
 }
 
@@ -784,6 +973,8 @@ export function applyOp(l: PanelLayoutV1, o: LayoutOp): PanelLayoutV1 {
  * entry/compact-order reference is reused untouched. Callers (e.g. `PanelsController`)
  * rely on this to decide whether a prune pass actually changed anything worth persisting,
  * exactly like every no-op branch of `applyOp` above.
+ * A null `compact.activeView` is kept as null (no panel is shown); only a non-null view whose
+ * panel was dropped falls back to the first surviving panel.
  * @param l The layout to prune.
  * @param known The set of panel ids still registered; anything else is dropped.
  * @returns The pruned layout, or `l` itself when nothing needed dropping or repairing.
@@ -847,8 +1038,15 @@ export function prune(l: PanelLayoutV1, known: ReadonlySet<string>): PanelLayout
   const orderChanged = orderKept.length !== l.compact.order.length;
   if (orderChanged) changed = true;
 
+  // A null `activeView` is kept: it is how `leaveCompact` records that no panel is shown after the
+  // last open one closed, and a fresh layout also starts null until its first registration places.
+  // A non-null view whose panel was dropped falls back to the first surviving panel.
   const activeView =
-    l.compact.activeView !== null && orderKept.includes(l.compact.activeView) ? l.compact.activeView : (orderKept[0] ?? null);
+    l.compact.activeView === null
+      ? null
+      : orderKept.includes(l.compact.activeView)
+        ? l.compact.activeView
+        : (orderKept[0] ?? null);
   if (activeView !== l.compact.activeView) changed = true;
 
   if (!changed) return l;
@@ -911,7 +1109,11 @@ function placeFromPersistedLocation(l: PanelLayoutV1, id: string, source: PanelL
       );
       let groups: GroupNode[];
       if (gi === -1) {
-        groups = renormalize([...zoneNode.groups, { tabs: [id], active: id, size: 0 }]);
+        const { key, order } = persistedGroup;
+        groups = renormalize([
+          ...zoneNode.groups,
+          { tabs: [id], active: id, size: 0, ...(key === undefined ? {} : { key }), ...(order === undefined ? {} : { order }) },
+        ]);
       } else {
         // Reorder to the persisted tab order, restricted to ids actually live (`id` plus
         // whatever of the persisted group's other members already joined this group).
@@ -1015,9 +1217,14 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * in `persistedSource.compact.order` but located nowhere (closed-but-known) is added to
  * `compact.order` and left otherwise unplaced — never re-opened via `reg.placement`. An id
  * genuinely absent from `persistedSource` (never seen by the user's saved session) falls
- * back to `reg.placement` exactly as before. `DefaultPlacement.order` is not consumed here:
- * callers pass registrations pre-sorted by contribution order; a docked default always
- * opens its own group.
+ * back to `reg.placement` exactly as before. A docked default joins the zone's group for its
+ * `group` key (see `placeByPlacement`); one with `startClosed` is recorded as known and left closed.
+ * A null compact view stays null when `l` already has panels, or when `persistedSource` records a
+ * null `activeView` over a non-empty order (the user closed every panel). Otherwise a placed
+ * registration seeds it from `persistedSource`'s view when that view survives, else the first
+ * panel in `compact.order` that is docked or floating, else the first id. A view seeded that way
+ * onto a closed panel, with no saved view, moves to the first panel a later call places docked or
+ * floating; a saved view, a saved all-closed view and a view on an open panel never move.
  * Same-reference no-op contract: returns `l` itself when every `regs` id is already in
  * `compact.order` — a registration once placed here is never re-defaulted/re-persisted-over
  * even if the user later closes/moves it, since this only catches ids this layout has NEVER
@@ -1027,6 +1234,10 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * @param regs The panel registrations to check for and place, in contribution order.
  * @param persistedSource The persisted (pre-prune) layout to reconstruct positions from, or
  * `null` for a fresh layout with no persisted history.
+ * @param viewport The viewport to arrange for. With no persisted history, a viewport shorter than
+ * `SHORT_SCREEN_HEIGHT` gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of its
+ * height after a pass that placed registrations, provided the zone's groups still share its height
+ * equally (a resized group keeps its size). Absent leaves the equal split.
  * @returns The resulting layout, or `l` itself when every `regs` id is already known.
  * @example
  * ```ts
@@ -1046,37 +1257,211 @@ export function placeNewRegistrations(
     placement?: DefaultPlacement;
   }[],
   persistedSource: PanelLayoutV1 | null = null,
+  viewport?: ViewportSize,
 ): PanelLayoutV1 {
   let out = l;
   let changed = false;
+  const placedHere: string[] = [];
+  // A null `activeView` over known panels records that every panel was closed, and a later
+  // registration must not bring one back. The layout itself may know none yet (it was pruned
+  // against a registry that had not filled), so the persisted source's own order and null view
+  // carry that record.
+  const hadKnownPanels =
+    l.compact.order.length > 0 || (persistedSource != null && persistedSource.compact.activeView === null && persistedSource.compact.order.length > 0);
   for (const reg of regs) {
     if (out.compact.order.includes(reg.id)) continue;
     changed = true;
     out = { ...out, compact: { ...out.compact, order: insertPersistedOrder(out.compact.order, reg.id, persistedSource) } };
 
+    placedHere.push(reg.id);
     const persistedLoc = persistedSource ? locate(persistedSource, reg.id) : null;
     const knownToPersistedSource = persistedSource != null && (persistedSource.compact.order.includes(reg.id) || persistedLoc?.where !== "closed");
+    // A panel an explicit `open` already placed before its registration reached this pass (a
+    // sheet registers and opens in one call) keeps that spot; placing it again would add a second
+    // floating entry or tab for the same id.
+    if (locate(out, reg.id).where !== "closed") continue;
     if (knownToPersistedSource) {
       if (persistedLoc && persistedLoc.where !== "closed") out = placeFromPersistedLocation(out, reg.id, persistedSource!, persistedLoc);
       // else: closed-but-known in the persisted blob — stays closed, never re-defaulted.
-    } else if (reg.placement) {
+    } else if (reg.placement && !(reg.placement.kind === "docked" && reg.placement.startClosed)) {
       out = placeByPlacement(out, reg.id, reg.placement);
     }
   }
-  if (changed && out.compact.activeView === null && out.compact.order.length > 0) {
+  if (changed && !hadKnownPanels && out.compact.activeView === null && out.compact.order.length > 0) {
     const preferred = persistedSource?.compact.activeView;
+    // The compact view shows what the expanded layout shows: the first panel placed docked or
+    // floating, so a fresh layout never opens on a closed-but-known panel that merely registered first.
+    const firstOpen = out.compact.order.find((id) => {
+      const where = locate(out, id).where;
+      return where === "docked" || where === "floating";
+    });
     out = {
       ...out,
-      compact: { ...out.compact, activeView: preferred && out.compact.order.includes(preferred) ? preferred : out.compact.order[0] },
+      compact: {
+        ...out.compact,
+        activeView: preferred && out.compact.order.includes(preferred) ? preferred : (firstOpen ?? out.compact.order[0]),
+      },
     };
   }
-  return changed ? out : l;
+  // A view seeded by the fallback alone (no saved view, nothing open at the time) rests on a closed
+  // panel; the first panel a later registration opens replaces it, so a module registering after the
+  // first batch does not leave the compact view parked on whichever panel registered first. A saved
+  // view never moves, and a view on an open panel is the user's or the seed's real choice.
+  if (changed && hadKnownPanels && persistedSource?.compact.activeView == null) {
+    const shown = out.compact.activeView;
+    if (shown !== null && locate(out, shown).where === "closed") {
+      const opened = placedHere.find((id) => {
+        const where = locate(out, id).where;
+        return where === "docked" || where === "floating";
+      });
+      if (opened !== undefined) out = { ...out, compact: { ...out.compact, activeView: opened } };
+    }
+  }
+  if (!changed) return l;
+  return persistedSource === null && viewport ? giveMainGroupShortScreenShare(out, viewport) : out;
+}
+
+/** A viewport's size in CSS px — the only environment input the default arrangement reads. */
+export interface ViewportSize {
+  /** Viewport width in CSS px. */
+  width: number;
+  /** Viewport height in CSS px. */
+  height: number;
+}
+
+/** The device shape the default arrangement is built for: `landscape` keeps the side zone
+ * beside the stage, `portrait` stacks a bottom zone below it. */
+export type LayoutShape = "landscape" | "portrait";
+
+// Share of the viewport the default side zone takes: the stage keeps the rest (~70% wide).
+const SIDE_ZONE_FRACTION = 0.3;
+// Bounds for the default side zone's px width: narrow enough to leave the stage its share on a
+// 1024 px tablet, wide enough to stay usable on a 4K desktop.
+const SIDE_ZONE_MIN = 320;
+const SIDE_ZONE_MAX = 640;
+// Share of the viewport height the default bottom zone takes in portrait: the stage keeps the
+// larger share above it.
+const BOTTOM_ZONE_FRACTION = 0.35;
+const BOTTOM_ZONE_MIN = 240;
+
+/** Classifies a viewport as portrait (strictly taller than wide) or landscape.
+ * @param viewport The viewport to classify.
+ * @returns `"portrait"` when `height > width`, else `"landscape"`.
+ * @example
+ * ```ts
+ * import { layoutShape } from "@shadowcat/module-panels";
+ *
+ * layoutShape({ width: 768, height: 1024 }); // "portrait"
+ * ```
+ */
+export function layoutShape(viewport: ViewportSize): LayoutShape {
+  return viewport.height > viewport.width ? "portrait" : "landscape";
+}
+
+/** Maps a panel's declared placement onto the device shape: in portrait every docked zone
+ * becomes `bottom` (the only side a portrait stage leaves room for); every other placement,
+ * and every landscape placement, is returned as given.
+ * @param placement The panel's declared placement, if any.
+ * @param shape The device shape to place for.
+ * @returns The placement to use on that shape.
+ * @example
+ * ```ts
+ * import { placementForShape } from "@shadowcat/module-panels";
+ *
+ * placementForShape({ kind: "docked", zone: "right" }, "portrait"); // { kind: "docked", zone: "bottom" }
+ * ```
+ */
+export function placementForShape(placement: DefaultPlacement | undefined, shape: LayoutShape): DefaultPlacement | undefined {
+  if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
+    return { ...placement, zone: "bottom" };
+  }
+  return placement;
+}
+
+/** The px basis each dock zone starts at for `viewport`: ~30% of the width (clamped) for the
+ * side zones, ~35% of the height for the bottom zone.
+ * @param viewport The viewport to size against.
+ * @returns A fresh size per zone.
+ * @example
+ * ```
+ * // private function; not part of the public API — used only by defaultLayout
+ * viewportZoneSizes({ width: 1920, height: 1080 });
+ * ```
+ */
+function viewportZoneSizes(viewport: ViewportSize): Record<ZoneId, number> {
+  const side = Math.min(SIDE_ZONE_MAX, Math.max(SIDE_ZONE_MIN, Math.round(viewport.width * SIDE_ZONE_FRACTION)));
+  const bottom = Math.max(BOTTOM_ZONE_MIN, Math.round(viewport.height * BOTTOM_ZONE_FRACTION));
+  return { right: side, bottom, left: side };
+}
+
+// Largest share of the host's extent along a zone's split axis a persisted zone size may take:
+// the stage keeps at least the other half.
+const MAX_ZONE_SHARE = 0.5;
+
+/** Clamps a zone's px size to the host it is applied to, so a size saved on a wide window cannot
+ * crowd out the stage on a narrow one: at least the zone's minimum, at most half the host's
+ * extent along the zone's split axis (width for a side zone, height for the bottom zone), and
+ * never below the minimum even on a host smaller than twice that minimum.
+ * @param zone The zone whose size is clamped.
+ * @param size The px size to clamp.
+ * @param host The host container's size in CSS px.
+ * @returns The size to apply.
+ * @example
+ * ```ts
+ * import { clampZoneSize } from "@shadowcat/module-panels";
+ *
+ * clampZoneSize("right", 960, { width: 1024, height: 640 }); // 512
+ * ```
+ */
+export function clampZoneSize(zone: ZoneId, size: number, host: ViewportSize): number {
+  const floor = zone === "bottom" ? BOTTOM_ZONE_MIN : SIDE_ZONE_MIN;
+  const extent = zone === "bottom" ? host.height : host.width;
+  return Math.min(Math.max(floor, Math.round(extent * MAX_ZONE_SHARE)), Math.max(floor, size));
+}
+
+/** Viewport height in CSS px below which the default right zone gives its main group
+ * (the group chat, actors and combat share) most of the zone's height. */
+export const SHORT_SCREEN_HEIGHT = 700;
+
+/** Share of the right zone's height the main group takes on a short screen; the zone's other
+ * groups divide the rest equally. */
+export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
+
+/** Gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of the zone's height on a
+ * viewport shorter than `SHORT_SCREEN_HEIGHT`, the other groups dividing the rest equally. The
+ * split changes only while every group still holds the equal share a group insert leaves, so a
+ * group the user resized keeps its size.
+ * @param l The layout to adjust.
+ * @param viewport The viewport the layout is arranged for.
+ * @returns A new layout with the split applied, or `l` itself when the viewport is not short, the
+ * zone has fewer than two groups or no main group, or its groups are not an equal split.
+ * @example
+ * ```ts
+ * import { defaultLayout } from "@shadowcat/module-panels";
+ *
+ * defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }], { width: 1024, height: 640 });
+ * ```
+ */
+function giveMainGroupShortScreenShare(l: PanelLayoutV1, viewport: ViewportSize): PanelLayoutV1 {
+  if (viewport.height >= SHORT_SCREEN_HEIGHT) return l;
+  const right = l.expanded.zones.right;
+  const mainAt = right.groups.findIndex((g) => g.key === undefined || g.key === MAIN_GROUP);
+  if (mainAt === -1 || right.groups.length < 2) return l;
+  const equal = 1 / right.groups.length;
+  if (right.groups.some((g) => Math.abs(g.size - equal) > 1e-9)) return l;
+  const rest = (1 - SHORT_SCREEN_MAIN_GROUP_SHARE) / (right.groups.length - 1);
+  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? SHORT_SCREEN_MAIN_GROUP_SHARE : rest }));
+  return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, right: { ...right, groups } } } };
 }
 
 /** Builds the initial layout for a module set at first launch — every `regs` entry is
  * "new" against an empty layout, so this is `placeNewRegistrations` applied to the empty
  * starting tree.
  * @param regs The panel registrations to seed the fresh layout with.
+ * @param viewport The viewport to arrange for: sizes the zones to it and, in portrait, redirects
+ * docked placements to the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
+ * placements. A viewport shorter than `SHORT_SCREEN_HEIGHT` gives the right zone's main group
+ * `SHORT_SCREEN_MAIN_GROUP_SHARE` of its height when other groups share the zone.
  * @returns A new `PanelLayoutV1` with every one of `regs` placed per its `placement`.
  * @example
  * ```ts
@@ -1092,11 +1477,23 @@ export function defaultLayout(
     /** Its static default placement; see `placeByPlacement`. */
     placement?: DefaultPlacement;
   }[],
+  viewport?: ViewportSize,
 ): PanelLayoutV1 {
+  const zones = emptyZones();
+  if (viewport) {
+    const sizes = viewportZoneSizes(viewport);
+    for (const z of ZONE_IDS) zones[z] = { ...zones[z], size: sizes[z] };
+  }
   const empty: PanelLayoutV1 = {
     version: 1,
-    expanded: { zones: emptyZones(), floating: [], minimized: [], popouts: [] },
+    expanded: { zones, floating: [], minimized: [], popouts: [] },
     compact: { activeView: null, order: [] },
   };
-  return placeNewRegistrations(empty, regs);
+  const shape = viewport ? layoutShape(viewport) : "landscape";
+  return placeNewRegistrations(
+    empty,
+    regs.map((r) => ({ ...r, placement: placementForShape(r.placement, shape) })),
+    null,
+    viewport,
+  );
 }

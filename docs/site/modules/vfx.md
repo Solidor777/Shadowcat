@@ -14,7 +14,7 @@ layer (between `templates` and `lighting`, below the fog `mask`).
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `vfx:panel` | `shadowcat.panel` | `FxToolPanel` | order 3, launcher-closed, icon ✨ |
+| `vfx:panel` | `shadowcat.panel` | `FxToolPanel` | order 3, launcher-closed, icon `vfx` |
 | `vfx:scene-tool` | `shadowcat.scene-tool` | — | `SceneToolMeta{id: "vfx"}` (registered by `FxToolPanel`'s own `$effect`) |
 
 ## Effect assets (no new codec)

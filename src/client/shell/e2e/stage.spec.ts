@@ -1,5 +1,6 @@
-import { test, expect, login } from "./fixtures";
-import { clickScene, dragScenePath, sceneCenter } from "./stage-gestures";
+import { test, expect, login, openSettingsCategory } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
+import { activateTool, clickScene, dragScenePath, sceneCenter, sceneToCanvas } from "./stage-gestures";
 
 // A 1×1 PNG used as token art.
 const PNG_1X1 = Buffer.from(
@@ -42,6 +43,44 @@ test("stage canvas mounts, renders, and tears down on leave", async ({
   await expect(page.getByTestId("stage-canvas")).toHaveCount(0);
 });
 
+// The camera fits the scene on load: the scale sits inside the fit clamp and the scene centre
+// (the default scene is 100 x 100 cells of 100 units) lands on the stage centre.
+test("the map fits the screen on load", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Fit World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  const host = page.locator(".stage-host");
+  await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect
+    .poll(async () => Number(await host.getAttribute("data-camera-scale")))
+    .toBeGreaterThanOrEqual(0.25);
+  const scale = Number(await host.getAttribute("data-camera-scale"));
+  expect(scale).toBeLessThanOrEqual(2);
+  const [cx, cy] = (await host.getAttribute("data-camera-center"))!.split(",").map(Number);
+  expect(Math.abs(cx - 5000) * scale).toBeLessThanOrEqual(32);
+  expect(Math.abs(cy - 5000) * scale).toBeLessThanOrEqual(32);
+});
+
+// The map stays hidden behind the loading spinner until its pictures load; a world with no
+// pictures to wait for ends with the spinner settled.
+test("the loading spinner settles once the map is revealed", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Reveal World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await expect(page.locator(".stage-spinner")).toHaveAttribute("data-state", "done");
+});
+
+test("the GM starts with the select tool active", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Select Start World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("place a token via the tool rail, then drag it", async ({
   page,
   account,
@@ -66,7 +105,7 @@ test("place a token via the tool rail, then drag it", async ({
     .setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
   await expect(page.getByTestId("asset-tile")).toHaveCount(1);
 
-  // Activate the place tool and pick the asset in the rail's picker.
+  // Activate the place tool and pick the asset in the Options panel's picker.
   await page.getByTestId("tool-place").click();
   const pick = page.getByTestId("picker-asset").first();
   await expect(pick).toBeVisible({ timeout: 10_000 });
@@ -80,7 +119,7 @@ test("place a token via the tool rail, then drag it", async ({
   });
 
   // Drag the token with the select/move tool: it must not throw and the token persists.
-  await page.getByTestId("tool-select").click();
+  await activateTool(page, "select");
   await dragScenePath(page, center, [{ x: center.x + 60, y: center.y + 40 }], 4);
   await expect(host).toHaveAttribute("data-token-count", "1");
 });
@@ -125,7 +164,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   // "Name" label text — an unscoped locator would be ambiguous.
   const actorsPanel = page.locator(".actors");
   await actorsPanel.getByPlaceholder("Name", { exact: true }).fill("Wisp");
-  await actorsPanel.getByLabel("Visual").selectOption("animated");
+  await pickDropdown(actorsPanel.getByLabel("Visual"), { label: "Animated" });
   // Ordered multi-pick through the modal: both frames, in upload order.
   await actorsPanel.getByTestId("visual-pick-frames").click();
   const pickDialog = page.getByTestId("asset-pick-dialog");
@@ -142,7 +181,7 @@ test("author an animated (frame-list) actor token; it places without error", asy
   // Select the actor, then activate the place tool and click the canvas — mirrors
   // the existing token-placement flow. `makePlaceTool` gives a selected actor
   // precedence over a raw asset, so no asset picker is needed.
-  await actorsPanel.getByRole("button", { name: "Wisp", exact: true }).click();
+  await actorsPanel.getByRole("button", { name: "Select Wisp", exact: true }).click();
   await page.getByTestId("tool-place").click();
   await clickScene(page, await sceneCenter(page));
   await expect(host).toHaveAttribute("data-token-count", "1", {
@@ -227,6 +266,44 @@ test("draw a wall via the tool rail; the wall renders", async ({
   });
 });
 
+test("vertex snap mode lands a dragged wall's endpoints on grid vertices", async ({
+  page,
+  account,
+}) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Vertex Snap World");
+  await page.getByRole("button", { name: "Create world" }).click();
+
+  const host = page.locator(".stage-host");
+  await expect(host).toHaveAttribute("data-render-ready", "true", {
+    timeout: 30_000,
+  });
+
+  // The seeded scene is square/100 and the camera fits the map on load, so scene points are
+  // converted to canvas pixels: the press at scene (4105,4098) sits just off the (4100,4100)
+  // vertex, and the release at (4298,4104) just off (4300,4100). The gesture runs away from the
+  // map centre, where the empty-scene notice's Open Scenes button takes the pointer.
+  await page.getByTestId("snap-mode-toggle").click();
+  await page.getByTestId("tool-wall").click();
+  await expect
+    .poll(async () => Number(await host.getAttribute("data-camera-scale")), {
+      message: "the camera fits the map on load",
+    })
+    .not.toBe(1);
+  await dragScenePath(
+    page,
+    await sceneToCanvas(page, { x: 4105, y: 4098 }),
+    [await sceneToCanvas(page, { x: 4298, y: 4104 })],
+    3,
+  );
+  await expect(host).toHaveAttribute("data-wall-count", "1", {
+    timeout: 15_000,
+  });
+  // Both endpoints resolved to the nearest cell VERTEX — under the default center mode the
+  // same drag would have stored the two cell centers (4150,4050)>(4250,4150) instead.
+  await expect(host).toHaveAttribute("data-wall-segments", "4100,4100>4300,4100");
+});
+
 test("the vision SceneDerived channel reaches the mask slot (GM mode=all)", async ({
   page,
   account,
@@ -270,12 +347,12 @@ test("GM vision dropdown: see-all / preview-fog drive the fog in real GL", async
   await expect(host).toHaveAttribute("data-gm-view", "all");
 
   // "Preview fog" → the player view (full fog) renders in real GL; the effective mode flips to masked.
-  await page.getByTestId("gm-view-select").selectOption("fog");
+  await pickDropdown(page.getByTestId("gm-view-select"), { label: "Preview fog" });
   await expect(host).toHaveAttribute("data-gm-view", "fog");
   await expect(host).toHaveAttribute("data-vision-mode", "masked");
 
   // Back to "See all" → no fog restored.
-  await page.getByTestId("gm-view-select").selectOption("all");
+  await pickDropdown(page.getByTestId("gm-view-select"), { label: "See all" });
   await expect(host).toHaveAttribute("data-gm-view", "all");
   await expect(host).toHaveAttribute("data-vision-mode", "all");
 });
@@ -354,7 +431,8 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-scene-browser:panel").click();
   const scenesPanel = page.getByRole("region", { name: "Scenes" });
-  await scenesPanel.getByRole("button", { name: "Set background image" }).first().click();
+  await scenesPanel.getByRole("button", { name: "Scene actions" }).first().click();
+  await page.getByTestId("context-menu-item-background").click();
   const pick = scenesPanel.getByRole("button", { name: "bg.png" });
   await expect(pick).toBeVisible({ timeout: 10_000 });
   await pick.click();
@@ -366,18 +444,65 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   });
 });
 
+// Grid edit mode: "Edit grid" in the scene settings turns the grid tool on; the arrow keys move
+// the map picture under the fixed grid and Enter writes one scene update.
+test("grid edit mode: five ArrowRight presses and Enter set the map offset x to 5", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Grid Edit World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-game-settings:panel").click();
+  await openSettingsCategory(page, "game-settings:panel", "scene");
+  const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
+  await expect(offsetX).toHaveValue("0");
+  await page.getByRole("button", { name: "Edit grid" }).click();
+  await expect(page.getByTestId("grid-keep")).toBeVisible();
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("grid-readout-offset")).toHaveText("5, 0");
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByTestId("grid-keep")).toHaveCount(0);
+  await expect(offsetX).toHaveValue("5");
+});
+
+// Escape cancels the mode right after "Edit grid" and restores the stored offset.
+test("grid edit mode: five ArrowRight presses and Escape leave the map offset x at 0", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Grid Cancel World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await page.getByTestId("launcher-trigger").click();
+  await page.getByTestId("launcher-item-game-settings:panel").click();
+  await openSettingsCategory(page, "game-settings:panel", "scene");
+  const offsetX = page.getByRole("spinbutton", { name: "Map offset X" });
+  await expect(offsetX).toHaveValue("0");
+  await page.getByRole("button", { name: "Edit grid" }).click();
+  await expect(page.getByTestId("grid-keep")).toBeVisible();
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("grid-readout-offset")).toHaveText("5, 0");
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTestId("grid-keep")).toHaveCount(0);
+  await expect(offsetX).toHaveValue("0");
+});
+
 // The layout grid is `100vh` tall and its middle row is shared by the tool rail and the
 // panel host. A grid row is at least as tall as its tallest item's minimum contribution, so a
 // rail whose content outgrows the row would — without the growth cap on the `.toolrail`
 // cell — push the row, the grid, the panel host and the canvas past the viewport; the
 // document then scrolls, and every raw page coordinate measured before that scroll lands off
-// the canvas. Asserted with the rail genuinely overflowing its cell (the GM rail plus the
-// place tool's picker), otherwise the no-overflow claim is vacuous.
+// the canvas. Asserted with the rail genuinely overflowing its cell (the GM rail's tool set
+// plus its Fit button), otherwise the no-overflow claim is vacuous.
 test("a tool rail taller than the viewport scrolls inside its cell; the grid and canvas never grow past 100vh", async ({
   page,
   account,
 }) => {
-  const viewport = { width: 1280, height: 720 };
+  const viewport = { width: 1280, height: 420 };
   await page.setViewportSize(viewport);
   await login(page, account.username, account.password);
   await page.getByLabel("New world name").fill("Tall Rail World");
@@ -387,10 +512,8 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
   await expect(host).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
   });
-  // The place tool adds its asset picker to the rail, on top of the GM's full tool set.
-  await page.getByTestId("tool-place").click();
-  const rail = page.locator(".toolrail");
-  await expect(rail.locator(".asset-picker")).toBeVisible();
+  const rail = page.locator(".toolrail-scroll");
+  await expect(rail.getByTestId("fit-view")).toBeAttached();
 
   // Positive control: the rail's content really is taller than its cell.
   await expect
@@ -399,7 +522,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
 
   const overflow = () =>
     page.evaluate(() => {
-      const layout = document.querySelector(".layout")!;
+      const layout = document.querySelector(".layout:has(> .toolrail)")!;
       return {
         document: document.documentElement.scrollHeight - innerHeight,
         grid: layout.scrollHeight - layout.clientHeight,
@@ -414,7 +537,7 @@ test("a tool rail taller than the viewport scrolls inside its cell; the grid and
 
   // Reaching a control at the bottom of the rail scrolls the rail cell, never the document:
   // the canvas holds its place in the viewport, so nothing anchored to it is displaced.
-  await rail.getByTestId("emote-send").scrollIntoViewIfNeeded();
+  await rail.getByTestId("fit-view").scrollIntoViewIfNeeded();
   await expect
     .poll(() => rail.evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0);

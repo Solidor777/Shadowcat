@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { fileURLToPath } from "node:url";
-import { resolve, join } from "node:path";
+import { resolve, join, sep } from "node:path";
+import { makeRepo } from "./lib/temp-repo.mjs";
 import {
   extractExamples,
   workspacePackageDirs,
@@ -26,6 +27,7 @@ import {
   extractBindThisSimpleIdentifiers,
   markBindThisAssigned,
   remapOffsetAfterEdits,
+  compileOverlay,
 } from "./extract-ts-examples.mjs";
 import ts from "typescript";
 
@@ -749,6 +751,41 @@ describe("candidateFiles / svelteFiles", () => {
     const files = svelteFiles(repo, ["src/modules"]);
     for (const f of files) expect(f.endsWith(".svelte")).toBe(true);
   });
+
+  // The corpus is the repository file list: an untracked, non-ignored source is a candidate before
+  // `git add`, an ignored one never, and the generated types are never a candidate.
+  it("lists an untracked source, skips an ignored one and the generated types", () => {
+    const dir = makeRepo(
+      {
+        ".gitignore": "ignored/\n",
+        "src/client/a/tracked.ts": "export const a = 1;\n",
+        "src/client/a/untracked.ts": "export const b = 1;\n",
+        "src/client/a/ignored/skipped.ts": "export const c = 1;\n",
+        "src/types/generated/Gen.ts": "export type G = 1;\n",
+      },
+      [".gitignore", "src/client/a/tracked.ts", "src/types/generated/Gen.ts"],
+    );
+    const rel = (p) => p.split(sep).join("/").slice(dir.length + 1);
+    expect(candidateFiles(dir, ["src/client", "src/types"]).map(rel).sort()).toEqual([
+      "src/client/a/tracked.ts",
+      "src/client/a/untracked.ts",
+    ]);
+  });
+
+  // A library function prints nothing on stdout; the direct-entry block passes `console.log` so the
+  // gate itself still reports its corpus size (see `repoFiles`).
+  it("prints no corpus line unless the caller passes a log", () => {
+    const dir = makeRepo({ "src/client/a.ts": "export const a = 1;\n", "src/client/b.svelte": "<div></div>\n" });
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    candidateFiles(dir, ["src/client"]);
+    svelteFiles(dir, ["src/client"]);
+    expect(printed).not.toHaveBeenCalled();
+    printed.mockRestore();
+    const lines = [];
+    candidateFiles(dir, ["src/client"], (l) => lines.push(l));
+    svelteFiles(dir, ["src/client"], (l) => lines.push(l));
+    expect(lines).toEqual(["corpus docs:check-examples: 2 files", "corpus docs:check-examples: 2 files"]);
+  });
 });
 
 describe("extractSvelteHost", () => {
@@ -894,6 +931,73 @@ describe("extractSvelteHost", () => {
     const got = extractSvelteHost(src);
     expect(got.hostText).toContain("let refs: Record<string, HTMLElement> = {};");
     expect(got.bindThisMarked.size).toBe(0);
+  });
+});
+
+describe("extractSvelteHost top-level snippets", () => {
+  const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..");
+  const options = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    types: ["svelte"],
+    ...EXAMPLE_HYGIENE_OVERRIDES,
+  };
+  let counter = 0;
+  /** Compiles the first @example of `src` against its extracted host and returns the diagnostic texts. */
+  const diagnosticsFor = (src) => {
+    const host = extractSvelteHost(src);
+    const ex = extractExamples(src)[0];
+    const analyzed = analyzeExample(ex.code);
+    const virtualPath = join(repoRoot, "scripts", `__doctest_test_snippet_${counter++}__.doctest0.ts`).split(sep).join("/");
+    const overlay = new Map([[virtualPath, buildVirtualText(host.hostText, { ...ex, ...analyzed }, hostTopLevelBindings(host.hostText))]]);
+    return compileOverlay(options, overlay)
+      .get(virtualPath)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  };
+  const component = (template, example) =>
+    [
+      template,
+      '<script lang="ts">',
+      "  /**",
+      "   * @example",
+      "   * ```ts",
+      `   * ${example}`,
+      "   * ```",
+      "   */",
+      "  function controlHost(): void {}",
+      "</script>",
+      "",
+    ].join("\n");
+
+  it("a top-level snippet referenced by the script resolves, typed by its declared parameters", () => {
+    const tpl = "{#snippet controlRow(label: string, count?: number)}<p>{label}{count}</p>{/snippet}";
+    expect(diagnosticsFor(component(tpl, "const s: import('svelte').Snippet<[string, number?]> = controlRow;"))).toEqual([]);
+    expect(diagnosticsFor(component(tpl, "const bad: number = controlRow;"))).not.toEqual([]);
+    // Parameters<> of a Snippet<[]> or Snippet<any[]> is not [string, number?], so these fail if the tuple is lost.
+    expect(diagnosticsFor(component(tpl, "const first: Parameters<typeof controlRow>[0] = 'x'; const second: Parameters<typeof controlRow>[1] = 3;"))).toEqual([]);
+    expect(diagnosticsFor(component(tpl, "const wrong: Parameters<typeof controlRow>[0] = 5;")).some((m) => m.includes("not assignable"))).toBe(true);
+  });
+
+  it("a scss <style> block with // comments does not stop snippet extraction", () => {
+    const tpl = "{#snippet controlRow()}<p>x</p>{/snippet}\n<style lang=\"scss\">\n  p {\n    // comment\n    --v: 1;\n  }\n</style>";
+    expect(diagnosticsFor(component(tpl, "void controlRow;"))).toEqual([]);
+  });
+
+  it("a misspelled snippet name still fails", () => {
+    const tpl = "{#snippet controlRow()}<p>x</p>{/snippet}";
+    const got = diagnosticsFor(component(tpl, "void controlRowz;"));
+    expect(got.some((m) => m.includes("Cannot find name 'controlRowz'"))).toBe(true);
+  });
+
+  it("a snippet nested in a block or element is not made visible", () => {
+    const inBlock = "{#if true}{#snippet controlNested()}<p>x</p>{/snippet}{/if}";
+    const inElement = "<div>{#snippet controlInEl()}<p>x</p>{/snippet}</div>";
+    expect(diagnosticsFor(component(inBlock, "void controlNested;")).some((m) => m.includes("Cannot find name 'controlNested'"))).toBe(true);
+    expect(diagnosticsFor(component(inElement, "void controlInEl;")).some((m) => m.includes("Cannot find name 'controlInEl'"))).toBe(true);
   });
 });
 

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import type { CombatantEngine } from "@shadowcat/core";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { createSubscriber } from "svelte/reactivity";
+  import { COMBATANT_DOC_TYPE, COMBATANT_GROUP_DOC_TYPE, type CombatantEngine, type CombatantGroupEngine, type WireDocument } from "@shadowcat/core";
   import type { Row } from "./model";
 
   /** Shape of an `Actor`-kind combatant's `engine.kind` narrowed cast, read for its
@@ -21,10 +22,28 @@
     combatId: string;
     /** The combat's current rows — used to filter out already-added tokens. */
     rows: Row[];
+    /** The combat's `combatant-group` documents, offered by the group picker. */
+    groups: WireDocument[];
+    /** Whether the whole-session pause freezes this user's combat controls; disables every
+     * control here, since each one writes combat documents. */
+    frozen?: boolean;
   }
-  const { combatId, rows }: Props = $props();
+  const { combatId, rows, groups, frozen = false }: Props = $props();
 
   const ctx = getAppContext();
+
+  // Reactive bridge: `ctx.documents` is a plain-callback store, not a rune, so a read registers no
+  // dependency; subscribing re-evaluates the gate when the combat document or its permissions change
+  // (mirrors CombatTrackerPanel's `subscribeDocs`).
+  const subscribeDocs = createSubscriber((update) => ctx.documents.subscribe(update));
+
+  /** Whether the user may rewrite the combat's turn order; every add appends to `/engine/order`, so the
+   * controls are offered only when that path is writable. */
+  const mayEditOrder = $derived.by((): boolean => {
+    subscribeDocs();
+    const combat = ctx.documents.get(combatId);
+    return combat !== undefined && ctx.canEdit(combat, "/engine/order");
+  });
 
   const alreadyAdded = $derived.by((): Set<string> => {
     const ids = new Set<string>();
@@ -40,10 +59,15 @@
   const selectableTokenIds = $derived.by((): string[] => [...ctx.tokenSelection.ids].filter((id) => !alreadyAdded.has(id)));
 
   let hiddenOnAdd = $state(false);
+  /** The group picker value: `""` none, `"new"` create one, else an existing group id. */
+  let groupChoice = $state("");
+  let newGroupName = $state("");
+  let newGroupColor = $state("#888888");
 
   /**
    * Adds every currently-selected, not-yet-added token as a combatant of `combatId`, each
-   * hidden per the `hiddenOnAdd` toggle.
+   * hidden per the `hiddenOnAdd` toggle and joined to the picked group. The `"new"` choice
+   * creates the group first (a blank name is refused) so every added combatant shares it.
    * @example
    * ```
    * // private function; not part of the public API — invoked from the "add selected" button
@@ -51,9 +75,19 @@
    * ```
    */
   function addSelected(): void {
+    let group: string | undefined;
+    if (groupChoice === "new") {
+      const name = newGroupName.trim();
+      if (!name) return;
+      group = ctx.combat.createGroup(combatId, name, newGroupColor);
+      groupChoice = group;
+      newGroupName = "";
+    } else if (groupChoice !== "") {
+      group = groupChoice;
+    }
     ctx.combat.addCombatants(
       combatId,
-      selectableTokenIds.map((tokenId) => ({ tokenId, hidden: hiddenOnAdd })),
+      selectableTokenIds.map((tokenId) => ({ tokenId, hidden: hiddenOnAdd, group })),
     );
   }
 
@@ -91,37 +125,64 @@
   }
 </script>
 
-<div class="add-combatants">
-  <label>
-    <input type="checkbox" bind:checked={hiddenOnAdd} />
-    {ctx.t("combatTracker.hidden")}
-  </label>
-  <button type="button" data-testid="combat-tracker:add-selected" disabled={selectableTokenIds.length === 0} onclick={addSelected}>
-    {ctx.t("combatTracker.addSelected", { n: selectableTokenIds.length })}
-  </button>
+{#if ctx.canCreate(COMBATANT_DOC_TYPE) && mayEditOrder}
+  <fieldset class="add-combatants" disabled={frozen}>
+    <label>
+      <input type="checkbox" bind:checked={hiddenOnAdd} />
+      {ctx.t("combatTracker.hidden")}
+    </label>
+    <label>
+      {ctx.t("combatTracker.group")}
+      <Select
+        label={ctx.t("combatTracker.group")}
+        options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groups.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name })), ...(ctx.canCreate(COMBATANT_GROUP_DOC_TYPE) ? [{ value: "new", label: ctx.t("combatTracker.groupNew") }] : [])]}
+        value={groupChoice}
+        onchange={(picked) => (groupChoice = picked as typeof groupChoice)}
+        testid="combat-tracker:group-picker"
+      />
+    </label>
+    {#if groupChoice === "new"}
+      <input type="text" aria-label={ctx.t("combatTracker.groupName")} bind:value={newGroupName} />
+      <input type="color" aria-label={ctx.t("combatTracker.groupColor")} bind:value={newGroupColor} />
+    {/if}
+    <button type="button" data-testid="combat-tracker:add-selected" disabled={selectableTokenIds.length === 0} onclick={addSelected}>
+      {ctx.plural("combatTracker.addSelected", selectableTokenIds.length, { n: selectableTokenIds.length })}
+    </button>
 
-  {#if showEventForm}
-    <form onsubmit={(e) => { e.preventDefault(); addEvent(); }}>
-      <label>
-        {ctx.t("combatTracker.eventName")}
-        <input type="text" aria-label={ctx.t("combatTracker.eventName")} bind:value={eventName} required />
-      </label>
-      <label>
-        {ctx.t("combatTracker.eventLifespan")}
-        <input type="number" aria-label={ctx.t("combatTracker.eventLifespan")} value={eventLifespan}
-          oninput={(e) => (eventLifespan = (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      <label>
-        {ctx.t("combatTracker.eventMessage")}
-        <input type="text" aria-label={ctx.t("combatTracker.eventMessage")} bind:value={eventMessage} />
-      </label>
-      <label>
-        <input type="checkbox" bind:checked={eventHidden} />
-        {ctx.t("combatTracker.hidden")}
-      </label>
-      <button type="submit" data-testid="combat-tracker:add-event">{ctx.t("combatTracker.addEvent")}</button>
-    </form>
-  {:else}
-    <button type="button" onclick={() => (showEventForm = true)}>{ctx.t("combatTracker.addEvent")}</button>
-  {/if}
-</div>
+    {#if showEventForm}
+      <form onsubmit={(e) => { e.preventDefault(); addEvent(); }}>
+        <label>
+          {ctx.t("combatTracker.eventName")}
+          <input type="text" aria-label={ctx.t("combatTracker.eventName")} bind:value={eventName} required />
+        </label>
+        <label>
+          {ctx.t("combatTracker.eventLifespan")}
+          <input type="number" aria-label={ctx.t("combatTracker.eventLifespan")} value={eventLifespan}
+            oninput={(e) => (eventLifespan = (e.currentTarget as HTMLInputElement).value)} />
+        </label>
+        <label>
+          {ctx.t("combatTracker.eventMessage")}
+          <input type="text" aria-label={ctx.t("combatTracker.eventMessage")} bind:value={eventMessage} />
+        </label>
+        <label>
+          <input type="checkbox" bind:checked={eventHidden} />
+          {ctx.t("combatTracker.hidden")}
+        </label>
+        <button type="submit" data-testid="combat-tracker:add-event">{ctx.t("combatTracker.addEvent")}</button>
+      </form>
+    {:else}
+      <button type="button" onclick={() => (showEventForm = true)}>{ctx.t("combatTracker.addEvent")}</button>
+    {/if}
+  </fieldset>
+{/if}
+
+<style lang="scss">
+  /* A fieldset carries the native disabled-subtree behavior; strip its default frame so it lays
+   * out exactly like the plain container it replaces. */
+  .add-combatants {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+</style>

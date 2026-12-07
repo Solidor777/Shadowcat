@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AssetResolver, type AudioStateEngine, type PlayingTrack, type SceneAudibility } from "@shadowcat/core";
 import { AudioEngine, type AudioEngineOpts } from "./engine";
 import { setMediaElementFactory } from "./track-player";
+import { timerHarness, visibilityHarness } from "./__fixtures__/engineHarness";
 import { stubAudioContext, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
@@ -16,6 +17,7 @@ function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
     loop: false,
     startedAt: 0,
     pausedAt: null,
+    sessionPaused: false,
     ...over,
   };
 }
@@ -54,6 +56,8 @@ function makeOpts(over: Partial<AudioEngineOpts> = {}): AudioEngineOpts {
     createOggOpusDecoder: async () => stubWasmDecoder(),
     raf: pump.raf,
     caf: pump.caf,
+    timer: timerHarness(),
+    visibility: visibilityHarness(),
     ...over,
   };
 }
@@ -85,6 +89,83 @@ describe("AudioEngine", () => {
     engine.applyState(state(entry("a"), entry("b")));
     engine.applyState(state(entry("b"), entry("c")));
     engine.applyState(state());
+  });
+
+  describe("preload", () => {
+    it("is a no-op before unlock (nothing to preload into before a device gesture)", () => {
+      let elements = 0;
+      setMediaElementFactory(() => {
+        elements++;
+        return stubMediaElement();
+      });
+      const engine = new AudioEngine(makeOpts());
+      engine.preload("next-track");
+      expect(elements).toBe(0);
+    });
+
+    it("begins fetching the named asset once unlocked", async () => {
+      const engine = new AudioEngine(makeOpts());
+      await engine.unlock();
+      let elements = 0;
+      setMediaElementFactory(() => {
+        elements++;
+        return stubMediaElement();
+      });
+      engine.preload("next-track");
+      expect(elements).toBe(1);
+    });
+
+    it("calls load() on the preload element — assigning src alone does not guarantee a fetch starts", async () => {
+      const engine = new AudioEngine(makeOpts());
+      await engine.unlock();
+      const load = vi.fn();
+      setMediaElementFactory(() => ({ ...stubMediaElement(), load }));
+      engine.preload("next-track");
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it("is bounded to one preloaded track: preloading a second releases the first", async () => {
+      const engine = new AudioEngine(makeOpts());
+      await engine.unlock();
+      const paused: string[] = [];
+      let created = 0;
+      setMediaElementFactory(() => {
+        created++;
+        const src = String(created);
+        return {
+          ...stubMediaElement(),
+          get src() {
+            return src;
+          },
+          set src(_v: string) {},
+          pause: () => paused.push(src),
+        };
+      });
+      engine.preload("track-a");
+      engine.preload("track-b");
+      expect(created).toBe(2);
+      expect(paused).toEqual(["1"]); // the first preload was released, never a third
+    });
+
+    it("releases an unused preload on dispose", async () => {
+      const engine = new AudioEngine(makeOpts());
+      await engine.unlock();
+      const paused: boolean[] = [];
+      setMediaElementFactory(() => ({ ...stubMediaElement(), pause: () => paused.push(true) }));
+      engine.preload("track-a");
+      engine.dispose();
+      expect(paused).toEqual([true]);
+    });
+
+    it("releases the preload once the real player takes over the same asset", async () => {
+      const engine = new AudioEngine(makeOpts());
+      await engine.unlock();
+      const paused: boolean[] = [];
+      setMediaElementFactory(() => ({ ...stubMediaElement(), pause: () => paused.push(true) }));
+      engine.preload("a1"); // matches the entry() fixture's default asset
+      engine.applyState(state(entry("e1", { asset: "a1" })));
+      expect(paused).toEqual([true]);
+    });
   });
 
   it("setChannel writes the live channel GainNode and clamps gain to 0..=1", async () => {
@@ -306,7 +387,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: "tok-listener",
       spatial: true,
-      emitters: tokens.map((token) => ({ token, asset: "a-wind", gain: 0.5, pan: 0.2, loop: true })),
+      emitters: tokens.map((token) => ({ token, asset: "a-wind", gain: 0.5, pan: 0.2, muffled: false, loop: true })),
     });
     engine.applyAudibility(slice("a", "b"));
     engine.applyAudibility(slice("b", "c"));
@@ -321,7 +402,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: "tok-listener",
       spatial: true,
-      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.2, loop: true }],
+      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.2, muffled: false, loop: true }],
     });
     expect(ctx.sources).toHaveLength(0);
     await engine.unlock();
@@ -338,7 +419,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: "tok-listener",
       spatial: true,
-      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.9, loop: true }],
+      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.9, muffled: false, loop: true }],
     });
     await new Promise((r) => setTimeout(r, 20));
     expect(ctx.panners[0].pan.value, "the local opt-out centers panning").toBe(0);
@@ -364,7 +445,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: "tok-listener",
       spatial: true,
-      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.9, loop: true }],
+      emitters: [{ token: "tok-1", asset: "a-wind", gain: 0.5, pan: 0.9, muffled: false, loop: true }],
     });
     expect(created).toHaveLength(1);
     expect(created[0].loop).toBe(true);
@@ -377,7 +458,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: null,
       spatial: true,
-      emitters: [{ token: "tok-2", asset: "a-rain", gain: 1, pan: 0, loop: false }],
+      emitters: [{ token: "tok-2", asset: "a-rain", gain: 1, pan: 0, muffled: false, loop: false }],
     });
     expect(created).toHaveLength(2);
   });
@@ -401,7 +482,7 @@ describe("AudioEngine", () => {
       scene: "s1",
       listener: "tok-listener",
       spatial: true,
-      emitters: [{ token: "tok-1", asset: "a-wind", gain: -0.9, pan: 0, loop: true }],
+      emitters: [{ token: "tok-1", asset: "a-wind", gain: -0.9, pan: 0, muffled: false, loop: true }],
     });
     expect(created[0].volume).toBeGreaterThanOrEqual(0);
     expect(created[0].volume).toBe(0);

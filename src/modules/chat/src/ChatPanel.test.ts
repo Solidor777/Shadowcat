@@ -113,9 +113,11 @@ describe("ChatPanel — server-seeded channel registry", () => {
 });
 
 describe("ChatPanel — GM channel editor visibility", () => {
-  it("GM sees the ⚙ editor toggle, player does not", () => {
+  it("GM sees the channel editor toggle as an svg icon, player does not", () => {
     const gmRender = render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
-    expect(screen.getByLabelText("chat.channels.edit")).toBeTruthy();
+    const toggle = screen.getByLabelText("chat.channels.edit");
+    expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle.textContent?.trim()).toBe("");
     gmRender.unmount();
 
     const { queryByLabelText } = render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
@@ -174,7 +176,7 @@ describe("ChatPanel — GM channel editor visibility", () => {
 
   it("removing the LAST channel is refused client-side with a notification, no dispatch", async () => {
     const dispatchIntent = vi.fn();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     const store = storeWith(buildChannelRegistryDoc("w1", { general: { name: "General" } }, "creg1"));
     render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, dispatchIntent, notify, contributions: new ContributionRegistry() }) });
     await fireEvent.click(screen.getByLabelText("chat.channels.edit"));
@@ -213,6 +215,31 @@ describe("ChatPanel — composer instantiation", () => {
 
     await fireEvent.click(screen.getByText("OOC"));
     expect(screen.getByTestId("composer").getAttribute("data-placeholder")).toBe("OOC");
+  });
+
+  it("passes its own measured height to the composer as panelHeight", async () => {
+    const reporter: { report: (height: number) => void } = { report: () => {} };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        /** The size callback, kept so the test can report a height. */
+        constructor(callback: ResizeObserverCallback) {
+          reporter.report = (height) => callback([{ contentRect: { height } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        /** Observes nothing; the test reports sizes by hand. */
+        observe(): void {}
+        /** Stops observing. */
+        disconnect(): void {}
+      },
+    );
+    try {
+      render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), store: new DocumentStore(), contributions: registryWithCardAndComposer() }) });
+      expect(screen.getByTestId("composer").getAttribute("data-panel-height")).toBe("0");
+      reporter.report(214);
+      await vi.waitFor(() => expect(screen.getByTestId("composer").getAttribute("data-panel-height")).toBe("214"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("falls back to the raw channel id when the post-target channel is unregistered", () => {
@@ -446,7 +473,7 @@ describe("ChatPanel — unread tab badge", () => {
         documents: store,
         store,
         contributions: registryWithCard(),
-        uiState: { getPanelLayout: () => null, setPanelLayout: () => {}, getChatRead: () => null, setChatRead },
+        uiState: { getPanelLayout: () => null, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead, getChatHistory: () => [], pushChatHistory: () => {} },
       }),
     });
     const messages = root.querySelector(".messages") as HTMLElement;
@@ -471,9 +498,95 @@ describe("ChatPanel — unread tab badge", () => {
         documents: store,
         store,
         contributions: registryWithCard(),
-        uiState: { getPanelLayout: () => null, setPanelLayout: () => {}, getChatRead: () => ({ general: { createdAt: 1, id: "m1" } }), setChatRead: () => {} },
+        uiState: { getPanelLayout: () => null, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => ({ general: { createdAt: 1, id: "m1" } }), setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
       }),
     });
     await vi.waitFor(() => expect(chatUnreadBadge.get()).toBe(1)); // only m2 is newer than the persisted marker
+  });
+});
+
+describe("ChatPanel — empty state", () => {
+  it("shows a short empty-state line above the composer when there are no messages", () => {
+    const store = storeWith();
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    const empty = screen.getByTestId("chat-empty");
+    expect(empty.textContent).toBe("chat.empty");
+    const composerSlot = document.querySelector(".composer-slot");
+    expect(composerSlot).not.toBeNull();
+    // The composer is the last block of the panel, so it sits at the bottom of the panel.
+    expect(composerSlot?.parentElement?.lastElementChild).toBe(composerSlot);
+    expect(empty.compareDocumentPosition(composerSlot as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("drops the empty-state line once a message is visible", () => {
+    const store = storeWith(publicMsg("m1", 1));
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    expect(screen.queryByTestId("chat-empty")).toBeNull();
+  });
+
+  it("shows the line in a view that holds no messages even when other views do", async () => {
+    const store = storeWith(publicMsg("m1", 1));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCardAndComposer() }) });
+    await fireEvent.click(screen.getByText("chat.gmChannel"));
+    expect(screen.getByTestId("chat-empty")).toBeTruthy();
+  });
+});
+
+/** The accessible name of the GM's channel edit toggle: the i18n key, since the test context returns keys. */
+const EDIT_LABEL = "chat.channels.edit";
+
+describe("ChatPanel — channel tabs and buttons", () => {
+  it("the channel filters are tabs and only the chosen one is selected", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { general: { name: "General" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: new ContributionRegistry() }) });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true")).toHaveLength(1);
+    await fireEvent.click(tabs[1]);
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("the channel edit toggle sits outside the tab list", () => {
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    const toggle = screen.getByRole("button", { name: EDIT_LABEL });
+    expect(screen.getByRole("tablist").contains(toggle)).toBe(false);
+  });
+
+  it("chat panel has no primary button", () => {
+    const { container } = render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+});
+
+describe("ChatPanel — skip-link target", () => {
+  it("gives its root section the id the skip link points at", () => {
+    const { container } = render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), store: new DocumentStore(), contributions: new ContributionRegistry() }) });
+    expect(container.querySelector("section.chat")?.id).toBe("sc-chat");
+  });
+});
+
+describe("ChatPanel — channel tabs arrow keys", () => {
+  it("is one Tab stop and ArrowRight on a tab focuses the next tab", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { ooc: { name: "OOC" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCard() }) });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.length).toBeGreaterThanOrEqual(3);
+    expect(tabs.filter((tab) => tab.getAttribute("tabindex") === "0")).toHaveLength(1);
+    tabs[0]!.focus();
+    await fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tabs[1]);
+  });
+});
+
+describe("ChatPanel — channel strip arrow keys", () => {
+  it("makes the tabs and the Edit channels button one Tab stop, End reaching the button", async () => {
+    const store = storeWith(buildChannelRegistryDoc("w1", { ooc: { name: "OOC" } }, "creg1"));
+    render(ChatPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, store, contributions: registryWithCard() }) });
+    const tabs = screen.getAllByRole("tab");
+    const edit = screen.getByLabelText("chat.channels.edit");
+    expect([...tabs, edit].filter((el) => el.getAttribute("tabindex") === "0")).toHaveLength(1);
+    tabs[0]!.focus();
+    await fireEvent.keyDown(tabs[0]!, { key: "End" });
+    expect(document.activeElement).toBe(edit);
   });
 });

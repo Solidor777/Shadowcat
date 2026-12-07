@@ -11,13 +11,15 @@ import type { GridDistance } from "./GridDistance";
  * ```
  * use shadowcat::data::engine::Grid;
  *
- * let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None };
+ * let grid = Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None };
  * assert!(grid.distance.is_none());
  * ```
  */
 export type Grid = { 
 /**
- * "square" | "hex" — kept a `String` in v1 (asserted by the battery).
+ * "square" | "hex". Ingress accepts any string within the engine band's
+ * `MAX_SYSTEM_BYTES` cap; `grid_kind_from` reads `"hex"` as a hex grid and every other
+ * spelling as square.
  */
 kind: string, 
 /**
@@ -29,4 +31,9 @@ size: number,
 /**
  * Real-world distance scale; absent = unitless.
  */
-distance: GridDistance | null, };
+distance: GridDistance | null, 
+/**
+ * Grid line opacity, `0.0..=1.0`; absent = the default half-transparent lines. At `0.0` the
+ * client draws no grid lines. Ingress rejects a value outside the range (`SceneEngine::validate`).
+ */
+opacity?: number | null, };

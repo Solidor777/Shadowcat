@@ -4,7 +4,7 @@
 // raw reference resolves to `null`, never a throw.
 import type { WireDocument } from "./wire";
 import type { ReadableDocuments } from "./store";
-import type { ContributionRegistry } from "./contributions";
+import type { Contribution, ContributionRegistry } from "./contributions";
 
 /** Contract family a sheet provider registers under, keyed by target doc_type. */
 export const SHEET_CONTRACT_PREFIX = "shadowcat.sheet:";
@@ -140,26 +140,26 @@ export function resolveDocRef(ref: SheetRef, store: ReadableDocuments): SheetTar
   return { panelId: "sheet:" + top.id, doc: top, writeDocId: top.id, writePrefix: "/system" };
 }
 
-/** Resolve the sheet COMPONENT for a document: doc_type providers plus the generic
+/** Resolve the winning sheet provider for a document: doc_type providers plus the generic
  * fallback, filtered by each provider's `match`, highest `priority` wins, ties broken by
  * lexicographically lowest registering module id (deterministic across load order).
  * `-Infinity` keeps the fallback below every real provider. Null only when
  * nothing (not even a fallback) is registered.
  * @param registry The contribution registry to search for sheet providers.
- * @param doc The document to pick a sheet component for.
- * @returns The winning provider's opaque `component` handle, or `null` if no
- * provider (not even the fallback) is registered.
+ * @param doc The document to pick a sheet provider for.
+ * @returns The winning provider's contribution (its id, component and `SheetMeta`), or `null`
+ * if no provider (not even the fallback) is registered.
  * @example
  * ```ts
- * import { pickSheet, ContributionRegistry } from "@shadowcat/core";
+ * import { pickSheetContribution, ContributionRegistry } from "@shadowcat/core";
  * import type { WireDocument } from "@shadowcat/core";
  *
  * const registry = new ContributionRegistry();
  * declare const doc: WireDocument;
- * const component = pickSheet(registry, doc);
+ * const provider = pickSheetContribution(registry, doc);
  * ```
  */
-export function pickSheet(registry: ContributionRegistry, doc: WireDocument): unknown | null {
+export function pickSheetContribution(registry: ContributionRegistry, doc: WireDocument): Contribution | null {
   const seen = new Set<unknown>();
   const candidates = [
     ...registry.entriesFor(sheetContract(doc.doc_type)),
@@ -181,7 +181,27 @@ export function pickSheet(registry: ContributionRegistry, doc: WireDocument): un
     if (pb !== pa) return pb > pa ? 1 : -1;
     return (a.module ?? a.contribution.id).localeCompare(b.module ?? b.contribution.id);
   });
-  return candidates[0].contribution.component;
+  return candidates[0].contribution;
+}
+
+/** Resolve the sheet COMPONENT for a document: the `component` of `pickSheetContribution`'s winner.
+ * @param registry The contribution registry to search for sheet providers.
+ * @param doc The document to pick a sheet component for.
+ * @returns The winning provider's opaque `component` handle, or `null` if no
+ * provider (not even the fallback) is registered.
+ * @example
+ * ```ts
+ * import { pickSheet, ContributionRegistry } from "@shadowcat/core";
+ * import type { WireDocument } from "@shadowcat/core";
+ *
+ * const registry = new ContributionRegistry();
+ * declare const doc: WireDocument;
+ * const component = pickSheet(registry, doc);
+ * ```
+ */
+export function pickSheet(registry: ContributionRegistry, doc: WireDocument): unknown | null {
+  const provider = pickSheetContribution(registry, doc);
+  return provider ? provider.component : null;
 }
 
 /** Heuristic: does a string look like dice notation (`NdM`, optional `+K`/`-K`)? The

@@ -1,12 +1,31 @@
 import { Application, BlurFilter, ColorMatrixFilter, Container, Graphics, RenderTexture, Sprite, AnimatedSprite, Spritesheet, Texture, Rectangle, Text, Assets, type Filter } from "pixi.js";
 import type { DisplayBackend, BackgroundSpec } from "./backend";
 import { MAX_DARK_ALPHA, type LightingFrame } from "./lighting";
-import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, TokenFx, ShapeNodeSpec, Point, ResolvedAnimatedSource, VfxNodeSpec } from "./types";
+import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, DefaultTokenArt, TokenFx, ShapeNodeSpec, Point, ResolvedAnimatedSource, ResolvedArtVisual, VfxNodeSpec } from "./types";
 import { computeAnimatedFrame, computeVfxFrame } from "./token-animation";
 import { vfxAnchorZIndex } from "./vfx-view";
 import { fogBlendRtStale, visibilityInputKey } from "./fog-blend";
-import type { PingRing } from "./ping-view";
+import { PING_OUTLINE_ALPHA, PING_OUTLINE_COLOR, PING_OUTLINE_WIDTH, PING_RING_WIDTH, type PingRing } from "./ping-view";
 import type { EmoteGlyph } from "./emote-view";
+import type { RemoteRulerPath } from "./remote-ruler-view";
+import { TextureCacheManager } from "./texture-cache";
+import { dashPath } from "./dash";
+import { NAMEPLATE_GAP, nameplateMetrics } from "./nameplate";
+
+/** Translucent black behind the bar tracks and the nameplate pill; one value so both read alike. */
+const PLATE_BACKDROP = { color: 0x000000, alpha: 0.6 };
+
+/** Stroke width, in px, of the faction border. */
+const BORDER_WIDTH = 3;
+
+/** Stroke width, in px, of the "mine" ring drawn outside the faction border. */
+const OWNER_RING_WIDTH = 3;
+
+/** Fraction of the token's smaller extent the default token image spans. */
+const DEFAULT_ART_FRACTION = 0.6;
+
+/** Side length of the default token image's own coordinate box (its SVG `viewBox`). */
+const DEFAULT_ART_VIEWBOX = 256;
 
 /** Initial renderer options for `createPixiBackend`. */
 export interface PixiBackendOptions {
@@ -47,6 +66,13 @@ interface TokenNode {
   /** `tokenSpec.badges.join("")`, memoized by `updateTokenBadges` to skip a full badge-set rebuild
    * when the badge list is unchanged. */
   badgeKey: string;
+  /** The large centered overlay-condition glyph, drawn by `updateTokenOverlay` as a `container`
+   * child ordered directly above `visualContainer` (the badge chips stay on top), or `null` while
+   * the last-applied spec had no `overlayIcon`. */
+  overlay: Text | null;
+  /** `tokenSpec.overlayIcon` plus the token size of the last-applied spec (`updateTokenOverlay`'s
+   * memo): an unchanged key short-circuits the rebuild. */
+  overlayKey: string;
   /** The aura disc, drawn by `updateTokenAura` as a `container` child ordered BELOW
    * `visualContainer` (the art draws over it; badges stay on top), or `null` while the last-applied
    * spec had no aura. */
@@ -54,6 +80,12 @@ interface TokenNode {
   /** Identity key of the last-applied `tokenSpec.aura` (`updateTokenAura`'s memo, same discipline
    * as `badgeKey`/`sourceKey`): an unchanged key short-circuits the redraw. */
   auraKey: string;
+  /** The facing-vision wedge, drawn by `updateTokenFacing` as a child of the rotating
+   * `visualContainer` (it turns with the token), or `null` while the last-applied spec had none. */
+  facing: Graphics | null;
+  /** Identity key of the last-applied `tokenSpec.facing` (`updateTokenFacing`'s memo): an
+   * unchanged key short-circuits the redraw. */
+  facingKey: string;
   /** The composed art-effects filter, assigned to `visualContainer.filters` by `updateTokenFx`
    * (the fx rotate with the art; the badge chips on `container` stay clean), or `null` while the
    * last-applied spec had no fx. */
@@ -61,9 +93,22 @@ interface TokenNode {
   /** Identity key of the last-applied `tokenSpec.fx` (`updateTokenFx`'s memo, same discipline as
    * `auraKey`): an unchanged key short-circuits the filter rebuild. */
   fxKey: string;
+  /** The nameplate text and attribute bars, drawn by `updateTokenPlate` as an upright child of
+   * the non-rotating `container` ordered above the art (nameplate over the token's top edge, bars
+   * stacked under its bottom edge), or `null` while the last-applied spec had neither. */
+  plate: Container | null;
+  /** The last-applied `tokenSpec.nameplate`/`bars` plus the token size (`updateTokenPlate`'s
+   * memo), or `null` while the last-applied spec had neither: inputs equal to it short-circuit
+   * the rebuild. */
+  plateInputs: Pick<TokenNodeSpec, "nameplate" | "bars" | "w" | "h"> | null;
   /** `visualSourceKey(tokenSpec.visual)` of the last-applied visual, or `null` before the first
    * `setToken` call — an unchanged key short-circuits `updateTokenVisual`'s reload. */
   sourceKey: string | null;
+  /** `true` once the picture of the last-applied visual failed to load: `updateTokenGeneratedFrame`
+   * then draws `TokenNodeSpec.fallbackVisual` in place of the visual. Reset on a changed `sourceKey`. */
+  artFailed: boolean;
+  /** The `TokenNodeSpec` of the last `setToken` call, which a load that settles later redraws the frame from. */
+  lastSpec: TokenNodeSpec | null;
   /** Tick-driven animation state, or `null` while `visual` is a plain (non-animated) `Sprite`. */
   anim: {
     /** Playback rate, in frames per second. */
@@ -76,6 +121,12 @@ interface TokenNode {
      * `tickTokenAnimations`. */
     elapsedMs: number;
   } | null;
+  /** Texture-cache urls currently acquired on this node's behalf (see `TextureCacheManager`) —
+   * one url for an image visual, one for an animated sheet (its frame slices share the sheet's
+   * single GPU allocation), or one per frame for an animated `"frames"` source. Diffed against
+   * the next resolved set on every visual swap so only the urls actually still in use stay
+   * referenced; released wholesale on `removeToken`. */
+  textureUrls: string[];
   /** The generated-visual frame Graphics, present only while the last-applied visual was
    * `kind:"generated"` (created by `ensureGeneratedFrame`, torn down by
    * `updateTokenGeneratedFrame` on a swap away): the `background` fill under the art, the `mask`
@@ -89,6 +140,14 @@ interface TokenNode {
     mask: Graphics;
     /** Decorative ring stroke around the crop shape, above the art. */
     ring: Graphics;
+    /** The default token image above the ring, with the identity it was built for (the art key
+     * and colour), or `null` when the composition carries none. */
+    glyph: {
+      /** The drawn icon. */
+      graphics: Graphics;
+      /** `<art key>:<color>`; a different value rebuilds `graphics`. */
+      key: string;
+    } | null;
   } | null;
 }
 
@@ -139,28 +198,79 @@ interface VfxRenderNode {
    * repeat call for a node the caller chooses not to remove immediately). Reset to `false`
    * whenever `setVfx` loads a new `sourceKey`. */
   completedFired: boolean;
+  /** Texture-cache urls currently acquired on this node's behalf — the SAME bookkeeping
+   * `TokenNode.textureUrls`/background art use (see `TextureCacheManager`), so a VFX one-shot's
+   * texture counts against the GPU texture budget and is unloaded once no live node references
+   * it. One url for a sheet source (the atlas image shared by every frame slice), one per frame
+   * for a `"frames"` source. Reconciled by `applyNodeTextures` on every load completion; released
+   * wholesale by `removeVfx`. */
+  textureUrls: string[];
 }
 
-/** Every image load in this backend goes through this one seam. The asset serve URLs
- * (`/api/assets/<uuid>[?variant=…]`) carry no file extension, so Pixi's default parser
- * DISCOVERY — which tests a URL's extension — finds no parser for them and never even
- * fetches (the "could not be loaded as we don't know how to parse it" warning, and the
- * load resolves `null`); the explicit `parser: "loadTextures"` override bypasses that
- * extension gate (the served bytes' own content decides the decode, exactly as it does for
- * an `.webp`-suffixed URL).
- * @param url The serve URL to load as a texture.
- * @returns The loaded `Texture` (or `null` when the load produced nothing).
+/** Approximate GPU-resident byte size of a decoded texture, RGBA8: `width * height * 4`. Floors
+ * each dimension at 1 so a degenerate 0-size texture (e.g. `Texture.EMPTY` in a test double)
+ * still contributes a nonzero, budget-comparable estimate rather than silently vanishing from
+ * the cache's own bookkeeping. A non-finite dimension (e.g. `NaN`) also floors to 1 rather than
+ * propagating through `Math.max` — `Math.max(1, NaN)` is `NaN`, which would poison
+ * `TextureCacheManager.totalBytes()`'s running sum for every entry summed alongside it, not just
+ * this one.
+ * @param texture The loaded texture to estimate.
+ * @returns The approximate byte size.
  * @example
  * ```
  * // module-private helper; not exported from @shadowcat/render
- * await loadAssetTexture("/api/assets/00000000-0000-0000-0000-000000000001?variant=sheet");
+ * declare const t: Texture;
+ * estimateTextureBytes(t);
  * ```
  */
-function loadAssetTexture(url: string): Promise<Texture | null> {
-  // A load that produced nothing resolves `null` (the caller's "no art" path) rather than
-  // rejecting — the same contract the extension gate produced for every load.
-  return Assets.load<Texture>({ src: url, parser: "loadTextures" }).catch(() => null);
+function estimateTextureBytes(texture: Texture): number {
+  const w = Number.isFinite(texture.width) ? Math.max(1, texture.width) : 1;
+  const h = Number.isFinite(texture.height) ? Math.max(1, texture.height) : 1;
+  return w * h * 4;
 }
+
+/** One loaded texture paired with the url it came from — the shape `loadAnimatedTextures` and
+ * `applyNodeTextures` pass between them to feed the texture-cache without re-deriving a url
+ * from an already-loaded `Texture` (which carries none). */
+interface LoadedTextureEntry {
+  /** The serve url the texture was loaded from. */
+  url: string;
+  /** The loaded texture. */
+  texture: Texture;
+}
+
+/** How often `tickTokenAnimations` runs a texture-cache sweep, ms — throttled well below the
+ * per-frame tick rate so a real session (running this call ~60x/s) doesn't re-walk the cache
+ * every frame for a budget that rarely needs re-evaluating. */
+const TEXTURE_SWEEP_INTERVAL_MS = 5_000;
+/** How long an unreferenced texture source may sit idle before the sweep evicts it regardless
+ * of budget (a scene visited once, then not revisited, eventually frees its art even while
+ * plenty of budget remains). */
+const TEXTURE_TTL_MS = 5 * 60_000;
+
+/** Font size (world units) for a `"glyph"`-kind emote overlay (a player's 1-4-emoji emote):
+ * large and DELIBERATELY single-line — never wrapped, per `EmoteKind`'s own doc. Unchanged
+ * from this overlay's original size. */
+const GLYPH_FONT_SIZE = 48;
+
+/** Font size (world units) for a `"caption"`-kind emote overlay (server-authored prose, e.g. a
+ * region trigger's `ScrollingText`) — much smaller than `GLYPH_FONT_SIZE`: a caption is
+ * expected to wrap to several lines, and a 48-unit line height would make even a short
+ * sentence many token-heights tall. `20` is chosen together with `EMOTE_WRAP_WIDTH` and
+ * `MAX_OVERLAY_DISPLAY_CHARS` (`@shadowcat/render`'s `emote-view` module) to keep a
+ * display-truncated caption on the order of one token tall — see that constant's own doc for
+ * the exact arithmetic. */
+const CAPTION_FONT_SIZE = 20;
+
+/** Wrap width for a `"caption"`-kind emote overlay's `Text` node, in the SAME scene (world)
+ * units its `x`/`y` anchor is already drawn in — `emoteLayer` sits under the camera-scaled
+ * `world` container (`setCameraTransform` scales the whole subtree), so this is a world-unit
+ * width, not a screen-pixel one, and stays proportionate under zoom. `70` world units/cell is
+ * this codebase's own canonical example cell size (see every `new Grid({ kind: "square", size:
+ * 70 })` doc example); 4 cells wide is a legible caption width independent of font size — see
+ * `MAX_OVERLAY_DISPLAY_CHARS`'s doc for how this combines with `CAPTION_FONT_SIZE` to bound the
+ * caption block's height. Never applied to a `"glyph"`-kind overlay, which is never wrapped. */
+const EMOTE_WRAP_WIDTH = 4 * 70;
 
 /** Identity key for a `TokenNodeSpec.visual` — equal specs must produce an equal key so a
  * tweening token's re-push (same visual, new transform) skips texture (re)loading.
@@ -178,7 +288,27 @@ function visualSourceKey(v: TokenNodeSpec["visual"]): string {
   if (v.kind === "animated") return `animated:${JSON.stringify(v.source)}:${v.fps}:${v.loop}`;
   // A generated visual's identity is its frame (crop/border/background) plus its art's own key
   // (one recursion level — `art` is never itself `"generated"`).
-  return `generated:${visualSourceKey(v.art)}:${JSON.stringify({ crop: v.crop, border: v.border ?? null, background: v.background ?? null })}`;
+  return `generated:${v.art ? visualSourceKey(v.art) : "frame-only"}:${JSON.stringify({ crop: v.crop, border: v.border ?? null, background: v.background ?? null })}`;
+}
+
+/** Whether two plate inputs would draw the same nameplate and bars: `updateTokenPlate`'s memo
+ * comparison, field by field so an unchanged re-push allocates nothing.
+ * @param a The inputs the node currently shows, or `null` for no plate.
+ * @param b The inputs about to be applied, or `null` for no plate.
+ * @returns `true` when both are `null`, or when text, size and every bar (fraction, color, label)
+ * match in order.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * samePlateInputs(null, null); // true
+ * ```
+ */
+function samePlateInputs(a: TokenNode["plateInputs"], b: TokenNode["plateInputs"]): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.nameplate !== b.nameplate || a.w !== b.w || a.h !== b.h) return false;
+  if (a.bars === undefined || b.bars === undefined) return a.bars === b.bars;
+  const nextBars = b.bars;
+  return a.bars.length === nextBars.length && a.bars.every((bar, i) => bar.fraction === nextBars[i].fraction && bar.color === nextBars[i].color && bar.label === nextBars[i].label);
 }
 
 /** The 5x4 identity color matrix (row-major: `[r,g,b,a,offset]` per row) — the composition
@@ -247,10 +377,16 @@ export class PixiBackend implements DisplayBackend {
   /** Container every layer/the camera transform is parented under (`setCameraTransform` moves
    * this, not the stage). */
   private readonly world = new Container();
+  /** The SVG text of the default token image, supplied by `setDefaultTokenArt`; `null` until then,
+   * and no default image is drawn while it is. */
+  private defaultTokenArtSvg: string | null = null;
   /** Core layer id → its Container, populated by `ensureLayers`. */
   private readonly layers = new Map<string, Container>();
   /** The `grid`-layer line strokes, redrawn wholesale by `drawGrid`. */
   private readonly grid = new Graphics();
+  /** The scene-bounds outline strokes, a second child of the `grid` layer so `drawGrid`'s clear
+   * never touches it; redrawn wholesale by `drawBoundsOutline`. */
+  private readonly boundsOutline = new Graphics();
   /** Three-state fog: two stacked black sheets in the `mask` layer. `fogDark` (near-opaque)
    * shows only on UNEXPLORED area — inverse-masked by `exploredHoles` (explored ∪ visible).
    * `fogDim` (semi-transparent) shows on unexplored + explored — inverse-masked by `visibleHoles`.
@@ -296,6 +432,8 @@ export class PixiBackend implements DisplayBackend {
   private readonly measureText = new Text({ text: "", style: { fill: 0xffffff, fontSize: 14, fontFamily: "sans-serif" } });
   /** The ping-ring overlay, redrawn wholesale by `drawPings`. */
   private readonly pingGraphics = new Graphics();
+  /** The remote shared-ruler overlay, redrawn wholesale by `drawRulers`. */
+  private readonly rulerGraphics = new Graphics();
   /** The darkness sheet: `LightingFrame.darkness` filled at `MAX_DARK_ALPHA`, inverse-masked
    * by `litHoles` so every lit cell shows through. Parented under the `lighting` container
    * beneath `lightingGraphics`. */
@@ -310,6 +448,12 @@ export class PixiBackend implements DisplayBackend {
   private readonly lightingGraphics = new Graphics();
   /** Shape document id → its Graphics, populated by `setShape`. */
   private readonly shapes = new Map<string, Graphics>();
+  /** Shape document id → the inverse-mask Graphics subtracting that shape's hole rings
+   * (`ShapeNodeSpec.holes`), populated by `setShape` only for shapes that carry holes and
+   * destroyed on `removeShape`/when the holes go away. Mirrors the fog sheets' own
+   * `setMask({ inverse: true })` mechanism, per shape — Pixi's per-subpath tessellation
+   * honors no winding rule, so a hole must be masked, not counter-wound. */
+  private readonly shapeMasks = new Map<string, Graphics>();
   /** Token document id → its render node, populated by `createTokenNode`. */
   private readonly tokens = new Map<string, TokenNode>();
   /** VFX node id → its render node, populated by `setVfx`. */
@@ -337,6 +481,29 @@ export class PixiBackend implements DisplayBackend {
   private viewportWidth = 0;
   /** See `viewportWidth`'s doc. */
   private viewportHeight = 0;
+  /** The texture-cache url currently acquired for `background`, or `null` before the first
+   * successful background load / after a clear — mirrors `TokenNode.textureUrls` for the one
+   * background sprite this backend carries. */
+  private backgroundTextureUrl: string | null = null;
+  /** The placement last requested for the background sprite: top-left corner in scene units and
+   * uniform scale. Re-applied to the sprite when its texture finishes loading. */
+  private backgroundPlacement = { x: 0, y: 0, scale: 1 };
+  /** Tracks approximate byte size, last-use, and live-reference count per texture source (see
+   * `TextureCacheManager`); `tickTokenAnimations` sweeps it periodically against
+   * `textureBudgetBytes`. */
+  private readonly textureCache = new TextureCacheManager();
+  /** The current GPU texture-cache byte budget, set via `setTextureBudget` — `Infinity` (never
+   * evicts on budget, only on TTL) until a caller sets one, so a backend constructed without a
+   * `RenderEngine` wiring one in (e.g. a bare test double) never surprises a caller with
+   * eviction it didn't ask for. */
+  private textureBudgetBytes = Infinity;
+  /** Accumulated ms since the last texture-cache sweep — throttles the sweep to
+   * `TEXTURE_SWEEP_INTERVAL_MS` even though `tickTokenAnimations` itself runs every frame. */
+  private textureSweepAccumMs = 0;
+
+  /** The callback `setContentChangedListener` registered; `null` until one is set. Invoked by
+   * `notifyContentChanged` after every asynchronous sprite or frame attach. */
+  private contentChangedListener: (() => void) | null = null;
 
   /** Wire this backend to a running Pixi `Application`: parents the `world` container (which
    * every layer/camera transform lives under) onto the stage, and adds the cross-fade sprites
@@ -370,6 +537,106 @@ export class PixiBackend implements DisplayBackend {
     this.app.stage.addChild(this.fogBlendFrom, this.fogBlendTo);
   }
 
+  /** `DisplayBackend.setContentChangedListener`: stores the callback that
+   * `notifyContentChanged` invokes after each asynchronous texture attach, so a host that skips
+   * frames while nothing is dirty (`RenderEngine`'s idle skip) redraws once the art arrives.
+   * @param listener Called with no arguments after the attached content is in the scene graph.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * let dirty = false;
+   * backend.setContentChangedListener(() => { dirty = true; });
+   * ```
+   */
+  setContentChangedListener(listener: () => void): void {
+    this.contentChangedListener = listener;
+  }
+
+  /** Report that an asynchronous attach changed what the next frame shows; a no-op until
+   * `setContentChangedListener` has registered a listener.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * ```
+   */
+  private notifyContentChanged(): void {
+    this.contentChangedListener?.();
+  }
+
+  /** Every image load in this backend goes through this one seam — the SOLE loader, and the
+   * SOLE place a loaded texture is told to `TextureCacheManager`. Registration happens here,
+   * at load completion, REGARDLESS of what the caller does with the result: a caller that keeps
+   * the texture still `acquire`s it afterward (through `applyNodeTextures`) exactly as before,
+   * but a caller that discards it (lost a supersession race, or never wanted it in the first
+   * place) needs no bespoke per-site bookkeeping — the texture is already evictable the moment
+   * this resolves. This is what makes the eviction-accounting duty a property of the LOADER, not
+   * of every current and future CALLER's failure path (see `TextureCacheManager.register`'s doc
+   * for why a load already tracked is left untouched). `beginLoad`/`endLoad` bracket the await so
+   * `sweep` can never unload a texture a still-outstanding load of the same url is about to
+   * display, closing the window between this registration and a winning caller's later
+   * `acquire`. The asset serve URLs (`/api/assets/<uuid>[?variant=…]`) carry no file extension,
+   * so Pixi's default parser DISCOVERY — which tests a URL's extension — finds no parser for them
+   * and never even fetches (the "could not be loaded as we don't know how to parse it" warning,
+   * and the load resolves `null`); the explicit `parser: "loadTextures"` override bypasses that
+   * extension gate (the served bytes' own content decides the decode, exactly as it does for an
+   * `.webp`-suffixed URL).
+   * @param url The serve URL to load as a texture.
+   * @returns The loaded `Texture` (or `null` when the load produced nothing).
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const backend: PixiBackend;
+   * await (backend as unknown as { loadAssetTexture(u: string): Promise<unknown> }).loadAssetTexture("/api/assets/00000000-0000-0000-0000-000000000001?variant=sheet");
+   * ```
+   */
+  private async loadAssetTexture(url: string): Promise<Texture | null> {
+    this.textureCache.beginLoad(url);
+    let loaded = false;
+    try {
+      // A load that produced nothing resolves `null` (the caller draws the token's fallback visual or leaves the node without art) rather than
+      // rejecting — the same contract the extension gate produced for every load.
+      const texture = await Assets.load<Texture>({ src: url, parser: "loadTextures" }).catch(() => null);
+      if (texture !== null) this.textureCache.register(url, estimateTextureBytes(texture), Date.now());
+      loaded = texture !== null;
+      return texture;
+    } finally {
+      this.textureCache.endLoad(url, loaded);
+    }
+  }
+
+  /** `DisplayBackend.settleLoads`: waits on `TextureCacheManager.settleInFlight`, the set of loads
+   * every `loadAssetTexture` call brackets with `beginLoad`/`endLoad`.
+   * @returns `null` when nothing is loading, else a promise of "every load produced a texture".
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * const pending = backend.settleLoads();
+   * void pending;
+   * ```
+   */
+  settleLoads(): Promise<boolean> | null {
+    return this.textureCache.settleInFlight();
+  }
+
+  /** `DisplayBackend.setSceneVisible`: toggles the `world` container, which parents every layer
+   * and token; the stage-level fog cross-fade sprites and the clear colour are unaffected.
+   * @param visible `false` hides the scene content; `true` shows it.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.setSceneVisible(false);
+   * ```
+   */
+  setSceneVisible(visible: boolean): void {
+    this.world.visible = visible;
+  }
+
   /** `DisplayBackend.ensureLayers`: create any layer Containers named in `orderedIds` that don't
    * exist yet (parenting their fixed children — e.g. `grid`'s Graphics, `mask`'s fog sheets,
    * `lighting`'s BlurFilter — exactly once, on first creation), then re-parent EVERY container in
@@ -401,7 +668,7 @@ export class PixiBackend implements DisplayBackend {
       c.label = id;
       this.layers.set(id, c);
       this.world.addChild(c);
-      if (id === "grid") c.addChild(this.grid);
+      if (id === "grid") c.addChild(this.grid, this.boundsOutline);
       if (id === "vfx") {
         // VFX nodes carry a per-node zIndex (`vfxAnchorZIndex`'s 0/1/2), so this layer —
         // alone among the core layers — must actually sort its children.
@@ -430,6 +697,7 @@ export class PixiBackend implements DisplayBackend {
         this.measureText.anchor.set(0.5);
         this.measureText.visible = false;
         c.addChild(this.measureText);
+        c.addChild(this.rulerGraphics);
         c.addChild(this.pingGraphics);
         c.addChild(this.emoteLayer);
       }
@@ -450,7 +718,8 @@ export class PixiBackend implements DisplayBackend {
    * reload). Otherwise loads the texture asynchronously (`Assets.load`) and swaps the sprite in
    * once the load resolves, guarded by a monotonic `loadSeq` token — not a URL comparison — so a
    * rapid set-X → set-Y → set-X sequence can't let the now-superseded first X load win the race
-   * and flash a stale sprite after Y's more recent commit.
+   * and flash a stale sprite after Y's more recent commit. When the latest load resolves no
+   * texture, the previous background is cleared rather than left showing.
    * @param spec The background image `url` to load and display, or `null` to clear it.
    * @example
    * ```ts
@@ -467,21 +736,70 @@ export class PixiBackend implements DisplayBackend {
       this.background?.destroy();
       this.background = null;
       this.backgroundUrl = null;
+      if (this.backgroundTextureUrl !== null) {
+        this.textureCache.release(this.backgroundTextureUrl, Date.now());
+        this.backgroundTextureUrl = null;
+      }
       return;
     }
+    this.backgroundPlacement = { x: spec.x ?? 0, y: spec.y ?? 0, scale: spec.scale ?? 1 };
+    this.placeBackground();
     if (spec.url === this.backgroundUrl) return; // steady-state no-op
     this.backgroundUrl = spec.url;
     // Guard on a monotonic load token, not URL equality: two in-flight loads of
     // the SAME url (set X → set Y → set X) would both pass a URL check and the
     // earlier one would flash a stale sprite. The token admits only the latest.
     const token = ++this.loadSeq;
-    void loadAssetTexture(spec.url).then((texture) => {
-      if (texture === null || token !== this.loadSeq) return; // no art, or superseded by a newer set/clear/destroy
+    void this.loadAssetTexture(spec.url).then((texture) => {
+      if (texture === null) {
+        // The load failed or the asset is gone: the previous scene's art must not keep showing
+        // under this scene, so clear it (only when this is still the latest request).
+        if (token === this.loadSeq && this.background !== null) {
+          this.background.destroy();
+          this.background = null;
+          this.backgroundUrl = null;
+          if (this.backgroundTextureUrl !== null) {
+            this.textureCache.release(this.backgroundTextureUrl, Date.now());
+            this.backgroundTextureUrl = null;
+          }
+          this.notifyContentChanged();
+        }
+        return;
+      }
+      if (token !== this.loadSeq) {
+        // Lost the stale-guard race (superseded by a newer set/clear/destroy): `loadAssetTexture`
+        // already registered this url with `TextureCacheManager` at refCount 0 on load
+        // completion, so it is already evictable — nothing further to do here.
+        return;
+      }
       this.background?.destroy();
       const sprite = new Sprite(texture);
       this.background = sprite;
+      this.placeBackground();
       this.layers.get("background")?.addChild(sprite);
+      const now = Date.now();
+      if (this.backgroundTextureUrl !== null && this.backgroundTextureUrl !== spec.url) {
+        this.textureCache.release(this.backgroundTextureUrl, now);
+      }
+      this.textureCache.acquire(spec.url, estimateTextureBytes(texture), now);
+      this.backgroundTextureUrl = spec.url;
+      this.notifyContentChanged();
     });
+  }
+
+  /** Moves and scales the background sprite to `backgroundPlacement`. The grid, the bounds and every
+   * cell index are untouched: only the picture moves under them.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.placeBackground();
+   * ```
+   */
+  private placeBackground(): void {
+    if (this.background === null) return;
+    const p = this.backgroundPlacement;
+    this.background.position.set(p.x, p.y);
+    this.background.scale.set(p.scale);
   }
 
   /** `DisplayBackend.setClearColor`: updates the Pixi renderer's background clear
@@ -500,25 +818,62 @@ export class PixiBackend implements DisplayBackend {
     this.app.renderer.background.color = color;
   }
 
+  /** `DisplayBackend.setDefaultTokenArt`: stores the SVG text drawn for a token's `defaultArt`.
+   * It applies to frames built or recoloured afterwards; the engine supplies it before any token
+   * is pushed.
+   * @param svg The SVG text, with a `viewBox="0 0 256 256"` and a `currentColor` fill.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.setDefaultTokenArt('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"></svg>');
+   * ```
+   */
+  setDefaultTokenArt(svg: string): void {
+    this.defaultTokenArtSvg = svg;
+  }
+
   /** `DisplayBackend.drawGrid`: replace the grid-layer line set. Clears the grid Graphics first
-   * (so a shrinking line set doesn't leave stale strokes), then strokes each segment at 1px width,
-   * 50% alpha. An empty `lines` array leaves the grid blank (e.g. a 0×0 viewport) rather than
-   * erroring.
+   * (so a shrinking line set doesn't leave stale strokes), then strokes each segment at 1px width
+   * and `alpha` opacity. An empty `lines` array leaves the grid blank (e.g. a 0×0 viewport) rather
+   * than erroring.
    * @param lines The grid line segments to stroke, in scene coordinates.
+   * @param color The stroke color, packed `0xRRGGBB`.
+   * @param alpha The stroke opacity, `0..1`.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.5);
+   * ```
+   */
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void {
+    this.grid.clear();
+    if (lines.length === 0) return; // nothing to stroke (e.g. a 0×0 viewport)
+    for (const l of lines) this.grid.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2);
+    this.grid.stroke({ width: 1, color, alpha });
+  }
+
+  /** `DisplayBackend.drawBoundsOutline`: replace the scene-bounds outline. Clears its Graphics
+   * first, then strokes each segment at 2px width, 90% alpha. An empty `lines` array leaves it
+   * blank.
+   * @param lines The outline segments to stroke, in scene coordinates.
    * @param color The stroke color, packed `0xRRGGBB`.
    * @example
    * ```ts
    * import { PixiBackend } from "@shadowcat/render";
    *
    * declare const backend: PixiBackend;
-   * backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a);
+   * backend.drawBoundsOutline([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0xd9a441);
    * ```
    */
-  drawGrid(lines: LineSeg[], color: number): void {
-    this.grid.clear();
-    if (lines.length === 0) return; // nothing to stroke (e.g. a 0×0 viewport)
-    for (const l of lines) this.grid.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2);
-    this.grid.stroke({ width: 1, color, alpha: 0.5 });
+  drawBoundsOutline(lines: LineSeg[], color: number): void {
+    this.boundsOutline.clear();
+    if (lines.length === 0) return;
+    for (const l of lines) this.boundsOutline.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2);
+    this.boundsOutline.stroke({ width: 2, color, alpha: 0.9 });
   }
 
   /** `DisplayBackend.setCameraTransform`: apply the camera transform to the `world` container —
@@ -719,14 +1074,18 @@ export class PixiBackend implements DisplayBackend {
     if (!node) node = this.createTokenNode(id);
     const parent = tokenSpec.perceived ? this.perceivedTokens : this.layers.get("tokens");
     if (parent && node.container.parent !== parent) parent.addChild(node.container);
+    node.lastSpec = tokenSpec;
     node.container.position.set(tokenSpec.x, tokenSpec.y);
     node.visualContainer.angle = tokenSpec.rotation; // degrees; rotates art + border, not badges
     this.updateTokenVisual(id, node, tokenSpec);
     this.updateTokenGeneratedFrame(node, tokenSpec);
     this.updateTokenBorder(node, tokenSpec);
     this.updateTokenBadges(node, tokenSpec);
+    this.updateTokenOverlay(node, tokenSpec);
     this.updateTokenAura(node, tokenSpec);
+    this.updateTokenFacing(node, tokenSpec);
     this.updateTokenFx(node, tokenSpec);
+    this.updateTokenPlate(node, tokenSpec);
   }
 
   /** Construct a new `TokenNode`: an outer non-rotating `container` (positioned at the token
@@ -751,7 +1110,7 @@ export class PixiBackend implements DisplayBackend {
     visualContainer.addChild(visual, border);
     container.addChild(visualContainer);
     this.layers.get("tokens")?.addChild(container);
-    const node: TokenNode = { container, visualContainer, visual, border, badges: [], badgeKey: "", sourceKey: null, anim: null, generated: null, aura: null, auraKey: "", fx: null, fxKey: "" };
+    const node: TokenNode = { container, visualContainer, visual, border, badges: [], badgeKey: "", overlay: null, overlayKey: "", sourceKey: null, artFailed: false, lastSpec: null, anim: null, generated: null, aura: null, auraKey: "", facing: null, facingKey: "", fx: null, fxKey: "", plate: null, plateInputs: null, textureUrls: [] };
     this.tokens.set(id, node);
     return node;
   }
@@ -774,7 +1133,8 @@ export class PixiBackend implements DisplayBackend {
    * @param id The token document id (used to re-check `this.tokens.get(id) === node` in the async
    * completion callback).
    * @param node The token's render node, mutated in place.
-   * @param tokenSpec The resolved token tokenSpec; only `.visual`/`.w`/`.h` are read here.
+   * @param tokenSpec The resolved token tokenSpec; only `.visual`, `.fallbackVisual`, `.w` and `.h` are
+   * read here, and `node.artFailed` is written when the picture fails to load.
    * @example
    * ```
    * // private method; not part of the public API
@@ -785,20 +1145,44 @@ export class PixiBackend implements DisplayBackend {
    */
   private updateTokenVisual(id: string, node: TokenNode, tokenSpec: TokenNodeSpec): void {
     const key = visualSourceKey(tokenSpec.visual);
-    node.visual.width = tokenSpec.w;
-    node.visual.height = tokenSpec.h;
-    if (node.sourceKey === key) return; // unchanged visual: a tweening token's transform-only re-push
-    node.sourceKey = key;
     // A generated visual's drawable payload is its `art`; the frame around it is
     // `updateTokenGeneratedFrame`'s concern, drawn unconditionally per setToken.
     const art = tokenSpec.visual.kind === "generated" ? tokenSpec.visual.art : tokenSpec.visual;
+    if (art === undefined) {
+      // Frame-only composition: no texture to load. The sprite is emptied so a prior image or
+      // animation does not show through the frame, and its cache references are released.
+      if (node.sourceKey === key) return;
+      node.sourceKey = key;
+      if (node.visual instanceof AnimatedSprite) this.replaceVisualChild(node, new Sprite());
+      node.anim = null;
+      node.visual.texture = Texture.EMPTY;
+      this.applyNodeTextures(node, []);
+      return;
+    }
+    this.frameTokenArt(node, art, tokenSpec);
+    if (node.sourceKey === key) return; // unchanged visual: a tweening token's transform-only re-push
+    node.sourceKey = key;
+    node.artFailed = false;
     if (art.kind === "image") {
       if (node.visual instanceof AnimatedSprite) this.replaceVisualChild(node, new Sprite());
       node.anim = null;
       const sprite = node.visual;
       const url = art.url;
-      void loadAssetTexture(url).then((texture) => {
-        if (texture !== null && this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) sprite.texture = texture;
+      void this.loadAssetTexture(url).then((texture) => {
+        if (texture === null) {
+          if (this.tokens.get(id) === node && node.sourceKey === key) this.drawFailedArtFallback(node);
+          return;
+        }
+        if (this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) {
+          sprite.texture = texture;
+          this.applyNodeTextures(node, [{ url, texture }]);
+          this.notifyContentChanged();
+          return;
+        }
+        // Lost the stale-guard race (the node was swapped/removed, or a newer load for this
+        // same visual slot already won): `loadAssetTexture` already registered this url with
+        // `TextureCacheManager` at refCount 0 on load completion, so it is already evictable —
+        // nothing further to do here.
       });
     } else {
       if (!(node.visual instanceof AnimatedSprite)) this.replaceVisualChild(node, new AnimatedSprite([Texture.EMPTY]));
@@ -806,15 +1190,77 @@ export class PixiBackend implements DisplayBackend {
       sprite.autoUpdate = false; // driven by tickTokenAnimations, not Pixi's shared ticker
       node.anim = { fps: art.fps, loop: art.loop, frameCount: 1, elapsedMs: 0 };
       const source = art.source;
-      void this.loadAnimatedTextures(source).then((textures) => {
-        if (this.tokens.get(id) !== node || node.visual !== sprite || node.sourceKey !== key || textures.length === 0) return;
-        sprite.textures = textures;
-        sprite.gotoAndStop(0);
-        node.anim = { fps: art.fps, loop: art.loop, frameCount: textures.length, elapsedMs: 0 };
+      void this.loadAnimatedTextures(source).then(({ textures, cacheEntries }) => {
+        if (textures.length === 0) {
+          if (this.tokens.get(id) === node && node.sourceKey === key) this.drawFailedArtFallback(node);
+          return;
+        }
+        if (this.tokens.get(id) === node && node.visual === sprite && node.sourceKey === key) {
+          sprite.textures = textures;
+          sprite.gotoAndStop(0);
+          node.anim = { fps: art.fps, loop: art.loop, frameCount: textures.length, elapsedMs: 0 };
+          this.applyNodeTextures(node, cacheEntries);
+          this.notifyContentChanged();
+          return;
+        }
+        // Lost the stale-guard race (the node was swapped/removed, or a newer load for this
+        // same visual slot already won): every entry's url was already registered with
+        // `TextureCacheManager` at refCount 0 by `loadAssetTexture`/`loadAnimatedTextures` on
+        // load completion, so each is already evictable — nothing further to do here.
       });
     }
-    node.visual.width = tokenSpec.w;
-    node.visual.height = tokenSpec.h;
+    // The branch above may have swapped `node.visual` for a fresh sprite, which starts at the
+    // default framing.
+    this.frameTokenArt(node, art, tokenSpec);
+  }
+
+  /** Marks `node`'s picture as failed and redraws its generated frame from the last pushed spec, so
+   * the token shows `TokenNodeSpec.fallbackVisual` (the silhouette and default image) instead of
+   * nothing. A spec without a fallback leaves the token as it was.
+   * @param node The token render node whose picture failed to load.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * this.drawFailedArtFallback(node);
+   * ```
+   */
+  private drawFailedArtFallback(node: TokenNode): void {
+    const spec = node.lastSpec;
+    if (spec?.fallbackVisual === undefined) return;
+    node.artFailed = true;
+    this.updateTokenGeneratedFrame(node, spec);
+    this.notifyContentChanged();
+  }
+
+  /** Apply a token's art framing to `node.visual`: the sprite is sized to the token extent times
+   * the authored `transform.scale`, anchored at `(transform.anchorX, transform.anchorY)`, and
+   * multiply-tinted by `transform.tint`. An art without a transform gets the default centered
+   * anchor, unit scale and white (identity) tint. Uses Pixi's native `anchor`/`width`/`height`/
+   * `tint` sprite properties, and turned by `-transform.facing` degrees so the art points along the
+   * token's rotation (`visualContainer` already applies the rotation itself); the static tint composes independently of the dynamic `TokenFx`
+   * filter chain, which applies on top.
+   * @param node The token render node whose `visual` sprite to frame.
+   * @param art The resolved art (`tokenSpec.visual`, or a generated visual's `art`).
+   * @param tokenSpec The resolved token spec; only `.w`/`.h` are read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * declare const tokenSpec: TokenNodeSpec;
+   * this.frameTokenArt(node, { kind: "image", url: "https://example.test/token.png" }, tokenSpec);
+   * ```
+   */
+  private frameTokenArt(node: TokenNode, art: ResolvedArtVisual, tokenSpec: TokenNodeSpec): void {
+    const transform = art.transform;
+    node.visual.anchor.set(transform?.anchorX ?? 0.5, transform?.anchorY ?? 0.5);
+    node.visual.width = tokenSpec.w * (transform?.scale ?? 1);
+    node.visual.height = tokenSpec.h * (transform?.scale ?? 1);
+    node.visual.tint = transform?.tint ?? 0xffffff;
+    // `visualContainer.angle` carries the token's rotation, so the art sprite's own angle is the
+    // negated facing: net art angle = rotation - facing. Art-only, so the border and generated
+    // frame keep the token's rotation.
+    node.visual.angle = -(transform?.facing ?? 0);
   }
 
   /** Create a node's generated-visual frame (`TokenNode.generated`) on first use: the
@@ -840,7 +1286,7 @@ export class PixiBackend implements DisplayBackend {
     vc.addChildAt(background, 0);
     vc.addChildAt(mask, vc.getChildIndex(node.visual) + 1);
     vc.addChildAt(ring, vc.getChildIndex(mask) + 1);
-    node.generated = { background, mask, ring };
+    node.generated = { background, mask, ring, glyph: null };
     return node.generated;
   }
 
@@ -856,7 +1302,8 @@ export class PixiBackend implements DisplayBackend {
    * destroyed. The frame lives inside `visualContainer`, so it rotates with the art exactly as
    * the plain sprite does.
    * @param node The token render node whose frame to redraw.
-   * @param tokenSpec The resolved token tokenSpec; only `.visual`/`.w`/`.h` are read here.
+   * @param tokenSpec The resolved token tokenSpec; only `.visual`, `.fallbackVisual`, `.w` and `.h` are
+   * read here, and `.fallbackVisual` only while `node.artFailed` is set.
    * @example
    * ```
    * // private method; not part of the public API
@@ -866,13 +1313,14 @@ export class PixiBackend implements DisplayBackend {
    * ```
    */
   private updateTokenGeneratedFrame(node: TokenNode, tokenSpec: TokenNodeSpec): void {
-    const visual = tokenSpec.visual;
+    const visual = node.artFailed && tokenSpec.fallbackVisual ? tokenSpec.fallbackVisual : tokenSpec.visual;
     if (visual.kind !== "generated") {
       if (node.generated) {
         node.visual.mask = null;
         node.generated.background.destroy();
         node.generated.mask.destroy();
         node.generated.ring.destroy();
+        node.generated.glyph?.graphics.destroy();
         node.generated = null;
       }
       return;
@@ -888,6 +1336,41 @@ export class PixiBackend implements DisplayBackend {
     node.visual.mask = frame.mask;
     frame.ring.clear();
     if (visual.border) shape(frame.ring).stroke({ width: visual.border.width * Math.min(tokenSpec.w, tokenSpec.h), color: visual.border.color });
+    this.updateDefaultArt(node, frame, visual.defaultArt, tokenSpec);
+  }
+
+  /** Draw (or remove) the default token image centred on the frame: the supplied default-art SVG filled
+   * with `art.color`, sized to `DEFAULT_ART_FRACTION` of the token's smaller extent. The icon is
+   * parsed once per (key, color); a later push only rescales and re-centres it. It sits above the
+   * decorative ring and below the faction border.
+   * @param node The token render node that owns `frame`.
+   * @param frame The node's generated-visual frame.
+   * @param art The default-art request of the current visual, or `undefined` for none.
+   * @param tokenSpec The resolved token spec; only `.w`/`.h` are read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * this.updateDefaultArt(node, node.generated!, { key: "sc-default-token", color: 0x808080 }, { w: 100, h: 100 } as TokenNodeSpec);
+   * ```
+   */
+  private updateDefaultArt(node: TokenNode, frame: NonNullable<TokenNode["generated"]>, art: DefaultTokenArt | undefined, tokenSpec: TokenNodeSpec): void {
+    if (!art || this.defaultTokenArtSvg === null) {
+      frame.glyph?.graphics.destroy();
+      frame.glyph = null;
+      return;
+    }
+    const key = `${art.key}:${art.color}`;
+    if (frame.glyph?.key !== key) {
+      frame.glyph?.graphics.destroy();
+      const hex = `#${art.color.toString(16).padStart(6, "0")}`;
+      const graphics = new Graphics().svg(this.defaultTokenArtSvg.replace("currentColor", hex));
+      node.visualContainer.addChildAt(graphics, node.visualContainer.getChildIndex(frame.ring) + 1);
+      frame.glyph = { graphics, key };
+    }
+    const scale = (DEFAULT_ART_FRACTION * Math.min(tokenSpec.w, tokenSpec.h)) / DEFAULT_ART_VIEWBOX;
+    frame.glyph.graphics.scale.set(scale);
+    frame.glyph.graphics.position.set((-DEFAULT_ART_VIEWBOX / 2) * scale);
   }
 
   /** Swap `node.visual` for `next`: re-anchors `next` to `(0.5,0.5)`, removes and destroys the old
@@ -919,23 +1402,40 @@ export class PixiBackend implements DisplayBackend {
    * (`updateTokenVisual`) treats an empty result as "load produced nothing" and leaves `node.anim`
    * at its placeholder state.
    * @param source The resolved animated source (already asset-id-resolved to serve URLs).
-   * @returns The ordered animation-frame textures, or `[]` on a degenerate/empty source.
+   * @returns The ordered animation-frame textures plus the texture-cache tracking entries for
+   * whichever url(s) actually backed them (`[]`/`[]` on a degenerate/empty source) — a
+   * `"frames"` source tracks one entry per loaded frame url; a `"sheet"` source tracks ONE
+   * entry keyed by the sheet's own url, since every frame slice shares that one GPU allocation
+   * and double-counting it per slice would wildly overstate the cache's real footprint.
    * @example
    * ```
    * // private method; not part of the public API
-   * await this.loadAnimatedTextures({ type: "frames", urls: [] }); // []
+   * await this.loadAnimatedTextures({ type: "frames", urls: [] }); // { textures: [], cacheEntries: [] }
    * ```
    */
-  private async loadAnimatedTextures(source: ResolvedAnimatedSource): Promise<Texture[]> {
+  private async loadAnimatedTextures(
+    source: ResolvedAnimatedSource,
+  ): Promise<{
+    /** The ordered animation-frame textures. */
+    textures: Texture[];
+    /** The texture-cache tracking entries for whichever url(s) actually backed them. */
+    cacheEntries: LoadedTextureEntry[];
+  }> {
     if (source.type === "frames") {
-      if (source.urls.length === 0) return [];
-      return (await Promise.all(source.urls.map((url) => loadAssetTexture(url)))).filter(
-        (t): t is Texture => t !== null,
+      if (source.urls.length === 0) return { textures: [], cacheEntries: [] };
+      const loaded = await Promise.all(
+        source.urls.map(async (url) => ({ url, texture: await this.loadAssetTexture(url) })),
       );
+      const cacheEntries = loaded.filter(
+        (e): e is LoadedTextureEntry => e.texture !== null,
+      );
+      return { textures: cacheEntries.map((e) => e.texture), cacheEntries };
     }
-    if (!Number.isInteger(source.rows) || source.rows <= 0 || !Number.isInteger(source.cols) || source.cols <= 0) return [];
-    const sheet = await loadAssetTexture(source.url);
-    if (sheet === null) return [];
+    if (!Number.isInteger(source.rows) || source.rows <= 0 || !Number.isInteger(source.cols) || source.cols <= 0) {
+      return { textures: [], cacheEntries: [] };
+    }
+    const sheet = await this.loadAssetTexture(source.url);
+    if (sheet === null) return { textures: [], cacheEntries: [] };
     const frameW = sheet.width / source.cols;
     const frameH = sheet.height / source.rows;
     const total = source.count !== undefined ? Math.min(source.count, source.rows * source.cols) : source.rows * source.cols;
@@ -945,7 +1445,51 @@ export class PixiBackend implements DisplayBackend {
       const row = Math.floor(i / source.cols);
       frames.push(new Texture({ source: sheet.source, frame: new Rectangle(col * frameW, row * frameH, frameW, frameH) }));
     }
-    return frames;
+    return { textures: frames, cacheEntries: [{ url: source.url, texture: sheet }] };
+  }
+
+  /** Reconciles a node's currently-acquired texture-cache urls against `entries`: releases
+   * any of `node.textureUrls` absent from `entries` (a visual swap to a different source),
+   * acquires every entry (a new reference, or a refreshed size/last-use for one the node already
+   * holds), and records the resulting set on `node.textureUrls`. Shared by the image and
+   * animated branches of `updateTokenVisual` AND by `setVfx`'s two source branches, so tokens,
+   * background art, and VFX nodes all feed the SAME cache instance.
+   * @param node The render node (a `TokenNode` or `VfxRenderNode`) whose texture references to
+   * reconcile — only its `textureUrls` field is read/written.
+   * @param node.textureUrls The node's currently-acquired texture-cache urls, read and then
+   * replaced with the reconciled set.
+   * @param entries The urls (and their loaded textures) the node's visual now displays.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * declare const texture: Texture;
+   * this.applyNodeTextures(node, [{ url: "/api/assets/1", texture }]);
+   * ```
+   */
+  private applyNodeTextures(node: {
+    /** The node's currently-acquired texture-cache urls, read and then replaced with the
+     * reconciled set (see `TokenNode.textureUrls`/`VfxRenderNode.textureUrls`, whichever kind of
+     * node this call is reconciling). */
+    textureUrls: string[];
+  }, entries: LoadedTextureEntry[]): void {
+    const now = Date.now();
+    // A url this node already holds a reference for (e.g. a reload triggered by `fps`/`loop`
+    // alone, or an image A→B→A cycle landing back on A) must be TOUCHED, not re-acquired —
+    // acquiring it again would increment the ref count with no matching release (this node's
+    // one visual slot can only ever hold one live reference to a given url at a time), leaving
+    // that url permanently over-referenced and never evictable.
+    const already = new Set(node.textureUrls);
+    const nextUrls = entries.map((e) => e.url);
+    const keep = new Set(nextUrls);
+    for (const prior of node.textureUrls) {
+      if (!keep.has(prior)) this.textureCache.release(prior, now);
+    }
+    for (const e of entries) {
+      if (already.has(e.url)) this.textureCache.touch(e.url, now);
+      else this.textureCache.acquire(e.url, estimateTextureBytes(e.texture), now);
+    }
+    node.textureUrls = nextUrls;
   }
 
   /** Redraw `node.border`: clears it first, then strokes an ellipse (`shape:"circle"`) or rect
@@ -966,9 +1510,18 @@ export class PixiBackend implements DisplayBackend {
     const hw = tokenSpec.w / 2;
     const hh = tokenSpec.h / 2;
     node.border.clear();
-    if (tokenSpec.borderColor === null) return;
-    if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw, hh).stroke({ width: 3, color: tokenSpec.borderColor });
-    else node.border.rect(-hw, -hh, tokenSpec.w, tokenSpec.h).stroke({ width: 3, color: tokenSpec.borderColor });
+    if (tokenSpec.borderColor !== null) {
+      if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw, hh).stroke({ width: BORDER_WIDTH, color: tokenSpec.borderColor });
+      else node.border.rect(-hw, -hh, tokenSpec.w, tokenSpec.h).stroke({ width: BORDER_WIDTH, color: tokenSpec.borderColor });
+    }
+    // The "mine" ring is centred one stroke width outside the footprint edge, so it begins where
+    // the faction border (centred on the edge) ends and never overlaps it.
+    if (tokenSpec.ownerRing) {
+      const o = OWNER_RING_WIDTH;
+      const stroke = { width: o, color: tokenSpec.ownerRing.color };
+      if (tokenSpec.shape === "circle") node.border.ellipse(0, 0, hw + o, hh + o).stroke(stroke);
+      else node.border.rect(-hw - o, -hh - o, tokenSpec.w + 2 * o, tokenSpec.h + 2 * o).stroke(stroke);
+    }
   }
 
   /** Redraw `node`'s marker badges: chips laid out left-to-right along the
@@ -1011,6 +1564,36 @@ export class PixiBackend implements DisplayBackend {
     });
   }
 
+  /** Redraw (or remove) `node`'s overlay-condition glyph: one `Text` centered on the token's
+   * origin, sized to 60% of the smaller token side. A direct child of the non-rotating outer
+   * `container`, inserted directly above `visualContainer`: it draws over the art and under every
+   * badge chip, so the condition list stays legible. Guarded by `overlayKey` (glyph + size); an
+   * absent `overlayIcon` destroys the `Text` and drops the reference.
+   * @param node The token render node whose overlay glyph to redraw.
+   * @param tokenSpec The resolved token tokenSpec; only `.overlayIcon`/`.w`/`.h` are read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * declare const tokenSpec: TokenNodeSpec;
+   * this.updateTokenOverlay(node, tokenSpec);
+   * ```
+   */
+  private updateTokenOverlay(node: TokenNode, tokenSpec: TokenNodeSpec): void {
+    const glyph = tokenSpec.overlayIcon;
+    const size = Math.min(tokenSpec.w, tokenSpec.h) * 0.6;
+    const key = glyph ? `${glyph}:${size}` : "";
+    if (node.overlayKey === key) return;
+    node.overlayKey = key;
+    node.overlay?.destroy();
+    node.overlay = null;
+    if (!glyph) return;
+    const txt = new Text({ text: glyph, style: { fontSize: size, fontFamily: "sans-serif" } });
+    txt.anchor.set(0.5);
+    node.container.addChildAt(txt, node.container.getChildIndex(node.visualContainer) + 1);
+    node.overlay = txt;
+  }
+
   /** Redraw (or remove) `node`'s aura disc: a filled ellipse of `tokenSpec.aura.radius` scene
    * units centered on the token's origin, filled with `aura.color` at `aura.opacity`. The disc
    * Graphics is a direct child of the non-rotating outer `container` inserted at index 0 — BELOW
@@ -1044,6 +1627,90 @@ export class PixiBackend implements DisplayBackend {
       node.container.addChildAt(node.aura, 0); // below visualContainer: art draws over the aura
     }
     node.aura.clear().ellipse(0, 0, aura.radius, aura.radius).fill({ color: aura.color, alpha: aura.opacity });
+  }
+
+  /** Redraw (or remove) `node`'s nameplate and attribute bars. The nameplate is white text on a
+   * dark pill (`nameplateMetrics`) centered over the token's top edge; the bars stack under its bottom edge, each a dark track with a fill of
+   * `fraction` of the token's width in the bar's color and its label centered on it. Everything
+   * is a child of one `Container` on the non-rotating `container`, so it stays upright, and is
+   * sized from `tokenSpec.w`/`h` only (no grid math). Memoized by `plateInputs`; an absent
+   * nameplate and bars destroy the container.
+   * @param node The token render node whose plate to redraw.
+   * @param tokenSpec The resolved token spec; `.nameplate`, `.bars`, `.w` and `.h` are read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * declare const tokenSpec: TokenNodeSpec;
+   * this.updateTokenPlate(node, tokenSpec);
+   * ```
+   */
+  private updateTokenPlate(node: TokenNode, tokenSpec: TokenNodeSpec): void {
+    const { nameplate, bars, w, h } = tokenSpec;
+    const next = nameplate === undefined && bars === undefined ? null : { nameplate, bars, w, h };
+    if (samePlateInputs(node.plateInputs, next)) return;
+    node.plateInputs = next;
+    node.plate?.destroy({ children: true });
+    node.plate = null;
+    if (next === null) return;
+    const plate = new Container();
+    const { barHeight, fontSize, padX, padY, pillHeight } = nameplateMetrics(w, h);
+    if (nameplate !== undefined) {
+      const text = new Text({ text: nameplate, style: { fontSize, fontFamily: "sans-serif", fill: 0xffffff } });
+      text.anchor.set(0.5, 1);
+      text.position.set(0, -h / 2 - NAMEPLATE_GAP - padY);
+      const pillWidth = text.width + 2 * padX;
+      const pill = new Graphics();
+      pill.roundRect(-pillWidth / 2, -h / 2 - NAMEPLATE_GAP - pillHeight, pillWidth, pillHeight, pillHeight / 2).fill(PLATE_BACKDROP);
+      plate.addChild(pill, text);
+    }
+    (bars ?? []).forEach((bar, i) => {
+      const y = h / 2 + 2 + i * (barHeight + 2);
+      const track = new Graphics();
+      track.rect(-w / 2, y, w, barHeight).fill(PLATE_BACKDROP);
+      if (bar.fraction > 0) track.rect(-w / 2, y, w * bar.fraction, barHeight).fill({ color: bar.color });
+      const label = new Text({ text: bar.label, style: { fontSize: barHeight, fontFamily: "sans-serif", fill: 0xffffff, stroke: { color: 0x000000, width: 2 } } });
+      label.anchor.set(0.5);
+      label.position.set(0, y + barHeight / 2);
+      plate.addChild(track, label);
+    });
+    node.container.addChild(plate);
+    node.plate = plate;
+  }
+
+  /** Redraw (or remove) `node`'s facing wedge: a translucent pie slice of `facing.arc` degrees
+   * and `facing.radius` scene units centered on +x in the rotating `visualContainer`'s local
+   * frame (so the container's `angle` turns it to the token's facing; rotation 0 = +x, clockwise
+   * on the y-down canvas), plus an outline ring of `facing.near` units when positive. A child of
+   * `visualContainer` ordered above the art. Memoized by `facingKey`; an absent spec destroys the
+   * Graphics.
+   * @param node The token render node whose wedge to redraw.
+   * @param tokenSpec The resolved token spec; only `.facing` is read here.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const node: TokenNode;
+   * declare const tokenSpec: TokenNodeSpec;
+   * this.updateTokenFacing(node, tokenSpec);
+   * ```
+   */
+  private updateTokenFacing(node: TokenNode, tokenSpec: TokenNodeSpec): void {
+    const facing = tokenSpec.facing;
+    const key = facing ? `${facing.arc}:${facing.near}:${facing.radius}` : "";
+    if (node.facingKey === key) return;
+    node.facingKey = key;
+    if (!facing) {
+      node.facing?.destroy();
+      node.facing = null;
+      return;
+    }
+    if (!node.facing) {
+      node.facing = new Graphics();
+      node.visualContainer.addChild(node.facing);
+    }
+    const half = (facing.arc * Math.PI) / 360;
+    node.facing.clear().moveTo(0, 0).arc(0, 0, facing.radius, -half, half).closePath().fill({ color: 0xffd400, alpha: 0.25 });
+    if (facing.near > 0) node.facing.circle(0, 0, facing.near).stroke({ color: 0xffd400, alpha: 0.5, width: 2 });
   }
 
   /** Rebuild (or remove) `node`'s art-effects filter: `tokenSpec.fx` composed into ONE
@@ -1099,6 +1766,8 @@ export class PixiBackend implements DisplayBackend {
     node.fx?.destroy();
     node.container.destroy({ children: true });
     this.tokens.delete(id);
+    const now = Date.now();
+    for (const url of node.textureUrls) this.textureCache.release(url, now);
   }
 
   /** `DisplayBackend.tickTokenAnimations`: advance every token's `AnimatedSprite` by `dtMs`. Skips
@@ -1125,6 +1794,34 @@ export class PixiBackend implements DisplayBackend {
       const frame = computeAnimatedFrame(node.anim.elapsedMs, node.anim.fps, node.anim.frameCount, node.anim.loop);
       if (node.visual.currentFrame !== frame) node.visual.gotoAndStop(frame);
     }
+    this.textureSweepAccumMs += dtMs;
+    if (this.textureSweepAccumMs < TEXTURE_SWEEP_INTERVAL_MS) return;
+    this.textureSweepAccumMs = 0;
+    this.textureCache.sweep(Date.now(), this.textureBudgetBytes, TEXTURE_TTL_MS, (url) => {
+      void Assets.unload(url).catch(() => {
+        // A texture already unloaded/never registered with Assets (e.g. a test double's stub
+        // url) is not a real failure — the cache's own bookkeeping has already forgotten it
+        // either way, mirroring `loadAssetTexture`'s own fail-quiet contract.
+      });
+    });
+  }
+
+  /** `DisplayBackend.setTextureBudget`: sets the GPU texture-cache byte budget the next sweep
+   * (driven off `tickTokenAnimations`) evicts against. Takes effect on the NEXT sweep, not
+   * immediately — this mirrors every other budget knob in this backend (`setFrameCap`/
+   * `setRenderScale` apply their own effect synchronously because they touch the renderer
+   * directly, but a texture sweep is a periodic pass by design, see `TEXTURE_SWEEP_INTERVAL_MS`).
+   * @param bytes The new byte budget.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.setTextureBudget(256 * 1024 * 1024);
+   * ```
+   */
+  setTextureBudget(bytes: number): void {
+    this.textureBudgetBytes = bytes;
   }
 
   /** `DisplayBackend.setVfx`: upsert a VFX render node. Creates the container/sprite on first
@@ -1158,7 +1855,7 @@ export class PixiBackend implements DisplayBackend {
       visual.autoUpdate = false;
       container.addChild(visual);
       this.layers.get("vfx")?.addChild(container);
-      node = { container, visual, anim: { frameMs: [], loop: spec.loop, elapsedMs: 0, frameCount: null }, sourceKey: null, completedFired: false };
+      node = { container, visual, anim: { frameMs: [], loop: spec.loop, elapsedMs: 0, frameCount: null }, sourceKey: null, completedFired: false, textureUrls: [] };
       this.vfxNodes.set(id, node);
     }
     // (Re)parent + re-order unconditionally: a node pushed before `ensureLayers` ran finds its
@@ -1202,13 +1899,17 @@ export class PixiBackend implements DisplayBackend {
     if ("imageUrl" in spec.source) {
       const { imageUrl, sheetUrl, animation } = spec.source;
       void Promise.all([
-        loadAssetTexture(imageUrl),
+        this.loadAssetTexture(imageUrl),
         fetch(sheetUrl).then((r) => {
           if (!r.ok) throw new Error(`vfx sidecar fetch failed: ${r.status}`);
           return r.json();
         }),
       ])
         .then(([texture, json]) => {
+          // Lost the stale-guard race (the node was swapped/removed, or a newer load for this
+          // same source key already won): `loadAssetTexture` already registered `imageUrl` with
+          // `TextureCacheManager` at refCount 0 on load completion, so it is already evictable —
+          // nothing further to do here.
           if (this.vfxNodes.get(id) !== node || node.sourceKey !== key) return undefined;
           if (texture === null) {
             fail();
@@ -1216,6 +1917,7 @@ export class PixiBackend implements DisplayBackend {
           }
           const sheet = new Spritesheet(texture, json);
           return sheet.parse().then(() => {
+            // Same stale-guard reasoning as above, past the async `sheet.parse()` await.
             if (this.vfxNodes.get(id) !== node || node.sourceKey !== key) return;
             const textures = sheet.animations[animation] ?? [];
             if (textures.length === 0) {
@@ -1224,6 +1926,9 @@ export class PixiBackend implements DisplayBackend {
             }
             sprite.textures = textures;
             sprite.gotoAndStop(spec.startAtEnd ? textures.length - 1 : 0);
+            // One cache entry for the whole atlas (every frame slice shares its single GPU
+            // allocation) — the same convention `loadAnimatedTextures`'s `"sheet"` branch uses.
+            this.applyNodeTextures(node, [{ url: imageUrl, texture }]);
             // Per-frame durations, when the sidecar declares them (the TexturePacker
             // `frames[key].duration` convention, in ms); absent entries fall back to
             // `computeVfxFrame`'s uniform 100ms default.
@@ -1240,12 +1945,22 @@ export class PixiBackend implements DisplayBackend {
             // A startAtEnd node is born already frozen at its final frame — it never plays
             // through and never reports completion (it is an emitter, not a one-shot).
             node.completedFired = spec.startAtEnd === true;
+            this.notifyContentChanged();
           });
         })
         .catch(fail);
     } else {
       const source = spec.source;
-      void this.loadAnimatedTextures(source).then((textures) => {
+      // A VFX one-shot/emitter's texture is registered with `TextureCacheManager` by
+      // `loadAnimatedTextures`'s own `loadAssetTexture` calls the moment each load resolves
+      // (loader-owned registration, not a per-site duty) — a node that KEEPS the result then
+      // `acquire`s it via `applyNodeTextures` below, exactly as token/background art does, so it
+      // counts against the GPU texture budget for as long as this node references it;
+      // `removeVfx`/`tickVfx`'s completion path releases it (never merely destroys the display
+      // node, which would leave the PixiJS `Assets` cache holding the texture GPU-resident for
+      // the tab's life). A node that loses the stale-guard race below simply returns: the loader
+      // already made every entry's url evictable, so no per-site acquire/release is needed here.
+      void this.loadAnimatedTextures(source).then(({ textures, cacheEntries }) => {
         if (this.vfxNodes.get(id) !== node || node.sourceKey !== key) return;
         if (textures.length === 0) {
           fail();
@@ -1253,6 +1968,7 @@ export class PixiBackend implements DisplayBackend {
         }
         sprite.textures = textures;
         sprite.gotoAndStop(spec.startAtEnd ? textures.length - 1 : 0);
+        this.applyNodeTextures(node, cacheEntries);
         const frameMs = source.type === "sheet" ? (source.frameMs ?? []) : [];
         const total = Array.from({ length: textures.length }, (_, i) => frameMs[i] ?? 100).reduce((a, b) => a + b, 0);
         node.anim = {
@@ -1262,11 +1978,14 @@ export class PixiBackend implements DisplayBackend {
           frameCount: textures.length,
         };
         node.completedFired = spec.startAtEnd === true;
+        this.notifyContentChanged();
       }).catch(fail);
     }
   }
 
-  /** `DisplayBackend.removeVfx`: destroy a VFX render node and drop it from `this.vfxNodes`. A
+  /** `DisplayBackend.removeVfx`: destroy a VFX render node, release its texture-cache
+   * references (see `VfxRenderNode.textureUrls`'s doc — a node's texture stays GPU-resident
+   * until this call releases it, mirroring `removeToken`), and drop it from `this.vfxNodes`. A
    * no-op for an unknown `id`.
    * @param id The VFX node id to remove.
    * @example
@@ -1282,6 +2001,8 @@ export class PixiBackend implements DisplayBackend {
     if (!node) return;
     node.container.destroy({ children: true });
     this.vfxNodes.delete(id);
+    const now = Date.now();
+    for (const url of node.textureUrls) this.textureCache.release(url, now);
   }
 
   /** `DisplayBackend.tickVfx`: advance every VFX node's `AnimatedSprite` by `dtMs` via
@@ -1349,6 +2070,36 @@ export class PixiBackend implements DisplayBackend {
     if (layer && g.parent !== layer) layer.addChild(g);
     g.clear();
     paintShape(g, tokenSpec);
+    // Hole rings subtract through a per-shape inverse mask (the fog sheets' mechanism):
+    // rebuilt with the shape so an edited hole list tracks the document, and dropped
+    // entirely when the shape carries no holes. The mask is PARENTED into the shape's own
+    // layer (the fog `litHoles`/`exploredHoles` precedent) so it shares the layer's camera
+    // transform chain with the masked shape — a parentless mask keeps an identity world
+    // transform and the holes would misalign under pan/zoom. It is never drawn itself:
+    // `StencilMask.init` sets `includeInBuild = false` on the mask object (restored by
+    // `reset` when the mask detaches). No transform copy is needed — unlike the fog
+    // cross-fade capture (which renders a DETACHED container and must replicate `world`'s
+    // transform manually), the mask sits in the same subtree as the shape it masks.
+    const holes = tokenSpec.holes ?? [];
+    let mask = this.shapeMasks.get(id);
+    if (holes.length > 0) {
+      if (!mask) {
+        mask = new Graphics();
+        this.shapeMasks.set(id, mask);
+      }
+      if (layer && mask.parent !== layer) layer.addChild(mask);
+      mask.clear();
+      for (const ring of holes) {
+        if (ring.length >= 6) mask.poly(ring).fill({ color: 0xffffff });
+      }
+      g.setMask({ mask, inverse: true });
+    } else {
+      g.mask = null;
+      if (mask) {
+        mask.destroy();
+        this.shapeMasks.delete(id);
+      }
+    }
   }
 
   /** `DisplayBackend.removeShape`: destroy a drawn shape node and drop it from `this.shapes`. A
@@ -1367,6 +2118,11 @@ export class PixiBackend implements DisplayBackend {
     if (g) {
       g.destroy();
       this.shapes.delete(id);
+    }
+    const mask = this.shapeMasks.get(id);
+    if (mask) {
+      mask.destroy();
+      this.shapeMasks.delete(id);
     }
   }
 
@@ -1436,7 +2192,7 @@ export class PixiBackend implements DisplayBackend {
   }
 
   /** `DisplayBackend.drawPings`: redraw the ping-ring overlay — clears it, then strokes one circle
-   * per ring (3px, `0xffd400`, at the ring's own `alpha`).
+   * per ring: a dark outline (`PING_OUTLINE_WIDTH`) with the gold ring (`PING_RING_WIDTH`) on top, both fading with the ring's own `alpha`.
    * @param rings The current ping rings to draw (center, radius, alpha), in draw order.
    * @example
    * ```ts
@@ -1449,30 +2205,82 @@ export class PixiBackend implements DisplayBackend {
   drawPings(rings: PingRing[]): void {
     this.pingGraphics.clear();
     for (const r of rings) {
-      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: 3, color: 0xffd400, alpha: r.alpha });
+      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: PING_OUTLINE_WIDTH, color: PING_OUTLINE_COLOR, alpha: PING_OUTLINE_ALPHA * r.alpha });
+      this.pingGraphics.circle(r.x, r.y, r.radius).stroke({ width: PING_RING_WIDTH, color: 0xffd400, alpha: r.alpha });
     }
   }
 
-  /** `DisplayBackend.drawEmotes`: redraw the emote-glyph overlay — destroys the previous
-   * frame's `Text` children, then adds one centered glyph per emote (fontSize 48,
-   * `sans-serif`, at the glyph's own `alpha`).
-   * @param glyphs The current emote glyphs to draw (anchor, glyph(s), alpha), in draw order.
+  /** `DisplayBackend.drawEmotes`: redraw the emote overlay — destroys the previous frame's
+   * `Text` children, then adds one node per overlay, styled by its own `kind` (`EmoteKind`'s
+   * own doc): `"glyph"` (a player's 1-4-emoji emote) draws at `GLYPH_FONT_SIZE`, single-line,
+   * never wrapped;
+   * `"caption"` (server-authored prose, e.g. a region trigger's `ScrollingText`) draws smaller,
+   * at `CAPTION_FONT_SIZE`, word-wrapped to `EMOTE_WRAP_WIDTH` and centered — bounded to a
+   * roughly-one-token-tall block because the text it receives is ALREADY display-truncated by
+   * `EmoteView.add` (`MAX_OVERLAY_DISPLAY_CHARS`). Anchored bottom-center (`(0.5, 1)`): `g.y`
+   * is the token's TOP edge (`RenderEngine.addEmote`'s own doc), so the block's bottom sits
+   * there and it grows UPWARD as its height varies with wrapped line count — a center anchor
+   * would instead render half of any multi-line caption down over the token.
+   * @param glyphs The current emote overlays to draw (anchor, text, kind, alpha), in draw order.
    * @example
    * ```ts
    * import { PixiBackend } from "@shadowcat/render";
    *
    * declare const backend: PixiBackend;
-   * backend.drawEmotes([{ x: 0, y: 0, emote: "😀", alpha: 0.8 }]);
+   * backend.drawEmotes([{ x: 0, y: 0, emote: "😀", kind: "glyph", alpha: 0.8 }]);
    * ```
    */
   drawEmotes(glyphs: EmoteGlyph[]): void {
     for (const child of this.emoteLayer.removeChildren()) child.destroy();
     for (const g of glyphs) {
-      const t = new Text({ text: g.emote, style: { fontSize: 48, fontFamily: "sans-serif" } });
-      t.anchor.set(0.5);
+      const t = new Text({
+        text: g.emote,
+        style:
+          g.kind === "caption"
+            ? {
+                fontSize: CAPTION_FONT_SIZE,
+                fontFamily: "sans-serif",
+                wordWrap: true,
+                wordWrapWidth: EMOTE_WRAP_WIDTH,
+                // Wraps inside a word too: word-boundary-only wrapping leaves an unbroken run
+                // (a pasted token, a space-free language) on one line whose width grows past
+                // `EMOTE_WRAP_WIDTH` unbounded by it.
+                breakWords: true,
+                align: "center",
+              }
+            : { fontSize: GLYPH_FONT_SIZE, fontFamily: "sans-serif" },
+      });
+      // Bottom-center: g.y is the token's top edge, so the block grows upward from it.
+      t.anchor.set(0.5, 1);
       t.position.set(g.x, g.y);
       t.alpha = g.alpha;
       this.emoteLayer.addChild(t);
+    }
+  }
+  /** `DisplayBackend.drawRulers`: redraw the remote shared-ruler overlay — clears it, then per
+   * ruler strokes the polyline (3px, the ruler's own `color`) and marks its last vertex with a
+   * filled dot; a single-vertex ruler draws as the dot alone.
+   * @param rulers The live remote rulers to draw (sender, vertices, color), in draw order.
+   * @example
+   * ```ts
+   * import { PixiBackend } from "@shadowcat/render";
+   *
+   * declare const backend: PixiBackend;
+   * backend.drawRulers([{ user: "u1", origin: "conn-1", points: [[0, 0], [10, 0]], color: 0x4fc3f7 }]);
+   * ```
+   */
+  drawRulers(rulers: RemoteRulerPath[]): void {
+    this.rulerGraphics.clear();
+    for (const r of rulers) {
+      const [first, ...rest] = r.points;
+      if (!first) continue;
+      if (rest.length > 0) {
+        this.rulerGraphics.moveTo(first[0], first[1]);
+        for (const p of rest) this.rulerGraphics.lineTo(p[0], p[1]);
+        this.rulerGraphics.stroke({ width: 3, color: r.color, alpha: 0.9 });
+      }
+      const last = r.points[r.points.length - 1];
+      this.rulerGraphics.circle(last[0], last[1], 5).fill({ color: r.color, alpha: 0.9 });
     }
   }
   /** `DisplayBackend.setLighting`: repaint the lighting overlay. First the darkness sheet:
@@ -1488,7 +2296,8 @@ export class PixiBackend implements DisplayBackend {
    * and performs no grid-kind math of its own): a black darkening fill (`c.alpha`, skipped when
    * `0`), a tinted fill (`c.tint` at `c.tintAlpha`, skipped when `0`), and — when
    * `c.desaturate` — a flat neutral-gray wash (`0x808080` at `0.18` alpha) approximating
-   * desaturation for a darkvision-only cell. Empty `darkness` and `cells` clear the overlay
+   * desaturation for a darkvision-only cell. A cell's `colorWash` adds one more tinted fill and
+   * its `outline` a stroke-only polygon over the same corners. Empty `darkness` and `cells` clear the overlay
    * entirely (no lighting effect); a cell with fewer than 3 corners is skipped (degenerate
    * geometry, nothing to fill), as is a darkness polygon with fewer than 3 vertices.
    * @param frame The resolved per-cell lighting to paint.
@@ -1527,6 +2336,10 @@ export class PixiBackend implements DisplayBackend {
       // buys a fill that needs no filter, mask, or extra render target.
       // TODO: replace with a masked ColorMatrixFilter over the scene layers for true desaturation.
       if (c.desaturate) this.lightingGraphics.poly(poly).fill({ color: 0x808080, alpha: 0.18 });
+      // A treatment composes on top of the band darkening: a wash is one more tinted fill, an
+      // outline a stroke-only polygon. Only cells whose hint names them draw anything extra.
+      if (c.colorWash) this.lightingGraphics.poly(poly).fill({ color: c.colorWash.color, alpha: c.colorWash.opacity });
+      if (c.outline) this.lightingGraphics.poly(poly).stroke({ color: c.outline.color, width: 2 });
     }
   }
 
@@ -1713,13 +2526,41 @@ export class PixiBackend implements DisplayBackend {
  * ```
  */
 function paintShape(g: Graphics, tokenSpec: Omit<ShapeNodeSpec, "layer">): void {
-  const p = tokenSpec.points;
+  paintRing(g, tokenSpec.points, tokenSpec.closed);
+  // Compound additive rings are always closed fills (a region is always an area).
+  for (const ring of tokenSpec.extraParts ?? []) paintRing(g, ring, true);
+  if (tokenSpec.fill) g.fill({ color: tokenSpec.fill.color, alpha: tokenSpec.fill.alpha });
+  const stroke = tokenSpec.stroke;
+  const dash = stroke?.dash;
+  if (stroke && dash) {
+    // Pixi has no dash style: stroke each dash polyline as its own subpath of a fresh path.
+    g.beginPath();
+    const rings = [tokenSpec.points, ...(tokenSpec.extraParts ?? [])];
+    rings.forEach((ring, i) => {
+      for (const d of dashPath(ring, i > 0 || tokenSpec.closed, dash.on, dash.off)) paintRing(g, d, false);
+    });
+    g.stroke({ width: stroke.width, color: stroke.color });
+  } else if (stroke) g.stroke({ width: stroke.width, color: stroke.color });
+}
+
+/** Trace one ring onto `g` without filling or stroking — one shape primitive per ring, so a
+ * compound shape's additive rings share the caller's single fill/stroke.
+ * @param g The graphics context to trace into.
+ * @param p The ring's flat point list (`[x0, y0, x1, y1, ...]`); fewer than two points traces nothing.
+ * @param closed Whether the ring is closed back to its first point.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * import { Graphics } from "pixi.js";
+ * const g = new Graphics();
+ * paintRing(g, [0, 0, 10, 0, 10, 10], false);
+ * ```
+ */
+function paintRing(g: Graphics, p: number[], closed: boolean): void {
   if (p.length < 4) return; // need at least two points
   g.moveTo(p[0], p[1]);
   for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
-  if (tokenSpec.closed) g.closePath();
-  if (tokenSpec.fill) g.fill({ color: tokenSpec.fill.color, alpha: tokenSpec.fill.alpha });
-  if (tokenSpec.stroke) g.stroke({ width: tokenSpec.stroke.width, color: tokenSpec.stroke.color });
+  if (closed) g.closePath();
 }
 
 /** Paint the three-state fog (unexplored darkest / explored dimmed / visible clear) onto the
@@ -1786,6 +2627,10 @@ export async function createPixiBackend(
     autoDensity: true,
     background: opts.background,
     preference: "webgl",
+    // The engine draws only when something changed and then idles. WebKit recomposites an idle
+    // canvas from the live drawing buffer, which a presented frame leaves cleared unless it is
+    // preserved, so without this the map and walls vanish from a WebKit capture of the canvas.
+    preserveDrawingBuffer: true,
   });
   // RenderEngine's idle-skip ticker calls PixiBackend.render() itself; without removing
   // TickerPlugin's own auto-render listener (installed by `Application.init` via

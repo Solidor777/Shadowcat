@@ -5,6 +5,7 @@
   // (no senses vs. inherit) and owns the dispatch, so the raw-`old` OCC pre-image read stays
   // at the call site that knows the document path.
   import { getAppContext } from "./appContext";
+  import Select from "./Select.svelte";
   import type { VisionAssignment, VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -98,18 +99,17 @@
 <div class="vision-assignments">
   {#each value as assignment, i (i)}
     <div class="vision-row" data-testid="vision-row">
-      <select
-        data-testid="vision-mode-{i}"
-        aria-label={t("actors.visionMode")}
+      <Select
+        testid="vision-mode-{i}"
+        label={t("actors.visionMode")}
+        options={[
+          ...modes.map((m) => ({ value: m.id, label: m.name })),
+          ...(modeOptions.includes(assignment.mode) ? [] : [{ value: assignment.mode, label: assignment.mode }]),
+        ]}
         value={assignment.mode}
         {disabled}
-        onchange={(e) => commitRow(i, { mode: e.currentTarget.value })}
-      >
-        {#each modes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-        {#if !modeOptions.includes(assignment.mode)}
-          <option value={assignment.mode}>{assignment.mode}</option>
-        {/if}
-      </select>
+        onchange={(next) => commitRow(i, { mode: next })}
+      />
       <input
         type="number"
         min="0"
@@ -135,16 +135,15 @@
   .vision-assignments {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .vision-row {
     display: flex;
     flex-direction: row;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     align-items: center;
   }
   .vision-assignments input,
-  .vision-assignments select,
   .vision-assignments button {
     min-height: 32px;
 

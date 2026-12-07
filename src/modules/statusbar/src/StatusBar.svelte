@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { getAppContext, Surface } from "@shadowcat/ui-kit";
+  import { getAppContext, Surface, Icon, ICONS } from "@shadowcat/ui-kit";
   import PerfStats from "./PerfStats.svelte";
   const ctx = getAppContext();
   const { role } = ctx;
   let unlocked = $state(false);
 
   /** Unlock this device's `AudioContext` from the click gesture, then swap to the mute toggle.
+   * The unlock button also returns whenever `AudioApi.needsGesture` is `true` (the browser
+   * refused playback or an interrupted context did not resume), and this same handler is the
+   * retry.
    * @example
    * ```
    * // component handler; exercised through `StatusBar.test.ts`'s unlock-click case
@@ -18,16 +21,22 @@
 </script>
 
 <footer class="statusbar">
-  <span>{role}</span>
-  {#if !unlocked}
-    <button type="button" data-testid="audio-unlock" onclick={unlock}>{ctx.t("statusbar.audio.enable")}</button>
+  <span>{ctx.t("statusbar.role", { role: ctx.t("role." + role) })}</span>
+  {#if !unlocked || ctx.audio.needsGesture}
+    <button
+      type="button"
+      class="audio-unlock"
+      class:needs-gesture={ctx.audio.needsGesture}
+      data-testid="audio-unlock"
+      onclick={unlock}
+    >{ctx.t("statusbar.audio.enable")}</button>
   {:else}
     <button
       type="button"
       data-testid="audio-mute-toggle"
       aria-label={ctx.t(ctx.audio.channels.master.muted ? "statusbar.audio.unmute" : "statusbar.audio.mute")}
       onclick={() => ctx.audio.setChannel("master", { muted: !ctx.audio.channels.master.muted })}
-    >{ctx.audio.channels.master.muted ? "🔇" : "🔊"}</button>
+    ><Icon svg={ctx.audio.channels.master.muted ? ICONS.muted : ICONS.audio} /></button>
   {/if}
   <PerfStats />
   <div class="dock"><Surface contract="shadowcat.surface:panel-dock" /></div>
@@ -37,23 +46,25 @@
   .statusbar {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     padding: 0 var(--space-3);
     height: 100%;
   }
-  /* The row is a fixed `2rem` grid track (`Layout.svelte`); unlike the toolrail's `1fr` row
-   * it carries no growth cap, so a button left at UA default sizing (unset font/padding/border)
-   * renders a few px taller than the track and overflows the grid past 100vh. Inheriting the
-   * row's own font-size and using compact padding keeps every statusbar button inside it. */
+  /* The row is a grid track (`Layout.svelte`) of `--statusbar-height` on a fine pointer and of at least
+   * `--input-height-coarse` on a coarse one, in the expanded and the compact grid alike; the layout's
+   * status bar cell clips overflow, so a button taller than the track would be cut off. The global
+   * button rule supplies the font and the coarse-pointer min-height; the compact padding and unit
+   * line-height here keep a fine-pointer button inside the row. */
   .statusbar button {
-    font: inherit;
     line-height: 1;
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    color: inherit;
-    cursor: pointer;
+  }
+  /* The unlock button is a quiet text button until the browser refuses playback; then it returns to
+   * the global outlined look to ask for the gesture. */
+  .statusbar .audio-unlock:not(.needs-gesture) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
   }
   .dock {
     margin-left: auto;

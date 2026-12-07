@@ -17,6 +17,7 @@ import type { TurnRecord } from "./TurnRecord";
  * let history = CombatHistoryEngine::default();
  * assert!(history.records.is_empty());
  * assert_eq!(history.cursor, 0);
+ * assert_eq!(history.dropped, 0);
  * ```
  */
 export type CombatHistoryEngine = { 
@@ -27,4 +28,10 @@ records: Array<TurnRecord>,
 /**
  * Index of the record describing the current turn (`0` when empty).
  */
-cursor: number, };
+cursor: number, 
+/**
+ * How many of the oldest records retention has evicted over the combat's life. `0` means
+ * `records[0]` is the combat's first record, so round 1 is complete exactly when this is `0`.
+ * A body without the key reads as `0`.
+ */
+dropped: number, };

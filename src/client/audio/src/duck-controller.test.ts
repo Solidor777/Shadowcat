@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { DEFAULT_DUCK_DEPTH as CORE_DEFAULT_DUCK_DEPTH } from "@shadowcat/core";
 import { approach, DuckControllerImpl, DEFAULT_DUCK_DEPTH } from "./duck-controller";
 
 describe("approach", () => {
@@ -16,6 +17,10 @@ describe("approach", () => {
 describe("DuckControllerImpl", () => {
   it("reports gain 1 at rest", () => {
     expect(new DuckControllerImpl().gain).toBe(1);
+  });
+
+  it("starts at the depth core defines as the default", () => {
+    expect(new DuckControllerImpl().depth).toBe(CORE_DEFAULT_DUCK_DEPTH);
   });
 
   it("reports the constructor's depth and a clamped setDepth", () => {

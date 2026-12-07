@@ -1,27 +1,37 @@
-import { EMPTY_FOOTPRINTS, PRESETS, fpsCapToTickerValue } from "@shadowcat/core";
-import type { ReadableDocuments, AssetResolver, FootprintLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
+import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveViewedScene, resolveSceneSettings, resolveTokenBox, sceneShowsWalls } from "@shadowcat/core";
+import type { ReadableDocuments, WireDocument, SceneEngine, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
-import type { VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
-import type { TokenTweenConfig } from "./easing";
+import type { GridPreview, CameraTransform, VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
+import type { EasingMode, TokenTweenConfig } from "./easing";
 import { computeFogBlendFactor, chooseVisionSample } from "./fog-blend";
 import { blendLightCells, lightSampleCells, lightSampleCellKeys } from "./light-sweep";
-import { holdLightingCells, unionLightingInputs } from "./lighting";
-import { Camera } from "./camera";
+import { holdLightingCells, parseRenderHint, unionLightingInputs, type VisionTreatments } from "./lighting";
+import { Camera, type PanTarget } from "./camera";
+import type { FitRect } from "./fit";
 import { Compositor } from "./compositor";
-import { Grid, type GridSpec } from "./grid";
+import { isTokenRevealed } from "./reveal";
+import { Grid, DEFAULT_GRID_OPACITY, type GridSpec } from "./grid";
 import { LayerRegistry } from "./layers";
 import { Lighting, type LightingFrame, type LitDrawCell } from "./lighting";
 import { SceneReconciler } from "./reconciler";
-import { TokenView } from "./token-view";
+import { TokenView, type TokenOwnerRingHost } from "./token-view";
 import { DrawingView } from "./drawing-view";
 import { TemplateView } from "./template-view";
 import { WallView } from "./wall-view";
 import { RegionView } from "./region-view";
 import { LightView } from "./light-view";
 import { PingView } from "./ping-view";
-import { EmoteView } from "./emote-view";
+import { EmoteView, type EmoteKind } from "./emote-view";
+import { RemoteRulerView } from "./remote-ruler-view";
 import { VfxView } from "./vfx-view";
+
+/** Stroke color of the authored-rectangle outline, `0xRRGGBB` (amber), fixed rather than themed so
+ * it stays distinct from the grid lines under every theme. */
+const BOUNDS_OUTLINE_COLOR = 0xd9a441;
+/** How long `panToToken` with `flash` keeps the selection highlight on the token, in milliseconds.
+ * Long enough for the eye to land after the camera tween, short enough to read as a cue. */
+const TOKEN_FLASH_MS = 1500;
 
 /** Rasterize a flat `[i,j,…]` explored-cell list into one shape polygon per cell, via the active
  * `grid`'s own corner geometry — square on a square grid, hexagon on a hex grid. The fog shader
@@ -46,6 +56,42 @@ function cellsToRects(cells: number[], grid: Grid): Polygon[] {
     rects.push({ points: corners.flatMap((p) => [p.x, p.y]) });
   }
   return rects;
+}
+
+/** Splits a flat `[x0,y0,x1,y1,…]` list into points; a trailing unpaired value is dropped.
+ * @param flat The flat coordinate list.
+ * @returns One point per pair.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * pointPairs([0, 1, 2, 3]); // [{ x: 0, y: 1 }, { x: 2, y: 3 }]
+ * ```
+ */
+function pointPairs(flat: number[]): Point[] {
+  const out: Point[] = [];
+  for (let k = 0; k + 1 < flat.length; k += 2) out.push({ x: flat[k], y: flat[k + 1] });
+  return out;
+}
+
+/** The axis-aligned bounding box of a point set.
+ * @param points The points.
+ * @returns The box, or `null` for an empty set.
+ * @example
+ * ```
+ * // module-private helper; not exported from @shadowcat/render
+ * boundingBox([{ x: 0, y: 0 }, { x: 4, y: 2 }]); // { x: 0, y: 0, w: 4, h: 2 }
+ * ```
+ */
+function boundingBox(points: Point[]): FitRect | null {
+  if (points.length === 0) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of points) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** Handle to a scene subscription (structurally matches @shadowcat/core's). */
@@ -92,6 +138,10 @@ export interface RenderEngineOpts {
   gridColor?: number;
   /** Injected SceneDerived subscribe (from WorldSession via AppContext). */
   subscribeScene?: SubscribeScene;
+  /** Whether the first camera fit of a viewed scene waits for a `vision` frame (default `true`).
+   * A fogged viewer waits so it never fits to the pre-frame unfogged default; a host whose viewer
+   * is never fogged (the GM) passes `false` so the fit cannot wait on a frame that does not come. */
+  fitWaitsForVision?: boolean;
   /** Called when a derived frame is applied (host observability hook); carries the applied
    * visibility so the host can surface the fog mode. */
   onDerivedApplied?: (input: VisibilityInput) => void;
@@ -100,12 +150,29 @@ export interface RenderEngineOpts {
    * suffix, or a plain distance) reaches anything outside the canvas, since the label itself
    * renders only as `DisplayBackend`-drawn canvas content with no other DOM presence. */
   onMeasureDrawn?: (label: string) => void;
+  /** Called after every camera transform push (host observability hook) with the scene point at
+   * the viewport center — how a host surfaces where the camera looks, which otherwise exists
+   * only as a WebGL transform. */
+  onCameraApplied?: (center: Point) => void;
+  /** Called after every camera transform push with the transform just applied
+   * (`screen = scene * scale + offset`) — how a host mirrors the camera into DOM that must stay
+   * anchored to scene points (a stage overlay), since the transform otherwise exists only on the
+   * backend's world container. */
+  onTransformApplied?: (transform: CameraTransform) => void;
+  /** Called after every applied fog mask (a derived frame, the GM fog preview, and each vision
+   * sweep step) — the signal a host re-asks {@link RenderEngine.isTokenRevealed} on, since the
+   * mask exists only as backend state. */
+  onVisibilityApplied?: () => void;
   /** Called on every painted lighting frame (host observability hook) with the frame the
    * backend was handed and whether a carried-light sweep is in flight — so a host can surface
    * "the lighting overlay changed mid-walk" without reading WebGL pixels. */
   onLightingApplied?: (frame: LightingFrame, sweeping: boolean) => void;
+  /** Resolves a `custom` render hint's treatment name to the registered `VisionTreatmentMeta`
+   * (Stage → the `VISION_TREATMENT_CONTRACT` contributions). Absent ⇒ every `custom` hint
+   * resolves to no treatment. */
+  visionTreatments?: VisionTreatments;
   /** Which scene to render/scene-filter by. From the host (Stage → `ctx.viewedSceneId`).
-   * Absent ⇒ the first scene, preserving single-scene behavior. */
+   * Absent ⇒ `resolveViewedScene` over `store`. */
   viewedSceneId?: () => string | null;
   /** Which level (of the viewed scene) to additionally scope by. From the host (Stage →
    * `ctx.viewedLevel`). Absent ⇒ every level, preserving pre-levels behavior. Also threaded
@@ -126,6 +193,30 @@ export interface RenderEngineOpts {
    * other-level token is absent entirely. `true` additionally renders every other-level token
    * on the viewed scene, ghosted (`TokenView`'s `GHOST_FX`). */
   ghostOtherLevels?: () => boolean;
+  /** Whether this viewer may see a token's facing-vision wedge (Stage → owner-or-GM). Absent ⇒
+   * no wedge is ever drawn, so another creature's facing is never revealed. */
+  facingWedgeVisible?: (doc: WireDocument) => boolean;
+  /** The server's resolved token nameplates and bars (Stage → `ctx.bars`). The engine computes
+   * no visibility and evaluates no formula: `TokenView` reads what the server delivered. Absent
+   * ⇒ nothing delivered, so no nameplate or bar draws. A new frame carries no store commit, so
+   * the host must call {@link RenderEngine.reapplyBars} to re-project. */
+  bars?: () => BarsLookup;
+  /** The ids of the viewed scene's tokens this viewer owns (Stage → `ownedTokenIds`). A fogged
+   * viewer with nothing revealed yet fits to these tokens. Absent ⇒ none. */
+  ownedTokenIds?: () => readonly string[];
+  /** The initial colour of the default token image, packed `0xRRGGBB` (Stage → the theme's muted
+   * text colour); `setThemeColors` replaces it on a theme swap. Absent ⇒ the silhouette's own ring colour. */
+  mutedColor?: number;
+  /** The SVG text of the default token image (Stage → the ui-kit's `ICONS.defaultToken`): a
+   * `viewBox="0 0 256 256"` document filled with `currentColor`. Absent ⇒ tokens with no picture
+   * and hidden-identity tokens draw the grey disc without an image. */
+  defaultTokenArtSvg?: string;
+  /** Where the viewer's "mine" ring comes from (Stage → ownership and the viewer's user colour).
+   * Absent ⇒ no token draws the ring. */
+  ownerRing?: TokenOwnerRingHost;
+  /** The localized label drawn for a delivered nameplate that names nothing (Stage → the
+   * `token.nameplateFallback` message). Absent ⇒ an empty label. */
+  nameplateFallbackLabel?: () => string;
   /** Resolves an asset id to its playable VFX source (the host's tag/derived-sheet lookup
    * through `@shadowcat/core`'s `resolveVfxSource`) — the render package stays resolver-free
    * for VFX exactly as it already is for token art. Absent ⇒ every VFX node fails closed (no
@@ -156,7 +247,17 @@ export interface ThemeColors {
   background?: number;
   /** The grid line color, packed `0xRRGGBB`. */
   gridColor?: number;
+  /** The colour of the default token image, packed `0xRRGGBB` (the theme's muted text colour). */
+  mutedColor?: number;
 }
+
+/** How long a scene's content stays hidden waiting for its background and token pictures before
+ * it is shown regardless, in milliseconds; whatever has not loaded yet appears as it arrives. */
+export const STAGE_REVEAL_TIMEOUT_MS = 8000;
+
+/** How a scene's reveal ended: every first-frame picture loaded, at least one failed to load, or
+ * the wait ran out first. */
+export type RevealOutcome = "loaded" | "failed" | "timeout";
 
 /** Orchestrates the render model over a DisplayBackend: layers, camera, grid, and
  * the store-driven reconciler. Framework- and Pixi-free (the backend is injected). */
@@ -177,10 +278,25 @@ export class RenderEngine implements SceneToolHost {
   private readonly lighting: Lighting;
   /** Reassignable: the active scene's grid drives snapping + lines. */
   private grid: Grid;
+  /** The scene's stored grid spec, as last passed to the constructor or `setGrid`; the active
+   * `grid` is this stored spec with the preview's cell size laid over it while a preview is open. */
+  private gridSpec: GridSpec;
+  /** The open grid-edit draft, or `null`; see `previewGrid`. */
+  private gridPreview: GridPreview | null = null;
+  /** The active grid's line opacity, `0..1`; 0 draws no grid lines. */
+  private gridOpacity: number;
   /** Scene-level snap-to-grid toggle; default enabled. Disabled makes `snap`
    * identity — grid RENDERING is unaffected, only the snap call chain every tool inherits
    * via `ctx.scene.snap`. */
   private snapEnabled = true;
+  /** Which lattice point `snap` resolves to while `snapEnabled` — `"center"` (default) via
+   * `Grid.snap`, `"vertex"` via `Grid.snapVertex`, `"edge"` via `Grid.snapEdge`. An orthogonal axis to `snapEnabled`:
+   * the mode selects the snap TARGET, never whether a snap happens. Pushed by the host
+   * through {@link setSnapMode}; every `ctx.scene.snap` caller inherits it. */
+  private snapMode: SnapMode = "center";
+  /** The easing curve the world's token-move animation resolved to ({@link setAnimation});
+   * camera pans reuse it so a world's chosen move easing governs both. */
+  private animationEasing: EasingMode = "easeInOut";
   /** Diffs the store's `scene`/background doc into backend nodes; one of the six views
    * {@link start}/{@link reapplyViewedScene} re-run per store commit or scene switch. */
   private readonly reconciler: SceneReconciler;
@@ -210,9 +326,21 @@ export class RenderEngine implements SceneToolHost {
   private lastVfxCount = 0;
   /** Whether emote glyphs were drawn last frame, so the ticker stops redrawing once idle. */
   private emotesActive = false;
+  /** Remote shared-ruler state, ticked each frame; drives `DisplayBackend.drawRulers`. */
+  private readonly remoteRulers = new RemoteRulerView();
+  /** Whether remote rulers were drawn last frame, so the ticker stops redrawing once idle. */
+  private rulersActive = false;
   /** Resolved grid line color (0xRRGGBB) — `opts.gridColor`, or the default slate.
    * Reassignable at runtime via {@link RenderEngine.setThemeColors} (a theme swap). */
   private gridColor: number;
+  /** The authored play-area size whose outline is shown, or `null` for none; set by
+   * {@link setAuthoredBounds}. */
+  private authoredBounds: {
+    /** Authored width, in grid cells. */
+    width: number;
+    /** Authored height, in grid cells. */
+    height: number;
+  } | null = null;
   /** Current CSS-pixel viewport size, set by {@link setViewport}; feeds the visible-scene-rect
    * computation in {@link redrawGrid}. */
   private viewport = { width: 0, height: 0 };
@@ -248,6 +376,15 @@ export class RenderEngine implements SceneToolHost {
   /** Highest computed_at_seq applied to the mask; guards against regressing to an
    * older derived frame (latest-wins). */
   private lastAppliedSeq = -1;
+  /** Whether `lastInput` is the vision of the viewed scene: a `vision` frame has been received
+   * (applied or still watermark-deferred), or a scene switch re-filtered a cached unfogged payload.
+   * A fogged viewer's fit waits for it so it never fits to the pre-frame `mode:"all"` default or to
+   * the previous scene's fog. {@link reapplyViewedScene} resets it. */
+  private visionSeen = false;
+  /** The scene id the camera was last auto-fitted to, so each viewed scene fits once. */
+  private fittedScene: string | null = null;
+  /** The background asset id of the viewed scene when {@link fittedScene} was fitted; a change refits. */
+  private fittedBackground: string | null = null;
   /** The last derived visibility, re-rendered when the GM fog preview toggles. */
   private lastInput: VisibilityInput = { mode: "all", visible: [], explored: [], perceived: [] };
   /** Ids of tokens the latest applied `vision` frame reports as perceived ONLY through a
@@ -324,8 +461,8 @@ export class RenderEngine implements SceneToolHost {
    * STOP, this one the cells seen from the START, and the sweeping line of sight runs between
    * them. Cleared when the last vision sweep ends. */
   private lightingBeforeSweep: LightingInput | null = null;
-  /** Resolved viewed scene, falling back to the first scene so single-scene tests/hosts are
-   * unaffected. The single definition every view + reconciler + fog filter reads.
+  /** Resolved viewed scene, deferring to `resolveViewedScene` when the host supplies no
+   * `RenderEngineOpts.viewedSceneId`. The single definition every view + reconciler + fog filter reads.
    * @returns The viewed scene's document id, or `null` when no scene document exists yet.
    * @example
    * ```
@@ -334,7 +471,7 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   private readonly viewedScene = (): string | null =>
-    this.opts.viewedSceneId?.() ?? this.opts.store.query("scene")[0]?.id ?? null;
+    this.opts.viewedSceneId?.() ?? resolveViewedScene(this.opts.store);
   /** Resolved viewed level, falling back to `null` (every level) so pre-levels tests/hosts are
    * unaffected. The single definition every level-scoped view reads.
    * @returns The viewed level id, or `null` for every level.
@@ -345,6 +482,21 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   private readonly viewedLevel = (): string | null => this.opts.viewedLevel?.() ?? null;
+  /** Whether the wall layer draws every wall: the viewed scene's `wallsVisible` is `true`, or the
+   * active tool reveals walls (`SceneTool.revealsWalls`, set only by the GM-only wall tool). An
+   * absent scene or flag is off, and the layer then draws door walls only. Reads the scene document, so a flag edit reaches the layer through the
+   * store subscription's `walls.reconcile()`.
+   * @returns `true` when the wall layer draws every wall.
+   * @example
+   * ```ts
+   * const drawn = this.wallsShown();
+   * ```
+   */
+  private readonly wallsShown = (): boolean => {
+    const id = this.viewedScene();
+    const scene = id === null ? undefined : this.opts.store.get(id);
+    return sceneShowsWalls(scene?.engine as SceneEngine | undefined) || this.activeTool?.revealsWalls === true;
+  };
   /** Resolves the live per-device performance budget. Absent `opts.performance` ⇒
    * `PRESETS.quality` with `idleSkip: false` (legacy/test callers keep today's unconditional
    * per-tick render).
@@ -360,6 +512,16 @@ export class RenderEngine implements SceneToolHost {
   /** Set by the dirty-tracking backend wrapper on every draw call; consumed and cleared by the
    * idle-skip ticker branch. Starts `true` so the very first tick always renders. */
   private dirty = true;
+  /** The viewed scene id the current reveal wait belongs to; `undefined` before the first arm. */
+  private revealScene: string | null | undefined = undefined;
+  /** Bumped on every arm and on destroy; a settle or timeout carrying an older value is stale. */
+  private revealGen = 0;
+  /** The pending `STAGE_REVEAL_TIMEOUT_MS` timer of the current reveal wait, if any. */
+  private revealTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Listeners registered through `onReveal`. */
+  private readonly revealListeners = new Set<(outcome: RevealOutcome) => void>();
+  /** Listeners registered through `onHold`. */
+  private readonly holdListeners = new Set<() => void>();
   /** EMA-smoothed ticker rate, `null` until the first sample (its own doc names the smoothing
    * window: ~30 ticks). */
   private statsFpsEma: number | null = null;
@@ -384,7 +546,9 @@ export class RenderEngine implements SceneToolHost {
    * eagerly, so calling a `SceneToolHost` method (`snap`, `setGrid`, `dispatchPointerDown`,
    * …) before {@link start} never fails from a missing field. `opts.backend` is wrapped in
    * `wrapDirtyTracking` (the idle-skip dirty flag's one seam) and handed to every constructed
-   * sub-object as `this.backend` — no layer containers are
+   * sub-object as `this.backend`. It also registers a content-changed listener on the backend
+   * (`setContentChangedListener`) that marks the engine dirty, so a texture or frame attach that
+   * resolves after its draw call still repaints an idle-skipping frame loop. No layer containers are
    * created and no reconcile pass runs yet; call `start()` once to make output visible.
    * @param opts Backend, document source, and grid to render; see {@link RenderEngineOpts}.
    * @example
@@ -397,11 +561,22 @@ export class RenderEngine implements SceneToolHost {
    */
   constructor(private readonly opts: RenderEngineOpts) {
     this.backend = wrapDirtyTracking(opts.backend, () => { this.dirty = true; });
+    // A texture attach that resolves after its draw call is not a synchronous backend call, so
+    // `wrapDirtyTracking` never sees it; the backend reports it through this listener instead.
+    opts.backend.setContentChangedListener?.(() => { this.dirty = true; });
+    this.gridSpec = opts.grid;
     this.grid = new Grid(opts.grid);
+    this.gridOpacity = opts.grid.opacity ?? DEFAULT_GRID_OPACITY;
     this.gridColor = opts.gridColor ?? 0x3a3a4a;
     this.reconciler = new SceneReconciler(opts.store, opts.assets, this.backend, this.viewedScene);
-    this.tokens = new TokenView(opts.store, opts.assets, this.backend, this.viewedScene, this.viewedLevel, () => opts.footprints?.() ?? EMPTY_FOOTPRINTS, () => this.perceived, opts.selectedTokens, () => opts.ghostOtherLevels?.() ?? false, () => this.perf().tokenFx, () => this.perf().reducedMotion);
+    this.tokens = new TokenView(opts.store, opts.assets, this.backend, this.viewedScene, this.viewedLevel, () => opts.footprints?.() ?? EMPTY_FOOTPRINTS, () => this.perceived, opts.selectedTokens, () => opts.ghostOtherLevels?.() ?? false, () => this.perf().tokenFx, () => this.perf().reducedMotion, opts.facingWedgeVisible, {
+      lookup: () => opts.bars?.() ?? EMPTY_BARS,
+      enabled: () => this.perf().nameplatesAndBars,
+      fallbackLabel: () => opts.nameplateFallbackLabel?.() ?? "",
+    }, opts.ownerRing);
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
+    if (opts.defaultTokenArtSvg !== undefined) this.backend.setDefaultTokenArt?.(opts.defaultTokenArtSvg);
+    if (opts.mutedColor !== undefined) this.tokens.setDefaultArtColor(opts.mutedColor);
     this.vfxView = new VfxView(
       opts.store,
       this.backend,
@@ -417,11 +592,11 @@ export class RenderEngine implements SceneToolHost {
     );
     this.drawings = new DrawingView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
     this.templates = new TemplateView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
-    this.walls = new WallView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
-    this.regions = new RegionView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
+    this.walls = new WallView(opts.store, this.backend, this.viewedScene, this.viewedLevel, this.wallsShown);
+    this.regions = new RegionView(opts.store, this.backend, this.viewedScene, this.viewedLevel, (id) => this.tokens.transformOf(id));
     this.lights = new LightView(opts.store, this.backend, this.viewedScene, this.viewedLevel);
-    this.compositor = new Compositor(this.backend);
-    this.lighting = new Lighting(this.backend, (frame) => opts.onLightingApplied?.(frame, this.lightSweeps.size > 0));
+    this.compositor = new Compositor(this.backend, () => this.opts.onVisibilityApplied?.());
+    this.lighting = new Lighting(this.backend, (frame) => opts.onLightingApplied?.(frame, this.lightSweeps.size > 0), opts.visionTreatments);
   }
 
   /** Wires the engine to its backend and store. In order: creates the backend's layer
@@ -459,6 +634,7 @@ export class RenderEngine implements SceneToolHost {
     this.walls.reconcile();
     this.regions.reconcile();
     this.lights.reconcile();
+    this.armReveal();
     this.unsubscribe = this.opts.store.subscribe(() => {
       this.reconciler.reconcile();
       this.tokens.reconcile();
@@ -468,10 +644,17 @@ export class RenderEngine implements SceneToolHost {
       this.walls.reconcile();
       this.regions.reconcile();
       this.lights.reconcile();
+      this.armReveal();
       this.flushPendingDerived();
     });
     this.backend.startTicker((dt) => {
+      this.fitOnFirstFrame();
+      // Camera tween first, so a tracked token's pan reads the position the token animator
+      // advanced on the PREVIOUS tick and then both land in this frame's render together.
+      if (this.camera.tick(dt, this.viewport)) this.applyCamera();
       this.tokens.tick(dt);
+      // After the token tween so an anchored region reads this frame's carrier transform.
+      this.regions.tick();
       this.vfxView.tick(dt);
       const vfxCount = this.vfxView.count();
       if (vfxCount !== this.lastVfxCount) {
@@ -493,6 +676,12 @@ export class RenderEngine implements SceneToolHost {
         this.backend.drawEmotes(glyphs);
         this.emotesActive = glyphs.length > 0;
       }
+      const rulers = this.remoteRulers.tick(dt);
+      // Redraw only while remote rulers live (plus one final clear when they empty).
+      if (rulers.length > 0 || this.rulersActive) {
+        this.backend.drawRulers(rulers);
+        this.rulersActive = rulers.length > 0;
+      }
       const perf = this.perf();
       const lastPerf = this.lastPerf;
       // Snapshot, never the getter's own reference: a host whose getter returns one cached,
@@ -510,10 +699,13 @@ export class RenderEngine implements SceneToolHost {
         this.dirty = true;
         this.backend.setRenderScale(perf.renderScale);
       }
+      if (lastPerf === null || perf.textureBudgetBytes !== lastPerf.textureBudgetBytes) {
+        this.backend.setTextureBudget(perf.textureBudgetBytes);
+      }
       // Live budget flips: the overlay and the token projection must react on THIS tick, not on
       // the next committed frame / document commit (which may never come).
       if (lastPerf !== null && perf.lighting !== lastPerf.lighting) this.applyCommittedLighting();
-      if (lastPerf !== null && perf.tokenFx !== lastPerf.tokenFx) this.tokens.reconcile();
+      if (lastPerf !== null && (perf.tokenFx !== lastPerf.tokenFx || perf.nameplatesAndBars !== lastPerf.nameplatesAndBars)) this.tokens.reconcile();
       // Same live-flip shape for the VFX budget: a `vfx` knob toggle re-runs the view's
       // reconcile on this tick (it reads the flag fresh and tears every node down when off).
       if (lastPerf !== null && perf.vfx !== lastPerf.vfx) this.vfxView.reconcile();
@@ -554,6 +746,7 @@ export class RenderEngine implements SceneToolHost {
     const initialPerf = this.perf();
     this.backend.setFrameCap(fpsCapToTickerValue(initialPerf.fpsCap));
     this.backend.setRenderScale(initialPerf.renderScale);
+    this.backend.setTextureBudget(initialPerf.textureBudgetBytes);
     this.lastPerf = { ...initialPerf }; // snapshot, not the getter's reference — see the ticker
     // One unconditional initial frame: the reconciles above pushed every initial draw (each one
     // marked the dirty flag through `wrapDirtyTracking`). Rendering now — rather than waiting
@@ -662,6 +855,7 @@ export class RenderEngine implements SceneToolHost {
     if (frame.computedAtSeq <= this.lastAppliedSeq) return;
     if (this.pendingDerived && frame.computedAtSeq <= this.pendingDerived.seq) return;
     this.lastRawPayload = frame.payload;
+    this.visionSeen = true;
     // Lighting is cosmetic — applied eagerly here (monotonic order already honored by the
     // guards above), NOT held behind the appliedSeq watermark that fog uses for document
     // consistency. Exactly one retarget per non-dropped frame (a light sweep's end cells are
@@ -734,6 +928,7 @@ export class RenderEngine implements SceneToolHost {
   private applyDerived(input: VisibilityInput, seq: number): void {
     this.lastAppliedSeq = seq;
     this.lastInput = input;
+    this.visionSeen = true;
     this.perceived = new Set(input.perceived);
     this.tokens.reconcile();
     this.renderVisibility();
@@ -763,6 +958,27 @@ export class RenderEngine implements SceneToolHost {
       this.lighting.setDarkness(eff.visible);
     }
     this.opts.onDerivedApplied?.(eff);
+  }
+
+  /** Whether the fog currently applied reveals a token at `at` — the same mask the canvas paints,
+   * including a vision sweep's progressive polygon and the GM fog preview. DOM drawn near a token
+   * (a chat bubble) gates on this so it never shows a position the canvas hides. A masked frame
+   * with no visible polygons reveals nothing (see `isTokenRevealed`); before the first visibility
+   * frame the compositor holds `mode: "all"` (no fog applied yet), so every token reads as
+   * revealed until a frame arrives.
+   * @param tokenId The token's document id.
+   * @param at The token's scene-coordinate position.
+   * @returns `true` when a viewer currently sees that position.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.isTokenRevealed("t1", { x: 150, y: 150 });
+   * ```
+   */
+  isTokenRevealed(tokenId: string, at: Point): boolean {
+    return isTokenRevealed(this.compositor.current(), tokenId, at);
   }
 
   /** GM-only: toggle the client-side fog preview. `on` renders a no-fog frame as full fog so the
@@ -812,11 +1028,18 @@ export class RenderEngine implements SceneToolHost {
     }
     this.lightingBeforeLightSweep = null;
     this.lightingBeforeSweep = null;
+    // Remote rulers belong to the scene being left; the next update for the newly viewed scene
+    // redraws its own.
+    this.remoteRulers.clearAll();
     if (this.lastRawPayload !== undefined) {
       this.retargetLighting(this.toLighting(this.lastRawPayload));
       this.lastInput = this.toVisibility(this.lastRawPayload);
       this.perceived = new Set(this.lastInput.perceived);
     }
+    // A fogged viewer's fit waits for the new scene's own frame (the server recomputes vision when
+    // the active scene changes). An unfogged payload (`mode:"all"`) is already complete for any
+    // scene, and a GM roaming to another scene receives no new frame, so that fit must not wait.
+    this.visionSeen = this.lastRawPayload !== undefined && this.lastInput.mode === "all";
     this.reconciler.reconcile();
     this.tokens.reconcile();
     this.vfxView.reconcile();
@@ -825,6 +1048,7 @@ export class RenderEngine implements SceneToolHost {
     this.walls.reconcile();
     this.regions.reconcile();
     this.lights.reconcile();
+    this.armReveal();
     if (this.lastRawPayload !== undefined) {
       this.renderVisibility();
     }
@@ -861,6 +1085,35 @@ export class RenderEngine implements SceneToolHost {
    */
   reapplyTokenSelection(): void {
     this.tokens.reconcile();
+  }
+
+  /** Re-project every token after a new `"bars"` frame. A bars frame carries no document change,
+   * so no store commit drives a reconcile for it (the server recomputes derived channels after
+   * the event that changed them). Tokens only — no other view reads a bar.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.reapplyBars();
+   * ```
+   */
+  reapplyBars(): void {
+    this.tokens.reconcile();
+  }
+
+  /** Clear the hovered token when the pointer leaves the canvas, so a `"hover"`-mode nameplate or
+   * bar hides again. {@link dispatchPointerMove} sets the hovered token.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.clearHoveredToken();
+   * ```
+   */
+  clearHoveredToken(): void {
+    this.tokens.setHovered(null);
   }
 
   /** Parse a `vision` payload into a VisibilityInput. Fail CLOSED: fog is the only client-side
@@ -1008,8 +1261,9 @@ export class RenderEngine implements SceneToolHost {
          * `scene::lighting::Band.min_illumination`, wire-keyed `min` by `compute_derived`. */
         min?: number;
       }[];
-      /** `renderHints` lookup table; indexed by a cell's packed `hint` field. */
-      renderHints?: string[];
+      /** `renderHints` lookup table of tagged `RenderHint` objects; indexed by a cell's packed
+       * `hint` field. Each entry is narrowed by `parseRenderHint`. */
+      renderHints?: unknown[];
       /** Per-token lit-cell groups. */
       lit?: {
         /** The scene id this cell group belongs to. */
@@ -1068,7 +1322,7 @@ export class RenderEngine implements SceneToolHost {
           )
           .map((b) => ({ name: b.name, min: b.min }))
       : [];
-    const hints = Array.isArray(p.renderHints) ? p.renderHints.map(String) : [];
+    const hints = Array.isArray(p.renderHints) ? p.renderHints.map(parseRenderHint) : [];
     return { cell: group.cell, bands, hints, cells };
   }
 
@@ -1205,20 +1459,25 @@ export class RenderEngine implements SceneToolHost {
     this.panning = false;
     this.activePointerId = null;
     this.tokens.setDragging(null);
+    // The wall layer's plain walls follow the active tool (`SceneTool.revealsWalls`), which is not
+    // a document change, so no store commit re-drives it.
+    this.walls.reconcile();
     // Discard any in-progress tool ephemeral (preview shape + measure segment): the old
     // tool's pointerup won't fire after a mid-gesture swap, so it can't self-clean.
     this.clearOverlay();
     this.clearMeasure();
   }
 
-  /** `SceneToolHost.snap`: snap a scene point to the active grid's nearest CELL CENTER — for
-   * square grids, the containing cell's center; for hex, the nearest hex's center via
-   * axial-round-then-convert (`Grid.snap`; `Grid.axialToPixel` returns a hex center, the same
-   * method `Grid.hexLines` calls to get the origin it draws the six corners around — so this is a
-   * center, never a vertex, on either grid kind) — or the identity function when {@link
-   * setSnapEnabled} has disabled snapping for the current scene.
+  /** `SceneToolHost.snap`: snap a scene point to the active grid per the current snap mode —
+   * `"center"` (the default): the containing cell's center for square grids, the nearest hex's
+   * center via axial-round-then-convert for hex (`Grid.snap`; `Grid.axialToPixel` returns a hex
+   * center, the same method `Grid.hexLines` calls to get the origin it draws the six corners
+   * around — so center mode resolves a center, never a vertex, on either grid kind);
+   * `"vertex"`: the nearest cell corner (`Grid.snapVertex`); `"edge"`: the nearest point on the
+   * nearest cell edge (`Grid.snapEdge`). The identity function when {@link
+   * setSnapEnabled} has disabled snapping for the current scene, regardless of mode.
    * @param p A scene-coordinate point.
-   * @returns `p` snapped to the active grid, or `p` unchanged when snapping is disabled.
+   * @returns `p` snapped per the active mode, or `p` unchanged when snapping is disabled.
    * @example
    * ```ts
    * import type { RenderEngine } from "@shadowcat/render";
@@ -1228,7 +1487,18 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   snap(p: Point): Point {
-    return this.snapEnabled ? this.grid.snap(p) : p;
+    if (!this.snapEnabled) return p;
+    switch (this.snapMode) {
+      case "vertex": return this.grid.snapVertex(p);
+      case "edge": return this.grid.snapEdge(p);
+      case "center": return this.grid.snap(p);
+      // Exhaustiveness guard: a new `SnapMode` member fails to compile here rather than
+      // silently snapping to centers.
+      default: {
+        const _exhaustive: never = this.snapMode;
+        return _exhaustive;
+      }
+    }
   }
 
   /** `SceneToolHost.setSnapEnabled`: toggle the scene-level snap-to-grid axis.
@@ -1246,6 +1516,25 @@ export class RenderEngine implements SceneToolHost {
    */
   setSnapEnabled(enabled: boolean): void {
     this.snapEnabled = enabled;
+  }
+
+  /** `SceneToolHost.setSnapMode`: select which lattice point {@link snap} resolves to while
+   * snapping is enabled — `"center"` (the default) routes through `Grid.snap` (cell centers),
+   * `"vertex"` through `Grid.snapVertex` (cell corners), `"edge"` through `Grid.snapEdge` (the
+   * nearest point on a cell edge). Orthogonal to {@link setSnapEnabled}:
+   * a snap-off scene stays identity under either mode. This is the single routing point —
+   * every tool that calls `ctx.scene.snap` inherits the mode with no per-tool change.
+   * @param mode The snap-target mode to apply.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.setSnapMode("vertex");
+   * ```
+   */
+  setSnapMode(mode: SnapMode): void {
+    this.snapMode = mode;
   }
 
   /** `SceneToolHost.setDraggingToken`: mark a token as locally dragging (forwards to
@@ -1381,22 +1670,26 @@ export class RenderEngine implements SceneToolHost {
    */
   setThemeColors(colors: ThemeColors): void {
     if (colors.background !== undefined) this.backend.setClearColor(colors.background);
+    if (colors.mutedColor !== undefined) this.tokens.setDefaultArtColor(colors.mutedColor);
     if (colors.gridColor !== undefined) {
       this.gridColor = colors.gridColor;
       this.redrawGrid();
     }
   }
 
-  /** `SceneToolHost.addEmote`: spawn a transient emote glyph above `tokenId`'s current
-   * resolved position (a received or locally-originated emote). The anchor is read AT SPAWN
-   * from `TokenView.specOf` — the emote marks WHERE it was fired and never tracks a moving
-   * token — and an unknown/unrenderable token id is DROPPED: the relay is room-wide, so a
-   * recipient who cannot resolve the token renders no overlay. The rise is the active grid's
+  /** `SceneToolHost.addEmote`: spawn a transient emote overlay above `tokenId`'s current
+   * resolved position (a received or locally-originated emote/caption). The anchor is read AT
+   * SPAWN from `TokenView.specOf` — the overlay marks WHERE it was fired and never tracks a
+   * moving token — and an unknown/unrenderable token id is DROPPED: the relay is room-wide, so
+   * a recipient who cannot resolve the token renders no overlay. The rise is the active grid's
    * per-cell world distance (`Grid.worldUnitsPerCell`), the view's ONE cell-size source.
-   * Forwards to `EmoteView.add`; glyph rise/fade is driven by the ticker installed in
-   * `start()`.
-   * @param tokenId The token document id the emote plays over.
-   * @param emote The emote glyph(s).
+   * Forwards to `EmoteView.add`; overlay rise/fade is driven by the ticker installed in
+   * `start()`. `kind` is the PRODUCING call site's own declaration of which draw treatment it
+   * wants (`EmoteKind`'s own doc) — this method makes no guess from `emote`'s length.
+   * @param tokenId The token document id the overlay plays over.
+   * @param emote The emote glyph(s) or caption text.
+   * @param kind Which draw treatment the caller wants; defaults to `"glyph"`, which draws the
+   * player-emote glyph.
    * @example
    * ```ts
    * import type { RenderEngine } from "@shadowcat/render";
@@ -1404,13 +1697,49 @@ export class RenderEngine implements SceneToolHost {
    * declare const engine: RenderEngine;
    *
    * engine.addEmote("token-1", "😀");
+   * engine.addEmote("token-1", "You feel a chill.", "caption");
    * ```
    */
-  addEmote(tokenId: string, emote: string): void {
+  addEmote(tokenId: string, emote: string, kind: EmoteKind = "glyph"): void {
     const spec = this.tokens.specOf(tokenId);
     if (!spec) return;
     // Top-center of the token's bounding box (spec x/y is the CENTER — see TokenNodeSpec).
-    this.emotes.add(spec.x, spec.y - spec.h / 2, emote, this.grid.worldUnitsPerCell());
+    this.emotes.add(spec.x, spec.y - spec.h / 2, emote, this.grid.worldUnitsPerCell(), kind);
+  }
+
+  /** Show or replace the remote shared ruler of one connection (`origin`) of `user`. Replaces
+   * only that connection's previous ruler, so one user measuring on two connections shows two
+   * rulers; an empty `points` clears it. The ruler expires on its own unless refreshed
+   * (`RULER_STALE_MS`). `points` arrive unclipped from the sender.
+   * @param user The measuring user's id.
+   * @param origin The sending connection's token (`RulerNotice.origin`).
+   * @param points The ruler's vertices in scene coordinates.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.setRemoteRuler("user-a", "conn-1", [[0, 0], [70, 70]]);
+   * ```
+   */
+  setRemoteRuler(user: string, origin: string, points: [number, number][]): void {
+    this.remoteRulers.set(user, origin, points);
+  }
+
+  /** Remove the remote shared ruler of one connection (`origin`) of `user`, leaving every other
+   * connection's untouched.
+   * @param user The measuring user's id.
+   * @param origin The sending connection's token (`RulerNotice.origin`).
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.clearRemoteRuler("user-a", "conn-1");
+   * ```
+   */
+  clearRemoteRuler(user: string, origin: string): void {
+    this.remoteRulers.clear(user, origin);
   }
 
   /** Forward a `ServerMsg::Vfx`-sourced one-shot request to `VfxView.play` — the exact
@@ -1433,7 +1762,7 @@ export class RenderEngine implements SceneToolHost {
    * Coupling: notifies the token animator so tween durations are recalculated against the new
    * grid's per-step world distance (`Grid.worldUnitsPerCell`) — not `spec.size` directly, which
    * is the indexing scale and diverges from the per-step distance by `sqrt(3)` on hex.
-   * @param spec The new grid's kind/size/diagonal-rule.
+   * @param spec The new grid's kind/size/diagonal-rule/opacity.
    * @example
    * ```ts
    * import type { RenderEngine, GridSpec } from "@shadowcat/render";
@@ -1444,9 +1773,85 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   setGrid(spec: GridSpec): void {
+    this.gridSpec = spec;
+    this.applyGrid();
+  }
+
+  /** Rebuilds the active grid from the stored spec, with the open preview's cell size laid over it,
+   * and redraws the lines and the bounds outline.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.applyGrid();
+   * ```
+   */
+  private applyGrid(): void {
+    const spec = this.gridPreview ? { ...this.gridSpec, size: this.gridPreview.size } : this.gridSpec;
     this.grid = new Grid(spec);
+    this.gridOpacity = spec.opacity ?? DEFAULT_GRID_OPACITY;
     this.tokens.setWorldUnitsPerCell(this.grid.worldUnitsPerCell());
     this.redrawGrid();
+    this.redrawBoundsOutline();
+  }
+
+  /** `SceneToolHost.previewGrid`: draw a draft cell size, map offset and map scale on the viewed
+   * scene without writing a document. The draft cell size lies over the stored grid spec, so a
+   * `setGrid` that lands while the preview is open keeps the draft; `null` restores the stored
+   * values.
+   * @param draft The draft to draw, or `null` to end the preview.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.previewGrid({ size: 70, offsetX: 4, offsetY: 0, scale: 1 });
+   * engine.previewGrid(null);
+   * ```
+   */
+  previewGrid(draft: GridPreview | null): void {
+    this.gridPreview = draft;
+    this.reconciler.setPlacementPreview(draft ? { x: draft.offsetX, y: draft.offsetY, scale: draft.scale } : null);
+    this.applyGrid();
+    this.reconciler.reconcile();
+  }
+
+  /** Show or hide the outline of the scene's authored play-area rectangle (the rectangle inside
+   * the margin). The host passes the size only for a viewer who should see it (the GM, on a scene
+   * with a margin); `null` removes it. The outline follows the active grid, so a later
+   * {@link setGrid} redraws it in the new grid's geometry.
+   * @param cells The authored width and height in grid cells, or `null` to hide the outline.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.setAuthoredBounds({ width: 30, height: 20 });
+   * ```
+   */
+  setAuthoredBounds(cells: {
+    /** Authored width, in grid cells. */
+    width: number;
+    /** Authored height, in grid cells. */
+    height: number;
+  } | null): void {
+    this.authoredBounds = cells;
+    this.redrawBoundsOutline();
+  }
+
+  /** Draws (or clears) the authored-rectangle outline from {@link authoredBounds} and the active
+   * grid.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.redrawBoundsOutline();
+   * ```
+   */
+  private redrawBoundsOutline(): void {
+    const b = this.authoredBounds;
+    this.backend.drawBoundsOutline(
+      b ? this.grid.authoredOutline(b.width, b.height) : [],
+      BOUNDS_OUTLINE_COLOR,
+    );
   }
 
   /** Push animation config (speed + easing) to the token animator. Separate from setGrid
@@ -1461,7 +1866,164 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   setAnimation(cfg: TokenTweenConfig): void {
+    this.animationEasing = cfg.easing;
     this.tokens.setAnimationConfig(cfg);
+  }
+
+  /** `SceneToolHost.panToPoint`: tween the camera so scene point `(x,y)` is centered. The curve
+   * is the world's resolved token-move easing (the same `easing` {@link setAnimation} receives),
+   * so camera and token motion feel consistent; the performance budget's `reducedMotion` snaps
+   * the camera to the point instead. Forwards to `Camera.panTo`, then applies the camera so a
+   * snap shows without waiting for the next tick.
+   * @param x The scene x-coordinate to center.
+   * @param y The scene y-coordinate to center.
+   * @param opts Optional tween duration.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.panToPoint(500, 300, { durationMs: 300 });
+   * ```
+   */
+  panToPoint(x: number, y: number, opts?: PanToOptions): void {
+    this.startPan({ x, y }, opts);
+  }
+
+  /** `SceneToolHost.panToToken`: tween the camera to center on token `tokenId`, re-reading the
+   * token's live tweened transform (`TokenView.transformOf`, the accessor the VFX emitters
+   * anchor to) every frame so a moving token is tracked. An untracked token is a no-op.
+   * @param tokenId The token document id to center on.
+   * @param opts Optional tween duration; `flash` also shows the token's selection highlight for
+   * `TOKEN_FLASH_MS` without changing the selection.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.panToToken("00000000-0000-0000-0000-000000000001");
+   * ```
+   */
+  panToToken(tokenId: string, opts?: PanToOptions): void {
+    this.startPan(() => this.tokens.transformOf(tokenId), opts);
+    if (opts?.flash && this.tokens.transformOf(tokenId) !== undefined) this.tokens.flashHighlight(tokenId, TOKEN_FLASH_MS);
+  }
+
+  /** `SceneToolHost.fitToVisible`: snap the camera so the visible map fills the viewport. The
+   * rect is the scene bounds (padding included) when the applied visibility is unfogged, else the
+   * bounding box of the revealed polygons, else the viewer's own tokens, else the scene bounds. The
+   * scale stays within `FIT_MIN_SCALE`..`FIT_MAX_SCALE`. A no-op with no viewed scene document.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * engine.fitToVisible();
+   * ```
+   */
+  fitToVisible(): void {
+    const rect = this.fitRect();
+    if (!rect) return;
+    this.camera.fit(rect, this.viewport);
+    this.applyCamera();
+  }
+
+  /** Fits the camera once per viewed scene and per change of its background picture, on the first ticker frame that has a viewport, the
+   * scene document and (when a vision channel is wired and {@link RenderEngineOpts.fitWaitsForVision}
+   * is not `false`) a received vision frame.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.fitOnFirstFrame();
+   * ```
+   */
+  private fitOnFirstFrame(): void {
+    const scene = this.viewedScene();
+    if (scene === null) return;
+    const doc = this.opts.store.get(scene);
+    const background = (doc?.engine as SceneEngine | undefined)?.background ?? null;
+    // A changed background picture reframes the view, like a scene switch does.
+    if (scene === this.fittedScene && background === this.fittedBackground) return;
+    if (this.viewport.width <= 0 || this.viewport.height <= 0) return;
+    if (this.opts.subscribeScene && this.opts.fitWaitsForVision !== false && !this.visionSeen) return;
+    if (!doc) return;
+    this.fittedScene = scene;
+    this.fittedBackground = background;
+    this.fitToVisible();
+  }
+
+  /** The scene rectangle {@link fitToVisible} shows; see there for the precedence.
+   * @returns The rectangle, or `null` with no viewed scene document.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.fitRect();
+   * ```
+   */
+  private fitRect(): FitRect | null {
+    const sceneId = this.viewedScene();
+    const scene = sceneId === null ? undefined : this.opts.store.get(sceneId);
+    if (!scene) return null;
+    // A frame the document watermark still defers (pendingDerived) already carries what the fit
+    // needs; waiting for the watermark would leave a viewer who joins a quiet world unfitted.
+    const input = this.pendingDerived ? this.toVisibility(this.pendingDerived.payload) : this.lastInput;
+    if (input.mode === "masked") {
+      return boundingBox(input.visible.flatMap((p) => pointPairs(p.points))) ?? this.ownTokensRect() ?? this.sceneRect(scene);
+    }
+    return this.sceneRect(scene);
+  }
+
+  /** The bounding box of the viewer's own tokens (`RenderEngineOpts.ownedTokenIds`).
+   * @returns The box, or `null` when the viewer has no resolvable token.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.ownTokensRect();
+   * ```
+   */
+  private ownTokensRect(): FitRect | null {
+    const corners: Point[] = [];
+    for (const id of this.opts.ownedTokenIds?.() ?? []) {
+      const doc = this.opts.store.get(id);
+      if (!doc) continue;
+      const box = resolveTokenBox(doc, this.opts.store, (this.opts.footprints ?? (() => EMPTY_FOOTPRINTS))());
+      corners.push({ x: box.x - box.w / 2, y: box.y - box.h / 2 }, { x: box.x + box.w / 2, y: box.y + box.h / 2 });
+    }
+    return boundingBox(corners);
+  }
+
+  /** The scene's playable rectangle plus its margin, in scene units (see `Grid.paddedExtent`).
+   * @param scene The viewed scene document.
+   * @returns The rectangle.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * declare const sceneDoc: WireDocument;
+   * this.sceneRect(sceneDoc);
+   * ```
+   */
+  private sceneRect(scene: WireDocument): FitRect {
+    const { bounds, padding } = resolveSceneSettings(scene, this.opts.store);
+    return this.grid.paddedExtent(bounds.width, bounds.height, padding);
+  }
+
+  /** Starts a camera pan with the engine's resolved easing and reduced-motion budget, then
+   * applies the camera (a snap changes the transform immediately).
+   * @param target A scene point, or a live provider of one.
+   * @param opts Optional tween duration.
+   * @example
+   * ```
+   * // private method; not part of the public API
+   * this.startPan({ x: 500, y: 300 });
+   * ```
+   */
+  private startPan(target: PanTarget, opts?: PanToOptions): void {
+    this.camera.panTo(target, this.viewport, {
+      durationMs: opts?.durationMs,
+      easing: this.animationEasing,
+      reducedMotion: this.perf().reducedMotion,
+    });
+    this.applyCamera();
   }
 
   /** Has no production caller today (`WorldSession` drives route playback exclusively through
@@ -1851,6 +2413,8 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   dispatchPointerMove(screen: Point, ev: PointerEvent): void {
+    // Hover is tracked for every pointer, gesture or not: a mouse hovers with no button down.
+    this.tokens.setHovered(this.tokens.tokenAt(this.camera.screenToScene(screen)));
     if (ev.pointerId !== this.activePointerId) return; // a non-owning pointer
     if (this.toolGesture && this.activeTool) {
       this.activeTool.onPointerMove(this.camera.screenToScene(screen), ev);
@@ -1948,7 +2512,12 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   applyCamera(): void {
-    this.backend.setCameraTransform(this.camera.transform());
+    const transform = this.camera.transform();
+    this.backend.setCameraTransform(transform);
+    this.opts.onTransformApplied?.(transform);
+    this.opts.onCameraApplied?.(
+      this.camera.screenToScene({ x: this.viewport.width / 2, y: this.viewport.height / 2 }),
+    );
     this.redrawGrid();
   }
 
@@ -1965,7 +2534,118 @@ export class RenderEngine implements SceneToolHost {
     const tl = this.camera.screenToScene({ x: 0, y: 0 });
     const br = this.camera.screenToScene({ x: this.viewport.width, y: this.viewport.height });
     const rect = { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
-    this.backend.drawGrid(this.grid.lines(rect), this.gridColor);
+    // Opacity 0 hides the grid: no segments are stroked at all.
+    const lines = this.gridOpacity === 0 ? [] : this.grid.lines(rect);
+    this.backend.drawGrid(lines, this.gridColor, this.gridOpacity);
+  }
+
+  /** Registers a listener for the moment a scene's content is shown after a load. On each scene
+   * load (`start`, a viewed-scene switch, a scene arriving in the store) the engine hides the
+   * content while the background and the token pictures of the first frame load, then shows it
+   * and reports how the wait ended. A scene with nothing to load reports `"loaded"` at once.
+   * @param cb Called with `"loaded"` when every picture loaded, `"failed"` when any failed
+   * (failed parts draw their fallback), or `"timeout"` after `STAGE_REVEAL_TIMEOUT_MS`.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * const off = engine.onReveal((outcome) => { void outcome; });
+   * off();
+   * ```
+   */
+  onReveal(cb: (outcome: RevealOutcome) => void): () => void {
+    this.revealListeners.add(cb);
+    return () => { this.revealListeners.delete(cb); };
+  }
+
+  /** Registers a listener for the moment the engine starts holding a scene's content hidden
+   * while it loads (the counterpart of {@link onReveal}).
+   * @param cb Called with no arguments each time a hold begins.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import type { RenderEngine } from "@shadowcat/render";
+   *
+   * declare const engine: RenderEngine;
+   * const off = engine.onHold(() => {});
+   * off();
+   * ```
+   */
+  onHold(cb: () => void): () => void {
+    this.holdListeners.add(cb);
+    return () => { this.holdListeners.delete(cb); };
+  }
+
+  /** Starts a reveal wait when the viewed scene differs from the one the last wait belonged to:
+   * snapshots the image loads the latest reconcile started, hides the scene content until they
+   * settle or `STAGE_REVEAL_TIMEOUT_MS` passes, then shows it. A viewed scene of `null`, or a
+   * backend with nothing in flight (or no `settleLoads`), reveals at once.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.armReveal();
+   * ```
+   */
+  private armReveal(): void {
+    const scene = this.viewedScene();
+    if (scene === this.revealScene) return;
+    this.revealScene = scene;
+    this.cancelReveal();
+    const gen = this.revealGen;
+    const pending = scene === null ? null : (this.backend.settleLoads?.() ?? null);
+    if (pending === null) {
+      this.backend.setSceneVisible?.(true);
+      this.emitReveal("loaded");
+      return;
+    }
+    this.backend.setSceneVisible?.(false);
+    for (const cb of [...this.holdListeners]) cb();
+    this.revealTimer = setTimeout(() => this.finishReveal(gen, "timeout"), STAGE_REVEAL_TIMEOUT_MS);
+    void pending.then((loaded) => this.finishReveal(gen, loaded ? "loaded" : "failed"));
+  }
+
+  /** Ends the reveal wait `gen` belongs to: shows the content and reports `outcome`. A stale
+   * `gen` (a newer wait began, or the engine was destroyed) does nothing.
+   * @param gen The wait generation the caller was armed with.
+   * @param outcome How the wait ended.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.finishReveal(this.revealGen, "loaded");
+   * ```
+   */
+  private finishReveal(gen: number, outcome: RevealOutcome): void {
+    if (gen !== this.revealGen) return;
+    this.cancelReveal();
+    this.backend.setSceneVisible?.(true);
+    this.emitReveal(outcome);
+  }
+
+  /** Reports `outcome` to every `onReveal` listener.
+   * @param outcome How the wait ended.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.emitReveal("loaded");
+   * ```
+   */
+  private emitReveal(outcome: RevealOutcome): void {
+    for (const cb of [...this.revealListeners]) cb(outcome);
+  }
+
+  /** Drops the pending reveal timer and invalidates any settle still in flight.
+   * @example
+   * ```ts
+   * // private method; not part of the public API
+   * this.cancelReveal();
+   * ```
+   */
+  private cancelReveal(): void {
+    this.revealGen++;
+    if (this.revealTimer !== null) clearTimeout(this.revealTimer);
+    this.revealTimer = null;
   }
 
   /** Tears down this engine instance: unsubscribes from the document store and the `vision`
@@ -1983,6 +2663,7 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   destroy(): void {
+    this.cancelReveal();
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.sceneSub?.unsubscribe();

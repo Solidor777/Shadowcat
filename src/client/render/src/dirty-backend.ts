@@ -35,7 +35,11 @@ export function wrapDirtyTracking(backend: DisplayBackend, onDirty: () => void):
     ensureLayers: (orderedIds) => backend.ensureLayers(orderedIds),
     setBackground: (spec) => { onDirty(); backend.setBackground(spec); },
     setClearColor: (color) => { onDirty(); backend.setClearColor(color); },
-    drawGrid: (lines, color) => { onDirty(); backend.drawGrid(lines, color); },
+    setDefaultTokenArt: backend.setDefaultTokenArt
+      ? (svg) => { onDirty(); backend.setDefaultTokenArt!(svg); }
+      : undefined,
+    drawGrid: (lines, color, alpha) => { onDirty(); backend.drawGrid(lines, color, alpha); },
+    drawBoundsOutline: (lines, color) => { onDirty(); backend.drawBoundsOutline(lines, color); },
     setVisibility: (input) => { onDirty(); backend.setVisibility(input); },
     setVisibilityBlend: backend.setVisibilityBlend
       ? (from, to, factor) => { onDirty(); backend.setVisibilityBlend!(from, to, factor); }
@@ -58,11 +62,21 @@ export function wrapDirtyTracking(backend: DisplayBackend, onDirty: () => void):
     clearMeasure: () => { onDirty(); backend.clearMeasure(); },
     drawPings: (rings) => { onDirty(); backend.drawPings(rings); },
     drawEmotes: (glyphs) => { onDirty(); backend.drawEmotes(glyphs); },
+    drawRulers: (rulers) => { onDirty(); backend.drawRulers(rulers); },
     setLighting: (frame) => { onDirty(); backend.setLighting(frame); },
     startTicker: (cb) => backend.startTicker(cb),
     resize: (width, height) => { onDirty(); backend.resize(width, height); },
     setFrameCap: (fps) => backend.setFrameCap(fps),
     setRenderScale: (scale) => backend.setRenderScale(scale),
+    // Budget setting, not a draw — same exclusion class as setFrameCap/setRenderScale; the
+    // periodic sweep it configures runs off tickTokenAnimations, itself already excluded.
+    setTextureBudget: (bytes) => backend.setTextureBudget(bytes),
+    // Visibility is a draw: hiding or showing the scene changes the next frame.
+    setSceneVisible: backend.setSceneVisible
+      ? (visible) => { onDirty(); backend.setSceneVisible!(visible); }
+      : undefined,
+    // A read of the loads in flight, not a draw.
+    settleLoads: backend.settleLoads ? () => backend.settleLoads!() : undefined,
     render: () => backend.render(),
     destroy: () => backend.destroy(),
   };

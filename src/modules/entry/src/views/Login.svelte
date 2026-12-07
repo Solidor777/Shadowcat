@@ -1,6 +1,7 @@
 <script lang="ts">
   import { login } from "../entryApi";
-  import { t } from "@shadowcat/ui-kit";
+  import { onMount } from "svelte";
+  import { t, PasswordField } from "@shadowcat/ui-kit";
 
   let {
     onAuthed,
@@ -13,6 +14,14 @@
   let password = $state("");
   let error = $state(false);
   let busy = $state(false);
+  /** The username input, focused on arrival so a keyboard user can type at once. */
+  let usernameEl = $state<HTMLInputElement | null>(null);
+
+  // Every device class gets the initial focus: the shell's keyboard handler (`installKeyboardInset`)
+  // scrolls the focused field clear of an on-screen keyboard.
+  onMount(() => {
+    usernameEl?.focus();
+  });
 
   /**
    * Handle the login form submit: authenticate, then notify the parent on
@@ -37,21 +46,22 @@
 </script>
 
 <main class="entry">
-  <h1>{t("app.name")}</h1>
+  <h1>{t("login.title")}</h1>
   <form onsubmit={submit}>
-    <label>{t("common.username")} <input bind:value={username} autocomplete="username" /></label>
-    <label>{t("common.password")}
-      <input type="password" bind:value={password} autocomplete="current-password" />
-    </label>
-    {#if error}<p role="alert">{t("login.error")}</p>{/if}
-    <button type="submit" disabled={busy}>{t("login.submit")}</button>
+    <label>{t("common.username")} <input bind:this={usernameEl} bind:value={username} autocomplete="username" /></label>
+    <PasswordField bind:value={password} label={t("common.password")} autocomplete="current-password" />
+    <div class="error-slot">
+      {#if error}<p role="alert">{t("login.error")}</p>{/if}
+    </div>
+    <button type="submit" class="btn-primary" disabled={busy}>{t("login.submit")}</button>
   </form>
 </main>
 
 <style lang="scss">
   .entry {
     max-width: 22rem;
-    margin: 4rem auto;
+    width: 100%;
+    margin: 0;
     display: grid;
     gap: var(--space-4);
     padding: var(--space-6);
@@ -61,12 +71,19 @@
   }
   form {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--gap-row);
+  }
+  /* Reserves one text line so showing the error does not shift the submit button. */
+  .error-slot {
+    min-height: 1lh;
+    p {
+      margin: 0;
+    }
   }
   label {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
 </style>

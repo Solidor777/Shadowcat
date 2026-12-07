@@ -3,10 +3,21 @@ import { render, fireEvent } from "@testing-library/svelte";
 import { buildTableDoc, TABLE_DOC_TYPE, type TableEngine, type WireSearchHit } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import EntryEditor from "./EntryEditor.svelte";
+import entryEditorSource from "./EntryEditor.svelte?raw";
 
 function engine(): TableEngine {
   return { draw: { kind: "weighted" }, rows: [], description: "" };
 }
+
+describe("EntryEditor kind control", () => {
+  it("renders the entry kind as a listbox button", () => {
+    const { getByTestId } = render(EntryEditor, {
+      props: { entry: { kind: "text", text: "" }, onChange: () => {}, onRemove: () => {}, disabled: false },
+      context: setAppContextForTest({}),
+    });
+    expect(getByTestId("entry-kind").getAttribute("aria-haspopup")).toBe("listbox");
+  });
+});
 
 describe("EntryEditor disabled", () => {
   it("disables every doc-hit button when disabled is true", async () => {
@@ -73,8 +84,16 @@ describe("EntryEditor disabled", () => {
       },
       context,
     });
-    expect((getByTestId("entry-kind") as HTMLSelectElement).disabled).toBe(true);
+    expect((getByTestId("entry-kind") as HTMLButtonElement).disabled).toBe(true);
     expect((getByTestId("entry-text") as HTMLTextAreaElement).disabled).toBe(true);
     expect((getByTestId("entry-remove") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("EntryEditor touch sizing", () => {
+  it("the hit buttons yield their 32px floor to the coarse-pointer height", () => {
+    // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule in the component's source styles.
+    expect(entryEditorSource).toMatch(/\.hits button\s*\{[^}]*min-height:\s*32px/);
+    expect(entryEditorSource).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.hits button\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}\s*\}/);
   });
 });

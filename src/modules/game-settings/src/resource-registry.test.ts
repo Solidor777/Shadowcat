@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import { DocumentStore, buildResourceRegistryDoc, type Resource, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
@@ -98,8 +98,9 @@ describe("ResourceRegistryEditor", () => {
   it("switching kind dispatches ONE update at the binding path with the new kind's defaults, preserving name/order", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 3, binding: { kind: "mirror", value: 7 } } })), dispatchIntent, t }) });
-    const kind = screen.getByLabelText("Kind for resource gold") as HTMLSelectElement;
-    await fireEvent.change(kind, { target: { value: "tracked" } });
+    const kind = screen.getByLabelText("Kind for resource gold");
+    expect(kind.getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(kind, { value: "tracked" });
     expect(dispatchIntent).toHaveBeenCalledTimes(1);
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -117,7 +118,7 @@ describe("ResourceRegistryEditor", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } })), dispatchIntent, t }) });
     const key = screen.getByLabelText("Key") as HTMLInputElement;
-    const add = screen.getByRole("button", { name: "Add resource" });
+    const add = screen.getByRole("button", { name: "Add" });
 
     await fireEvent.change(key, { target: { value: "Bad Key!" } });
     await fireEvent.click(add);

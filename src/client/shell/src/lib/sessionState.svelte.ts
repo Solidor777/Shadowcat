@@ -1,17 +1,17 @@
-import { consoleLogger } from "@shadowcat/core";
-import { getUiState, putUiState, type UiState, type UiStatePatch } from "./api";
+import { consoleLogger, parseChatHistory, pushChatHistory as pushBoundedChatHistory, type KeybindingOverrides, type PanelSize } from "@shadowcat/core";
+import { defaultUiState, getUiState, putUiState, type UiState, type UiStatePatch } from "./api";
 import { i18n, theme, type PersistedTheme } from "@shadowcat/ui-kit";
 import { PERFORMANCE_STORAGE_KEY, parsePersisted, serializePersisted, type PersistedPerformance } from "@shadowcat/core";
 import { COOLDOWN_MS } from "./uiStatePersistCooldown";
 
 const logger = consoleLogger();
-let state: UiState = { global: { locale: "en", lastWorld: null }, worlds: {} };
+let state: UiState = defaultUiState();
 let loaded = false;
 let observing = false;
 
 // Leading-edge debounce with a trailing catch-up (ui_state changes are user-paced;
 // the leading edge persists promptly, the trailing flush captures a change made
-// during the cooldown). See [[debounce-leading-edge-not-trailing-rearm]].
+// during the cooldown).
 let timer: ReturnType<typeof setTimeout> | null = null;
 let pendingDuringCooldown = false;
 
@@ -24,11 +24,11 @@ let persistInFlight: Promise<void> | null = null;
  * settling always resolves every waiting caller together, once. */
 let persistQueued: Promise<void> | null = null;
 
-/** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, or
- * `"theme"`). */
+/** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, `"theme"`,
+ * `"keybindings"`, `"sheetSizes"` or `"panelLayouts"`). */
 type GlobalField = keyof UiState["global"];
-/** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"` or
- * `"chatRead"`). */
+/** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"`, `"chatRead"`,
+ * `"chatHistory"`, `"viewedLevel"` or `"defaultActor"`). */
 type WorldKey = keyof UiState["worlds"][string];
 
 /** Leaf-key dirty tracking: persist() sends ONLY the individual fields/keys
@@ -153,6 +153,15 @@ function copyGlobalField(
     case "theme":
       patch.theme = g.theme;
       return;
+    case "keybindings":
+      patch.keybindings = g.keybindings;
+      return;
+    case "sheetSizes":
+      patch.sheetSizes = g.sheetSizes;
+      return;
+    case "panelLayouts":
+      patch.panelLayouts = g.panelLayouts;
+      return;
     default:
       field satisfies never;
   }
@@ -187,19 +196,27 @@ function buildGlobalPatch(): Partial<UiState["global"]> | undefined {
  * ```
  */
 function copyWorldKey(
-  slice: Partial<UiState["worlds"][string]>,
+  slice: NonNullable<UiStatePatch["worlds"]>[string] & object,
   w: UiState["worlds"][string],
   key: WorldKey,
 ): void {
   switch (key) {
     case "panelLayout":
-      slice.panelLayout = w.panelLayout;
+      // A cleared layout is sent as `null`, the leaf-removal value the server merge honours.
+      slice.panelLayout = w.panelLayout ?? null;
       return;
     case "chatRead":
       slice.chatRead = w.chatRead;
       return;
+    case "chatHistory":
+      slice.chatHistory = w.chatHistory;
+      return;
     case "viewedLevel":
       slice.viewedLevel = w.viewedLevel;
+      return;
+    case "defaultActor":
+      // A cleared default is sent as `null`, the leaf-removal value the server merge honours.
+      slice.defaultActor = w.defaultActor ?? null;
       return;
     default:
       key satisfies never;
@@ -220,10 +237,10 @@ function copyWorldKey(
 function buildWorldPatch(
   id: string,
   keys: Set<WorldKey>,
-): Partial<UiState["worlds"][string]> | undefined {
+): (NonNullable<UiStatePatch["worlds"]>[string] & object) | undefined {
   const w = state.worlds[id];
   if (!w || keys.size === 0) return undefined;
-  const slice: Partial<UiState["worlds"][string]> = {};
+  const slice: NonNullable<UiStatePatch["worlds"]>[string] & object = {};
   for (const key of keys) copyWorldKey(slice, w, key);
   return slice;
 }
@@ -247,7 +264,7 @@ function buildPatch(): UiStatePatch {
   const global = buildGlobalPatch();
   if (global) patch.global = global;
   if (dirty.worlds.size > 0 || dirty.removedWorlds.size > 0) {
-    const worlds: Record<string, Partial<UiState["worlds"][string]> | null> = {};
+    const worlds: NonNullable<UiStatePatch["worlds"]> = {};
     for (const [id, keys] of dirty.worlds) {
       const slice = buildWorldPatch(id, keys);
       if (slice) worlds[id] = slice;
@@ -498,9 +515,10 @@ export async function loadSessionState(): Promise<UiState> {
   // `ThemeController.serialize`'s output so the change subscriber below
   // compares against a canonical baseline. The mirror is overwritten on every
   // load, whatever a previous tab or session left behind.
-  theme.load(state.global.theme);
-  state.global.theme = theme.serialize();
-  if (typeof localStorage !== "undefined") writeThemeMirror(localStorage, state.global.theme);
+  theme.load(state.global.theme as PersistedTheme | undefined);
+  const canonicalTheme = theme.serialize();
+  state.global.theme = canonicalTheme;
+  if (typeof localStorage !== "undefined") writeThemeMirror(localStorage, canonicalTheme);
   loaded = true;
   // Observe future locale changes (switcher, etc.) and persist them — once for the
   // process lifetime (load runs again on re-login; the singleton must not stack
@@ -562,6 +580,86 @@ export function setLastWorld(id: string | null): void {
   schedulePersist();
 }
 
+/** Reads the account's saved keybinding overrides.
+ * @returns The saved overrides keyed `"<moduleId>:<bindingId>"`; empty when none are saved.
+ * @example
+ * ```
+ * const overrides = getKeybindings();
+ * ```
+ */
+export function getKeybindings(): KeybindingOverrides {
+  return state.global.keybindings ?? {};
+}
+
+/** Stores the account's keybinding overrides, marks them dirty, and schedules a persist. A no-op
+ * (no dirty mark, no persist) when `overrides` equals the stored value.
+ * @param overrides - The full override set (`KeybindingsController.serializeOverrides`).
+ * @example
+ * ```
+ * setKeybindings({ "ducking:push-to-talk": "keyv" });
+ * ```
+ */
+export function setKeybindings(overrides: KeybindingOverrides): void {
+  if (JSON.stringify(getKeybindings()) === JSON.stringify(overrides)) return;
+  state.global.keybindings = overrides;
+  dirty.global.add("keybindings");
+  schedulePersist();
+}
+
+/** Reads the account's remembered sheet window sizes.
+ * @returns The sizes keyed `"<contributionId>|<deviceClass>"`; empty when none are saved.
+ * @example
+ * ```
+ * const sizes = getSheetSizes();
+ * ```
+ */
+export function getSheetSizes(): Record<string, PanelSize> {
+  return state.global.sheetSizes ?? {};
+}
+
+/** Remembers the size one sheet kind was last resized to, marks it dirty, and schedules a
+ * persist. A no-op when the stored size already equals `size`.
+ * @param key - `"<contributionId>|<deviceClass>"`.
+ * @param size - The window's new size in CSS px.
+ * @example
+ * ```
+ * setSheetSize("sheet-actor:sheet|pc", { w: 800, h: 700 });
+ * ```
+ */
+export function setSheetSize(key: string, size: PanelSize): void {
+  const prev = getSheetSizes()[key];
+  if (prev && prev.w === size.w && prev.h === size.h) return;
+  state.global.sheetSizes = { ...getSheetSizes(), [key]: size };
+  dirty.global.add("sheetSizes");
+  schedulePersist();
+}
+
+/** Reads the account's saved named panel layouts. The shell never inspects the blobs —
+ * ownership belongs to `@shadowcat/module-panels`' persistence codec.
+ * @returns The layouts keyed by name; empty when none are saved.
+ * @example
+ * ```
+ * const layouts = getNamedLayouts();
+ * ```
+ */
+export function getNamedLayouts(): Record<string, unknown> {
+  return state.global.panelLayouts ?? {};
+}
+
+/** Stores the account's saved named panel layouts, replacing the whole record, marks it dirty,
+ * and schedules a persist.
+ * @param store - The record of name to opaque layout blob.
+ * @example
+ * ```
+ * setNamedLayouts({ "Mock layout": { version: 1 } });
+ * ```
+ */
+export function setNamedLayouts(store: Record<string, unknown>): void {
+  state.global.panelLayouts = store;
+  dirty.global.add("panelLayouts");
+  schedulePersist();
+}
+
 /** Reads a world's persisted panel-layout blob. The shell never inspects its
  * shape — ownership belongs to `@shadowcat/module-panels`' persistence codec.
  * @param world - World id.
@@ -579,7 +677,7 @@ export function getPanelLayout(world: string): unknown | null {
  * persist. Creates the world's entry in `state.worlds` if it does not exist
  * yet.
  * @param world - World id.
- * @param blob - The opaque layout blob (see `getPanelLayout`).
+ * @param blob - The opaque layout blob (see `getPanelLayout`), or `null` to remove the stored key.
  * @example
  * ```
  * declare const encodedLayout: unknown;
@@ -588,8 +686,38 @@ export function getPanelLayout(world: string): unknown | null {
  */
 export function setPanelLayout(world: string, blob: unknown): void {
   const w = (state.worlds[world] ??= {});
-  w.panelLayout = blob;
+  if (blob === null) delete w.panelLayout;
+  else w.panelLayout = blob;
   markWorldDirty(world, "panelLayout");
+  schedulePersist();
+}
+
+/** Reads a world's persisted default actor id.
+ * @param world - World id.
+ * @returns The stored actor id, or `null` if the world has none.
+ * @example
+ * ```
+ * const actorId = getDefaultActor("w1");
+ * ```
+ */
+export function getDefaultActor(world: string): string | null {
+  return state.worlds[world]?.defaultActor ?? null;
+}
+
+/** Stores (or, with `null`, clears) a world's default actor id, marks it dirty, and schedules a
+ * persist. Creates the world's entry in `state.worlds` if it does not exist yet.
+ * @param world - World id.
+ * @param actorId - The actor id to default to, or `null` to clear the default.
+ * @example
+ * ```
+ * setDefaultActor("w1", "actor-1");
+ * ```
+ */
+export function setDefaultActor(world: string, actorId: string | null): void {
+  const w = (state.worlds[world] ??= {});
+  if (actorId === null) delete w.defaultActor;
+  else w.defaultActor = actorId;
+  markWorldDirty(world, "defaultActor");
   schedulePersist();
 }
 
@@ -621,6 +749,35 @@ export function setChatRead(world: string, blob: unknown): void {
   const w = (state.worlds[world] ??= {});
   w.chatRead = blob;
   markWorldDirty(world, "chatRead");
+  schedulePersist();
+}
+
+/** Reads a world's persisted composer sent-text history.
+ * @param world - World id.
+ * @returns The stored entries, oldest first; empty when the world has none.
+ * @example
+ * ```
+ * const history = getChatHistory("w1");
+ * ```
+ */
+export function getChatHistory(world: string): string[] {
+  return parseChatHistory(state.worlds[world]?.chatHistory);
+}
+
+/** Appends one sent text to a world's composer history (bounded by `pushChatHistory` in
+ * `@shadowcat/core`), marks it dirty, and schedules a persist. Creates the world's entry if
+ * absent.
+ * @param world - World id.
+ * @param text - The raw typed text that was sent.
+ * @example
+ * ```
+ * pushChatHistory("w1", "/roll 1d20");
+ * ```
+ */
+export function pushChatHistory(world: string, text: string): void {
+  const w = (state.worlds[world] ??= {});
+  w.chatHistory = pushBoundedChatHistory(getChatHistory(world), text);
+  markWorldDirty(world, "chatHistory");
   schedulePersist();
 }
 

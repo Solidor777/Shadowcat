@@ -20,7 +20,7 @@ affordance that posts a chat draw over the world's first channel.
   `readOnly` (the write gate).
 - `RowEditor.svelte` — one row's label/weight/range and its `results` list.
 - `EntryEditor.svelte` — one result entry (`text`/`doc`/`image`/`draw`), with
-  a live document/table picker mirroring the composer's `@doc` picker.
+  a live document/table picker mirroring the composer's document-link picker.
 
 ## Contracts & seams
 

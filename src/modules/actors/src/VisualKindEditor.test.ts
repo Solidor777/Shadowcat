@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import { DocumentStore, type TokenVisual } from "@shadowcat/core";
 import VisualKindEditor from "./VisualKindEditor.svelte";
 
@@ -27,7 +27,7 @@ describe("VisualKindEditor", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn(), pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
       props: { conditionOptions: [], onBuild },
     });
-    await fireEvent.change(screen.getByLabelText("actors.visualKind"), { target: { value: "animated" } });
+    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindAnimated");
     await fireEvent.click(screen.getByTestId("visual-pick-frames"));
     expect(pickAsset).toHaveBeenCalledWith({ kind: "image", multiple: true });
     await vi.waitFor(() =>
@@ -57,10 +57,10 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild },
     });
 
-    await fireEvent.change(screen.getByLabelText("actors.visualKind"), { target: { value: "faces" } });
+    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindFaces");
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     await fireEvent.input(screen.getByLabelText("actors.faceName"), { target: { value: "normal" } });
-    await fireEvent.change(screen.getByLabelText("actors.faceDefault"), { target: { value: "normal" } });
+    await pickOption(screen.getByLabelText("actors.faceDefault"), "normal");
 
     // An image face row with no asset picked is incomplete → the whole faces visual is null.
     expect(onBuild).toHaveBeenLastCalledWith(null);
@@ -74,7 +74,7 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild },
     });
 
-    await fireEvent.change(screen.getByLabelText("actors.visualKind"), { target: { value: "generated" } });
+    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindGenerated");
     // No art picked yet: the generated kind is incomplete, like every other kind.
     expect(onBuild).toHaveBeenLastCalledWith(null);
 
@@ -99,7 +99,7 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild },
     });
 
-    await fireEvent.change(screen.getByLabelText("actors.visualKind"), { target: { value: "generated" } });
+    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindGenerated");
     await fireEvent.click(screen.getByTestId("visual-pick"));
     await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "generated" })));
 
@@ -137,8 +137,8 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild },
     });
 
-    await fireEvent.change(screen.getByLabelText("actors.visualKind"), { target: { value: "generated" } });
-    await fireEvent.change(screen.getByLabelText("actors.genArt"), { target: { value: "animated" } });
+    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindGenerated");
+    await pickOption(screen.getByLabelText("actors.genArt"), "actors.visualKindAnimated");
     // No frames picked: the animated art is incomplete, so the whole generated visual is null.
     expect(onBuild).toHaveBeenLastCalledWith(null);
 
@@ -160,7 +160,7 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild, initial: { kind: "image", asset: "a1" } },
     });
 
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("image");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
     await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "a1" }));
   });
 
@@ -172,7 +172,7 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild, initial },
     });
 
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("animated");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindAnimated");
     await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(initial));
   });
 
@@ -186,13 +186,13 @@ describe("VisualKindEditor", () => {
     };
     render(VisualKindEditor, {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn(), assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
-      props: { conditionOptions: [["prone", { name: "Prone", icon: "⬇️" }]], onBuild, initial },
+      props: { conditionOptions: [["prone", { name: "Prone", icon: "⬇️", overlay: false }]], onBuild, initial },
     });
 
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("faces");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindFaces");
     const nameInputs = screen.getAllByLabelText("actors.faceName") as HTMLInputElement[];
     expect(nameInputs.map((i) => i.value)).toEqual(["normal", "tired"]);
-    expect((screen.getByLabelText("actors.faceDefault") as HTMLSelectElement).value).toBe("normal");
+    expect(selectedLabel(screen.getByLabelText("actors.faceDefault"))).toBe("normal");
     // The build round-trips the initialized state unchanged.
     await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(initial));
   });
@@ -211,11 +211,131 @@ describe("VisualKindEditor", () => {
       props: { conditionOptions: [], onBuild, initial },
     });
 
-    expect((screen.getByLabelText("actors.visualKind") as HTMLSelectElement).value).toBe("generated");
-    expect((screen.getByLabelText("actors.genCrop") as HTMLSelectElement).value).toBe("square");
+    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindGenerated");
+    expect(selectedLabel(screen.getByLabelText("actors.genCrop"))).toBe("actors.shapeSquare");
     expect((screen.getByLabelText("actors.genBorder") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("actors.genBorderWidth") as HTMLInputElement).value).toBe("0.1");
     expect((screen.getByLabelText("actors.genBackground") as HTMLInputElement).checked).toBe(true);
     await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(initial));
+  });
+
+  const ctxFor = (pickAsset?: unknown) =>
+    setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn(), pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never });
+
+  it("image kind: authored framing rides along as a transform, a cleared tint drops the key, and a non-positive scale nulls the build", async () => {
+    const onBuild = vi.fn();
+    render(VisualKindEditor, {
+      context: ctxFor(vi.fn().mockResolvedValue("asset-1")),
+      props: { conditionOptions: [], onBuild },
+    });
+    await fireEvent.click(screen.getByTestId("visual-pick"));
+    // Untouched framing builds exactly the visual an editor without the disclosure built.
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1" }));
+
+    await fireEvent.change(screen.getByLabelText("actors.transformScale"), { target: { value: "1.5" } });
+    await fireEvent.change(screen.getByLabelText("actors.transformAnchorY"), { target: { value: "0.8" } });
+    await fireEvent.change(screen.getByLabelText("actors.transformTint"), { target: { value: "#ff8800" } });
+    await vi.waitFor(() =>
+      expect(onBuild).toHaveBeenLastCalledWith({
+        kind: "image",
+        asset: "asset-1",
+        transform: { anchor: { x: 0.5, y: 0.8 }, scale: 1.5, tint: "#ff8800" },
+      }),
+    );
+
+    await fireEvent.click(screen.getByText("actors.transformClearTint"));
+    await vi.waitFor(() =>
+      expect(onBuild).toHaveBeenLastCalledWith({
+        kind: "image",
+        asset: "asset-1",
+        transform: { anchor: { x: 0.5, y: 0.8 }, scale: 1.5 },
+      }),
+    );
+
+    await fireEvent.change(screen.getByLabelText("actors.transformScale"), { target: { value: "0" } });
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(null));
+  });
+
+  it("Art faces: a preset and a typed angle build a normalised facing, and facing 0 drops the key", async () => {
+    const onBuild = vi.fn();
+    render(VisualKindEditor, { context: ctxFor(vi.fn().mockResolvedValue("asset-1")), props: { conditionOptions: [], onBuild } });
+    await fireEvent.click(screen.getByTestId("visual-pick"));
+
+    await pickOption(screen.getByLabelText("actors.transformFacing"), "actors.transformFacingUp");
+    await vi.waitFor(() =>
+      expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 1, facing: 270 } }),
+    );
+    expect((screen.getByLabelText("actors.transformFacingDegrees") as HTMLInputElement).value).toBe("270");
+
+    // A typed angle outside [0, 360) builds its normalised equivalent: the server refuses the raw value.
+    await fireEvent.change(screen.getByLabelText("actors.transformFacingDegrees"), { target: { value: "450" } });
+    await vi.waitFor(() =>
+      expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 1, facing: 90 } }),
+    );
+    await fireEvent.change(screen.getByLabelText("actors.transformFacingDegrees"), { target: { value: "-90" } });
+    await vi.waitFor(() =>
+      expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 1, facing: 270 } }),
+    );
+    // A non-preset angle selects the "Other angle" entry.
+    await fireEvent.change(screen.getByLabelText("actors.transformFacingDegrees"), { target: { value: "45" } });
+    await vi.waitFor(() => expect(selectedLabel(screen.getByLabelText("actors.transformFacing"))).toBe("actors.transformFacingOther"));
+
+    await pickOption(screen.getByLabelText("actors.transformFacing"), "actors.transformFacingRight");
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1" }));
+
+    await fireEvent.change(screen.getByLabelText("actors.transformFacingDegrees"), { target: { value: "" } });
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith({ kind: "image", asset: "asset-1" }));
+  });
+
+  it("Art faces: an `initial` visual's facing seeds the controls and re-emits unchanged", async () => {
+    const onBuild = vi.fn();
+    const initial: TokenVisual = { kind: "image", asset: "p1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 1, facing: 180 } };
+    render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild, initial } });
+    expect(selectedLabel(screen.getByLabelText("actors.transformFacing"))).toBe("actors.transformFacingLeft");
+    expect((screen.getByLabelText("actors.transformFacingDegrees") as HTMLInputElement).value).toBe("180");
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(initial));
+  });
+
+  it("initializes the framing from an `initial` animated visual and re-emits it unchanged", async () => {
+    const onBuild = vi.fn();
+    const initial: TokenVisual = {
+      kind: "animated",
+      source: { type: "frames", frames: ["f1"] },
+      fps: 8,
+      loop: true,
+      transform: { anchor: { x: -0.25, y: 1.5 }, scale: 2, tint: "#102030" },
+    };
+    render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild, initial } });
+
+    expect((screen.getByLabelText("actors.transformAnchorX") as HTMLInputElement).value).toBe("-0.25");
+    expect((screen.getByLabelText("actors.transformScale") as HTMLInputElement).value).toBe("2");
+    await vi.waitFor(() => expect(onBuild).toHaveBeenLastCalledWith(initial));
+  });
+
+  it("a generated visual's art and a face row each keep their own framing", async () => {
+    const generatedOnBuild = vi.fn();
+    const generated: TokenVisual = {
+      kind: "generated",
+      art: { kind: "image", asset: "p1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 1.25 } },
+      crop: "circle",
+      border: null,
+      background: null,
+    };
+    const { unmount } = render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild: generatedOnBuild, initial: generated } });
+    await vi.waitFor(() => expect(generatedOnBuild).toHaveBeenLastCalledWith(generated));
+    unmount();
+
+    const facesOnBuild = vi.fn();
+    const faces: TokenVisual = {
+      kind: "faces",
+      faces: {
+        normal: { kind: "image", asset: "n1" },
+        framed: { kind: "image", asset: "b1", transform: { anchor: { x: 0.5, y: 0.5 }, scale: 3, tint: "#ff0000" } },
+      },
+      default: "normal",
+      faceMap: null,
+    };
+    render(VisualKindEditor, { context: ctxFor(), props: { conditionOptions: [], onBuild: facesOnBuild, initial: faces } });
+    await vi.waitFor(() => expect(facesOnBuild).toHaveBeenLastCalledWith(faces));
   });
 });

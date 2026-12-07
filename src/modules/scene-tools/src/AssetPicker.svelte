@@ -53,7 +53,6 @@
         <button
           type="button"
           class="tile"
-          class:selected={controller.selectedAsset === a.id}
           data-testid="picker-asset"
           aria-pressed={controller.selectedAsset === a.id}
           title={a.original_name}
@@ -70,30 +69,25 @@
   .asset-picker {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
   }
   .hint {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
     margin: 0;
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .tile {
     padding: 0;
-    border: 2px solid var(--border);
+    border-width: 2px;
     border-radius: var(--radius-1);
-    background: var(--surface-raised);
-    cursor: pointer;
     aspect-ratio: 1;
     overflow: hidden;
-  }
-  .tile.selected {
-    border-color: var(--accent);
   }
   .tile img {
     width: 100%;

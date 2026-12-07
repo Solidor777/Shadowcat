@@ -38,6 +38,7 @@ push-to-duck key. This milestone never touches gain nodes itself.
   `controller.wireToAudioDuck` to real `AudioApi.duck.addSource` handles and sets
   `controller.micToggle` to a closure that constructs `MicVadSource` against
   `AudioApi.context()` on first enable.
+- `duckingTransfer.ts` (`createDuckingTransfer`) — the section's `SettingsSectionMeta.transfer`, so User Settings Export, Import, Reset all and Reset section cover Ducking. `read()` returns `{ preferences, depth }` (the `localStorage` mirror and the audio engine's duck depth); `accepts` checks the shape; `write` merges the preferences, applies them live and sets the depth; `reset()` writes `DEFAULT_DUCKING_PREFERENCES` and `DEFAULT_DUCK_DEPTH` and turns an enabled microphone off. `DuckSourcesController.depth` (wired by `DuckingRuntime`) is the depth accessor, and `onValuesChanged` lets a mounted `DuckingSettings.svelte` re-read after a transfer write or reset.
 - `duckingMirror.ts` — per-device `localStorage` persistence (`shadowcat.ducking`), styled
   after the shell's theme mirror.
 
@@ -53,8 +54,11 @@ push-to-duck key. This milestone never touches gain nodes itself.
 
 `shadowcat audio-monitor [--port 31998] [--allow-origin <origin>...] [--watch <substr>...]`
 serves `ws://127.0.0.1:<port>/levels`. A connection's `Origin` header must be in the allowlist
-(default `http://localhost:30000`, `http://127.0.0.1:30000`) or it is refused before any frame
-is sent. Frames: `{"type":"hello","os":string,"supported":boolean,"reason"?:string}` once on
+(default `http://localhost:30000`, `http://127.0.0.1:30000`, `https://localhost:30000`,
+`https://127.0.0.1:30000`) or it is refused before any frame is sent. An `https://` page reaches
+the monitor's loopback `ws://` endpoint in Chromium and Firefox; Playwright's WebKit build refuses
+that mixed-content connection (real Safari has not been tested), so the settings section shows a
+hint on `https://` pages while the monitor is not connected. Frames: `{"type":"hello","os":string,"supported":boolean,"reason"?:string}` once on
 connect; `{"type":"levels","sessions":[{"process":string,"peak":number}]}` at 10 Hz,
 pre-filtered to the watch list server-side (never reveals an unwatched process); the client
 may send `{"type":"watch","names":string[]}` to replace the live watch list.

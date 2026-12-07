@@ -141,11 +141,11 @@
   .token-visual {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .hint {
     margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.85em;
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
   }
 </style>

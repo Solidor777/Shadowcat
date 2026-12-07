@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { Dice3DBridge } from "@shadowcat/ui-kit";
 import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
+import { DiceEngine, dicePixelRatio } from "./DiceEngine";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -14,9 +15,11 @@ vi.mock("./DiceEngine", () => ({
       init: vi.fn().mockResolvedValue(undefined),
       throwDice: vi.fn().mockResolvedValue([]),
       resize: vi.fn(),
+      clearDice: vi.fn(),
       dispose: vi.fn(),
     };
   }),
+  dicePixelRatio: vi.fn().mockReturnValue(2),
 }));
 
 function messageDoc(id: string, rollId: string): WireDocument {
@@ -41,6 +44,27 @@ describe("DiceOverlay", () => {
     const { container } = render(DiceOverlay, { context: setAppContextForTest({}) });
     const el = container.querySelector(".dice3d-overlay");
     expect(el?.getAttribute("data-dice3d-state")).toBe("idle");
+  });
+
+  it("constructs the engine with the pixel ratio dicePixelRatio computes", async () => {
+    vi.mocked(DiceEngine).mockClear();
+    const store = new DocumentStore();
+    render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc("m1", "r1") }] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(vi.mocked(DiceEngine).mock.calls[0][1]).toMatchObject({ pixelRatio: 2 });
+    expect(dicePixelRatio).toHaveBeenCalledWith(globalThis.devicePixelRatio, expect.any(Number));
+  });
+
+  it("sizes a new engine to the host right after init", async () => {
+    vi.mocked(DiceEngine).mockClear();
+    const store = new DocumentStore();
+    render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc("m1", "r1") }] });
+    await new Promise((r) => setTimeout(r, 0));
+    const engine = vi.mocked(DiceEngine).mock.results[0].value as { init: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn> };
+    expect(engine.resize).toHaveBeenCalledTimes(1);
+    expect(engine.init.mock.invocationCallOrder[0]).toBeLessThan(engine.resize.mock.invocationCallOrder[0]);
   });
 
   it("a message present at mount never plays (stays idle)", async () => {
@@ -68,5 +92,352 @@ describe("DiceOverlay", () => {
       total: 1, records: [], crit_successes: 0, crit_fails: 0, positive_counter: 0,
       negative_counter: 0, symbol_counts: {}, labeled_consts: [],
     }, "r-ext")).not.toThrow();
+  });
+
+  describe("lifecycle", () => {
+    beforeEach(() => {
+      vi.mocked(DiceEngine).mockClear();
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Delivers one roll message to a store the mounted overlay is subscribed to. */
+    function deliver(store: DocumentStore, seq: number, rollId: string): void {
+      store.applyCommand({ seq, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: messageDoc(`m${seq}`, rollId) }] });
+    }
+
+    it("unmounts the dismiss layer and clears the dice after the settled hold", async () => {
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("settled");
+      expect(container.querySelector(".dice3d-dismiss")).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).toHaveBeenCalledTimes(1);
+    });
+
+    it("a dismiss click clears the dice and a throw resolving afterwards stays idle", async () => {
+      let resolveThrow: () => void = () => {};
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return {
+          init: vi.fn().mockResolvedValue(undefined),
+          throwDice: vi.fn().mockReturnValue(new Promise<unknown[]>((resolve) => { resolveThrow = () => resolve([]); })),
+          resize: vi.fn(),
+          clearDice: vi.fn(),
+          dispose: vi.fn(),
+        };
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("tumbling");
+      (container.querySelector(".dice3d-dismiss") as HTMLButtonElement).click();
+      await vi.advanceTimersByTimeAsync(0);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).toHaveBeenCalled();
+      resolveThrow();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+    });
+
+    /** Dispatches a pointer event of `type` the way the browser would for pointer `id` and button `button`.
+     * @returns The event, so a caller can read `defaultPrevented`. */
+    function pointer(target: EventTarget, type: string, id: number, button = 0): Event {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "pointerId", { value: id });
+      Object.defineProperty(ev, "button", { value: button });
+      target.dispatchEvent(ev);
+      return ev;
+    }
+
+    /** The stage hosts a test mounted, removed after each test. */
+    const stages: HTMLElement[] = [];
+    afterEach(() => {
+      for (const stage of stages) stage.remove();
+      stages.length = 0;
+    });
+
+    /** Mounts the overlay inside a stage host holding a canvas, counting what reaches the canvas. */
+    function mountOnStage(store: DocumentStore): {
+      container: HTMLElement;
+      stageCanvas: HTMLCanvasElement;
+      reached: { pointerdown: number; contextmenu: number; click: number };
+    } {
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const stage = document.createElement("div");
+      stage.className = "stage-host";
+      const stageCanvas = document.createElement("canvas");
+      stage.append(stageCanvas, container.querySelector(".dice3d-overlay")!);
+      document.body.append(stage);
+      stages.push(stage);
+      const reached = { pointerdown: 0, contextmenu: 0, click: 0 };
+      for (const type of ["pointerdown", "contextmenu", "click"] as const) {
+        stageCanvas.addEventListener(type, () => { reached[type] += 1; });
+      }
+      return { container: stage, stageCanvas, reached };
+    }
+
+    /** A click as a pointer release synthesizes it. */
+    function pointerClick(target: EventTarget): void {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    }
+
+    /** Whether the dice are still showing. */
+    function showing(container: HTMLElement): boolean {
+      return container.querySelector(".dice3d-dismiss") !== null;
+    }
+
+    it("a left press on the stage dismisses the dice, never reaches the stage, and its click is swallowed", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(showing(container)).toBe(true);
+      const down = pointer(stageCanvas, "pointerdown", 1);
+      pointer(stageCanvas, "pointerup", 1);
+      pointerClick(stageCanvas);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+      expect(down.defaultPrevented).toBe(true);
+      expect(reached).toEqual({ pointerdown: 0, contextmenu: 0, click: 0 });
+    });
+
+    it("a taken press still reaches a document capture listener, such as an open popover's outside-press closer", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      let closerSaw = 0;
+      const closer = (): void => { closerSaw += 1; };
+      document.addEventListener("pointerdown", closer, true);
+      try {
+        deliver(store, 1, "r1");
+        await vi.advanceTimersByTimeAsync(10);
+        pointer(stageCanvas, "pointerdown", 1);
+        await vi.advanceTimersByTimeAsync(0);
+      } finally {
+        document.removeEventListener("pointerdown", closer, true);
+      }
+      expect(closerSaw).toBe(1);
+      expect(reached.pointerdown).toBe(0);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("a keyboard click that follows a taken press is not swallowed", async () => {
+      const store = new DocumentStore();
+      const { stageCanvas, reached } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 1);
+      stageCanvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reached.click).toBe(1);
+    });
+
+    it("a right or middle press and the contextmenu reach the stage untouched and the dice stay", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      for (const button of [2, 1]) {
+        const down = pointer(stageCanvas, "pointerdown", 1, button);
+        expect(down.defaultPrevented).toBe(false);
+        pointer(stageCanvas, "pointerup", 1, button);
+      }
+      const menu = new Event("contextmenu", { bubbles: true, cancelable: true });
+      stageCanvas.dispatchEvent(menu);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(menu.defaultPrevented).toBe(false);
+      expect(reached).toEqual({ pointerdown: 2, contextmenu: 1, click: 0 });
+      expect(showing(container)).toBe(true);
+    });
+
+    it("a right press never holds back a later left press", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 1, 2);
+      pointer(stageCanvas, "pointerdown", 2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("a press that lands off the stage is left alone and the dice stay", async () => {
+      const store = new DocumentStore();
+      const { container } = mountOnStage(store);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      const down = pointer(document.body, "pointerdown", 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(down.defaultPrevented).toBe(false);
+      expect(showing(container)).toBe(true);
+    });
+
+    it("a gesture begun before the dice appear is left to the stage until it ends", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 2);
+      expect(showing(container)).toBe(true);
+      expect(reached.pointerdown).toBe(2);
+      pointer(stageCanvas, "pointerup", 1);
+      pointer(stageCanvas, "pointerup", 2);
+      pointer(stageCanvas, "pointerdown", 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+      expect(reached.pointerdown).toBe(2);
+    });
+
+    it("a second pointer that goes down during an early gesture keeps the dice out of it after the first lifts", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerdown", 2);
+      pointer(stageCanvas, "pointerup", 1);
+      pointer(stageCanvas, "pointerdown", 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(true);
+    });
+
+    it("a pointercancel ends an early gesture", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointercancel", 1);
+      pointer(stageCanvas, "pointerdown", 2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("a window blur forgets every early gesture whose release never arrives", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      pointer(stageCanvas, "pointerdown", 2);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      window.dispatchEvent(new Event("blur"));
+      pointer(stageCanvas, "pointerdown", 3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(showing(container)).toBe(false);
+    });
+
+    it("the synthesized click of a gesture that began before the dice appear is not swallowed", async () => {
+      const store = new DocumentStore();
+      const { container, stageCanvas, reached } = mountOnStage(store);
+      pointer(stageCanvas, "pointerdown", 1);
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      pointer(stageCanvas, "pointerup", 1);
+      pointerClick(stageCanvas);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reached.click).toBe(1);
+      expect(showing(container)).toBe(true);
+    });
+
+    it("skips the overlay quietly when 3D rendering fails, and does not retry", async () => {
+      const failing = {
+        init: vi.fn().mockRejectedValue(new Error("no webgl")),
+        throwDice: vi.fn(),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return failing;
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
+      expect(failing.dispose).toHaveBeenCalled();
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+    });
+
+    it("skips the overlay quietly when a throw rejects", async () => {
+      const failing = {
+        init: vi.fn().mockResolvedValue(undefined),
+        throwDice: vi.fn().mockRejectedValue(new Error("context lost")),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return failing;
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      expect(container.querySelector(".dice3d-dismiss")).toBeNull();
+      expect(failing.dispose).toHaveBeenCalled();
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(failing.throwDice).toHaveBeenCalledTimes(1);
+    });
+
+    it("a dismissal while the engine is still loading spawns no dice and clears the stage", async () => {
+      let finishInit: () => void = () => {};
+      const loading = {
+        init: vi.fn().mockReturnValue(new Promise<void>((resolve) => { finishInit = resolve; })),
+        throwDice: vi.fn().mockResolvedValue([]),
+        resize: vi.fn(),
+        clearDice: vi.fn(),
+        dispose: vi.fn(),
+      };
+      vi.mocked(DiceEngine).mockImplementationOnce(function () {
+        return loading;
+      } as never);
+      const store = new DocumentStore();
+      const { container } = render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      const el = container.querySelector(".dice3d-overlay")!;
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      (container.querySelector(".dice3d-dismiss") as HTMLButtonElement).click();
+      loading.clearDice.mockClear();
+      finishInit();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(loading.throwDice).not.toHaveBeenCalled();
+      expect(loading.clearDice).toHaveBeenCalled();
+      expect(el.getAttribute("data-dice3d-state")).toBe("idle");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(loading.dispose).toHaveBeenCalled();
+    });
+
+    it("keeps the dice while another roll is still active when the first hold ends", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(1000);
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(1700);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { clearDice: ReturnType<typeof vi.fn> };
+      expect(engine.clearDice).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(engine.clearDice).toHaveBeenCalledTimes(1);
+    });
   });
 });

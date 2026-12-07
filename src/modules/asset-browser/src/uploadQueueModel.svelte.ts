@@ -4,12 +4,19 @@
 
 import { startChunkedUpload, ChunkedUploadError } from "@shadowcat/core";
 import type { Asset } from "@shadowcat/types";
+import type { AppContext } from "@shadowcat/ui-kit";
+
+/** How long a successfully uploaded entry stays listed before it is dropped, in milliseconds. */
+export const DONE_LINGER_MS = 4000;
 
 /** One queued file's lifecycle state. */
 export type UploadStatus = "queued" | "uploading" | "done" | "error";
 
 /** One file in the queue. */
 export interface UploadEntry {
+  /** Stable per-entry id, unique within its queue; cancel and retry address entries by it so a
+   * removed entry above never shifts the target. */
+  id: string;
   /** The file being uploaded. */
   file: File;
   /** Destination folder (`null` = world root). */
@@ -32,33 +39,45 @@ export interface UploadEntry {
   controller?: AbortController;
 }
 
+/** The slice of the app context an `UploadQueue` reads. */
+export type UploadQueueContext = Pick<AppContext, "t" | "notifyProgress">;
+
 /** Sequential upload queue: one in-flight upload, per-entry progress/retry/
  * abort, listing refresh after every server-side creation. */
 export class UploadQueue {
-  /** The queue, oldest first; entries persist (as done/error) for the UI. */
+  /** The queue, oldest first; error and partial entries persist for the UI; a done entry is dropped after `DONE_LINGER_MS`. */
   entries = $state<UploadEntry[]>([]);
 
   /** The owning world id. */
   readonly world: string;
   /** Called whenever an asset was created server-side (success OR partial). */
   readonly onCreated: () => void;
+  /** Source of the next entry id; ids come from a counter, so no browser id API is needed. */
+  #nextId = 0;
   /** Whether the sequential runner loop is active. */
   #running = false;
+  /** The shell seams the queue reports through: translation and progress notifications. */
+  readonly #ctx: UploadQueueContext;
 
   /** Builds the queue for one world.
    * @param world - The owning world id.
    * @param onCreated - Listing-refresh callback.
+   * @param ctx - The app context's `t` and `notifyProgress`; each uploading file shows one
+   * progress notification, dismissed when the upload settles.
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
+   * import type { AppContext } from "@shadowcat/ui-kit";
    *
-   * const q = new UploadQueue("w1", () => {});
+   * declare const ctx: AppContext;
+   * const q = new UploadQueue("w1", () => {}, ctx);
    * q.entries.length; // 0
    * ```
    */
-  constructor(world: string, onCreated: () => void) {
+  constructor(world: string, onCreated: () => void, ctx: UploadQueueContext) {
     this.world = world;
     this.onCreated = onCreated;
+    this.#ctx = ctx;
   }
 
   /** Appends files and starts the runner if idle.
@@ -69,14 +88,17 @@ export class UploadQueue {
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
+   * import type { AppContext } from "@shadowcat/ui-kit";
    *
-   * const q = new UploadQueue("w1", () => {});
+   * declare const ctx: AppContext;
+   * const q = new UploadQueue("w1", () => {}, ctx);
    * q.enqueue([new File([new Uint8Array([1])], "x.png")], null);
    * ```
    */
   enqueue(files: File[], folderId: string | null, audioContainers?: "ogg" | "webm" | "both"): void {
     for (const file of files) {
       this.entries.push({
+        id: `upload-${this.#nextId++}`,
         file,
         folderId,
         audioContainers,
@@ -90,17 +112,19 @@ export class UploadQueue {
 
   /** Re-queues a failed entry (no-op for any other state, and for a partial —
    * that asset exists server-side and must not be uploaded again).
-   * @param index - The entry's position in `entries`.
+   * @param id - The entry's `UploadEntry.id`; an id no longer listed is a no-op.
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
+   * import type { AppContext } from "@shadowcat/ui-kit";
    *
-   * const q = new UploadQueue("w1", () => {});
-   * q.retry(0); // no-op on an empty queue
+   * declare const ctx: AppContext;
+   * const q = new UploadQueue("w1", () => {}, ctx);
+   * q.retry("upload-0"); // no-op on an empty queue
    * ```
    */
-  retry(index: number): void {
-    const e = this.entries[index];
+  retry(id: string): void {
+    const e = this.entries.find((x) => x.id === id);
     if (!e || e.status !== "error" || e.partial) return;
     e.status = "queued";
     e.error = undefined;
@@ -110,20 +134,22 @@ export class UploadQueue {
 
   /** Removes a queued entry, or aborts an uploading one (which then settles
    * as an `error` entry).
-   * @param index - The entry's position in `entries`.
+   * @param id - The entry's `UploadEntry.id`; an id no longer listed is a no-op.
    * @example
    * ```ts
    * import { UploadQueue } from "@shadowcat/module-asset-browser";
+   * import type { AppContext } from "@shadowcat/ui-kit";
    *
-   * const q = new UploadQueue("w1", () => {});
-   * q.cancel(0); // no-op on an empty queue
+   * declare const ctx: AppContext;
+   * const q = new UploadQueue("w1", () => {}, ctx);
+   * q.cancel("upload-0"); // no-op on an empty queue
    * ```
    */
-  cancel(index: number): void {
-    const e = this.entries[index];
+  cancel(id: string): void {
+    const e = this.entries.find((x) => x.id === id);
     if (!e) return;
     if (e.status === "queued") {
-      this.entries.splice(index, 1);
+      this.entries = this.entries.filter((x) => x !== e);
       return;
     }
     if (e.status === "uploading") e.controller?.abort();
@@ -147,6 +173,12 @@ export class UploadQueue {
         entry.status = "uploading";
         const controller = new AbortController();
         entry.controller = controller;
+        // The toast keeps the upload visible while the asset browser panel is closed; the
+        // panel's own progress UI is unchanged.
+        const toast = this.#ctx.notifyProgress(
+          this.#ctx.t("assetBrowser.uploadProgress", { name: entry.file.name }),
+          { value: 0, max: entry.total },
+        );
         try {
           await startChunkedUpload(this.world, entry.file, {
             folderId: entry.folderId,
@@ -154,12 +186,16 @@ export class UploadQueue {
             onProgress: (sent, total) => {
               entry.sent = sent;
               entry.total = total;
+              toast.update({ progress: { value: sent, max: total } });
             },
             signal: controller.signal,
           });
           entry.status = "done";
           entry.sent = entry.total;
           this.onCreated();
+          setTimeout(() => {
+            this.entries = this.entries.filter((e) => e !== entry);
+          }, DONE_LINGER_MS);
         } catch (err) {
           if (err instanceof ChunkedUploadError && err.partial) {
             // The asset WAS created; only placement failed. Surface it as
@@ -174,6 +210,7 @@ export class UploadQueue {
           }
         } finally {
           entry.controller = undefined;
+          toast.dismiss();
         }
       }
     } finally {

@@ -18,9 +18,9 @@ export const vfx: Module = {
     ctx.contributions.contribute({
       id: "vfx:panel",
       contract: PANEL_CONTRACT,
-      order: 3,
+      order: 8,
       component: FxToolPanel,
-      panel: { icon: "✨", labelKey: "vfx.tab" },
+      panel: { icon: "vfx", labelKey: "vfx.tab", group: "content" },
     });
   },
 };

@@ -1,7 +1,10 @@
-//! `combat::handle_combat_intent`'s wire-dispatch layer: authz per variant, dice-context
-//! resolution for `CombatRoll`, and the one-server-authored-command commit via
-//! `Room::commit_combat`. Fixture pattern mirrors
-//! `handle_move_request_broadcasts_move_stream_no_etx_on_success`'s harness construction.
+//! These tests exercise `combat::handle_combat_intent`'s wire-dispatch layer.
+//!
+//! They cover authz per variant, dice-context resolution for `CombatRoll`, and the
+//! one-server-authored-command commit via `Room::commit_combat`.
+//!
+//! The fixture pattern mirrors the harness construction of
+//! `handle_move_request_broadcasts_move_stream_no_etx_on_success`.
 
 use super::*;
 use crate::auth::role::ServerRole;
@@ -37,6 +40,10 @@ struct Harness {
     player_combatant: Uuid,
     /// The GM's hidden NPC combatant.
     hidden_npc: Uuid,
+    /// The scene the combat runs on (and the player's token stands on).
+    scene: Uuid,
+    /// The player's actor-linked token, bound to `player_combatant`.
+    token: Uuid,
     /// Cached `WorldCapDefaults`, for `filter_command`.
     world_defaults: crate::data::document::WorldCapDefaults,
     /// A fresh per-test combat-intent flood budget — every `handle_combat_intent`
@@ -193,14 +200,14 @@ async fn combat_harness() -> Harness {
     let wdoc = crate::data::document::tests::world_scoped_doc;
 
     let (scene_id, actor_id, token_id, registry_id, combat_id, pc_id, npc_id, npc_actor_id) = (
-        Uuid::from_u128(0xCA01),
-        Uuid::from_u128(0xCA02),
-        Uuid::from_u128(0xCA03),
-        Uuid::from_u128(0xCA04),
-        Uuid::from_u128(0xCA05),
-        Uuid::from_u128(0xCA06),
-        Uuid::from_u128(0xCA07),
-        Uuid::from_u128(0xCA08),
+        crate::test_ids::test_uuid(0xCA01),
+        crate::test_ids::test_uuid(0xCA02),
+        crate::test_ids::test_uuid(0xCA03),
+        crate::test_ids::test_uuid(0xCA04),
+        crate::test_ids::test_uuid(0xCA05),
+        crate::test_ids::test_uuid(0xCA06),
+        crate::test_ids::test_uuid(0xCA07),
+        crate::test_ids::test_uuid(0xCA08),
     );
 
     // Scene the combat runs on.
@@ -222,7 +229,7 @@ async fn combat_harness() -> Harness {
     actor.owner = Some(player_id);
     actor.engine = Some(json!({
         "displayName": "Player Fixture",
-        "visual": { "kind": "image", "asset": "a.png" },
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
         "size": { "w": 100.0, "h": 100.0 },
         "shape": "square",
         "conditions": [],
@@ -285,7 +292,11 @@ async fn combat_harness() -> Harness {
     // Channel registry: `CombatRoll`'s channel gate refuses unregistered
     // channels; "table" is the combat roll channel these tests exercise
     // alongside the seeded "general".
-    let mut channels = wdoc(world.id, Uuid::from_u128(0xCA09), "channel-registry");
+    let mut channels = wdoc(
+        world.id,
+        crate::test_ids::test_uuid(0xCA09),
+        "channel-registry",
+    );
     channels.owner = Some(gm_id);
     let mut channel_registry = crate::data::engine::ChannelRegistryEngine::seed();
     channel_registry.channels.insert(
@@ -351,6 +362,8 @@ async fn combat_harness() -> Harness {
         },
         initiative: None,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: [("movement".to_string(), CombatantResource { current: 5.0 })]
             .into_iter()
             .collect(),
@@ -378,6 +391,8 @@ async fn combat_harness() -> Harness {
         },
         initiative: None,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: [("movement".to_string(), CombatantResource { current: 5.0 })]
             .into_iter()
             .collect(),
@@ -404,6 +419,8 @@ async fn combat_harness() -> Harness {
         combat: combat_id,
         player_combatant: pc_id,
         hidden_npc: npc_id,
+        scene: scene_id,
+        token: token_id,
         world_defaults,
         rate: crate::ws::PingRateLimiter::new(),
     }
@@ -445,14 +462,98 @@ async fn current_docs(
     crate::data::permission::load_current_docs(h.repo.as_ref(), cmd).await
 }
 
+/// Places a world-readable region carrying a public `chat_notice` trigger for each of the four
+/// turn/round boundary events on the player's token's cell, then nudges the token (a genuine
+/// position Update) so the placement funnel records the token's region membership — a
+/// region-doc create alone never fires, so the region must exist before the placement.
+async fn place_boundary_trigger_region(h: &Harness, id: u128) {
+    let wdoc = crate::data::document::tests::world_scoped_doc;
+    let mut region = wdoc(h.world_id, crate::test_ids::test_uuid(id), "region");
+    region.parent_id = Some(h.scene);
+    region.owner = Some(h.gm.user_id);
+    region.permissions.default = DocRole::Observer;
+    region.engine = Some(json!({
+        "shape": { "kind": "rect", "points": [0.0, 0.0, 100.0, 100.0] },
+        "behavior": "terrain",
+        "cost": 1.0,
+        "enabled": true,
+        "triggers": [
+            { "on": "turn_start", "effect": { "type": "chat_notice", "text": "turn-start", "audience": "public" } },
+            { "on": "turn_end", "effect": { "type": "chat_notice", "text": "turn-end", "audience": "public" } },
+            { "on": "round_start", "effect": { "type": "chat_notice", "text": "round-start", "audience": "public" } },
+            { "on": "round_end", "effect": { "type": "chat_notice", "text": "round-end", "audience": "public" } },
+        ],
+    }));
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Create { doc: region }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: h.token,
+                changes: vec![crate::data::command::FieldChange {
+                    remove: false,
+                    path: "/engine/x".into(),
+                    old: json!(50.0),
+                    new: json!(60.0),
+                }],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+}
+
+/// The committed `message` docs on the region channel, as a text→count map
+/// (order-independent; the pure plan tests pin the ordering).
+async fn region_notice_counts(h: &Harness) -> std::collections::HashMap<String, usize> {
+    let mut out: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for doc in h.repo.query_documents(h.world_id, "message").await.unwrap() {
+        let Ok(engine) =
+            serde_json::from_value::<crate::chat::MessageEngine>(doc.engine.clone().unwrap())
+        else {
+            continue;
+        };
+        if engine.channel != "region" {
+            continue;
+        }
+        if let crate::chat::Segment::Text { text } = &engine.content[0] {
+            *out.entry(text.clone()).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
 /// Full GM round trip (`CombatStart` → `CombatAdvance` → `CombatPause` → `CombatEnd`), each call
 /// confirmed by a correlated `ServerMsg::CombatResult`. `CombatStart` creates a
 /// GM-only `combat-history` record; a player's filtered view of that same broadcast carries no
 /// `combat-history` op, the first WS-layer exercise of the document-level secrecy the combat
 /// history engine enforces. `CombatEnd` deletes the combat; its children cascade.
+/// The combat also rides a turn/round-scoped region trigger end to end: a
+/// region on the player's token's cell carries a notice for each of the four
+/// boundary events, and every phase the round trip crosses fires it for the
+/// token standing inside (CombatStart's `round_start` sweep + `turn_start`
+/// settle; CombatAdvance's `turn_end`, the hidden NPC's auto-resolve wrap,
+/// and the round-2 `round_end`/`round_start`/`turn_start` that follow).
 #[tokio::test]
 async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
     let h = combat_harness().await;
+
+    // A trigger-bearing region covering the player's token's cell, placed
+    // BEFORE the room subscription below so these setup commands never shift
+    // the event stream the history-secrecy assertion drains.
+    place_boundary_trigger_region(&h, 0xCA0A).await;
+
     let (mut gm_rx, _) = h.room.subscribe();
 
     assert!(handle_combat_intent(
@@ -460,7 +561,7 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatStart {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
         },
         0,
@@ -472,6 +573,16 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
     let combat = h.repo.get_document(h.combat).await.unwrap().unwrap();
     let e: CombatEngine = serde_json::from_value(combat.engine.unwrap()).unwrap();
     assert!(e.active && e.round == 1);
+
+    // CombatStart crossed the round-1 `round_start` sweep and settled the
+    // player's combatant's `turn_start`: both fire for the token standing in
+    // the region (the hidden NPC names no token, so it fires nothing).
+    let notices = region_notice_counts(&h).await;
+    assert_eq!(
+        (notices.get("round-start"), notices.get("turn-start")),
+        (Some(&1), Some(&1)),
+        "round_start + turn_start fired once each at start: {notices:?}"
+    );
 
     let history = h
         .repo
@@ -504,7 +615,7 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
         },
         0,
@@ -512,12 +623,30 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
     )
     .await
     .succeeded());
+
+    // CombatAdvance ends the player's turn (`turn_end`), auto-resolves the
+    // hidden NPC (no token — nothing fires for it), wraps the round
+    // (`round_end` + `round_start`), and starts the player's turn again —
+    // every one of the four boundary events has now fired exactly once per
+    // boundary for the member token.
+    let notices = region_notice_counts(&h).await;
+    assert_eq!(
+        (
+            notices.get("turn-end"),
+            notices.get("round-end"),
+            notices.get("round-start"),
+            notices.get("turn-start"),
+        ),
+        (Some(&1), Some(&1), Some(&2), Some(&2)),
+        "all four boundary events fired, each once per boundary crossed: {notices:?}"
+    );
+
     assert!(handle_combat_intent(
         &h.room,
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatPause {
-            request_id: Uuid::from_u128(3),
+            request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
         },
         0,
@@ -530,7 +659,7 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatEnd {
-            request_id: Uuid::from_u128(4),
+            request_id: crate::test_ids::test_uuid(4),
             combat_id: h.combat,
         },
         0,
@@ -542,6 +671,86 @@ async fn gm_start_advance_pause_end_round_trip_and_players_get_no_history() {
     assert!(
         h.repo.query_children(h.combat).await.unwrap().is_empty(),
         "cascade"
+    );
+    // Pause and End cross no clock boundary, so they fire nothing further.
+    assert_eq!(
+        region_notice_counts(&h).await.values().sum::<usize>(),
+        6,
+        "no boundary, no fire"
+    );
+}
+
+/// `CombatSort`/`CombatRoll`/`CombatResource` cross no clock boundary, so they fire no
+/// turn/round region triggers — pinned at the observable level (their transition functions
+/// carry no boundary-record channel at all; this test exists so a future change can't grow
+/// firing behavior on them silently).
+#[tokio::test]
+async fn non_boundary_combat_intents_fire_no_region_triggers() {
+    let h = combat_harness().await;
+    place_boundary_trigger_region(&h, 0xCA0B).await;
+
+    assert!(handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.gm,
+        ClientMsg::CombatStart {
+            request_id: crate::test_ids::test_uuid(1),
+            combat_id: h.combat,
+        },
+        0,
+        &h.rate,
+    )
+    .await
+    .succeeded());
+    let baseline: usize = region_notice_counts(&h).await.values().sum();
+    assert_eq!(
+        baseline, 2,
+        "start's round_start sweep + turn_start settle fired once each"
+    );
+
+    for (i, msg) in [
+        ClientMsg::CombatResource {
+            request_id: crate::test_ids::test_uuid(2),
+            combat_id: h.combat,
+            combatant_id: h.player_combatant,
+            resource: "movement".to_string(),
+            op: ResourceOp::Delta { amount: -1.0 },
+        },
+        ClientMsg::CombatRoll {
+            request_id: crate::test_ids::test_uuid(3),
+            combat_id: h.combat,
+            channel: "general".to_string(),
+            rolls: vec![
+                CombatRollEntry {
+                    combatant_id: h.player_combatant,
+                    notation: "1d20".to_string(),
+                },
+                CombatRollEntry {
+                    combatant_id: h.hidden_npc,
+                    notation: "1d20".to_string(),
+                },
+            ],
+        },
+        ClientMsg::CombatSort {
+            request_id: crate::test_ids::test_uuid(4),
+            combat_id: h.combat,
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            handle_combat_intent(&h.room, h.repo.as_ref(), &h.gm, msg, i as i64 + 1, &h.rate)
+                .await
+                .succeeded(),
+            "non-boundary intent {i} succeeded"
+        );
+    }
+
+    assert_eq!(
+        region_notice_counts(&h).await.values().sum::<usize>(),
+        baseline,
+        "sort/roll/resource crossed no boundary and fired nothing"
     );
 }
 
@@ -570,7 +779,7 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         h.repo.as_ref(),
         &h.player,
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(7),
+            request_id: crate::test_ids::test_uuid(7),
             combat_id: h.combat,
         },
         0,
@@ -602,7 +811,7 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         h.repo.as_ref(),
         &h.player,
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(8),
+            request_id: crate::test_ids::test_uuid(8),
             combat_id: h.combat,
         },
         0,
@@ -614,8 +823,8 @@ async fn owner_may_end_only_their_own_turn_and_errors_share_one_wording() {
         h.repo.as_ref(),
         &h.player,
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(9),
-            combat_id: Uuid::from_u128(0xDEAD),
+            request_id: crate::test_ids::test_uuid(9),
+            combat_id: crate::test_ids::test_uuid(0xDEAD),
         },
         0,
         &h.rate,
@@ -815,7 +1024,7 @@ async fn combat_dispatch_is_rate_limited() {
             h.repo.as_ref(),
             &h.gm,
             ClientMsg::CombatSort {
-                request_id: Uuid::from_u128(i),
+                request_id: crate::test_ids::test_uuid(i),
                 combat_id: h.combat,
             },
             0,
@@ -847,21 +1056,23 @@ async fn combat_dispatch_is_rate_limited() {
     );
 }
 
-/// Every one of the eight `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
+/// Every one of the ten `Combat*` `ClientMsg` variants parses from its wire tag, round-tripping
 /// through `serde_json`. This proves the WIRE TAG round-trip only — it says nothing about
 /// `conn.rs`'s actual dispatch routing. Dispatch-arm coverage is guaranteed independently, by the
-/// compiler: the inner `match serde_json::from_str::<ClientMsg>(...)` in `conn.rs` enumerates
+/// compiler: the inner `match` over `client_frame::parse_client_msg`'s result in `handle_socket` enumerates
 /// `Ok(...)` per `ClientMsg` variant with no catch-all over the enum, so removing a `Combat*`
 /// variant from the combined dispatch arm makes that match non-exhaustive and fails the build,
 /// rather than silently dropping the frame.
 #[test]
-fn all_eight_combat_frames_round_trip_their_wire_tag() {
+fn all_ten_combat_frames_round_trip_their_wire_tag() {
     for v in [
         json!({ "type": "combat_start", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_pause", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_end", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_advance", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_rewind", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
+        json!({ "type": "combat_advance_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
+        json!({ "type": "combat_rewind_round", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({ "type": "combat_sort", "request_id": Uuid::nil(), "combat_id": Uuid::nil() }),
         json!({
             "type": "combat_roll",
@@ -945,7 +1156,7 @@ async fn concurrent_combat_resource_writes_produce_a_clean_conflict_not_a_lost_u
 async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() {
     let h = combat_harness().await;
     let wdoc = crate::data::document::tests::world_scoped_doc;
-    let event_id = Uuid::from_u128(0xCA10);
+    let event_id = crate::test_ids::test_uuid(0xCA10);
 
     // A one-shot Event between the player's combatant and the hidden NPC: it resolves and
     // deletes itself on the advance that reaches it.
@@ -962,6 +1173,8 @@ async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() 
             },
             initiative: None,
             tiebreak: 0.0,
+            defeated: false,
+            group: None,
             resources: Default::default(),
         })
         .unwrap(),
@@ -982,11 +1195,11 @@ async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() 
 
     for (i, msg) in [
         ClientMsg::CombatStart {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
         },
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
         },
     ]
@@ -1014,7 +1227,7 @@ async fn gm_rewind_recreates_a_deleted_event_combatant_and_rebuilds_the_order() 
                 h.repo.as_ref(),
                 &h.gm,
                 ClientMsg::CombatRewind {
-                    request_id: Uuid::from_u128(10 + u128::from(i)),
+                    request_id: crate::test_ids::test_uuid(10 + u128::from(i)),
                     combat_id: h.combat,
                 },
                 0,
@@ -1089,7 +1302,7 @@ async fn gm_sort_rewrites_the_order_from_current_initiatives_and_players_are_ref
         h.repo.as_ref(),
         &h.player,
         ClientMsg::CombatSort {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
         },
         0,
@@ -1111,7 +1324,7 @@ async fn gm_sort_rewrites_the_order_from_current_initiatives_and_players_are_ref
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatSort {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
         },
         0,
@@ -1153,14 +1366,14 @@ async fn a_per_user_override_refuses_the_owner_of_an_unreadable_combatant() {
 
     for msg in [
         ClientMsg::CombatResource {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
         },
         ClientMsg::CombatRoll {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
             rolls: vec![CombatRollEntry {
@@ -1169,7 +1382,7 @@ async fn a_per_user_override_refuses_the_owner_of_an_unreadable_combatant() {
             }],
         },
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(3),
+            request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
         },
     ] {
@@ -1213,7 +1426,7 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             h.repo.as_ref(),
             &h.player,
             ClientMsg::CombatResource {
-                request_id: Uuid::from_u128(1),
+                request_id: crate::test_ids::test_uuid(1),
                 combat_id: h.combat,
                 combatant_id: h.player_combatant,
                 resource: "movement".into(),
@@ -1238,7 +1451,7 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             h.repo.as_ref(),
             &h.player,
             ClientMsg::CombatRoll {
-                request_id: Uuid::from_u128(2),
+                request_id: crate::test_ids::test_uuid(2),
                 combat_id: h.combat,
                 channel: "table".into(),
                 rolls: vec![CombatRollEntry {
@@ -1267,7 +1480,7 @@ async fn a_per_user_grant_admits_the_owner_of_a_default_hidden_combatant() {
             h.repo.as_ref(),
             &h.player,
             ClientMsg::CombatAdvance {
-                request_id: Uuid::from_u128(3),
+                request_id: crate::test_ids::test_uuid(3),
                 combat_id: h.combat,
             },
             0,
@@ -1305,14 +1518,14 @@ async fn a_combatant_owner_without_write_capability_may_end_its_turn_but_not_wri
 
     for msg in [
         ClientMsg::CombatResource {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
         },
         ClientMsg::CombatRoll {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
             rolls: vec![CombatRollEntry {
@@ -1353,7 +1566,7 @@ async fn a_combatant_owner_without_write_capability_may_end_its_turn_but_not_wri
             h.repo.as_ref(),
             &h.player,
             ClientMsg::CombatAdvance {
-                request_id: Uuid::from_u128(3),
+                request_id: crate::test_ids::test_uuid(3),
                 combat_id: h.combat,
             },
             0,
@@ -1393,14 +1606,14 @@ async fn write_capability_without_ownership_does_not_admit_a_combat_intent() {
 
     for msg in [
         ClientMsg::CombatResource {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
             combatant_id: h.player_combatant,
             resource: "movement".into(),
             op: ResourceOp::Set { value: 1.0 },
         },
         ClientMsg::CombatRoll {
-            request_id: Uuid::from_u128(2),
+            request_id: crate::test_ids::test_uuid(2),
             combat_id: h.combat,
             channel: "table".into(),
             rolls: vec![CombatRollEntry {
@@ -1409,7 +1622,7 @@ async fn write_capability_without_ownership_does_not_admit_a_combat_intent() {
             }],
         },
         ClientMsg::CombatAdvance {
-            request_id: Uuid::from_u128(3),
+            request_id: crate::test_ids::test_uuid(3),
             combat_id: h.combat,
         },
     ] {
@@ -1540,29 +1753,29 @@ async fn roll_notation_resolves_against_the_token_embedded_actor_copy() {
 
     let actor_engine = serde_json::json!({
         "displayName": "Emb Fixture",
-        "visual": { "kind": "image", "asset": "a.png" },
+        "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
         "size": { "w": 100.0, "h": 100.0 },
         "shape": "square",
         "conditions": [],
         "prototype": false,
     });
     // The linked actor: `init` 1 — must NOT be read.
-    let linked_id = Uuid::from_u128(0xCA10);
+    let linked_id = crate::test_ids::test_uuid(0xCA10);
     let mut linked = wdoc(h.world_id, linked_id, "actor");
     linked.owner = Some(h.gm.user_id);
     linked.engine = Some(actor_engine.clone());
     linked.system = serde_json::json!({ "init": 1 });
     // The embedded copy: `init` 9 — the host the roll must resolve against.
-    let mut copy = wdoc(h.world_id, Uuid::from_u128(0xCA11), "actor");
+    let mut copy = wdoc(h.world_id, crate::test_ids::test_uuid(0xCA11), "actor");
     copy.engine = Some(actor_engine);
     copy.system = serde_json::json!({ "init": 9 });
-    let token_id = Uuid::from_u128(0xCA12);
+    let token_id = crate::test_ids::test_uuid(0xCA12);
     let mut token = wdoc(h.world_id, token_id, "token");
     token.owner = Some(h.gm.user_id);
     token.engine = Some(token_engine(50.0, 50.0));
     token.embedded.insert("actor".to_string(), vec![copy]);
     // The combatant naming that token (and the linked actor, for the precedence test).
-    let combatant_id = Uuid::from_u128(0xCA13);
+    let combatant_id = crate::test_ids::test_uuid(0xCA13);
     let mut combatant = wdoc(h.world_id, combatant_id, "combatant");
     combatant.parent_id = Some(h.combat);
     combatant.owner = Some(h.gm.user_id);
@@ -1574,6 +1787,8 @@ async fn roll_notation_resolves_against_the_token_embedded_actor_copy() {
             },
             initiative: None,
             tiebreak: 0.0,
+            defeated: false,
+            group: None,
             resources: Default::default(),
         })
         .unwrap(),
@@ -1640,7 +1855,7 @@ async fn combat_result_reaches_only_the_originator_and_matches_the_broadcast_seq
         h.repo.as_ref(),
         &h.gm,
         ClientMsg::CombatStart {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
         },
         0,
@@ -1650,7 +1865,7 @@ async fn combat_result_reaches_only_the_originator_and_matches_the_broadcast_seq
     let Some(ServerMsg::CombatResult { request_id, seq }) = reply else {
         panic!("expected a CombatResult, got {reply:?}");
     };
-    assert_eq!(request_id, Uuid::from_u128(1));
+    assert_eq!(request_id, crate::test_ids::test_uuid(1));
 
     let gm_event = next_event(&mut gm_rx).await;
     assert_eq!(
@@ -1676,7 +1891,7 @@ async fn a_rejected_combat_intent_never_yields_a_combat_result() {
         h.repo.as_ref(),
         &h.player,
         ClientMsg::CombatStart {
-            request_id: Uuid::from_u128(1),
+            request_id: crate::test_ids::test_uuid(1),
             combat_id: h.combat,
         },
         0,
@@ -1690,5 +1905,648 @@ async fn a_rejected_combat_intent_never_yields_a_combat_result() {
     assert!(
         !refused.succeeded(),
         "a rejection must never be mistaken for a CombatResult"
+    );
+}
+
+/// Creates a `combatant-group` child of the harness combat and points each of `members` at it,
+/// through ordinary GM writes, returning the group id.
+async fn make_group(h: &Harness, members: &[Uuid]) -> Uuid {
+    let group_id = crate::test_ids::test_uuid(0x77);
+    let mut group =
+        crate::data::document::tests::world_scoped_doc(h.world_id, group_id, "combatant-group");
+    group.parent_id = Some(h.combat);
+    group.owner = Some(h.gm.user_id);
+    group.engine = Some(serde_json::json!({ "name": "Swarm", "color": null }));
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Create { doc: group }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    for member in members {
+        h.room
+            .publish(
+                h.repo.as_ref(),
+                &h.gm,
+                vec![crate::data::command::Operation::Update {
+                    doc_id: *member,
+                    changes: vec![crate::data::command::FieldChange {
+                        remove: false,
+                        path: "/engine/group".into(),
+                        old: serde_json::Value::Null,
+                        new: serde_json::json!(group_id),
+                    }],
+                }],
+                0,
+                WriteOrigin::Client,
+            )
+            .await
+            .unwrap();
+    }
+    group_id
+}
+
+/// The `initiative` currently stored on combatant `id`.
+async fn stored_initiative(h: &Harness, id: Uuid) -> Option<f64> {
+    let doc = h.repo.get_document(id).await.unwrap().unwrap();
+    serde_json::from_value::<CombatantEngine>(doc.engine.unwrap())
+        .unwrap()
+        .initiative
+}
+
+/// A GM rolling a group id stamps one result on every member and posts one message.
+#[tokio::test]
+async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
+    let h = combat_harness().await;
+    let group = make_group(&h, &[h.player_combatant, h.hidden_npc]).await;
+    let ok = handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.gm,
+        ClientMsg::CombatRoll {
+            request_id: Uuid::nil(),
+            combat_id: h.combat,
+            channel: "table".into(),
+            rolls: vec![CombatRollEntry {
+                combatant_id: group,
+                notation: "1d20".into(),
+            }],
+        },
+        0,
+        &h.rate,
+    )
+    .await;
+    assert!(ok.succeeded());
+    let a = stored_initiative(&h, h.player_combatant).await;
+    assert!(a.is_some());
+    assert_eq!(a, stored_initiative(&h, h.hidden_npc).await);
+    let msgs = h.repo.query_documents(h.world_id, "message").await.unwrap();
+    assert_eq!(
+        msgs.len(),
+        1,
+        "one message for the group, not one per member"
+    );
+    assert_eq!(
+        msgs[0].permissions.default,
+        DocRole::None,
+        "a hidden member makes the group's message GM-only"
+    );
+}
+
+/// A player may not roll a group holding a combatant they do not own: the refusal is whole, so
+/// the player's own member is not rolled either.
+#[tokio::test]
+async fn a_player_cannot_roll_a_group_holding_a_combatant_they_do_not_own() {
+    let h = combat_harness().await;
+    let group = make_group(&h, &[h.player_combatant, h.hidden_npc]).await;
+    let refused = handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.player,
+        ClientMsg::CombatRoll {
+            request_id: Uuid::nil(),
+            combat_id: h.combat,
+            channel: "table".into(),
+            rolls: vec![CombatRollEntry {
+                combatant_id: group,
+                notation: "1d20".into(),
+            }],
+        },
+        0,
+        &h.rate,
+    )
+    .await;
+    assert!(matches!(refused, Some(ServerMsg::CombatError { .. })));
+    assert_eq!(stored_initiative(&h, h.player_combatant).await, None);
+}
+
+/// A player may roll a group whose every member they own.
+#[tokio::test]
+async fn a_player_may_roll_a_group_of_only_their_own_combatants() {
+    let h = combat_harness().await;
+    let group = make_group(&h, &[h.player_combatant]).await;
+    let ok = handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.player,
+        ClientMsg::CombatRoll {
+            request_id: Uuid::nil(),
+            combat_id: h.combat,
+            channel: "table".into(),
+            rolls: vec![CombatRollEntry {
+                combatant_id: group,
+                notation: "1d20".into(),
+            }],
+        },
+        0,
+        &h.rate,
+    )
+    .await;
+    assert!(ok.succeeded());
+    assert!(stored_initiative(&h, h.player_combatant).await.is_some());
+}
+
+/// Naming a group and one of its members in one roll writes that member twice, so it is refused.
+#[tokio::test]
+async fn naming_a_group_and_its_member_in_one_roll_is_a_duplicate() {
+    let h = combat_harness().await;
+    let group = make_group(&h, &[h.player_combatant]).await;
+    let refused = handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.gm,
+        ClientMsg::CombatRoll {
+            request_id: Uuid::nil(),
+            combat_id: h.combat,
+            channel: "table".into(),
+            rolls: vec![
+                CombatRollEntry {
+                    combatant_id: group,
+                    notation: "1d20".into(),
+                },
+                CombatRollEntry {
+                    combatant_id: h.player_combatant,
+                    notation: "1d20".into(),
+                },
+            ],
+        },
+        0,
+        &h.rate,
+    )
+    .await;
+    assert!(matches!(refused, Some(ServerMsg::CombatError { .. })));
+    assert_eq!(stored_initiative(&h, h.player_combatant).await, None);
+}
+
+/// Two more visible, GM-owned combatants joined to the harness's combat and the hidden NPC removed,
+/// so the order is `[player_combatant, a, b]`: three turns, every one a real stop. The player's
+/// combatant is first, owned by the player, under `TurnControl::OwnerMayEnd`.
+async fn three_turn_harness() -> Harness {
+    let h = combat_harness().await;
+    let wdoc = crate::data::document::tests::world_scoped_doc;
+    let (a, b) = (
+        crate::test_ids::test_uuid(0xCB01),
+        crate::test_ids::test_uuid(0xCB02),
+    );
+    let mut ops = Vec::new();
+    for id in [a, b] {
+        let mut doc = wdoc(h.world_id, id, "combatant");
+        doc.parent_id = Some(h.combat);
+        doc.owner = Some(h.gm.user_id);
+        doc.permissions.default = DocRole::Observer;
+        doc.engine = Some(
+            serde_json::to_value(&CombatantEngine {
+                kind: CombatantKind::Actor {
+                    token_id: None,
+                    actor_id: Some(crate::test_ids::test_uuid(0xCB10)),
+                },
+                initiative: None,
+                tiebreak: 0.0,
+                defeated: false,
+                group: None,
+                resources: Default::default(),
+            })
+            .unwrap(),
+        );
+        ops.push(crate::data::command::Operation::Create { doc });
+    }
+    h.room
+        .publish(h.repo.as_ref(), &h.gm, ops, 0, WriteOrigin::Client)
+        .await
+        .unwrap();
+    let mut engine = h.combat_engine().await;
+    engine.order = vec![h.player_combatant, a, b];
+    h.set_combat_engine(engine).await;
+    let npc = h.repo.get_document(h.hidden_npc).await.unwrap().unwrap();
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Delete { doc: npc }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    h
+}
+
+/// Sends the combat intent `build(request_id, combat_id)` as `ctx` and returns the reply.
+async fn send_combat(
+    h: &Harness,
+    ctx: &PermissionContext,
+    n: u128,
+    build: fn(Uuid, Uuid) -> ClientMsg,
+) -> Option<ServerMsg> {
+    handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        ctx,
+        build(crate::test_ids::test_uuid(0x5000 + n), h.combat),
+        0,
+        &h.rate,
+    )
+    .await
+}
+
+/// `CombatStart` message builder for `send_combat`.
+fn start_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatStart {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatAdvance` message builder for `send_combat`.
+fn advance_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatAdvance {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatAdvanceRound` message builder for `send_combat`.
+fn advance_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatAdvanceRound {
+        request_id,
+        combat_id,
+    }
+}
+
+/// `CombatRewindRound` message builder for `send_combat`.
+fn rewind_round_msg(request_id: Uuid, combat_id: Uuid) -> ClientMsg {
+    ClientMsg::CombatRewindRound {
+        request_id,
+        combat_id,
+    }
+}
+
+/// The combat's `combat-history` document and its parsed engine.
+async fn history_of(
+    h: &Harness,
+) -> (
+    crate::data::document::Document,
+    crate::data::engine::combat::CombatHistoryEngine,
+) {
+    let doc = h
+        .repo
+        .query_children(h.combat)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|d| d.doc_type == "combat-history")
+        .expect("a started combat has a history document");
+    let engine = serde_json::from_value(doc.engine.clone().unwrap()).unwrap();
+    (doc, engine)
+}
+
+/// The combat's current `(round, turn)`.
+async fn clock(h: &Harness) -> (u32, Option<Uuid>) {
+    let e = h.combat_engine().await;
+    (e.round, e.turn)
+}
+
+/// A GM `CombatAdvanceRound` from round 1 turn 2 of 3 lands on round 2 turn 1 as one command,
+/// writing one history record per turn entered (turn 3 of round 1, then turn 1 of round 2).
+#[tokio::test]
+async fn gm_advance_round_lands_on_the_next_rounds_first_turn_with_a_record_per_boundary() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    assert!(send_combat(&h, &h.gm, 2, advance_msg).await.succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[1])), "round 1 turn 2 of 3");
+    let before = history_of(&h).await.1.records.len();
+
+    assert!(send_combat(&h, &h.gm, 3, advance_round_msg)
+        .await
+        .succeeded());
+
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+    let (_, after) = history_of(&h).await;
+    assert_eq!(
+        after.records.len(),
+        before + 2,
+        "one record per crossed boundary"
+    );
+    assert_eq!(
+        after.records.last().map(|r| (r.round, r.turn)),
+        Some((2, order[0]))
+    );
+}
+
+/// Neither round step is reachable by a player, nor by the owner of the current turn's combatant
+/// under `TurnControl::OwnerMayEnd` (who CAN end their own single turn): a refused command
+/// leaves round and turn untouched and adds no history record.
+#[tokio::test]
+async fn round_steps_are_gm_only_even_for_the_current_turns_owner() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    // Give the history a previous round so the rewind has somewhere to go if it were allowed.
+    for n in 2..=4 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(
+        clock(&h).await,
+        (2, Some(order[0])),
+        "the player's own turn"
+    );
+    assert_eq!(
+        h.combat_engine().await.turn_control,
+        TurnControl::OwnerMayEnd
+    );
+    let records = history_of(&h).await.1;
+
+    for (n, build) in [
+        (10, advance_round_msg as fn(Uuid, Uuid) -> ClientMsg),
+        (11, rewind_round_msg),
+    ] {
+        let reply = send_combat(&h, &h.player, n, build).await;
+        assert!(
+            matches!(reply, Some(ServerMsg::CombatError { .. })),
+            "the turn's owner is refused a round step: {reply:?}"
+        );
+        assert_eq!(clock(&h).await, (2, Some(order[0])));
+        assert_eq!(history_of(&h).await.1.records.len(), records.records.len());
+    }
+
+    // A player who is not the turn's owner is refused the same way.
+    assert!(send_combat(&h, &h.gm, 12, advance_msg).await.succeeded());
+    let moved = clock(&h).await;
+    let len = history_of(&h).await.1.records.len();
+    for (n, build) in [
+        (13, advance_round_msg as fn(Uuid, Uuid) -> ClientMsg),
+        (14, rewind_round_msg),
+    ] {
+        let reply = send_combat(&h, &h.player, n, build).await;
+        assert!(
+            matches!(reply, Some(ServerMsg::CombatError { .. })),
+            "{reply:?}"
+        );
+        assert_eq!(clock(&h).await, moved);
+        assert_eq!(history_of(&h).await.1.records.len(), len);
+    }
+}
+
+/// `CombatRewindRound` from round 2 turn 2 lands on round 2 turn 1; from round 2 turn 1 on round 1
+/// turn 1; from round 1 turn 1 there is nowhere to go.
+#[tokio::test]
+async fn gm_rewind_round_goes_to_the_rounds_first_turn_then_the_previous_rounds() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(clock(&h).await, (2, Some(order[1])), "round 2 turn 2");
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+
+    assert!(send_combat(&h, &h.gm, 7, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[0])), "round 1 turn 1");
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 8, rewind_round_msg).await
+    else {
+        panic!("rewinding past the first turn of round 1 is refused");
+    };
+    assert_eq!(message, "cannot rewind further");
+}
+
+/// Replaces the combat's stored history with its records after `drop` oldest ones, as retention
+/// does once it has evicted them, keeping the cursor on the same record.
+async fn drop_oldest_records(h: &Harness, drop: usize) {
+    let (doc, mut engine) = history_of(h).await;
+    engine.records.drain(..drop);
+    engine.cursor -= drop as u32;
+    engine.dropped += drop as u32;
+    let change =
+        crate::combat::ops::whole_engine_replace(&doc, serde_json::to_value(&engine).unwrap());
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: doc.id,
+                changes: vec![change],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+}
+
+/// Clears every record's round-start mark, as a record with no mark reads.
+async fn clear_round_start_marks(h: &Harness) {
+    let (doc, mut engine) = history_of(h).await;
+    for record in &mut engine.records {
+        record.round_start = false;
+    }
+    let change =
+        crate::combat::ops::whole_engine_replace(&doc, serde_json::to_value(&engine).unwrap());
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: doc.id,
+                changes: vec![change],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+}
+
+/// When retention has dropped the record that opened the current round (the oldest retained record
+/// sits mid-way into the round), `CombatRewindRound` is refused with `RewindUnreachable` and the
+/// clock stays put.
+#[tokio::test]
+async fn rewind_round_past_retained_history_is_unreachable() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Drop the three round-1 records and round 2's first: the oldest retained record is now
+    // round 2 turn 2, so round 2's first turn is gone.
+    drop_oldest_records(&h, 4).await;
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 6, rewind_round_msg).await
+    else {
+        panic!("a rewind the history does not reach is refused");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+}
+
+/// When retention has dropped the oldest records of round 1 itself, round 1's first turn is gone:
+/// `CombatRewindRound` is refused with `RewindUnreachable` instead of landing mid-round, and the
+/// clock stays put.
+#[tokio::test]
+async fn rewind_round_into_round_one_after_its_oldest_records_were_dropped_is_unreachable() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=3 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Round 1's first record is dropped: the oldest retained record is round 1 turn 2.
+    drop_oldest_records(&h, 1).await;
+    assert_eq!(clock(&h).await, (1, Some(order[2])));
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 4, rewind_round_msg).await
+    else {
+        panic!("round 1's first turn is no longer retained");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (1, Some(order[2])));
+}
+
+/// A re-sorted order after Start leaves round 1's records complete (nothing was dropped), so
+/// `CombatRewindRound` still reaches round 1's first turn, from round 2's first turn and from
+/// mid-round 1.
+#[tokio::test]
+async fn rewind_round_into_round_one_survives_a_reorder_after_start() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    // Roll all and Sort rewrite `/engine/order` mid-round; moving the third combatant to the front stands in for either.
+    let mut engine = h.combat_engine().await;
+    engine.order = vec![order[2], order[0], order[1]];
+    h.set_combat_engine(engine).await;
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[2])), "round 2 turn 1");
+    assert!(send_combat(&h, &h.gm, 7, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (1, Some(order[0])), "round 1 turn 1");
+    assert_eq!(history_of(&h).await.1.dropped, 0);
+}
+
+/// Retention keeps each round's start mark, so the oldest retained record opens its round and
+/// `CombatRewindRound` reaches it after earlier records were dropped; from there the previous
+/// round is gone and the rewind is refused with `RewindUnreachable`.
+#[tokio::test]
+async fn rewind_round_reaches_the_oldest_kept_round_after_drops() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Round 1's three records are dropped; round 2's first turn is the oldest record kept.
+    drop_oldest_records(&h, 3).await;
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    assert!(send_combat(&h, &h.gm, 6, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(clock(&h).await, (2, Some(order[0])), "round 2 turn 1");
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 7, rewind_round_msg).await
+    else {
+        panic!("round 1's start was dropped");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (2, Some(order[0])));
+}
+
+/// Records stored without a round-start mark and already trimmed prove no run start at the oldest
+/// retained record, so `CombatRewindRound` is refused with `RewindUnreachable` and the clock
+/// stays put.
+#[tokio::test]
+async fn rewind_round_refuses_the_oldest_record_when_no_mark_was_stored_and_records_were_dropped() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    for n in 2..=5 {
+        assert!(send_combat(&h, &h.gm, n, advance_msg).await.succeeded());
+    }
+    // Round 1's three records are dropped; round 2's first turn is the oldest record kept.
+    drop_oldest_records(&h, 3).await;
+    clear_round_start_marks(&h).await;
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+
+    let Some(ServerMsg::CombatError { message, .. }) =
+        send_combat(&h, &h.gm, 6, rewind_round_msg).await
+    else {
+        panic!("a run opening at the oldest retained record is unproven without a stored mark");
+    };
+    assert_eq!(message, "cannot rewind to that boundary");
+    assert_eq!(clock(&h).await, (2, Some(order[1])));
+}
+
+/// With the first combatant defeated, every round opens with an auto-resolved entry: Previous
+/// round never lands on it, and Next round and Previous round are inverses.
+#[tokio::test]
+async fn rewind_round_skips_a_defeated_first_combatant_as_advance_round_does() {
+    let h = three_turn_harness().await;
+    let order = h.combat_engine().await.order;
+    let first = h.repo.get_document(order[0]).await.unwrap().unwrap();
+    let mut engine: crate::data::engine::combat::CombatantEngine =
+        serde_json::from_value(first.engine.clone().unwrap()).unwrap();
+    engine.defeated = true;
+    let change =
+        crate::combat::ops::whole_engine_replace(&first, serde_json::to_value(&engine).unwrap());
+    h.room
+        .publish(
+            h.repo.as_ref(),
+            &h.gm,
+            vec![crate::data::command::Operation::Update {
+                doc_id: first.id,
+                changes: vec![change],
+            }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+
+    assert!(send_combat(&h, &h.gm, 1, start_msg).await.succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (1, Some(order[1])),
+        "the defeated entry is skipped"
+    );
+    assert!(send_combat(&h, &h.gm, 2, advance_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (2, Some(order[1])),
+        "round 2 opens past the defeated entry"
+    );
+
+    assert!(send_combat(&h, &h.gm, 3, rewind_round_msg)
+        .await
+        .succeeded());
+    assert_eq!(
+        clock(&h).await,
+        (1, Some(order[1])),
+        "Previous round lands on round 1's first real turn, not on the defeated entry"
     );
 }

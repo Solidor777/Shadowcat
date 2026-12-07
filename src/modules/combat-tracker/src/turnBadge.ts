@@ -10,7 +10,9 @@ export class TurnBadge implements PanelBadge {
   /** Resolves whether a combatant id is the bound viewer's own, once bound. */
   #isMine: ((combatantId: string) => boolean) | null = null;
   /** Called once per own-turn start, once bound. */
-  #notify: (() => void) | null = null;
+  #notify: ((combatantId: string) => void) | null = null;
+  /** Called when the own-turn count goes from 1 to 0. */
+  #onEnd: (() => void) | null = null;
   /** `get()`/`subscribe()` listeners. */
   #listeners = new Set<() => void>();
 
@@ -43,17 +45,20 @@ export class TurnBadge implements PanelBadge {
   /** Binds the badge to a viewer identity and a one-shot own-turn notifier. Idempotent to call
    * more than once (a keep-mounted panel binds once per mount).
    * @param isMine Resolves whether a combatant id belongs to the bound viewer.
-   * @param notify Called once per own-turn start.
+   * @param notify Called once per own-turn start with the started combatant's id.
+   * @param onEnd Called when the own-turn count goes from 1 to 0 (turn end, another combatant's
+   * turn start, or `clear()`).
    * @example
    * ```
    * const badge = new TurnBadge();
    * declare const selfCombatantId: string;
-   * badge.bind((id) => id === selfCombatantId, () => {});
+   * badge.bind((id) => id === selfCombatantId, (id) => console.log(id));
    * ```
    */
-  bind(isMine: (combatantId: string) => boolean, notify: () => void): void {
+  bind(isMine: (combatantId: string) => boolean, notify: (combatantId: string) => void, onEnd?: () => void): void {
     this.#isMine = isMine;
     this.#notify = notify;
+    this.#onEnd = onEnd ?? null;
   }
 
   /** Handles `combat:turn-start`: counts 1 and notifies when bound and the started combatant is
@@ -68,7 +73,7 @@ export class TurnBadge implements PanelBadge {
   onTurnStart(p: CombatTurnEvent): void {
     if (this.#isMine && this.#isMine(p.combatantId)) {
       this.#set(1);
-      this.#notify?.();
+      this.#notify?.(p.combatantId);
     } else {
       this.#set(0);
     }
@@ -108,7 +113,9 @@ export class TurnBadge implements PanelBadge {
    */
   #set(count: number): void {
     if (this.#count === count) return;
+    const ended = this.#count === 1 && count === 0;
     this.#count = count;
     for (const l of this.#listeners) l();
+    if (ended) this.#onEnd?.();
   }
 }

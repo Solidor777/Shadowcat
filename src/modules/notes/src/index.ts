@@ -1,5 +1,6 @@
-import { PANEL_CONTRACT, type Module } from "@shadowcat/core";
+import { PANEL_CONTRACT, TOUR_CONTRACT, type Module } from "@shadowcat/core";
 import NotesPanel from "./NotesPanel.svelte";
+import { notesTour } from "./tour";
 
 /** Note tree + search panel. Requires the panel-manager's contract; contributes NotesPanel
  * launcher-closed by default. Not `gmOnly` — players read shared notes and author private
@@ -16,9 +17,10 @@ export const notes: Module = {
     ctx.contributions.contribute({
       id: "notes:panel",
       contract: PANEL_CONTRACT,
-      order: 3,
+      order: 4,
       component: NotesPanel,
-      panel: { icon: "📓", labelKey: "notes.tab" },
+      panel: { icon: "notes", labelKey: "notes.tab", group: "content" },
     });
+    ctx.contributions.contribute({ id: "notes:tour", contract: TOUR_CONTRACT, component: null, tour: notesTour });
   },
 };

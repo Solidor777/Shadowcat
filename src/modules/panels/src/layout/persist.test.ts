@@ -3,7 +3,7 @@
 // the package-default jsdom environment would be constructed per file and never touched.
 import { describe, expect, it, test } from "vitest";
 import { decodeLayout, encodeLayout } from "./persist";
-import { applyOp, defaultLayout, type PanelLayoutV1 } from "./tree";
+import { applyOp, defaultLayout, placeNewRegistrations, type PanelLayoutV1 } from "./tree";
 
 const REGS = [
   { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
@@ -30,6 +30,26 @@ describe("encodeLayout / decodeLayout round-trip", () => {
   });
 });
 
+describe("a zone's collapsed flag", () => {
+  it("round-trips a collapsed zone", () => {
+    const l = applyOp(base(), { op: "collapseZone", zone: "bottom", collapsed: true });
+    const { layout, reset } = decodeLayout(encodeLayout(l), KNOWN, fallback);
+    expect(reset).toBe(false);
+    expect(layout.expanded.zones.bottom.collapsed).toBe(true);
+  });
+
+  it("resets when collapsed is not a boolean", () => {
+    const encoded = structuredClone(encodeLayout(base())) as PanelLayoutV1 & Record<string, unknown>;
+    const zones = encoded.expanded.zones as Record<string, unknown>;
+    const bottom = zones.bottom as Record<string, unknown>;
+    const bad = { ...encoded, expanded: { ...encoded.expanded, zones: { ...zones, bottom: { ...bottom, collapsed: "yes" } } } };
+    const fb = fallback();
+    const { layout, reset } = decodeLayout(bad, KNOWN, () => fb);
+    expect(reset).toBe(true);
+    expect(layout).toBe(fb);
+  });
+});
+
 describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
   it("returns the untouched pre-prune blob as source when valid, even with a partial known set", () => {
     const l = base(); // records both "chat" and "assets"
@@ -43,6 +63,22 @@ describe("decodeLayout source (pre-prune blob for PanelsController)", () => {
     // ...but `source` still records "assets" — nothing here has been pruned.
     expect(source).toEqual(l);
     expect(source?.compact.order).toEqual(["chat", "assets"]);
+  });
+
+  it("resets on an empty array, which is a malformed blob and not an absent one", () => {
+    const { reset, source } = decodeLayout([], KNOWN, fallback);
+    expect(reset).toBe(true);
+    expect(source).toBeNull();
+  });
+
+  it("keeps a persisted null activeView when a late registration arrives", () => {
+    const closed: PanelLayoutV1 = { ...base(), compact: { activeView: null, order: ["chat"] } };
+    const { layout, source } = decodeLayout(encodeLayout(closed), new Set(), fallback);
+    expect(layout.compact.order).toEqual([]);
+    expect(layout.compact.activeView).toBeNull();
+    const placed = placeNewRegistrations(layout, [{ id: "chat" }, { id: "assets", placement: { kind: "minimized" } }], source);
+    expect(placed.compact.order).toEqual(["chat", "assets"]);
+    expect(placed.compact.activeView).toBeNull();
   });
 
   it("returns null source on reset", () => {
@@ -60,11 +96,16 @@ describe("decodeLayout structural validation", () => {
     expect(layout).toBe(fb);
   });
 
-  it("resets on null", () => {
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["an empty object", {}],
+  ])("uses the fallback without a reset when nothing was stored (%s)", (_label, raw) => {
     const fb = fallback();
-    const { layout, reset } = decodeLayout(null, KNOWN, () => fb);
-    expect(reset).toBe(true);
+    const { layout, reset, source } = decodeLayout(raw, KNOWN, () => fb);
+    expect(reset).toBe(false);
     expect(layout).toBe(fb);
+    expect(source).toBeNull();
   });
 
   it("resets on the wrong version", () => {

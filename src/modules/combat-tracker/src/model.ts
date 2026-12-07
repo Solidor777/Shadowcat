@@ -7,6 +7,7 @@ import type {
   CombatantView,
   ResolvedResourceView,
   CombatantEngine,
+  CombatantGroupEngine,
   WorldRole,
 } from "@shadowcat/core";
 
@@ -22,6 +23,16 @@ export interface Row {
   view: CombatantView | null;
   /** Display name; `null` for a redacted or unnamed document. */
   name: string | null;
+  /** The combatant's group (id, name, accent color), or `null` when ungrouped or when the id
+   * names no readable group document. */
+  group: {
+    /** The `combatant-group` document id. */
+    id: string;
+    /** The group's display name. */
+    name: string;
+    /** The group's css `#rrggbb` accent, or `null`. */
+    color: string | null;
+  } | null;
   /** Art source: the combatant's token and/or actor id, for face-asset resolution. */
   art: {
     /** The combatant's own token id, when it names one. */
@@ -35,16 +46,26 @@ export interface Row {
  * given input order (the caller — `CombatApi.combatants` — already resolves `engine.order`).
  * @param combatants The combatant documents, in the order to render them.
  * @param resolved The latest `"combat"` derived-channel frame.
+ * @param groups The combat's `combatant-group` documents, joined onto each row's `group`.
+ * @param nameOf Resolves a token or actor document id to its readable name (`null` when the
+ * document is absent, unnamed or redacted); consulted for a combatant with no name of its own.
  * @returns One `Row` per combatant document.
  * @example
  * ```
  * import type { CombatApi } from "@shadowcat/core";
  *
  * declare const combatApi: CombatApi;
- * rowsFor(combatApi.combatants("c1"), combatApi.resolved);
+ * rowsFor(combatApi.combatants("c1"), combatApi.resolved, combatApi.groups("c1"), () => null);
  * ```
  */
-export function rowsFor(combatants: WireDocument[], resolved: CombatsView): Row[] {
+export function rowsFor(
+  combatants: WireDocument[],
+  resolved: CombatsView,
+  groups: WireDocument[] = [],
+  nameOf: (id: string) => string | null = () => null,
+): Row[] {
+  const groupById = new Map<string, WireDocument>();
+  for (const g of groups) groupById.set(g.id, g);
   const views = new Map<string, CombatantView>();
   for (const c of resolved.combats) {
     for (const cc of c.combatants) views.set(cc.id, cc);
@@ -57,7 +78,14 @@ export function rowsFor(combatants: WireDocument[], resolved: CombatsView): Row[
       if (engine.kind.token_id) art.tokenId = engine.kind.token_id;
       if (engine.kind.actor_id) art.actorId = engine.kind.actor_id;
     }
-    return { doc, kind, view: views.get(doc.id) ?? null, name: doc.name, art };
+    const gdoc = engine.group ? groupById.get(engine.group) : undefined;
+    const gengine = gdoc?.engine as CombatantGroupEngine | undefined;
+    const group = gdoc && gengine ? { id: gdoc.id, name: gengine.name, color: gengine.color } : null;
+    // Privacy: a combatant that names a token takes that token's name only. A null token name
+    // means the server hid the token's identity, so the actor's name (which would reveal it)
+    // is consulted only when the combatant names no token.
+    const name = doc.name ?? (art.tokenId ? nameOf(art.tokenId) : art.actorId ? nameOf(art.actorId) : null);
+    return { doc, kind, view: views.get(doc.id) ?? null, name, group, art };
   });
 }
 
@@ -85,11 +113,15 @@ export function moveInOrder(order: string[], from: number, to: number): string[]
 }
 
 /** The "Roll all" target set: actor combatants without an initiative yet, whose roll the caller
- * may make. A GM may roll every such row; a player may roll only their own.
+ * may make. A GM may roll every such row; a player may roll only their own. A grouped combatant
+ * collapses to ONE target, its group's id, placed at the group's first row: the server rolls the
+ * group once and stamps every member. A player gets a group target only when they own every
+ * actor member, mirroring the server's all-members ownership check; otherwise the group is
+ * skipped.
  * @param rows The panel's current rows.
  * @param role The caller's world role.
  * @param selfId The caller's own user id.
- * @returns The target combatant ids, in row order.
+ * @returns The target combatant and group ids, in row order.
  * @example
  * ```
  * declare const rows: Row[];
@@ -97,17 +129,50 @@ export function moveInOrder(order: string[], from: number, to: number): string[]
  * ```
  */
 export function rollTargets(rows: Row[], role: WorldRole, selfId: string): string[] {
-  return rows
-    .filter((r) => r.kind === "actor" && (r.doc.engine as CombatantEngine).initiative === null)
-    .filter((r) => role === "gm" || r.doc.owner === selfId)
-    .map((r) => r.doc.id);
+  const out: string[] = [];
+  const seenGroups = new Set<string>();
+  for (const r of rows) {
+    if (r.kind !== "actor") continue;
+    const engine = r.doc.engine as CombatantEngine;
+    if (engine.group) {
+      if (seenGroups.has(engine.group)) continue;
+      seenGroups.add(engine.group);
+      const members = rows.filter((m) => (m.doc.engine as CombatantEngine).group === engine.group);
+      const pending = members.some((m) => (m.doc.engine as CombatantEngine).initiative === null);
+      const allowed = role === "gm" || members.every((m) => m.doc.owner === selfId);
+      if (pending && allowed) out.push(engine.group);
+      continue;
+    }
+    if (engine.initiative === null && (role === "gm" || r.doc.owner === selfId)) out.push(r.doc.id);
+  }
+  return out;
+}
+
+/** The "Roll all NPCs" target set: `rollTargets` for a GM, restricted to combatants no player
+ * owns (a combatant's `owner` is its host's effective owner, stamped when it joins the combat,
+ * so `null` means no player owns the actor).
+ * @param rows The panel's current rows.
+ * @param selfId The caller's own user id.
+ * @returns The target combatant and group ids, in row order.
+ * @example
+ * ```
+ * declare const rows: Row[];
+ * npcRollTargets(rows, "gm-1");
+ * ```
+ */
+export function npcRollTargets(rows: Row[], selfId: string): string[] {
+  return rollTargets(
+    rows.filter((r) => r.doc.owner === null),
+    "gm",
+    selfId,
+  );
 }
 
 /** Renders one resolved resource view as tracker cell text.
  * @param view The resolved resource view, or `undefined` when this recipient may not see it
  * (a `resources: null` cell, or a registry key absent from the resolved frame).
- * @returns `"12 / 12"` for a tracked resource, its current value alone for a mirror, `"⚠"` on an
- * evaluation error, and `"—"` when `view` is `undefined`.
+ * @returns `"12 / 12"` for a tracked resource, its current value alone for a mirror, and `"—"`
+ * when `view` is `undefined`.
  * @example
  * ```
  * formatResource({ binding: "tracked", current: 2, max: 2, error: null }); // "2 / 2"
@@ -115,7 +180,6 @@ export function rollTargets(rows: Row[], role: WorldRole, selfId: string): strin
  */
 export function formatResource(view: ResolvedResourceView | undefined): string {
   if (!view) return "—";
-  if (view.error) return "⚠";
   if (view.binding === "tracked") return `${view.current} / ${view.max}`;
   return `${view.current}`;
 }

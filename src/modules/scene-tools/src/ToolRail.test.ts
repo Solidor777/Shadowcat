@@ -1,29 +1,20 @@
-import { render, screen, fireEvent } from "@testing-library/svelte";
-import { test, expect } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/svelte";
+import { test, expect, vi, afterEach } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
-import { SceneInteractionBridge, type AppContext } from "@shadowcat/ui-kit";
-import { fakeSceneHost } from "@shadowcat/ui-kit/test";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildTokenDoc, buildLightDoc, buildSceneEntityDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
-import { TokenSelection, SpeakAsToken } from "@shadowcat/ui-kit";
+import { SceneInteractionBridge, PanelsBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
+import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DocumentStore, silentLogger, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import toolRailSource from "./ToolRail.svelte?raw";
-
-/** A bridge with an attached host that records every setActiveTool call. */
-function captureScene(): { scene: SceneInteractionBridge; tools: (SceneTool | null)[] } {
-  const tools: (SceneTool | null)[] = [];
-  const scene = new SceneInteractionBridge();
-  scene.attach(fakeSceneHost({ setActiveTool: (t) => tools.push(t) }));
-  return { scene, tools };
-}
+import { captureScene, sceneStore } from "./__fixtures__/railStores";
+import { toolLabelsPreference } from "./toolLabels.svelte";
 
 test("a GM sees tool buttons; selecting toggles the active tool on the scene", async () => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
 
   const select = screen.getByTestId("tool-select");
-  await fireEvent.click(select);
-  expect(tools.at(-1)).not.toBeNull(); // a tool was activated
+  expect(tools.at(-1)).not.toBeNull(); // the select tool is active from the start
   expect(select.getAttribute("aria-pressed")).toBe("true");
 
   await fireEvent.click(select);
@@ -31,25 +22,22 @@ test("a GM sees tool buttons; selecting toggles the active tool on the scene", a
   expect(select.getAttribute("aria-pressed")).toBe("false");
 });
 
+test("unmounting the rail deactivates the active tool so its live state ends with the session", async () => {
+  const { scene, tools } = captureScene();
+  const { unmount } = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  await fireEvent.click(screen.getByTestId("tool-measure"));
+  expect(tools.at(-1)).not.toBeNull();
+  unmount();
+  expect(tools.at(-1)).toBeNull();
+});
+
 test("selecting a different tool switches the active tool", async () => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   await fireEvent.click(screen.getByTestId("tool-place"));
   expect(tools.at(-1)).not.toBeNull(); // place tool now active (select replaced)
   expect(screen.getByTestId("tool-select").getAttribute("aria-pressed")).toBe("false");
   expect(screen.getByTestId("tool-place").getAttribute("aria-pressed")).toBe("true");
-});
-
-test("the draw and template tools activate and reveal their controls", async () => {
-  const { scene, tools } = captureScene();
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-draw"));
-  expect(tools.at(-1)).not.toBeNull();
-  expect(screen.getByTestId("draw-mode")).toBeTruthy(); // draw controls shown
-  await fireEvent.click(screen.getByTestId("tool-template"));
-  expect(screen.getByTestId("template-mode")).toBeTruthy();
-  expect(screen.queryByTestId("draw-mode")).toBeNull(); // switched away from draw
 });
 
 test("the measure and ping tools are available and activate", async () => {
@@ -77,7 +65,7 @@ test("the measure tool's double-click route-commit reaches AppContext.moveReques
       op: "create",
       doc: buildTokenDoc("w1", "s1", {
         x: 0, y: 0, w: 100, h: 100, rotation: 0,
-        visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null,
+        visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
       }, "tok1"),
     }],
   });
@@ -132,7 +120,7 @@ test("the measure tool's Warn-overage label reaches AppContext.t (ToolRail must 
         op: "create",
         doc: buildTokenDoc("w1", "s1", {
           x: 50, y: 50, w: 100, h: 100, rotation: 0,
-          visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null,
+          visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
         }, "tok1"),
       },
     ],
@@ -171,6 +159,35 @@ test("the measure tool's Warn-overage label reaches AppContext.t (ToolRail must 
   expect(labels.at(-1)).toBe('35 ft · <tools.overBudget:{"over":"10 ft"}>');
 });
 
+/** A document store holding a world-settings doc whose session block is `paused`. */
+function pausedStore(paused: boolean): DocumentStore {
+  const docs = new DocumentStore();
+  docs.applyCommand({
+    seq: 1, world_id: "w1", author: "a", ts: 0,
+    ops: [{ op: "create", doc: buildWorldSettingsDoc("w1", { session: { paused, pauseAudio: false } }) }],
+  });
+  return docs;
+}
+
+test("a paused session marks a non-GM's move tools with the paused tooltip and leaves ping alone", () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true) }) });
+  for (const id of ["select", "measure"]) {
+    const btn = screen.getByTestId(`tool-${id}`);
+    expect(btn.getAttribute("data-moves-frozen")).toBe("true");
+    // The tool's name stays first; the paused note follows it.
+    expect(btn.getAttribute("title")).toBe(`tools.${id}: tools.paused`);
+  }
+  expect(screen.getByTestId("tool-ping").getAttribute("data-moves-frozen")).toBeNull();
+});
+
+test("the paused tooltip is absent for a GM and for a session that is not paused", () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", documents: pausedStore(true) }) });
+  expect(screen.getByTestId("tool-select").getAttribute("data-moves-frozen")).toBeNull();
+  cleanup();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(false) }) });
+  expect(screen.getByTestId("tool-select").getAttribute("data-moves-frozen")).toBeNull();
+});
+
 /** Every authoring tool: creates or edits scene content, GM-only. */
 const AUTHORING_TOOLS = ["place", "draw", "template", "wall", "region"] as const;
 
@@ -199,7 +216,6 @@ test("a GM still sees the full rail (every player tool AND every authoring tool)
 test("a non-GM's ToolController is constructed and activates the select tool on the scene bridge", async () => {
   const { scene, tools } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "player", scene }) });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   expect(tools.at(-1)).not.toBeNull();
   expect(screen.getByTestId("tool-select").getAttribute("aria-pressed")).toBe("true");
 });
@@ -216,7 +232,7 @@ test("a non-GM's select drag issues a moveRequest and writes no document update"
       op: "create",
       doc: buildTokenDoc("w1", "s1", {
         x: 0, y: 0, w: 100, h: 100, rotation: 0,
-        visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null,
+        visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
       }, "tok1"),
     }],
   });
@@ -240,7 +256,6 @@ test("a non-GM's select drag issues a moveRequest and writes no document update"
       },
     }),
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
   const tool = tools.at(-1)!;
   const ev = { shiftKey: false } as PointerEvent;
   tool.onPointerDown({ x: 0, y: 0 }, ev);
@@ -251,16 +266,6 @@ test("a non-GM's select drag issues a moveRequest and writes no document update"
   expect(dispatched).toEqual([]);
   expect(moves).toEqual([{ tokenId: "tok1", path: [[0, 0], [100, 0]] }]);
 });
-
-/** A DocumentStore seeded with one scene doc carrying `system`. */
-function sceneStore(system: Record<string, unknown> = {}): DocumentStore {
-  const docs = new DocumentStore();
-  docs.applyCommand({
-    seq: 1, world_id: "w1", author: "a", ts: 0,
-    ops: [{ op: "create", doc: buildSceneDoc("w1", system, "s1") }],
-  });
-  return docs;
-}
 
 test("the snap toggle reflects the resolved snapToGrid (grid-stepped default: pressed) and dispatches an update on click", async () => {
   const dispatched: WireOperation[][] = [];
@@ -316,6 +321,86 @@ test("a non-GM does not see the snap toggle even with an active scene", () => {
   expect(screen.queryByTestId("snap-toggle")).toBeNull();
 });
 
+test("the snap-mode toggle flips the session preference and reflects it (center default)", async () => {
+  const snapModePreference = new SnapModePreference();
+  render(ToolRail, {
+    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference }),
+  });
+  const toggle = screen.getByTestId("snap-mode-toggle");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false"); // default: center mode
+  await fireEvent.click(toggle);
+  expect(snapModePreference.mode).toBe("vertex");
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await fireEvent.click(toggle);
+  expect(snapModePreference.mode).toBe("edge");
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await fireEvent.click(toggle);
+  expect(snapModePreference.mode).toBe("center");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("the snap-mode toggle dispatches no document write (client-local session state)", async () => {
+  const dispatched: WireOperation[][] = [];
+  render(ToolRail, {
+    context: setAppContextForTest({
+      role: "gm",
+      documents: sceneStore(),
+      dispatchIntent: (ops) => dispatched.push(ops),
+    }),
+  });
+  await fireEvent.click(screen.getByTestId("snap-mode-toggle"));
+  expect(dispatched).toEqual([]);
+});
+
+test("the share-ruler toggle is offered only while the measure tool is active, and is off by default", async () => {
+  const shareRuler = new ShareRulerPreference("u1");
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: sceneStore(), shareRuler }) });
+  // Hidden until the measure tool is chosen: off by default and easy to miss unless looked for.
+  expect(screen.queryByTestId("share-ruler-toggle")).toBeNull();
+  await fireEvent.click(screen.getByTestId("tool-measure"));
+  const toggle = screen.getByTestId("share-ruler-toggle");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  // Accessible name present and identical to the tooltip (the harness `t` echoes the key).
+  expect(toggle.getAttribute("aria-label")).toBeTruthy();
+  expect(toggle.getAttribute("aria-label")).toBe(toggle.getAttribute("title"));
+  expect(shareRuler.enabled).toBe(false);
+  // Choosing another tool hides it again.
+  await fireEvent.click(screen.getByTestId("tool-ping"));
+  expect(screen.queryByTestId("share-ruler-toggle")).toBeNull();
+});
+
+test("the share-ruler toggle flips the local preference, reflects it, and dispatches no document write", async () => {
+  const shareRuler = new ShareRulerPreference("u1");
+  const dispatched: WireOperation[][] = [];
+  render(ToolRail, {
+    context: setAppContextForTest({
+      role: "player",
+      documents: sceneStore(),
+      shareRuler,
+      dispatchIntent: (ops) => dispatched.push(ops),
+    }),
+  });
+  await fireEvent.click(screen.getByTestId("tool-measure"));
+  const toggle = screen.getByTestId("share-ruler-toggle");
+  await fireEvent.click(toggle);
+  expect(shareRuler.enabled).toBe(true);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await fireEvent.click(toggle);
+  expect(shareRuler.enabled).toBe(false);
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(dispatched).toEqual([]);
+});
+
+test("no active scene: the snap-mode toggle does not render", () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", documents: new DocumentStore() }) });
+  expect(screen.queryByTestId("snap-mode-toggle")).toBeNull();
+});
+
+test("a non-GM does not see the snap-mode toggle even with an active scene", () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: sceneStore() }) });
+  expect(screen.queryByTestId("snap-mode-toggle")).toBeNull();
+});
+
 test("the tool rail renders as a non-compact side rail under jsdom (expanded default)", () => {
   const { scene } = captureScene();
   const { container } = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
@@ -324,140 +409,90 @@ test("the tool rail renders as a non-compact side rail under jsdom (expanded def
   expect(rail?.classList.contains("compact")).toBe(false);
 });
 
-test("a player who owns the single selected token sees and can use the speak-as-token button", async () => {
-  const { scene } = captureScene();
+/** Documents with scene `S1`, an `S2`, and tokens: two owned by `u-self` on S1 at (100,200) and
+ * (300,400), one owned by someone else on S1, one owned by `u-self` on S2. */
+function ownedTokenStore(): DocumentStore {
   const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const token = {
+  documents.applyCommand({
+    seq: 1, world_id: "w1", author: "gm", ts: 0,
+    ops: [
+      { op: "create" as const, doc: buildSceneDoc("w1", {}, "S1") },
+      { op: "create" as const, doc: buildSceneDoc("w1", {}, "S2") },
+    ],
+  });
+  const tok = (id: string, scene: string, x: number, y: number, owner: string) => ({
     ...buildTokenDoc(
-      "w1", sceneDoc.id,
-      { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null },
-      "tok1",
+      "w1", scene,
+      { x, y, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false },
+      id,
     ),
-    owner: "u-self",
-  };
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "u-self", ts: 0, ops: [{ op: "create" as const, doc: token }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1"]);
-  const speakAsToken = new SpeakAsToken();
-  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection, speakAsToken }) });
-  const button = screen.getByTestId("speak-as-token");
+    owner,
+  });
+  documents.applyCommand({
+    seq: 2, world_id: "w1", author: "gm", ts: 0,
+    ops: [
+      { op: "create" as const, doc: tok("mine-a", "S1", 100, 200, "u-self") },
+      { op: "create" as const, doc: tok("mine-b", "S1", 300, 400, "u-self") },
+      { op: "create" as const, doc: tok("theirs", "S1", 9000, 9000, "someone-else") },
+      { op: "create" as const, doc: tok("mine-elsewhere", "S2", 5000, 5000, "u-self") },
+    ],
+  });
+  return documents;
+}
+
+test("pan-to-owned pans the camera to the average of the viewer's own tokens on the viewed scene", async () => {
+  const pans: unknown[][] = [];
+  const scene = new SceneInteractionBridge();
+  scene.attach(fakeSceneHost({ panToPoint: (x, y) => pans.push([x, y]) }));
+  render(ToolRail, {
+    context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
+  });
+  const button = screen.getByTestId("pan-to-owned");
+  expect(button.hasAttribute("aria-disabled")).toBe(false);
   await fireEvent.click(button);
-  expect(speakAsToken.tokenId).toBe("tok1");
+  // The average of the two S1 tokens this user owns; another user's token and the token on S2 are excluded.
+  expect(pans).toEqual([[200, 300]]);
 });
 
-test("a non-owner player does not see the speak-as-token button", () => {
-  const { scene } = captureScene();
-  const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const token = {
-    ...buildTokenDoc(
-      "w1", sceneDoc.id,
-      { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null },
-      "tok1",
-    ),
-    owner: "someone-else",
-  };
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: token }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1"]);
-  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-self", scene, documents, tokenSelection }) });
-  expect(screen.queryByTestId("speak-as-token")).toBeNull();
+test("pan-to-owned is unavailable, says why on a tap, and pans nowhere, when the viewer owns no token on the viewed scene", async () => {
+  const pans: unknown[][] = [];
+  const scene = new SceneInteractionBridge();
+  scene.attach(fakeSceneHost({ panToPoint: (x, y) => pans.push([x, y]) }));
+  render(ToolRail, {
+    context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
+  });
+  const button = screen.getByTestId("pan-to-owned");
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  await fireEvent.click(button);
+  expect(pans).toEqual([]);
+  // A tap explains why in a status bubble.
+  expect(screen.getByRole("status").textContent).toBe("tools.panToOwnedTokensNone");
 });
 
-test("no button renders when zero tokens are selected", () => {
+test("the Fit button asks the scene host to fit the visible map", async () => {
+  let fits = 0;
+  const scene = new SceneInteractionBridge();
+  scene.attach(fakeSceneHost({ fitToVisible: () => { fits++; } }));
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene }) });
+  await fireEvent.click(screen.getByTestId("fit-view"));
+  expect(fits).toBe(1);
+});
+
+test("the rail carries no speak-as button: it lives in the token inspector section", () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
   expect(screen.queryByTestId("speak-as-token")).toBeNull();
 });
 
-test("no button renders when more than one token is selected, even for a GM", () => {
+test("the rail carries no emote palette: emotes are sent from the chat box", () => {
   const { scene } = captureScene();
-  const documents = new DocumentStore();
-  const sceneDoc = buildSceneDoc("w1", {}, "S1");
-  documents.applyCommand({ seq: 1, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: sceneDoc }] });
-  const engine = { x: 0, y: 0, w: 1, h: 1, rotation: 0, visual: { kind: "image" as const, asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null };
-  const tok1 = buildTokenDoc("w1", sceneDoc.id, engine, "tok1");
-  const tok2 = buildTokenDoc("w1", sceneDoc.id, engine, "tok2");
-  documents.applyCommand({ seq: 2, world_id: "w1", author: "gm", ts: 0, ops: [{ op: "create" as const, doc: tok1 }, { op: "create" as const, doc: tok2 }] });
-  const tokenSelection = new TokenSelection();
-  tokenSelection.set(["tok1", "tok2"]);
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents, tokenSelection }) });
-  expect(screen.queryByTestId("speak-as-token")).toBeNull();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(screen.queryByTestId("emote-divider")).toBeNull();
+  expect(screen.queryByRole("group", { name: "tools.emote" })).toBeNull();
+  expect(screen.queryByTestId("emote-send")).toBeNull();
+  expect(screen.queryByTestId("emote-input")).toBeNull();
+  expect(screen.queryByTestId("emote-0")).toBeNull();
 });
-
-test("select/input controls get a touch-target-floor coarse-pointer min-height", () => {
-  // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule's
-  // presence directly in the component's source styles instead (mirrors the
-  // "select/input controls get a 44px coarse-pointer min-height" convention used elsewhere).
-  const controlsRuleMatch = toolRailSource.match(/\.controls select,\s*\.controls input\s*\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
-  expect(controlsRuleMatch).toBeTruthy();
-  expect(controlsRuleMatch?.[1]).toMatch(/@media \(pointer: coarse\)\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}/);
-});
-
-test("select/input controls fit the rail's content box instead of overflowing it", () => {
-  // The rail's containing cell is sized to exactly the touch-target floor (see
-  // `Layout.test`'s toolrail-column test), so every child — buttons already carried
-  // `min-width: 44px` — must also cap its own box at the container width or it clips.
-  const controlsRuleMatch = toolRailSource.match(/\.controls select,\s*\.controls input\s*\{([^}]*)\}/);
-  expect(controlsRuleMatch).toBeTruthy();
-  expect(controlsRuleMatch?.[1]).toMatch(/min-width:\s*0;/);
-  expect(controlsRuleMatch?.[1]).toMatch(/max-width:\s*100%;/);
-  expect(controlsRuleMatch?.[1]).toMatch(/box-sizing:\s*border-box;/);
-});
-
-// --- Light/wall editors (the shared editing selection) ---
-
-/** A store with one scene, one light at (200,200), one wall along y=700, one rect region at
- * (1000,1000)-(1100,1100), one rect drawing at (1300,1300)-(1400,1400), and one circle template
- * at (1600,1600) r=50 — every shape spatially disjoint so the select tool's light→wall→region→
- * drawing→template pick precedence never has to arbitrate between fixtures. */
-function editorStore(): DocumentStore {
-  const docs = sceneStore();
-  docs.applyCommand({
-    seq: 2, world_id: "w1", author: "a", ts: 0,
-    ops: [
-      {
-        op: "create",
-        doc: buildLightDoc("w1", "s1", {
-          x: 200, y: 200,
-          elevation: null,
-          emission: { color: "#ffcc66", intensity: 0.8, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true },
-        }, "light-1"),
-      },
-      {
-        op: "create",
-        doc: buildSceneEntityDoc("w1", "s1", "wall", {
-          seg: { x1: 0, y1: 700, x2: 400, y2: 700 }, blocksSight: true, blocksMove: true, blocksLight: true,
-        }),
-      },
-      {
-        op: "create",
-        doc: buildRegionDoc("w1", "s1", {
-          shape: { kind: "rect", points: [1000, 1000, 1100, 1100] },
-          behavior: "terrain", cost: 1, enabled: true, triggers: [], elevation: null,
-        }, "region-1"),
-      },
-      {
-        op: "create",
-        doc: buildSceneEntityDoc("w1", "s1", "drawing", {
-          shape: { kind: "rect", points: [1300, 1300, 1400, 1400] },
-          stroke: null, fill: null, elevation: null,
-        }, "drawing-1"),
-      },
-      {
-        op: "create",
-        doc: buildSceneEntityDoc("w1", "s1", "template", {
-          shape: { kind: "circle", x: 1600, y: 1600, size: 50, direction: 0 },
-          color: "#3388ff", elevation: null,
-        }, "template-1"),
-      },
-    ],
-  });
-  return docs;
-}
 
 test("the light tool is GM-only in the rail; a GM sees it, a player does not", () => {
   const { scene } = captureScene();
@@ -469,393 +504,94 @@ test("the light tool is GM-only in the rail; a GM sees it, a player does not", (
   expect(screen.queryAllByTestId("tool-light")).toHaveLength(1); // only the GM instance's
 });
 
-test("clicking a light with the light tool opens the editor; edits dispatch whole-payload writes with the raw stored emission as old", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-light"));
-  const tool = tools.at(-1)!;
-  tool.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
-  tool.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
-  expect(await screen.findByTestId("light-editor")).toBeTruthy();
-
-  const stored = { color: "#ffcc66", intensity: 0.8, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true };
-
-  // Intensity edit: one `/engine/emission` write carrying the whole payload.
-  await fireEvent.change(screen.getByTestId("emission-intensity"), { target: { value: "0.5" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "light-1",
-    changes: [{ path: "/engine/emission", old: stored, new: { ...stored, intensity: 0.5 } }],
-  });
-
-  // Enabled toggle off (suppress, not delete).
-  await fireEvent.click(screen.getByTestId("emission-enabled"));
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "light-1",
-    changes: [{ path: "/engine/emission", old: stored, new: { ...stored, enabled: false } }],
-  });
-
-  // Falloff select writes the wrapper object inside the whole payload; the raw stored
-  // `falloff` was absent → null in both pre-image and payload.
-  await fireEvent.change(screen.getByTestId("emission-falloff"), { target: { value: "quadratic" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "light-1",
-    changes: [{ path: "/engine/emission", old: stored, new: { ...stored, falloff: { curve: "quadratic" } } }],
-  });
+test("a paused session shows a non-GM a rail chip named by the reason; a GM sees none", () => {
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true) }) });
+  const chip = screen.getByTestId("moves-paused-note");
+  // The vertical rail is too narrow for a sentence: an icon chip carries the text as its name and tooltip.
+  expect(chip.textContent?.trim()).toBe("");
+  expect(chip.querySelector("svg")).not.toBeNull();
+  expect(chip.getAttribute("aria-label")).toBe("tools.paused");
+  expect(chip.getAttribute("title")).toBe("tools.paused");
+  cleanup();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", documents: pausedStore(true) }) });
+  expect(screen.queryByTestId("moves-paused-note")).toBeNull();
 });
 
-test("the light editor's delete dispatches the full pre-image and closes the editor", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-light"));
-  tools.at(-1)!.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
-  tools.at(-1)!.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
-  await screen.findByTestId("light-editor");
-  await fireEvent.click(screen.getByTestId("light-delete"));
-  const op = dispatched.at(-1)![0];
-  expect(op.op).toBe("delete");
-  if (op.op === "delete") expect(op.doc.id).toBe("light-1");
-  expect(screen.queryByTestId("light-editor")).toBeNull();
+test("the icon size sits on the icon-only modifier, not on every .tool text button", () => {
+  const baseRule = toolRailSource.match(/\n {2}\.tool \{([^}]*)\}/);
+  expect(baseRule?.[1]).not.toContain("font-size");
+  expect(baseRule?.[1]).not.toContain("display: inline-flex");
+  const iconRule = toolRailSource.match(/\.tool\.icon-only \{([^}]*)\}/);
+  expect(iconRule?.[1]).toContain("font-size: var(--font-size-icon)");
+  // Rail tool buttons carry the modifier; a text button (the active tool's delete) does not.
+  render(ToolRail, { context: setAppContextForTest({ role: "gm" }) });
+  expect(screen.getByTestId("tool-select").classList.contains("icon-only")).toBe(true);
+  expect(screen.getByTestId("fit-view").classList.contains("icon-only")).toBe(true);
 });
 
-test("selecting a wall with the select tool opens the flag editor; a flag toggle dispatches raw-old", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  const docs = editorStore();
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
+/** A store holding a portal region over (0,0)-(100,100) and a token at its centre. */
+function portalStore(): DocumentStore {
+  const docs = sceneStore();
+  docs.applyCommand({
+    seq: 2, world_id: "w1", author: "a", ts: 0,
+    ops: [
+      {
+        op: "create",
+        doc: buildRegionDoc("w1", "s1", {
+          shape: { kind: "rect", points: [0, 0, 100, 100] },
+          behavior: "terrain", cost: 1, cost_by_tag: {}, enabled: true, ambient_override: null, occludes: null, anchor: null, elevation: null,
+          triggers: [{ on: "enter", effect: { type: "portal_choice", prompt: null, options: [{ label: "A", target: { scene: null, x: 0, y: 0, elevation: null, vfx: null }, reveal_scene: false }] } }],
+        }, "portal-region"),
+      },
+      {
+        op: "create",
+        doc: buildTokenDoc("w1", "s1", {
+          x: 50, y: 50, w: 10, h: 10, rotation: 0,
+          visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
+        }, "tok1"),
+      },
+    ],
   });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
-  expect(await screen.findByTestId("wall-editor")).toBeTruthy();
-
-  await fireEvent.click(screen.getByTestId("wall-blocks-light")); // uncheck blocksLight
-  const wallId = docs.query("wall")[0].id;
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: wallId,
-    changes: [{ path: "/engine/blocksLight", old: true, new: false }],
-  });
-});
-
-test("Escape clears the open editor", async () => {
-  const { scene, tools } = captureScene();
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: () => {} }) });
-  await fireEvent.click(screen.getByTestId("tool-light"));
-  tools.at(-1)!.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
-  tools.at(-1)!.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
-  await screen.findByTestId("light-editor");
-  await fireEvent.keyDown(window, { key: "Escape" });
-  expect(screen.queryByTestId("light-editor")).toBeNull();
-});
-
-test("the light editor's elevation input writes /engine/elevation, normalizing ground to null", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  const docs = editorStore();
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: docs, dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-light"));
-  tools.at(-1)!.onPointerDown({ x: 200, y: 200 }, {} as PointerEvent);
-  tools.at(-1)!.onPointerUp({ x: 200, y: 200 }, {} as PointerEvent);
-  await screen.findByTestId("light-editor");
-
-  const input = screen.getByTestId("light-elevation") as HTMLInputElement;
-  expect(input.value).toBe("0"); // absent stored value displays as ground
-  await fireEvent.change(input, { target: { value: "10" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "light-1",
-    changes: [{ path: "/engine/elevation", old: null, new: 10 }],
-  });
-});
-
-// --- Region trigger `Teleport` editor ---
-
-/** Activates the region tool and adds one trigger row, ready for effect-type selection. */
-async function openRegionTriggerRow(): Promise<void> {
-  await fireEvent.click(screen.getByTestId("tool-region"));
-  await fireEvent.click(screen.getByTestId("region-trigger-add"));
+  return docs;
 }
 
-test("selecting teleport seeds the default target (same scene, origin, no elevation/vfx override)", async () => {
-  const { scene } = captureScene();
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
-  await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
-
-  expect((screen.getByTestId("region-trigger-teleport-x") as HTMLInputElement).value).toBe("0");
-  expect((screen.getByTestId("region-trigger-teleport-y") as HTMLInputElement).value).toBe("0");
-  expect((screen.getByTestId("region-trigger-teleport-elevation") as HTMLInputElement).value).toBe("");
-});
-
-test("editing scene/x/y/elevation/vfx updates the trigger row's target", async () => {
-  const { scene } = captureScene();
-  const vaultDoc = buildSceneDoc("w1", {}, "scene-2");
-  render(ToolRail, {
-    context: setAppContextForTest({
-      role: "gm",
-      scene,
-      searchDocuments: (_q, _opts, onUpdate) => {
-        onUpdate([{ document: vaultDoc, score: 0, snippet: "" }]);
-        return Promise.resolve({ unsubscribe: () => {} });
-      },
-      pickAsset: (async () => "vfx-asset-1") as never,
-    }),
-  });
-  await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
-
-  await fireEvent.input(screen.getByTestId("region-trigger-teleport-scene"), { target: { value: "vault" } });
-  await fireEvent.click(screen.getByTestId("region-trigger-teleport-scene-hit"));
-  await fireEvent.change(screen.getByTestId("region-trigger-teleport-x"), { target: { value: "50" } });
-  await fireEvent.change(screen.getByTestId("region-trigger-teleport-y"), { target: { value: "75" } });
-  await fireEvent.change(screen.getByTestId("region-trigger-teleport-elevation"), { target: { value: "12" } });
-  await fireEvent.click(screen.getByTestId("region-trigger-teleport-vfx"));
-
-  expect((screen.getByTestId("region-trigger-teleport-x") as HTMLInputElement).value).toBe("50");
-  expect((screen.getByTestId("region-trigger-teleport-y") as HTMLInputElement).value).toBe("75");
-  expect((screen.getByTestId("region-trigger-teleport-elevation") as HTMLInputElement).value).toBe("12");
-  expect(screen.getByTestId("region-trigger-teleport-vfx").textContent).toContain("vfx-asset-1");
-});
-
-test("the teleport VFX clear button resets target.vfx to null and disappears until a VFX is picked again", async () => {
+test("Use portal appears for a selected token standing in a portal region and asks the server to re-offer", async () => {
+  const sel = new TokenSelection();
+  sel.set(["tok1"]);
+  const opened: string[] = [];
   const { scene } = captureScene();
   render(ToolRail, {
     context: setAppContextForTest({
-      role: "gm", scene,
-      pickAsset: (async () => "vfx-asset-1") as never,
+      role: "gm", scene, documents: portalStore(), tokenSelection: sel,
+      portal: { onOffer: () => () => {}, choose: async () => {}, decline: async () => {}, open: async (t) => { opened.push(t); } },
     }),
   });
-  await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
-
-  // No clear button until a VFX is picked.
-  expect(screen.queryByTestId("region-trigger-teleport-vfx-clear")).toBeNull();
-
-  await fireEvent.click(screen.getByTestId("region-trigger-teleport-vfx"));
-  expect(screen.getByTestId("region-trigger-teleport-vfx").textContent).toContain("vfx-asset-1");
-  const clearBtn = screen.getByTestId("region-trigger-teleport-vfx-clear");
-
-  await fireEvent.click(clearBtn);
-  expect(screen.getByTestId("region-trigger-teleport-vfx").textContent).not.toContain("vfx-asset-1");
-  expect(screen.queryByTestId("region-trigger-teleport-vfx-clear")).toBeNull();
+  await fireEvent.click(screen.getByTestId("use-portal"));
+  expect(opened).toEqual(["tok1"]);
 });
 
-test("a persisted region document's triggers includes the authored Teleport effect verbatim", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
+test("Use portal is absent when no selected token stands in a portal region", async () => {
+  const sel = new TokenSelection();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, documents: portalStore(), tokenSelection: sel }) });
+  expect(screen.queryByTestId("use-portal")).toBeNull();
+});
+
+test("a refused Use portal surfaces the server's text as a notification", async () => {
+  const sel = new TokenSelection();
+  sel.set(["tok1"]);
+  const notes: string[] = [];
+  const { scene } = captureScene();
   render(ToolRail, {
     context: setAppContextForTest({
-      role: "gm", scene, documents: sceneStore(),
-      dispatchIntent: (ops) => dispatched.push(ops),
+      role: "gm", scene, documents: portalStore(), tokenSelection: sel,
+      notify: (m) => { notes.push(m); return { dismiss() {} }; },
+      portal: { onOffer: () => () => {}, choose: async () => {}, decline: async () => {}, open: () => Promise.reject(new Error("portal rejected")) },
     }),
   });
-  await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
-  await fireEvent.change(screen.getByTestId("region-trigger-teleport-x"), { target: { value: "50" } });
-  await fireEvent.change(screen.getByTestId("region-trigger-teleport-y"), { target: { value: "75" } });
-
-  const tool = tools.at(-1)!;
-  tool.onPointerDown({ x: 0, y: 0 }, {} as PointerEvent);
-  tool.onPointerUp({ x: 100, y: 100 }, {} as PointerEvent);
-
-  const op = dispatched.at(-1)![0];
-  expect(op.op).toBe("create");
-  if (op.op === "create") {
-    const engine = op.doc.engine as { triggers: Array<{ on: string; effect: unknown }> };
-    expect(engine.triggers).toEqual([
-      { on: "enter", effect: { type: "teleport", target: { scene: null, x: 50, y: 75, elevation: null, vfx: null } } },
-    ]);
-  }
-});
-
-test("beginPickPortalTarget switches ctx.setGmViewedScene and overrides the active tool; endPickPortalTarget restores both and writes the captured point", async () => {
-  const { scene, tools } = captureScene();
-  const gmViewedScenes: (string | null)[] = [];
-  const vaultDoc = buildSceneDoc("w1", {}, "scene-2");
-  render(ToolRail, {
-    context: setAppContextForTest({
-      role: "gm", scene, viewedSceneId: "s1",
-      setGmViewedScene: (id) => gmViewedScenes.push(id),
-      searchDocuments: (_q, _opts, onUpdate) => {
-        onUpdate([{ document: vaultDoc, score: 0, snippet: "" }]);
-        return Promise.resolve({ unsubscribe: () => {} });
-      },
-    }),
-  });
-  await openRegionTriggerRow();
-  await fireEvent.change(screen.getByTestId("region-trigger-effect"), { target: { value: "teleport" } });
-  // Author a destination scene distinct from the viewed one, so beginPickPortalTarget has
-  // somewhere to roam to.
-  await fireEvent.input(screen.getByTestId("region-trigger-teleport-scene"), { target: { value: "vault" } });
-  await fireEvent.click(screen.getByTestId("region-trigger-teleport-scene-hit"));
-
-  await fireEvent.click(screen.getByTestId("region-trigger-teleport-pick"));
-  expect(screen.getByTestId("region-trigger-teleport-pick").textContent).toBe("tools.triggerTeleportPicking");
-  // The roam call fires with the authored target scene, switching away from the viewed one.
-  expect(gmViewedScenes).toEqual(["scene-2"]);
-  const pickTool = tools.at(-1)!;
-  expect(pickTool).not.toBeNull();
-
-  pickTool!.onPointerDown({ x: 33, y: 44 }, {} as PointerEvent);
-  await new Promise((r) => setTimeout(r, 0)); // drain the $state update microtask
-  expect(screen.getByTestId("region-trigger-teleport-pick").textContent).toBe("tools.triggerTeleportPick");
-  expect((screen.getByTestId("region-trigger-teleport-x") as HTMLInputElement).value).toBe("33");
-  expect((screen.getByTestId("region-trigger-teleport-y") as HTMLInputElement).value).toBe("44");
-  // The original viewed scene is restored once the pick ends.
-  expect(gmViewedScenes).toEqual(["scene-2", "s1"]);
-  // The tool active before the pick began (the region tool) is restored, not left null.
-  expect(tools.at(-1)).not.toBe(pickTool);
-});
-
-test("the wall editor's band inputs write the whole /engine/elevation object, preserving the other end; both empty writes null", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  const docs = editorStore();
-  render(ToolRail, {
-    context: setAppContextForTest({
-      role: "gm", scene, documents: docs,
-      dispatchIntent: (ops) => {
-        dispatched.push(ops);
-        // Apply the intent back so the next edit's `old` re-derives from confirmed state.
-        docs.applyCommand({ seq: docs.appliedSeq + 1, world_id: "w1", author: "a", ts: 0, ops });
-      },
-    }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 200, y: 700 }, { shiftKey: false } as PointerEvent);
-  await screen.findByTestId("wall-editor");
-  const wallId = docs.query("wall")[0].id;
-
-  // Setting a bottom end on an unbounded (absent) band creates the band object.
-  await fireEvent.change(screen.getByTestId("wall-elevation-bottom"), { target: { value: "2" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: wallId,
-    changes: [{ path: "/engine/elevation", old: null, new: { bottom: 2, top: null } }],
-  });
-
-  // Setting the top end preserves the confirmed bottom.
-  await fireEvent.change(screen.getByTestId("wall-elevation-top"), { target: { value: "10" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: wallId,
-    changes: [{ path: "/engine/elevation", old: { bottom: 2, top: null }, new: { bottom: 2, top: 10 } }],
-  });
-
-  // Clearing both ends writes null — the canonical "occludes every elevation".
-  await fireEvent.change(screen.getByTestId("wall-elevation-bottom"), { target: { value: "" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: wallId,
-    changes: [{ path: "/engine/elevation", old: { bottom: 2, top: 10 }, new: { bottom: null, top: 10 } }],
-  });
-  await fireEvent.change(screen.getByTestId("wall-elevation-top"), { target: { value: "" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: wallId,
-    changes: [{ path: "/engine/elevation", old: { bottom: null, top: 10 }, new: null }],
-  });
-});
-
-test("selecting a region with the select tool opens its elevation editor; the band inputs write /engine/elevation", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
-  expect(await screen.findByTestId("region-editor")).toBeTruthy();
-
-  await fireEvent.change(screen.getByTestId("region-elevation-bottom"), { target: { value: "2" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "region-1",
-    changes: [{ path: "/engine/elevation", old: null, new: { bottom: 2, top: null } }],
-  });
-});
-
-test("the region editor's delete dispatches the full pre-image and closes the editor", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1050, y: 1050 }, { shiftKey: false } as PointerEvent);
-  await screen.findByTestId("region-editor");
-  await fireEvent.click(screen.getByTestId("region-delete"));
-  const op = dispatched.at(-1)![0];
-  expect(op.op).toBe("delete");
-  if (op.op === "delete") expect(op.doc.id).toBe("region-1");
-  expect(screen.queryByTestId("region-editor")).toBeNull();
-});
-
-test("selecting a drawing with the select tool opens its elevation editor; the band inputs write /engine/elevation", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
-  expect(await screen.findByTestId("drawing-editor")).toBeTruthy();
-
-  await fireEvent.change(screen.getByTestId("drawing-elevation-bottom"), { target: { value: "3" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "drawing-1",
-    changes: [{ path: "/engine/elevation", old: null, new: { bottom: 3, top: null } }],
-  });
-});
-
-test("the drawing editor's delete dispatches the full pre-image and closes the editor", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1350, y: 1350 }, { shiftKey: false } as PointerEvent);
-  await screen.findByTestId("drawing-editor");
-  await fireEvent.click(screen.getByTestId("drawing-delete"));
-  const op = dispatched.at(-1)![0];
-  expect(op.op).toBe("delete");
-  if (op.op === "delete") expect(op.doc.id).toBe("drawing-1");
-  expect(screen.queryByTestId("drawing-editor")).toBeNull();
-});
-
-test("selecting a template with the select tool opens its elevation editor; the band inputs write /engine/elevation", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
-  expect(await screen.findByTestId("template-editor")).toBeTruthy();
-
-  await fireEvent.change(screen.getByTestId("template-elevation-bottom"), { target: { value: "4" } });
-  expect(dispatched.at(-1)![0]).toEqual({
-    op: "update", doc_id: "template-1",
-    changes: [{ path: "/engine/elevation", old: null, new: { bottom: 4, top: null } }],
-  });
-});
-
-test("the template editor's delete dispatches the full pre-image and closes the editor", async () => {
-  const { scene, tools } = captureScene();
-  const dispatched: WireOperation[][] = [];
-  render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", scene, documents: editorStore(), dispatchIntent: (ops) => dispatched.push(ops) }),
-  });
-  await fireEvent.click(screen.getByTestId("tool-select"));
-  tools.at(-1)!.onPointerDown({ x: 1600, y: 1600 }, { shiftKey: false } as PointerEvent);
-  await screen.findByTestId("template-editor");
-  await fireEvent.click(screen.getByTestId("template-delete"));
-  const op = dispatched.at(-1)![0];
-  expect(op.op).toBe("delete");
-  if (op.op === "delete") expect(op.doc.id).toBe("template-1");
-  expect(screen.queryByTestId("template-editor")).toBeNull();
+  await fireEvent.click(screen.getByTestId("use-portal"));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(notes).toEqual(["portal rejected"]);
 });
 
 test("the rail renders one button per SCENE_TOOL_CONTRACT contribution and clicking it activates the contributed tool", async () => {
@@ -888,4 +624,196 @@ test("the rail renders one button per SCENE_TOOL_CONTRACT contribution and click
   // A built-in activation clears the contributed one (mutual exclusion).
   await fireEvent.click(screen.getByTestId("tool-ping"));
   expect(fx.getAttribute("aria-pressed")).toBe("false");
+});
+
+/** The rail's direct tool buttons (the active tool's controls and the emote palette sit elsewhere). */
+function railButtons(container: HTMLElement): HTMLButtonElement[] {
+  return [...container.querySelectorAll<HTMLButtonElement>(".tool-rail > button.tool")];
+}
+
+test("every rail tool button has an accessible name, a tooltip and an icon, and no text label", async () => {
+  const { scene } = captureScene();
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "test:fx",
+    contract: SCENE_TOOL_CONTRACT,
+    component: null,
+    sceneTool: { id: "fx", icon: "no-such-icon", labelKey: "test.fxTool", onSceneClick: () => {} },
+  });
+  const { container } = render(ToolRail, {
+    context: setAppContextForTest({ role: "gm", scene, documents: sceneStore(), contributions }),
+  });
+  // The share-ruler button appears only while the measure tool is active.
+  await fireEvent.click(screen.getByTestId("tool-measure"));
+  const buttons = railButtons(container);
+  expect(buttons.length).toBeGreaterThanOrEqual(12);
+  for (const button of buttons) {
+    const id = button.dataset.testid;
+    expect(button.getAttribute("aria-label"), id).toBeTruthy();
+    expect(button.getAttribute("title"), id).toBeTruthy();
+    const icon = button.querySelector(".icon svg");
+    expect(icon, id).not.toBeNull();
+    expect(button.querySelector(".icon")!.getAttribute("aria-hidden"), id).toBe("true");
+    expect(button.textContent?.trim(), id).toBe("");
+  }
+  // The accessible name is the localized label, found through the role query a user would make.
+  expect(screen.getByRole("button", { name: "tools.select" })).toBe(screen.getByTestId("tool-select"));
+  expect(screen.getByRole("button", { name: "test.fxTool" })).toBe(screen.getByTestId("scene-tool-fx"));
+});
+
+test("the snap-mode button names the current mode and changes icon with it", async () => {
+  const snapModePreference = new SnapModePreference();
+  render(ToolRail, {
+    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference }),
+  });
+  const toggle = screen.getByTestId("snap-mode-toggle");
+  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeCenter");
+  const centerIcon = toggle.querySelector(".icon")!.innerHTML;
+  await fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeVertex");
+  expect(toggle.querySelector(".icon")!.innerHTML).not.toBe(centerIcon);
+});
+
+/** Stubs `matchMedia` so the coarse-pointer query matches (a touch screen).
+ * @example
+ * ```ts
+ * stubCoarsePointer();
+ * ```
+ */
+function stubCoarsePointer(): void {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("pointer: coarse"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+/** Dispatches a touch pointer event on `node`.
+ * @param node The element to fire on.
+ * @param type The pointer event name.
+ * @example
+ * ```ts
+ * touch(document.body, "pointerdown");
+ * ```
+ */
+function touch(node: HTMLElement, type: string): void {
+  const e = new Event(type, { bubbles: true }) as Event & { pointerType: string; clientX: number; clientY: number };
+  e.pointerType = "touch";
+  e.clientX = 0;
+  e.clientY = 0;
+  node.dispatchEvent(e);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  toolLabelsPreference.set("names");
+});
+
+test("on a coarse pointer the default setting prints each tool's short name under its icon", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  const select = screen.getByTestId("tool-select");
+  expect(select.querySelector(".tool-name")?.textContent).toBe("tools.selectShort");
+  expect(screen.getByTestId("tool-place").querySelector(".tool-name")?.textContent).toBe("tools.placeShort");
+  expect(screen.getByTestId("tool-wall").querySelector(".tool-name")?.textContent).toBe("tools.wall");
+  expect(screen.getByTestId("tool-template").querySelector(".tool-name")?.textContent).toBe("tools.templateShort");
+  expect(screen.getByTestId("tool-measure").querySelector(".tool-name")?.textContent).toBe("tools.measureShort");
+});
+
+test("on a fine pointer no tool shows a name", () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(document.querySelector(".tool-name")).toBeNull();
+});
+
+test("the hold setting hides the names and a 500 ms touch hold shows one", () => {
+  stubCoarsePointer();
+  toolLabelsPreference.set("hold");
+  vi.useFakeTimers();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(document.querySelector(".tool-name")).toBeNull();
+  const select = screen.getByTestId("tool-select");
+  touch(select, "pointerdown");
+  vi.advanceTimersByTime(499);
+  expect(document.body.querySelector("[data-long-press-label]")).toBeNull();
+  vi.advanceTimersByTime(1);
+  expect(document.body.querySelector("[data-long-press-label]")?.textContent).toBe("tools.select");
+});
+
+test("the names setting does not arm the hold label", () => {
+  stubCoarsePointer();
+  vi.useFakeTimers();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  touch(screen.getByTestId("tool-select"), "pointerdown");
+  vi.advanceTimersByTime(1000);
+  expect(document.body.querySelector("[data-long-press-label]")).toBeNull();
+});
+
+test("another module turns on a tool through ctx.scene.requestTool, and the options panel opens", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  const { unmount } = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, panels }) });
+  expect(scene.requestTool("wall")).toBe(true);
+  await Promise.resolve();
+  expect(screen.getByTestId("tool-wall").getAttribute("aria-pressed")).toBe("true");
+  expect(open).toHaveBeenCalledWith("scene-tools:options");
+  unmount();
+  expect(scene.requestTool("wall")).toBe(false);
+});
+
+test("the Levels tool: a GM's request activates it and opens the options panel; a player's rail has no Levels button", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  const gm = render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, panels }) });
+  expect(scene.requestTool("levels")).toBe(true);
+  await Promise.resolve();
+  expect(screen.getByTestId("tool-levels").getAttribute("aria-pressed")).toBe("true");
+  expect(open).toHaveBeenCalledWith("scene-tools:options");
+  gm.unmount();
+
+  const player = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene: player.scene }) });
+  expect(screen.queryByTestId("tool-levels")).toBeNull();
+});
+
+test("a player's request for a GM-only tool is refused and opens no panel", async () => {
+  const { scene } = captureScene();
+  const panels = new PanelsBridge(silentLogger);
+  const open = vi.spyOn(panels, "open");
+  render(ToolRail, { context: setAppContextForTest({ role: "player", scene, panels }) });
+  expect(scene.requestTool("wall")).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+});
+
+test("the rail is one Tab stop and ArrowDown moves focus to the next tool", async () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
+  expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+  buttons[0]!.focus();
+  await fireEvent.keyDown(buttons[0]!, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(buttons[1]);
+  expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[1]]);
+});
+
+test("a keyboard user reaches the unavailable Center on my tokens button with the arrow keys and gets its reason on activation", async () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }) });
+  const buttons = [...screen.getByRole("toolbar").querySelectorAll<HTMLElement>(":scope > button")];
+  const pan = screen.getByTestId("pan-to-owned");
+  expect(pan.getAttribute("aria-disabled")).toBe("true");
+  const before = buttons[buttons.indexOf(pan) - 1]!;
+  before.focus();
+  await fireEvent.keyDown(before, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(pan);
+  // A native button turns Enter and Space into a click, which jsdom does not do; the click stands in
+  // for both keys, and the disabledReason action turns it into the reason bubble.
+  await fireEvent.click(pan);
+  expect(screen.getByRole("status").textContent).toBe("tools.panToOwnedTokensNone");
 });

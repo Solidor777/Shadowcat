@@ -1,7 +1,8 @@
-//! OCC pre-image comparison, membership/role guards, world/user/scene delete
-//! cascades, asset and schema-declaration round trips, world-scoped UI state
-//! merge, explored-fog persistence, and the engine/property-override ingress
-//! gates on Create/Update.
+//! These tests cover row-level persistence and ingress validation in the SQLite repository.
+//!
+//! They check OCC pre-image comparison, membership/role guards, world/user/scene delete cascades,
+//! asset and schema-declaration round trips, world-scoped UI state merge, explored-fog persistence,
+//! and the engine/property-override ingress gates on Create/Update.
 
 use super::*;
 
@@ -115,7 +116,7 @@ async fn list_members_includes_usernames() {
         .unwrap();
     let w = r.create_world_owned("W", gm, 0).await.unwrap();
     let members = r.list_members(w.id).await.unwrap();
-    assert!(members.iter().any(|(_, name, _)| name == "alice"));
+    assert!(members.iter().any(|m| m.username == "alice"));
 }
 
 #[tokio::test]
@@ -139,7 +140,7 @@ async fn list_members_orders_by_username() {
     r.add_member(w.id, abby, WorldRole::Player).await.unwrap();
 
     let members = r.list_members(w.id).await.unwrap();
-    let names: Vec<&str> = members.iter().map(|(_, name, _)| name.as_str()).collect();
+    let names: Vec<&str> = members.iter().map(|m| m.username.as_str()).collect();
     assert_eq!(names, vec!["abby", "mona", "zeke"]);
 }
 
@@ -165,12 +166,72 @@ async fn list_members_orders_case_insensitively() {
         .unwrap();
 
     let members = r.list_members(w.id).await.unwrap();
-    let names: Vec<&str> = members.iter().map(|(_, name, _)| name.as_str()).collect();
+    let names: Vec<&str> = members.iter().map(|m| m.username.as_str()).collect();
     assert_eq!(
         names,
         vec!["alice", "Bob", "Charlie"],
         "case-insensitive order: alice before Bob before Charlie"
     );
+}
+
+#[tokio::test]
+async fn profile_and_avatar_round_trip_and_project_into_list_members() {
+    let r = repo().await;
+    let gm = r
+        .create_user("gm", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let pl = r
+        .create_user("pl", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let w = r.create_world_owned("W", gm, 0).await.unwrap();
+    r.add_member(w.id, pl, WorldRole::Player).await.unwrap();
+
+    // Unset: every field reads back empty.
+    assert!(r.avatar_for(pl).await.unwrap().is_none());
+    let record = r.user_by_id(pl).await.unwrap().unwrap();
+    assert!(record.colour.is_none() && record.pronouns.is_none());
+
+    r.set_profile(pl, Some("#336699"), Some("she/her"))
+        .await
+        .unwrap();
+    r.set_avatar(pl, Some((&[1, 2, 3], "image/png")))
+        .await
+        .unwrap();
+
+    let record = r.user_by_username("pl").await.unwrap().unwrap();
+    assert_eq!(record.colour.as_deref(), Some("#336699"));
+    assert_eq!(record.pronouns.as_deref(), Some("she/her"));
+    assert_eq!(
+        r.avatar_for(pl).await.unwrap(),
+        Some((vec![1, 2, 3], "image/png".to_owned()))
+    );
+
+    // `has_avatar` is a computed `IS NOT NULL` read back as an integer: the avatar-less GM
+    // reads false and the avatar-bearing player reads true.
+    let members = r.list_members(w.id).await.unwrap();
+    let gm_row = members.iter().find(|m| m.user == gm).unwrap();
+    let pl_row = members.iter().find(|m| m.user == pl).unwrap();
+    assert!(!gm_row.has_avatar && gm_row.colour.is_none() && gm_row.pronouns.is_none());
+    assert!(pl_row.has_avatar);
+    assert_eq!(pl_row.colour.as_deref(), Some("#336699"));
+    assert_eq!(pl_row.pronouns.as_deref(), Some("she/her"));
+
+    // Clearing resets both columns together.
+    r.set_avatar(pl, None).await.unwrap();
+    r.set_profile(pl, None, None).await.unwrap();
+    assert!(r.avatar_for(pl).await.unwrap().is_none());
+    let row = &r.list_members(w.id).await.unwrap()[1];
+    assert!(!row.has_avatar && row.colour.is_none() && row.pronouns.is_none());
+}
+
+#[tokio::test]
+async fn profile_and_avatar_writes_reject_an_unknown_account() {
+    let r = repo().await;
+    let ghost = uuid::Uuid::new_v4();
+    assert!(r.set_profile(ghost, Some("#336699"), None).await.is_err());
+    assert!(r.set_avatar(ghost, None).await.is_err());
 }
 
 #[tokio::test]
@@ -250,8 +311,8 @@ async fn parent_id_round_trips_and_query_children_filters() {
         .await
         .unwrap();
     let world = repo.create_world_owned("w", owner, 0).await.unwrap();
-    let scene = Uuid::from_u128(10);
-    let token = Uuid::from_u128(11);
+    let scene = crate::test_ids::test_uuid(10);
+    let token = crate::test_ids::test_uuid(11);
     let scene_doc = crate::data::document::tests::world_scoped_doc(world.id, scene, "scene");
     let mut token_doc = crate::data::document::tests::world_scoped_doc(world.id, token, "token");
     token_doc.parent_id = Some(scene);
@@ -305,7 +366,7 @@ async fn seed_world_rows(repo: &SqliteRepository, world: Uuid, owner: Uuid) -> U
         content_type: "image/png".into(),
         byte_size: 4,
         created_by: Some(owner),
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -493,7 +554,7 @@ async fn delete_user_scrubs_everything() {
         content_type: "image/png".into(),
         byte_size: 4,
         created_by: Some(u),
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -614,6 +675,50 @@ async fn delete_user_guards() {
 }
 
 #[tokio::test]
+async fn set_user_password_updates_hash_and_revokes_sessions() {
+    let repo = repo().await;
+    crate::auth::session::SqlxSqliteStore::new(
+        repo.pool().clone(),
+        repo.open_read_pool().await.unwrap(),
+    )
+    .migrate()
+    .await
+    .unwrap();
+    let u = repo
+        .create_user("u", Some("old-hash"), ServerRole::User, 0)
+        .await
+        .unwrap();
+    seed_session(&repo, 1, u, "u").await;
+    assert_eq!(session_count_for(&repo, u).await, 1);
+
+    repo.set_user_password(u, "new-hash").await.unwrap();
+
+    assert_eq!(session_count_for(&repo, u).await, 0, "sessions revoked");
+    let stored_hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+        .bind(u.to_string())
+        .fetch_one(repo.pool())
+        .await
+        .unwrap();
+    assert_eq!(stored_hash, "new-hash");
+}
+
+#[tokio::test]
+async fn set_user_password_unknown_id_is_not_found() {
+    let repo = repo().await;
+    crate::auth::session::SqlxSqliteStore::new(
+        repo.pool().clone(),
+        repo.open_read_pool().await.unwrap(),
+    )
+    .migrate()
+    .await
+    .unwrap();
+    assert!(matches!(
+        repo.set_user_password(Uuid::new_v4(), "h").await,
+        Err(DataError::NotFound)
+    ));
+}
+
+#[tokio::test]
 async fn user_delete_nulls_asset_created_by() {
     let repo = repo().await;
     let u = repo
@@ -634,7 +739,7 @@ async fn user_delete_nulls_asset_created_by() {
         content_type: "image/png".into(),
         byte_size: 4,
         created_by: Some(u),
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -836,9 +941,9 @@ async fn deleting_a_scene_expands_to_descendant_delete_ops() {
         .await
         .unwrap();
     let world = repo.create_world_owned("w", owner, 0).await.unwrap();
-    let scene = Uuid::from_u128(10);
-    let t1 = Uuid::from_u128(11);
-    let t2 = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let t1 = crate::test_ids::test_uuid(11);
+    let t2 = crate::test_ids::test_uuid(12);
     let mk = |id, parent: Option<Uuid>, ty| {
         let mut d = crate::data::document::tests::world_scoped_doc(world.id, id, ty);
         d.parent_id = parent;
@@ -943,7 +1048,7 @@ async fn cross_world_parent_create_is_rejected() {
     // Parent persisted in world B (the self-FK references the global documents
     // table, so a cross-world parent_id satisfies the FK and must be caught by
     // the scope check instead).
-    let parent_id = Uuid::from_u128(77);
+    let parent_id = crate::test_ids::test_uuid(77);
     let parent = crate::data::document::tests::world_scoped_doc(wb.id, parent_id, "scene");
     r.apply_command(UnsequencedCommand {
         world_id: wb.id,
@@ -991,7 +1096,7 @@ async fn self_referential_parent_delete_terminates() {
         .await
         .unwrap();
     let world = r.create_world_owned("w", owner, 0).await.unwrap();
-    let id = Uuid::from_u128(42);
+    let id = crate::test_ids::test_uuid(42);
     let mut d = crate::data::document::tests::world_scoped_doc(world.id, id, "scene");
     d.parent_id = Some(id); // self-referential
     d.owner = Some(owner);
@@ -1033,9 +1138,9 @@ async fn query_scene_entities_returns_scenes_and_children_only() {
         .await
         .unwrap();
     let world = r.create_world_owned("w", owner, 0).await.unwrap();
-    let scene = Uuid::from_u128(10);
-    let token = Uuid::from_u128(11);
-    let actor = Uuid::from_u128(12);
+    let scene = crate::test_ids::test_uuid(10);
+    let token = crate::test_ids::test_uuid(11);
+    let actor = crate::test_ids::test_uuid(12);
     let mk = |id, parent: Option<Uuid>, ty| {
         let mut d = crate::data::document::tests::world_scoped_doc(world.id, id, ty);
         d.parent_id = parent;
@@ -1078,7 +1183,7 @@ async fn asset_insert_get_replace_delete_list_round_trip() {
         .await
         .unwrap();
     let world = r.create_world_owned("w", owner, 0).await.unwrap();
-    let id = Uuid::from_u128(500);
+    let id = crate::test_ids::test_uuid(500);
     let a = Asset {
         id,
         world_id: world.id,
@@ -1087,7 +1192,7 @@ async fn asset_insert_get_replace_delete_list_round_trip() {
         content_type: "image/png".into(),
         byte_size: 1234,
         created_by: Some(owner),
-        created_at: 0,
+        modified_at: 0,
         version: 1,
         folder_id: None,
         tags: vec![],
@@ -1237,6 +1342,79 @@ async fn ui_state_of(repo: &SqliteRepository, user: Uuid) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn merge_ui_state_modules_preserves_sibling_keys_across_successive_patches() {
+    let repo = repo().await;
+    let user = repo
+        .create_user("u", Some("hash"), ServerRole::User, 0)
+        .await
+        .unwrap();
+    let cap = 64 * 1024;
+
+    repo.merge_ui_state(
+        user,
+        &serde_json::json!({ "modules": { "other-module": { "keep": true } } }),
+        cap,
+    )
+    .await
+    .unwrap();
+    repo.merge_ui_state(
+        user,
+        &serde_json::json!({ "modules": { "my-module": { "foo": 1 } } }),
+        cap,
+    )
+    .await
+    .unwrap();
+    repo.merge_ui_state(
+        user,
+        &serde_json::json!({ "modules": { "my-module": { "bar": 2 } } }),
+        cap,
+    )
+    .await
+    .unwrap();
+    let v = ui_state_of(&repo, user).await;
+    assert_eq!(
+        v["modules"]["my-module"],
+        serde_json::json!({ "foo": 1, "bar": 2 })
+    );
+    // A sibling namespace written earlier is untouched by later patches to another module.
+    assert_eq!(
+        v["modules"]["other-module"],
+        serde_json::json!({ "keep": true })
+    );
+
+    // `null` at a leaf removes that key; `null` at the module id removes the whole slice.
+    repo.merge_ui_state(
+        user,
+        &serde_json::json!({ "modules": { "my-module": { "foo": null } } }),
+        cap,
+    )
+    .await
+    .unwrap();
+    let v = ui_state_of(&repo, user).await;
+    assert_eq!(v["modules"]["my-module"], serde_json::json!({ "bar": 2 }));
+    repo.merge_ui_state(
+        user,
+        &serde_json::json!({ "modules": { "my-module": null } }),
+        cap,
+    )
+    .await
+    .unwrap();
+    let v = ui_state_of(&repo, user).await;
+    assert_eq!(v["modules"].get("my-module"), None);
+    assert_eq!(
+        v["modules"]["other-module"],
+        serde_json::json!({ "keep": true })
+    );
+
+    // A non-object `modules` patch is rejected at the store, as `worlds` is.
+    assert!(matches!(
+        repo.merge_ui_state(user, &serde_json::json!({ "modules": [1] }), cap)
+            .await,
+        Err(DataError::OpFailed(_))
+    ));
+}
+
+#[tokio::test]
 async fn ui_state_merges_per_top_level_key_and_per_world() {
     let repo = repo().await;
     let user = repo
@@ -1318,7 +1496,7 @@ async fn ui_state_merges_per_top_level_key_and_per_world() {
     assert_eq!(v["worlds"]["w1"]["panelLayout"]["version"], 2);
 
     // Unknown user → NotFound.
-    let ghost = Uuid::from_u128(1);
+    let ghost = crate::test_ids::test_uuid(1);
     assert!(matches!(
         repo.merge_ui_state(ghost, &serde_json::json!({}), 64 * 1024)
             .await,
@@ -1431,11 +1609,11 @@ async fn ui_state_merge_caps_the_merged_result_not_the_patch() {
 #[tokio::test]
 async fn explored_fog_round_trips_and_is_per_scene_user() {
     let repo = repo().await;
-    let world = Uuid::from_u128(9);
-    let scene_a = Uuid::from_u128(10);
-    let scene_b = Uuid::from_u128(11);
-    let alice = Uuid::from_u128(20);
-    let bob = Uuid::from_u128(21);
+    let world = crate::test_ids::test_uuid(9);
+    let scene_a = crate::test_ids::test_uuid(10);
+    let scene_b = crate::test_ids::test_uuid(11);
+    let alice = crate::test_ids::test_uuid(20);
+    let bob = crate::test_ids::test_uuid(21);
 
     // Unexplored → None.
     assert_eq!(repo.get_explored(scene_a, "", alice).await.unwrap(), None);
@@ -2003,7 +2181,7 @@ async fn create_actor_omitting_faction_persists_explicit_null() {
         "actor",
         serde_json::json!({
             "displayName": "Goblin",
-            "visual": { "kind": "image", "asset": "a.png" },
+            "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 },
             "shape": "square",
             "conditions": [],
@@ -2078,7 +2256,7 @@ async fn apply_intent_update_normalizes_engine_broadcast_and_event_log_smuggled_
         "actor",
         serde_json::json!({
             "displayName": "Goblin",
-            "visual": { "kind": "image", "asset": "a.png" },
+            "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 },
             "shape": "square",
             "faction": null,
@@ -2113,7 +2291,7 @@ async fn apply_intent_update_normalizes_engine_broadcast_and_event_log_smuggled_
     // `visual` tagged-enum sub-object.
     let smuggled_engine = serde_json::json!({
         "displayName": "Goblin",
-        "visual": { "kind": "image", "asset": "b.png", "smuggled": "evil" },
+        "visual": { "kind": "image", "asset": "22222222-2222-2222-2222-222222222222", "smuggled": "evil" },
         "size": { "w": 1.0, "h": 1.0 },
         "shape": "square",
         "faction": null,
@@ -2217,7 +2395,7 @@ async fn apply_intent_update_normalizes_engine_integer_literal_to_stored_float()
         "actor",
         serde_json::json!({
             "displayName": "Goblin",
-            "visual": { "kind": "image", "asset": "a.png" },
+            "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 },
             "shape": "square",
             "faction": null,
@@ -2311,7 +2489,7 @@ async fn apply_command_update_normalizes_engine_broadcast_and_event_log_smuggled
         "actor",
         serde_json::json!({
             "displayName": "Goblin",
-            "visual": { "kind": "image", "asset": "a.png" },
+            "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 },
             "shape": "square",
             "faction": null,
@@ -2341,7 +2519,7 @@ async fn apply_command_update_normalizes_engine_broadcast_and_event_log_smuggled
     // `visual` tagged-enum sub-object.
     let smuggled_engine = serde_json::json!({
         "displayName": "Goblin",
-        "visual": { "kind": "image", "asset": "b.png", "smuggled": "evil" },
+        "visual": { "kind": "image", "asset": "22222222-2222-2222-2222-222222222222", "smuggled": "evil" },
         "size": { "w": 1.0, "h": 1.0 },
         "shape": "square",
         "faction": null,
@@ -2413,7 +2591,7 @@ async fn apply_command_update_normalizes_engine_integer_literal_to_stored_float(
         "actor",
         serde_json::json!({
             "displayName": "Goblin",
-            "visual": { "kind": "image", "asset": "a.png" },
+            "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 },
             "shape": "square",
             "faction": null,
@@ -2807,9 +2985,9 @@ async fn declarative_requirement_blocks_create_with_protected_subtree() {
 #[tokio::test]
 async fn explored_fog_is_keyed_per_scene_level_user() {
     let repo = repo().await;
-    let world = Uuid::from_u128(9);
-    let scene = Uuid::from_u128(10);
-    let alice = Uuid::from_u128(20);
+    let world = crate::test_ids::test_uuid(9);
+    let scene = crate::test_ids::test_uuid(10);
+    let alice = crate::test_ids::test_uuid(20);
 
     // Two levels of the SAME scene keep independent memory: a blob written under "l1" is
     // invisible to a read under "l2", and each level's upsert replaces only its own row.
@@ -2841,5 +3019,179 @@ async fn explored_fog_is_keyed_per_scene_level_user() {
         repo.get_explored(scene, "l2", alice).await.unwrap(),
         Some(vec![2, 2, 2]),
         "the l2 row is untouched by the l1 upsert"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_scene_only_clears_every_user_and_level() {
+    let repo = repo().await;
+    let world = crate::test_ids::test_uuid(30);
+    let scene = crate::test_ids::test_uuid(31);
+    let other_scene = crate::test_ids::test_uuid(32);
+    let alice = crate::test_ids::test_uuid(40);
+    let bob = crate::test_ids::test_uuid(41);
+
+    repo.set_explored(world, scene, "", alice, &[1, 1])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "l1", alice, &[2, 2])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "", bob, &[3, 3])
+        .await
+        .unwrap();
+    repo.set_explored(world, other_scene, "", alice, &[9, 9])
+        .await
+        .unwrap();
+
+    repo.reset_explored_fog(scene, None, None).await.unwrap();
+
+    assert_eq!(repo.get_explored(scene, "", alice).await.unwrap(), None);
+    assert_eq!(repo.get_explored(scene, "l1", alice).await.unwrap(), None);
+    assert_eq!(repo.get_explored(scene, "", bob).await.unwrap(), None);
+    assert_eq!(
+        repo.get_explored(other_scene, "", alice).await.unwrap(),
+        Some(vec![9, 9]),
+        "a reset scoped to `scene` must not touch a different scene's rows"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_scoped_to_one_user_leaves_others_untouched() {
+    let repo = repo().await;
+    let world = crate::test_ids::test_uuid(30);
+    let scene = crate::test_ids::test_uuid(33);
+    let alice = crate::test_ids::test_uuid(40);
+    let bob = crate::test_ids::test_uuid(41);
+
+    repo.set_explored(world, scene, "", alice, &[1, 1])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "", bob, &[3, 3])
+        .await
+        .unwrap();
+
+    repo.reset_explored_fog(scene, None, Some(alice))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.get_explored(scene, "", alice).await.unwrap(),
+        None,
+        "alice's own row is cleared"
+    );
+    assert_eq!(
+        repo.get_explored(scene, "", bob).await.unwrap(),
+        Some(vec![3, 3]),
+        "a reset scoped to one user must not clear another user's row"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_scoped_to_one_level_leaves_other_levels_untouched() {
+    let repo = repo().await;
+    let world = crate::test_ids::test_uuid(30);
+    let scene = crate::test_ids::test_uuid(34);
+    let alice = crate::test_ids::test_uuid(40);
+
+    repo.set_explored(world, scene, "l1", alice, &[1, 1])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "l2", alice, &[2, 2])
+        .await
+        .unwrap();
+
+    repo.reset_explored_fog(scene, Some("l1"), None)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.get_explored(scene, "l1", alice).await.unwrap(),
+        None,
+        "the targeted level's row is cleared"
+    );
+    assert_eq!(
+        repo.get_explored(scene, "l2", alice).await.unwrap(),
+        Some(vec![2, 2]),
+        "a reset scoped to one level must not clear another level's row"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_combined_user_and_level_scope() {
+    let repo = repo().await;
+    let world = crate::test_ids::test_uuid(30);
+    let scene = crate::test_ids::test_uuid(35);
+    let alice = crate::test_ids::test_uuid(40);
+    let bob = crate::test_ids::test_uuid(41);
+
+    repo.set_explored(world, scene, "l1", alice, &[1, 1])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "l2", alice, &[2, 2])
+        .await
+        .unwrap();
+    repo.set_explored(world, scene, "l1", bob, &[3, 3])
+        .await
+        .unwrap();
+
+    repo.reset_explored_fog(scene, Some("l1"), Some(alice))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.get_explored(scene, "l1", alice).await.unwrap(),
+        None,
+        "the (scene, l1, alice) row is cleared"
+    );
+    assert_eq!(
+        repo.get_explored(scene, "l2", alice).await.unwrap(),
+        Some(vec![2, 2]),
+        "a different level for the SAME user is untouched"
+    );
+    assert_eq!(
+        repo.get_explored(scene, "l1", bob).await.unwrap(),
+        Some(vec![3, 3]),
+        "the SAME level for a different user is untouched"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_on_a_scene_with_no_rows_is_ok_not_an_error() {
+    let repo = repo().await;
+    let scene = crate::test_ids::test_uuid(36);
+
+    // No `set_explored` call precedes this: the scene has zero `explored_fog` rows.
+    let result = repo.reset_explored_fog(scene, None, None).await;
+
+    assert!(
+        result.is_ok(),
+        "a reset against an already-empty scene is not an error case; got {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn reset_explored_fog_scoped_to_a_user_with_no_rows_is_ok_and_leaves_others_intact() {
+    let repo = repo().await;
+    let world = crate::test_ids::test_uuid(30);
+    let scene = crate::test_ids::test_uuid(37);
+    let alice = crate::test_ids::test_uuid(40);
+    let bob = crate::test_ids::test_uuid(41);
+
+    // alice has never explored this scene; bob has.
+    repo.set_explored(world, scene, "", bob, &[3, 3])
+        .await
+        .unwrap();
+
+    let result = repo.reset_explored_fog(scene, None, Some(alice)).await;
+
+    assert!(
+        result.is_ok(),
+        "a reset scoped to a user with zero matching rows is not an error case; got {result:?}"
+    );
+    assert_eq!(
+        repo.get_explored(scene, "", bob).await.unwrap(),
+        Some(vec![3, 3]),
+        "the no-match path must not widen to touch a different user's row"
     );
 }

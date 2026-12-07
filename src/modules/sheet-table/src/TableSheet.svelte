@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, setField, setFields } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, setFields, Select, disabledReason, scrollFade, TextBox } from "@shadowcat/ui-kit";
   import { getPointer, firstChannel, type WireDocument, type TableEngine, type TableRow, type DrawRule } from "@shadowcat/core";
   import { addRow, removeRow, moveRow, setRow, normalizeRowsForDraw } from "./rowOps";
   import RowEditor from "./RowEditor.svelte";
@@ -13,15 +13,12 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The table document this sheet edits (a table is never embedded, never parented). */
     docId: string;
     /** The write root for the opaque `system` tree; `basePrefix`/`enginePrefix`/`namePrefix`
      * below are derived from it, same pattern as every other sheet. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -124,16 +121,15 @@
   function draw(): void {
     if (channel === null) return;
     ctx.chat.drawTable({ tableId: docId, channel, count: drawCount }).catch((e) => {
-      ctx.notify(String(e instanceof Error ? e.message : e));
+      ctx.notify(String(e instanceof Error ? e.message : e), "error");
     });
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
-  <header class="sheet-header">
-    <h2>{name ?? t("sheetTable.title")}</h2>
-    <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
-  </header>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
+  <div class="sheet-header">
+    <h2 class="panel-title">{name ?? t("sheetTable.title")}</h2>
+  </div>
 
   {#if doc && engine}
     <label>{t("sheetTable.title")}
@@ -147,23 +143,26 @@
             const v = Number((e.currentTarget as HTMLInputElement).value);
             if (!Number.isNaN(v) && v > 0) drawCount = v;
           }} /></label>
-      <button type="button" data-testid="table-draw" disabled={channel === null} onclick={draw}>{t("sheetTable.draw")}</button>
+      <button type="button" data-testid="table-draw" use:disabledReason={{ disabled: channel === null, reason: t("sheetTable.noChannel") }} onclick={draw}>{t("sheetTable.draw")}</button>
       {#if channel === null}<span class="no-channel">{t("sheetTable.noChannel")}</span>{/if}
     </div>
 
     <label>{t("sheetTable.description")}
-      <textarea data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly}
-        value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)}></textarea></label>
+      <TextBox data-testid="table-description" aria-label={t("sheetTable.description")} disabled={readOnly}
+        value={engine.description} onchange={(e) => setDescription((e.currentTarget as HTMLTextAreaElement).value)} /></label>
 
     <label>{t("sheetTable.drawRule")}
-      <select data-testid="table-draw-rule" aria-label={t("sheetTable.drawRule")} value={engine.draw.kind} disabled={readOnly}
-        onchange={(e) => {
-          const kind = (e.currentTarget as HTMLSelectElement).value;
-          setDraw(kind === "formula" ? { kind: "formula", notation: "1d20" } : { kind: "weighted" });
-        }}>
-        <option value="weighted">{t("sheetTable.weighted")}</option>
-        <option value="formula">{t("sheetTable.formula")}</option>
-      </select></label>
+      <Select
+        label={t("sheetTable.drawRule")}
+        options={[{ value: "weighted", label: t("sheetTable.weighted") }, { value: "formula", label: t("sheetTable.formula") }]}
+        value={engine.draw.kind}
+        onchange={(picked) => {
+        const kind = picked;
+        setDraw(kind === "formula" ? { kind: "formula", notation: "1d20" } : { kind: "weighted" });
+        }}
+        testid="table-draw-rule"
+        disabled={readOnly}
+      /></label>
 
     {#if engine.draw.kind === "formula"}
       <label>{t("sheetTable.notation")}
@@ -171,7 +170,7 @@
           value={engine.draw.notation} onchange={(e) => setDraw({ kind: "formula", notation: (e.currentTarget as HTMLInputElement).value })} /></label>
     {/if}
 
-    <h3>{t("sheetTable.rows")}</h3>
+    <h3 class="section-title">{t("sheetTable.rows")}</h3>
     {#each engine.rows as row, i (i)}
       <RowEditor
         {row}
@@ -190,12 +189,11 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
+  .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
-  .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  label { display: flex; flex-direction: column; gap: 2px; }
-  .draw-controls { display: flex; align-items: center; gap: var(--space-1); }
+  label { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .draw-controls { display: flex; align-items: center; gap: var(--gap-group); }
   .no-channel { opacity: 0.7; font-style: italic; }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

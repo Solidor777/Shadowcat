@@ -25,6 +25,7 @@ describe("TurnBadge", () => {
     badge.onTurnStart(turnEvent("mine"));
     expect(badge.get()).toBe(1);
     expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("mine");
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -72,6 +73,44 @@ describe("TurnBadge", () => {
     expect(listener).not.toHaveBeenCalled();
     badge.clear(); // already 0 -> 0, no change
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("runs onEnd when the own-turn count goes from one to none", () => {
+    const badge = new TurnBadge();
+    const onEnd = vi.fn();
+    badge.bind((id) => id === "mine", vi.fn(), onEnd);
+    badge.onTurnStart(turnEvent("mine"));
+    expect(onEnd).not.toHaveBeenCalled();
+    badge.onTurnEnd(turnEvent("mine"));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run onEnd when the count was already none", () => {
+    const badge = new TurnBadge();
+    const onEnd = vi.fn();
+    badge.bind((id) => id === "mine", vi.fn(), onEnd);
+    badge.onTurnEnd(turnEvent("mine"));
+    badge.onTurnStart(turnEvent("someone-else"));
+    badge.clear();
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it("runs onEnd when clear() ends an own turn", () => {
+    const badge = new TurnBadge();
+    const onEnd = vi.fn();
+    badge.bind((id) => id === "mine", vi.fn(), onEnd);
+    badge.onTurnStart(turnEvent("mine"));
+    badge.clear();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs onEnd when another combatant's turn starts", () => {
+    const badge = new TurnBadge();
+    const onEnd = vi.fn();
+    badge.bind((id) => id === "mine", vi.fn(), onEnd);
+    badge.onTurnStart(turnEvent("mine"));
+    badge.onTurnStart(turnEvent("someone-else"));
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
   it("subscribe returns an unsubscribe function", () => {

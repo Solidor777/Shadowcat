@@ -1,6 +1,6 @@
 // Skin: imports dockview's base stylesheet, then maps its CSS custom
 // properties onto our design tokens so ALL docking chrome — tab strips, drop
-// overlays, tab-group chips, and the floating titlebar/window frame — follows
+// overlays, tab-group chips, and the floating window frame — follows
 // the active theme instead of dockview's shipped themes. The mapping lives on
 // `.sc-dockview-root` and works only because `DockviewEngine.init` passes a
 // style-free `sc-dockview-theme` class to `createDockview`: dockview's default
@@ -41,19 +41,17 @@
   --dv-drag-over-background-color: var(--drop-overlay);
   --dv-drag-over-border-color: var(--accent);
 
-  // Floating groups (window frame + titlebar): the frame's background comes
+  // Floating groups (window frame): the frame's background comes
   // from `--dv-group-view-background-color`; here it gains the app's border,
-  // elevated shadow, and a raised-surface titlebar.
+  // and elevated shadow.
   --dv-floating-border: 1px solid var(--border);
   --dv-floating-box-shadow: var(--shadow-elevated);
-  --dv-floating-titlebar-background-color: var(--surface-raised);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--border);
 
   // Tab-group accent chips/underlines: dockview's JS resolves a group's
   // accent through this palette (`tabGroupAccent`) and sets it inline as
   // `--dv-tab-group-color`, so mapping the palette skins every chip, swatch,
   // and underline at once. Colors without a semantic counterpart reuse the
-  // nearest tier-2 token — group accents are a dockview surface we do not
+  // nearest semantic token — group accents are a dockview surface we do not
   // assign today.
   --dv-tab-group-color-grey: var(--text-muted);
   --dv-tab-group-color-blue: var(--accent);
@@ -70,17 +68,36 @@
   height: 100%;
 }
 
+// A panel's slot fills its host's content box and is the panel's scroll container. The hosts are
+// dockview's content container (docked and floating panels, via `.sc-dockview-panel-content`)
+// and CompactSwitcher's `.active-view`; both give the slot a bounded box but clip with
+// `overflow: hidden`, so a slot sized by its content would grow past the box and be cut off rather
+// than scroll. `min-height: 0` lets the slot shrink below its content height inside the flex
+// chain. A panel that scrolls its own inner list (chat) fills the slot at 100% height, so only the
+// list scrolls and the slot never overflows. The hidden staging container ignores the rule
+// (`display: none`).
+.panel-slot {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  // The host insets every panel; a panel's root element sets no outer padding of its own. The stage
+  // is not a `.panel-slot` (PanelHost's `.stage` well), so it stays edge to edge.
+  padding: var(--panel-padding);
+}
+
 // The custom tab component (`PanelTabRenderer`) — icon +
-// label + menu button, rendered as the CONTENT of dockview's own `.dv-tab`
+// label + badge, rendered as the CONTENT of dockview's own `.dv-tab`
 // wrapper (which supplies `role="tab"` + roving tabindex, whose OWN focus/selection
 // state is never re-styled here — only its content).
 .sc-tab {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-1-5);
   height: 100%;
-  padding: 0 0.375rem;
+  padding: 0 var(--space-1-5);
   min-width: 0; // lets .sc-tab-label truncate instead of forcing tab-strip overflow
+  // Anchors the visually hidden label of an icons-only tab.
+  position: relative;
 }
 .sc-tab-icon {
   flex: none;
@@ -91,6 +108,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+// While a group's tabs are collapsed to icons (`TabStripFit` sets the attribute) the label leaves the
+// layout but stays in the accessibility tree, so it remains the tab's accessible name.
+[data-sc-tabs-icons="true"] .sc-tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  flex: none;
+  clip-path: inset(50%);
+}
+// An icon-only tab keeps the touch hit size.
+@media (pointer: coarse) {
+  [data-sc-tabs-icons="true"] .sc-tab {
+    min-width: var(--input-height-coarse);
+    justify-content: center;
+  }
 }
 .sc-tab-badge {
   flex: none;
@@ -103,37 +136,73 @@
   border-radius: 999px;
   background: var(--accent);
   color: var(--surface-base);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-bold);
   line-height: 1;
 
   &[hidden] {
     display: none;
   }
 }
-.sc-tab-menu-btn {
+// The group header's right action slot (`GroupHeaderActions`): the menu and close buttons for the
+// active panel.
+.sc-group-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--space-1);
+  // An inactive group's header is painted --surface-overlay, so a ghost button's default hover fill
+  // would match it.
+  --ghost-hover-fill: var(--surface-base);
+
+  &[hidden] {
+    display: none;
+  }
+}
+.sc-group-collapse-btn,
+.sc-group-menu-btn,
+.sc-group-close-btn {
   flex: none;
-  // Touch target floor (mobile invariant: interactive targets ≥24px).
+  // Pointer target floor of 24px.
   min-width: 24px;
   min-height: 24px;
-  border: none;
+  padding: 0 var(--space-1);
   border-radius: 0.25rem;
-  background: transparent;
   color: var(--text-muted);
-  cursor: pointer;
   line-height: 1;
 
-  &:hover {
-    background: var(--surface-base);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+  // A touch hit area of --input-height-coarse that overflows the button's own box, so the header
+  // keeps its height; the header clips the overflow vertically, so the area grows to the header's
+  // own height there and to the full target width.
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--input-height-coarse);
+      height: var(--input-height-coarse);
+      transform: translate(-50%, -50%);
+    }
   }
 }
 
 // `:focus-visible` ring on every interactive part the stage-well skin owns — dockview's
 // own `.dv-tab` wrapper already carries its own focus styling via its theme
-// vars; this covers the parts the skin introduces (menu button, popover
+// vars; this covers the parts the skin introduces (the header buttons, popover
 // menu items — the latter styled in `PanelMenu` itself, scoped there).
-.sc-tab-menu-btn:focus-visible {
+.sc-group-collapse-btn[hidden] {
+  display: none;
+}
+.sc-group-collapse-btn:focus-visible,
+.sc-group-menu-btn:focus-visible,
+.sc-group-close-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -144,6 +213,70 @@
 // `PanelMenu`'s scoped `<style>`; this class only positions it.
 .sc-panel-menu-popover {
   z-index: var(--z-popover);
+}
+
+// The sash between the stage and the bottom zone (`DockviewEngine` tags it `sc-drawer-sash`): the
+// drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area beyond
+// dockview's own sash area (4px line plus 10px each side: 24px) to 34px with a mouse and 44px, the
+// touch floor, on a coarse pointer, and `::after` draws a centred 40x4 grip so the drawer reads as
+// draggable on touch. The extra reach goes up into the stage, because below the line the area would
+// cover the drawer's tab header and its buttons.
+.sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash.sc-drawer-sash {
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -20px;
+    bottom: -10px;
+    background: transparent;
+    @media (pointer: coarse) {
+      top: -32px;
+      bottom: -8px;
+    }
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 4px;
+    transform: translate(-50%, -50%);
+    border-radius: 2px;
+    background: var(--text-muted);
+    pointer-events: none;
+  }
+}
+
+// The sash between side-by-side zones (stage and dock): dockview paints it transparent, so a centred
+// 4x40 grip marks it as draggable, brightens to the accent on hover, and the pointer area grows
+// from dockview's own 24px (4px line plus 10px each side) to the 44px touch floor on a coarse pointer.
+// The accent fill dockview applies on hover waits `--dv-active-sash-transition-delay`; the grip has
+// no delay. Specificity beats dockview's `.dv-sash:not(.dv-disabled)::before` through the root class.
+.sc-dockview-root .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled) {
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+    border-radius: 2px;
+    background: var(--text-muted);
+    pointer-events: none;
+    transition: background-color 0.1s ease-in-out;
+  }
+  &:hover::after {
+    background: var(--accent);
+  }
+  &::before {
+    @media (pointer: coarse) {
+      left: -20px;
+      right: -20px;
+    }
+  }
 }
 
 // Resize hit targets: dockview's own `.dv-resize-handle-*` elements are 4px

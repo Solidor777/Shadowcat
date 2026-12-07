@@ -6,12 +6,14 @@ import type { SceneDimensions } from "./SceneDimensions";
 import type { SceneLevel } from "./SceneLevel";
 import type { SceneLightingOverrides } from "./SceneLightingOverrides";
 import type { SceneVisionOverrides } from "./SceneVisionOverrides";
+import type { Vec2 } from "./Vec2";
 
 /**
  * A scene's engine-owned config (mirrors the client's `SceneEngine`).
  * `bounds` = the authored play-area rectangle in grid units, which the
  * continuous router and the per-player vision/lighting path both read;
  * absent ⇒ `DEFAULT_SCENE_BOUNDS_UNITS` (read-side backstop, unchanged).
+ * `padding` adds a margin around it.
  *
  * # Examples
  *
@@ -19,15 +21,19 @@ import type { SceneVisionOverrides } from "./SceneVisionOverrides";
  * use shadowcat::data::engine::{Grid, SceneEngine};
  *
  * let scene = SceneEngine {
- *     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None },
+ *     grid: Grid { kind: "square".to_string(), size: 50.0, distance: None, opacity: None },
  *     background: None,
  *     bounds: None,
+ *     padding: None,
  *     snap_to_grid: None,
  *     vision: None,
  *     lighting: None,
  *     combat: None,
  *     levels: Vec::new(),
  *     ambience: None,
+ *     walls_visible: None,
+ *     background_offset: None,
+ *     background_scale: None,
  * };
  * assert_eq!(scene.grid.size, 50.0);
  * ```
@@ -50,6 +56,14 @@ background: string | null,
  * they can see, not only where a route may run.
  */
 bounds: SceneDimensions | null, 
+/**
+ * A uniform margin around `bounds`, in grid cells, on all four sides; absent and `0` are the
+ * same (no margin). Tokens may stand in it and routes, sight and light cross it, because
+ * `GridShape::world_extent` adds it to the envelope every consumer of `bounds` reads — so a
+ * positive margin widens what a player is told they can see. Ingress admits finite values in
+ * `0..=MAX_SCENE_PADDING_CELLS`.
+ */
+padding: number | null, 
 /**
  * Scene-level snap-to-grid toggle, independent of `movementModel`.
  * Absent ⇒ derived default resolved at read time (false for a
@@ -82,4 +96,25 @@ levels: Array<SceneLevel>,
  * This scene's ambient playlist override; `None` = no ambience plays when this scene
  * becomes active. See `SceneAmbience`.
  */
-ambience: SceneAmbience | null, };
+ambience: SceneAmbience | null, 
+/**
+ * Whether this scene's walls are drawn for players. Absent and `false` are the same (off):
+ * a player's canvas draws no wall line, and a GM's canvas draws them only while the wall
+ * tool is active. `true` draws them for everyone. While it is not `true` the scene's wall
+ * documents carry `permissions.default = none` (GM-only), so a player is sent no wall
+ * document, except a wall whose `door` is set: a door stays readable so a player can open
+ * it. `wall_default_role` states that mapping and `apply_intent` keeps the walls in step
+ * with the flag, and with a wall's door field, in the same transaction as the write.
+ * Vision, lighting, movement and audibility read the wall documents directly and ignore it.
+ */
+wallsVisible?: boolean | null, 
+/**
+ * Where the background picture's top-left corner sits, in scene units; absent = `(0, 0)`. The
+ * grid, the bounds and every cell index stay put; only the picture moves under them.
+ */
+backgroundOffset?: Vec2 | null, 
+/**
+ * Uniform scale of the background picture about its offset; absent = `1.0`. Ingress admits
+ * `MIN_BACKGROUND_SCALE..=MAX_BACKGROUND_SCALE`.
+ */
+backgroundScale?: number | null, };

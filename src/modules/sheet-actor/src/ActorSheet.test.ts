@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
-import { ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { ACTOR_SHEET_SECTION_CONTRACT, ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ActorSheet from "./ActorSheet.svelte";
+import SectionProbe from "./__fixtures__/SectionProbe.svelte";
+import SectionProbeAlt from "./__fixtures__/SectionProbeAlt.svelte";
 import { sheetActor } from "./index";
 
 // Suppress listAssets fetch: EmissionEditor calls listAssets($effect) which hits /api/... in jsdom.
@@ -54,12 +56,80 @@ describe("module-sheet-actor registration", () => {
   });
 });
 
+describe("ActorSheet contributed sections", () => {
+  const fields = { name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } };
+
+  it("provides the actor-sheet-section contract", () => {
+    expect(sheetActor.manifest.provides).toContainEqual({ contract: ACTOR_SHEET_SECTION_CONTRACT, cardinality: "multi" });
+  });
+
+  it("renders every contributed section with the sheet's docId and systemPrefix, in order", () => {
+    const contributions = new ContributionRegistry();
+    contributions.contribute({ id: "late", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 2, component: SectionProbeAlt }, { module: "m2" });
+    contributions.contribute({ id: "early", contract: ACTOR_SHEET_SECTION_CONTRACT, order: 1, component: SectionProbe }, { module: "m1" });
+    const context = setAppContextForTest({ documents: storeWith(fields), contributions, canEdit: () => true });
+    const { getAllByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(getAllByTestId("section-probe").map((n) => n.textContent)).toEqual(["a1|/system", "alt:a1|/system"]);
+  });
+
+  it("renders a section contributed after the sheet opened", async () => {
+    const contributions = new ContributionRegistry();
+    const context = setAppContextForTest({ documents: storeWith(fields), contributions, canEdit: () => true });
+    const { findByTestId, queryByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(queryByTestId("section-probe")).toBeNull();
+    contributions.contribute({ id: "s", contract: ACTOR_SHEET_SECTION_CONTRACT, component: SectionProbe }, { module: "m" });
+    expect((await findByTestId("section-probe")).textContent).toBe("a1|/system");
+  });
+});
+
+describe("ActorSheet effects", () => {
+  it("lists the actor's effects with their origin", () => {
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const effect = envelope("w1", "effect", null, {}, "eff-1", { active: true, transfer: false, duration: null, origin: { label: "Aldric" } }, "Bless");
+    const actor = documents.get("a1")!;
+    documents.applyCommand({ seq: 2, world_id: "w1", author: "u", ts: 0, ops: [{ op: "delete", doc: actor }, { op: "create", doc: { ...actor, embedded: { effect: [effect] } } }] });
+    const context = setAppContextForTest({ documents, canEdit: () => true, t: (k, p) => (p ? k + ":" + p.origin : k) });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(getByTestId("effects-list:eff-1").textContent).toContain("effects.origin:Aldric");
+  });
+});
+
 describe("ActorSheet edits", () => {
+  it("renders the faction and shape controls as listbox buttons and writes a picked shape", async () => {
+    const calls: unknown[] = [];
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(getByLabelText("sheetActor.faction").getAttribute("aria-haspopup")).toBe("listbox");
+    expect(getByLabelText("sheetActor.shape").getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(getByLabelText("sheetActor.shape"), { value: "circle" });
+    expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/engine/shape", old: "square", new: "circle" }] }]]);
+  });
+
+  it("lets a GM assign the actor's owner with the raw stored owner as old, and hides the control from a player", async () => {
+    const calls: unknown[] = [];
+    const fields = { name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } };
+    const members = new Map([["u1", "Ann"], ["u2", "Bo"]]);
+    const gm = render(ActorSheet, {
+      props: { docId: "a1", systemPrefix: "/system" },
+      context: setAppContextForTest({ role: "gm", documents: storeWith(fields), dispatchIntent: (ops) => calls.push(ops), canEdit: () => true, members }),
+    });
+    await pickOption(gm.getByLabelText("sheetActor.owner"), { value: "u2" });
+    expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/owner", old: null, new: "u2" }] }]]);
+    gm.unmount();
+
+    const player = render(ActorSheet, {
+      props: { docId: "a1", systemPrefix: "/system" },
+      context: setAppContextForTest({ role: "player", documents: storeWith(fields), canEdit: () => true, members }),
+    });
+    expect(player.queryByLabelText("sheetActor.owner")).toBeNull();
+  });
+
   it("edits the name with the real pre-image", async () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByLabelText("sheetActor.name"), { target: { value: "Orc" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/name", old: "Goblin", new: "Orc" }] }]]);
   });
@@ -67,7 +137,7 @@ describe("ActorSheet edits", () => {
   it("disables controls for a non-editor (canEdit false)", () => {
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
     const context = setAppContextForTest({ documents, canEdit: () => false, role: "player" });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect((getByLabelText("sheetActor.name") as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -75,7 +145,7 @@ describe("ActorSheet edits", () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 2, h: 3 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByLabelText("sheetActor.sizeW"), { target: { value: "5" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "a1", changes: [{ path: "/engine/size", old: { w: 2, h: 3 }, new: { w: 5, h: 3 } }] }]]);
   });
@@ -97,7 +167,7 @@ describe("ActorSheet edits", () => {
       });
     };
     const context = setAppContextForTest({ documents, dispatchIntent, canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
 
     await fireEvent.change(getByLabelText("sheetActor.name"), { target: { value: "Orc" } });
     await fireEvent.change(getByLabelText("sheetActor.name"), { target: { value: "Orc Warlord" } });
@@ -123,7 +193,7 @@ describe("ActorSheet edits", () => {
       });
     };
     const context = setAppContextForTest({ documents, dispatchIntent, canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
 
     await fireEvent.change(getByLabelText("sheetActor.sizeW"), { target: { value: "5" } });
     await fireEvent.change(getByLabelText("sheetActor.sizeH"), { target: { value: "9" } });
@@ -145,7 +215,7 @@ describe("ActorSheet edits", () => {
     });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByLabelText } = render(ActorSheet, {
-      props: { docId: "t1", systemPrefix: "/embedded/actor/0/system", close: () => {} },
+      props: { docId: "t1", systemPrefix: "/embedded/actor/0/system" },
       context,
     });
     expect((getByLabelText("sheetActor.name") as HTMLInputElement).value).toBe("Goblin");
@@ -161,7 +231,7 @@ describe("ActorSheet carried light", () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, light: null });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByLabelText("actors.carriedLight"));
     expect(calls).toEqual([
       [
@@ -172,7 +242,7 @@ describe("ActorSheet carried light", () => {
             {
               path: "/engine/light",
               old: null,
-              new: { color: "#ffd9a0", intensity: 1, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true },
+              new: { color: "#ffd9a0", intensity: 1, brightRadius: 2, dimRadius: 6, falloff: null, enabled: true, rotation: 0, followTokenRotation: false },
             },
           ],
         },
@@ -182,10 +252,10 @@ describe("ActorSheet carried light", () => {
 
   it("the field editor edits an existing emission through setEngine (whole-payload write)", async () => {
     const calls: unknown[] = [];
-    const torch = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true };
+    const torch = { color: "#ffcc66", intensity: 1, brightRadius: 2, dimRadius: 4, falloff: null, enabled: true, rotation: 0, followTokenRotation: false };
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, light: torch });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("emission-bright"), { target: { value: "3" } });
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/light", old: torch, new: { ...torch, brightRadius: 3 } }] }],
@@ -198,7 +268,7 @@ describe("ActorSheet emissions (aura/sound/vfx)", () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, aura: null });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByLabelText("actors.aura"));
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/aura", old: null, new: { color: "#ffcc66", opacity: 0.4, radius: 2, enabled: true } }] }],
@@ -210,7 +280,7 @@ describe("ActorSheet emissions (aura/sound/vfx)", () => {
     const sound = { asset: "a1", radius: 5, volume: 0.8, loop: true, enabled: true };
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, sound });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByLabelText("actors.sound"));
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/sound", old: sound, new: null }] }],
@@ -220,7 +290,7 @@ describe("ActorSheet emissions (aura/sound/vfx)", () => {
   it("renders the emission controls disabled for a read-only sheet", () => {
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, vfx: { asset: "", anchor: "token", loop: true, enabled: true } });
     const context = setAppContextForTest({ documents, canEdit: () => false, role: "player" });
-    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect((getByLabelText("actors.vfx") as HTMLInputElement).disabled).toBe(true);
   });
 });
@@ -231,7 +301,7 @@ describe("ActorSheet vision assignments", () => {
     const stored = [{ mode: "darkvision", range: 12 }];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, vision: stored });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("vision-range-0"), { target: { value: "20" } });
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/vision", old: stored, new: [{ mode: "darkvision", range: 20 }] }] }],
@@ -243,7 +313,7 @@ describe("ActorSheet vision assignments", () => {
     const stored = [{ mode: "tremorsense", range: null }];
     const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" }, vision: stored });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("vision-remove-0"));
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/vision", old: stored, new: null }] }],
@@ -262,7 +332,7 @@ describe("ActorSheet movement tags", () => {
     const calls: unknown[] = [];
     const documents = storeWith(goblin(["flying"]));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("movement-toggle-incorporeal"));
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/movement", old: ["flying"], new: ["flying", "incorporeal"] }] }],
@@ -273,7 +343,7 @@ describe("ActorSheet movement tags", () => {
     const calls: unknown[] = [];
     const documents = storeWith(goblin(["flying"]));
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByTestId("movement-toggle-flying"));
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/engine/movement", old: ["flying"], new: [] }] }],
@@ -284,7 +354,7 @@ describe("ActorSheet movement tags", () => {
     const calls: unknown[] = [];
     const documents = storeWith(goblin());
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect(getByTestId("movement-toggle-flying").getAttribute("aria-pressed")).toBe("false");
     await fireEvent.click(getByTestId("movement-toggle-flying"));
     expect(calls).toEqual([
@@ -295,7 +365,35 @@ describe("ActorSheet movement tags", () => {
   it("disables the tag controls for a non-editor (canEdit false)", () => {
     const documents = storeWith(goblin(["flying"]));
     const context = setAppContextForTest({ documents, canEdit: () => false, role: "player" });
-    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByTestId } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
     expect((getByTestId("movement-toggle-flying") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("ActorSheet primary button", () => {
+  it("actor sheet has no primary button", () => {
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container, getByLabelText } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(getByLabelText("sheetActor.name")).toBeTruthy();
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("ActorSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const context = setAppContextForTest({ documents: storeWith({ name: "Goblin" }), canEdit: () => true });
+    const { container } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+});
+
+describe("ActorSheet frame", () => {
+  it("renders no close control of its own; the panel frame owns closing", () => {
+    const documents = storeWith({ name: "Goblin", displayName: "Creature", faction: null, shape: "square", size: { w: 1, h: 1 }, conditions: [], prototype: false, visual: { kind: "image", asset: "x" } });
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { queryByRole } = render(ActorSheet, { props: { docId: "a1", systemPrefix: "/system" }, context });
+    expect(queryByRole("button", { name: /close/i })).toBeNull();
   });
 });

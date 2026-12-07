@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, SystemTreeEditor, setField } from "@shadowcat/ui-kit";
+  import { getAppContext, SystemTreeEditor, setField, scrollFade } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, isDiceNotation, firstChannel, type WireDocument, type ItemSystem } from "@shadowcat/core";
 
@@ -13,7 +13,6 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The document that owns `systemPrefix`'s tree — the item's own id for a top-level
      * (linked) item, or the parent actor's id for an item embedded in its inventory. */
@@ -21,8 +20,6 @@
     /** The write root for the opaque `system` tree; `namePrefix` (below) is derived from
      * it by stripping the trailing `/system`, since it may be nested under an actor. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -104,11 +101,10 @@
   }
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("sheets.title")}>
-  <header class="sheet-header">
-    <h2>{name ?? t("sheetItem.title")}</h2>
-    <button type="button" class="close" aria-label={t("sheets.close")} onclick={close}>×</button>
-  </header>
+<div class="sheet" role="dialog" aria-label={t("sheets.title")} use:scrollFade>
+  <div class="sheet-header">
+    <h2 class="panel-title">{name ?? t("sheetItem.title")}</h2>
+  </div>
 
   {#if doc && system}
     <label>{t("sheetItem.name")}
@@ -133,13 +129,11 @@
 </div>
 
 <style lang="scss">
-  .sheet { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); height: 100%; overflow: auto; }
+  .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  .close { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
-  .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  label { display: flex; flex-direction: column; gap: 2px; }
-  .rolls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-  .rolls button { min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); font-family: monospace; }
+  label { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .rolls { display: flex; flex-wrap: wrap; gap: var(--gap-group); }
+  .rolls button { min-height: 44px; font-family: var(--font-mono); }
   .rolls button:focus-visible { outline: 2px solid var(--accent); }
   .missing { opacity: 0.7; font-style: italic; }
 </style>

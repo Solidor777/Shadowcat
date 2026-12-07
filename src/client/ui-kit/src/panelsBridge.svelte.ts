@@ -5,10 +5,52 @@
 // late-attachment shape, but the panel host attaches via `bind` (a single
 // swap-in, not attach/detach), so calls before `bind` warn once (not silently
 // forever) rather than passing an undetected no-op through the whole session.
-import type { Logger, PanelMeta } from "@shadowcat/core";
+import type { Logger, PanelMeta, PanelSize } from "@shadowcat/core";
+
+/** The most named layouts one account keeps. Saving a new name past it is refused. */
+export const MAX_NAMED_LAYOUTS = 20;
+
+/** The longest named-layout name, in characters. */
+export const MAX_LAYOUT_NAME_CHARS = 40;
+
+/** Whether `name` is a storable layout name: 1 to {@link MAX_LAYOUT_NAME_CHARS} characters. The
+ * launcher's name prompt and the panel manager's save both decide through this one function.
+ * @param name - The candidate name, already trimmed.
+ * @returns `true` iff the name may be saved.
+ * @example isValidLayoutName("Mock layout");
+ */
+export function isValidLayoutName(name: string): boolean {
+  return name.length >= 1 && name.length <= MAX_LAYOUT_NAME_CHARS;
+}
+
+/** The account's named panel layouts: saved arrangements the user can load back later. */
+export interface PanelLayoutsApi {
+  /** The saved names, sorted with the shared locale compare.
+   * @returns The names; empty when none are saved. */
+  list(): string[];
+  /** Saves the current arrangement under `name`, replacing a layout of that name. Refused (nothing
+   * changes) when the name is not valid or the account already keeps {@link MAX_NAMED_LAYOUTS}
+   * other names.
+   * @param name - The name to save under. */
+  save(name: string): void;
+  /** Replaces the live arrangement with the saved one. Panels that are not registered now are
+   * left out, and the result persists as the world's last layout. An unknown name changes nothing.
+   * @param name - The saved name to load. */
+  load(name: string): void;
+  /** Deletes a saved layout; an unknown name changes nothing.
+   * @param name - The saved name to delete. */
+  remove(name: string): void;
+  /** Listens for changes to the saved names (a save that added or replaced one, or a removal).
+   * @param cb - Called after each change.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.layouts.subscribe(() => refresh()); off(); */
+  subscribe(cb: () => void): () => void;
+}
 
 /** Imperative panel-host control by panel id. */
 export interface PanelsApi {
+  /** The account's named layouts. */
+  readonly layouts: PanelLayoutsApi;
   /** Open (docking/floating per the panel's persisted layout) the panel `id`.
    * @param id - The panel id to open. */
   open(id: string): void;
@@ -18,7 +60,9 @@ export interface PanelsApi {
   /** Bring the panel `id` to the front / make it the active tab in its group.
    * @param id - The panel id to focus. */
   focus(id: string): void;
-  /** Open the panel `id` if closed, else close it.
+  /** Show the panel `id` when it is closed, minimized, or open but hidden (a background tab,
+   * a covered floating window, or not the compact view's shown panel); minimize it when it is
+   * already in front.
    * @param id - The panel id to toggle. */
   toggle(id: string): void;
   /** Whether panel `id` is currently placed anywhere visible (docked, floating, or
@@ -26,6 +70,31 @@ export interface PanelsApi {
    * @param id - The panel id to query.
    * @returns `true` iff `id` is open. */
   isOpen(id: string): boolean;
+  /** Replace the whole panel arrangement with the default for the current device shape. */
+  resetLayout(): void;
+  /** Bring forward the open panel whose content holds the `data-tour` anchor `anchor`, so the
+   * anchor is on screen: a background tab becomes the active tab, a covered floating window
+   * rises, and in the compact view the panel becomes the shown view. A minimized, closed or
+   * popped-out panel is left as it is.
+   * @param anchor - The tour anchor id, as a tour step's `target`.
+   * @returns `true` iff an open panel holds the anchor and is now in front. */
+  revealAnchor(anchor: string): boolean;
+  /** Listen for floating windows being resized (a drag of the frame's edge, or the same through
+   * the API). Called after the layout accepts the new size.
+   * @param listener - Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onResized((id, size) => console.warn(id, size.w)); off(); */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void;
+}
+
+/** Subscription to panels the host closed, whatever the gesture: the tab menu's Close, a frame
+ * close button, Escape on a floating panel, the compact view's close control, or an API close. */
+export interface PanelCloseEvents {
+  /** Listen for panels leaving the layout through a close.
+   * @param listener - Called with the id of each panel the host closed.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onClosed((id) => console.log(id)); off(); */
+  onClosed(listener: (id: string) => void): () => void;
 }
 
 /** Read-only live view of the bound panel host's layout, for a surface that
@@ -50,15 +119,48 @@ export interface PanelsChipsView {
  * silently, since an unbound read is the ordinary pre-bind render state rather than a
  * misuse worth warning about.
  */
-export class PanelsBridge implements PanelsApi, PanelsChipsView {
+export class PanelsBridge implements PanelsApi, PanelsChipsView, PanelCloseEvents {
+  /** Listeners registered through {@link PanelsBridge.onClosed}; held here, not on the bound host,
+   * so a listener added before {@link PanelsBridge.bind} still hears closes after it. */
+  #closedListeners = new Set<(id: string) => void>();
+  /** Listeners registered through {@link PanelsBridge.onResized}; held here so a listener added
+   * before {@link PanelsBridge.bind} still hears resizes after it. */
+  #resizedListeners = new Set<(panelId: string, size: PanelSize) => void>();
   /** The bound host, or `null` before {@link PanelsBridge.bind} runs. `$state`: a reader that
    * evaluates `minimized`/`metaMap` inside a Svelte `$derived`/template BEFORE `bind()` runs
    * (the panel host mounts later than callers that read AppContext.panels) must still see the
    * bound implementation once it arrives — a plain field carries no reactive signal, so a
    * derived that already ran with `#impl === null` would stay frozen at `[]`/empty forever. */
   #impl = $state<(PanelsApi & PanelsChipsView) | null>(null);
+  /** Listeners registered through `layouts.subscribe`; held here so a listener added before
+   * {@link PanelsBridge.bind} still hears changes after it. */
+  #layoutListeners = new Set<() => void>();
   /** Whether `#warnOnce` has already logged for this instance. */
   #warned = false;
+
+  /** The named layouts, forwarded to the bound host. Reads are empty and silent before
+   * {@link PanelsBridge.bind}; the mutators warn once and no-op, like the rest of the bridge. */
+  readonly layouts: PanelLayoutsApi = {
+    list: () => this.#impl?.layouts.list() ?? [],
+    save: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.save(name);
+    },
+    load: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.load(name);
+    },
+    remove: (name) => {
+      if (!this.#impl) return this.#warnOnce();
+      this.#impl.layouts.remove(name);
+    },
+    subscribe: (cb) => {
+      this.#layoutListeners.add(cb);
+      return () => {
+        this.#layoutListeners.delete(cb);
+      };
+    },
+  };
 
   /** Build an unbound bridge; every call/read no-ops until {@link PanelsBridge.bind} runs.
    * @param logger - Used to emit the one-time "used before bind()" warning.
@@ -72,6 +174,24 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
    */
   bind(impl: PanelsApi & PanelsChipsView): void {
     this.#impl = impl;
+    impl.onResized((panelId, size) => {
+      for (const listener of [...this.#resizedListeners]) listener(panelId, size);
+    });
+    impl.layouts.subscribe(() => {
+      for (const listener of [...this.#layoutListeners]) listener();
+    });
+  }
+
+  /** Register a listener for floating-window resizes; works before and after {@link PanelsBridge.bind}.
+   * @param listener - Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onResized((id, size) => console.warn(id, size.h)); off();
+   */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void {
+    this.#resizedListeners.add(listener);
+    return () => {
+      this.#resizedListeners.delete(listener);
+    };
   }
 
   /** Log the "used before bind()" warning exactly once per instance; subsequent calls no-op.
@@ -81,6 +201,27 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
     if (this.#warned) return;
     this.#warned = true;
     this.logger.warn("PanelsBridge used before bind(); calls are no-ops until the panel host binds");
+  }
+
+  /** Register a listener for panels the host closed.
+   * @param listener - Called with the id of each panel the host closed.
+   * @returns A function that removes the listener.
+   * @example const off = panelsBridge.onClosed((id) => sheets.closeDocument(id)); off();
+   */
+  onClosed(listener: (id: string) => void): () => void {
+    this.#closedListeners.add(listener);
+    return () => {
+      this.#closedListeners.delete(listener);
+    };
+  }
+
+  /** Tell every {@link PanelsBridge.onClosed} listener that the host closed panel `id`. The panel
+   * host calls this for each close op that changed the layout.
+   * @param id - The id of the panel that was closed.
+   * @example panelsBridge.notifyClosed("sheet:doc1");
+   */
+  notifyClosed(id: string): void {
+    for (const listener of [...this.#closedListeners]) listener(id);
   }
 
   /** Forward to the bound host; warns once (see `#warnOnce`) and no-ops
@@ -114,14 +255,34 @@ export class PanelsBridge implements PanelsApi, PanelsChipsView {
     this.#impl.focus(id);
   }
 
-  /** Forward to the bound host; warns once and no-ops before `bind()`.
-   * @param id - The panel id to toggle open/closed.
+  /** Forward to the bound host; warns once and no-ops before `bind()`. The host shows a hidden
+   * panel and minimizes one that is already in front (see {@link PanelsApi.toggle}).
+   * @param id - The panel id to toggle.
    * @returns Nothing.
    * @example panelsBridge.toggle("chat:panel");
    */
   toggle(id: string): void {
     if (!this.#impl) return this.#warnOnce();
     this.#impl.toggle(id);
+  }
+
+  /** Forward to the bound host; warns once and no-ops before `bind()`.
+   * @returns Nothing.
+   * @example panelsBridge.resetLayout();
+   */
+  resetLayout(): void {
+    if (!this.#impl) return this.#warnOnce();
+    this.#impl.resetLayout();
+  }
+
+  /** Forward to the bound host; `false` and silent (no warning) before `bind()`, like
+   * {@link PanelsBridge.isOpen}.
+   * @param anchor - The tour anchor id to bring forward.
+   * @returns Whether an open panel holding the anchor is now in front, or `false` if unbound.
+   * @example panelsBridge.revealAnchor("chat-composer.input");
+   */
+  revealAnchor(anchor: string): boolean {
+    return this.#impl?.revealAnchor(anchor) ?? false;
   }
 
   /** Read-through to the bound host's live layout, like `minimized`/`metaMap` below —

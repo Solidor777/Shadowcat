@@ -20,7 +20,7 @@
 
 {#if levels.length > 0}
   <div class="level-switcher" data-testid="level-switcher" role="group" aria-label={t("levels.switcher")}>
-    {#each levels as level (level.id)}
+    {#each levels as level, index (level.id)}
       <button
         type="button"
         class="level-button"
@@ -28,7 +28,7 @@
         aria-pressed={level.id === active}
         onclick={() => onSelect(level.id)}
       >
-        {level.name}
+        {level.name || t("levels.fallbackName", { n: index + 1 })}
       </button>
     {/each}
   </div>
@@ -40,22 +40,13 @@
     top: var(--space-2);
     left: var(--space-2);
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .level-button {
     min-height: var(--input-height-coarse);
     min-width: var(--input-height-coarse);
     padding: var(--space-1) var(--space-2);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
+    font-size: var(--font-size-label);
     border-radius: var(--radius-1);
-    cursor: pointer;
-
-    &[aria-pressed="true"] {
-      background: var(--accent);
-      color: var(--on-accent);
-    }
   }
 </style>

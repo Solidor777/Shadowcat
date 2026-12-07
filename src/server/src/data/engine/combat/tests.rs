@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 fn combat(order: Vec<Uuid>) -> CombatEngine {
     CombatEngine {
-        scene_id: Uuid::from_u128(1),
+        scene_id: crate::test_ids::test_uuid(1),
         active: false,
         round: 0,
         turn: None,
@@ -24,16 +24,18 @@ fn combat(order: Vec<Uuid>) -> CombatEngine {
 
 #[test]
 fn combat_order_must_be_unique() {
-    let id = Uuid::from_u128(7);
+    let id = crate::test_ids::test_uuid(7);
     assert!(combat(vec![id, id]).validate().is_err());
-    assert!(combat(vec![id, Uuid::from_u128(8)]).validate().is_ok());
+    assert!(combat(vec![id, crate::test_ids::test_uuid(8)])
+        .validate()
+        .is_ok());
 }
 
 #[test]
 fn combat_turn_must_be_in_order_when_set() {
-    let id = Uuid::from_u128(7);
+    let id = crate::test_ids::test_uuid(7);
     let mut c = combat(vec![id]);
-    c.turn = Some(Uuid::from_u128(9));
+    c.turn = Some(crate::test_ids::test_uuid(9));
     assert!(c.validate().is_err());
     c.turn = Some(id);
     assert!(c.validate().is_ok());
@@ -48,13 +50,15 @@ fn combatant_actor_kind_needs_a_token_or_an_actor() {
         },
         initiative: None,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: Default::default(),
     };
     assert!(none.validate().is_err());
     let some = CombatantEngine {
         kind: CombatantKind::Actor {
             token_id: None,
-            actor_id: Some(Uuid::from_u128(3)),
+            actor_id: Some(crate::test_ids::test_uuid(3)),
         },
         ..none
     };
@@ -70,6 +74,8 @@ fn combatant_numbers_must_be_finite() {
         },
         initiative: Some(f64::NAN),
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: Default::default(),
     };
     assert!(c.validate().is_err());
@@ -179,6 +185,7 @@ fn effect_duration_amount_must_be_positive() {
             expires: ExpiryPoint::TurnEnd,
         }),
         lifecycle: None,
+        origin: None,
     };
     assert!(e.validate().is_err());
 }
@@ -196,6 +203,7 @@ fn effect_duration_amount_text_must_parse() {
             expires: ExpiryPoint::TurnEnd,
         }),
         lifecycle: None,
+        origin: None,
     };
     assert!(with_amount(Formula::Text("1 +".into())).validate().is_err());
     assert!(with_amount(Formula::Text("rounds".into()))
@@ -216,13 +224,14 @@ fn combat_history_validates_every_captured_band() {
             expires: ExpiryPoint::TurnEnd,
         }),
         lifecycle: None,
+        origin: None,
     };
     let history = |engine: EffectEngine, combatant: CombatantEngine| CombatHistoryEngine {
         records: vec![TurnRecord {
             round: 1,
-            turn: Uuid::from_u128(7),
+            turn: crate::test_ids::test_uuid(7),
             combatants: vec![CapturedCombatant {
-                id: Uuid::from_u128(7),
+                id: crate::test_ids::test_uuid(7),
                 name: None,
                 permissions: Default::default(),
                 owner: None,
@@ -230,12 +239,14 @@ fn combat_history_validates_every_captured_band() {
                 system: json!({}),
             }],
             effects: vec![EffectSnapshot {
-                host: Uuid::from_u128(9),
+                host: crate::test_ids::test_uuid(9),
                 path: "/embedded/effect/0".into(),
                 engine,
             }],
+            round_start: true,
         }],
         cursor: 0,
+        dropped: 0,
     };
     let combatant = |initiative: Option<f64>| CombatantEngine {
         kind: CombatantKind::Event {
@@ -244,6 +255,8 @@ fn combat_history_validates_every_captured_band() {
         },
         initiative,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: Default::default(),
     };
     assert!(
@@ -280,6 +293,7 @@ fn resolve_combat_rules_scene_overrides_world_overrides_engine() {
             rewind_restore: true,
             forward_restore: false,
             effect_lifecycle: EffectLifecycleDefaults::default(),
+            expiry_notice: ExpiryNotice::Visible,
         }
     );
     let world = CombatDefaults {
@@ -363,28 +377,186 @@ fn resolve_combat_rules_folds_cleanup_and_restore_flags() {
 }
 
 #[test]
+fn expiry_notice_resolves_scene_over_world_over_system_over_visible() {
+    assert_eq!(
+        resolve_combat_rules(None, None, None).expiry_notice,
+        ExpiryNotice::Visible
+    );
+    let gm_only = CombatDefaults {
+        expiry_notice: Some(ExpiryNotice::GmOnly),
+        ..Default::default()
+    };
+    let visible = CombatDefaults {
+        expiry_notice: Some(ExpiryNotice::Visible),
+        ..Default::default()
+    };
+    assert_eq!(
+        resolve_combat_rules(Some(&gm_only), None, None).expiry_notice,
+        ExpiryNotice::GmOnly,
+        "the system layer applies when nothing above sets it"
+    );
+    assert_eq!(
+        resolve_combat_rules(Some(&gm_only), Some(&visible), None).expiry_notice,
+        ExpiryNotice::Visible,
+        "the world layer beats the system layer"
+    );
+    assert_eq!(
+        resolve_combat_rules(Some(&visible), Some(&visible), Some(&gm_only)).expiry_notice,
+        ExpiryNotice::GmOnly,
+        "the scene layer beats both"
+    );
+}
+
+#[test]
+fn expiry_notice_reads_from_its_camel_case_wire_key() {
+    let d: CombatDefaults = serde_json::from_value(json!({ "expiryNotice": "gm_only" })).unwrap();
+    assert_eq!(d.expiry_notice, Some(ExpiryNotice::GmOnly));
+}
+
+/// An effect body with a given `origin` and nothing else set.
+fn effect_with_origin(origin: Option<EffectOrigin>) -> EffectEngine {
+    EffectEngine {
+        active: true,
+        transfer: false,
+        duration: None,
+        lifecycle: None,
+        origin,
+    }
+}
+
+#[test]
+fn an_effect_body_without_origin_still_deserializes_as_none() {
+    let e: EffectEngine =
+        serde_json::from_value(json!({ "active": true, "transfer": false, "duration": null }))
+            .unwrap();
+    assert_eq!(e.origin, None);
+    assert!(e.validate().is_ok());
+}
+
+#[test]
+fn an_effect_origin_round_trips_and_an_unknown_origin_key_is_refused() {
+    let origin = EffectOrigin {
+        source: Some(crate::test_ids::test_uuid(5)),
+        label: Some("Aldric".into()),
+    };
+    let e = effect_with_origin(Some(origin.clone()));
+    let back: EffectEngine = serde_json::from_value(serde_json::to_value(&e).unwrap()).unwrap();
+    assert_eq!(back.origin, Some(origin));
+    let bad = serde_json::from_value::<EffectEngine>(json!({
+        "active": true, "origin": { "label": "x", "extra": 1 }
+    }));
+    assert!(
+        bad.is_err(),
+        "deny_unknown_fields reaches the nested origin"
+    );
+}
+
+#[test]
+fn a_turn_history_effect_snapshot_round_trips_its_origin() {
+    let snapshot = EffectSnapshot {
+        host: crate::test_ids::test_uuid(9),
+        path: "/embedded/effect/0".into(),
+        engine: effect_with_origin(Some(EffectOrigin {
+            source: None,
+            label: Some("Aldric".into()),
+        })),
+    };
+    let back: EffectSnapshot =
+        serde_json::from_value(serde_json::to_value(&snapshot).unwrap()).unwrap();
+    assert_eq!(back, snapshot);
+}
+
+#[test]
+fn an_effect_origin_needs_a_source_or_a_label_and_bounds_the_label() {
+    let with_label = |label: &str| {
+        effect_with_origin(Some(EffectOrigin {
+            source: None,
+            label: Some(label.into()),
+        }))
+    };
+    assert!(effect_with_origin(Some(EffectOrigin {
+        source: None,
+        label: None
+    }))
+    .validate()
+    .is_err());
+    assert!(with_label("").validate().is_err());
+    assert!(with_label(&"x".repeat(MAX_ORIGIN_LABEL_CHARS))
+        .validate()
+        .is_ok());
+    assert!(with_label(&"x".repeat(MAX_ORIGIN_LABEL_CHARS + 1))
+        .validate()
+        .is_err());
+    assert!(with_label("two\nlines").validate().is_err());
+    let dangling = effect_with_origin(Some(EffectOrigin {
+        source: Some(crate::test_ids::test_uuid(404)),
+        label: None,
+    }));
+    assert!(dangling.validate().is_ok(), "a source need not resolve");
+}
+
+#[test]
 fn combat_history_records_are_capped_and_cursor_in_range() {
     let rec = |round| TurnRecord {
         round,
-        turn: Uuid::from_u128(1),
+        turn: crate::test_ids::test_uuid(1),
         combatants: vec![],
         effects: vec![],
+        round_start: false,
     };
     let h = CombatHistoryEngine {
         records: (0..MAX_TURN_HISTORY as u32 + 1).map(rec).collect(),
         cursor: 0,
+        dropped: 0,
     };
     assert!(h.validate().is_err());
     let h = CombatHistoryEngine {
         records: vec![rec(1), rec(1)],
         cursor: 2,
+        dropped: 0,
     };
     assert!(h.validate().is_err());
     let h = CombatHistoryEngine {
         records: vec![rec(1)],
         cursor: 0,
+        dropped: 0,
     };
     assert!(h.validate().is_ok());
+}
+
+/// A stored record without `round_start` reads as `false` (its start is unknown) and the mark
+/// round-trips.
+#[test]
+fn a_stored_record_without_round_start_loads_as_false() {
+    let body = json!({ "round": 1, "turn": crate::test_ids::test_uuid(1), "combatants": [], "effects": [] });
+    let old: TurnRecord = serde_json::from_value(body.clone()).unwrap();
+    assert!(!old.round_start);
+    let mut marked = body;
+    marked["round_start"] = json!(true);
+    let kept: TurnRecord = serde_json::from_value(marked).unwrap();
+    assert!(kept.round_start);
+    assert_eq!(
+        serde_json::to_value(&kept).unwrap()["round_start"],
+        json!(true)
+    );
+}
+
+/// A history body without a `dropped` key still parses and reads as `0`, and a stored `dropped`
+/// round-trips.
+#[test]
+fn a_stored_history_without_dropped_loads_as_zero() {
+    let old: CombatHistoryEngine =
+        serde_json::from_value(json!({ "records": [], "cursor": 0 })).unwrap();
+    assert_eq!(old.dropped, 0);
+    let kept: CombatHistoryEngine =
+        serde_json::from_value(json!({ "records": [], "cursor": 0, "dropped": 7 })).unwrap();
+    assert_eq!(kept.dropped, 7);
+    assert_eq!(serde_json::to_value(&kept).unwrap()["dropped"], json!(7));
+    assert!(crate::data::engine::validate_engine(
+        "combat-history",
+        Some(&json!({ "records": [], "cursor": 0 }))
+    )
+    .is_ok());
 }
 
 /// The engine-fallback `ResolvedCombatRules` (`resolve_combat_rules(None, None, None)`),
@@ -407,6 +579,7 @@ fn engine_combat_defaults_matches_the_shared_fixture() {
         },
         "rewindRestore": r.rewind_restore,
         "forwardRestore": r.forward_restore,
+        "expiryNotice": r.expiry_notice,
     });
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../client/core/src/__fixtures__/engine-combat-defaults.json"
@@ -415,7 +588,7 @@ fn engine_combat_defaults_matches_the_shared_fixture() {
     assert_eq!(client_spelling, fixture);
 }
 
-/// One `combat-provenance-cases.json` fixture case. `source` is deliberately absent —
+/// One case of the shared combat-provenance fixture. `source` is deliberately absent —
 /// which resolution layer supplied a value is not observable server-side, so this side
 /// pins only the VALUE `resolve_combat_rules` produces; the Vitest side
 /// (`resolveSettingProvenance matches the shared cross-language fixture for every new
@@ -438,9 +611,8 @@ struct ProvenanceExpect {
 }
 
 /// Pins `resolve_combat_rules`'s resolved VALUE for every case in the shared
-/// `combat-provenance-cases.json` fixture against the client's `resolveSettingProvenance`
-/// mirror — the same never-fork discipline as `engine_combat_defaults_matches_the_shared_fixture`,
-/// extended to the six new `combat.*` leaves this milestone adds.
+/// combat-provenance fixture against the client's `resolveSettingProvenance`
+/// mirror — the same never-fork discipline as `engine_combat_defaults_matches_the_shared_fixture`.
 #[test]
 fn resolve_combat_rules_matches_the_shared_provenance_fixture() {
     let cases: Vec<ProvenanceCase> = serde_json::from_str(include_str!(
@@ -453,6 +625,7 @@ fn resolve_combat_rules_matches_the_shared_provenance_fixture() {
             "combat.effectCleanup" => json!(r.effect_cleanup),
             "combat.rewindRestore" => json!(r.rewind_restore),
             "combat.forwardRestore" => json!(r.forward_restore),
+            "combat.expiryNotice" => json!(r.expiry_notice),
             "combat.effectLifecycle.onCombatEnd" => json!(r.effect_lifecycle.on_combat_end),
             "combat.effectLifecycle.onTurnEnd" => json!(r.effect_lifecycle.on_turn_end),
             "combat.effectLifecycle.onAdvance" => json!(r.effect_lifecycle.on_advance),

@@ -1,11 +1,13 @@
-//! End-to-end asset lifecycle against a live server: upload, retrieval, replacement, deletion and
-//! listing, each asserted on BOTH the database record and the file on disk, plus the gates around
-//! them — size-cap rejection, the sniffed-vs-declared content-type labeling (a false image claim
-//! is stored as octet-stream, never rejected), the WebP conversion with retained originals and
-//! derivatives, world-membership authorization, `304` revalidation, per-user rate limiting, and
-//! the broadcasts that replacement and deletion emit.
+//! End-to-end asset lifecycle against a live server.
 //!
-//! Exercises the HTTP surface rather than `data::repository` directly, so a change that leaves the
+//! It covers upload, retrieval, replacement, deletion and listing, each asserted on BOTH the
+//! database record and the file on disk, plus the gates around them — size-cap rejection, the
+//! sniffed-vs-declared content-type labeling (a false image claim is stored as octet-stream, never
+//! rejected), the WebP conversion with retained originals and derivatives, world-membership
+//! authorization, `304` revalidation, per-user rate limiting, and the broadcasts that replacement
+//! and deletion emit.
+//!
+//! The tests exercise the HTTP surface rather than `data::repository` directly, so a change that leaves the
 //! repository correct while breaking the route still fails here. A rejected upload is asserted not
 //! to consume rate quota, which couples the validation order to the quota accounting: validation
 //! must run first, and testing that through the route is the only way to observe the ordering.
@@ -193,7 +195,7 @@ async fn serve_denies_non_member() {
             content_type: "image/png".into(),
             byte_size: 1,
             created_by: Some(h.user),
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -664,7 +666,9 @@ async fn serve_variant_thumb_is_webp_and_regenerates_when_missing() {
     let dir = h.assets_dir.join(h.world.to_string());
     let thumb = dir.join(format!("{id}.thumb.webp"));
     assert!(thumb.exists());
-    std::fs::remove_file(&thumb).unwrap();
+    // Renamed rather than deleted (stays inside the harness's own assets dir) --
+    // simulates the derivative being missing without a permanent-delete call.
+    std::fs::rename(&thumb, thumb.with_extension("removed")).unwrap();
 
     let res = h
         .client
@@ -837,7 +841,7 @@ async fn reconvert_reclassifies_a_mislabeled_unretained_audio() {
             content_type: "application/octet-stream".into(),
             byte_size: wav.len() as i64,
             created_by: Some(h.user),
-            created_at: 0,
+            modified_at: 0,
             version: 1,
             folder_id: None,
             tags: vec![],
@@ -1018,7 +1022,12 @@ async fn serve_never_lets_a_browser_render_a_stored_type_as_a_document() {
         .await
         .unwrap();
     assert_eq!(res.headers()["content-type"], "text/html");
-    assert_eq!(res.headers()["content-disposition"], "attachment");
+    // `serve` now reuses `mutate::attachment_disposition` for its non-inline branch, so the
+    // downloaded file names itself after the upload rather than a bare "attachment".
+    assert_eq!(
+        res.headers()["content-disposition"],
+        "attachment; filename=\"page.html\""
+    );
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     // SVG can carry script when navigated to: attachment as well.
     let svg: serde_json::Value = h
@@ -1041,5 +1050,8 @@ async fn serve_never_lets_a_browser_render_a_stored_type_as_a_document() {
         .send()
         .await
         .unwrap();
-    assert_eq!(res.headers()["content-disposition"], "attachment");
+    assert_eq!(
+        res.headers()["content-disposition"],
+        "attachment; filename=\"i.svg\""
+    );
 }

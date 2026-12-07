@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
   import { effectiveOwner, buildUpdate, type WireDocument } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -71,7 +71,7 @@
    * @returns Nothing; dispatches an intent as a side effect.
    * @example
    * ```
-   * // private helper; not part of the public API — invoked from the owner `<select>`'s `onchange`
+   * // private helper; not part of the public API — invoked from the owner `Select`'s `onchange`
    * setOverride("user-1");
    * ```
    */
@@ -84,18 +84,18 @@
 
 {#if token && ctx.role === "gm"}
   <div class="token-owner">
-    <label>
+    <div>
       {t("actors.tokenOwner")}
-      <select
+      <Select
+        label={t("actors.tokenOwner")}
+        options={[
+          { value: "", label: t("actors.ownerInherit") },
+          ...memberEntries.map(([id, username]) => ({ value: id, label: username })),
+        ]}
         value={overrideOwner ?? ""}
-        onchange={(e) => setOverride(e.currentTarget.value || null)}
-      >
-        <option value="">{t("actors.ownerInherit")}</option>
-        {#each memberEntries as [id, username] (id)}
-          <option value={id}>{username}</option>
-        {/each}
-      </select>
-    </label>
+        onchange={(next) => setOverride(next || null)}
+      />
+    </div>
     <p class="hint">{t("actors.tokenOwnerEffective", { owner: label(resolved) })}</p>
   </div>
 {/if}
@@ -104,14 +104,11 @@
   .token-owner {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-  }
-  .token-owner select {
-    min-height: 44px;
+    gap: var(--gap-group);
   }
   .hint {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
   }
 </style>

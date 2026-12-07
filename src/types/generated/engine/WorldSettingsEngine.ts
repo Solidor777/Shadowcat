@@ -2,8 +2,10 @@
 import type { AnimationOverlay } from "./AnimationOverlay";
 import type { AudioOverlay } from "./AudioOverlay";
 import type { CombatDefaults } from "./CombatDefaults";
+import type { OwnerTokenControls } from "./OwnerTokenControls";
 import type { PathfindingOverlay } from "./PathfindingOverlay";
 import type { SceneDefaultsOverlay } from "./SceneDefaultsOverlay";
+import type { SessionState } from "./SessionState";
 
 /**
  * The engine body of a "world-settings" config document: the world layer of
@@ -39,7 +41,7 @@ pathfinding?: PathfindingOverlay | null,
  */
 animation?: AnimationOverlay | null, 
 /**
- * The scene players render. `None`/absent/dangling ⇒ the first scene.
+ * The scene players render. `None`/absent/dangling ⇒ the oldest scene (`created_at`, then `id`).
  */
 activeScene?: string | null, 
 /**
@@ -52,4 +54,12 @@ combat?: CombatDefaults | null,
  * World-level audio overlay (spatial/occlusion/through-wall gain); absent fields fall
  * back to the engine literals on `AudioOverlay`'s own doc.
  */
-audio?: AudioOverlay | null, };
+audio?: AudioOverlay | null, 
+/**
+ * The whole-session pause switch; absent = not paused.
+ */
+session?: SessionState | null, 
+/**
+ * Which token controls a token's owner keeps (`OwnerTokenControls`); absent = all on.
+ */
+ownerTokenControls?: OwnerTokenControls | null, };

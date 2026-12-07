@@ -1,16 +1,16 @@
-// Themes are data, not stylesheets. A `ThemeDefinition` maps every tier-1 and
-// tier-2 token to a literal value; application writes inline styles on each
+// Themes are data, not stylesheets. A `ThemeDefinition` maps every raw primitive
+// and semantic token to a literal value; application writes inline styles on each
 // themed document's root element, which beats both the shell stylesheet and any
 // cloned stylesheets in secondary windows. The shell stylesheets keep declaring
 // the default theme's values for no-JS first paint, and a parity test pins the
 // stylesheet-declared token set equal to `THEME_TOKEN_NAMES`.
 
-/** Every tier-1 and tier-2 theme token name, without the `--` prefix. This is
+/** Every raw primitive and semantic theme token name, without the `--` prefix. This is
  * the single source of truth for the token universe: the shell stylesheets
  * declare defaults for exactly these names, and every `ThemeDefinition.tokens`
  * map covers exactly these names. */
 export const THEME_TOKEN_NAMES = [
-  // Tier 1 — raw primitives.
+  // Raw primitives.
   "slate-950",
   "slate-900",
   "slate-850",
@@ -26,7 +26,9 @@ export const THEME_TOKEN_NAMES = [
   "red-500",
   "green-500",
   "amber-500",
+  "space-0-5",
   "space-1",
+  "space-1-5",
   "space-2",
   "space-3",
   "space-4",
@@ -35,11 +37,36 @@ export const THEME_TOKEN_NAMES = [
   "radius-1",
   "radius-2",
   "font-sans",
+  "font-display",
+  "font-mono",
   "font-size-caption",
   "font-size-sm",
   "font-size-md",
   "input-height-coarse",
-  // Tier 2 — semantic aliases.
+  "statusbar-height",
+  "topbar-height",
+  "toolrail-width",
+  "stage-level-row",
+  "font-size-label",
+  "font-size-section",
+  "font-size-title",
+  "font-size-icon",
+  "font-size-figure",
+  "line-height-body",
+  "line-height-tight",
+  "font-weight-label",
+  "font-weight-heading",
+  "font-weight-bold",
+  "motion-in",
+  "motion-out",
+  "motion-press",
+  "motion-panel",
+  "motion-ease",
+  "gap-group",
+  "gap-row",
+  "gap-section",
+  "panel-padding",
+  // Semantic aliases.
   "surface-sunken",
   "surface-base",
   "surface-raised",
@@ -60,6 +87,7 @@ export const THEME_TOKEN_NAMES = [
   "z-popover",
   "scrim",
   "drop-overlay",
+  "border-field",
 ] as const;
 
 /** Union of every theme token name (a member of `THEME_TOKEN_NAMES`). */
@@ -102,9 +130,11 @@ export const DEFAULT_THEME_ID = "slate-dark";
 const TOKEN_NAME_SET: ReadonlySet<string> = new Set(THEME_TOKEN_NAMES);
 
 /** Scale tokens every built-in shares: themes differ in color, not in spacing,
- * radii, type scale, or stacking order. */
+ * radii, type scale, motion durations and easing, line height, gap rhythm, or stacking order. */
 const SHARED_SCALE = {
+  "space-0-5": "0.125rem",
   "space-1": "0.25rem",
+  "space-1-5": "0.375rem",
   "space-2": "0.5rem",
   "space-3": "0.75rem",
   "space-4": "1rem",
@@ -112,12 +142,37 @@ const SHARED_SCALE = {
   "space-8": "2rem",
   "radius-1": "4px",
   "radius-2": "8px",
-  "font-sans": 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  "font-sans": '"Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  "font-display": '"Lato", "Open Sans", system-ui, sans-serif',
+  "font-mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   "font-size-caption": "0.75rem",
   "font-size-sm": "0.875rem",
   "font-size-md": "1rem",
   "input-height-coarse": "44px",
-  "z-popover": "1000",
+  "statusbar-height": "2rem",
+  "topbar-height": "2.5rem",
+  "toolrail-width": "calc(44px + 0.25rem * 2 + 1px)",
+  "stage-level-row": "calc(0.5rem * 2 + 44px)",
+  "font-size-label": "0.875rem",
+  "font-size-section": "0.9375rem",
+  "font-size-title": "1.125rem",
+  "font-size-icon": "1.25rem",
+  "font-size-figure": "1.5rem",
+  "line-height-body": "1.5",
+  "line-height-tight": "1.25",
+  "font-weight-label": "500",
+  "font-weight-heading": "700",
+  "font-weight-bold": "700",
+  "motion-in": "150ms",
+  "motion-out": "120ms",
+  "motion-press": "90ms",
+  "motion-panel": "200ms",
+  "motion-ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  "gap-group": "0.5rem",
+  "gap-row": "0.75rem",
+  "gap-section": "1.5rem",
+  "panel-padding": "1rem",
+  "z-popover": "50000",
 } as const;
 
 // The default theme. Its color values are a literal transcription of the shell
@@ -148,11 +203,12 @@ const SLATE_DARK: ThemeDefinition = {
     "surface-raised": "#262635",
     "surface-overlay": "#2c2f40",
     border: "#363645",
+    "border-field": "#737896",
     "grid-line": "#363645",
     "text-primary": "#e7e8f2",
     "text-muted": "#9698ae",
     accent: "#2d6ee8",
-    "accent-hover": "#538aeb",
+    "accent-hover": "#7fa8f1",
     "accent-active": "#245ac0",
     "on-accent": "#ffffff",
     danger: "#f37287",
@@ -185,7 +241,7 @@ const SLATE_LIGHT: ThemeDefinition = {
     "blue-400": "#2d6ee8",
     "blue-300": "#538aeb",
     "red-500": "#b3193a",
-    "green-500": "#1a7f5c",
+    "green-500": "#146b4c",
     "amber-500": "#8f6407",
     ...SHARED_SCALE,
     "surface-sunken": "#d8dae6",
@@ -193,6 +249,7 @@ const SLATE_LIGHT: ThemeDefinition = {
     "surface-raised": "#f2f3f9",
     "surface-overlay": "#ffffff",
     border: "#b9bbcb",
+    "border-field": "#8a8ca3",
     "grid-line": "#c6c8d8",
     "text-primary": "#17171f",
     "text-muted": "#50526a",
@@ -202,7 +259,7 @@ const SLATE_LIGHT: ThemeDefinition = {
     "on-accent": "#ffffff",
     danger: "#b3193a",
     "on-danger": "#ffffff",
-    success: "#1a7f5c",
+    success: "#146b4c",
     warning: "#8f6407",
     "shadow-elevated": "0 4px 12px rgba(23, 23, 31, 0.18)",
     scrim: "rgba(23, 23, 31, 0.45)",
@@ -238,6 +295,7 @@ const CONTRAST_DARK: ThemeDefinition = {
     "surface-raised": "#16161e",
     "surface-overlay": "#20202c",
     border: "#9a9cb0",
+    "border-field": "#9a9cb0",
     "grid-line": "#4e5064",
     "text-primary": "#ffffff",
     "text-muted": "#b6b8cc",
@@ -479,14 +537,21 @@ const SURFACE_TOKEN_NAMES: readonly ThemeTokenName[] = [
 ];
 
 /** The documented contrast pairings: primary and muted text on surfaces,
- * on-fill tokens on their fills, inline alert text on surfaces, and the
- * accent's non-text minimum against the base surface. */
+ * on-fill tokens on their fills, inline alert text on surfaces, the
+ * disabled-button and icon pair (muted text on the base and sunken surfaces), the link
+ * color on the base, raised and overlay surfaces, the field edge on the field fill, and the accent's non-text minimum against the base surface. */
 export const CONTRAST_PAIRINGS: readonly ContrastPairing[] = [
   ...SURFACE_TOKEN_NAMES.map(
     (bg): ContrastPairing => ({ fg: "text-primary", bg, min: 4.5 }),
   ),
   { fg: "text-muted", bg: "surface-raised", min: 4.5 },
   { fg: "text-muted", bg: "surface-overlay", min: 4.5 },
+  { fg: "text-muted", bg: "surface-base", min: 4.5 },
+  { fg: "text-muted", bg: "surface-sunken", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-base", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-raised", min: 4.5 },
+  { fg: "accent-hover", bg: "surface-overlay", min: 4.5 },
+  { fg: "border-field", bg: "surface-overlay", min: 3 },
   { fg: "on-accent", bg: "accent", min: 4.5 },
   { fg: "on-danger", bg: "danger", min: 4.5 },
   ...SURFACE_TOKEN_NAMES.map((bg): ContrastPairing => ({ fg: "danger", bg, min: 4.5 })),

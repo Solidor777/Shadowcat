@@ -1,7 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { confirmDialog } from "@shadowcat/ui-kit";
 import UserManager from "./UserManager.svelte";
+
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
 
 vi.mock("@shadowcat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/core")>();
@@ -18,8 +24,65 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
   };
 });
 
+/** The jsdom `scrollIntoView` (absent in jsdom, so usually undefined) captured before any test replaces it. */
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+/** @returns The single live region element in the document. */
+function liveRegion(): HTMLElement {
+  return document.querySelector("[aria-live]") as HTMLElement;
+}
+
 describe("UserManager", () => {
-  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    if (originalScrollIntoView === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    else Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("gives the create button the primary class and announces a created account", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    expect(liveRegion().textContent).toBe("");
+    const create = screen.getByText("settings.users.create");
+    expect(create.classList.contains("btn-primary")).toBe(true);
+
+    await fireEvent.input(screen.getByLabelText("settings.users.username"), {
+      target: { value: "new-player" },
+    });
+    await fireEvent.input(screen.getByLabelText("settings.users.password"), {
+      target: { value: "pw-new-player" },
+    });
+    await fireEvent.click(create);
+    const status = await screen.findByText("settings.users.created", { selector: "p" });
+    expect(status.hasAttribute("role")).toBe(false);
+    expect(status.hasAttribute("aria-live")).toBe(false);
+    expect(document.querySelectorAll("[aria-live]").length).toBe(1);
+    expect(liveRegion().textContent).toBe("settings.users.created");
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("writes the live region again for a repeated identical create error", async () => {
+    const { createUser } = await import("@shadowcat/core");
+    vi.mocked(createUser).mockRejectedValue(new Error("username already taken"));
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const writes: string[] = [];
+    new MutationObserver(() => {
+      if (liveRegion().textContent) writes.push(liveRegion().textContent as string);
+    }).observe(liveRegion(), { childList: true, characterData: true, subtree: true });
+    await fireEvent.input(screen.getByLabelText("settings.users.username"), { target: { value: "root-admin" } });
+    await fireEvent.input(screen.getByLabelText("settings.users.password"), { target: { value: "pw-collision" } });
+    await fireEvent.click(screen.getByText("settings.users.create"));
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    await fireEvent.click(screen.getByText("settings.users.create"));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    vi.mocked(createUser).mockResolvedValue({ id: "u-3", username: "new-player", server_role: "user" });
+  });
 
   it("renders nothing and fetches nothing for a non-admin, even a world GM", async () => {
     const { listUsers } = await import("@shadowcat/core");
@@ -59,6 +122,26 @@ describe("UserManager", () => {
     await vi.waitFor(() => expect(pw.value).toBe(""));
   });
 
+  it("the account password field has a working show/hide toggle", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const pw = screen.getByLabelText("settings.users.password") as HTMLInputElement;
+    expect(pw.type).toBe("password");
+    expect(pw.autocomplete).toBe("new-password");
+    await fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(pw.type).toBe("text");
+    await fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(pw.type).toBe("password");
+  });
+
+  it("shows the password toggle inside the password box", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const box = screen.getByRole("button", { name: "Show password" }).closest(".box");
+    expect(box).not.toBeNull();
+    expect(box?.contains(screen.getByLabelText("settings.users.password"))).toBe(true);
+  });
+
   it("mints an admin when the administrator checkbox is set", async () => {
     const { createUser } = await import("@shadowcat/core");
     render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
@@ -82,7 +165,7 @@ describe("UserManager", () => {
 
   it("delete asks for confirmation, deletes, reloads; self row has no delete", async () => {
     const { listUsers, deleteUser } = await import("@shadowcat/core");
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmDialog).mockResolvedValue(true);
     // selfId = the admin row's id → exactly ONE delete button (the other row).
     render(UserManager, {
       context: setAppContextForTest({ role: "player", serverRole: "admin", selfId: "u-1" }),
@@ -90,24 +173,34 @@ describe("UserManager", () => {
     const buttons = await screen.findAllByRole("button", { name: "settings.users.delete" });
     expect(buttons).toHaveLength(1);
     await fireEvent.click(buttons[0]);
-    expect(window.confirm).toHaveBeenCalledWith("settings.users.deleteConfirm");
+    expect(confirmDialog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        messageKey: "settings.users.deleteConfirm",
+        messageParams: { username: "plain-player" },
+        danger: true,
+      }),
+    );
     await vi.waitFor(() => expect(vi.mocked(deleteUser)).toHaveBeenCalledWith("u-2"));
     await vi.waitFor(() => expect(vi.mocked(listUsers)).toHaveBeenCalledTimes(2)); // initial + reload
   });
 
   it("declined confirm does not delete; failure shows deleteError", async () => {
     const { deleteUser } = await import("@shadowcat/core");
-    vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false);
     render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
     let buttons = await screen.findAllByRole("button", { name: "settings.users.delete" });
     await fireEvent.click(buttons[0]);
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    // Let the resolved `false` reach the handler before asserting nothing was deleted.
+    await new Promise((r) => setTimeout(r, 0));
     expect(vi.mocked(deleteUser)).not.toHaveBeenCalled();
 
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmDialog).mockResolvedValue(true);
     vi.mocked(deleteUser).mockRejectedValueOnce(new Error("nope"));
     buttons = await screen.findAllByRole("button", { name: "settings.users.delete" });
     await fireEvent.click(buttons[0]);
-    expect(await screen.findByText("settings.users.deleteError")).toBeTruthy();
+    expect(await screen.findByText("settings.users.deleteError", { selector: "p" })).toBeTruthy();
   });
 
   it("surfaces the server's rejection instead of silently failing", async () => {
@@ -124,6 +217,39 @@ describe("UserManager", () => {
     });
     await fireEvent.click(screen.getByText("settings.users.create"));
 
-    expect(await screen.findByText("settings.users.error")).toBeTruthy();
+    expect(await screen.findByText("settings.users.error", { selector: "p" })).toBeTruthy();
+  });
+
+  it("does not offer Back up now: the backup manager is its one home", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    expect(screen.queryByText("settings.users.backupNow")).toBeNull();
+    expect(screen.queryByText("settings.backups.backupNow")).toBeNull();
+  });
+});
+
+describe("UserManager buttons", () => {
+  it("Users has exactly one primary button, the create submit", async () => {
+    const { container } = render(UserManager, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByText("root-admin");
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0].textContent).toBe("settings.users.create");
+  });
+
+  it("Users's delete button is the danger outline", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1" }) });
+    const del = await screen.findByText("settings.users.delete");
+    expect(del.classList.contains("btn-danger")).toBe(true);
+  });
+
+  it("reads an 8-character rule, and 12 once the server administrator box is ticked", async () => {
+    const t = (key: string, params?: Record<string, unknown>): string =>
+      params?.min === undefined ? key : `${key}:${String(params.min)}`;
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", t }) });
+    await screen.findByText("root-admin");
+    expect(screen.getByText("common.passwordRule:8")).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText("settings.users.makeAdmin"));
+    expect(screen.getByText("common.passwordRule:12")).toBeTruthy();
   });
 });

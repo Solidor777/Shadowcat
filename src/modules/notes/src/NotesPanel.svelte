@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { NOTE_DOC_TYPE, buildNoteDoc, type WireDocument, type WireSearchHit, type SubscriptionHandle } from "@shadowcat/core";
+  import { NOTE_DOC_TYPE, buildNoteDoc, appendNoteSortKey, type WireDocument, type WireSearchHit, type SubscriptionHandle } from "@shadowcat/core";
   import NoteTree from "./NoteTree.svelte";
   import { buildNoteTree, type NoteTreeNode } from "./tree";
 
@@ -54,19 +54,21 @@
   function create(): void {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const doc = buildNoteDoc(ctx.world, trimmed, "", { owner: ctx.selfId });
+    const sort = appendNoteSortKey(allNotes, null);
+    const doc = buildNoteDoc(ctx.world, trimmed, "", { owner: ctx.selfId, sort });
     ctx.dispatchIntent([{ op: "create", doc }]);
     ctx.openDocument({ docId: doc.id });
     name = "";
   }
 </script>
 
-<section class="notes" data-testid="notes-panel">
-  <h3>{t("notes.tab")}</h3>
+<section class="notes" data-testid="notes-panel" data-tour="notes.panel">
+  <h2 class="panel-title">{t("notes.tab")}</h2>
   <input
     class="search"
     type="search"
     data-testid="notes-search"
+    data-tour="notes.search"
     placeholder={t("notes.search")}
     aria-label={t("notes.search")}
     bind:value={query}
@@ -74,7 +76,7 @@
   {#if tree.length === 0}
     <p class="empty">{t("notes.empty")}</p>
   {:else}
-    <NoteTree nodes={tree} allNotes={allNotes} />
+    <NoteTree nodes={tree} allNotes={allNotes} reorderable={!query.trim()} />
   {/if}
   {#if ctx.canCreate(NOTE_DOC_TYPE)}
     <form onsubmit={(e) => { e.preventDefault(); create(); }}>
@@ -84,16 +86,17 @@
         aria-label={t("notes.name")}
         bind:value={name}
       />
-      <button type="submit" data-testid="notes-create" disabled={!name.trim()}>{t("notes.newNote")}</button>
+      <button type="submit" class="btn-primary" data-testid="notes-create" disabled={!name.trim()}>{t("notes.newNote")}</button>
     </form>
   {/if}
 </section>
 
 <style lang="scss">
-  .notes { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); }
-  .search { min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); color: var(--text-primary); }
+  // The content is capped so the search field and the rows do not stretch across a wide panel.
+  .notes { display: flex; flex-direction: column; gap: var(--gap-row); max-width: 40rem; }
+  .search { min-height: 44px; }
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }
-  form { display: flex; gap: var(--space-1); }
+  form { display: flex; gap: var(--gap-group); }
   form input, form button { min-height: 44px; }
 </style>

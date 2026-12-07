@@ -92,7 +92,7 @@
   .token-rotation {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .token-rotation input {
     min-height: 44px;

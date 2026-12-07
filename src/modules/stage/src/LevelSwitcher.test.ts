@@ -37,3 +37,14 @@ test("clicking a button calls onSelect with that level's id", async () => {
   await fireEvent.click(l2);
   expect(onSelect).toHaveBeenCalledWith("l2");
 });
+
+test("a level with an empty name shows Level N from its position", () => {
+  const unnamed: SceneLevel[] = [
+    { id: "l1", name: "Ground", bottom: 0, top: 10, background: null },
+    { id: "l2", name: "", bottom: 10, top: 20, background: null },
+  ];
+  const context = setAppContextForTest({ t: (key, params) => (params ? `${key}:${params.n}` : key) });
+  const { container } = render(LevelSwitcher, { props: { levels: unnamed, active: null, onSelect: () => {} }, context });
+  expect(container.querySelector('[data-testid="level-l1"]')!.textContent?.trim()).toBe("Ground");
+  expect(container.querySelector('[data-testid="level-l2"]')!.textContent?.trim()).toBe("levels.fallbackName:2");
+});

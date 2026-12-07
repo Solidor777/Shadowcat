@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Select, TextBox } from "@shadowcat/ui-kit";
   import { TABLE_DOC_TYPE, type TableEntry, type WireSearchHit } from "@shadowcat/core";
 
   // One result entry inside a `RowEditor` row. Purely presentational + local picker state —
@@ -29,7 +29,7 @@
   let tableQuery = $state("");
   let tableHits = $state<WireSearchHit[]>([]);
 
-  // Live document picker for a "doc" entry — mirrors the composer's `@doc` picker
+  // Live document picker for a "doc" entry — mirrors the composer's document-link picker
   // (`ctx.searchDocuments`, torn down/recreated per query, cancel-guarded against a stale
   // callback firing after a newer query's subscription is already active).
   $effect(() => {
@@ -74,23 +74,24 @@
 
 <div class="entry">
   <label>{t("sheetTable.entryKind")}
-    <select data-testid="entry-kind" aria-label={t("sheetTable.entryKind")} value={entry.kind} {disabled}
-      onchange={(e) => {
-        const kind = (e.currentTarget as HTMLSelectElement).value as TableEntry["kind"];
-        if (kind === "text") onChange({ kind: "text", text: "" });
-        else if (kind === "doc") onChange({ kind: "doc", target: { kind: "doc", doc_id: "", embedded_path: null }, label: "" });
-        else if (kind === "image") onChange({ kind: "image", asset_id: "", alt: "" });
-        else onChange({ kind: "draw", table_id: "", count: 1 });
-      }}>
-      <option value="text">{t("sheetTable.kindText")}</option>
-      <option value="doc">{t("sheetTable.kindDoc")}</option>
-      <option value="image">{t("sheetTable.kindImage")}</option>
-      <option value="draw">{t("sheetTable.kindDraw")}</option>
-    </select></label>
+    <Select
+      label={t("sheetTable.entryKind")}
+      options={[{ value: "text", label: t("sheetTable.kindText") }, { value: "doc", label: t("sheetTable.kindDoc") }, { value: "image", label: t("sheetTable.kindImage") }, { value: "draw", label: t("sheetTable.kindDraw") }]}
+      value={entry.kind}
+      onchange={(picked) => {
+      const kind = picked as TableEntry["kind"];
+      if (kind === "text") onChange({ kind: "text", text: "" });
+      else if (kind === "doc") onChange({ kind: "doc", target: { kind: "doc", doc_id: "", embedded_path: null }, label: "" });
+      else if (kind === "image") onChange({ kind: "image", asset_id: "", alt: "" });
+      else onChange({ kind: "draw", table_id: "", count: 1 });
+      }}
+      testid="entry-kind"
+      {disabled}
+    /></label>
 
   {#if entry.kind === "text"}
-    <textarea data-testid="entry-text" aria-label={t("sheetTable.kindText")} {disabled}
-      value={entry.text} onchange={(e) => onChange({ kind: "text", text: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
+    <TextBox data-testid="entry-text" aria-label={t("sheetTable.kindText")} {disabled}
+      value={entry.text} onchange={(e) => onChange({ kind: "text", text: (e.currentTarget as HTMLTextAreaElement).value })} />
   {:else if entry.kind === "doc"}
     <label>{t("sheetTable.label")}
       <input data-testid="entry-label" aria-label={t("sheetTable.label")} {disabled}
@@ -132,7 +133,8 @@
 </div>
 
 <style lang="scss">
-  .entry { display: flex; flex-direction: column; gap: 4px; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
+  .entry { display: flex; flex-direction: column; gap: var(--gap-row); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-1); }
   .hits { list-style: none; margin: 0; padding: 0; }
   .hits button { min-height: 32px; text-align: left; }
+  @media (pointer: coarse) { .hits button { min-height: var(--input-height-coarse); } }
 </style>

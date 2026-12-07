@@ -10,7 +10,7 @@ Delete.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `tables:panel` | `shadowcat.panel` | `TablesPanel` | order 3, launcher-closed, icon 📋 |
+| `tables:panel` | `shadowcat.panel` | `TablesPanel` | order 3, launcher-closed, icon `tables` |
 
 ## Contracts & seams
 

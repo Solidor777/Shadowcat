@@ -10,8 +10,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+import { parse as parseSvelte } from "svelte/compiler";
 import ts from "typescript";
 import { isDirectEntry } from "./lib/is-main.mjs";
+import { GENERATED_ROOT, repoFiles, under } from "./lib/gate-corpus.mjs";
 
 const toPosix = (p) => p.split(sep).join("/");
 
@@ -158,32 +160,29 @@ export function externalDepPaths(repoRoot, pkgDirs) {
   return paths;
 }
 
-function walk(repoRoot, roots, predicate) {
-  const files = [];
-  const visit = (d) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (e.name === "node_modules" || e.name === "dist" || e.name === "generated") continue;
-      const p = join(d, e.name);
-      if (e.isDirectory()) visit(p);
-      else if (predicate(e.name)) files.push(p);
-    }
-  };
-  for (const r of roots) {
-    try { visit(join(repoRoot, r)); } catch { /* an optional root (examples/) may be absent */ }
-  }
-  return files;
+/** Absolute paths of the corpus files under `roots` whose basename satisfies `predicate`.
+ * The corpus is `repoFiles` (tracked plus untracked, non-ignored files), so a new source is
+ * checked before `git add` and ignored build output is never read; the ts-rs output under
+ * `GENERATED_ROOT` is never hand-written and carries no examples. */
+function corpusUnder(repoRoot, roots, predicate, log) {
+  return repoFiles({ cwd: repoRoot, roots, label: "docs:check-examples", log })
+    .filter((p) => !under(p, GENERATED_ROOT) && predicate(basename(p)))
+    .map((p) => join(repoRoot, ...p.split("/")));
 }
 
-/** All candidate .ts files under the given roots (skips node_modules/dist/generated,
- * and excludes *.test.ts — test files document nothing). */
-export function candidateFiles(repoRoot, roots) {
-  return walk(repoRoot, roots, (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+/** All candidate .ts files under the given roots (the corpus minus the generated types,
+ * and excluding *.test.ts — test files document nothing). `log` receives the corpus size
+ * line; silent when omitted, because this is a library function (see `repoFiles`). */
+export function candidateFiles(repoRoot, roots, log = () => {}) {
+  return corpusUnder(repoRoot, roots, (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"), log);
 }
 
 /** All .svelte files under the given roots. Never compiled — @example blocks found here
- * are reported as an explicitly unchecked count, never silently passed over. */
-export function svelteFiles(repoRoot, roots) {
-  return walk(repoRoot, roots, (name) => name.endsWith(".svelte"));
+ * are reported as an explicitly unchecked count, never silently passed over. `log` receives
+ * the corpus size line; silent when omitted, because this is a library function (see
+ * `repoFiles`). */
+export function svelteFiles(repoRoot, roots, log = () => {}) {
+  return corpusUnder(repoRoot, roots, (name) => name.endsWith(".svelte"), log);
 }
 
 function isHoistable(statement) {
@@ -826,7 +825,7 @@ function createOverlayHost(options, overlay) {
  * compiler options and a real (overlaid) filesystem, and returns each root's own
  * diagnostics — never the whole program's, so one example's failure never appears
  * charged against a sibling. */
-function compileOverlay(options, overlay) {
+export function compileOverlay(options, overlay) {
   const host = createOverlayHost(options, overlay);
   const roots = [...overlay.keys()];
   const program = ts.createProgram(roots, options, host);
@@ -1022,6 +1021,37 @@ export function remapOffsetAfterEdits(offset, replacements) {
   return offset + delta;
 }
 
+/** Declarations making every TOP-LEVEL `{#snippet name(params)}` of `svelteText` visible
+ * to the script, one `declare const name: import("svelte").Snippet<[...]>;` line each.
+ * Rule: Svelte 5 docs ("Snippets" > "Referencing snippets"): a snippet declared at the top
+ * level of the component can be referenced from the `<script>` block, because the compiler
+ * hoists it; a snippet nested in an element or block (`{#if}`, `{#each}`, ...) is scoped to
+ * that node and is NOT visible, so only `fragment.nodes` of the parsed component are read.
+ * The tuple carries each parameter's declared type (`any` when the parameter is
+ * unannotated; `T?` for an optional or defaulted one; `...T` for a rest one), so a script
+ * misusing a snippet's parameters is still diagnosed. Returns "" when there are none. */
+function topLevelSnippetDeclarations(svelteText) {
+  // A `<style>` body is blanked (same length, so offsets hold): the parser validates it as
+  // plain CSS and rejects the preprocessor syntax (`//` comments, nesting) `lang="scss"`
+  // blocks carry; the template, the only input read here, is untouched.
+  const template = svelteText.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_m, open, body, close) => open + " ".repeat(body.length) + close);
+  const { fragment } = parseSvelte(template, { modern: true });
+  let out = "";
+  for (const node of fragment.nodes) {
+    if (node.type !== "SnippetBlock") continue;
+    const paramTexts = node.parameters.map((p) => template.slice(p.start, p.end));
+    const arrow = ts.createSourceFile("snippet.ts", `(${paramTexts.join(", ")}) => 0`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const fn = arrow.statements[0].expression;
+    const elements = fn.parameters.map((p) => {
+      const type = p.type === undefined ? "any" : p.type.getText(arrow);
+      if (p.dotDotDotToken !== undefined) return `...${type}`;
+      return p.questionToken !== undefined || p.initializer !== undefined ? `${type}?` : type;
+    });
+    out += `declare const ${node.expression.name}: import("svelte").Snippet<[${elements.join(", ")}]>;\n`;
+  }
+  return out;
+}
+
 /** Extracts a Svelte SFC's TypeScript-bearing script content and the data needed to
  * relate a position inside it back to the real `.svelte` file. A `<script module>`
  * block's body (if present) is placed before the instance `<script>` block's body —
@@ -1031,7 +1061,9 @@ export function remapOffsetAfterEdits(offset, replacements) {
  * legitimate, individually-reported dispositions (see `main`'s `.svelte` handling).
  * Otherwise returns `hostText` — with every `bind:this={name}` target's declaration
  * marked definitely-assigned via `markBindThisAssigned` (see that function's own doc
- * for why this is correct rather than a suppression) — plus:
+ * for why this is correct rather than a suppression), followed by the declarations of
+ * every top-level template snippet (`topLevelSnippetDeclarations`; appended after all
+ * script text so no offset or line mapping below shifts) — plus:
  * - `toHostOffset(svelteOffset)`: translates a character offset in the ORIGINAL SFC
  *   text (e.g. `commentEnd`, from `extractExamples`) to the equivalent offset in
  *   `hostText`, for `findEnclosingClassTarget`. Returns null when the offset falls
@@ -1103,7 +1135,7 @@ export function extractSvelteHost(svelteText) {
     return raw === null ? null : remapOffsetAfterEdits(raw, replacements);
   };
 
-  return { hostText: markedHostText, toHostOffset, toSvelteLine, bindThisMarked };
+  return { hostText: markedHostText + topLevelSnippetDeclarations(svelteText), toHostOffset, toSvelteLine, bindThisMarked };
 }
 
 /** Compiles every compilable free-function-wrapper example extracted from `.svelte`
@@ -1929,6 +1961,18 @@ if (isDirectEntry(import.meta.url)) {
   const roots = ["src/types", "src/client", "src/modules", "examples"];
   const pkgDirs = workspacePackageDirs(repo);
 
+  // A git failure while listing the corpus ends the run with a message and status 2, never a stack
+  // trace; the same shape every other corpus gate reports.
+  let tsHosts;
+  let svelteHosts;
+  try {
+    tsHosts = candidateFiles(repo, roots, console.log);
+    svelteHosts = svelteFiles(repo, roots, console.log);
+  } catch (e) {
+    console.error(`docs:check-examples: ${e.message}`);
+    process.exit(2);
+  }
+
   const byPackage = new Map();
   const byPackageInjected = new Map();
   const byPackageSvelte = new Map();
@@ -1936,7 +1980,7 @@ if (isDirectEntry(import.meta.url)) {
   let compileTotal = 0;
   const unresolvedClashes = [];
   const noEnclosingClass = [];
-  for (const file of candidateFiles(repo, roots)) {
+  for (const file of tsHosts) {
     const hostText = readFileSync(file, "utf8");
     const examples = extractExamples(hostText);
     if (examples.length === 0) continue;
@@ -1988,7 +2032,7 @@ if (isDirectEntry(import.meta.url)) {
   const svelteNoScript = [];
   let svelteTotal = 0;
   let svelteCompiled = 0;
-  for (const file of svelteFiles(repo, roots)) {
+  for (const file of svelteHosts) {
     const svelteText = readFileSync(file, "utf8");
     const examples = extractExamples(svelteText);
     if (examples.length === 0) continue;

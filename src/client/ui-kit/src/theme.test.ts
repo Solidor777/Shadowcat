@@ -159,6 +159,20 @@ describe("sanitizeCustomThemes", () => {
   });
 });
 
+describe("z-popover", () => {
+  it("clears the stacking of many dockview floating windows and stays under its drag ghost", () => {
+    // dockview-core stacks its n-th floating group at 999 + 2n; a modal built on z-popover must
+    // stay clickable above a deep stack of open sheets, and the drag ghost (99999) stays above it.
+    const floatingWindowsCovered = 100;
+    const dockviewFloatingTop = 999 + 2 * floatingWindowsCovered;
+    for (const theme of BUILTIN_THEMES) {
+      const z = Number(theme.tokens["z-popover"]);
+      expect(z).toBeGreaterThan(dockviewFloatingTop);
+      expect(z).toBeLessThan(99999);
+    }
+  });
+});
+
 describe("colorThemeTokenNames", () => {
   it("includes only tokens every built-in gives an opaque color value", () => {
     const names = colorThemeTokenNames();
@@ -172,6 +186,10 @@ describe("colorThemeTokenNames", () => {
     expect(names).not.toContain("z-popover");
     expect(names).not.toContain("space-1");
     expect(names).not.toContain("font-sans");
+  });
+
+  it("border-field is a colour the theme editor can edit", () => {
+    expect(colorThemeTokenNames()).toContain("border-field");
   });
 
   it("pins every curated token to a #rrggbb value in every built-in", () => {
@@ -254,5 +272,84 @@ describe("themeIsolationCss", () => {
     // without it native controls inside the subtree would follow the user
     // theme's scheme while the tokens revert to the defaults.
     expect(css).toContain(`color-scheme: ${defaults.colorScheme};`);
+  });
+});
+
+/** The shared type, motion and rhythm tokens every built-in theme carries, with their values. */
+const SCALE_ADDITIONS: Record<string, string> = {
+  "font-size-label": "0.875rem",
+  "font-size-section": "0.9375rem",
+  "font-size-title": "1.125rem",
+  "font-size-icon": "1.25rem",
+  "font-size-figure": "1.5rem",
+  "line-height-body": "1.5",
+  "line-height-tight": "1.25",
+  "font-weight-label": "500",
+  "font-weight-heading": "700",
+  "font-weight-bold": "700",
+  "font-sans": '"Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  "font-display": '"Lato", "Open Sans", system-ui, sans-serif',
+  "font-mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  "space-0-5": "0.125rem",
+  "space-1-5": "0.375rem",
+  "motion-in": "150ms",
+  "motion-out": "120ms",
+  "motion-press": "90ms",
+  "motion-panel": "200ms",
+  "motion-ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  "gap-group": "0.5rem",
+  "gap-row": "0.75rem",
+  "gap-section": "1.5rem",
+  "panel-padding": "1rem",
+};
+
+describe("shared type, motion and rhythm scale", () => {
+  it("the selected border and the danger variants keep their contrast in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      expect(wcagContrast(def.tokens.accent, def.tokens["surface-raised"])).toBeGreaterThanOrEqual(3);
+      expect(wcagContrast(def.tokens.danger, def.tokens["surface-raised"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(def.tokens["on-danger"], def.tokens.danger)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("the quiet button's edge, hover and pressed pairs keep their contrast in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      const tk = def.tokens;
+      // The quiet button's border is a non-text UI component boundary: 3:1.
+      expect(wcagContrast(tk["text-muted"], tk["surface-raised"])).toBeGreaterThanOrEqual(3);
+      // A selected button keeps the resting fill under the pointer, so its accent bar sits on surface-raised.
+      expect(wcagContrast(tk.accent, tk["surface-raised"])).toBeGreaterThanOrEqual(3);
+      // Hover fills: surface-overlay under text and danger text, accent-active under on-accent.
+      expect(wcagContrast(tk["text-primary"], tk["surface-overlay"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(tk.danger, tk["surface-overlay"])).toBeGreaterThanOrEqual(4.5);
+      expect(wcagContrast(tk["on-accent"], tk["accent-active"])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("every built-in theme carries the shared type, motion and rhythm scale", () => {
+    for (const def of BUILTIN_THEMES) {
+      for (const [name, value] of Object.entries(SCALE_ADDITIONS)) {
+        expect(def.tokens[name as ThemeTokenName]).toBe(value);
+      }
+    }
+  });
+
+  it("the theme editor offers none of the scale tokens as a color", () => {
+    const colors: string[] = colorThemeTokenNames();
+    for (const name of Object.keys(SCALE_ADDITIONS)) expect(colors).not.toContain(name);
+  });
+});
+
+/** The surfaces a chat card can sit on: `MessageCard`'s `.card` sets no background, so a card shows its panel's surface, which is `surface-base` (dockview's group background) or `surface-raised`. */
+const CARD_SURFACES = ["surface-base", "surface-raised"] as const satisfies readonly ThemeTokenName[];
+
+describe("chat card colors", () => {
+  it("success and danger text stay readable on the chat card's surfaces in every built-in theme", () => {
+    for (const def of BUILTIN_THEMES) {
+      for (const surface of CARD_SURFACES) {
+        expect(wcagContrast(def.tokens.success, def.tokens[surface])).toBeGreaterThanOrEqual(4.5);
+        expect(wcagContrast(def.tokens.danger, def.tokens[surface])).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

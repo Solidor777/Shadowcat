@@ -86,7 +86,6 @@
 </div>
 
 <style>
-  .initiative { padding: 0.5rem; }
   /* Touch-sized targets (cross-platform UI invariant). */
   button { min-height: 44px; min-width: 44px; }
   .active { font-weight: bold; }

@@ -1,13 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
+import { confirmDialog } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine } from "@shadowcat/core";
+import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 
-afterEach(() => cleanup());
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.mocked(confirmDialog).mockReset();
+});
 
 function combatOn(sceneId: string, opts: { id?: string; active?: boolean } = {}) {
   const engine = newCombatEngine(sceneId);
@@ -23,12 +32,13 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: inScene }, { op: "create", doc: otherScene }] });
     const combat = fakeCombatApi(store);
     const badge = new TurnBadge();
-    const { getByTestId, queryByLabelText } = render(CombatTrackerPanel, {
+    const { getByTestId, queryByTestId } = render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
     });
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
-    expect(queryByLabelText("combatTracker.pick")).toBeNull();
+    expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounter");
   });
 
   it("defaults to the active combat (combatsFor's own active-first order) when more than one exists", () => {
@@ -44,20 +54,34 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c2");
   });
 
-  it("shows a picker with two combats on one scene, and switching it changes the selection", async () => {
+  it("shows the encounter switcher with two combats on one scene, and stepping it changes the selection", async () => {
     const store = new DocumentStore();
     const a = combatOn("scene-1", { id: "c1" });
     const b = combatOn("scene-1", { id: "c2" });
     store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: a }, { op: "create", doc: b }] });
     const combat = fakeCombatApi(store);
-    const { getByLabelText, getByTestId } = render(CombatTrackerPanel, {
+    const { getByTestId } = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
     });
-    const select = getByLabelText("combatTracker.pick") as HTMLSelectElement;
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
-    await fireEvent.change(select, { target: { value: "c2" } });
+    await fireEvent.click(getByTestId("combat-tracker:encounter-next"));
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c2");
+    await fireEvent.click(getByTestId("combat-tracker:encounter-prev"));
+    expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
+  });
+
+  it("the header's create button creates a combat on the viewed scene once a combat exists", async () => {
+    const store = new DocumentStore();
+    const a = combatOn("scene-1", { id: "c1" });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: a }] });
+    const combat = fakeCombatApi(store);
+    const { getByTestId } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1" }),
+    });
+    await fireEvent.click(getByTestId("combat-tracker:create"));
+    expect(combat.calls.createCombat).toEqual([["scene-1", {}]]);
   });
 
   it("GM with no combats sees a create button that calls createCombat(sceneId)", async () => {
@@ -86,12 +110,12 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
     });
-    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} };
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
     store.applyCommand({
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1" }) }],
@@ -101,16 +125,114 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
-  it("does not increment or notify for a combatant that is not the bound player's own", () => {
+  it("names the combatant in the own-turn notice, resolved through its actor", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({
+        store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify,
+        t: (k: string, p?: Record<string, unknown>) => (p ? k + JSON.stringify(p) : k),
+      }),
+    });
+    const actorEngine = { displayName: "Aria" } as unknown as ActorEngine;
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: "actor-1" }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildActorDoc("w1", "Aria", actorEngine, "actor-1") },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(notify).toHaveBeenCalledWith('combatTracker.yourTurnNamed{"name":"Aria"}', "info");
+  });
+
+  it("falls back to the unnamed own-turn notice when no name resolves", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
     });
-    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} };
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1", name: null }) }],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(notify).toHaveBeenCalledWith("combatTracker.yourTurn", "info");
+  });
+
+  it("closes the own-turn notice when the turn moves to another combatant", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const handle = { dismiss: vi.fn() };
+    const notify = vi.fn(() => handle);
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-combatant", owner: "player-1" }) },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "other-combatant", owner: "player-2" }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-combatant", kind: "actor" });
+    expect(handle.dismiss).not.toHaveBeenCalled();
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "other-combatant", kind: "actor" });
+    expect(handle.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second own turn replaces the first notice", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const order: string[] = [];
+    const first = { dismiss: vi.fn(() => order.push("dismiss-first")) };
+    const second = { dismiss: vi.fn() };
+    const handles = [first, second];
+    const notify = vi.fn(() => {
+      order.push("notify");
+      return handles[notify.mock.calls.length - 1];
+    });
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "a", ts: 0,
+      ops: [
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-a", owner: "player-1" }) },
+        { op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "own-b", owner: "player-1" }) },
+      ],
+    });
+    badge.onTurnStart({ combatId: "c1", round: 1, combatantId: "own-a", kind: "actor" });
+    badge.onTurnStart({ combatId: "c1", round: 2, combatantId: "own-b", kind: "actor" });
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(first.dismiss).toHaveBeenCalledTimes(1);
+    expect(order.indexOf("dismiss-first")).toBeLessThan(order.lastIndexOf("notify"));
+  });
+
+  it("does not increment or notify for a combatant that is not the bound player's own", () => {
+    const store = new DocumentStore();
+    const combat = fakeCombatApi(store, { selfId: "player-1", role: "player" });
+    const badge = new TurnBadge();
+    const notify = vi.fn(() => ({ dismiss() {} }));
+    render(CombatTrackerPanel, {
+      props: { badge },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player", selfId: "player-1", notify }),
+    });
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
     store.applyCommand({
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "someone-elses-combatant", owner: "player-2" }) }],
@@ -124,12 +246,12 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store, { selfId: "gm-1", role: "gm" });
     const badge = new TurnBadge();
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     render(CombatTrackerPanel, {
       props: { badge },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm", selfId: "gm-1", notify }),
     });
-    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} };
+    const combatantEngine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
     store.applyCommand({
       seq: 1, world_id: "w1", author: "a", ts: 0,
       ops: [{ op: "create", doc: buildCombatantDoc("w1", "combat-1", combatantEngine, { id: "gm-owned", owner: "gm-1" }) }],
@@ -143,7 +265,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     const store = new DocumentStore();
     const combat = fakeCombatApi(store);
     combat.rejectNext("createCombat", "no such scene");
-    const notify = vi.fn();
+    const notify = vi.fn(() => ({ dismiss() {} }));
     const { getByTestId } = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm", notify }),
@@ -159,8 +281,8 @@ describe("CombatTrackerPanel reorder wiring", () => {
   function twoCombatantCombat(): { store: DocumentStore; combatId: string } {
     const store = new DocumentStore();
     const c = combatOn("scene-1", { id: "c1", active: true });
-    const engineA: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} };
-    const engineB: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} };
+    const engineA: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    const engineB: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
     const a = buildCombatantDoc("w1", "c1", engineA, { id: "a", name: "a" });
     const b = buildCombatantDoc("w1", "c1", engineB, { id: "b", name: "b" });
     (c.engine as { order: string[] }).order = ["a", "b"];
@@ -189,7 +311,7 @@ describe("CombatTrackerPanel reorder wiring", () => {
   it("a two-step pointer drag (from 0 to 2 of three rows) discriminates argument order — moveInOrder(order, 0, 2) differs from moveInOrder(order, 2, 0)", async () => {
     const store = new DocumentStore();
     const c = combatOn("scene-1", { id: "c1", active: true });
-    const mk = (id: string) => buildCombatantDoc("w1", "c1", { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, resources: {} } as CombatantEngine, { id, name: id });
+    const mk = (id: string) => buildCombatantDoc("w1", "c1", { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} } as CombatantEngine, { id, name: id });
     (c.engine as { order: string[] }).order = ["a", "b", "c"];
     store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: c }, { op: "create", doc: mk("a") }, { op: "create", doc: mk("b") }, { op: "create", doc: mk("c") }] });
     const combat = fakeCombatApi(store, { role: "gm" });
@@ -237,5 +359,191 @@ describe("CombatTrackerPanel reorder wiring", () => {
     const rowEls = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
     await fireEvent.keyDown(rowEls[0], { key: "ArrowDown", altKey: true });
     expect(combat.calls.reorder).toBeUndefined();
+  });
+});
+
+describe("CombatTrackerPanel whole-session pause", () => {
+  function pausedCombat(paused: boolean): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[] }).order = ["a", "b"];
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "x", ts: 0,
+      ops: [
+        { op: "create", doc: c },
+        { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) },
+        { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) },
+        { op: "create", doc: buildWorldSettingsDoc("w1", { session: { paused, pauseAudio: false } }) },
+      ],
+    });
+    return store;
+  }
+
+  it("a paused session disables a player's combat controls, shows the notice, and blocks the keyboard reorder", async () => {
+    const store = pausedCombat(true);
+    const combat = fakeCombatApi(store, { role: "player" });
+    combat.setCanAct({ edit: true });
+    const { container, getByTestId } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "player" }),
+    });
+    expect(getByTestId("combat-tracker:paused").textContent).toBe("combatTracker.paused");
+    const controls = Array.from(container.querySelectorAll("button.drag-handle, [data-testid^='combat-tracker:hide-'], [data-testid='combat-tracker:add-event']")) as HTMLButtonElement[];
+    expect(controls.length).toBeGreaterThan(0);
+    for (const el of controls) expect(el.closest("fieldset[disabled]") !== null || el.disabled).toBe(true);
+    const rowEls = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
+    await fireEvent.keyDown(rowEls[0], { key: "ArrowDown", altKey: true });
+    expect(combat.calls.reorder).toBeUndefined();
+  });
+
+  it("the GM keeps every control while paused, and a player keeps them when not paused", () => {
+    const gmStore = pausedCombat(true);
+    render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store: gmStore, documents: gmStore, combat: fakeCombatApi(gmStore, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+    });
+    expect(document.querySelector("[data-testid='combat-tracker:paused']")).toBeNull();
+    expect((document.querySelector("button.drag-handle") as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    const liveStore = pausedCombat(false);
+    const combat = fakeCombatApi(liveStore, { role: "player" });
+    combat.setCanAct({ edit: true });
+    render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store: liveStore, documents: liveStore, combat, viewedSceneId: "scene-1", role: "player" }),
+    });
+    expect(document.querySelector("[data-testid='combat-tracker:paused']")).toBeNull();
+    expect((document.querySelector("button.drag-handle") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("CombatTrackerPanel current-turn scroll", () => {
+  it("scrolls the rows region so the current-turn row is in view when the turn changes", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a", "b"];
+    (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "x", ts: 0,
+      ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) }],
+    });
+    const { container } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+    });
+    // jsdom has no layout: the region is an 88px window over the top of the list, row b sits below it.
+    const body = container.querySelector(".body") as HTMLElement;
+    let scrollTop = 0;
+    Object.defineProperty(body, "scrollTop", { get: () => scrollTop, set: (v: number) => (scrollTop = v) });
+    body.getBoundingClientRect = () => ({ top: 100, bottom: 188 }) as DOMRect;
+    const [, rowB] = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
+    rowB.getBoundingClientRect = () => ({ top: 200 - scrollTop, bottom: 285 - scrollTop }) as DOMRect;
+
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
+    await vi.waitFor(() => expect(scrollTop).toBe(100));
+  });
+});
+
+describe("CombatTrackerPanel row menu", () => {
+  function oneCombatant(opts: { initiative?: number | null; current?: boolean } = {}): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: opts.initiative ?? null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a"];
+    if (opts.current) (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }] });
+    return store;
+  }
+
+  function mountPanel(store: DocumentStore) {
+    const combat = fakeCombatApi(store, { role: "gm" });
+    const view = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm" }),
+    });
+    return { ...view, combat };
+  }
+
+  it("Remove combatant removes only once the confirm dialog is accepted", async () => {
+    const { getByLabelText, getByTestId, combat } = mountPanel(oneCombatant());
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(combat.calls.removeCombatant).toBeUndefined();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    await vi.waitFor(() => expect(combat.calls.removeCombatant).toEqual([["c1", "a"]]));
+  });
+
+  it("Clear initiative sets that combatant's initiative to null through the one clear intent", async () => {
+    const { getByLabelText, getByTestId, combat } = mountPanel(oneCombatant({ initiative: 12 }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-clear"));
+    expect(combat.calls.clearInitiative).toEqual([["c1", ["a"]]]);
+  });
+
+  it("Remove combatant is inert on the combatant holding the turn", async () => {
+    const { getByLabelText, getByTestId } = mountPanel(oneCombatant({ current: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-remove"));
+    expect(confirmDialog).not.toHaveBeenCalled();
+  });
+
+  it("a touch long press on the row opens the menu, but a long press on the grip that arms a reorder drag opens none", async () => {
+    vi.useFakeTimers();
+    try {
+      const { getByTestId, queryAllByRole } = mountPanel(oneCombatant());
+      const row = getByTestId("combat-tracker:row-a");
+      const touch = { pointerType: "touch", clientX: 5, clientY: 5 };
+      // Control: a hold on the row's surface (not the grip) opens the menu through the same wiring.
+      await fireEvent.pointerDown(row, touch);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(queryAllByRole("menuitem").length).toBe(4);
+      await fireEvent.pointerUp(row, touch);
+      cleanup();
+
+      const second = mountPanel(oneCombatant());
+      const grip = second.container.querySelector("button.drag-handle") as HTMLButtonElement;
+      await fireEvent.pointerDown(grip, touch);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(second.queryAllByRole("menuitem").length).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("right-click on a row opens the one panel menu", async () => {
+    const { getByTestId, getAllByRole } = mountPanel(oneCombatant());
+    await fireEvent.contextMenu(getByTestId("combat-tracker:row-a"), { clientX: 10, clientY: 10 });
+    expect(getAllByRole("menuitem").length).toBe(4);
+  });
+});
+
+describe("CombatTrackerPanel row list arrow keys", () => {
+  it("makes the name buttons one Tab stop and ArrowDown moves to the next row's name", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[] }).order = ["a", "b"];
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [
+      { op: "create", doc: c },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) },
+    ] });
+    const combat = fakeCombatApi(store, { role: "gm" });
+    const { container } = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role: "gm" }),
+    });
+    const names = [...container.querySelectorAll<HTMLElement>(".rows .name")];
+    expect(names).toHaveLength(2);
+    expect(names.filter((n) => n.getAttribute("tabindex") === "0")).toHaveLength(1);
+    names[0]!.focus();
+    await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(names[1]);
   });
 });

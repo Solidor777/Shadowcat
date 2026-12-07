@@ -2,9 +2,10 @@
 
 ## Purpose
 
-The GM asset browser (`@shadowcat/module-asset-browser`): folder tree, filter
-bar (search over name and tags / regex / tags / kind / sort), virtualized
-thumbnail grid, and a
+The GM asset browser (`@shadowcat/module-asset-browser`): folder tree, one
+compact controls row (search over name and tags with a regex toggle, a Filters
+button holding tags / kind / sort / favorites / view / layout, and Upload and
+New folder icon buttons), virtualized thumbnail grid, and a
 preview pane with tag editing, rename, byte replacement, original download,
 reconvert, and delete. Uploads run through the chunked, resumable client
 (`startChunkedUpload`) with a per-file progress queue; drop files on the grid
@@ -14,9 +15,22 @@ with the original retained (`retain_originals`) and thumb/preview derivatives
 generated — see the asset pipeline in `docs/design/ARCHITECTURE.md` §4 of the
 repository.
 
+## Layout
+
+The browser draws one of two arrangements. Vertical stacks the controls row, a
+folder drop-down and the listing in one column; its folder button opens the full folder tree under the
+drop-down, where folders are created, renamed, moved and deleted and where assets and files are dropped
+onto a folder. Horizontal puts the controls row
+and the folder tree in a side column beside the listing. The choice is the
+`asset-browser.layout` setting (Auto, Vertical or Horizontal), made in the
+browser's Filters popover or in the settings dialog, and stored per device. Auto
+draws Horizontal when the browser is at least 600px wide and at least 1.25 times
+as wide as it is tall, and Vertical otherwise. The module requires
+`SETTINGS_SECTION_CONTRACT` for the settings row.
+
 ## Folders
 
-Folders are ordinary `asset_folder` documents. Creating, renaming, and deleting
+Folders are ordinary `asset_folder` documents. Creating (the New folder button asks for a name in a prompt dialog), renaming, and deleting
 go through the document store; a folder move (drag, or the accessible
 "Move to…" control) rides the generic GM-only document `Move` operation
 (`buildMoveOp` from `@shadowcat/core` — shared with the notes panel's own

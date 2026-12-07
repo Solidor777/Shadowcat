@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildFactionRegistryDoc, type WireDocument } from "@shadowcat/core";
 import FactionsPanel from "./FactionsPanel.svelte";
 
@@ -42,6 +42,20 @@ describe("FactionsPanel field edits", () => {
   });
 });
 
+describe("FactionsPanel stance control", () => {
+  it("renders the stance as a listbox button and writes a picked stance with the stored pre-image", async () => {
+    const dispatchIntent = vi.fn();
+    const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
+    render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent }) });
+    const stance = screen.getByLabelText("factions.stance");
+    expect(stance.getAttribute("aria-haspopup")).toBe("listbox");
+    await pickOption(stance, { value: "hostile" });
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      { op: "update", doc_id: "reg1", changes: [{ path: "/engine/factions/f1/stance", old: "friendly", new: "hostile" }] },
+    ]);
+  });
+});
+
 describe("server-seeded faction registry", () => {
   it("mounting the panel never dispatches a registry create, even for a GM on an empty store (the server seeds it at world creation/join)", async () => {
     const dispatchIntent = vi.fn();
@@ -71,5 +85,18 @@ describe("FactionsPanel movement tags", () => {
     await fireEvent.click(screen.getByText("factions.add"));
     const calls = dispatchIntent.mock.calls[0][0];
     expect(calls[0].changes[0].new).toMatchObject({ movement: [] });
+  });
+});
+
+describe("FactionsPanel — buttons and title", () => {
+  it("factions panel has no primary button", () => {
+    const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
+    const { container } = render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent: vi.fn() }) });
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
+  });
+
+  it("factions panel title carries the panel-title class", () => {
+    const { container } = render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent: vi.fn() }) });
+    expect(container.querySelector("h2")?.classList.contains("panel-title")).toBe(true);
   });
 });

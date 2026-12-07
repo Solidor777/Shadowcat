@@ -1,6 +1,7 @@
-//! Asset query filters and ordering — the data-layer vocabulary
-//! `SqliteRepository::query_assets` accepts (the HTTP layer parses query
-//! strings into these; regex matching stays above the repository).
+//! This module defines the asset query filters and ordering.
+//!
+//! The types are the data-layer vocabulary `SqliteRepository::query_assets` accepts. The HTTP
+//! layer parses query strings into them, and regex matching stays above the repository.
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
@@ -28,7 +29,7 @@ use uuid::Uuid;
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -43,7 +44,7 @@ use uuid::Uuid;
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &root_only, Default::default(), None, 10)
+///     .query_assets(world.id, &root_only, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1);
@@ -57,7 +58,7 @@ use uuid::Uuid;
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &other_folder, Default::default(), None, 10)
+///     .query_assets(world.id, &other_folder, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
@@ -100,7 +101,7 @@ pub enum FolderFilter {
 ///     content_type: "text/plain".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -115,7 +116,7 @@ pub enum FolderFilter {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &images, Default::default(), None, 10)
+///     .query_assets(world.id, &images, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
@@ -125,7 +126,7 @@ pub enum FolderFilter {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &others, Default::default(), None, 10)
+///     .query_assets(world.id, &others, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1);
@@ -148,17 +149,70 @@ pub enum AssetKind {
 /// ```
 /// use shadowcat::data::asset::query::AssetSort;
 ///
-/// assert_eq!(AssetSort::default(), AssetSort::Created);
+/// assert_eq!(AssetSort::default(), AssetSort::Modified);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AssetSort {
-    /// `lower(original_name)`, then id.
+    /// `lower(original_name)`, then id. SQLite's `lower` folds ASCII letters only.
     Name,
-    /// `created_at`, then id (the default).
+    /// `modified_at`, then id (the default).
     #[default]
-    Created,
+    Modified,
     /// `byte_size`, then id.
     Size,
+}
+
+/// Direction a query orders in; the id tie-break follows it.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::data::asset::query::AssetSortDirection;
+///
+/// assert_eq!(AssetSortDirection::default(), AssetSortDirection::Asc);
+/// assert_eq!(AssetSortDirection::Desc.sql_word(), "DESC");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AssetSortDirection {
+    /// Smallest key first (the default).
+    #[default]
+    Asc,
+    /// Largest key first.
+    Desc,
+}
+
+impl AssetSortDirection {
+    /// The SQL keyword that orders in this direction.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::asset::query::AssetSortDirection;
+    ///
+    /// assert_eq!(AssetSortDirection::Asc.sql_word(), "ASC");
+    /// ```
+    pub fn sql_word(self) -> &'static str {
+        match self {
+            AssetSortDirection::Asc => "ASC",
+            AssetSortDirection::Desc => "DESC",
+        }
+    }
+
+    /// The SQL comparison that selects the rows after a cursor in this direction.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::asset::query::AssetSortDirection;
+    ///
+    /// assert_eq!(AssetSortDirection::Desc.sql_after(), "<");
+    /// ```
+    pub fn sql_after(self) -> &'static str {
+        match self {
+            AssetSortDirection::Asc => ">",
+            AssetSortDirection::Desc => "<",
+        }
+    }
 }
 
 impl AssetSort {
@@ -174,7 +228,7 @@ impl AssetSort {
     pub fn sql_key(self) -> &'static str {
         match self {
             AssetSort::Name => "lower(a.original_name)",
-            AssetSort::Created => "a.created_at",
+            AssetSort::Modified => "a.modified_at",
             AssetSort::Size => "a.byte_size",
         }
     }
@@ -204,7 +258,7 @@ impl AssetSort {
 ///     content_type: "image/webp".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 0,
+///     modified_at: 0,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -219,7 +273,7 @@ impl AssetSort {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &filter, Default::default(), None, 10)
+///     .query_assets(world.id, &filter, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert_eq!(page.len(), 1, "every listed tag must be present");
@@ -229,7 +283,7 @@ impl AssetSort {
 ///     ..Default::default()
 /// };
 /// let page = repo
-///     .query_assets(world.id, &filter, Default::default(), None, 10)
+///     .query_assets(world.id, &filter, Default::default(), Default::default(), None, 10)
 ///     .await
 ///     .unwrap();
 /// assert!(page.is_empty());
@@ -244,9 +298,11 @@ pub struct AssetFilter {
     /// Content class.
     pub kind: Option<AssetKind>,
     /// Full-text query over `original_name` and every tag (explicit and
-    /// derived), sanitized by `data::search::build_match`. Replaces the
-    /// former `lower(...) LIKE '%…%'` substring over `original_name` alone.
+    /// derived), sanitized by `data::search::build_match`.
     pub query: Option<String>,
+    /// Restrict to these asset ids (an id of another world never matches, since the world
+    /// scope still applies). `Some(empty)` matches nothing; `None` applies no id filter.
+    pub ids: Option<Vec<Uuid>>,
 }
 
 /// A keyset position: the sort key and id of the last row already returned.
@@ -276,6 +332,9 @@ pub struct AssetCursor {
 
 /// The sort key of `asset` under `sort`, in the textual form `AssetCursor` carries.
 ///
+/// The `AssetSort::Name` key is the ASCII-lowercased name, the same function as SQLite's `lower`
+/// in `AssetSort::sql_key`, so a cursor built from a row compares equal to that row's SQL key.
+///
 /// # Examples
 ///
 /// ```
@@ -291,7 +350,7 @@ pub struct AssetCursor {
 ///     content_type: "image/png".into(),
 ///     byte_size: 10,
 ///     created_by: None,
-///     created_at: 42,
+///     modified_at: 42,
 ///     version: 1,
 ///     folder_id: None,
 ///     tags: vec![],
@@ -299,12 +358,12 @@ pub struct AssetCursor {
 ///     meta: AssetMeta::unprocessed("image/png", 10),
 /// };
 /// assert_eq!(sort_key_of(&asset, AssetSort::Name), "map.png");
-/// assert_eq!(sort_key_of(&asset, AssetSort::Created), "42");
+/// assert_eq!(sort_key_of(&asset, AssetSort::Modified), "42");
 /// ```
 pub fn sort_key_of(asset: &super::Asset, sort: AssetSort) -> String {
     match sort {
-        AssetSort::Name => asset.original_name.to_lowercase(),
-        AssetSort::Created => asset.created_at.to_string(),
+        AssetSort::Name => asset.original_name.to_ascii_lowercase(),
+        AssetSort::Modified => asset.modified_at.to_string(),
         AssetSort::Size => asset.byte_size.to_string(),
     }
 }

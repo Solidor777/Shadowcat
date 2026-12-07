@@ -1,7 +1,9 @@
-//! End-to-end sandbox validator lifecycle: builds `examples/validator-rust/` for real (never
-//! skips — a missing `wasm32-unknown-unknown` target fails loudly, naming the fix), installs it
-//! into a temp modules dir, has the GM enable the module and opt into validators, and asserts a
-//! negative-`hp` actor Create is refused with the reason while a non-negative one is accepted.
+//! End-to-end sandbox validator lifecycle.
+//!
+//! It builds `examples/validator-rust/` for real (never skips — a missing `wasm32-unknown-unknown`
+//! target fails loudly, naming the fix), installs it into a temp modules dir, has the GM enable the
+//! module and opt into validators, and asserts a negative-`hp` actor Create is refused with the
+//! reason while a non-negative one is accepted.
 use shadowcat_test_support as common;
 use std::path::PathBuf;
 
@@ -98,7 +100,7 @@ async fn a_negative_hp_actor_create_is_refused_a_non_negative_one_is_accepted() 
             "doc_type": "actor",
             "schema_version": 1,
             "engine": {
-                "displayName": "Goblin", "visual": { "kind": "image", "asset": "a.png" },
+                "displayName": "Goblin", "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
                 "size": { "w": 1.0, "h": 1.0 }, "shape": "square",
                 "faction": null, "conditions": [], "prototype": true
             },
@@ -132,7 +134,7 @@ async fn a_negative_hp_actor_create_is_refused_a_non_negative_one_is_accepted() 
             "doc_type": "actor",
             "schema_version": 1,
             "engine": {
-                "displayName": "Goblin", "visual": { "kind": "image", "asset": "a.png" },
+                "displayName": "Goblin", "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
                 "size": { "w": 1.0, "h": 1.0 }, "shape": "square",
                 "faction": null, "conditions": [], "prototype": true
             },
@@ -164,7 +166,7 @@ async fn a_negative_hp_actor_create_is_refused_a_non_negative_one_is_accepted() 
             "schema_version": 1,
             "name": "the \"hp\":-1 monster",
             "engine": {
-                "displayName": "Goblin", "visual": { "kind": "image", "asset": "a.png" },
+                "displayName": "Goblin", "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
                 "size": { "w": 1.0, "h": 1.0 }, "shape": "square",
                 "faction": null, "conditions": [], "prototype": true
             },

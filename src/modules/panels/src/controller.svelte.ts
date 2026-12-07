@@ -5,12 +5,25 @@
 // adapter and the compact/expanded presentation switch; this class owns
 // nothing but layout state, registration visibility, and the persistence
 // round-trip, so it is usable and testable without mounting any component.
-import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type Logger, type PanelMeta } from "@shadowcat/core";
+import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
-import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
+import type { PanelLayoutsApi, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
-import { applyOp, defaultLayout, locate, placeNewRegistrations, prune, type LayoutOp, type PanelLayoutV1, type PopoutWindowLayout } from "./layout/tree";
+import {
+  applyOp,
+  defaultLayout,
+  layoutShape,
+  locate,
+  placeNewRegistrations,
+  placementForShape,
+  prune,
+  type LayoutOp,
+  type PanelLayoutV1,
+  type PopoutWindowLayout,
+  type ViewportSize,
+} from "./layout/tree";
 import { decodeLayout, encodeLayout } from "./layout/persist";
+import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
  * UI, exactly like `PanelHost`'s prior inline filter. It is not a security
@@ -41,6 +54,10 @@ export interface PanelsBridgeLike {
    * @param impl The implementation to bind.
    */
   bind(impl: PanelsApi): void;
+  /** Tells the bridge's close listeners that panel `id` was closed.
+   * @param id The id of the panel the layout just closed.
+   */
+  notifyClosed(id: string): void;
 }
 
 /** A call-to-action attached to a controller-originated notice: the caller
@@ -66,13 +83,31 @@ export interface PanelsControllerDeps {
   /** Reads the persisted layout blob (`unknown` — the shell's `panelLayout` storage is
    * Zod-free by design). */
   getPanelLayout: () => unknown;
-  /** Persists a new layout blob. */
+  /** Persists a new layout blob, or `null` to remove the stored layout (the layout equals the default). */
   setPanelLayout: (blob: unknown) => void;
+  /** Reads the account's saved named layouts: a record of name to `encodeLayout` blob. */
+  getNamedLayouts: () => Record<string, unknown>;
+  /** Persists the account's saved named layouts, replacing the whole record. */
+  setNamedLayouts: (store: Record<string, unknown>) => void;
   /** The shell's `PanelsBridge`, into which this controller binds itself as the live
    * `PanelsApi` implementation. */
   bridge: PanelsBridgeLike;
   /** Diagnostic sink for recoverable failures. */
   logger: Logger;
+  /** Reads the current viewport size. The default arrangement (first launch and
+   * `PanelsController.resetLayout`) sizes its zones to it, and a portrait viewport docks
+   * panels in the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
+   * placements. */
+  viewport?: () => ViewportSize;
+  /** Reads the size of the area floating windows live in (the panel host's engine element, which
+   * is smaller than the viewport once zones are docked). `PanelsController.open`
+   * clamps a floating placement's size to it. Returns `undefined` before the area has a layout;
+   * absent leaves a floating size unclamped. */
+  floatingArea?: () => ViewportSize | undefined;
+  /** Whether the compact (narrow-viewport) presentation is active. There the shown panel is
+   * `PanelLayoutV1.compact.activeView`, not a group's active tab, so `PanelsController.toggle`
+   * brings a panel forward by selecting that view. Absent means expanded. */
+  compact?: () => boolean;
   /** Fired with the `panels.layoutReset` i18n key when a persisted layout blob
    * was rejected and the default was substituted in its place; the caller
    * resolves + surfaces it (e.g. a statusbar live-region toast). */
@@ -143,6 +178,13 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   /** The live layout state; the sole value every `PanelsApi`/`PanelsChipsView` method reads
    * and every layout-changing input mutates via `applyOp`/`prune`/`placeNewRegistrations`. */
   #layout = $state<PanelLayoutV1>(EMPTY_LAYOUT);
+  /** Bumped on every change to the saved names, so a reader of `layouts.list` inside a rune
+   * context re-runs. */
+  #namedRevision = $state(0);
+  /** Listeners registered through `layouts.subscribe`. */
+  #namedListeners = new Set<() => void>();
+  /** Listeners registered through `onResized`. */
+  #resizedListeners = new Set<(panelId: string, size: PanelSize) => void>();
   /** The pre-`prune` structurally-validated blob `#layout` was decoded from at construction
    * (`null` on reset/first-run) — retained so `syncRegistrations` can place a
    * later-registering panel at its ACTUAL persisted location instead of `reg.placement`'s
@@ -152,6 +194,9 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * registration happens to run after the `panels` module's (routine, since every panel
    * module `requires` `PANEL_CONTRACT`, which topologically activates `panels` FIRST). */
   #persistedSource: PanelLayoutV1 | null = null;
+  /** Finds the panel whose content holds a tour anchor (set by `bindAnchorHolder`). The panel host
+   * owns the slot elements, and a background tab's content is out of the page, so only it can search. */
+  #anchorHolder: ((anchor: string) => string | null) | null = null;
   /** A notice queued during construction, pending `flushPendingNotice()` —
    * see that method's doc comment for why `#rehydratePoppedOut` cannot call
    * `deps.onNotice` directly. */
@@ -185,7 +230,11 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
 
     const regs = regsForRole(deps.contributions.contributionsFor(PANEL_CONTRACT), deps.role);
     const known = new Set(regs.map((c) => c.id));
-    const buildDefault = () => defaultLayout(regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })));
+    const buildDefault = () =>
+      defaultLayout(
+        regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+        deps.viewport?.(),
+      );
     const { layout, reset, source } = decodeLayout(deps.getPanelLayout(), known, buildDefault);
     this.#layout = layout;
     this.#persistedSource = source;
@@ -223,37 +272,10 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * ```
    */
   #rehydratePoppedOut(): void {
-    const live = this.#layout.expanded.popouts.filter((w) => w.dormant !== true);
-    if (live.length > 0) {
-      let l = this.#layout;
-      for (const w of live) {
-        for (const id of w.panels) {
-          // Cascade off the CURRENT floating count each iteration (not the loop
-          // index) so rehydrated popouts interleave correctly with any panel
-          // that was already floating before rehydration ran.
-          const n = l.expanded.floating.length;
-          const off = (n % 6) * REHYDRATE_FLOAT_STEP;
-          const rect = { x: REHYDRATE_FLOAT_BASE.x + off, y: REHYDRATE_FLOAT_BASE.y + off, w: REHYDRATE_FLOAT_BASE.w, h: REHYDRATE_FLOAT_BASE.h };
-          l = applyOp(l, { op: "float", id, rect });
-        }
-      }
-      // Retain the arrangement record: each converted window's entry is written
-      // back marked dormant. Its panels are now floating, so `locate` never
-      // resolves them through the entry; the entry exists purely as the saved
-      // grouping/rect a restore gesture reads. A direct tree write, not an op:
-      // this is construction-time normalization (like the constructor's own
-      // decode assignment), not a user/engine gesture. A same-keyed entry still
-      // present above (a crafted blob that listed an already-floating panel —
-      // its `float` no-op'd, leaving the window undrained) is replaced by this
-      // record, never duplicated.
-      const liveKeys = new Set(live.map((w) => w.key));
-      const popouts = [
-        ...l.expanded.popouts.filter((w) => !liveKeys.has(w.key)),
-        ...live.map((w): PopoutWindowLayout => ({ ...w, dormant: true })),
-      ];
-      l = { ...l, expanded: { ...l.expanded, popouts } };
-      this.#layout = l;
-      this.#persist(l);
+    const floated = this.#floatLivePopouts(this.#layout);
+    if (floated !== this.#layout) {
+      this.#layout = floated;
+      this.#persist(floated);
     }
     // The restore notice is keyed on the SAVED arrangement, not on what this
     // load converted: a reload whose blob carried only dormant entries (a
@@ -273,6 +295,52 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     ) {
       this.#pendingNotice = { key: "panels.popoutRestoredFloating", action: { labelKey: "panels.reopenWindows" } };
     }
+  }
+
+  /** Converts every live (non-dormant) pop-out window of `layout` to floating panels, cascading
+   * them window by window, and keeps each converted window's record marked dormant. A page load
+   * and a loaded saved layout both need this: neither can reopen a real popup without a user
+   * gesture.
+   * @param layout The layout whose live pop-out windows to convert.
+   * @returns `layout` itself when it has no live window, else the converted layout.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from the rehydration and loadNamed
+   * declare const layout: PanelLayoutV1;
+   * this.#floatLivePopouts(layout);
+   * ```
+   */
+  #floatLivePopouts(layout: PanelLayoutV1): PanelLayoutV1 {
+    const live = layout.expanded.popouts.filter((w) => w.dormant !== true);
+    if (live.length === 0) return layout;
+    let l = layout;
+    for (const w of live) {
+      for (const id of w.panels) {
+        // Cascade off the CURRENT floating count each iteration (not the loop
+        // index) so rehydrated popouts interleave correctly with any panel
+        // that was already floating before rehydration ran.
+        const n = l.expanded.floating.length;
+        const off = (n % 6) * REHYDRATE_FLOAT_STEP;
+        const rect = { x: REHYDRATE_FLOAT_BASE.x + off, y: REHYDRATE_FLOAT_BASE.y + off, w: REHYDRATE_FLOAT_BASE.w, h: REHYDRATE_FLOAT_BASE.h };
+        l = applyOp(l, { op: "float", id, rect });
+      }
+    }
+    // Retain the arrangement record: each converted window's entry is written
+    // back marked dormant. Its panels are now floating, so `locate` never
+    // resolves them through the entry; the entry exists purely as the saved
+    // grouping/rect a restore gesture reads. A direct tree write, not an op:
+    // this is normalization of a decoded layout (the constructor's own decode
+    // assignment, a loaded saved layout), not a user/engine gesture. A same-keyed entry still
+    // present above (a crafted blob that listed an already-floating panel —
+    // its `float` no-op'd, leaving the window undrained) is replaced by this
+    // record, never duplicated.
+    const liveKeys = new Set(live.map((w) => w.key));
+    const popouts = [
+      ...l.expanded.popouts.filter((w) => !liveKeys.has(w.key)),
+      ...live.map((w): PopoutWindowLayout => ({ ...w, dormant: true })),
+    ];
+    l = { ...l, expanded: { ...l.expanded, popouts } };
+    return l;
   }
 
   /** Flushes a notice queued during construction (currently only
@@ -422,11 +490,20 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   dispatch(op: LayoutOp): void {
     const prev = this.#layout;
-    const next = applyOp(prev, op);
+    // A restore or pop-in without a placement lands in the zone the device shape docks to.
+    const routed =
+      (op.op === "restore" || op.op === "popIn") && op.placement === undefined
+        ? { ...op, placement: this.#openPlacementFor(undefined) }
+        : op;
+    const next = applyOp(prev, routed);
     if (next === prev) return;
     this.#layout = next;
     this.#persist(next);
-    this.#deps.onOp?.(op, prev);
+    this.#deps.onOp?.(routed, prev);
+    if (routed.op === "resizeFloating" && routed.moveOnly !== true) {
+      const size = { w: routed.rect.w, h: routed.rect.h };
+      for (const listener of [...this.#resizedListeners]) listener(routed.id, size);
+    }
   }
 
   /** Drops any panel id no longer present among current registrations
@@ -459,16 +536,57 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     let next = prune(this.#layout, known);
     next = placeNewRegistrations(
       next,
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: this.#placementFor(c) })),
       this.#persistedSource,
+      this.#deps.viewport?.(),
     );
     if (next === this.#layout) return;
     this.#layout = next;
     this.#persist(next);
   }
 
+  /** A registration's default placement on the viewport's current shape (see
+   * `placementForShape`); the declared placement when no viewport reader is configured.
+   * @param reg The registration to place.
+   * @returns The placement to hand the reducer.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from open/syncRegistrations
+   * declare const reg: import("@shadowcat/core").Contribution;
+   * this.#placementFor(reg);
+   * ```
+   */
+  #placementFor(reg: Contribution): DefaultPlacement | undefined {
+    const viewport = this.#deps.viewport?.();
+    const declared = reg.panel?.defaultPlacement;
+    return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
+  }
+
+  /** Where a panel opened from the launcher, restored from a chip or popped back in docks on the
+   * viewport's current shape: its declared placement, or zone `"right"` when it declares none,
+   * mapped through `placementForShape` (portrait redirects a docked zone to the bottom).
+   * @param reg The registration being opened, or `undefined` for a panel with no registration
+   * (a restore or pop-in).
+   * @returns The placement to hand the reducer.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from open and dispatch
+   * declare const reg: import("@shadowcat/core").Contribution;
+   * this.#openPlacementFor(reg);
+   * ```
+   */
+  #openPlacementFor(reg: Contribution | undefined): DefaultPlacement {
+    const declared = reg?.panel?.defaultPlacement ?? { kind: "docked", zone: "right" };
+    const viewport = this.#deps.viewport?.();
+    return (viewport ? placementForShape(declared, layoutShape(viewport)) : declared) ?? declared;
+  }
+
   /** Encodes `l` and hands it to `deps.setPanelLayout` — the sole write path
-   * to persisted layout storage.
+   * to persisted layout storage. A layout whose encoding equals the encoding of the default
+   * layout for the registered panels and the current viewport (with no saved layout still being
+   * restored) is stored as `null`, which
+   * removes the world's stored layout key: the default is rebuilt on load, so a blob for it only
+   * grows the account's UI state.
    * @param l The layout to persist.
    * @example
    * ```
@@ -478,13 +596,26 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * ```
    */
   #persist(l: PanelLayoutV1): void {
-    this.#deps.setPanelLayout(encodeLayout(l));
+    const encoded = encodeLayout(l);
+    const regs = regsForRole(this.#deps.contributions.contributionsFor(PANEL_CONTRACT), this.#deps.role);
+    const defaults = defaultLayout(
+      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      this.#deps.viewport?.(),
+    );
+    // While a saved non-default layout is still being restored (`#persistedSource`), a tree that
+    // momentarily equals the default is a partial restore, not the user's arrangement: it is stored
+    // as it is. A saved layout that itself equals the default carries nothing to protect.
+    const defaultJson = JSON.stringify(encodeLayout(defaults));
+    const restoring = this.#persistedSource !== null && JSON.stringify(encodeLayout(this.#persistedSource)) !== defaultJson;
+    const isDefault = !restoring && JSON.stringify(encoded) === defaultJson;
+    this.#deps.setPanelLayout(isDefault ? null : encoded);
   }
 
   // --- PanelsApi ---
 
   /** Surfaces a panel using its OWN `PanelMeta.defaultPlacement` — the same
-   * placement `defaultLayout` would have used at first launch — regardless
+   * placement `defaultLayout` would have used at first launch (a panel declaring none docks in
+   * the device shape's zone) — regardless
    * of whether it is currently closed, minimized, or already docked/floating
    * (in the latter two cases `applyOp`'s `open` op is a focus operation:
    * activates its tab, or bumps a floating window to the front).
@@ -501,7 +632,30 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   open(id: string): void {
     const reg = this.visibleRegs.find((c) => c.id === id);
-    this.dispatch({ op: "open", id, placement: reg?.panel?.defaultPlacement });
+    const container = this.#deps.floatingArea?.();
+    this.dispatch({ op: "open", id, placement: this.#openPlacementFor(reg), ...(container ? { container } : {}) });
+  }
+
+  /** Registers a listener for floating-window resizes: it is called with the panel id and the
+   * new size after every `resizeFloating` op the layout accepts, except one marked `moveOnly`.
+   * @param listener Called with the resized panel's id and its new size in CSS px.
+   * @returns A function that removes the listener.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * const off = controller.onResized((id, size) => console.warn(id, size.w, size.h));
+   * off();
+   * ```
+   */
+  onResized(listener: (panelId: string, size: PanelSize) => void): () => void {
+    this.#resizedListeners.add(listener);
+    return () => {
+      this.#resizedListeners.delete(listener);
+    };
   }
 
   /** Closes a panel — removes it from whatever zone/floating/minimized
@@ -544,8 +698,12 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     this.open(id);
   }
 
-  /** Minimizes an open/docked/floating panel; opens (per its own
-   * `defaultPlacement`) a minimized or closed one.
+  /** Minimizes an open/docked/floating/popped-out panel; opens (per its own
+   * `defaultPlacement`) a minimized or closed one. A panel that is open but not in front — a
+   * docked tab behind its group's active tab, or a floating window under another — is brought
+   * forward instead of minimized, so choosing it always shows it. In the compact presentation
+   * (`PanelsControllerDeps.compact`) a panel other than the shown view is selected as the shown
+   * view (opened first when minimized or closed).
    * @param id The panel id to toggle.
    * @example
    * ```ts
@@ -559,11 +717,86 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    */
   toggle(id: string): void {
     const loc = locate(this.#layout, id);
-    if (loc.where === "minimized" || loc.where === "closed") {
+    if (this.#deps.compact?.() === true && this.#layout.compact.activeView !== id) {
+      this.#bringForward(id);
+      return;
+    }
+    if (loc.where === "minimized" || loc.where === "closed" || this.#isBehind(id)) {
       this.open(id);
     } else {
       this.dispatch({ op: "minimize", id });
     }
+  }
+
+  /** Gives the controller the panel host's search over panel content, which `revealAnchor` uses.
+   * @param holder Returns the id of the panel whose content holds the anchor, or `null`.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.bindAnchorHolder(() => null);
+   * ```
+   */
+  bindAnchorHolder(holder: (anchor: string) => string | null): void {
+    this.#anchorHolder = holder;
+  }
+
+  /** Brings forward the open panel whose content holds the tour anchor `anchor` (see
+   * `PanelsApi.revealAnchor`). Only a docked or floating panel is brought forward — a
+   * minimized, closed or popped-out panel is never opened or docked by a lookup.
+   * @param anchor The tour anchor id.
+   * @returns `true` iff a docked or floating panel holds the anchor and is now in front.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.revealAnchor("chat-composer.input");
+   * ```
+   */
+  revealAnchor(anchor: string): boolean {
+    const id = this.#anchorHolder?.(anchor) ?? null;
+    if (id === null) return false;
+    const where = locate(this.#layout, id).where;
+    if (where !== "docked" && where !== "floating") return false;
+    this.#bringForward(id);
+    return true;
+  }
+
+  /** Makes `id` the visible panel: the compact view's shown panel while compact, else the active
+   * tab of its group or the top floating window.
+   * @param id The panel id to show.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from toggle and revealAnchor
+   * this.#bringForward("chat");
+   * ```
+   */
+  #bringForward(id: string): void {
+    if (this.#deps.compact?.() === true) this.dispatch({ op: "compactView", id });
+    this.open(id);
+  }
+
+  /** Whether `id` is docked behind its group's active tab, or floating under a window with a
+   * higher z — open, but hidden from the user. A popped-out panel is never behind: it lives in
+   * its own window, and an `open` op would dock it back.
+   * @param id The panel id to test.
+   * @returns `true` iff `id` is docked or floating and an `open` op would change the layout (a focus move).
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked only from toggle
+   * this.#isBehind("chat");
+   * ```
+   */
+  #isBehind(id: string): boolean {
+    const where = locate(this.#layout, id).where;
+    if (where !== "docked" && where !== "floating") return false;
+    return applyOp(this.#layout, { op: "open", id }) !== this.#layout;
   }
 
   /** Whether `id` is placed anywhere visible in `#layout` — docked, floating, or
@@ -586,10 +819,107 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     return where !== "minimized" && where !== "closed";
   }
 
+  /** Replaces the whole arrangement — docked, floating, minimized and popped-out panels and
+   * the compact order — with the default for the viewport's current shape, and persists it.
+   * The retained persisted source is dropped, so a panel that registers later is placed by
+   * its default rather than restored to a spot the discarded arrangement had given it.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.resetLayout();
+   * ```
+   */
+  resetLayout(): void {
+    const regs = this.visibleRegs;
+    const next = defaultLayout(
+      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      this.#deps.viewport?.(),
+    );
+    this.#persistedSource = null;
+    this.#pendingNotice = null;
+    this.#layout = next;
+    this.#persist(next);
+  }
+
+  /** The account's named layouts. `list` is reactive (it reads a revision counter that every
+   * save and removal bumps); `subscribe` serves callers outside a rune context. */
+  readonly layouts: PanelLayoutsApi = {
+    list: () => {
+      void this.#namedRevision;
+      return listNamed(this.#deps.getNamedLayouts());
+    },
+    save: (name) => {
+      const store = this.#deps.getNamedLayouts();
+      const next = saveNamed(store, name.trim(), this.#layout);
+      if (next !== store) this.#writeNamed(next);
+    },
+    load: (name) => this.loadNamed(name),
+    remove: (name) => {
+      const store = this.#deps.getNamedLayouts();
+      const next = removeNamed(store, name);
+      if (next !== store) this.#writeNamed(next);
+    },
+    subscribe: (cb) => {
+      this.#namedListeners.add(cb);
+      return () => {
+        this.#namedListeners.delete(cb);
+      };
+    },
+  };
+
+  /** Stores a changed named-layout record and tells every reader the names changed.
+   * @param next The record to persist.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from layouts.save and layouts.remove
+   * this.#writeNamed({});
+   * ```
+   */
+  #writeNamed(next: Record<string, unknown>): void {
+    this.#deps.setNamedLayouts(next);
+    this.#namedRevision++;
+    for (const cb of [...this.#namedListeners]) cb();
+  }
+
+  /** Replaces the live layout with the saved layout `name`, dropping panels that are not
+   * registered now (the pruning a stale per-world layout gets) and floating any saved pop-out
+   * window (a load is not a gesture that can reopen one). The replacement goes through the
+   * reducer, so it persists as the world's last layout like any change. An unknown name, or a
+   * blob that no longer decodes, changes nothing. The retained persisted source is dropped, as
+   * in `resetLayout`, so a panel that registers later is placed by its default.
+   * @param name The saved name to load.
+   * @example
+   * ```ts
+   * import { PanelsController } from "@shadowcat/module-panels";
+   * import type { PanelsControllerDeps } from "@shadowcat/module-panels";
+   *
+   * declare const deps: PanelsControllerDeps;
+   * const controller = new PanelsController(deps);
+   * controller.loadNamed("Mock layout");
+   * ```
+   */
+  loadNamed(name: string): void {
+    const store = this.#deps.getNamedLayouts();
+    if (!Object.hasOwn(store, name)) return;
+    const known = new Set(this.visibleRegs.map((c) => c.id));
+    const { layout, reset } = decodeLayout(store[name], known, () => this.#layout);
+    if (reset) {
+      this.#deps.logger.warn("panels: saved layout blob was invalid; not loaded");
+      return;
+    }
+    this.#persistedSource = null;
+    this.#pendingNotice = null;
+    this.dispatch({ op: "replace", layout: this.#floatLivePopouts(layout) });
+  }
+
   // --- PanelsChipsView ---
 
-  /** Restores a minimized panel (docks it to a new "right" group, mirroring
-   * `applyOp`'s `restore` op) — the `panel-dock` chip strip's click handler.
+  /** Restores a minimized panel (docks it as a focused tab of the first group of the zone the
+   * device shape docks to, mirroring `applyOp`'s `restore` op) — the `panel-dock` chip strip's click handler.
    * @param id The panel id to restore.
    * @example
    * ```ts

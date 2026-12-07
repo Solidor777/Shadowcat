@@ -16,9 +16,9 @@ export const factions: Module = {
     ctx.contributions.contribute({
       id: "factions:panel",
       contract: PANEL_CONTRACT,
-      order: 3,
+      order: 2,
       component: FactionsPanel,
-      panel: { icon: "🚩", labelKey: "factions.tab" },
+      panel: { icon: "factions", labelKey: "factions.tab", group: "content" },
     });
   },
 };

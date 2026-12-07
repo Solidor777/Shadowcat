@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, setField } from "@shadowcat/ui-kit";
+  import { getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, consoleLogger } from "@shadowcat/core";
   import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel } from "@shadowcat/core";
@@ -13,14 +13,11 @@
   let {
     docId,
     systemPrefix,
-    close,
   }: {
     /** The playlist document this sheet edits (a playlist is never embedded, never parented). */
     docId: string;
     /** The write root for the opaque `system` tree; `enginePrefix`/`namePrefix` derive from it. */
     systemPrefix: string;
-    /** Closes the hosting panel; wired to the header close button. */
-    close: () => void;
   } = $props();
 
   const ctx = getAppContext();
@@ -57,6 +54,8 @@
     { value: "shuffle", label: "sheetPlaylist.modeShuffle" },
     { value: "loop_all", label: "sheetPlaylist.modeLoopAll" },
     { value: "single", label: "sheetPlaylist.modeSingle" },
+    { value: "simultaneous", label: "sheetPlaylist.modeSimultaneous" },
+    { value: "soundboard", label: "sheetPlaylist.modeSoundboard" },
   ];
   /** Mixer-channel options for the channel select. */
   const CHANNELS: {
@@ -105,6 +104,20 @@
     patchTrack(i, { asset: picked });
   }
 
+  /** Start one track of a Soundboard playlist through the server transport, so every client
+   * hears it and it leaves the now-playing list when it ends. Unlike the preview button, this
+   * is shared playback, not a local one-shot; it is a performance action, not a document edit,
+   * so it carries no edit gate.
+   * @param i The track index.
+   * @example
+   * ```
+   * // private handler; exercised through `PlaylistSheet.test.ts`'s trigger case
+   * ```
+   */
+  function triggerTrack(i: number): void {
+    ctx.audio.transport({ type: "play", playlist: docId, asset: null, track_index: i, channel: null, gain: null, loop: null });
+  }
+
   /** Open the asset picker and append a track for the pick. Pick-first because
    * `PlaylistEngine::validate` rejects a track with an empty asset id, so the sheet can never
    * stage an unassigned row — a cancelled pick simply adds nothing.
@@ -121,7 +134,7 @@
 </script>
 
 {#if doc && engine}
-  <header>
+  <div class="sheet-header">
     <input
       type="text"
       data-testid="playlist-name"
@@ -130,37 +143,30 @@
       disabled={readOnly}
       onchange={(e) => setField(ctx, docId, namePrefix, doc.name ?? null, (e.currentTarget as HTMLInputElement).value)}
     />
-    <button type="button" onclick={close}>✕</button>
-  </header>
+  </div>
 
   <label>
     {t("sheetPlaylist.mode")}
-    <select
-      data-testid="playlist-mode"
-      aria-label={t("sheetPlaylist.mode")}
-      disabled={readOnly}
+    <Select
+      label={t("sheetPlaylist.mode")}
+      options={MODES.map((m) => ({ value: m.value, label: t(m.label) }))}
       value={engine.mode}
-      onchange={(e) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, (e.currentTarget as HTMLSelectElement).value)}
-    >
-      {#each MODES as m (m.value)}
-        <option value={m.value} selected={engine.mode === m.value}>{t(m.label)}</option>
-      {/each}
-    </select>
+      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/mode`, engine.mode, picked)}
+      testid="playlist-mode"
+      disabled={readOnly}
+    />
   </label>
 
   <label>
     {t("sheetPlaylist.channel")}
-    <select
-      data-testid="playlist-channel"
-      aria-label={t("sheetPlaylist.channel")}
-      disabled={readOnly}
+    <Select
+      label={t("sheetPlaylist.channel")}
+      options={CHANNELS.map((c) => ({ value: c.value, label: t(c.label) }))}
       value={engine.channel}
-      onchange={(e) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, (e.currentTarget as HTMLSelectElement).value)}
-    >
-      {#each CHANNELS as c (c.value)}
-        <option value={c.value} selected={engine.channel === c.value}>{t(c.label)}</option>
-      {/each}
-    </select>
+      onchange={(picked) => setField(ctx, docId, `${enginePrefix}/channel`, engine.channel, picked)}
+      testid="playlist-channel"
+      disabled={readOnly}
+    />
   </label>
 
   <label>
@@ -178,7 +184,7 @@
     />
   </label>
 
-  <h4>{t("sheetPlaylist.tracks")}</h4>
+  <h3 class="section-title">{t("sheetPlaylist.tracks")}</h3>
   <ul data-testid="playlist-tracks">
     {#each engine.tracks as track, i (i)}
       <li data-testid="track-row" data-track-index={i}>
@@ -196,7 +202,15 @@
           data-testid="track-preview"
           aria-label={t("sheetPlaylist.trackPreview", { n: i + 1 })}
           onclick={() => ctx.audio.playOneShot(track.asset)}
-        >▶</button>
+        ><Icon svg={ICONS.play} /></button>
+        {#if engine.mode === "soundboard"}
+          <button
+            type="button"
+            data-testid="track-trigger"
+            aria-label={t("sheetPlaylist.trackTrigger", { n: i + 1 })}
+            onclick={() => triggerTrack(i)}
+          >{t("sheetPlaylist.trigger")}</button>
+        {/if}
         <input
           type="text"
           data-testid="track-name"
@@ -231,21 +245,21 @@
           aria-label={t("sheetPlaylist.trackUp", { n: i + 1 })}
           disabled={readOnly || i === 0}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, moveTrack(engine.tracks, i, -1))}
-        >↑</button>
+        ><Icon svg={ICONS.arrowUp} /></button>
         <button
           type="button"
           data-testid="track-down"
           aria-label={t("sheetPlaylist.trackDown", { n: i + 1 })}
           disabled={readOnly || i === engine.tracks.length - 1}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, moveTrack(engine.tracks, i, 1))}
-        >↓</button>
+        ><Icon svg={ICONS.arrowDown} /></button>
         <button
           type="button"
           data-testid="track-remove"
           aria-label={t("sheetPlaylist.trackRemove", { n: i + 1 })}
           disabled={readOnly}
           onclick={() => engine && setField(ctx, docId, tracksPath, engine.tracks, removeTrack(engine.tracks, i))}
-        >✕</button>
+        ><Icon svg={ICONS.close} /></button>
       </li>
     {/each}
   </ul>
@@ -259,3 +273,7 @@
 {:else}
   <p>{t("sheetPlaylist.missing")}</p>
 {/if}
+
+<style lang="scss">
+  .section-title { margin-block-start: var(--gap-section); }
+</style>

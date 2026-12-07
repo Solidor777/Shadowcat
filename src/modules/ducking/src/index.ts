@@ -3,8 +3,17 @@ import DuckingSettings from "./DuckingSettings.svelte";
 import DuckingRuntime from "./DuckingRuntime.svelte";
 import { DuckSourcesController } from "./controller";
 import { readDuckingMirror } from "./duckingMirror";
+import { createDuckingTransfer } from "./duckingTransfer";
 
-export { KeySource, NULL_SINK, DEFAULT_KEY, type DuckSink } from "./keySource";
+export {
+  KeySource,
+  NULL_SINK,
+  DEFAULT_KEY,
+  DUCKING_MODULE_ID,
+  PUSH_TO_DUCK_BINDING_ID,
+  type DuckSink,
+  type KeySourceBindings,
+} from "./keySource";
 export {
   MicVadSource,
   VadEngine,
@@ -46,6 +55,7 @@ let currentController: DuckSourcesController | null = null;
 export const ducking: Module = {
   manifest: {
     id: "ducking",
+    name: "Ducking",
     version: "0.1.0",
     dependencies: {},
     requires: [SETTINGS_SECTION_CONTRACT, "shadowcat.surface:overlay"],
@@ -53,7 +63,7 @@ export const ducking: Module = {
   },
   register(ctx) {
     const prefs = readDuckingMirror(localStorage);
-    const controller = new DuckSourcesController(prefs, consoleLogger());
+    const controller = new DuckSourcesController(prefs, consoleLogger(), ctx.keybindings);
     currentController = controller;
 
     ctx.contributions.contribute({
@@ -61,7 +71,7 @@ export const ducking: Module = {
       contract: SETTINGS_SECTION_CONTRACT,
       component: DuckingSettings,
       props: { controller },
-      settingsSection: { labelKey: "ducking.sectionTitle" },
+      settingsSection: { labelKey: "ducking.sectionTitle", transfer: createDuckingTransfer(controller) },
     });
     ctx.contributions.contribute({
       id: "ducking:runtime",

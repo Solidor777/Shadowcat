@@ -42,7 +42,7 @@
       await op();
       onChanged();
     } catch (e) {
-      ctx.notify(t("assetBrowser.error", { message: String(e) }));
+      ctx.notify(t("assetBrowser.error", { message: String(e) }), "error");
     } finally {
       busy = false;
     }
@@ -120,7 +120,7 @@
   {#if confirmingDelete}
     <button
       type="button"
-      class="danger"
+      class="btn-danger"
       data-testid="bulk-delete-confirm"
       disabled={busy}
       onclick={() => {
@@ -136,7 +136,7 @@
   {:else}
     <button
       type="button"
-      class="danger"
+      class="btn-danger"
       data-testid="bulk-delete"
       disabled={busy}
       onclick={() => (confirmingDelete = true)}
@@ -149,8 +149,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem;
+    gap: var(--gap-group);
+    padding: var(--space-2);
     border-top: 1px solid var(--border);
     background: var(--surface-raised);
     button,
@@ -159,18 +159,18 @@
     }
   }
   .count {
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
   }
   .picker {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
-    button {
-      border: 1px solid var(--border);
-    }
+    gap: var(--gap-group);
   }
-  .danger {
-    color: var(--danger);
+  @media (pointer: coarse) {
+    .bulk-bar button,
+    .bulk-bar input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]) {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

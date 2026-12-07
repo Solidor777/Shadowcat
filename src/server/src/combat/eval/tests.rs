@@ -1,6 +1,7 @@
-//! `combat::eval`: formula-host resolution and every combat evaluation
-//! contract — host precedence, number/text evaluation, resource derivation,
-//! lifecycle-flag chains, duration amounts.
+//! These tests cover the evaluation contracts of `combat::eval`.
+//!
+//! The contracts are formula-host precedence, formula evaluation, resource derivation,
+//! lifecycle-flag chains, and duration amounts.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -38,6 +39,8 @@ fn combatant(id: u128, token_id: Option<Uuid>, actor_id: Option<Uuid>) -> Combat
         kind: CombatantKind::Actor { token_id, actor_id },
         initiative: None,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: BTreeMap::new(),
     };
     Combatant {
@@ -60,6 +63,8 @@ fn event_combatant(id: u128) -> Combatant {
         },
         initiative: None,
         tiebreak: 0.0,
+        defeated: false,
+        group: None,
         resources: BTreeMap::new(),
     };
     Combatant {
@@ -105,8 +110,8 @@ fn host_is_none_for_an_event_combatant() {
 fn host_is_none_when_every_named_host_document_is_absent() {
     let c = combatant(
         0xC1,
-        Some(Uuid::from_u128(0x71)),
-        Some(Uuid::from_u128(0xA1)),
+        Some(crate::test_ids::test_uuid(0x71)),
+        Some(crate::test_ids::test_uuid(0xA1)),
     );
     let hosts: HashMap<Uuid, Document> = HashMap::new();
     assert!(formula_host(&hosts, &c.engine.kind).is_none());

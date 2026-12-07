@@ -1,3 +1,4 @@
+import { apiPath, ServerConfigSchema, TlsStatusSchema } from "@shadowcat/core";
 import type { ServerConfig, WorldEntry } from "@shadowcat/types";
 
 /**
@@ -7,7 +8,7 @@ import type { ServerConfig, WorldEntry } from "@shadowcat/types";
  * @example
  * ```
  * // module-private; not part of the public API
- * const cfg = await getJson<ServerConfig>("/api/config");
+ * const cfg = await getJson<unknown>("/api/config");
  * ```
  */
 async function getJson<T>(url: string): Promise<T> {
@@ -40,19 +41,57 @@ async function postJson(url: string, body: unknown): Promise<Response> {
   });
 }
 
+/** The JSON body of a 422 from `/api/setup`, before validation. */
+interface SetupRefusal {
+  /** The request field the refusal is about; expected to be a string. */
+  field?: unknown;
+  /** The server's message; expected to be a string. */
+  error?: unknown;
+}
+
+/** The parts of `GET /api/config` the entry flow reads. */
+interface PublicConfig {
+  /** Whether an administrator exists (Setup is unavailable once true). */
+  initialized: boolean;
+  /** The published TLS block, or `null` when absent or malformed. */
+  tls: ServerConfig["tls"] | null;
+  /** The server's tour switch; `true` unless a body that satisfies `ServerConfigSchema` says `false`. */
+  onboardingEnabled: boolean;
+}
+
+/** `GET /api/config` before validation: each field is checked on its own. */
+interface RawPublicConfig {
+  /** Expected to be a boolean. */
+  initialized?: unknown;
+  /** Expected to satisfy `TlsStatusSchema`. */
+  tls?: unknown;
+}
+
 /**
- * Fetch the server's public configuration.
- * @returns The server config. Field semantics are defined by the generated
- * `ServerConfig` type (from the Rust
- * source) — not restated here.
+ * Fetch the server's public configuration. `initialized` is parsed on its own: it decides whether
+ * the Setup form is reachable, so a missing or malformed `tls` block must never hide it. A `tls`
+ * block that does not parse yields `null`, which only suppresses the HTTPS notice. The tour switch
+ * is read through the shared `ServerConfigSchema`; a body that does not satisfy it leaves tours on.
+ * @returns `initialized`, the `tls` block (`null` when absent or malformed) and `onboardingEnabled`.
+ * Field semantics are defined by the generated `ServerConfig` type (from the Rust source) — not
+ * restated here.
  * @example
  * ```
  * // module-private; not part of the public API
  * const cfg = await getConfig();
  * ```
  */
-export function getConfig(): Promise<ServerConfig> {
-  return getJson<ServerConfig>("/api/config");
+export async function getConfig(): Promise<PublicConfig> {
+  const body = await getJson<RawPublicConfig>(apiPath("/api/config"));
+  if (typeof body.initialized !== "boolean") throw new Error("/api/config: initialized is not a boolean");
+  const initialized = body.initialized;
+  const tls = TlsStatusSchema.safeParse(body.tls);
+  const full = ServerConfigSchema.safeParse(body);
+  return {
+    initialized,
+    tls: tls.success ? tls.data : null,
+    onboardingEnabled: full.success ? full.data.onboarding_enabled : true,
+  };
 }
 
 /**
@@ -69,7 +108,7 @@ export async function getMe(): Promise<{
   /** The authenticated caller's user id. */
   id: string;
 } | null> {
-  const res = await fetch("/api/me", { headers: { accept: "application/json" } });
+  const res = await fetch(apiPath("/api/me"), { headers: { accept: "application/json" } });
   if (res.status === 401) return null;
   if (!res.ok) throw new Error(`/api/me → ${res.status}`);
   return (await res.json()) as {
@@ -91,7 +130,7 @@ export async function getMe(): Promise<{
  * ```
  */
 export async function login(username: string, password: string): Promise<boolean> {
-  const res = await postJson("/api/login", { username, password });
+  const res = await postJson(apiPath("/api/login"), { username, password });
   return res.ok;
 }
 
@@ -108,7 +147,8 @@ export async function login(username: string, password: string): Promise<boolean
  * @returns `{ ok, status }` — `status` is returned specifically so the caller
  * can distinguish a token mismatch (403, see `Setup`'s
  * `errorToken` branch) from any other failure, which is surfaced generically
- * using the status code.
+ * using the status code. A 422 body that names a request field also returns `field` and
+ * `message` so the form can show the text under that input.
  * @example
  * ```
  * // module-private; not part of the public API
@@ -125,10 +165,20 @@ export async function setup(
   /** The raw HTTP status code, kept so a 403 (bad/missing setup token) is distinguishable
    * from any other failure — see the `@returns` note above. */
   status: number;
+  /** The request field a 422 names (`username` or `password`), when the body carries one. */
+  field?: string;
+  /** The server's message for that field. */
+  message?: string;
 }> {
   const body: Record<string, string> = { username, password };
   if (token) body.token = token;
-  const res = await postJson("/api/setup", body);
+  const res = await postJson(apiPath("/api/setup"), body);
+  if (res.status === 422) {
+    const detail = (await res.json().catch(() => null)) as SetupRefusal | null;
+    if (typeof detail?.field === "string" && typeof detail.error === "string") {
+      return { ok: false, status: res.status, field: detail.field, message: detail.error };
+    }
+  }
   return { ok: res.ok, status: res.status };
 }
 
@@ -144,7 +194,7 @@ export async function setup(
  * ```
  */
 export function listWorlds(): Promise<WorldEntry[]> {
-  return getJson<WorldEntry[]>("/api/worlds");
+  return getJson<WorldEntry[]>(apiPath("/api/worlds"));
 }
 
 /**
@@ -162,7 +212,7 @@ export function listWorlds(): Promise<WorldEntry[]> {
  * ```
  */
 export async function deleteWorld(id: string): Promise<void> {
-  const res = await fetch(`/api/worlds/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const res = await fetch(apiPath(`/api/worlds/${encodeURIComponent(id)}`), { method: "DELETE" });
   if (!res.ok) throw new Error(`/api/worlds/${id} → ${res.status}`);
 }
 
@@ -179,7 +229,7 @@ export async function deleteWorld(id: string): Promise<void> {
  * ```
  */
 export async function createWorld(name: string): Promise<WorldEntry> {
-  const res = await postJson("/api/worlds", { name });
+  const res = await postJson(apiPath("/api/worlds"), { name });
   if (!res.ok) throw new Error(`/api/worlds → ${res.status}`);
   return (await res.json()) as WorldEntry;
 }
@@ -211,7 +261,7 @@ export async function acceptInvite(code: string): Promise<WorldEntry | null> {
   // The code goes in the BODY: a URL is recorded by browser history, `Referer`,
   // proxy access logs, and the server's request-trace span, none of which a
   // live bearer credential may reach.
-  const res = await postJson("/api/invites/accept", { code });
+  const res = await postJson(apiPath("/api/invites/accept"), { code });
   if (!res.ok) return null;
   return (await res.json()) as WorldEntry;
 }

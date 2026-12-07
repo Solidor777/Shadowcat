@@ -7,3 +7,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
     disconnect(): void {}
   } as unknown as typeof ResizeObserver;
 }
+
+// jsdom has no layout and lacks scrollIntoView, which the preview pane calls when it opens. Real
+// scrolling is covered by Playwright.
+if (typeof Element !== "undefined" && typeof Element.prototype.scrollIntoView === "undefined") {
+  Element.prototype.scrollIntoView = (): void => {};
+}

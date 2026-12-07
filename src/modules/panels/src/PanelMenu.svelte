@@ -37,11 +37,15 @@
 
   // Menu items are a flat list per the WAI-ARIA Menu pattern: arrow keys move
   // DOM focus directly — no separate "activate" step, since a menuitem's own
-  // activation IS selecting it via Enter/Space/click. Escape here closes the
-  // MENU POPUP only — distinct from a floating PANEL's own Escape-to-close
-  // (wired in `DockviewEngine.#wireFloatingA11y` against the floating dialog
-  // element, unrelated to this popup).
+  // activation IS selecting it via Enter/Space/click. Escape closes the MENU
+  // POPUP only, through `menuKeyboard`'s coordinator registration (held for
+  // the component's mounted lifetime); a floating PANEL's own Escape-to-close
+  // is a separate registration made by `DockviewEngine.#wireFloatingA11y`.
   const menuKeyboard = createMenuKeyboard(() => itemEls, (returnFocus) => onClose(returnFocus));
+  $effect(() => {
+    menuKeyboard.activate();
+    return () => menuKeyboard.deactivate();
+  });
   /** Forwards a menu item's keydown to the shared APG menu-keyboard handler.
    * @param event The keydown event.
    * @param index The item's index within `items`.
@@ -58,12 +62,12 @@
   }
 </script>
 
-<div class="sc-panel-menu" role="menu">
+<div class="sc-panel-menu sc-enter-drop" role="menu">
   {#each items as item, i (item.cmd)}
     <button
       type="button"
       role="menuitem"
-      class="sc-panel-menu-item"
+      class="sc-panel-menu-item btn-ghost"
       data-testid="panel-menu-{item.cmd}"
       bind:this={itemEls[i]}
       onclick={() => onCommand(item.cmd)}
@@ -81,37 +85,37 @@
     display: flex;
     flex-direction: column;
     min-width: 9rem;
-    padding: 0.25rem;
+    // The menu is painted --surface-overlay, so a ghost item's default hover fill would match it.
+    --ghost-hover-fill: var(--surface-base);
+    padding: var(--space-1);
     border: 1px solid var(--border);
     border-radius: 0.375rem;
     background: var(--surface-overlay);
     box-shadow: var(--shadow-elevated);
   }
   .sc-panel-menu-hint {
-    margin-top: 0.25rem;
-    padding: 0.375rem 0.75rem 0.25rem;
+    margin-top: var(--gap-group);
+    padding: var(--space-1-5) 0.75rem 0.25rem;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--font-size-label);
   }
   .sc-panel-menu-item {
     /* Touch target floor (mobile invariant); comfortably above the 24px a11y floor too. */
     min-height: 36px;
     padding: 0 0.75rem;
-    border: none;
     border-radius: 0.25rem;
-    background: transparent;
     color: var(--text-primary);
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     text-align: left;
-    cursor: pointer;
 
-    &:hover {
-      background: var(--surface-base);
-    }
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
+    }
+
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
     }
   }
 </style>

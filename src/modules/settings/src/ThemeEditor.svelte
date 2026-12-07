@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import { randomUuid } from "@shadowcat/core";
   import {
     BUILTIN_THEMES,
     DEFAULT_THEME_ID,
     colorThemeTokenNames,
     contrastWarnings,
     getAppContext,
+    Select,
     theme,
     type ThemeTokenName,
   } from "@shadowcat/ui-kit";
@@ -29,7 +31,7 @@
    * every curated token to it in every built-in. */
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-  const existing = themeId !== null ? theme.customThemes[themeId] : undefined;
+  const existing = untrack(() => (themeId !== null ? theme.customThemes[themeId] : undefined));
 
   let name = $state(existing?.label ?? "");
   let base = $state(
@@ -174,7 +176,7 @@
    * ```
    */
   function save(): void {
-    const id = themeId ?? crypto.randomUUID();
+    const id = themeId ?? randomUuid();
     theme.saveCustom(id, { label: name.trim(), base, tokens: overrides });
     theme.setActive(`custom:${id}`);
     theme.clearPreview(previewOwner);
@@ -197,19 +199,20 @@
 </script>
 
 <section class="theme-editor">
-  <h3>{t("settings.theme.editor.heading")}</h3>
+  <h3 class="section-title">{t("settings.theme.editor.heading")}</h3>
   <label class="field">
     {t("settings.theme.editor.name")}
     <input type="text" bind:value={name} />
   </label>
-  <label class="field">
+  <div class="field">
     {t("settings.theme.editor.base")}
-    <select bind:value={base}>
-      {#each BUILTIN_THEMES as builtin (builtin.id)}
-        <option value={builtin.id}>{t(builtin.labelKey)}</option>
-      {/each}
-    </select>
-  </label>
+    <Select
+      label={t("settings.theme.editor.base")}
+      options={BUILTIN_THEMES.map((builtin) => ({ value: builtin.id, label: t(builtin.labelKey) }))}
+      value={base}
+      onchange={(next) => (base = next)}
+    />
+  </div>
   <div class="rows">
     {#each colorTokens as token (token)}
       <div class="row">
@@ -251,32 +254,29 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-2);
   }
-  .theme-editor h3 {
-    margin: 0;
-  }
   .field {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .rows {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     flex-wrap: wrap;
   }
   .token {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--gap-group);
     flex: 1;
   }
   .token-name {
     flex: 1;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-size-sm);
     color: var(--text-muted);
   }
@@ -288,7 +288,7 @@
   }
   .actions {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--gap-group);
   }
   input[type="color"] {
     width: 48px;
@@ -297,10 +297,11 @@
     border: 1px solid var(--border);
     background: none;
   }
-  input[type="text"],
-  select,
-  button {
-    min-height: 32px;
+  @media (pointer: fine) {
+    input[type="text"],
+    button {
+      min-height: 32px;
+    }
   }
   @media (pointer: coarse) {
     input[type="color"] {

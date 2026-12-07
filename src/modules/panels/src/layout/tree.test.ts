@@ -4,13 +4,19 @@
 import { describe, expect, it } from "vitest";
 import {
   applyOp,
+  clampZoneSize,
   defaultLayout,
+  layoutShape,
   locate,
+  placementForShape,
   placeNewRegistrations,
   prune,
+  SHORT_SCREEN_HEIGHT,
+  SHORT_SCREEN_MAIN_GROUP_SHARE,
   type LayoutOp,
   type PanelLayoutV1,
 } from "./tree";
+import { decodeLayout } from "./persist";
 
 const REGS = [
   { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
@@ -86,6 +92,74 @@ describe("placeNewRegistrations", () => {
     const l0 = defaultLayout([]);
     const l1 = placeNewRegistrations(l0, [{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
     expect(l1.compact.activeView).toBe("chat");
+  });
+
+  it("seeds a fresh compact view with the first panel the default layout opens, not the first registered", () => {
+    // Registration order puts closed panels (no placement) ahead of the docked chat.
+    const l = defaultLayout([
+      { id: "settings" },
+      { id: "game-settings" },
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+    ]);
+    expect(l.compact.order[0]).toBe("settings");
+    expect(l.compact.activeView).toBe("chat");
+  });
+
+  it("seeds a fresh compact view with a floating default when no panel is docked", () => {
+    const l = defaultLayout([
+      { id: "settings" },
+      { id: "notes", placement: { kind: "floating" } },
+    ]);
+    expect(l.compact.activeView).toBe("notes");
+  });
+
+  it("falls back to the first registered id when no default placement opens a panel", () => {
+    const l = defaultLayout([{ id: "settings" }, { id: "assets", placement: { kind: "minimized" } }]);
+    expect(l.compact.activeView).toBe("settings");
+  });
+
+  it("keeps a null activeView after every compact panel closed, when a later registration arrives", () => {
+    let l = defaultLayout([
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "assets", placement: { kind: "minimized" } },
+    ]);
+    l = applyOp(l, { op: "close", id: "chat" });
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact.activeView).toBeNull();
+    const l1 = placeNewRegistrations(l, [
+      { id: "chat" },
+      { id: "assets" },
+      { id: "actors", placement: { kind: "minimized" } },
+    ]);
+    expect(l1.compact.order).toEqual(["chat", "assets", "actors"]);
+    expect(l1.compact.activeView).toBeNull();
+  });
+
+  it("moves a fallback-seeded compact view to the first open panel that registers later", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    expect(l0.compact.activeView).toBe("settings");
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    expect(l1.compact.activeView).toBe("chat");
+  });
+
+  it("keeps a saved compact view when a later registration opens a panel", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    const source = { ...l0, compact: { activeView: "settings", order: ["settings", "chat"] } };
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }], source);
+    expect(l1.compact.activeView).toBe("settings");
+  });
+
+  it("keeps a saved all-closed compact view when a later registration would open a panel", () => {
+    const l0 = defaultLayout([]);
+    const source = { ...l0, compact: { activeView: null, order: ["chat", "settings"] } };
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "chat", placement: { kind: "docked", zone: "right" } }], source);
+    expect(l1.compact.activeView).toBeNull();
+  });
+
+  it("keeps the shown view when a later registration opens nothing", () => {
+    const l0 = defaultLayout([{ id: "settings" }]);
+    const l1 = placeNewRegistrations(l0, [{ id: "settings" }, { id: "notes" }]);
+    expect(l1.compact.activeView).toBe("settings");
   });
 });
 
@@ -472,6 +546,25 @@ describe("op: resizeZone / resizeGroup", () => {
   });
 });
 
+describe("op: collapseZone", () => {
+  it("sets and clears collapsed on a zone and keeps its size", () => {
+    const l = applyOp(base(), { op: "resizeZone", zone: "bottom", size: 300 });
+    const collapsed = applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: true });
+    expect(collapsed.expanded.zones.bottom.collapsed).toBe(true);
+    expect(collapsed.expanded.zones.bottom.size).toBe(300);
+    const expanded = applyOp(collapsed, { op: "collapseZone", zone: "bottom", collapsed: false });
+    expect(expanded.expanded.zones.bottom.collapsed).toBeFalsy();
+    expect(expanded.expanded.zones.bottom.size).toBe(300);
+  });
+
+  it("returns the same reference when the zone is already in the requested state", () => {
+    const l = base();
+    expect(applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: false })).toBe(l);
+    const collapsed = applyOp(l, { op: "collapseZone", zone: "bottom", collapsed: true });
+    expect(applyOp(collapsed, { op: "collapseZone", zone: "bottom", collapsed: true })).toBe(collapsed);
+  });
+});
+
 describe("op: resizeFloating", () => {
   it("updates an already-floating panel's rect in place (no detach/z churn)", () => {
     let l = base();
@@ -495,6 +588,58 @@ describe("op: resizeFloating", () => {
     const l = base();
     const l2 = applyOp(l, { op: "resizeFloating", id: "assets", rect: { x: 0, y: 0, w: 1, h: 1 } });
     expect(l2).toBe(l);
+  });
+});
+
+describe("compact view follows close and open", () => {
+  it("closing the shown panel moves activeView to the next open panel and keeps it in compact.order", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "assets" });
+    expect(l.compact.activeView).toBe("assets");
+    l = applyOp(l, { op: "open", id: "actors" });
+    l = applyOp(l, { op: "compactView", id: "assets" });
+    const order = [...l.compact.order];
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact.activeView).toBe("actors");
+    expect(l.compact.order).toEqual(order);
+  });
+
+  it("closing the shown panel falls back to the previous open panel when none follows it", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "settings" });
+    l = applyOp(l, { op: "compactView", id: "settings" });
+    l = applyOp(l, { op: "close", id: "settings" });
+    expect(l.compact.activeView).toBe("chat");
+  });
+
+  it("closing the only open panel leaves no shown view", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(l.compact.activeView).toBeNull();
+  });
+
+  it("closing a panel that is not the shown view leaves compact untouched", () => {
+    let l = base();
+    l = applyOp(l, { op: "open", id: "assets" });
+    l = applyOp(l, { op: "compactView", id: "chat" });
+    const compact = l.compact;
+    l = applyOp(l, { op: "close", id: "assets" });
+    expect(l.compact).toBe(compact);
+  });
+
+  it("opening a closed panel makes it the shown view again", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(l.compact.activeView).toBeNull();
+    l = applyOp(l, { op: "open", id: "chat" });
+    expect(l.compact.activeView).toBe("chat");
+    expect(locate(l, "chat").where).toBe("docked");
+  });
+
+  it("a closed panel is not re-placed by a registration sync", () => {
+    let l = base();
+    l = applyOp(l, { op: "close", id: "chat" });
+    expect(placeNewRegistrations(l, REGS)).toBe(l);
   });
 });
 
@@ -682,6 +827,59 @@ describe("floating default placement (sheets)", () => {
     const b = l.expanded.floating.find((f) => f.id === "sheet:b")!;
     expect(b.rect.x).toBeGreaterThan(a.rect.x);
     expect(b.rect.y).toBeGreaterThan(a.rect.y);
+  });
+});
+
+describe("floating placement size", () => {
+  it("opens at the given size, clamped to the container minus a 16px margin on every side", () => {
+    const l = applyOp(defaultLayout([]), {
+      op: "open",
+      id: "sheet:d1",
+      placement: { kind: "floating", size: { w: 760, h: 820 } },
+      container: { width: 1280, height: 800 },
+    });
+    const rect = l.expanded.floating[0].rect;
+    expect(rect.w).toBe(760);
+    expect(rect.h).toBe(768);
+    expect(rect.y).toBeGreaterThanOrEqual(16);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(800 - 16);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(1280 - 16);
+  });
+
+  it("clamps the width the same way", () => {
+    const l = applyOp(defaultLayout([]), {
+      op: "open",
+      id: "sheet:d1",
+      placement: { kind: "floating", size: { w: 760, h: 400 } },
+      container: { width: 500, height: 800 },
+    });
+    expect(l.expanded.floating[0].rect.w).toBe(468);
+    expect(l.expanded.floating[0].rect.x).toBe(16);
+  });
+
+  it("keeps the cascade offset when the window fits", () => {
+    let l = applyOp(defaultLayout([]), { op: "open", id: "a", placement: { kind: "floating", size: { w: 300, h: 300 } }, container: { width: 1280, height: 800 } });
+    l = applyOp(l, { op: "open", id: "b", placement: { kind: "floating", size: { w: 300, h: 300 } }, container: { width: 1280, height: 800 } });
+    const a = l.expanded.floating.find((f) => f.id === "a")!.rect;
+    const b = l.expanded.floating.find((f) => f.id === "b")!.rect;
+    expect(b.x - a.x).toBeGreaterThan(0);
+    expect(b.y - a.y).toBeGreaterThan(0);
+  });
+
+  it("without a size the base size is used", () => {
+    const l = applyOp(defaultLayout([]), { op: "open", id: "sheet:d1", placement: { kind: "floating" }, container: { width: 1280, height: 800 } });
+    expect(l.expanded.floating[0].rect.w).toBe(420);
+    expect(l.expanded.floating[0].rect.h).toBe(520);
+  });
+});
+
+describe("placeNewRegistrations after an explicit open", () => {
+  it("leaves a panel an open op already floated at that one floating entry", () => {
+    const opened = applyOp(defaultLayout([]), { op: "open", id: "sheet:d1", placement: { kind: "floating", size: { w: 500, h: 400 } } });
+    const placed = placeNewRegistrations(opened, [{ id: "sheet:d1", placement: { kind: "floating", size: { w: 500, h: 400 } } }]);
+    expect(placed.expanded.floating).toHaveLength(1);
+    expect(placed.expanded.floating[0].rect).toEqual(opened.expanded.floating[0].rect);
+    expect(placed.compact.order).toContain("sheet:d1");
   });
 });
 
@@ -895,5 +1093,250 @@ describe("op: updatePopoutGeometry", () => {
     l = applyOp(l, { op: "updatePopoutGeometry", key: "w1", rect: RECT });
     const l2 = applyOp(l, { op: "updatePopoutGeometry", key: "w1", rect: null });
     expect(l2.expanded.popouts[0].rect).toBeNull();
+  });
+});
+
+describe("docked open joins the zone's existing group as a tab", () => {
+  it("open of a closed panel adds a focused tab to the zone's first group instead of a new group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "settings" }]);
+    l = applyOp(l, { op: "open", id: "settings", placement: { kind: "docked", zone: "right" } });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["chat", "settings"], active: "settings", size: 1 }]);
+  });
+
+  it("three launcher opens stack as three tabs in one full-height group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    for (const id of ["assets", "actors", "settings"]) {
+      l = applyOp(l, { op: "open", id, placement: { kind: "docked", zone: "right" } });
+    }
+    expect(l.expanded.zones.right.groups).toHaveLength(1);
+    expect(l.expanded.zones.right.groups[0].tabs).toEqual(["chat", "assets", "actors", "settings"]);
+    expect(l.expanded.zones.right.groups[0].active).toBe("settings");
+  });
+
+  it("open into an empty zone still creates its first group", () => {
+    const l = applyOp(defaultLayout([{ id: "settings" }]), { op: "open", id: "settings", placement: { kind: "docked", zone: "right" } });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["settings"], active: "settings", size: 1 }]);
+  });
+
+  it("restore of a minimized panel joins the right zone's existing group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets", placement: { kind: "minimized" } }]);
+    l = applyOp(l, { op: "restore", id: "assets" });
+    expect(l.expanded.zones.right.groups).toEqual([{ tabs: ["chat", "assets"], active: "assets", size: 1 }]);
+  });
+
+  it("an explicit dock op with group \"new\" still opens a fresh group", () => {
+    let l = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }, { id: "assets", placement: { kind: "minimized" } }]);
+    l = applyOp(l, { op: "dock", id: "assets", zone: "right", group: "new" });
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"], ["assets"]]);
+  });
+});
+
+describe("defaultLayout for a viewport", () => {
+  const regs = [
+    { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+    { id: "assets", placement: { kind: "minimized" as const } },
+  ];
+
+  it("landscape: the right zone is about 30% of the width, so the stage keeps about 70%", () => {
+    const l = defaultLayout(regs, { width: 1920, height: 1080 });
+    expect(l.expanded.zones.right.size).toBe(576);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"]]);
+  });
+
+  it("landscape: the side zone never drops below 320 px", () => {
+    expect(defaultLayout(regs, { width: 1024, height: 640 }).expanded.zones.right.size).toBe(320);
+  });
+
+  it("landscape: the side zone never passes 640 px", () => {
+    expect(defaultLayout(regs, { width: 3840, height: 2160 }).expanded.zones.right.size).toBe(640);
+  });
+
+  it("portrait: right-docked panels land in the bottom zone, which is 35% of the height", () => {
+    const l = defaultLayout(regs, { width: 768, height: 1024 });
+    expect(l.expanded.zones.right.groups).toEqual([]);
+    expect(l.expanded.zones.bottom.groups.map((g) => g.tabs)).toEqual([["chat"]]);
+    expect(l.expanded.zones.bottom.size).toBe(358);
+  });
+
+  it("without a viewport the legacy zone sizes stay", () => {
+    expect(defaultLayout(regs).expanded.zones.right.size).toBe(320);
+  });
+});
+
+describe("layoutShape / placementForShape", () => {
+  it("is portrait only when the viewport is taller than wide", () => {
+    expect(layoutShape({ width: 768, height: 1024 })).toBe("portrait");
+    expect(layoutShape({ width: 1024, height: 768 })).toBe("landscape");
+    expect(layoutShape({ width: 800, height: 800 })).toBe("landscape");
+  });
+
+  it("portrait redirects every docked zone to bottom and leaves other kinds alone", () => {
+    expect(placementForShape({ kind: "docked", zone: "right" }, "portrait")).toEqual({ kind: "docked", zone: "bottom" });
+    expect(placementForShape({ kind: "docked", zone: "left" }, "portrait")).toEqual({ kind: "docked", zone: "bottom" });
+    expect(placementForShape({ kind: "floating" }, "portrait")).toEqual({ kind: "floating" });
+    expect(placementForShape(undefined, "portrait")).toBeUndefined();
+  });
+
+  it("landscape returns the placement unchanged", () => {
+    const p = { kind: "docked" as const, zone: "left" as const };
+    expect(placementForShape(p, "landscape")).toBe(p);
+  });
+});
+
+describe("clampZoneSize", () => {
+  it("caps a side zone at half the host width and keeps the zone minimum", () => {
+    expect(clampZoneSize("right", 960, { width: 1024, height: 768 })).toBe(512);
+    expect(clampZoneSize("right", 400, { width: 1920, height: 1080 })).toBe(400);
+    expect(clampZoneSize("left", 100, { width: 1920, height: 1080 })).toBe(320);
+    expect(clampZoneSize("right", 960, { width: 500, height: 800 })).toBe(320);
+  });
+
+  it("caps the bottom zone at half the host height and keeps its minimum", () => {
+    expect(clampZoneSize("bottom", 900, { width: 768, height: 1024 })).toBe(512);
+    expect(clampZoneSize("bottom", 100, { width: 768, height: 1024 })).toBe(240);
+  });
+});
+
+describe("docked placement groups", () => {
+  it("stacks groups by ascending order whatever the registration order", () => {
+    const l = defaultLayout([
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "options", placement: { kind: "docked", zone: "right", group: "tool-options", order: -10 } },
+      { id: "inspector", placement: { kind: "docked", zone: "right", group: "inspector", order: 100 } },
+    ]);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["options"], ["chat"], ["inspector"]]);
+  });
+
+  it("puts panels naming the same group into one group, and ungrouped panels into the main group", () => {
+    const l = defaultLayout([
+      { id: "a", placement: { kind: "docked", zone: "right", group: "tools" } },
+      { id: "chat", placement: { kind: "docked", zone: "right" } },
+      { id: "b", placement: { kind: "docked", zone: "right", group: "tools" } },
+      { id: "notes", placement: { kind: "docked", zone: "right", group: "main" } },
+    ]);
+    expect(l.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["a", "b"], ["chat", "notes"]]);
+  });
+
+  it("keeps a layout whose groups carry no key as one main group", () => {
+    const base = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    const next = placeNewRegistrations(base, [{ id: "chat" }, { id: "assets", placement: { kind: "docked", zone: "right" } }]);
+    expect(next.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat", "assets"]]);
+  });
+
+  it("inserts a late grouped registration above the existing main group", () => {
+    const base = defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }]);
+    const next = placeNewRegistrations(base, [
+      { id: "chat" },
+      { id: "options", placement: { kind: "docked", zone: "right", group: "tool-options", order: -10 } },
+    ]);
+    expect(next.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["options"], ["chat"]]);
+  });
+
+  it("keeps the group when the placement is mapped onto the portrait shape", () => {
+    expect(placementForShape({ kind: "docked", zone: "right", group: "tools", order: -1, startClosed: true }, "portrait")).toEqual({
+      kind: "docked",
+      zone: "bottom",
+      group: "tools",
+      order: -1,
+      startClosed: true,
+    });
+  });
+});
+
+describe("startClosed placement", () => {
+  const regs = [
+    { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+    { id: "inspector", placement: { kind: "docked" as const, zone: "right" as const, group: "inspector", order: 100, startClosed: true } },
+  ];
+
+  it("leaves a startClosed panel out of the default layout but records it as known", () => {
+    const l = defaultLayout(regs);
+    expect(locate(l, "inspector").where).toBe("closed");
+    expect(l.compact.order).toContain("inspector");
+    expect(placeNewRegistrations(l, regs)).toBe(l);
+  });
+
+  it("places the panel at its own placement once opened", () => {
+    const l = defaultLayout(regs);
+    const opened = applyOp(l, { op: "open", id: "inspector", placement: regs[1].placement });
+    expect(locate(opened, "inspector").where).toBe("docked");
+    expect(opened.expanded.zones.right.groups.map((g) => g.tabs)).toEqual([["chat"], ["inspector"]]);
+  });
+});
+
+/** Right-zone registrations: tool options above chat and the inspector below it, chat having no named group. */
+const RIGHT_ZONE_REGS = [
+  { id: "options", placement: { kind: "docked" as const, zone: "right" as const, group: "tool-options", order: -10 } },
+  { id: "chat", placement: { kind: "docked" as const, zone: "right" as const } },
+  { id: "inspector", placement: { kind: "docked" as const, zone: "right" as const, group: "inspector", order: 10 } },
+];
+
+/** Reads each right-zone group's tabs and size.
+ * @param l The layout to read.
+ * @returns One `{ tabs, size }` per right-zone group, top to bottom.
+ * @example
+ * ```
+ * rightGroups(defaultLayout([]));
+ * ```
+ */
+function rightGroups(l: PanelLayoutV1): { tabs: string[]; size: number }[] {
+  return l.expanded.zones.right.groups.map((g) => ({ tabs: g.tabs, size: g.size }));
+}
+
+describe("short-screen default split", () => {
+  it("gives the chat group two thirds of the right zone when the viewport is shorter than 700", () => {
+    const groups = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 600 }));
+    const chat = groups.find((g) => g.tabs.includes("chat"))!;
+    expect(chat.size).toBeCloseTo(2 / 3, 5);
+    for (const other of groups.filter((g) => g !== chat)) expect(other.size).toBeCloseTo(1 / 6, 5);
+    expect(groups).toHaveLength(3);
+  });
+
+  it("leaves the default sizes alone at 700 and taller", () => {
+    const short = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 699 }));
+    const edge = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 700 }));
+    const tall = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 1080 }));
+    expect(edge).toEqual(tall);
+    expect(edge.find((g) => g.tabs.includes("chat"))!.size).not.toBeCloseTo(2 / 3, 2);
+    expect(short.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
+  });
+
+  it("leaves the portrait shape alone", () => {
+    const portrait = defaultLayout(RIGHT_ZONE_REGS, { width: 400, height: 600 });
+    const taller = defaultLayout(RIGHT_ZONE_REGS, { width: 400, height: 900 });
+    expect(portrait.expanded.zones.right.groups).toEqual([]);
+    expect(portrait.expanded.zones.bottom.groups.map((g) => g.size)).toEqual(taller.expanded.zones.bottom.groups.map((g) => g.size));
+  });
+
+  it("gives the main group two thirds when the panels register after the layout was built", () => {
+    const viewport = { width: 1366, height: 600 };
+    const layout = placeNewRegistrations(defaultLayout([], viewport), RIGHT_ZONE_REGS, null, viewport);
+    const groups = rightGroups(layout);
+    expect(groups.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
+    expect(groups).toHaveLength(3);
+  });
+
+  it("keeps a dragged group size when a later registration joins an existing group", () => {
+    const viewport = { width: 1366, height: 600 };
+    let layout = defaultLayout(RIGHT_ZONE_REGS, viewport);
+    layout = applyOp(layout, { op: "resizeGroup", zone: "right", group: 1, size: 0.5 });
+    const before = rightGroups(layout).map((g) => g.size);
+    const joined = placeNewRegistrations(layout, [...RIGHT_ZONE_REGS, { id: "actors", placement: { kind: "docked" as const, zone: "right" as const } }], null, viewport);
+    expect(rightGroups(joined).map((g) => g.size)).toEqual(before);
+  });
+
+  it("never resizes a decoded layout", () => {
+    const viewport = { width: 1366, height: 600 };
+    let saved = defaultLayout(RIGHT_ZONE_REGS, viewport);
+    saved = applyOp(saved, { op: "resizeGroup", zone: "right", group: 1, size: 0.5 });
+    const known = new Set(RIGHT_ZONE_REGS.map((r) => r.id));
+    const { layout } = decodeLayout(saved, known, () => defaultLayout(RIGHT_ZONE_REGS, viewport));
+    expect(rightGroups(layout)).toEqual(rightGroups(saved));
+    expect(layout.expanded.zones.right.groups[1]!.size).toBe(0.5);
+  });
+
+  it("exports the thresholds", () => {
+    expect(SHORT_SCREEN_HEIGHT).toBe(700);
+    expect(SHORT_SCREEN_MAIN_GROUP_SHARE).toBe(2 / 3);
   });
 });

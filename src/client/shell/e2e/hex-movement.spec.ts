@@ -1,6 +1,7 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene, stageCanvas } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, stageCanvas, frameStage } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -9,9 +10,8 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-// Scene-space geometry for this test. The camera starts at `Camera`'s default offset (0,0)
-// scale 1 and nothing here pans or zooms, so a scene coordinate
-// is exactly a canvas-local pixel — identical in BOTH sessions regardless of how
+// Scene-space geometry for this test, in scene units. `frameStage` puts the scene origin at the
+// canvas corner in BOTH sessions, so the gestures land on the same scene points regardless of how
 // much of the viewport each one's panels consume.
 const WALL_X = 450;
 const WALL_Y0 = 60;
@@ -134,7 +134,7 @@ async function expectTokenX(page: Page, x: number, why: string): Promise<void> {
 // A non-GM's move is request-only and server-authoritative (`SceneEcs::pathfind` then
 // `Room::execute_move`; `Room::publish` runs no traversal/wall/mask geometry for a
 // non-GM at all). A rejection can therefore come from EITHER the presence/
-// ownership gate (`handle_pathfind`'s Step 0) or the router genuinely finding no route
+// ownership gate (`handle_pathfind`'s presence gate) or the router genuinely finding no route
 // (`PathFail::Unreachable`) or the executor refusing the resulting request — all indistinguishable
 // generic failures from the client. "The move never committed" alone would therefore also be
 // produced by an ownership regression, proving nothing about the wall specifically.
@@ -189,9 +189,9 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   await createAccount(gm, playerName, playerPassword);
   // Mint a player-role invite. The GM never names the account — the invitee redeems
   // the code from their own session — so this is the only seating path there is.
-  await gm.getByLabel("World role").selectOption("player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await mainButton(gm, "Create invite").click();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // --- Player session: a second browser context (separate cookie jar). ---
@@ -227,6 +227,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
         timeout: 30_000,
       },
     );
+    await frameStage(player);
 
     // AppContext's member roster is a session-start snapshot, so the GM must re-enter
     // the world for the freshly seated player to be assignable as a token owner.
@@ -235,23 +236,23 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", {
       timeout: 30_000,
     });
+    await frameStage(gm);
 
     // --- GM authors the scene through the real game-settings controls. ---
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await gm.getByLabel("Grid kind", { exact: true }).selectOption("hex");
+    await pickDropdown(gm.getByLabel("Grid kind", { exact: true }), "hex");
     // Unrestricted is what makes the rejection below attributable to the wall: the
     // visibility mask cannot reject in this mode, so `blocks_move` is the only gate left.
     // Set at the WORLD tier, which the scene inherits. The per-scene override control
     // cannot be used: a scene document's `engine.vision` is `null` until something
     // writes it, and `/engine/vision/movementRestriction` cannot descend through null.
-    await gm
-      .getByLabel("Movement restriction", { exact: true })
-      .selectOption("unrestricted");
+    await pickDropdown(gm
+      .getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     // Pin that it persisted. Silently falling back to `Visible` would move the rejection
     // below onto the visibility mask, re-entering the very ambiguity the control leg closes —
     // and on a lit scene the control leg would still pass, so nothing else would catch it.
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue(
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
       "unrestricted",
     );
     await gm.getByTestId("launcher-trigger").click();
@@ -283,7 +284,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     const pick = gm.getByTestId("picker-asset").first();
     await expect(pick).toBeVisible({ timeout: 10_000 });
     await pick.click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", {
       timeout: 15_000,
     });
@@ -309,32 +310,32 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // `onPointerMove`, then the `onPointerUp` flush), but both carry the identical full
     // displacement, so nothing partial can commit.
     await assertCanvasFitsGestures(gm);
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y0 }, { x: BOX_X0, y: WALL_Y1 }); // left
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y0 }); // top
-    await dragScene(gm, { x: WALL_X, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y1 }); // right
-    await dragScene(gm, { x: BOX_X0, y: WALL_Y1 }, { x: WALL_X, y: WALL_Y1 }); // bottom
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y0 }, { x: BOX_X0, y: WALL_Y1 }); // left
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y0 }); // top
+    await dragAt(gm, { x: WALL_X, y: WALL_Y0 }, { x: WALL_X, y: WALL_Y1 }); // right
+    await dragAt(gm, { x: BOX_X0, y: WALL_Y1 }, { x: WALL_X, y: WALL_Y1 }); // bottom
     await expect(stageHost(gm)).toHaveAttribute("data-wall-count", "4", {
       timeout: 15_000,
     });
 
-    // Hand the token to the player. The per-token override lives in the Actors panel
+    // Hand the token to the player. The per-token override lives in the inspector
     // and needs the token selected, which is the select tool's job.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
-    await clickScene(gm, { x: PLACE_X, y: TOKEN_Y });
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
+    await activateTool(gm, "select");
+    await clickAt(gm, { x: PLACE_X, y: TOKEN_Y });
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({
       timeout: 15_000,
     });
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
 
     // Happens-before barrier: the GM nudges the token and waits for the PLAYER to see it.
     // Frames arrive in sequence order on one socket, so once the player has rendered this
     // move it has necessarily already applied the ownership write that preceded it — the
     // player's drags below cannot race ahead of their own authorization.
-    await dragScene(
+    await dragAt(
       gm,
       { x: PLACE_X, y: TOKEN_Y },
       { x: HANDOFF_X, y: TOKEN_Y },
@@ -350,11 +351,11 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // write of its own, so every value it shows came back from the server.
     await watchPositions(gm);
     await watchPositions(player);
-    await player.getByTestId("tool-select").click();
+    await activateTool(player, "select");
 
     // --- Control leg: a LEGAL drag by the same player, same token, same session. ---
     await assertCanvasFitsGestures(player);
-    await dragScene(
+    await dragAt(
       player,
       { x: HANDOFF_X, y: TOKEN_Y },
       { x: LEGAL_X, y: TOKEN_Y },
@@ -373,7 +374,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
 
     // --- Rejected leg: the same drag, but across the wall (now a closed box — see above). ---
     const pathfindsBeforeIllegalDrag = pathfindCount();
-    await dragScene(
+    await dragAt(
       player,
       { x: LEGAL_X, y: TOKEN_Y },
       { x: ILLEGAL_X, y: TOKEN_Y },
@@ -406,7 +407,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
 
     // Second sync barrier: a legal move the GM observes. Once it lands, the rejected
     // move's round trip is provably complete, so the authoritative log below is final.
-    await dragScene(
+    await dragAt(
       player,
       { x: LEGAL_X, y: TOKEN_Y },
       { x: SETTLE_X, y: TOKEN_Y },
@@ -436,10 +437,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // Panel-open is not instant under a session this long (many panels stay
     // mounted); wait for the control to be VISIBLE before asserting its value,
     // with its own generous budget.
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toBeVisible({
+    await expect(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue(
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
       "unrestricted",
     );
   } finally {

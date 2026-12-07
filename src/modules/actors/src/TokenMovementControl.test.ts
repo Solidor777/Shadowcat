@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildActorDoc,
@@ -36,7 +36,7 @@ function linkedSetup(overrides?: TokenEngine["overrides"]) {
 describe("TokenMovementControl", () => {
   it("renders nothing for a raw token, an instanced token, or when canEdit refuses", () => {
     const raw = buildTokenDoc("w1", "scene1", {
-      x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null,
+      x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: null, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false,
     }, "tok-raw");
     render(TokenMovementControl, {
       context: setAppContextForTest({ documents: storeWith(raw), dispatchIntent: vi.fn(), canEdit: () => true }),
@@ -64,12 +64,12 @@ describe("TokenMovementControl", () => {
       context: setAppContextForTest({ documents: linkedSetup(), dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    const select = screen.getByTestId("token-movement-mode") as HTMLSelectElement;
-    expect(select.value).toBe("inherit");
+    const select = screen.getByTestId("token-movement-mode");
+    expect(selectedLabel(select)).toBe("actors.movementInherit");
     // The inherited resolved set is displayed (read-only) in inherit mode.
     expect(screen.getByTestId("movement-inherited").textContent).toContain("flying");
 
-    await fireEvent.change(select, { target: { value: "custom" } });
+    await pickOption(select, "actors.movementCustom");
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -78,7 +78,7 @@ describe("TokenMovementControl", () => {
           {
             path: "/engine/overrides",
             old: null, // the RAW stored overrides object (absent on a fresh linked token)
-            new: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying"] , aura: null, sound: null, vfx: null },
+            new: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying"] , aura: null, sound: null, vfx: null, disposition: null },
           },
         ],
       },
@@ -99,23 +99,23 @@ describe("TokenMovementControl", () => {
   });
 
   it("a stored empty override list reads as custom (wholesale 'no movement tags', not inherit)", () => {
-    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: [] , aura: null, sound: null, vfx: null });
+    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: [] , aura: null, sound: null, vfx: null, disposition: null });
     render(TokenMovementControl, {
       context: setAppContextForTest({ documents, dispatchIntent: vi.fn(), canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-movement-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-movement-mode"))).toBe("actors.movementCustom");
   });
 
   it("the tag editor commits whole-payload override writes with the raw stored old", async () => {
     const dispatchIntent = vi.fn();
     const prior = ["flying"];
-    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: prior , aura: null, sound: null, vfx: null });
+    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: prior , aura: null, sound: null, vfx: null, disposition: null });
     render(TokenMovementControl, {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    expect((screen.getByTestId("token-movement-mode") as HTMLSelectElement).value).toBe("custom");
+    expect(selectedLabel(screen.getByTestId("token-movement-mode"))).toBe("actors.movementCustom");
     await fireEvent.click(screen.getByTestId("movement-toggle-incorporeal"));
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
@@ -124,8 +124,8 @@ describe("TokenMovementControl", () => {
         changes: [
           {
             path: "/engine/overrides",
-            old: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: prior , aura: null, sound: null, vfx: null },
-            new: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying", "incorporeal"] , aura: null, sound: null, vfx: null },
+            old: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: prior , aura: null, sound: null, vfx: null, disposition: null },
+            new: { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying", "incorporeal"] , aura: null, sound: null, vfx: null, disposition: null },
           },
         ],
       },
@@ -134,12 +134,12 @@ describe("TokenMovementControl", () => {
 
   it("switching back to inherit clears the override (movement: null)", async () => {
     const dispatchIntent = vi.fn();
-    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying"] , aura: null, sound: null, vfx: null });
+    const documents = linkedSetup({ name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: ["flying"] , aura: null, sound: null, vfx: null, disposition: null });
     render(TokenMovementControl, {
       context: setAppContextForTest({ documents, dispatchIntent, canEdit: () => true }),
       props: { tokenId: "tok1" },
     });
-    await fireEvent.change(screen.getByTestId("token-movement-mode"), { target: { value: "inherit" } });
+    await pickOption(screen.getByTestId("token-movement-mode"), "actors.movementInherit");
     const call = dispatchIntent.mock.calls.at(-1)![0] as WireOperation[];
     if (call[0].op !== "update") throw new Error("expected update");
     expect(call[0].changes[0].new).toMatchObject({ movement: null });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, Icon, ICONS, scrollFade } from "@shadowcat/ui-kit";
   import type { UploadQueue } from "./uploadQueueModel.svelte";
 
   let {
@@ -15,24 +15,24 @@
 </script>
 
 {#if visible}
-  <div class="upload-queue" data-testid="upload-queue">
-    {#each queue.entries as e, i (e)}
+  <div class="upload-queue" data-testid="upload-queue" use:scrollFade>
+    {#each queue.entries as e (e.id)}
       <div class="entry" data-testid="upload-entry" data-status={e.status}>
         <span class="name">{e.file.name}</span>
         {#if e.status === "uploading" || e.status === "queued"}
           <progress max={e.total} value={e.sent}></progress>
-          <button type="button" data-testid={"upload-cancel-" + i} onclick={() => queue.cancel(i)}>
+          <button type="button" data-testid={"upload-cancel-" + e.id} onclick={() => queue.cancel(e.id)}>
             {t("assetBrowser.pickCancel")}
           </button>
         {:else if e.status === "error"}
           <span class="error">{e.error}</span>
-          <button type="button" data-testid={"upload-retry-" + i} onclick={() => queue.retry(i)}>
+          <button type="button" data-testid={"upload-retry-" + e.id} onclick={() => queue.retry(e.id)}>
             {t("assetBrowser.uploadRetry")}
           </button>
         {:else if e.error}
           <span class="warn">{t("assetBrowser.uploadPartial")}</span>
         {:else}
-          <span class="ok">✓</span>
+          <span class="ok"><Icon svg={ICONS.check} label={t("assetBrowser.uploadDone")} /></span>
         {/if}
       </div>
     {/each}
@@ -45,13 +45,13 @@
     max-height: 8rem;
     overflow-y: auto;
     border-top: 1px solid var(--border);
-    padding: 0.25rem 0.375rem;
-    font-size: 0.8rem;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--font-size-label);
   }
   .entry {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: var(--gap-group);
     min-height: 1.75rem;
     .name {
       flex: 1;

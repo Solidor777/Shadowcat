@@ -1,7 +1,10 @@
-//! `GET /api/worlds/{id}/snapshot`: the cold-start bootstrap endpoint that replaces full
-//! event replay from seq 1. Exercises the HTTP surface directly (not `data::repository`) so
-//! a redaction or seq-reporting regression at the route itself is caught here, mirroring
-//! `assets.rs`'s rationale for testing through the route rather than the repository.
+//! `GET /api/worlds/{id}/snapshot`: the cold-start bootstrap endpoint that replaces full event
+//! replay from seq 1.
+//!
+//! The tests exercise the HTTP surface directly (not `data::repository`) so a redaction or
+//! seq-reporting regression at the route itself is caught here, mirroring the `assets` integration
+//! test's rationale for testing
+//! through the route rather than the repository.
 
 use shadowcat_test_support as common;
 
@@ -17,7 +20,7 @@ fn doc_json(
     property_overrides: serde_json::Value,
 ) -> serde_json::Value {
     serde_json::json!({
-        "id": uuid::Uuid::from_u128(id),
+        "id": shadowcat_test_support::test_doc_id(id),
         "scope": { "kind": "world", "world_id": world },
         "doc_type": doc_type,
         "schema_version": 1,
@@ -45,7 +48,7 @@ async fn snapshot_spans_multiple_doc_types_and_redacts_per_recipient() {
         1,
         "actor",
         Some(serde_json::json!({
-            "displayName": "Test", "visual": { "kind": "image", "asset": "a.png" },
+            "displayName": "Test", "visual": { "kind": "image", "asset": "11111111-1111-1111-1111-111111111111" },
             "size": { "w": 1.0, "h": 1.0 }, "shape": "square",
             "faction": null, "conditions": [], "prototype": true
         })),
@@ -178,4 +181,108 @@ async fn snapshot_seq_reflects_the_latest_commit() {
         .await
         .unwrap();
     assert_eq!(after["seq"], 1, "seq reflects the single commit just made");
+}
+
+/// A wall's stored role floor follows its scene's `walls_visible` flag, so the snapshot a player
+/// bootstraps from carries the wall only while the flag is `true`; the GM's snapshot always does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn snapshot_withholds_walls_from_a_player_unless_the_scene_shows_walls() {
+    let h = common::spawn().await;
+    let (_player_id, player_cookie) = h.add_player("p").await;
+
+    let scene = doc_json(
+        h.world,
+        10,
+        "scene",
+        Some(serde_json::json!({
+            "grid": { "kind": "square", "size": 100.0 }, "background": null
+        })),
+        serde_json::json!({}),
+        serde_json::json!({}),
+    );
+    let mut wall = doc_json(
+        h.world,
+        11,
+        "wall",
+        Some(serde_json::json!({
+            "seg": { "x1": 0.0, "y1": 0.0, "x2": 100.0, "y2": 0.0 },
+            "blocksMove": true
+        })),
+        serde_json::json!({}),
+        serde_json::json!({}),
+    );
+    wall["parent_id"] = scene["id"].clone();
+    for doc in [&scene, &wall] {
+        let res = h
+            .client
+            .post(format!(
+                "http://{}/api/worlds/{}/documents",
+                h.addr, h.world
+            ))
+            .json(doc)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
+    }
+
+    let snapshot_has_wall = |cookie: Option<String>| {
+        let url = format!("http://{}/api/worlds/{}/snapshot", h.addr, h.world);
+        let client = h.client.clone();
+        let wall_id = wall["id"].clone();
+        async move {
+            let mut req = client.get(url);
+            if let Some(c) = cookie {
+                req = req.header("cookie", c);
+            }
+            let body: serde_json::Value = req.send().await.unwrap().json().await.unwrap();
+            body["documents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["id"] == wall_id)
+        }
+    };
+    let set_flag = |old: serde_json::Value, new: serde_json::Value| {
+        let url = format!(
+            "http://{}/api/documents/{}",
+            h.addr,
+            scene["id"].as_str().unwrap()
+        );
+        let client = h.client.clone();
+        async move {
+            let res = client
+                .patch(url)
+                .json(&serde_json::json!({
+                    "changes": [{ "path": "/engine/wallsVisible", "old": old, "new": new }]
+                }))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
+        }
+    };
+
+    assert!(
+        snapshot_has_wall(None).await,
+        "the GM always receives the wall"
+    );
+    assert!(
+        !snapshot_has_wall(Some(player_cookie.clone())).await,
+        "a player is not sent a wall while the scene does not show walls"
+    );
+    set_flag(serde_json::Value::Null, serde_json::json!(true)).await;
+    assert!(
+        snapshot_has_wall(Some(player_cookie.clone())).await,
+        "a player is sent the wall once the scene shows walls"
+    );
+    set_flag(serde_json::json!(true), serde_json::json!(false)).await;
+    assert!(
+        !snapshot_has_wall(Some(player_cookie)).await,
+        "a player is no longer sent the wall once the scene hides walls again"
+    );
+    assert!(
+        snapshot_has_wall(None).await,
+        "the GM still receives the wall"
+    );
 }

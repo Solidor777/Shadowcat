@@ -7,7 +7,7 @@
   // there is no suppress mode: an EMPTY custom list already reads as "this token has no
   // senses" (wholesale replacement with no entries).
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, VisionAssignmentsEditor } from "@shadowcat/ui-kit";
+  import { getAppContext, VisionAssignmentsEditor, Select } from "@shadowcat/ui-kit";
   import { resolveTokenActor, resolveVisionModes, buildUpdate, type WireDocument, type TokenEngine, type TokenOverrides, type VisionAssignment, type VisionMode } from "@shadowcat/core";
 
   const ctx = getAppContext();
@@ -73,7 +73,7 @@
     const tok = token;
     if (!tok || !editable) return;
     const cur = engine?.overrides ?? null;
-    const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null , aura: null, sound: null, vfx: null };
+    const base: TokenOverrides = cur ?? { name: null, visual: null, size: null, shape: null, vision: null, light: null, movement: null , aura: null, sound: null, vfx: null, disposition: null };
     ctx.dispatchIntent([buildUpdate(tok.id, [{ path: "/engine/overrides", old: cur, value: { ...base, vision: next } }])]);
   }
 
@@ -94,17 +94,19 @@
 
 {#if token && linked && editable}
   <div class="token-vision">
-    <label>
+    <div>
       {t("actors.tokenVision")}
-      <select
-        data-testid="token-vision-mode"
+      <Select
+        testid="token-vision-mode"
+        label={t("actors.tokenVision")}
+        options={[
+          { value: "inherit", label: t("actors.visionInherit") },
+          { value: "custom", label: t("actors.visionCustom") },
+        ]}
         value={mode}
-        onchange={(e) => chooseMode(e.currentTarget.value)}
-      >
-        <option value="inherit">{t("actors.visionInherit")}</option>
-        <option value="custom">{t("actors.visionCustom")}</option>
-      </select>
-    </label>
+        onchange={chooseMode}
+      />
+    </div>
     {#if mode === "custom" && rawOverride}
       <VisionAssignmentsEditor value={rawOverride} {modes} onCommit={(next) => setOverride(next)} />
     {/if}
@@ -115,9 +117,6 @@
   .token-vision {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-  }
-  .token-vision select {
-    min-height: 44px;
+    gap: var(--gap-group);
   }
 </style>

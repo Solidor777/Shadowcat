@@ -1,5 +1,7 @@
-import { test, expect, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
+import { latchAttributeMax } from "./attribute-latch";
 import { clickScene } from "./stage-gestures";
 
 // A 1×1 PNG used as token art (same fixture `hex-movement.spec.ts`/`assets.spec.ts` use).
@@ -46,9 +48,9 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await mainButton(gm, "Create invite").click();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // Token art, then the animated effect — the effect asset additionally takes the
@@ -79,12 +81,12 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
   await gm.getByTestId("asset-pick-dialog").getByRole("button", { name: "tok.png" }).click();
   await gm.getByTestId("pick-confirm").click();
   await form.getByLabel("VFX", { exact: true }).check();
-  await form.getByLabel("VFX asset").selectOption({ label: "anim.webp" });
+  await pickDropdown(form.getByLabel("VFX asset"), { label: "anim.webp" });
   await form.getByRole("button", { name: "Create actor" }).click();
 
-  // Select the actor row (its name button) so the place tool stamps a token of it. The name
+  // Select the actor row (its portrait button) so the place tool stamps a token of it. The name
   // also appears in hidden selects (e.g. the composer's), so match the row's button, not text.
-  await gm.getByRole("button", { name: "Torchbearer" }).click();
+  await gm.getByRole("button", { name: "Select Torchbearer", exact: true }).click();
   await gm.getByTestId("tool-place").click();
   await clickScene(gm, { x: 200, y: 300 });
   await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
@@ -121,9 +123,14 @@ test("emitter playback and the FX scene tool are visible to both GM and player; 
     await player.getByTestId("pick-confirm").click();
     await expect(player.getByTestId("fx-preview")).toBeVisible({ timeout: 10_000 });
     await player.getByTestId("scene-tool-vfx").click();
+    // The one-shot is counted only while it plays (a 4-frame, 100 ms/frame asset lives ~400 ms),
+    // which a polled `toHaveAttribute("2")` can straddle between two polls; latch the peak on both
+    // stages before firing instead.
+    const playerPeak = await latchAttributeMax(stageHost(player), "data-vfx-count");
+    const gmPeak = await latchAttributeMax(stageHost(gm), "data-vfx-count");
     await clickScene(player, { x: 600, y: 300 });
-    await expect(stageHost(player)).toHaveAttribute("data-vfx-count", "2", { timeout: 15_000 });
-    await expect(stageHost(gm)).toHaveAttribute("data-vfx-count", "2", { timeout: 15_000 });
+    await expect.poll(() => playerPeak.max(), { timeout: 15_000 }).toBe(2);
+    await expect.poll(() => gmPeak.max(), { timeout: 15_000 }).toBe(2);
 
     // The one-shot is transient BY DESIGN (removed when its animation completes): let it
     // run out on both stages before the toggle flow, so every later assertion pins a STABLE

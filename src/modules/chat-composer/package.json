@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "dependencies": {
     "@shadowcat/core": "workspace:*",
+    "@shadowcat/module-settings": "workspace:*",
     "@shadowcat/ui-kit": "workspace:*",
     "@shadowcat/types": "workspace:^"
   },

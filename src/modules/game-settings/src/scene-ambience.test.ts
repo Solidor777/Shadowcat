@@ -125,3 +125,17 @@ describe("scene ambience picker", () => {
     ]);
   });
 });
+
+describe("scene ambience heading", () => {
+  it("the ambience title is a level-4 heading, one level below the page's level-3 title", () => {
+    const scene = buildSceneDoc("w1", {}, "scene1");
+    const ws = buildWorldSettingsDoc("w1", { activeScene: "scene1" }, "ws1");
+    render(GameSettingsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(scene, ws) }),
+    });
+    expect(screen.getByRole("heading", { level: 2, name: "gameSettings.title" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "All settings" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 4, name: "gameSettings.scene.ambienceTitle" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 5 })).toBeNull();
+  });
+});

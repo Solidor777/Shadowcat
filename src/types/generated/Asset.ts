@@ -20,7 +20,7 @@ import type { SheetMeta } from "./SheetMeta";
  *     content_type: "image/webp".into(),
  *     byte_size: 10,
  *     created_by: None,
- *     created_at: 42,
+ *     modified_at: 42,
  *     version: 1,
  *     folder_id: None,
  *     tags: vec![],
@@ -30,7 +30,7 @@ import type { SheetMeta } from "./SheetMeta";
  * // `sort_key_of` derives its output from the asset's fields; it is not a value
  * // the literal above assigns directly.
  * assert_eq!(sort_key_of(&asset, AssetSort::Name), "map.png");
- * assert_eq!(sort_key_of(&asset, AssetSort::Created), "42");
+ * assert_eq!(sort_key_of(&asset, AssetSort::Modified), "42");
  * ```
  */
 export type Asset = { 
@@ -63,9 +63,10 @@ byte_size: bigint,
  */
 created_by: string | null, 
 /**
- * Upload time, Unix epoch milliseconds.
+ * Unix epoch milliseconds of the last upload or file replace; renames, tags, moves and
+ * favourites do not change it.
  */
-created_at: bigint, 
+modified_at: bigint, 
 /**
  * Bumped on every replace; backs the ETag and the resync source of truth.
  */

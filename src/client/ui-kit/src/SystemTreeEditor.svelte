@@ -10,7 +10,7 @@
   // disables every control; the server stays authoritative.
   // INVARIANT: `doc` must be sourced from `ctx.documents` (the optimistic view), never
   // `ctx.store` (the rollback base) — otherwise every OCC pre-image read here is stale and
-  // edits spuriously conflict [[render-from-optimistic-view]].
+  // edits spuriously conflict.
   let { doc, basePath, root, readOnly }: {
     /** The document edits dispatch against. Must come from the optimistic view (see the
      * INVARIANT above); the editor never reads or writes this itself, only forwards it. */
@@ -258,14 +258,14 @@
 </ul>
 
 <style lang="scss">
-  .tree { list-style: none; margin: 0; padding-left: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
-  .node { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
-  .key { font-family: monospace; opacity: 0.8; }
+  .tree { list-style: none; margin: 0; padding-left: var(--space-2); display: flex; flex-direction: column; gap: var(--gap-row); }
+  .node { display: flex; align-items: center; gap: var(--gap-group); flex-wrap: wrap; }
+  .key { font-family: var(--font-mono); opacity: 0.8; }
   input.key { max-width: 12ch; }
   .null { opacity: 0.6; font-style: italic; }
   .error { color: var(--danger); width: 100%; margin: 0; }
-  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .remove { min-width: 24px; min-height: 24px; border: 1px solid var(--border); border-radius: var(--radius-1); background: var(--surface-raised); }
+  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .remove { min-width: 24px; min-height: 24px; border-radius: var(--radius-1); }
   @media (pointer: coarse) { .remove, .add button { min-height: 44px; min-width: 44px; } }
   .node input {
     @media (pointer: coarse) {

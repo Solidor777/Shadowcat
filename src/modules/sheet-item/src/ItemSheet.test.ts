@@ -54,10 +54,10 @@ describe("ItemSheet dice roll-to-chat", () => {
   it("posts /roll to chat for a dice-notation field value", async () => {
     const sent: unknown[] = [];
     const documents = storeWith({ name: "Sword", damage: "1d8+2" });
-    const context = setAppContextForTest({ documents, chat: { send: (o) => { sent.push(o); return Promise.resolve(); }, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() }, canEdit: () => true });
+    const context = setAppContextForTest({ documents, chat: { send: (o) => { sent.push(o); return Promise.resolve(); }, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() }, canEdit: () => true });
     // Roll buttons carry no aria-label (their visible text "key: formula" is a distinct,
     // per-item-unique accessible name, unlike a shared static label) — locate by that text.
-    const { getByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
     await fireEvent.click(getByRole("button", { name: "damage: 1d8+2" }));
     expect(sent).toEqual([{ channel: "general", content: "/roll 1d8+2" }]);
   });
@@ -65,7 +65,7 @@ describe("ItemSheet dice roll-to-chat", () => {
   it("disables the roll button when no channel-registry doc exists", () => {
     const documents = storeWith({ name: "Sword", damage: "1d8+2" }, { seedChannel: false });
     const context = setAppContextForTest({ documents, canEdit: () => true });
-    const { getByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
     expect((getByRole("button", { name: "damage: 1d8+2" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -73,7 +73,7 @@ describe("ItemSheet dice roll-to-chat", () => {
     const calls: unknown[] = [];
     const documents = storeWith({ name: "Sword" });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
-    const { getByLabelText } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByLabelText("sheetItem.name"), { target: { value: "Axe" } });
     expect(calls).toEqual([[{ op: "update", doc_id: "i1", changes: [{ path: "/name", old: "Sword", new: "Axe" }] }]]);
   });
@@ -97,7 +97,7 @@ describe("ItemSheet dice roll-to-chat", () => {
       });
     };
     const context = setAppContextForTest({ documents, dispatchIntent, canEdit: () => true });
-    const { getByLabelText } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system", close: () => {} }, context });
+    const { getByLabelText } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
 
     await fireEvent.change(getByLabelText("sheetItem.name"), { target: { value: "Axe" } });
     await fireEvent.change(getByLabelText("sheetItem.name"), { target: { value: "Battle Axe" } });
@@ -118,7 +118,7 @@ describe("ItemSheet dice roll-to-chat", () => {
     const documents = storeWithEmbeddedItem("Aria the Wizard", { name: "Wand of Fire" });
     const context = setAppContextForTest({ documents, dispatchIntent: (ops) => calls.push(ops), canEdit: () => true });
     const { getByLabelText } = render(ItemSheet, {
-      props: { docId: "a1", systemPrefix: "/embedded/item/0/system", close: () => {} },
+      props: { docId: "a1", systemPrefix: "/embedded/item/0/system" },
       context,
     });
 
@@ -132,5 +132,30 @@ describe("ItemSheet dice roll-to-chat", () => {
     expect(calls).toEqual([
       [{ op: "update", doc_id: "a1", changes: [{ path: "/embedded/item/0/name", old: "Wand of Fire", new: "Staff of Fire" }] }],
     ]);
+  });
+});
+
+describe("ItemSheet primary button", () => {
+  it("item sheet has no primary button", () => {
+    const documents = storeWith({ name: "Sword", damage: "1d8+2" });
+    const context = setAppContextForTest({ documents, canEdit: () => true });
+    const { container, getByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
+    expect(getByRole("button", { name: "damage: 1d8+2" })).toBeTruthy();
+    expect(container.querySelectorAll(".btn-primary").length).toBe(0);
+  });
+});
+
+describe("ItemSheet landmarks", () => {
+  it("has no header element, so no banner landmark nests in the dialog", () => {
+    const context = setAppContextForTest({ documents: storeWith({ name: "Sword" }), canEdit: () => true });
+    const { container } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.querySelector("div.sheet-header")).not.toBeNull();
+  });
+
+  it("renders no close control of its own; the panel frame owns closing", () => {
+    const context = setAppContextForTest({ documents: storeWith({ name: "Sword" }), canEdit: () => true });
+    const { queryByRole } = render(ItemSheet, { props: { docId: "i1", systemPrefix: "/system" }, context });
+    expect(queryByRole("button", { name: /close/i })).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
-import { test, expect, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
+import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
-import { clickScene, dragScene } from "./stage-gestures";
+import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
+import { pickDropdown, expectDropdownValue } from "./dropdown-support";
 
 // Multi-level authoring, viewing and teleport e2e: a GM authors two floors on the world's
 // single (default, unnamed) scene via LevelsEditor, places a player-owned token on the lower
@@ -95,7 +96,7 @@ async function uploadAsset(page: Page, filename: string, expectedCount: number):
 
 /** Opens the scene browser, opens the single default scene's `LevelsEditor`, authors two floors
  * ("Ground" [0,10) with `ground-bg.png`, "Upper" [10,20) with `upper-bg.png`), and returns their
- * server-assigned ids. `LevelsEditor.addLevel` generates a `crypto.randomUUID()` id with no
+ * server-assigned ids. `LevelsEditor.addLevel` generates a `randomUuid()` id with no
  * authorable override, so the ids are read back off each row's own `data-level-id` attribute
  * rather than assumed.
  * @param gm The GM's page.
@@ -104,7 +105,8 @@ async function uploadAsset(page: Page, filename: string, expectedCount: number):
 async function authorTwoLevels(gm: Page): Promise<{ groundId: string; upperId: string }> {
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-scene-browser:panel").click();
-  await gm.getByTestId("levels-toggle").first().click();
+  await gm.getByRole("button", { name: "Scene actions" }).first().click();
+  await gm.getByTestId("context-menu-item-levels").click();
   const editor = gm.getByTestId("levels-editor");
   await expect(editor).toBeVisible();
 
@@ -164,9 +166,9 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await gm.getByLabel("World role").selectOption("player");
-  await gm.getByRole("button", { name: "Create invite" }).click();
-  const code = await gm.getByLabel("Invite code").inputValue();
+  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await mainButton(gm, "Create invite").click();
+  const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
 
   // --- Player session: a second browser context ---
@@ -180,11 +182,18 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(stageHost(player)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(player);
+
+    // Levels is a GM-only rail tool: the GM's rail has the button, the player's rail does not.
+    await expect(gm.getByTestId("tool-levels")).toBeVisible();
+    await expect(player.getByTestId("tool-select")).toBeVisible();
+    await expect(player.getByTestId("tool-levels")).toHaveCount(0);
 
     // Member roster is a session-start snapshot; the GM re-enters so the player appears.
     await gm.getByRole("button", { name: /leave world/i }).click();
     await gm.getByRole("button", { name: new RegExp(worldName) }).click();
     await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+    await frameStage(gm);
 
     await disableSnap(gm);
     // The player's token is a raw asset placement (no linked/instanced actor), so it carries no
@@ -195,8 +204,8 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // needs no vision/lighting authoring, so unrestricted movement is the correct setup here too.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await gm.getByLabel("Movement restriction", { exact: true }).selectOption("unrestricted");
-    await expect(gm.getByLabel("Movement restriction", { exact: true })).toHaveValue("unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 
@@ -220,16 +229,15 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     const tokenPick = gm.getByTestId("picker-asset").first();
     await expect(tokenPick).toBeVisible({ timeout: 10_000 });
     await tokenPick.click();
-    await clickScene(gm, PLAYER_START);
+    await clickAt(gm, PLAYER_START);
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
-    // Hand the placed token to the player: select it, then set its owner through the actors
-    // panel.
+    // Hand the placed token to the player: select it, then set its owner through the inspector.
     await gm.getByTestId("launcher-trigger").click();
-    await gm.getByTestId("launcher-item-actors:panel").click();
-    await gm.getByTestId("tool-select").click();
-    await clickScene(gm, PLAYER_START);
-    await gm.getByLabel("Token owner").selectOption({ label: playerName });
+    await gm.getByTestId("launcher-item-scene-tools:inspector").click();
+    await activateTool(gm, "select");
+    await clickAt(gm, PLAYER_START);
+    await pickDropdown(gm.getByLabel("Token owner"), { label: playerName });
     await expect(gm.getByText(`Effective owner: ${playerName}`)).toBeVisible({ timeout: 15_000 });
 
     // --- Switch to Upper and place the NPC token there. ---
@@ -239,7 +247,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     const npcPick = gm.getByTestId("picker-asset").first();
     await expect(npcPick).toBeVisible({ timeout: 10_000 });
     await npcPick.click();
-    await clickScene(gm, NPC_START);
+    await clickAt(gm, NPC_START);
     // The Upper floor now carries one token (the NPC); Ground still carries the player's.
     await expect(stageHost(gm)).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
 
@@ -269,7 +277,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // for why that is the correct same-scene authoring path). ---
     await gm.getByTestId("tool-region").click();
     await gm.getByTestId("region-trigger-add").click();
-    await gm.getByTestId("region-trigger-effect").selectOption("teleport");
+    await pickDropdown(gm.getByTestId("region-trigger-effect"), { label: "teleport" });
     await gm.getByTestId("region-trigger-teleport-x").fill(String(NPC_START.x));
     await gm.getByTestId("region-trigger-teleport-y").fill(String(NPC_START.y));
     const teleportElevation = gm.getByTestId("region-trigger-teleport-elevation");
@@ -282,12 +290,12 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // stays at its unfilled default (`null` — "leave the token's current elevation unchanged")
     // and the teleport lands the player on the right floor's x/y at the WRONG elevation.
     await teleportElevation.blur();
-    await dragScene(gm, REGION_A, REGION_B);
+    await dragAt(gm, REGION_A, REGION_B);
 
     // --- The player walks from their start point into the region: the "enter" trigger fires,
     // teleporting them to NPC_START at TELEPORT_ELEVATION (Upper's floor). ---
-    await player.getByTestId("tool-select").click();
-    await dragScene(player, PLAYER_START, WALK_TARGET);
+    await activateTool(player, "select");
+    await dragAt(player, PLAYER_START, WALK_TARGET);
 
     await expect(stageHost(player)).toHaveAttribute("data-level", upperId, { timeout: 20_000 });
     await expect
@@ -307,4 +315,96 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   } finally {
     await playerCtx.close();
   }
+});
+
+// Compound-region authoring via the ToolRail part-list gesture: arm the gesture, drag an
+// additive shape, arm the next part, drag it too, mark the second part a hole, then commit —
+// the resulting region document's `shape` is the compound wire form (`RegionGeometry`'s
+// array of `{shape, hole}` parts) with the second part's `hole: true`, proven through the
+// stage's `data-region-shapes` observability attribute (the `data-wall-segments` precedent).
+// The plain single-drag flow persists a region immediately on release — exercised by the
+// teleport test above.
+test("compound region authoring: stage an additive part and a hole part, then commit", async ({
+  page,
+  account,
+}) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Compound Region World");
+  await page.getByRole("button", { name: "Create world" }).click();
+
+  const host = stageHost(page);
+  await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(page);
+
+  await page.getByTestId("tool-region").click();
+  // Arm the compound gesture, then drag the first (additive) part; the drag stages the part
+  // instead of persisting — no region document exists until the whole list commits.
+  await page.getByTestId("region-part-add").click();
+  await dragAt(page, { x: 150, y: 150 }, { x: 350, y: 350 });
+  await expect(page.getByTestId("region-part-hole")).toHaveCount(1);
+  // Arm the next part and drag it; mark the second part the hole.
+  await page.getByTestId("region-part-add").click();
+  await dragAt(page, { x: 200, y: 200 }, { x: 300, y: 300 });
+  const holeBoxes = page.getByTestId("region-part-hole");
+  await expect(holeBoxes).toHaveCount(2);
+  await holeBoxes.nth(1).check();
+
+  await page.getByTestId("region-create-commit").click();
+
+  // One region doc in the compound wire form: additive rect + hole rect (authored order).
+  await expect(host).toHaveAttribute("data-region-shapes", /:rect\+!rect/, { timeout: 15_000 });
+  // The gesture reset: the part list cleared, so the rail shows no staged rows.
+  await expect(page.getByTestId("region-part-hole")).toHaveCount(0);
+});
+
+// Region trigger: `TriggerEffect::ScrollingText` reaches the client. Single (GM-only) session —
+// a GM bypasses every movement gate, so dragging their own placed token through the trigger
+// region needs no ownership handoff, restriction-mode change, or second browser context. Asserts
+// on the CLIENT-VISIBLE effect (the `Stage` overlay-observability attribute
+// `onScrollingText` sets, per `EmoteView`'s reuse for this effect), never on an i18n string.
+const ST_START = { x: 210, y: 310 };
+const ST_REGION_A = { x: 350, y: 260 };
+const ST_REGION_B = { x: 450, y: 360 }; // a 100x100 box
+const ST_WALK_TARGET = { x: 400, y: 310 }; // inside the region box
+const ST_TEXT = "You feel a chill.";
+
+test("region trigger: a ScrollingText overlay reaches the client on enter", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(`Scrolling Text World ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create world" }).click();
+
+  const host = stageHost(page);
+  await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  await frameStage(page);
+
+  await disableSnap(page);
+  await uploadAsset(page, "st-token.png", 1);
+
+  await page.getByTestId("tool-place").click();
+  const pick = page.getByTestId("picker-asset").first();
+  await expect(pick).toBeVisible({ timeout: 10_000 });
+  await pick.click();
+  await clickAt(page, ST_START);
+  await expect(host).toHaveAttribute("data-token-count", "1", { timeout: 15_000 });
+
+  // Author a ScrollingText region trigger covering a cell the token will walk through.
+  await page.getByTestId("tool-region").click();
+  await page.getByTestId("region-trigger-add").click();
+  await pickDropdown(page.getByTestId("region-trigger-effect"), { label: "scrolling_text" });
+  await page.getByTestId("region-trigger-scrolling-text").fill(ST_TEXT);
+  await dragAt(page, ST_REGION_A, ST_REGION_B);
+
+  // Walk the token into the region: the "enter" trigger fires, broadcasting
+  // `ServerMsg::ScrollingText`; `Stage`'s `onScrollingText` handler plays it through
+  // `EmoteView.addEmote` — the same floating-overlay mechanism a player-fired emote uses — and
+  // records the fired text on the stage host for e2e observability.
+  await activateTool(page, "select");
+  await dragAt(page, ST_START, ST_WALK_TARGET);
+
+  // Escapes every regex-special character in ST_TEXT (not just the first "."), so this
+  // assertion stays correct if ST_TEXT ever gains additional special characters.
+  const stTextPattern = ST_TEXT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await expect(host).toHaveAttribute("data-last-scrolling-text", new RegExp(stTextPattern), {
+    timeout: 20_000,
+  });
 });

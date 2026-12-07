@@ -1,16 +1,25 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { SpeakAs, SpeakAsToken } from "@shadowcat/ui-kit";
+import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { SpeakAs, SpeakAsToken, confirmDialog } from "@shadowcat/ui-kit";
 import {
+  CHAT_CARD_EXTENSION_CONTRACT,
+  ContributionRegistry,
   DocumentStore,
   buildActorDoc,
   buildTokenFromActor,
   type ActorEngine,
+  type ChatCardExtensionMeta,
   type WireDocument,
   type WireOperation,
 } from "@shadowcat/core";
 import MessageCard from "./MessageCard.svelte";
+import ExtensionProbe from "./__fixtures__/ExtensionProbe.svelte";
+
+vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
+  return { ...actual, confirmDialog: vi.fn() };
+});
 
 const cmd = (ops: WireOperation[]) => ({ seq: 1, world_id: "w1", author: "a", ts: 0, ops });
 function storeWith(...docs: WireDocument[]): DocumentStore {
@@ -77,7 +86,7 @@ function fakeT(key: string, params?: Record<string, string | number>): string {
     "chat.rollPending": "🎲 {formula}",
     "chat.whisperTo": "to {names}",
     "chat.systemBadge": "System",
-    "chat.roll.successes": "{n} successes",
+    "chat.kind.ooc": "OOC",
     "chat.roll.pass": "Success",
     "chat.roll.fail": "Failure",
     "chat.openActor": "Open {name}'s sheet",
@@ -89,6 +98,20 @@ function fakeT(key: string, params?: Record<string, string | number>): string {
   };
   let s = templates[key] ?? key;
   if (params) for (const [k, v] of Object.entries(params)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
+
+/** A localized `plural` matching `chat.roll.successes`'s real `en` catalog entry (one/other),
+ * needed to assert on the roll-successes chip's exact text. */
+function fakePlural(key: string, count: number, params?: Record<string, string | number>): string {
+  const templates: Record<string, { one: string; other: string }> = {
+    "chat.roll.successes": { one: "{n} success", other: "{n} successes" },
+  };
+  const entry = templates[key];
+  if (!entry) return key;
+  let s = count === 1 ? entry.one : entry.other;
+  const merged = { count, ...params };
+  for (const [k, v] of Object.entries(merged)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
 
@@ -176,7 +199,7 @@ describe("MessageCard — delegates segment rendering to SegmentList", () => {
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".oembed-provider")?.textContent).toBe("YouTube");
     expect(container.querySelector(".oembed-title")?.textContent).toBe("A Video");
@@ -191,6 +214,32 @@ describe("MessageCard — header", () => {
       context: setAppContextForTest({ documents: storeWith(doc), members: new Map([["u1", "Alice"]]) }),
     });
     expect(container.querySelector(".author")?.textContent).toBe("Alice");
+  });
+
+  it("colours the author name with the author's account colour, and only that author's", () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const profiles = new Map([
+      ["u1", { colour: "#336699", pronouns: null, avatar: null }],
+      ["u2", { colour: "#ff0000", pronouns: null, avatar: null }],
+    ]);
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({
+        documents: storeWith(doc),
+        members: new Map([["u1", "Alice"]]),
+        memberProfiles: profiles,
+      }),
+    });
+    expect((container.querySelector(".author") as HTMLElement).style.color).toBe("rgb(51, 102, 153)");
+  });
+
+  it("leaves the author name uncoloured when the author has no colour", () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), members: new Map([["u1", "Alice"]]) }),
+    });
+    expect((container.querySelector(".author") as HTMLElement).style.color).toBe("");
   });
 
   it("falls back to a short id when the author is not in ctx.members", () => {
@@ -235,7 +284,7 @@ describe("MessageCard — header", () => {
     const doc = msgDoc("m1", baseSystem({ audience: { kind: "whisper", recipients: ["u2", "u3"] } }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), members: new Map([["u2", "Bob"]]), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), members: new Map([["u2", "Bob"]]), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".chip.whisper")?.textContent).toBe("to Bob, u3");
   });
@@ -257,7 +306,7 @@ describe("MessageCard — emote/roll rendering", () => {
     const doc = msgDoc("m1", baseSystem({ kind: "roll", content: [{ kind: "text", text: "1d20+5" }] }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")?.textContent).toBe("🎲 1d20+5");
   });
@@ -272,7 +321,7 @@ describe("MessageCard — emote/roll rendering", () => {
     );
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")?.textContent).toBe("🎲 1d20+5");
   });
@@ -281,7 +330,7 @@ describe("MessageCard — emote/roll rendering", () => {
     const doc = msgDoc("m1", baseSystem({ kind: "roll", source: "/r 2d6", content: [{ kind: "text", text: "2d6" }] }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")?.textContent).toBe("🎲 2d6");
   });
@@ -290,7 +339,7 @@ describe("MessageCard — emote/roll rendering", () => {
     const doc = msgDoc("m1", baseSystem({ kind: "roll", content: [{ kind: "text", text: "1d20" }] }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")?.textContent).toBe("🎲 1d20");
   });
@@ -316,7 +365,7 @@ describe("MessageCard — emote/roll rendering", () => {
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")).toBeNull();
     expect(container.querySelector(".table-draw-row-label")?.textContent).toBe("Potion");
@@ -340,7 +389,7 @@ describe("MessageCard — emote/roll rendering", () => {
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pending")).toBeNull();
     expect(container.querySelector(".table-draw-no-row")).not.toBeNull();
@@ -355,7 +404,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-formula")?.textContent).toBe("2d6+1");
     expect(container.querySelector(".roll-total")?.textContent).toBe("9");
@@ -370,7 +419,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-formula")?.getAttribute("aria-label")).toBe("chat.roll.formula");
   });
@@ -389,7 +438,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-block")).toBeNull();
     expect(container.querySelector(".roll-pending")).not.toBeNull();
@@ -402,7 +451,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-successes")?.textContent).toBe("2 successes");
     expect(container.querySelector(".roll-pass")?.textContent?.trim()).toBe("Success");
@@ -417,7 +466,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-pass")?.textContent?.trim()).toBe("Failure");
     expect(container.querySelector(".roll-pass.fail")).not.toBeNull();
@@ -430,7 +479,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-tier")?.textContent).toBe("Critical");
     expect(container.querySelector(".roll-pass")).toBeNull();
@@ -452,7 +501,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     const chips = container.querySelectorAll(".die-chip");
     expect(chips).toHaveLength(3);
@@ -471,7 +520,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".die-label")?.textContent).toBe("atk");
     expect(container.querySelector(".die-symbols")?.textContent).toBe("* !");
@@ -490,7 +539,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     const constChip = container.querySelector(".const-chip");
     expect(constChip).not.toBeNull();
@@ -505,7 +554,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const shown = render(MessageCard, {
       props: { message: withCounters, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(withCounters), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(withCounters), t: fakeT, plural: fakePlural }),
     });
     expect(shown.container.querySelector(".roll-counters")).not.toBeNull();
     expect(shown.container.querySelector(".counter.positive")?.textContent).toBe("+2");
@@ -518,7 +567,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const hidden = render(MessageCard, {
       props: { message: zero, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(zero), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(zero), t: fakeT, plural: fakePlural }),
     });
     expect(hidden.container.querySelector(".roll-counters")).toBeNull();
   });
@@ -530,7 +579,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const shown = render(MessageCard, {
       props: { message: withSymbols, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(withSymbols), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(withSymbols), t: fakeT, plural: fakePlural }),
     });
     expect(shown.container.querySelector(".roll-symbol-counts")).not.toBeNull();
     expect(shown.container.querySelectorAll(".symbol-count")).toHaveLength(2);
@@ -542,7 +591,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const hidden = render(MessageCard, {
       props: { message: empty, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(empty), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(empty), t: fakeT, plural: fakePlural }),
     });
     expect(hidden.container.querySelector(".roll-symbol-counts")).toBeNull();
   });
@@ -558,7 +607,7 @@ describe("MessageCard — roll block (kind=roll, content = single roll_embed)", 
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-block")).toBeNull();
     expect(container.querySelector(".roll-pending")).not.toBeNull();
@@ -587,7 +636,14 @@ describe("MessageCard — GM recalc menu", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), role: "gm" }),
     });
-    expect(container.querySelector(".recalc-menu")).not.toBeNull();
+    const details = container.querySelector("details.recalc") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    details.open = true;
+    const menu = details.querySelector(".recalc-menu") as HTMLElement;
+    expect(menu).not.toBeNull();
+    const buttonNames = Array.from(menu.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    expect(buttonNames).toEqual(["chat.roll.reroll", "chat.roll.remove", "chat.roll.replace"]);
+    expect(menu.querySelectorAll('input[type="number"]')).toHaveLength(1);
   });
 
   it("gives each die's replace input a distinct aria-label on a multi-die roll", () => {
@@ -602,7 +658,7 @@ describe("MessageCard — GM recalc menu", () => {
     });
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), role: "gm", t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), role: "gm", t: fakeT, plural: fakePlural }),
     });
     const inputs = Array.from(container.querySelectorAll('input[type="number"]')) as HTMLInputElement[];
     expect(inputs).toHaveLength(2);
@@ -639,7 +695,7 @@ describe("MessageCard — GM recalc menu", () => {
       context: setAppContextForTest({
         documents: storeWith(doc),
         role: "gm",
-        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, drawTable: () => Promise.resolve() },
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() },
       }),
     });
     await fireEvent.click(screen.getByText("chat.roll.reroll"));
@@ -654,7 +710,7 @@ describe("MessageCard — GM recalc menu", () => {
       context: setAppContextForTest({
         documents: storeWith(doc),
         role: "gm",
-        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, drawTable: () => Promise.resolve() },
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() },
       }),
     });
     await fireEvent.click(screen.getByText("chat.roll.remove"));
@@ -669,8 +725,8 @@ describe("MessageCard — GM recalc menu", () => {
       context: setAppContextForTest({
         documents: storeWith(doc),
         role: "gm",
-        t: fakeT,
-        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, drawTable: () => Promise.resolve() },
+        t: fakeT, plural: fakePlural,
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc, reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() },
       }),
     });
     const input = screen.getByLabelText("Replacement face value for die 1") as HTMLInputElement;
@@ -717,7 +773,7 @@ describe("MessageCard — inline roll chip (roll_embed inside Normal/Emote conte
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     const chip = container.querySelector(".roll-tooltip-trigger");
     expect(chip?.textContent?.trim()).toBe("2");
@@ -738,7 +794,7 @@ describe("MessageCard — inline roll chip (roll_embed inside Normal/Emote conte
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".roll-tooltip-trigger")?.textContent?.trim()).toBe("15");
   });
@@ -753,7 +809,7 @@ describe("MessageCard — roll button", () => {
     const send = vi.fn();
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
     await fireEvent.click(screen.getByText("Attack"));
     expect(send).toHaveBeenCalledWith({ channel: "ooc", content: "/roll 1d20+5" });
@@ -768,7 +824,7 @@ describe("MessageCard — roll button", () => {
     speakAs.actorId = "actor-1";
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, speakAs, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, speakAs, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
     await fireEvent.click(screen.getByText("Attack"));
     expect(send).toHaveBeenCalledWith({
@@ -789,7 +845,7 @@ describe("MessageCard — roll button", () => {
     speakAsToken.select("tok-1");
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, speakAs, speakAsToken, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, speakAs, speakAsToken, chat: { send, edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
     await fireEvent.click(screen.getByText("Attack"));
     expect(send).toHaveBeenCalledWith({
@@ -807,10 +863,32 @@ describe("MessageCard — roll button", () => {
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     const btn = container.querySelector(".roll-btn");
     expect(btn?.textContent?.trim()).toBe("1d20+5");
+  });
+});
+
+describe("MessageCard — out-of-character messages", () => {
+  it("renders an ooc message italic with the OOC badge and its own text", () => {
+    const doc = msgDoc("m1", baseSystem({ kind: "ooc", content: [{ kind: "text", text: "brb" }] }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
+    });
+    expect(container.querySelector(".card.ooc")).not.toBeNull();
+    expect(container.querySelector(".chip.ooc-badge")?.textContent).toBe("OOC");
+    expect(container.querySelector(".card.ooc .body p")?.textContent?.trim()).toBe("brb");
+  });
+
+  it("shows no OOC badge on a normal message", () => {
+    const doc = msgDoc("m1", baseSystem({ content: [{ kind: "text", text: "hi" }] }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
+    });
+    expect(container.querySelector(".chip.ooc-badge")).toBeNull();
   });
 });
 
@@ -822,7 +900,7 @@ describe("MessageCard — system notices", () => {
     }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural }),
     });
     expect(container.querySelector(".card.system")).not.toBeNull();
     expect(container.querySelector(".chip.system-badge")?.textContent).toBe("System");
@@ -851,35 +929,98 @@ describe("MessageCard — deletion tombstone", () => {
     expect(container.querySelector(".tombstone")).not.toBeNull();
     expect(container.querySelector(".body")).toBeNull();
     expect(container.querySelector(".actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.delete" })).toBeNull();
   });
 });
 
+/** Opens the card's actions menu and clicks the item whose accessible name matches.
+ * @param name - Matches the menu item's accessible name.
+ * @example
+ * ```
+ * await chooseMenuItem(/^Edit$/);
+ * ```
+ */
+async function chooseMenuItem(name: RegExp): Promise<void> {
+  await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+  await fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
+/** The accessible names of the open menu's items.
+ * @returns The names in display order.
+ * @example
+ * ```
+ * menuItemNames();
+ * ```
+ */
+function menuItemNames(): string[] {
+  return screen.getAllByRole("menuitem").map((el) => el.textContent ?? "");
+}
+
 describe("MessageCard — moderation actions visibility", () => {
-  it("shows actions for the message owner", () => {
+  it("an own message offers Edit and Delete in the menu plus a Delete icon, and no Change audience", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    expect(container.querySelector(".actions")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "chat.delete" })).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(menuItemNames()).toEqual([expect.stringMatching(/^(chat\.edit|Edit)$/), expect.stringMatching(/^(chat\.delete|Delete)$/)]);
+    expect(container.querySelector(".actions")).toBeNull();
   });
 
-  it("shows actions for a GM who is not the owner", () => {
+  it("a GM who is not the owner also gets Change audience, between Edit and Delete", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
-    const { container } = render(MessageCard, {
+    render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u2", role: "gm" }),
     });
-    expect(container.querySelector(".actions")).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(menuItemNames()).toEqual([
+      expect.stringMatching(/^(chat\.edit|Edit)$/),
+      expect.stringMatching(/^(chat\.revise\.open|Change audience)$/),
+      expect.stringMatching(/^(chat\.delete|Delete)$/),
+    ]);
   });
 
-  it("hides actions for another player who is neither owner nor GM", () => {
+  it("right-click on the card opens the same menu", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
+    });
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(menuItemNames()).toHaveLength(2);
+  });
+
+  it("another player's message shows no menu button, no Delete icon and no menu on right-click", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const { container } = render(MessageCard, {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u2", role: "player" }),
     });
+    expect(screen.queryByRole("button", { name: "chat.actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "chat.delete" })).toBeNull();
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(container.querySelector(".actions")).toBeNull();
+  });
+
+  it("selected text inside the card suppresses the menu", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
+    });
+    const text = container.querySelector(".seg-text")!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await fireEvent.contextMenu(container.querySelector("article.card")!);
+    expect(screen.queryByRole("menu")).toBeNull();
+    window.getSelection()!.removeAllRanges();
   });
 });
 
@@ -890,7 +1031,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     expect((screen.getByLabelText("chat.edit") as HTMLTextAreaElement).value).toBe("raw *markdown* source");
   });
 
@@ -900,7 +1041,7 @@ describe("MessageCard — edit", () => {
       props: { message: doc, showChannel: false },
       context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player" }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     expect((screen.getByLabelText("chat.edit") as HTMLTextAreaElement).value).toBe("hello world");
   });
 
@@ -909,9 +1050,9 @@ describe("MessageCard — edit", () => {
     const edit = vi.fn();
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     const textarea = screen.getByLabelText("chat.edit") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "edited text" } });
     await fireEvent.click(screen.getByText("chat.save"));
@@ -924,9 +1065,9 @@ describe("MessageCard — edit", () => {
     const edit = vi.fn();
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit, delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.edit"));
+    await chooseMenuItem(/^(chat\.edit|Edit)$/);
     await fireEvent.click(screen.getByText("chat.cancel"));
     expect(edit).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("chat.edit")).toBeNull();
@@ -938,29 +1079,94 @@ describe("MessageCard — delete", () => {
     vi.restoreAllMocks();
   });
 
-  it("Delete calls ctx.chat.delete only after window.confirm returns true", async () => {
+  it("Delete calls ctx.chat.delete only after confirmDialog resolves true", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const del = vi.fn();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmDialog).mockResolvedValue(true);
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.delete"));
-    expect(window.confirm).toHaveBeenCalledWith("chat.deleteConfirm");
-    expect(del).toHaveBeenCalledWith("m1");
+    await fireEvent.click(screen.getByRole("button", { name: "chat.delete" }));
+    expect(confirmDialog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ messageKey: "chat.deleteConfirm", danger: true }),
+    );
+    await vi.waitFor(() => expect(del).toHaveBeenCalledWith("m1"));
   });
 
-  it("Delete does not call ctx.chat.delete when window.confirm returns false", async () => {
+  it("Delete does not call ctx.chat.delete when confirmDialog resolves false", async () => {
     const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
     const del = vi.fn();
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(confirmDialog).mockResolvedValue(false);
     render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: del, recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable: () => Promise.resolve() } }),
     });
-    await fireEvent.click(screen.getByText("chat.delete"));
+    await fireEvent.click(screen.getByRole("button", { name: "chat.delete" }));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    // Let the resolved `false` reach the handler before asserting nothing was deleted.
+    await new Promise((r) => setTimeout(r, 0));
     expect(del).not.toHaveBeenCalled();
+  });
+});
+
+describe("MessageCard — revise audience", () => {
+  const members = new Map([
+    ["u1", "Author"],
+    ["u2", "Friend"],
+    ["u3", "Other"],
+  ]);
+
+  it("never renders the control for a non-GM viewer, even the message's owner", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), selfId: "u1", role: "player", members }),
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "chat.actions" }));
+    expect(screen.queryByRole("menuitem", { name: /^(chat\.revise\.open|Change audience)$/ })).toBeNull();
+  });
+
+  it("a GM conceals to a whisper: the author is not offered and the chosen recipients are sent", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1" }));
+    const reviseAudience = vi.fn(() => Promise.resolve());
+    render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({
+        documents: storeWith(doc),
+        selfId: "gm",
+        role: "gm",
+        members,
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience, drawTable: () => Promise.resolve() },
+      }),
+    });
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
+    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "whisper" });
+    expect(screen.queryByLabelText("Author")).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Friend"));
+    await fireEvent.click(screen.getByText("chat.revise.apply"));
+    expect(reviseAudience).toHaveBeenCalledWith("m1", { kind: "whisper", recipients: ["u2"] });
+  });
+
+  it("a GM reveals to everyone with a bare public audience", async () => {
+    const doc = msgDoc("m1", baseSystem({ user_owner: "u1", audience: { kind: "gm_only" } }));
+    const reviseAudience = vi.fn(() => Promise.resolve());
+    render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({
+        documents: storeWith(doc),
+        selfId: "gm",
+        role: "gm",
+        members,
+        chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience, drawTable: () => Promise.resolve() },
+      }),
+    });
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
+    expect((await readOptions(screen.getByLabelText("chat.revise.audience"))).selected).toBe("gm_only");
+    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "public" });
+    await fireEvent.click(screen.getByText("chat.revise.apply"));
+    expect(reviseAudience).toHaveBeenCalledWith("m1", { kind: "public" });
   });
 });
 
@@ -971,7 +1177,7 @@ describe("MessageCard actor-name navigation", () => {
     const opened: unknown[] = [];
     const { getByRole } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(actor, doc), openDocument: (r) => opened.push(r), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(actor, doc), openDocument: (r) => opened.push(r), t: fakeT, plural: fakePlural }),
     });
     await fireEvent.click(getByRole("button", { name: /Goblin/ }));
     expect(opened).toEqual([{ docId: "a1" }]);
@@ -984,7 +1190,7 @@ describe("MessageCard actor-name navigation", () => {
     const opened: unknown[] = [];
     const { getByRole } = render(MessageCard, {
       props: { message: doc, showChannel: false },
-      context: setAppContextForTest({ documents: storeWith(actor, token, doc), openDocument: (r) => opened.push(r), t: fakeT }),
+      context: setAppContextForTest({ documents: storeWith(actor, token, doc), openDocument: (r) => opened.push(r), t: fakeT, plural: fakePlural }),
     });
     await fireEvent.click(getByRole("button", { name: /Goblin/ }));
     expect(opened).toEqual([{ tokenId: "token1" }]);
@@ -1100,5 +1306,143 @@ describe("doc_link segments", () => {
       context: setAppContextForTest({ documents: storeWith(doc) }),
     });
     expect(screen.getByText("Ghost Doc").tagName).toBe("SPAN");
+  });
+});
+
+describe("MessageCard — chat-card extensions", () => {
+  /** A message document carrying an opaque `system` payload. */
+  function msgWithSystem(system: Record<string, unknown>): WireDocument {
+    return { ...msgDoc("m1", baseSystem()), system };
+  }
+
+  /** Registers a probe extension; `name` is the probe's rendered identity. */
+  function addProbe(
+    registry: ContributionRegistry,
+    id: string,
+    meta: ChatCardExtensionMeta,
+    module?: string,
+  ): () => void {
+    return registry.contribute(
+      { id, contract: CHAT_CARD_EXTENSION_CONTRACT, component: ExtensionProbe, props: { name: id }, chatCardExtension: meta },
+      { module },
+    );
+  }
+
+  it("renders a matching extension with the opaque system payload and the parsed message body", () => {
+    const contributions = new ContributionRegistry();
+    addProbe(contributions, "a", { priority: 0, match: (system) => (system as { tag?: string }).tag === "yes" });
+    const doc = msgWithSystem({ tag: "yes" });
+    render(MessageCard, { props: { message: doc, showChannel: false }, context: setAppContextForTest({ documents: storeWith(doc), contributions }) });
+    expect(screen.getByTestId("ext-probe").textContent).toBe("a:yes:general");
+  });
+
+  it("does not render an extension whose match returns false", () => {
+    const contributions = new ContributionRegistry();
+    addProbe(contributions, "a", { priority: 0, match: () => false });
+    const doc = msgWithSystem({ tag: "yes" });
+    render(MessageCard, { props: { message: doc, showChannel: false }, context: setAppContextForTest({ documents: storeWith(doc), contributions }) });
+    expect(screen.queryByTestId("ext-probe")).toBeNull();
+  });
+
+  it("renders no extension for a message whose system is empty", () => {
+    const contributions = new ContributionRegistry();
+    addProbe(contributions, "a", { priority: 0, match: (system) => "tag" in (system as object) });
+    const doc = msgWithSystem({});
+    render(MessageCard, { props: { message: doc, showChannel: false }, context: setAppContextForTest({ documents: storeWith(doc), contributions }) });
+    expect(screen.queryByTestId("ext-probe")).toBeNull();
+    expect(screen.getByText("hello")).toBeTruthy();
+  });
+
+  it("renders extensions in descending priority, ties by module id", () => {
+    const contributions = new ContributionRegistry();
+    addProbe(contributions, "low", { priority: 1 }, "m-a");
+    addProbe(contributions, "high", { priority: 5 }, "m-z");
+    addProbe(contributions, "tie-b", { priority: 1 }, "m-b");
+    const doc = msgWithSystem({ tag: "t" });
+    render(MessageCard, { props: { message: doc, showChannel: false }, context: setAppContextForTest({ documents: storeWith(doc), contributions }) });
+    expect(screen.getAllByTestId("ext-probe").map((n) => n.textContent?.split(":")[0])).toEqual(["high", "low", "tie-b"]);
+  });
+
+  it("mounts an extension registered after the card is on screen", async () => {
+    const contributions = new ContributionRegistry();
+    const doc = msgWithSystem({ tag: "t" });
+    render(MessageCard, { props: { message: doc, showChannel: false }, context: setAppContextForTest({ documents: storeWith(doc), contributions }) });
+    expect(screen.queryByTestId("ext-probe")).toBeNull();
+    addProbe(contributions, "late", { priority: 0 });
+    expect((await screen.findByTestId("ext-probe")).textContent).toBe("late:t:general");
+  });
+});
+
+describe("MessageCard — blind rolls", () => {
+  const blindCopy = (content: unknown[]) =>
+    msgDoc("m1", baseSystem({ kind: "roll", audience: { kind: "blind" }, content }));
+
+  it("shows a reader the server withheld the roll from only a 'rolled blind' card, with no formula or digits", () => {
+    const doc = blindCopy([{ kind: "roll_embed", roll_id: "r1" }]);
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, role: "player" }),
+    });
+    expect(container.querySelector("[data-testid='blind-roll-card']")?.textContent).toBe("chat.blind.rolled");
+    expect(container.querySelector(".roll-block")).toBeNull();
+    expect(container.querySelector(".roll-pending")).toBeNull();
+    expect(container.querySelector("[data-testid='blind-badge']")).toBeNull();
+    expect(container.querySelector(".body")?.textContent).not.toMatch(/\d/);
+  });
+
+  it("shows the GM the full roll and a blind badge", () => {
+    const doc = blindCopy([{ kind: "roll_embed", formula: "2d6+1", outcome: rollOutcome({ total: 9 }), roll_id: "r1" }]);
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, role: "gm" }),
+    });
+    expect(container.querySelector(".roll-formula")?.textContent).toBe("2d6+1");
+    expect(container.querySelector(".roll-total")?.textContent).toBe("9");
+    expect(container.querySelector("[data-testid='blind-badge']")?.textContent).toBe("chat.blind.badge");
+    expect(container.querySelector("[data-testid='blind-roll-card']")).toBeNull();
+  });
+
+  it("shows a withheld table draw as the same card, with no row label", () => {
+    const doc = blindCopy([{ kind: "table_draw", table_id: "t1", table_name: "Loot", roll_id: "d1" }]);
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, role: "player" }),
+    });
+    expect(container.querySelector("[data-testid='blind-roll-card']")).not.toBeNull();
+    expect(container.querySelector(".table-draw-no-row")).toBeNull();
+  });
+
+  it("offers the GM the blind audience when revising a blind message", async () => {
+    const doc = blindCopy([{ kind: "roll_embed", formula: "1d6", outcome: rollOutcome(), roll_id: "r1" }]);
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), t: fakeT, plural: fakePlural, role: "gm" }),
+    });
+    await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
+    const select = container.querySelector(".revise-box [aria-haspopup='listbox']") as HTMLElement;
+    expect(select).not.toBeNull();
+    expect((await readOptions(select)).selected).toBe("blind");
+  });
+});
+
+describe("MessageCard — recalc menu is collapsed", () => {
+  it("keeps the per-die recalc controls inside a closed details until opened", () => {
+    const doc = msgDoc("m1", baseSystem({
+      kind: "roll",
+      content: [{
+        kind: "roll_embed", formula: "1d6", outcome: rollOutcome(), roll_id: "roll-1",
+        raw: { dice: [{ id: 0, kind: { Numeric: { min: 1, max: 6 } }, natural: 4 }], group_spans: [[0, 1]] },
+      }],
+    }));
+    const { container } = render(MessageCard, {
+      props: { message: doc, showChannel: false },
+      context: setAppContextForTest({ documents: storeWith(doc), role: "gm" }),
+    });
+    const details = container.querySelector("details.recalc") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toContain("chat.roll.editRoll");
+    expect(details.querySelector(".recalc-menu")).not.toBeNull();
+    expect(details.querySelectorAll("button").length).toBeGreaterThan(0);
   });
 });

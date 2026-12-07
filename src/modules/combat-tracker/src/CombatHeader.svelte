@@ -1,74 +1,57 @@
 <script lang="ts">
-  import { getAppContext } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, ICONS } from "@shadowcat/ui-kit";
   import { firstChannel, type WireDocument, type CombatEngine } from "@shadowcat/core";
-  import { rollTargets, type Row } from "./model";
+  import { rollTargets, npcRollTargets, type Row } from "./model";
+  import IconButton from "./IconButton.svelte";
 
   /** CombatHeader props. */
   interface Props {
     /** The combat document this header controls. */
     combat: WireDocument;
-    /** The panel's current rows, for "Roll all"'s target set. */
+    /** The panel's current rows, for the roll buttons' target sets. */
     rows: Row[];
-    /** Disables every control while an intent is in flight. */
+    /** Disables every intent control while an intent is in flight. */
     busy: boolean;
     /** Runs an intent under the panel's shared busy/notify gate. */
     run: (fn: () => Promise<void>) => Promise<void>;
-    /** The initiative-roll notation, bindable so the panel can persist it across renders. */
+    /** The initiative-roll notation, bindable so the panel keeps it across renders and the rows roll with it. */
     notation: string;
-    /** Whether the panel is in the compact (narrow-viewport) layout. */
-    compact?: boolean;
+    /** Every combat on the viewed scene, in switcher order. */
+    combats: WireDocument[];
+    /** Selects another combat from the switcher. */
+    onPick: (combatId: string) => void;
+    /** Creates a combat on the viewed scene. */
+    onCreate: () => void;
   }
-  let { combat, rows, busy, run, notation = $bindable(), compact = false }: Props = $props();
+  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate }: Props = $props();
 
   const ctx = getAppContext();
 
   const engine = $derived(combat.engine as CombatEngine);
+  const isGm = $derived(ctx.role === "gm");
   const can = $derived(ctx.combat.canAct(combat.id));
-
-  /** Two-click confirm window for `End`: the first click arms `confirming`; a second click
-   * within {@link CONFIRM_WINDOW_MS} runs the end; the arm expires otherwise. A native
-   * `window.confirm` is neither testable nor touch-friendly. */
-  const CONFIRM_WINDOW_MS = 5000;
-  let confirming = $state(false);
-  let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Display name of the combatant whose turn it is; null when no turn is set or its row is absent (redacted). */
+  const turnName = $derived(rows.find((r) => r.doc.id === engine.turn)?.name ?? null);
+  /** Zero-based position of this combat in the switcher. */
+  const position = $derived(Math.max(0, combats.findIndex((c) => c.id === combat.id)));
 
   /**
-   * Two-click End: the first click arms the confirm window ({@link CONFIRM_WINDOW_MS}); a
-   * second click while armed dispatches the actual `CombatEnd` intent.
+   * Rolls the shared notation for `targets`, posted to the first channel {@link firstChannel}
+   * resolves. A no-op with a warning notice when no channel exists, or silently when `targets`
+   * is empty.
+   * @param targets Combatant and group ids to roll for.
    * @example
    * ```
-   * // private function; not part of the public API — invoked from the End button
-   * clickEnd();
+   * // private function; not part of the public API — invoked from the roll buttons
+   * rollFor(["combatant-1"]);
    * ```
    */
-  function clickEnd(): void {
-    if (!confirming) {
-      confirming = true;
-      confirmTimer = setTimeout(() => (confirming = false), CONFIRM_WINDOW_MS);
-      return;
-    }
-    clearTimeout(confirmTimer);
-    confirming = false;
-    void run(() => ctx.combat.end(combat.id));
-  }
-
-  /**
-   * Rolls the shared notation for every roll-eligible row (a GM rolls every combatant; a
-   * player rolls only their own), posted to the first channel {@link firstChannel} resolves.
-   * A no-op with a warning notice when no channel exists, or silently when no row is eligible.
-   * @example
-   * ```
-   * // private function; not part of the public API — invoked from the "Roll all" button
-   * rollAll();
-   * ```
-   */
-  function rollAll(): void {
+  function rollFor(targets: string[]): void {
     const channel = firstChannel(ctx.documents);
     if (!channel) {
       ctx.notify(ctx.t("combatTracker.noChannel"), "warning");
       return;
     }
-    const targets = rollTargets(rows, ctx.role === "gm" ? "gm" : "player", ctx.selfId);
     if (targets.length === 0) return;
     void run(() =>
       ctx.combat.roll(
@@ -78,66 +61,178 @@
       ),
     );
   }
+
+  /**
+   * Clears every combatant's initiative after a confirmation.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the Reset initiative button
+   * void resetInitiative();
+   * ```
+   */
+  async function resetInitiative(): Promise<void> {
+    const confirmed = await confirmDialog(ctx, {
+      titleKey: "combatTracker.resetTitle",
+      messageKey: "combatTracker.resetBody",
+      confirmLabelKey: "combatTracker.resetConfirm",
+      cancelLabelKey: "combatTracker.cancel",
+      danger: true,
+    });
+    if (!confirmed) return;
+    ctx.combat.clearInitiative(
+      combat.id,
+      rows.map((r) => r.doc.id),
+    );
+  }
+
+  /**
+   * Deletes this combat after a confirmation. A started combat goes through `end`, which expires
+   * its combat-end effects and then deletes it; any other combat is deleted outright.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the Delete encounter button
+   * void deleteEncounter();
+   * ```
+   */
+  async function deleteEncounter(): Promise<void> {
+    const confirmed = await confirmDialog(ctx, {
+      titleKey: "combatTracker.deleteTitle",
+      messageKey: "combatTracker.deleteBody",
+      confirmLabelKey: "combatTracker.deleteConfirm",
+      cancelLabelKey: "combatTracker.cancel",
+      danger: true,
+    });
+    if (!confirmed) return;
+    void run(async () => {
+      if (engine.turn) await ctx.combat.end(combat.id);
+      else ctx.combat.deleteCombat(combat.id);
+    });
+  }
+
+  /**
+   * Opens the game-settings panel on its combat section.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the Tracker configuration button
+   * openConfiguration();
+   * ```
+   */
+  function openConfiguration(): void {
+    ctx.settingsNav.open("game-settings:panel", "combat");
+    ctx.panels.open("game-settings:panel");
+  }
 </script>
 
-<header class:compact>
-  <span>{engine.round > 0 ? ctx.t("combatTracker.round", { n: engine.round }) : ctx.t("combatTracker.notStarted")}</span>
-  <span>{engine.turn ? ctx.t("combatTracker.turn") : ctx.t("combatTracker.noTurn")}</span>
+<header>
+  <div class="line">
+    <span class="slot start">
+      {#if isGm}
+        <IconButton svg={ICONS.reset} label={ctx.t("combatTracker.resetInitiative")} testid="combat-tracker:reset-initiative" disabled={busy} onclick={() => void resetInitiative()} />
+      {/if}
+    </span>
+    <span class="switcher">
+      {#if combats.length > 1}
+        <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.encounterPrev")} testid="combat-tracker:encounter-prev" disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
+      {/if}
+      <span data-testid="combat-tracker:encounter">{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
+      {#if combats.length > 1}
+        <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.encounterNext")} testid="combat-tracker:encounter-next" disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
+      {/if}
+    </span>
+    <span class="slot end">
+      {#if isGm}
+        <IconButton svg={ICONS.gear} label={ctx.t("combatTracker.settings")} testid="combat-tracker:settings" onclick={openConfiguration} />
+      {/if}
+    </span>
+  </div>
 
-  {#if can.start}
-    <button type="button" disabled={busy} onclick={() => void run(() => ctx.combat.start(combat.id))}>{ctx.t("combatTracker.start")}</button>
-  {/if}
-  {#if can.pause}
-    <button type="button" disabled={busy} onclick={() => void run(() => ctx.combat.pause(combat.id))}>{ctx.t("combatTracker.pause")}</button>
-  {/if}
-  {#if can.advance}
-    {#if ctx.role === "gm"}
-      <button type="button" data-testid="combat-tracker:advance" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.advance")}</button>
-    {:else}
-      <button type="button" data-testid="combat-tracker:end-my-turn" disabled={busy} onclick={() => void run(() => ctx.combat.advance(combat.id))}>{ctx.t("combatTracker.endMyTurn")}</button>
-    {/if}
-  {/if}
-  {#if can.rewind}
-    <button type="button" data-testid="combat-tracker:rewind" disabled={busy} onclick={() => void run(() => ctx.combat.rewind(combat.id))}>{ctx.t("combatTracker.rewind")}</button>
-  {/if}
-  {#if can.sort}
-    <button type="button" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))}>{ctx.t("combatTracker.sort")}</button>
-  {/if}
-  {#if can.end}
-    <button type="button" data-testid="combat-tracker:end" disabled={busy} onclick={clickEnd}>{confirming ? ctx.t("combatTracker.endConfirm") : ctx.t("combatTracker.end")}</button>
-  {/if}
+  <div class="line">
+    <span class="slot start">
+      {#if isGm}
+        <IconButton svg={ICONS.plus} label={ctx.t("combatTracker.createEncounter")} testid="combat-tracker:create" disabled={busy} onclick={onCreate} />
+        <IconButton svg={ICONS.userGear} label={ctx.t("combatTracker.rollNpcs")} testid="combat-tracker:roll-npcs" disabled={busy} onclick={() => rollFor(npcRollTargets(rows, ctx.selfId))} />
+      {/if}
+    </span>
+    <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
+    <span class="slot end">
+      <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId))} />
+      {#if isGm}
+        {#if can.sort}
+          <IconButton svg={ICONS.list} label={ctx.t("combatTracker.sort")} testid="combat-tracker:sort" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))} />
+        {/if}
+        <IconButton svg={ICONS.trash} label={ctx.t("combatTracker.delete")} testid="combat-tracker:delete" danger disabled={busy} onclick={() => void deleteEncounter()} />
+      {/if}
+    </span>
+  </div>
 
-  <label>
-    {ctx.t("combatTracker.notation")}
-    <input type="text" aria-label={ctx.t("combatTracker.notation")} bind:value={notation} />
-  </label>
-  <button type="button" data-testid="combat-tracker:roll-all" disabled={busy} onclick={rollAll}>{ctx.t("combatTracker.rollAll")}</button>
-
-  {#if ctx.role === "gm"}
-    <button type="button" onclick={() => ctx.panels.open("game-settings:panel")}>{ctx.t("combatTracker.settings")}</button>
-    {#if !engine.active}
-      <button type="button" disabled={busy} onclick={() => void run(async () => { ctx.combat.deleteCombat(combat.id); })}>{ctx.t("combatTracker.delete")}</button>
-    {/if}
-  {/if}
+  <div class="line meta">
+    <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
+    <label class="notation">
+      <span>{ctx.t("combatTracker.notation")}</span>
+      <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
+    </label>
+  </div>
 </header>
 
 <style lang="scss">
   header {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-group);
+  }
+
+  // The outer columns take the width their controls need, down to one control when the dock is
+  // narrow (the controls wrap), and the centre takes the rest, so a row is never wider than the dock.
+  .line {
+    display: grid;
+    grid-template-columns: auto minmax(min-content, 1fr) auto;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+
+  .slot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
 
-    button,
-    input {
-      min-height: 32px;
+    &.end {
+      justify-content: flex-end;
     }
+  }
 
-    &.compact {
-      button,
-      input {
-        min-height: 44px;
-      }
+  .switcher {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-group);
+  }
+
+  .round {
+    font-weight: 600;
+    text-align: center;
+  }
+
+  // The turn label and the roll notation share one line under the two reference rows, so the
+  // header stays short enough for the rows to show in a short dock.
+  .meta {
+    grid-template-columns: 1fr auto;
+  }
+
+  .turn {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .notation {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+
+    input {
+      width: 7em;
+      min-height: var(--input-height-coarse);
     }
   }
 </style>

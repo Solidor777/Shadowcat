@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { Asset } from "@shadowcat/types";
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { patchAsset, deleteAsset, reconvertAsset, replaceAsset, originalUrl } from "@shadowcat/core";
+  import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY, Icon, ICONS } from "@shadowcat/ui-kit";
+  import { patchAsset, deleteAsset, reconvertAsset, replaceAsset, originalUrl, fmtBytes } from "@shadowcat/core";
 
   let {
     asset,
     mutable,
     onChanged,
+    onClose,
+    pictureMaxHeight,
   }: {
     /** The selected asset. */
     asset: Asset;
@@ -14,33 +16,89 @@
     mutable: boolean;
     /** Called after any successful mutation so the browser refetches. */
     onChanged: () => void;
+    /** Called when the pane's close button or Escape dismisses it. Omitted = no close control. */
+    onClose?: () => void;
+    /** The tallest the picture may be, in CSS px. Omitted = the stylesheet's own cap. */
+    pictureMaxHeight?: number;
   } = $props();
 
   const ctx = getAppContext();
   const t = ctx.t;
+
+  /** The pane's root element, bound so Escape can be scoped to the browser that holds it. */
+  let paneEl = $state<HTMLElement | null>(null);
+
+  // Escape closes the pane when the keystroke comes from inside the asset browser that holds it, or
+  // from an element that holds the browser (WebKit does not focus a tapped button, so focus stays on
+  // the panel's own container). The document body and root hold every browser and so are excluded.
+  // TOOL priority is the lowest band, so every menu, overlay and modal, and the inline rename
+  // below, take Escape first.
+  $effect(() => {
+    if (!onClose || !paneEl) return;
+    const scope = paneEl.closest("[data-testid=asset-browser]") ?? paneEl;
+    return escapeCoordinator.register(
+      ESCAPE_PRIORITY.TOOL,
+      () => onClose(),
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof Node)) return false;
+        if (scope.contains(target)) return true;
+        return target !== document.body && target !== document.documentElement && target.contains(scope);
+      },
+    );
+  });
+
+  // The pane scrolls into view when it opens: in a narrow panel it stacks under the listing, below
+  // the part of the panel's scroller that is showing. The pane's top holds the close button and may
+  // be taller than the visible area, so its top edge is aligned (a nearest-edge scroll leaves a tall
+  // pane where it is).
+  $effect(() => {
+    paneEl?.scrollIntoView({ block: "start" });
+  });
 
   let tagDraft = $state("");
   let renaming = $state(false);
   let renameDraft = $state("");
   let confirmingDelete = $state(false);
   let busy = $state(false);
+  /** The inline rename input, bound while a rename is in progress. */
+  let renameEl = $state<HTMLInputElement | null>(null);
+
+  // Escape cancels the inline rename only when the keystroke comes from the rename input itself.
+  $effect(() => {
+    if (!renaming || !mutable) return;
+    return escapeCoordinator.register(
+      ESCAPE_PRIORITY.OVERLAY,
+      () => {
+        renaming = false;
+      },
+      (event) => renameEl !== null && event.target === renameEl,
+    );
+  });
 
   /** Runs one mutation with the shared busy/error/refresh handling.
    * @param op - The REST call to run.
+   * @param progressMessage - When given, an indeterminate progress notification with this text
+   * stays up for the awaited call (a single request with no incremental signal), and is dismissed
+   * however the call settles.
    * @example
    * ```
    * // private function; wraps every mutation handler below
    * void run(async () => {});
    * ```
    */
-  async function run(op: () => Promise<unknown>): Promise<void> {
+  async function run(op: () => Promise<unknown>, progressMessage?: string): Promise<void> {
     busy = true;
+    const toast = progressMessage
+      ? ctx.notifyProgress(progressMessage, { value: null, max: 0 })
+      : null;
     try {
       await op();
       onChanged();
     } catch (e) {
-      ctx.notify(t("assetBrowser.error", { message: String(e) }));
+      ctx.notify(t("assetBrowser.error", { message: String(e) }), "error");
     } finally {
+      toast?.dismiss();
       busy = false;
     }
   }
@@ -63,7 +121,7 @@
    * (replacing any existing pairing; the server validates the sidecar names this image).
    * @example
    * ```
-   * // private function; wired to the Pair sheet button below
+   * // private function; wired to the sprites button below
    * pairSheet();
    * ```
    */
@@ -78,24 +136,19 @@
     });
   }
 
-  /** A human-readable byte size.
-   * @param n - Byte count.
-   * @returns The formatted size.
-   * @example
-   * ```
-   * // private helper; used by the metadata rows below
-   * fmtBytes(2048); // "2.0 KiB"
-   * ```
-   */
-  function fmtBytes(n: number | bigint): string {
-    const v = Number(n);
-    if (v < 1024) return `${v} B`;
-    if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KiB`;
-    return `${(v / (1024 * 1024)).toFixed(1)} MiB`;
-  }
 </script>
 
-<div class="preview-pane" data-testid="preview-pane">
+<div class="preview-pane" data-testid="preview-pane" bind:this={paneEl}>
+  {#if onClose}
+    <button
+      type="button"
+      class="close btn-ghost"
+      data-testid="preview-close"
+      aria-label={t("assetBrowser.closePreview")}
+      title={t("assetBrowser.closePreview")}
+      onclick={onClose}
+    ><Icon svg={ICONS.close} /></button>
+  {/if}
   {#if asset.content_type.startsWith("audio/")}
     <div class="preview audio-preview" data-testid="preview-audio">
       <button
@@ -103,7 +156,7 @@
         data-testid="preview-audio-play"
         aria-label={t("assetBrowser.previewAudioPlay")}
         onclick={() => ctx.audio.playOneShot(asset.id)}
-      >▶</button>
+      ><Icon svg={ICONS.play} /></button>
       {#if asset.duration_ms != null}
         <!-- i64-sourced wire values normalize through Number(), the same way `fmtBytes`'s own
              `n: number | bigint` parameter does below — never a raw bigint in arithmetic. -->
@@ -111,7 +164,15 @@
       {/if}
     </div>
   {:else}
-    <img class="preview" src={ctx.assets.url(asset.id, "preview")} alt={asset.original_name} />
+    <img
+      class="preview"
+      data-testid="preview-picture"
+      src={ctx.assets.url(asset.id, "preview")}
+      alt={asset.original_name}
+      style:max-width="100%"
+      style:max-height={pictureMaxHeight === undefined ? undefined : `${pictureMaxHeight}px`}
+      style:object-fit="contain"
+    />
   {/if}
 
   {#if renaming && mutable}
@@ -126,25 +187,24 @@
           const next = renameDraft.trim();
           if (next && next !== asset.original_name)
             void run(() => patchAsset(asset.id, { name: next }));
-        } else if (e.key === "Escape") {
-          renaming = false;
         }
       }}
+      bind:this={renameEl}
     />
   {:else}
-    <h3 class="name">
+    <h3 class="name section-title">
       {asset.original_name}
       {#if mutable}
         <button
           type="button"
-          class="mini"
+          class="mini btn-ghost"
           data-testid="preview-rename"
           title={t("assetBrowser.rename")}
           onclick={() => {
             renaming = true;
             renameDraft = asset.original_name;
           }}
-        >✎</button>
+        ><Icon svg={ICONS.edit} /></button>
       {/if}
     </h3>
   {/if}
@@ -158,15 +218,19 @@
     <dd>{asset.content_type}</dd>
     <dt>{t("assetBrowser.metaSize")}</dt>
     <dd>{fmtBytes(asset.byte_size)}</dd>
-    {#if asset.original_retained}
-      <dt>{t("assetBrowser.metaOriginal")}</dt>
-      <dd>{asset.original_content_type} · {fmtBytes(asset.original_byte_size)}</dd>
-    {/if}
     {#if asset.conversion_note}
       <dt>{t("assetBrowser.metaNote")}</dt>
       <dd>{asset.conversion_note}</dd>
     {/if}
   </dl>
+  {#if asset.original_retained}
+    <p class="original">
+      {t("assetBrowser.metaOriginal", {
+        format: (asset.original_content_type ?? "").split("/").pop()?.toUpperCase() ?? "",
+        size: fmtBytes(asset.original_byte_size),
+      })}
+    </p>
+  {/if}
 
   <div class="tags">
     {#each asset.tags as tag (tag)}
@@ -175,6 +239,7 @@
         {#if mutable}
           <button
             type="button"
+            class="btn-ghost"
             data-testid={"preview-tag-remove-" + tag}
             aria-label={t("assetBrowser.removeTag", { tag })}
             onclick={() =>
@@ -230,7 +295,11 @@
         type="button"
         data-testid="preview-reconvert"
         disabled={!asset.original_retained || busy}
-        onclick={() => void run(() => reconvertAsset(asset.id))}
+        onclick={() =>
+          void run(
+            () => reconvertAsset(asset.id),
+            t("assetBrowser.reconverting", { name: asset.original_name }),
+          )}
       >{t("assetBrowser.reconvert")}</button>
       {#if asset.content_type.startsWith("image/")}
         <button
@@ -243,7 +312,7 @@
       {#if confirmingDelete}
         <button
           type="button"
-          class="danger"
+          class="btn-danger"
           data-testid="preview-delete-confirm"
           disabled={busy}
           onclick={() => {
@@ -257,7 +326,7 @@
       {:else}
         <button
           type="button"
-          class="danger"
+          class="btn-danger"
           data-testid="preview-delete"
           disabled={busy}
           onclick={() => (confirmingDelete = true)}
@@ -271,8 +340,8 @@
   .preview-pane {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.5rem;
+    gap: var(--gap-row);
+    padding: var(--space-2);
   }
   .preview {
     max-width: 100%;
@@ -281,16 +350,19 @@
     background: var(--surface-raised);
   }
   .name {
-    margin: 0;
-    font-size: 0.95rem;
     word-break: break-all;
+  }
+  .close {
+    align-self: flex-end;
+    min-width: 2rem;
+    min-height: 2rem;
   }
   .meta {
     margin: 0;
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 0.125rem 0.5rem;
-    font-size: 0.8rem;
+    gap: var(--gap-group);
+    font-size: var(--font-size-label);
     dt {
       color: var(--text-muted);
     }
@@ -298,49 +370,55 @@
       margin: 0;
     }
   }
+  .original {
+    margin: 0;
+    font-size: var(--font-size-label);
+    color: var(--text-muted);
+  }
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    gap: var(--gap-group);
     align-items: center;
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.125rem;
-    padding: 0.125rem 0.375rem;
+    // Spacing inside one chip, between its label and its remove control.
+    gap: var(--space-0-5);
+    padding: var(--space-0-5) var(--space-1-5);
     border: 1px solid var(--border);
     border-radius: 1rem;
-    font-size: 0.8rem;
+    font-size: var(--font-size-label);
     &.derived {
       opacity: 0.65;
       border-style: dashed;
     }
     button {
-      border: none;
-      background: none;
-      cursor: pointer;
+      padding: 0 var(--space-1);
       color: var(--text-muted);
     }
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.375rem;
+    gap: var(--gap-group);
     button,
     a {
       min-height: 2rem;
     }
   }
   .mini {
-    border: none;
-    background: none;
-    cursor: pointer;
-  }
-  .danger {
-    color: var(--danger);
+    padding: 0 var(--space-1);
   }
   input {
     min-height: 2rem;
+  }
+  @media (pointer: coarse) {
+    .actions button,
+    .actions a,
+    input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]) {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

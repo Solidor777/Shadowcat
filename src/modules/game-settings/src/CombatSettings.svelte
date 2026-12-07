@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { resolveSettingProvenance, type WireDocument, type WorldSettingsEngine, type CombatDefaults, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
-  import { parseFormula } from "@shadowcat/formula";
+  import { getAppContext, Select, SettingsRow } from "@shadowcat/ui-kit";
+  import { resolveSettingProvenance, type WireDocument, type WorldSettingsEngine, type CombatDefaults, type ExpiryNotice, type SettingPath, type ResourceRegistryEngine } from "@shadowcat/core";
+  import { coerceFormula } from "@shadowcat/formula";
 
   /** CombatSettings props. */
   interface Props {
@@ -40,6 +40,7 @@
   const INTERPRETATION = ["per_cell", "spaces"] as const;
   const ENFORCEMENT = ["none", "warn", "hard"] as const;
   const TURN_CONTROL = ["owner_may_end", "gm_only"] as const;
+  const EXPIRY_NOTICE = ["visible", "gm_only"] as const;
 
   /** Writes the WHOLE `/engine/combat` object: `set_pointer` cannot create a missing `/engine/
    * combat` from a leaf sub-path, so every combat-leaf write replaces the object outright, with
@@ -148,19 +149,13 @@
       lifecycleRemove(leaf);
       return;
     }
-    const n = Number(trimmed);
-    if (Number.isFinite(n) && trimmed !== "") {
-      lifecycleErrors[leaf] = null;
-      lifecycleSet(leaf, n);
-      return;
-    }
-    const parsed = parseFormula(trimmed);
-    if ("error" in parsed) {
-      lifecycleErrors[leaf] = parsed.detail;
+    const coerced = coerceFormula(trimmed);
+    if (typeof coerced === "object") {
+      lifecycleErrors[leaf] = coerced.detail;
       return;
     }
     lifecycleErrors[leaf] = null;
-    lifecycleSet(leaf, trimmed);
+    lifecycleSet(leaf, coerced);
   }
 
   let lifecycleErrors = $state<Record<string, string | null>>({ onCombatEnd: null, onTurnEnd: null, onAdvance: null });
@@ -182,7 +177,7 @@
 
   const EFFECTIVE_PATHS: SettingPath[] = [
     "combat.movementResource", "combat.interpretation", "combat.enforcement", "combat.turnControl",
-    "combat.effectCleanup", "combat.rewindRestore", "combat.forwardRestore",
+    "combat.effectCleanup", "combat.rewindRestore", "combat.forwardRestore", "combat.expiryNotice",
     "combat.effectLifecycle.onCombatEnd", "combat.effectLifecycle.onTurnEnd", "combat.effectLifecycle.onAdvance",
   ];
 
@@ -207,121 +202,114 @@
   });
 </script>
 
-<fieldset>
-  <legend>{ctx.t("gameSettings.combat.title")}</legend>
+{#snippet selectRow(
+  key: keyof CombatDefaults,
+  labelKey: string,
+  options: {
+    /** The option's stored value. */
+    value: string;
+    /** The option's translated text. */
+    label: string;
+  }[],
+  /** Called with the chosen option's value. */
+  onpick: (picked: string) => void,
+)}
+  <SettingsRow label={ctx.t(labelKey)} changed={prov(("combat." + key) as SettingPath).source === "world"} onreset={() => leafRemove(key)}>
+    <Select
+      label={ctx.t(labelKey)}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, ...options]}
+      value={String(key === "movementResource" ? (prov("combat.movementResource").value ?? "__inherit") : (wsys?.combat?.[key] ?? "__inherit"))}
+      onchange={(picked) => (picked === "__inherit" ? leafRemove(key) : onpick(picked))}
+    />
+  </SettingsRow>
+{/snippet}
 
-  <label>
-    {ctx.t("gameSettings.combat.movementResource")}
-    <select aria-label={ctx.t("gameSettings.combat.movementResource")} value={prov("combat.movementResource").value ?? "__inherit"}
-      onchange={(e) => onMovementResourceChange((e.currentTarget as HTMLSelectElement).value)}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      <option value="__none">{ctx.t("gameSettings.combat.none")}</option>
-      {#each registryKeys as key (key)}<option value={key}>{key}</option>{/each}
-    </select>
-  </label>
-  <p data-testid="provenance:combat.movementResource">{ctx.t("gameSettings.source." + prov("combat.movementResource").source)}</p>
-  {#if prov("combat.movementResource").source === "world"}
-    <button type="button" onclick={() => leafRemove("movementResource")}>{ctx.t("gameSettings.resetToSystem")}</button>
+{@render selectRow(
+  "movementResource",
+  "gameSettings.combat.movementResource",
+  [{ value: "__none", label: ctx.t("gameSettings.combat.none") }, ...registryKeys.map((key) => ({ value: key, label: key }))],
+  onMovementResourceChange,
+)}
+{@render selectRow("interpretation", "gameSettings.combat.interpretation", INTERPRETATION.map((v) => ({ value: v, label: v })), (v) => leafSet("interpretation", v as CombatDefaults["interpretation"]))}
+{@render selectRow("enforcement", "gameSettings.combat.enforcement", ENFORCEMENT.map((v) => ({ value: v, label: v })), (v) => leafSet("enforcement", v as CombatDefaults["enforcement"]))}
+{@render selectRow("turnControl", "gameSettings.combat.turnControl", TURN_CONTROL.map((v) => ({ value: v, label: v })), (v) => leafSet("turnControl", v as CombatDefaults["turnControl"]))}
+{#each [["effectCleanup", "gameSettings.combat.effectCleanup"], ["rewindRestore", "gameSettings.combat.rewindRestore"], ["forwardRestore", "gameSettings.combat.forwardRestore"]] as [key, labelKey] (key)}
+  {@const k = key as "effectCleanup" | "rewindRestore" | "forwardRestore"}
+  <SettingsRow label={ctx.t(labelKey)} changed={prov(("combat." + key) as SettingPath).source === "world"} onreset={() => leafRemove(k)}>
+    <Select
+      label={ctx.t(labelKey)}
+      options={[{ value: "__inherit", label: ctx.t("gameSettings.inherit") }, { value: "true", label: ctx.t("gameSettings.combat.on") }, { value: "false", label: ctx.t("gameSettings.combat.off") }]}
+      value={wsys?.combat?.[k] === undefined || wsys?.combat?.[k] === null ? "__inherit" : String(wsys.combat[k])}
+      onchange={(picked) => (picked === "__inherit" ? leafRemove(k) : leafSet(k, picked === "true"))}
+    />
+  </SettingsRow>
+{/each}
+{@render selectRow("expiryNotice", "gameSettings.combat.expiryNotice", EXPIRY_NOTICE.map((v) => ({ value: v, label: ctx.t("gameSettings.combat.expiryNotice." + v) })), (v) => leafSet("expiryNotice", v as ExpiryNotice))}
+
+<h4 class="group-title">{ctx.t("gameSettings.combat.lifecycle")}</h4>
+{#each LIFECYCLE_LEAVES as leaf (leaf)}
+  <SettingsRow
+    label={ctx.t("gameSettings.combat." + leaf)}
+    changed={wsys?.combat?.effectLifecycle?.[leaf] != null}
+    onreset={() => {
+      lifecycleErrors[leaf] = null;
+      lifecycleRemove(leaf);
+    }}
+  >
+    <input
+      type="text"
+      aria-label={ctx.t("gameSettings.combat." + leaf)}
+      value={wsys?.combat?.effectLifecycle?.[leaf] ?? ""}
+      onchange={(e) => onLifecycleInput(leaf, (e.currentTarget as HTMLInputElement).value)}
+    />
+  </SettingsRow>
+  {#if lifecycleErrors[leaf]}
+    <p class="error">{ctx.t("gameSettings.resources.invalid", { detail: lifecycleErrors[leaf] ?? "" })}</p>
   {/if}
+{/each}
 
-  <label>
-    {ctx.t("gameSettings.combat.interpretation")}
-    <select aria-label={ctx.t("gameSettings.combat.interpretation")} value={wsys?.combat?.interpretation ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("interpretation");
-        else leafSet("interpretation", v as CombatDefaults["interpretation"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each INTERPRETATION as v}<option value={v}>{v}</option>{/each}
-    </select>
-  </label>
-  <p data-testid="provenance:combat.interpretation">{ctx.t("gameSettings.source." + prov("combat.interpretation").source)}</p>
-  {#if prov("combat.interpretation").source === "world"}
-    <button type="button" onclick={() => leafRemove("interpretation")}>{ctx.t("gameSettings.resetToSystem")}</button>
-  {/if}
-
-  <label>
-    {ctx.t("gameSettings.combat.enforcement")}
-    <select aria-label={ctx.t("gameSettings.combat.enforcement")} value={wsys?.combat?.enforcement ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("enforcement");
-        else leafSet("enforcement", v as CombatDefaults["enforcement"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each ENFORCEMENT as v}<option value={v}>{v}</option>{/each}
-    </select>
-  </label>
-  <p data-testid="provenance:combat.enforcement">{ctx.t("gameSettings.source." + prov("combat.enforcement").source)}</p>
-  {#if prov("combat.enforcement").source === "world"}
-    <button type="button" onclick={() => leafRemove("enforcement")}>{ctx.t("gameSettings.resetToSystem")}</button>
-  {/if}
-
-  <label>
-    {ctx.t("gameSettings.combat.turnControl")}
-    <select aria-label={ctx.t("gameSettings.combat.turnControl")} value={wsys?.combat?.turnControl ?? "__inherit"}
-      onchange={(e) => {
-        const v = (e.currentTarget as HTMLSelectElement).value;
-        if (v === "__inherit") leafRemove("turnControl");
-        else leafSet("turnControl", v as CombatDefaults["turnControl"]);
-      }}>
-      <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-      {#each TURN_CONTROL as v}<option value={v}>{v}</option>{/each}
-    </select>
-  </label>
-  <p data-testid="provenance:combat.turnControl">{ctx.t("gameSettings.source." + prov("combat.turnControl").source)}</p>
-  {#if prov("combat.turnControl").source === "world"}
-    <button type="button" onclick={() => leafRemove("turnControl")}>{ctx.t("gameSettings.resetToSystem")}</button>
-  {/if}
-
-  {#each [["effectCleanup", "gameSettings.combat.effectCleanup"], ["rewindRestore", "gameSettings.combat.rewindRestore"], ["forwardRestore", "gameSettings.combat.forwardRestore"]] as [key, labelKey] (key)}
-    {@const k = key as "effectCleanup" | "rewindRestore" | "forwardRestore"}
-    <label>
-      {ctx.t(labelKey)}
-      <select aria-label={ctx.t(labelKey)} value={wsys?.combat?.[k] === undefined || wsys?.combat?.[k] === null ? "__inherit" : String(wsys.combat[k])}
-        onchange={(e) => {
-          const v = (e.currentTarget as HTMLSelectElement).value;
-          if (v === "__inherit") leafRemove(k);
-          else leafSet(k, v === "true");
-        }}>
-        <option value="__inherit">{ctx.t("gameSettings.inherit")}</option>
-        <option value="true">{ctx.t("gameSettings.combat.on")}</option>
-        <option value="false">{ctx.t("gameSettings.combat.off")}</option>
-      </select>
-    </label>
-    <p data-testid={"provenance:combat." + key}>{ctx.t("gameSettings.source." + prov(("combat." + key) as SettingPath).source)}</p>
-    {#if prov(("combat." + key) as SettingPath).source === "world"}
-      <button type="button" onclick={() => leafRemove(k)}>{ctx.t("gameSettings.resetToSystem")}</button>
-    {/if}
-  {/each}
-
-  <fieldset>
-    <legend>{ctx.t("gameSettings.combat.lifecycle")}</legend>
-    {#each LIFECYCLE_LEAVES as leaf (leaf)}
-      <label>
-        {ctx.t("gameSettings.combat." + leaf)}
-        <input type="text" aria-label={ctx.t("gameSettings.combat." + leaf)}
-          value={wsys?.combat?.effectLifecycle?.[leaf] ?? ""}
-          onchange={(e) => onLifecycleInput(leaf, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      {#if lifecycleErrors[leaf]}
-        <p class="error">{ctx.t("gameSettings.resources.invalid", { detail: lifecycleErrors[leaf] ?? "" })}</p>
-      {/if}
-      <p data-testid={"provenance:combat.effectLifecycle." + leaf}>{ctx.t("gameSettings.source." + prov(("combat.effectLifecycle." + leaf) as SettingPath).source)}</p>
+<table data-testid="combat-tracker-effective-rules">
+  <caption>{ctx.t("gameSettings.combat.effective")}</caption>
+  <tbody>
+    {#each effectiveRows as r (r.path)}
+      <tr>
+        <td>{r.path}</td>
+        <td data-testid={"gameSettings:combat-effective-" + r.path}>{JSON.stringify(r.value)}</td>
+        <td>{r.source === "engine" ? "" : ctx.t("gameSettings.source." + r.source)}</td>
+      </tr>
     {/each}
-  </fieldset>
+  </tbody>
+</table>
 
-  <table data-testid="combat-tracker-effective-rules">
-    <caption>{ctx.t("gameSettings.combat.effective")}</caption>
-    <tbody>
-      {#each effectiveRows as r (r.path)}
-        <tr>
-          <td>{r.path}</td>
-          <td data-testid={"gameSettings:combat-effective-" + r.path}>{JSON.stringify(r.value)}</td>
-          <td>{ctx.t("gameSettings.source." + r.source)}</td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-</fieldset>
+<style lang="scss">
+  input {
+    min-width: 0;
+    max-width: 100%;
+    @media (pointer: coarse) {
+      min-height: var(--input-height-coarse);
+    }
+  }
+  .group-title {
+    margin: var(--gap-group) 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
+  }
+  .error {
+    margin: 0;
+    color: var(--danger);
+  }
+  table {
+    width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+    border-collapse: collapse;
+    caption {
+      text-align: start;
+      color: var(--text-muted);
+    }
+    td {
+      padding: var(--space-0-5) var(--space-2);
+    }
+  }
+</style>

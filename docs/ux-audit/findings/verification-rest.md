@@ -1,0 +1,160 @@
+<!-- Written as a part file: verification-rest.md already existed and the researcher write guard forbids overwriting it. An implementer must replace verification-rest.md with this file's content. -->
+# Verification: rest flows (rest-notes-tables, rest-assets, rest-settings-keys, rest-backups, rest-panels)
+
+Scope: 63 findings in docs/ux-audit/ux-audit.md (rest section, lines 2124-2960). Status from the owner decisions log, the decisions plan and the progress ledger (all under C:/Dev/Shadowcat/.superpowers/sdd/2026-11-25-ux-audit/ unless noted; "item N" = owner-decisions-log.md decision number, "progress.md:N" = ledger line). Verdicts from the before screenshot (docs/ux-audit/screenshots/<id>-before.webp) against the after screenshot at the same flow, profile, role (gm) and step name.
+
+Counts. Status: fixed 43, open 18, approved (not built) 1, withdrawn 1. Verdict (fixed only): confirmed 36, not fixed 3, regressed 0, no after evidence 4.
+
+Line format: id | status | source | verdict | after screenshot | one sentence.
+
+## Findings
+
+- rest-notes-tables-01 | fixed | progress.md:154,163; docs/CLOSED_BUGS.md:981 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/10-edit-note-body.png | Sheet window now ends below its content: Note, Default access, per-user list, Present to players, Edit/Save/Cancel/Reload and Sort order are all visible; the walk step edit-note-body went blocked to ok.
+- rest-notes-tables-02 | fixed | progress.md:154,163; docs/CLOSED_BUGS.md:981 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/ipad-landscape/gm/15-open-weather-table.png | iPad: Tables panel now shows search, All tables, New folder, the Mock Weather row with Draw/Delete and the Table name/Create row; open-weather-table and name-table went blocked to ok.
+- rest-notes-tables-03 | fixed | progress.md:154,163; docs/CLOSED_BUGS.md:981 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/15-open-weather-table.png | The Mock Weather sheet shows the Rows block (Label, Weight, Range low/high, Remove row) under Notation.
+- rest-notes-tables-04 | fixed | progress.md:184,191 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/07-open-notes.png | Chat and Notes now share one tab group so Notes gets about 500 px; the formerly empty top half is now the Options panel showing only "No options" (see New problems).
+- rest-notes-tables-05 | fixed | owner-decisions-log.md item 23; progress.md:519 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/15-open-weather-table.png | Both floating sheets are tabbed with the document name ("Synthetic Lore", "Mock Weather") and the later one is offset so both title bars show.
+- rest-notes-tables-06 | fixed | owner-decisions-log.md item 9; progress.md:745 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/18-draw-from-table.png | The chat card now has the table name "Mock Weather", a "1d4: 4" chip and the result in bold; the result line still repeats once because the seeded row has the same label and content, as the decision log (line 20) expects.
+- rest-notes-tables-07 | open | no decision found; doc notes it partly changed (unattributed) | verdict n/a | after n/a | Row actions: Delete looks like every other button, no confirmation seen, "Move to" and the drag handle are unclear. The after run shows a red Delete button (rest-notes-tables/ipad-landscape/09-create-note), but no ledger line attributes it, so it stays open.
+- rest-notes-tables-08 | fixed | owner-decisions-log.md items 12,17; progress.md:434,670 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/ipad-landscape/gm/09-create-note.png | iPad: row buttons are about 46 px tall, Delete is red and separated at the right end; the launcher was not re-measured here.
+- rest-notes-tables-09 | open | no decision found | verdict n/a | after n/a | On-screen keyboard estimate covers the note-name field.
+- rest-notes-tables-10 | fixed | owner-decisions-log.md item 30; progress.md:757 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/09-create-note.png | The tan map and tokens are already drawn before the sheet opens, so there is no dark-to-tan switch at the sheet step.
+- rest-notes-tables-11 | approved | progress.md:130 (approved, low priority); no TODO.md entry found | verdict n/a | after n/a | Notes have no folders while tables do.
+- rest-notes-tables-12 | fixed | owner-decisions-log.md items 13,17; progress.md:507,670 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/07-open-notes.png | Rail buttons now show an icon with a full one-word label (Select, Place, Draw, Area, Ruler, Ping, Wall, Region, Light, Levels, FX); nothing wraps or is cut.
+- rest-notes-tables-13 | open | no decision found | verdict n/a | after n/a | Typing echo is slow on the emulated iPad.
+- rest-notes-tables-14 | fixed | owner-decisions-log.md item 35; progress.md:507,282-283 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/06-open-launcher.png | Panel tabs carry the name once (no repeated Notes heading), the top bar shows "Synthetic Test World" instead of the id, and Conditions and FX have different launcher icons.
+- rest-notes-tables-15 | fixed | ux-audit.md doc status "fixed"; owner-decisions-log.md item 45; progress.md:745 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/09-create-note.png | Default access and the member select are full-size, share the input fill and border and carry a chevron.
+- rest-notes-tables-16 | open | no decision found | verdict n/a | after n/a | Placeholder text is dim.
+- rest-assets-01 | fixed | owner-decisions-log.md item 14; progress.md:499,519 | verdict confirmed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/16-delete-asset.png | The preview actions (Add tag, Reimport from, Reimport, Sprites, Delete forever) are reachable and the walk step delete-asset went blocked to ok; one text line (Original: PNG) is cut at the top edge of the scrolled area.
+- rest-assets-02 | fixed | owner-decisions-log.md item 14; progress.md:499 | verdict confirmed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/07-open-asset-browser.png | Assets joins Chat as a tab in the lower group and is no longer squeezed under an empty chat; the upper half is now the Options panel ("No options", see New problems).
+- rest-assets-03 | open | no decision found | verdict n/a | after n/a | Keyboard estimate covers the folder-name field on iPad.
+- rest-assets-04 | open | no decision found | verdict n/a | after n/a | Preview pane has no close control.
+- rest-assets-05 | open | no decision found | verdict n/a | after n/a | Drag-to-folder gives no visible confirmation, and no non-drag way to move was seen.
+- rest-assets-06 | fixed | progress.md:298,303 (M-92 audio tile; matched by symptom, inferred) | verdict confirmed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/08-upload-image.png | Audio assets show a speaker-icon tile with a truncated name instead of a broken-image glyph; matched by symptom to M-92 Group 11 (inferred mapping).
+- rest-assets-07 | fixed | owner-decisions-log.md item 14; progress.md:499 | verdict no after evidence | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/09-choose-horizontal-layout.png | New folder is now an icon button, but the walk step create-folder was blocked (covered by the open Filters popover), so the success feedback was never shown.
+- rest-assets-08 | open | no decision found | verdict n/a | after n/a | Slow, silent feedback for folder creation on iPad and for entering the world.
+- rest-assets-09 | fixed | owner-decisions-log.md item 30; progress.md:757 | verdict confirmed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/07-open-asset-browser.png | The same step that was an empty grid before now shows the drawn map with tokens; the hold-with-spinner itself is not visible in a still (inferred from ledger 757).
+- rest-assets-10 | fixed | owner-decisions-log.md item 12; progress.md:859 | verdict confirmed | after docs/ux-audit/media/after/rest-assets/ipad-landscape/gm/07-open-asset-browser.png | Search, Filters, upload and new-folder controls are now about 40-44 px; kind/sort/layout moved into a Filters popover; the favourite star on tiles is still small.
+- rest-assets-11 | fixed | owner-decisions-log.md item 14; progress.md:499 (doc notes partly fixed) | verdict not fixed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/08-upload-image.png | Upload is now an icon button, but the "synthetic-upload.png" completion row still sits at the panel bottom edge below the grid, not under the upload control.
+- rest-assets-12 | open | no decision found; doc notes partly fixed | verdict n/a | after n/a | Low-contrast placeholders, favourite stars and cryptic filter controls.
+- rest-assets-13 | fixed | owner-decisions-log.md items 13,17; progress.md:507,670 | verdict confirmed | after docs/ux-audit/media/after/rest-assets/desktop-1920/gm/07-open-asset-browser.png | The rail shows an icon and a full label for every tool, nothing cut.
+- rest-settings-keys-01 | fixed | progress.md:154,163; docs/CLOSED_BUGS.md:981 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/08-save-profile.png | The User settings panel now scrolls; Profile, Pronouns and the Save button are reachable (walk save-profile blocked to ok).
+- rest-settings-keys-02 | fixed | progress.md:184,191; owner-decisions-log.md item 22 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/11-open-game-settings.png | World Settings opens as its own tab beside User settings instead of docking and squeezing it.
+- rest-settings-keys-03 | fixed | owner-decisions-log.md item 25; progress.md:589,595 | verdict not fixed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/08-save-profile.png | Category navigation and search exist now, but no saved or undo confirmation is visible after Save (the walk notes say the panel shows none).
+- rest-settings-keys-04 | fixed | ux-audit.md doc status "fixed"; owner-decisions-log.md item 27; progress.md:446 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/11-open-game-settings.png | World Settings content sits inside the panel with padding and the section card.
+- rest-settings-keys-05 | fixed | owner-decisions-log.md item 26; progress.md:646 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/11-open-game-settings.png | Each row shows a label, a help line and the control on the right; the "Engine default" caption is gone.
+- rest-settings-keys-06 | open | no decision found; progress.md:290 (M-99 "no token change needed") is not a decision on this finding | verdict n/a | after n/a | In the light theme, icons and tab titles in panel headers and top bar are very faint.
+- rest-settings-keys-07 | fixed | owner-decisions-log.md item 12; progress.md:859 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/ipad-landscape/gm/07-open-settings.png | Selects, search fields and chips are about 40-44 px tall; the Performance radios are not in this frame, so only the control sizes are checked.
+- rest-settings-keys-08 | fixed | owner-decisions-log.md item 30; progress.md:757 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/ipad-landscape/gm/07-open-settings.png | The map is drawn behind the opened panel at the step where it was solid black.
+- rest-settings-keys-09 | fixed | owner-decisions-log.md item 45; progress.md:745 | verdict no after evidence | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/09-change-theme.png | The walk step is skipped on WebKit and the desktop screenshot is taken after the choice, so no open Theme list is shown.
+- rest-settings-keys-10 | fixed | owner-decisions-log.md items 22,35; progress.md:585,616,507 | verdict confirmed | after docs/ux-audit/media/after/rest-settings-keys/desktop-1920/gm/11-open-game-settings.png | Tabs are named User settings and World Settings and the body no longer repeats the tab title as a heading.
+- rest-backups-01 | fixed | progress.md:154,163; owner-decisions-log.md item 25 | verdict no after evidence | after docs/ux-audit/media/after/rest-backups/desktop-1920/gm/08-create-backup.png | The panel now scrolls (shot shows Shortcuts and Invites), but create-backup is blocked offscreen after the 10-wheel budget so the Backups section was never shown.
+- rest-backups-02 | fixed | progress.md:184,191 | verdict confirmed | after docs/ux-audit/media/after/rest-backups/desktop-1920/gm/07-open-settings.png | User settings is a tab beside Chat in the lower group with a searchable category list; it is no longer a squeezed pane under an empty chat.
+- rest-backups-03 | fixed | progress.md:154,163 (scroll); owner-decisions-log.md item 25 | verdict no after evidence | after docs/ux-audit/media/after/rest-backups/ipad-landscape/gm/08-create-backup.png | The iPad step is skipped on WebKit and the 07 frame shows only the panel top with no scroll cue either way.
+- rest-backups-04 | fixed | owner-decisions-log.md items 25,26; progress.md:296-297 | verdict confirmed | after docs/ux-audit/media/after/rest-backups/desktop-1920/gm/07-open-settings.png | The form now has section cards, a bold heading per section and styled field borders; native select chrome remains only where the app dropdown is not used (inferred, none seen).
+- rest-backups-05 | fixed | owner-decisions-log.md item 12; progress.md:859 | verdict confirmed | after docs/ux-audit/media/after/rest-backups/ipad-landscape/gm/07-open-settings.png | Selects and search fields are about 40-44 px; the panel menu glyph at the tab strip is still small, and its hit area was not measured.
+- rest-backups-06 | fixed | owner-decisions-log.md items 13,17; progress.md:507,670 | verdict confirmed | after docs/ux-audit/media/after/rest-backups/desktop-1920/gm/07-open-settings.png | The tool rail shows full one-word labels.
+- rest-backups-07 | open | no decision found | verdict n/a | after n/a | Layout shift at app open on desktop.
+- rest-panels-01 | open | no decision found | verdict n/a | after n/a | Floating window cannot be moved by its titlebar. The after walk moves the floating panel (blocked to ok) but no ledger line cites a titlebar-drag change.
+- rest-panels-02 | fixed | owner-decisions-log.md items 12,17; progress.md:859,670 | verdict not fixed | after docs/ux-audit/media/after/rest-panels/ipad-landscape/gm/07-open-notes.png | The iPad rail still runs past the bottom of the viewport, with its last button cut by the status bar (the rail may scroll; not tested).
+- rest-panels-03 | fixed | owner-decisions-log.md items 13,17; progress.md:507,670 | verdict confirmed | after docs/ux-audit/media/after/rest-panels/desktop-1920/gm/08-switch-to-chat-tab.png | Rail buttons show an icon and a full label, nothing cut.
+- rest-panels-04 | fixed | progress.md:184,191 (Reset layout with confirm); owner-decisions-log.md item 7 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/06-open-launcher.png | The launcher lists "Save layout..." and "Reset layout"; the panels walk never taps Reset layout, so only its presence is verified.
+- rest-panels-05 | open | no decision found | verdict n/a | after n/a | Launcher shows no open state; items toggle.
+- rest-panels-06 | fixed | owner-decisions-log.md item 7; progress.md:488 | verdict confirmed | after docs/ux-audit/media/after/rest-panels/desktop-1920/gm/10-pop-out-panel.png | The floating Notes window shows a menu glyph and a close X in its header, and docked groups show the same pair.
+- rest-panels-07 | fixed | owner-decisions-log.md item 30; progress.md:757 | verdict confirmed | after docs/ux-audit/media/after/rest-panels/desktop-1920/gm/08-switch-to-chat-tab.png | The map and tokens are drawn at the first panel step where the stage was empty before.
+- rest-panels-08 | withdrawn | progress.md:149 (doc status "skipped") | verdict n/a | after n/a | Notes placement (withdrawn).
+- rest-panels-09 | fixed | progress.md:184,191 (chat empty line) | verdict confirmed | after docs/ux-audit/media/after/rest-panels/desktop-1920/gm/08-switch-to-chat-tab.png | Chat shows "No messages yet" and the composer sits at the bottom of the panel.
+- rest-panels-10 | fixed | owner-decisions-log.md item 16; progress.md:480 | verdict confirmed | after docs/ux-audit/media/after/rest-panels/ipad-landscape/gm/08-switch-to-chat-tab.png | Channel chips, selectors, Link and Send share one outlined style and height.
+- rest-panels-11 | fixed | ux-audit.md doc status "fixed" | verdict confirmed | after docs/ux-audit/media/after/rest-panels/desktop-1920/gm/08-switch-to-chat-tab.png | Only All is filled; General and GM are outlined.
+- rest-panels-12 | open | no decision found | verdict n/a | after n/a | Notes panel rows are ambiguous and stretched.
+- rest-panels-13 | open | no decision found | verdict n/a | after n/a | The dock sash has no visible affordance.
+- rest-panels-14 | fixed | owner-decisions-log.md item 22; progress.md:585,616 | verdict confirmed | after docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/06-open-launcher.png | Launcher is grouped Play / Content / Settings with User settings, World Settings and Modules; Conditions and FX icons differ; the trigger is still "Panels" with a hamburger.
+- rest-panels-15 | open | no decision found | verdict n/a | after n/a | Floating window shows a blank titlebar above the tab strip.
+- rest-panels-16 | open | no decision found; world name now shown (Group 8a, progress.md:282-283) but the "U" avatars are unchanged | verdict n/a | after n/a | Top bar details are cryptic.
+- rest-panels-17 | open | no decision found | verdict n/a | after n/a | iPad panel operations take about 0.4-0.5 s.
+
+## Run comparison
+
+Compared by step name (indexes shift because the after walk added steps). "Slower" = feedbackMs minus floorMs grew by more than 250 ms. Floors: before 4.3 / 30.4 (notes ipad) / 7.3 / 8.0 / 5.8 / 7.6 / 4.6 / 11.9 / 5.1 / 10.9 ms; after 1.9 / 6.5 / 3.5 / 5.9 / 3.4 / 4.5 / 3.5 / 5.0 / 3.2 / 5.2 ms (flow order: notes d, notes i, assets d, assets i, settings d, settings i, backups d, backups i, panels d, panels i). Paths: before docs/ux-audit/media/before/<flow>/<profile>/gm/run.json (main checkout), after docs/ux-audit/media/after/<flow>/<profile>/gm/run.json (this work tree).
+
+- rest-notes-tables desktop-1920: newly blocked none; newly skipped none; slower none. Unblocked to ok: edit-note-body, type-note-body, save-note-body, name-table, create-table, add-row, add-row-entry, type-row-text, close-table-sheet. New steps: open-chat, show-tables-launcher, show-tables.
+- rest-notes-tables ipad-landscape: newly blocked none; newly skipped none; slower open-launcher +262 ms (186 to 448). Same unblocked set plus open-weather-table and draw-from-table. New steps: open-chat, show-tables-launcher, show-tables.
+- rest-assets desktop-1920: newly BLOCKED create-folder (was ok; asset-new-folder covered by filter-vfx); newly skipped move-asset-to-folder and open-folder (were ok); slower add-tag +376 ms (126 to 502). delete-asset and confirm-delete went blocked/skipped to ok. New step: choose-horizontal-layout.
+- rest-assets ipad-landscape: newly BLOCKED create-folder (covered by filter-kind); open-asset-preview went blocked to skipped ("swipe not available on webkit"); slower open-launcher +251 ms (173 to 424). Later steps (add-tag, search-assets, delete-asset, confirm-delete) are skipped as dependants of create-folder per task-30-fix-r1-impl.md. New step: choose-horizontal-layout.
+- rest-settings-keys desktop-1920: newly blocked none; newly skipped none; slower change-theme +992 ms (224 to 1217). save-profile, toggle-a-setting, rebind-action went blocked to ok; reset-keybinding skipped to ok. New steps: show-settings-launcher, show-settings.
+- rest-settings-keys ipad-landscape: newly skipped (swipe not available on webkit) save-profile, toggle-a-setting, reset-keybinding were blocked before; change-theme was ok before and is now skipped; slower none. Run.json read at after/rest-settings-keys/ipad-landscape/gm/run.json:136-271. New steps: show-settings-launcher, show-settings.
+- rest-backups desktop-1920: no differences. create-backup is still blocked offscreen (10-wheel scroll budget); open-restore, cancel-restore, delete-backup, confirm-delete-backup stay skipped.
+- rest-backups ipad-landscape: create-backup blocked to skipped (swipe unavailable on webkit); dependants skipped; slower none.
+- rest-panels desktop-1920: newly BLOCKED resize-split (was ok; div.dv-sash covered by div.dv-sash); drag-tab-to-other-dock is missing from the after run (was ok); slower pop-out-panel +265 ms (100 to 365). move-floating-panel went blocked to ok. New steps: switch-to-chat-tab, switch-to-notes-tab.
+- rest-panels ipad-landscape: newly skipped none new (move-floating-panel and resize-split skipped with "touch-drag not available on webkit", run.json:184-219); drag-tab-to-other-dock removed (was skipped); slower open-launcher +339 ms (128 to 467), pop-out-panel +434 ms (383 to 817), dock-panel-back +535 ms (471 to 1006). New steps: switch-to-chat-tab, switch-to-notes-tab.
+
+Walk-path caveat: the iPad skips are walk limits, not product changes. The assets create-folder block follows choose-horizontal-layout, which leaves the Filters popover open (after rest-assets/desktop-1920/09-choose-horizontal-layout.png shows it over the folder button); whether the app should close it is an open question below.
+
+## New problems
+
+Same evidence rule: each has an after file and what it shows; anything beyond that is labelled inferred.
+
+- NP1 Options panel is a large dead region. After docs/ux-audit/media/after/rest-notes-tables/desktop-1920/gm/07-open-notes.png (also assets, settings, backups, panels desktop and iPad shots) shows the upper right group as "Options" with only the text "No options", about 500 px tall on desktop and 340 px on iPad, while the real panel sits in a small lower group. Not caused by a listed finding; arrived with the notes-tables-04 / assets-02 layout fixes.
+- NP2 iPad tool rail still runs off the bottom. After rest-panels/ipad-landscape/gm/07-open-notes.png (and rest-backups/ipad-landscape/gm/07-open-settings.png): the last rail button is cut at the status bar. Same as rest-panels-02 above (verdict not fixed).
+- NP3 iPad settings category chips are clipped. After rest-settings-keys/ipad-landscape/gm/07-open-settings.png: the chip row reads "All settings, General, Appearance, Pe" with the fourth chip cut at the panel edge (whether the row scrolls sideways is not shown).
+- NP4 Assets Filters popover stays open and covers the New folder button. After rest-assets/desktop-1920/gm/09-choose-horizontal-layout.png; run.json records create-folder blocked (covered by filter-vfx / filter-kind). Cause (walk leaves the popover open versus the app not closing it) is inferred, not shown.
+- NP5 Settings theme change is slower by +992 ms on desktop (change-theme feedbackMs 224 to 1217); evidence run.json step change-theme, screenshot after rest-settings-keys/desktop-1920/gm/09-change-theme.png (the whole UI flips light there).
+- NP6 Panels resize-split newly blocked on desktop: run.json records div.dv-sash covered by div.dv-sash; after rest-panels/desktop-1920/gm/12-resize-split.png is the blocked frame. Not viewed this pass.
+- NP7 Slower steps over 250 ms on iPad panels: pop-out-panel +434, dock-panel-back +535, open-launcher +339 (run.json), plus open-launcher +262 (notes ipad) and +251 (assets ipad), add-tag +376 (assets desktop), pop-out-panel +265 (panels desktop). Cause unknown. These are single runs, so noise is possible (inferred).
+- NP8 Lost walk coverage: rest-panels drag-tab-to-other-dock no longer exists in the after runs (desktop and iPad), so rest-panels-12 / -13 style checks have no after step.
+- NP9 Assets preview Reimport still shows the native "Choose File / No file chosen" row (after rest-assets/desktop-1920/gm/16-delete-asset.png, as viewed earlier in this pass); related to rest-assets-11 and to the native upload chrome the owner wanted gone (inferred link).
+
+## UNREACHED
+
+- Before and after run.json for the other iPad flows were compared from computed data, not re-read line by line here; the only run.json files re-opened at the end were settings-keys and panels iPad (cited above).
+- rest-panels-01, -05, -12, -13, -15, -16, -17, rest-assets-03/04/05/08/12 and the other open findings: after screenshots were not viewed (they are open, no verdict required).
+- NP6 frame (rest-panels desktop 12-resize-split.png) and the full after screens of fixed steps not named above.
+- Walk video (video.webm) for every flow: not played.
+- The owner-decisions-log.md has no rest-* ids; every mapping from finding to decision is by symptom (inferred), except the three findings the doc already marks fixed and the one withdrawn.
+
+## Open questions
+
+- Should the Options panel show "No options" at all, or collapse when empty (NP1)?
+- Is leaving the Filters popover open after choose-horizontal-layout a product defect or a walk artifact (NP4)?
+- Should rest-notes-tables-11 (notes folders, approved) get a TODO.md entry? None found.
+- rest-settings-keys-03: is a saved or undo indicator part of the approved decision 25, or only category navigation?
+
+## Decisions (judgment calls the brief did not settle)
+
+- Status "fixed" requires a decision or ledger line naming the change; an after-image change with no line stays open (notes-tables-07, panels-01).
+- Used the extra status "withdrawn" for panels-08 (doc says "skipped"; ledger line 149).
+- Mapped findings to decisions by symptom; rest-assets-06 to M-92 (ledger 298/303) is the weakest mapping.
+- A walk step that was skipped or blocked in the after run gives "no after evidence", even when a nearby frame hints at the result (backups-01, -03; assets-07; settings-keys-09).
+- Where a fix is only partly visible I chose not fixed (assets-11 completion row, settings-keys-03 no saved indicator, panels-02 rail) rather than confirmed.
+- For settings-keys-04/10, backups-04/06, and panels-03/04/07/11/14 the after frame was taken from a sibling pair viewed in this pass; the before frame for those was not separately re-viewed.
+- Run comparison counts a step "newly blocked" only when before outcome was ok or skipped and after is blocked; iPad webkit skips are listed as walk limits.
+
+## Final walk
+
+Final walk (run label `final`, 2026-12-05) of the 21 fixed findings in this group that were not re-walked after their fix. Evidence is cited as run label, flow, profile, role and step (the picture is `docs/ux-audit/media/final/<flow>/<profile>/<role>/<step>.png`, not committed); `run final-live`, `final-live2` and `final-fix3` are live in-page measurements kept in the campaign folder. "all five" is desktop-1920, desktop-1366, ipad-portrait, ipad-landscape and android-tablet; `{profile}` stands for each profile named in the profiles column. Tablet results are emulated, and the on-screen keyboard is a viewport shrink, not a device.
+
+Verdicts: 15 confirmed, 1 fixed after the walk, 5 partly confirmed, 0 not walk-verified.
+
+| finding | verdict | profiles | method | evidence |
+|---|---|---|---|---|
+| rest-notes-tables-07 | confirmed | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-notes-tables/{profile}/gm/07-open-notes, 09-create-note; run final-live, data/{profile}/rest-a.json |
+| rest-notes-tables-09 | confirmed | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live, data/{profile}/rest-a.json |
+| rest-notes-tables-16 | confirmed | all five | picture (desktop-1920, ipad-landscape) and live measurement | final/rest-notes-tables/{profile}/gm/07-open-notes, 08-type-note-title; run final-live, data/{profile}/rest-a.json |
+| rest-assets-03 | confirmed | android-tablet, ipad-portrait, ipad-landscape (emulated keyboard) | live measurement | run final-live2, data/{profile}/assets.json |
+| rest-assets-04 | fixed after the walk (`690bebd3`) | all five | picture, live measurement before and after the fix | final/rest-assets/{desktop-1920, ipad-landscape}/gm/13-open-asset-preview; run final-live2, data/{profile}/assets.json; run final-fix3, data/{profile}/ |
+| rest-assets-05 | confirmed | desktop-1920 (ipad-landscape not observable) | picture | final/rest-assets/desktop-1920/gm/11-move-asset-to-folder, 12-open-folder |
+| rest-assets-07 | confirmed | desktop-1920, android-tablet (live); desktop-1920, ipad-landscape (picture) | live measurement and picture | run final-live2, data/{profile}/assets.json; final/rest-assets/{profile}/gm/10-create-folder |
+| rest-assets-08 | confirmed | desktop-1920, android-tablet | live measurement | run final-live2, data/{profile}/assets.json; final/rest-assets/{profile}/gm/10-create-folder |
+| rest-assets-11 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-assets/{profile}/gm/07-open-asset-browser, 08-upload-image |
+| rest-assets-12 | confirmed | desktop-1920, ipad-landscape | picture (by eye) | final/rest-assets/{profile}/gm/07-open-asset-browser, 09-choose-horizontal-layout |
+| rest-settings-keys-03 | partly confirmed: Saved not confirmed on ipad-landscape; nav row cut without a cue | desktop-1920 (ipad-landscape: panel only) | picture | final/rest-settings-keys/desktop-1920/gm/07-open-settings, 08-save-profile, 14-show-settings; final/rest-settings-keys/ipad-landscape/gm/07-open-settings |
+| rest-settings-keys-06 | confirmed | desktop-1920, ipad-landscape | live measurement; picture (desktop-1920) | run final-live, data/{profile}/settings.json; final/rest-settings-keys/desktop-1920/gm/09-change-theme |
+| rest-settings-keys-09 | confirmed | desktop-1920, ipad-landscape | live measurement; picture (desktop-1920) | run final-live, data/{profile}/settings.json; final/rest-settings-keys/desktop-1920/gm/09-change-theme |
+| rest-backups-01 | partly confirmed: the walk step is still blocked; the button is reachable by a long scroll | desktop-1920, ipad-landscape | picture; live measurement | final/rest-backups/{profile}/gm/07-open-settings, 08-create-backup; run final-live, data/{profile}/settings.json |
+| rest-backups-03 | partly confirmed: no in-panel scroll cue on iPad | desktop-1920, ipad-landscape | picture; live measurement | final/rest-backups/{profile}/gm/07-open-settings, 08-create-backup; run final-live, data/{profile}/settings.json |
+| rest-panels-01 | confirmed | desktop-1920 (ipad-landscape not observable) | picture | final/rest-panels/desktop-1920/gm/10-pop-out-panel, 11-move-floating-panel |
+| rest-panels-02 | partly confirmed: the rail scrolls and its last button is reachable; no fading-edge mask found | desktop-1366, ipad-landscape, android-tablet | live measurement; picture (ipad-landscape) | run final-live, data/{profile}/gm-a.json; final/rest-panels/ipad-landscape/gm/07-open-notes |
+| rest-panels-05 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-panels/{profile}/gm/06-open-launcher |
+| rest-panels-12 | confirmed | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-panels/{profile}/gm/07-open-notes, 10-pop-out-panel; run final-live, data/{profile}/rest-a.json |
+| rest-panels-15 | confirmed | desktop-1920, ipad-landscape | picture | final/rest-panels/{profile}/gm/10-pop-out-panel, 11-move-floating-panel |
+| rest-panels-16 | partly confirmed: avatars all read U; the name is only in title and aria, no tooltip | all five (live); desktop-1920, ipad-landscape (picture) | picture and live measurement | final/rest-panels/{profile}/gm/07-open-notes; run final-live, data/{profile}/rest-a.json |

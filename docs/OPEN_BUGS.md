@@ -2,6 +2,45 @@
 
 Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
+## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
+
+- [Medium, UNDIAGNOSED — product defect not excluded] In the `long-audio-https-webkit` leg on
+  Linux CI, a run ended with the track's `<audio>` element neither paused nor ended at the last
+  slot (server position 1194.9 s), yet silent. The earlier reading that the server entry was
+  frozen was a misreading: the position read at the end of the 10 s settle with `pausedAt` null.
+  The remaining question is whether the element's output reaches Web Audio after the engine
+  restarts the stream with a full unranged `200`: either WebKit's GStreamer backend or a
+  `MediaElementSource` detaching can produce it, and no measurement separates them. The spec now
+  records the element's event log (`play`, `playing`, `seeked`), the `livePausedAt` value per
+  read and the traffic start time, so a CI run can answer five open points: `livePausedAt` null
+  or not, the event log after `seeked`, network state and `readyState`, event times against
+  traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
+  `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
+
+## Flaky tests — three Playwright specs
+
+- [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
+  `asset-tile` count stayed 0 for 15 s after the upload) and passed 3 of 3 alone and in every other
+  run. Two mechanisms are unseparated: the upload finishing late under full-suite load, and the
+  asset grid's virtual window mounting no row before its first geometry read (the grid gained
+  `contain: size` and an items-change re-measure the same day). The trace of the failing run is in
+  that run's `test-results` folder until the next run overwrites it.
+- [Flake, UNSEPARATED] `levels.spec.ts`'s compound-region authoring press sometimes finds the
+  region-create control not committed after a part is added. Three mechanisms are unseparated: no
+  active scene at the press (the press does nothing, a user-visible no-op), the compound flag not
+  armed at release, and the hit target changing between the actionability check and the press.
+  A retry-until-pass edit was rejected because it hides which mechanism fails. `combat-settings.spec.ts`
+  has a load-dependent flake of its own that was not reproduced without a run. Both need an
+  end-to-end runner that instruments the three mechanisms, loops the combat-settings spec, and
+  fixes the product if one is a race.
+
+- [Flake, UNSEPARATED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
+  click (the button named for the world, after Leave world); 8 of 8 later repeats and the full runs
+  passed. Cause not found.
+- [Flake, UNEXPLAINED] `combat-settings.spec.ts` (the line-142 step) and `lan-plain-http.spec.ts` (the
+  line-77 step) failed in an earlier full run and passed first time, with no change, on the final
+  tree. The original cause is unknown; they are not baselined.
+
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
 - [Low, UPSTREAM — routed around] In the vendored `dockview-core` popout wiring
@@ -17,3 +56,9 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   change is needed; if the event payload is ever consumed here, re-verify against the
   vendored source first.
 
+## Dock — on iPad the User settings tab is not the visible tab after a launcher click (suspected)
+
+- [Medium, UNDIAGNOSED — product defect not excluded] On an iPad profile with no other panel open,
+  choosing User settings from the launcher leaves the Notes tab showing. Seen once while live-checking
+  the label pass; not label related and not reproduced since. The crowding probe opened one panel per
+  fresh page, so it does not exercise this path.

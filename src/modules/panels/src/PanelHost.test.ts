@@ -5,7 +5,6 @@ import type { AppContext } from "@shadowcat/ui-kit";
 import { ContributionRegistry, PANEL_CONTRACT, silentLogger } from "@shadowcat/core";
 import type { EngineAdapter } from "./engine/adapter";
 import { applyOp, defaultLayout } from "./layout/tree";
-import { PanelsController } from "./controller.svelte";
 import { STAGE_ID } from "./engine/policy";
 
 /** Minimal fake MediaQueryList (mirrors `@shadowcat/ui-kit`'s own
@@ -36,6 +35,9 @@ vi.stubGlobal("matchMedia", () => mql);
 
 const { default: PanelHost } = await import("./PanelHost.svelte");
 const { FakeEngine } = await import("./engine/fake");
+// Dynamic for the same reason: `PanelsController` reaches `@shadowcat/ui-kit`'s barrel through the
+// named-layout helpers, which must not load before the matchMedia stub above.
+const { PanelsController } = await import("./controller.svelte");
 const { default: CountingPanel } = await import("./__fixtures__/CountingPanel.svelte");
 const { default: ThrowingPanel } = await import("./__fixtures__/ThrowingPanel.svelte");
 const { default: CrashOnceCountingPanel } = await import("./__fixtures__/CrashOnceCountingPanel.svelte");
@@ -399,6 +401,26 @@ test("live region: minimizing a panel announces panels.moved with its label and 
   expect(liveRegion.textContent).toBe("Chat moved to Minimize");
 });
 
+test("live region: a panel with a live title is announced by that title", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "sheet:a",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "sheets.title", title: { get: () => "Mock Goblin", subscribe: () => () => {} }, defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const engine = new FakeEngine();
+  const context = setAppContextForTest({ contributions: registry, role: "gm", t: (k, p) => i18n.t(k, p) });
+  const { container } = render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  engine.emitOp({ op: "minimize", id: "sheet:a" });
+  await Promise.resolve();
+
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("Mock Goblin moved to Minimize");
+});
+
 test("live region: a pure focus/resize op (activeTab) does not announce", async () => {
   const registry = new ContributionRegistry();
   registry.contribute({
@@ -448,7 +470,7 @@ test("live region: opening a panel that starts minimized announces its docked de
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -481,7 +503,7 @@ test("live region: opening a panel that starts closed (never placed) announces i
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -511,7 +533,7 @@ test("live region: opening a panel that starts popped-out announces its docked d
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -569,7 +591,7 @@ test("live region: opening an already-docked panel that becomes the active tab d
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -614,7 +636,7 @@ test("live region: opening an already-floating panel that gets bumped in z-order
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -643,8 +665,8 @@ test("PanelsController.dispatch: a true no-op open (already active docked / alre
     contributions: registry,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
-    bridge: { bind: () => {} },
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
+    bridge: { bind: () => {}, notifyClosed: () => {} },
     logger: silentLogger,
     onOp: (op) => ops.push(op),
   });
@@ -734,7 +756,7 @@ test("a reload-restored popout's notice reaches the live region", async () => {
     contributions: registry,
     role: "gm",
     t: (k, p) => i18n.t(k, p),
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   const { container } = render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -775,8 +797,8 @@ test("PanelHost's post-mount effect — not PanelsController's constructor — i
     contributions: registry,
     role: "gm",
     getPanelLayout: () => saved,
-    setPanelLayout: () => {},
-    bridge: { bind: () => {} },
+    setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
+    bridge: { bind: () => {}, notifyClosed: () => {} },
     logger: silentLogger,
     onNotice: (key) => notices.push(key),
   });
@@ -830,12 +852,22 @@ test("PanelHost throws a clear error if ctx.panels doesn't look like a PanelsBri
   expect(() => render(PanelHost, { context })).toThrow(/PanelsBridgeLike/);
 });
 
-test("PanelHost mounts normally when ctx.panels has a bind method", () => {
+test("PanelHost throws at mount when ctx.panels has bind but no notifyClosed", () => {
   const registry = new ContributionRegistry();
   const context = setAppContextForTest({
     contributions: registry,
     role: "gm",
     panels: { bind: vi.fn() } as unknown as AppContext["panels"],
+  });
+  expect(() => render(PanelHost, { context })).toThrow(/notifyClosed/);
+});
+
+test("PanelHost mounts normally when ctx.panels has bind and notifyClosed methods", () => {
+  const registry = new ContributionRegistry();
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: { bind: vi.fn(), notifyClosed: vi.fn() } as unknown as AppContext["panels"],
   });
   expect(() => render(PanelHost, { context })).not.toThrow();
 });
@@ -877,7 +909,7 @@ test("focus wiring (FakeEngine): reopening an already-docked, present-but-inacti
     contributions: registry,
     role: "gm",
     panels: bridge,
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -902,7 +934,7 @@ test("focus wiring (DockviewEngine): reopening an already-docked, present-but-in
     contributions: registry,
     role: "gm",
     panels: bridge,
-    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getChatRead: () => null, setChatRead: () => {} },
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
   });
   render(PanelHost, { props: { engine }, context });
   await Promise.resolve();
@@ -926,4 +958,104 @@ test("FakeEngine.focus no-ops on STAGE_ID, mirroring DockviewEngine.focus's own 
 
   engine.focus("chat:panel");
   expect(engine.focused).toBe("chat:panel");
+});
+
+test("frame close: a close op from the engine notifies the bridge's closed listeners with the panel id", async () => {
+  const { registry, saved } = inactiveTabLayout();
+  const engine = new FakeEngine();
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: bridge,
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
+  });
+  render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  engine.emitOp({ op: "close", id: "chat:panel" });
+  await Promise.resolve();
+
+  expect(heard).toEqual(["chat:panel"]);
+});
+
+test("frame close: an API close of a panel that is already closed notifies nobody", async () => {
+  const { registry, saved } = inactiveTabLayout();
+  const engine = new FakeEngine();
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({
+    contributions: registry,
+    role: "gm",
+    panels: bridge,
+    uiState: { getPanelLayout: () => saved, setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {}, getChatRead: () => null, setChatRead: () => {}, getChatHistory: () => [], pushChatHistory: () => {} },
+  });
+  render(PanelHost, { props: { engine }, context });
+  await Promise.resolve();
+
+  bridge.close("chat:panel");
+  bridge.close("chat:panel");
+  await Promise.resolve();
+
+  expect(heard).toEqual(["chat:panel"]);
+});
+
+test("compact close: closing the shown panel switches the rendered view to the other open panel", async () => {
+  const registry = new ContributionRegistry();
+  for (const id of ["chat:panel", "notes:panel"]) {
+    registry.contribute({
+      id,
+      contract: PANEL_CONTRACT,
+      component: CountingPanel,
+      props: { onMountFn: () => {} },
+      panel: { icon: id, labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+    });
+  }
+  const bridge = new PanelsBridge(silentLogger);
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: bridge });
+  render(PanelHost, { context });
+
+  mql.fire(false); // compact
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  await Promise.resolve();
+  expect(screen.getByTestId("compact-switch-chat:panel").getAttribute("aria-selected")).toBe("true");
+
+  await fireEvent.click(screen.getByTestId("compact-close"));
+  await Promise.resolve();
+
+  expect(screen.getByTestId("compact-switch-chat:panel").getAttribute("aria-selected")).toBe("false");
+  expect(screen.getByTestId("compact-switch-notes:panel").getAttribute("aria-selected")).toBe("true");
+
+  await fireEvent.click(screen.getByTestId("compact-close"));
+  await Promise.resolve();
+
+  expect(screen.queryByTestId("compact-close")).toBeNull();
+});
+
+test("compact close: the close control closes the shown panel through the controller and notifies the bridge", async () => {
+  const registry = new ContributionRegistry();
+  registry.contribute({
+    id: "chat:panel",
+    contract: PANEL_CONTRACT,
+    component: CountingPanel,
+    props: { onMountFn: () => {} },
+    panel: { icon: "c", labelKey: "chat.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  const bridge = new PanelsBridge(silentLogger);
+  const heard: string[] = [];
+  bridge.onClosed((id) => heard.push(id));
+  const context = setAppContextForTest({ contributions: registry, role: "gm", panels: bridge });
+  render(PanelHost, { context });
+
+  mql.fire(false); // compact
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-switch-chat:panel"));
+  await Promise.resolve();
+  await fireEvent.click(screen.getByTestId("compact-close"));
+
+  expect(heard).toEqual(["chat:panel"]);
 });

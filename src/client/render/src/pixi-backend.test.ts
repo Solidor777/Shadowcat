@@ -1,9 +1,11 @@
-import { describe, test, expect, vi } from "vitest";
-import { AnimatedSprite, Assets, Container, Texture } from "pixi.js";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { AnimatedSprite, Assets, CanvasTextMetrics, Container, Graphics, Text, Texture } from "pixi.js";
 import type { Application } from "pixi.js";
 import { PixiBackend } from "./pixi-backend";
+import { NAMEPLATE_GAP, nameplateClearance } from "./nameplate";
 import type { LightingFrame } from "./lighting";
-import type { TokenNodeSpec, VisibilityInput } from "./types";
+import type { ResolvedArtVisual, TokenNodeSpec, VisibilityInput } from "./types";
+import type { TextureCacheManager } from "./texture-cache";
 
 vi.mock("pixi.js", async (importActual) => {
   const actual = await importActual<typeof import("pixi.js")>();
@@ -145,6 +147,32 @@ describe("PixiBackend.setLighting", () => {
   });
 });
 
+describe("PixiBackend grid opacity and background placement", () => {
+  test("drawGrid strokes the lines at the given opacity", () => {
+    const backend = headlessBackend();
+    backend.drawGrid([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0x3a3a4a, 0.3);
+    const grid = (backend as unknown as { grid: GraphicsInstructionLog }).grid;
+    expect(styleOf(grid, "stroke")?.alpha).toBeCloseTo(0.3);
+  });
+
+  test("setBackground places the sprite at the offset and scale, and re-places it for the same url", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as { background: { position: { x: number; y: number }; scale: { x: number; y: number } } | null };
+    backend.setBackground({ url: "/bg/map", x: 20, y: 10, scale: 1.1 });
+    await vi.waitFor(() => expect(internals.background).not.toBeNull());
+    expect(internals.background!.position.x).toBe(20);
+    expect(internals.background!.position.y).toBe(10);
+    expect(internals.background!.scale.x).toBeCloseTo(1.1);
+    backend.setBackground({ url: "/bg/map", x: 5, y: 6, scale: 2 });
+    expect(internals.background!.position.x).toBe(5);
+    expect(internals.background!.position.y).toBe(6);
+    expect(internals.background!.scale.y).toBe(2);
+    loadSpy.mockRestore();
+  });
+});
+
 test("setClearColor writes the renderer's background clear color", () => {
   const fakeApp = {
     stage: new Container(),
@@ -161,9 +189,11 @@ interface TokenNodeLike {
   /** Mirror of `TokenNode.visualContainer` — read to assert the frame's child order + fx slot. */
   visualContainer: Container;
   /** Mirror of `TokenNode.visual` — read to assert mask assignment. */
-  visual: { mask: unknown };
+  visual: { mask: unknown; anchor: { x: number; y: number }; width: number; height: number; tint: number; angle: number };
   /** Mirror of `TokenNode.generated` — read to assert frame lifetime. */
-  generated: { background: GraphicsInstructionLog; mask: GraphicsInstructionLog; ring: GraphicsInstructionLog } | null;
+  generated: { background: GraphicsInstructionLog; mask: GraphicsInstructionLog; ring: GraphicsInstructionLog; glyph: { graphics: Graphics & { position: { x: number }; scale: { x: number } }; key: string } | null } | null;
+  /** Mirror of `TokenNode.border` — read to assert the faction border and the "mine" ring. */
+  border: GraphicsInstructionLog;
   /** Mirror of `TokenNode.aura` — read to assert the disc's draw + lifetime. */
   aura: (GraphicsInstructionLog & { destroyed: boolean }) | null;
   /** Mirror of `TokenNode.auraKey` — read to assert the redraw memo. */
@@ -173,13 +203,23 @@ interface TokenNodeLike {
   fx: { matrix: number[]; _destroyed: boolean } | null;
   /** Mirror of `TokenNode.fxKey` — read to assert the rebuild memo. */
   fxKey: string;
+  /** Mirror of `TokenNode.sourceKey` — read to assert the visual-change memo. */
+  sourceKey: string | null;
+  /** Mirror of `TokenNode.anim` — read to assert no animation state survives. */
+  anim: unknown;
 }
 
 interface PixiBackendTokenInternals {
   /** Mirror of the private `PixiBackend.createTokenNode`. */
   createTokenNode(id: string): TokenNodeLike;
+  /** Mirror of the private `PixiBackend.frameTokenArt`. */
+  frameTokenArt(node: TokenNodeLike, art: ResolvedArtVisual, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenGeneratedFrame`. */
   updateTokenGeneratedFrame(node: TokenNodeLike, spec: TokenNodeSpec): void;
+  /** Mirror of the private `PixiBackend.updateTokenVisual`. */
+  updateTokenVisual(id: string, node: TokenNodeLike, spec: TokenNodeSpec): void;
+  /** Mirror of the private `PixiBackend.updateTokenBorder`. */
+  updateTokenBorder(node: TokenNodeLike, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenAura`. */
   updateTokenAura(node: TokenNodeLike, spec: TokenNodeSpec): void;
   /** Mirror of the private `PixiBackend.updateTokenFx`. */
@@ -195,6 +235,20 @@ function pathActions(g: GraphicsInstructionLog): string[] {
   return g.context.instructions.flatMap((i) => i.data.path.instructions.map((pi) => pi.action));
 }
 
+/** Reads the arguments of the first `roundRect` path instruction recorded on a Graphics.
+ * @param g A Graphics (via its instruction-log mirror); only its private `context` is read.
+ * @returns The `data` array of the first `roundRect` instruction, in Pixi's argument order `[x, y, width, height, radius]`.
+ * @example
+ * ```
+ * declare const g: GraphicsInstructionLog;
+ * const [, y, , height] = roundRectData(g);
+ * ```
+ */
+function roundRectData(g: GraphicsInstructionLog): number[] {
+  const found = g.context.instructions.flatMap((i) => i.data.path.instructions).find((pi) => pi.action === "roundRect");
+  return found ? (found.data as number[]) : [];
+}
+
 /** Reads the style recorded on a Graphics' fill/stroke context instruction of the given action.
  * @param g A Graphics (via its instruction-log mirror); only its private `context` is read.
  * @param action The instruction action to find (`"fill"` or `"stroke"`).
@@ -204,6 +258,25 @@ function styleOf(g: GraphicsInstructionLog, action: "fill" | "stroke"): { width?
   const instr = g.context.instructions.find((i) => (i as unknown as { action?: string }).action === action);
   return instr ? (instr.data as unknown as { style: { width?: number; color?: number; alpha?: number } }).style : null;
 }
+
+describe("PixiBackend shape stroke dash", () => {
+  /** Draws one open two-point shape through `drawOverlay` and returns its overlay Graphics log. */
+  function overlayLog(dash: { on: number; off: number } | undefined): GraphicsInstructionLog {
+    const backend = headlessBackend();
+    backend.drawOverlay([{ points: [0, 0, 10, 0], closed: false, stroke: { color: 0xff0000, width: 2, ...(dash ? { dash } : {}) }, fill: null }]);
+    return (backend as unknown as { toolOverlay: GraphicsInstructionLog }).toolOverlay;
+  }
+
+  test("a dashed stroke paints one subpath per dash and strokes once", () => {
+    const log = overlayLog({ on: 2, off: 2 });
+    expect(pathActions(log).filter((a) => a === "moveTo")).toHaveLength(3);
+    expect(styleOf(log, "stroke")?.width).toBeCloseTo(2);
+  });
+
+  test("a solid stroke paints a single subpath", () => {
+    expect(pathActions(overlayLog(undefined)).filter((a) => a === "moveTo")).toHaveLength(1);
+  });
+});
 
 describe("PixiBackend.setVisibilityBlend", () => {
   test("reuses both captured RenderTextures across many ticks holding the same (from, to) sample pair — only the blend factor moves", () => {
@@ -240,6 +313,62 @@ describe("PixiBackend.setVisibilityBlend", () => {
     // content-blind cache would report far fewer than 2*pairCount; a never-caching one would
     // report 2*pairCount*ticksPerPair (60).
     expect(renderCalls.count).toBe(2 * pairCount);
+  });
+});
+
+describe("PixiBackend.frameTokenArt", () => {
+  const spec: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false, visual: { kind: "image", url: "u" } };
+
+  test("an art without a transform is centered, sized to the token extent and untinted", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.frameTokenArt(node, { kind: "image", url: "u" }, spec);
+    expect([node.visual.anchor.x, node.visual.anchor.y]).toEqual([0.5, 0.5]);
+    expect([node.visual.width, node.visual.height]).toEqual([100, 50]);
+    expect(node.visual.tint).toBe(0xffffff);
+  });
+
+  test("a transform sets the anchor, multiplies the extent by its scale and tints the sprite", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.frameTokenArt(node, { kind: "image", url: "u", transform: { anchorX: 0.25, anchorY: 1, scale: 2, tint: 0xff8800 } }, spec);
+    expect([node.visual.anchor.x, node.visual.anchor.y]).toEqual([0.25, 1]);
+    expect([node.visual.width, node.visual.height]).toEqual([200, 100]);
+    expect(node.visual.tint).toBe(0xff8800);
+  });
+
+  test("art facing up on a token rotated 90 degrees is drawn turned by rotation minus facing", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    // `setToken` assigns the token rotation to `visualContainer.angle` before framing the art.
+    node.visualContainer.angle = 90;
+    backend.frameTokenArt(node, { kind: "image", url: "u", transform: { anchorX: 0.5, anchorY: 0.5, scale: 1, facing: 270 } }, spec);
+    // Up is 270 in the bearing convention; the art ends 90 - 270 = -180 from as-drawn (upside down,
+    // pointing down). Dropping the facing term leaves 90; flipping its sign gives 360.
+    expect(node.visualContainer.angle + node.visual.angle).toBeCloseTo(-180);
+    // Art facing down (90) on a token rotated 90 is already aligned: net 0.
+    backend.frameTokenArt(node, { kind: "image", url: "u", transform: { anchorX: 0.5, anchorY: 0.5, scale: 1, facing: 90 } }, spec);
+    expect(node.visualContainer.angle + node.visual.angle).toBeCloseTo(0);
+  });
+
+  test("an art with no facing is drawn at the token rotation alone", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    node.visualContainer.angle = 90;
+    backend.frameTokenArt(node, { kind: "image", url: "u", transform: { anchorX: 0.5, anchorY: 0.5, scale: 1, facing: 270 } }, spec);
+    backend.frameTokenArt(node, { kind: "image", url: "u" }, spec);
+    expect(node.visual.angle).toBeCloseTo(0);
+    expect(node.visualContainer.angle + node.visual.angle).toBeCloseTo(90);
+  });
+
+  test("re-framing an untransformed art restores the defaults", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.frameTokenArt(node, { kind: "image", url: "u", transform: { anchorX: 0, anchorY: 0, scale: 3, tint: 0x00ff00 } }, spec);
+    backend.frameTokenArt(node, { kind: "image", url: "u" }, spec);
+    expect([node.visual.anchor.x, node.visual.anchor.y]).toEqual([0.5, 0.5]);
+    expect([node.visual.width, node.visual.height]).toEqual([100, 50]);
+    expect(node.visual.tint).toBe(0xffffff);
   });
 });
 
@@ -311,6 +440,33 @@ describe("PixiBackend.updateTokenGeneratedFrame", () => {
   });
 });
 
+describe("PixiBackend.updateTokenVisual with a frame-only generated visual", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+  const frameOnly: TokenNodeSpec["visual"] = { kind: "generated", crop: "circle", background: { color: 0x6b6b6b } };
+
+  test("loads no texture: the sprite is emptied, the memo set, and the frame still draws", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    const spec: TokenNodeSpec = { ...base, visual: frameOnly };
+    backend.updateTokenVisual("t1", node, spec);
+    backend.updateTokenGeneratedFrame(node, spec);
+    expect(node.sourceKey).toContain("frame-only");
+    expect(node.anim).toBeNull();
+    expect((node.visual as unknown as { texture: unknown }).texture).toBe(Texture.EMPTY);
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+
+  test("swapping an animated visual for the frame-only one drops the animation sprite", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenVisual("t1", node, { ...base, visual: { kind: "animated", source: { type: "frames", urls: [] }, fps: 4, loop: true } });
+    expect(node.visual).toBeInstanceOf(AnimatedSprite);
+    backend.updateTokenVisual("t1", node, { ...base, visual: frameOnly });
+    expect(node.visual).not.toBeInstanceOf(AnimatedSprite);
+    expect(node.anim).toBeNull();
+  });
+});
+
 describe("PixiBackend.updateTokenAura", () => {
   const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
   const imageVisual: TokenNodeSpec["visual"] = { kind: "image", url: "u" };
@@ -358,6 +514,58 @@ describe("PixiBackend.updateTokenAura", () => {
     backend.updateTokenAura(node2, { ...base, visual: imageVisual });
     expect(node2.aura).toBeNull();
     expect(node2.container.children.length).toBe(1); // visualContainer only
+  });
+});
+
+describe("PixiBackend.updateTokenOverlay", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+  const imageVisual: TokenNodeSpec["visual"] = { kind: "image", url: "u" };
+  interface OverlayNode extends TokenNodeLike {
+    /** Mirror of `TokenNode.overlay` — read to assert the glyph's text, size, order and lifetime. */
+    overlay: { text: string; style: { fontSize: number }; destroyed: boolean } | null;
+  }
+  const run = (backend: PixiBackendTokenInternals, node: TokenNodeLike, spec: TokenNodeSpec): void =>
+    (backend as unknown as { updateTokenOverlay(n: TokenNodeLike, s: TokenNodeSpec): void }).updateTokenOverlay(node, spec);
+
+  test("draws the glyph directly above the art, sized to 60% of the smaller side", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1") as OverlayNode;
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💫" });
+    const overlay = node.overlay!;
+    expect(overlay.text).toBe("💫");
+    expect(overlay.style.fontSize).toBe(30);
+    expect(node.container.children.indexOf(overlay as never)).toBe(node.container.children.indexOf(node.visualContainer) + 1);
+  });
+
+  test("a later aura insert keeps the glyph directly above the art", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1") as OverlayNode;
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💫" });
+    backend.updateTokenAura(node, { ...base, visual: imageVisual, aura: { color: 0xffcc66, opacity: 0.4, radius: 140 } });
+    expect(node.container.children.indexOf(node.overlay as never)).toBe(node.container.children.indexOf(node.visualContainer) + 1);
+  });
+
+  test("an absent overlayIcon destroys the glyph and drops the reference", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1") as OverlayNode;
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💫" });
+    const overlay = node.overlay!;
+    run(backend, node, { ...base, visual: imageVisual });
+    expect(node.overlay).toBeNull();
+    expect(overlay.destroyed).toBe(true);
+    expect(node.container.children.length).toBe(1); // visualContainer only
+  });
+
+  test("an unchanged glyph and size keeps the same Text; a changed glyph rebuilds it", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1") as OverlayNode;
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💫" });
+    const first = node.overlay;
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💫" });
+    expect(node.overlay).toBe(first);
+    run(backend, node, { ...base, visual: imageVisual, overlayIcon: "💀" });
+    expect(node.overlay).not.toBe(first);
+    expect(node.overlay!.text).toBe("💀");
   });
 });
 
@@ -467,6 +675,8 @@ interface VfxNodeLike {
   visual: AnimatedSprite;
   /** Mirror of `VfxRenderNode.anim` — read to assert load state and per-frame timings. */
   anim: { frameMs: number[]; loop: boolean; elapsedMs: number; frameCount: number | null };
+  /** Mirror of `VfxRenderNode.textureUrls` — read to assert texture-cache bookkeeping. */
+  textureUrls: string[];
 }
 
 /** Reads the backend's private `vfxNodes` map (no public accessor exists; the tests pin the
@@ -642,6 +852,53 @@ describe("PixiBackend VFX playback", () => {
   });
 });
 
+describe("PixiBackend VFX texture budget", () => {
+  /** Waits until `id`'s VFX render node has actually acquired a texture-cache reference — mirrors
+   * `waitForTextureAcquired` above, for `vfxNodes` instead of `tokens`. */
+  async function waitForVfxTextureAcquired(backend: PixiBackend, id: string): Promise<void> {
+    await vi.waitFor(() => {
+      expect(vfxNodesOf(backend).get(id)?.textureUrls.length).toBeGreaterThan(0);
+    });
+  }
+
+  test("a removed VFX node's texture is unloaded once over budget", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("oneshot:1", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { type: "sheet", url: "/vfx/gone", rows: 1, cols: 2 },
+      loop: false, anchor: "point",
+    });
+    await waitForVfxTextureAcquired(backend, "oneshot:1");
+    backend.removeVfx("oneshot:1");
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(5_000);
+    expect(unloadSpy).toHaveBeenCalledWith("/vfx/gone");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a live VFX node's texture is never unloaded, however far over budget", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("emitter:t1", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { type: "sheet", url: "/vfx/live", rows: 1, cols: 2 },
+      loop: true, anchor: "token", token: "t1",
+    });
+    await waitForVfxTextureAcquired(backend, "emitter:t1");
+    backend.setTextureBudget(0); // far below even a single texture's estimated size
+    backend.tickTokenAnimations(5_000);
+    expect(unloadSpy).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+});
+
 describe("frame cap and render scale", () => {
   test("setFrameCap forwards to ticker.maxFPS (0 = uncapped)", () => {
     const app = fakeApp({ ticker: { maxFPS: 0, add: vi.fn(), remove: vi.fn() } });
@@ -670,5 +927,813 @@ describe("frame cap and render scale", () => {
     backend.render();
     expect(renderer.render).toHaveBeenCalledWith({ container: app.stage });
 
+  });
+});
+
+describe("PixiBackend texture budget", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+
+  /** Advances the sweep-interval accumulator past its threshold in one call — the sweep is
+   * driven off the same `tickTokenAnimations` call `RenderEngine` already makes every frame,
+   * throttled internally so a real session doesn't re-run eviction 60x/s. */
+  const SWEEP_INTERVAL_MS = 5_000;
+
+  /** Waits until `id`'s render node has actually acquired a texture-cache reference — a load
+   * spy having been CALLED only proves the request started; the texture is applied (and the
+   * cache entry created) one microtask hop later, in the load's own `.then()`. Reading the
+   * private `tokens` map (no public accessor exists) is what makes the wait precise instead of
+   * timing-fragile.
+   * @param backend The backend under test.
+   * @param id The token id whose texture acquisition to await.
+   */
+  async function waitForTextureAcquired(backend: PixiBackend, id: string): Promise<void> {
+    await vi.waitFor(() => {
+      const node = (backend as unknown as { tokens: Map<string, { textureUrls: string[] }> }).tokens.get(id);
+      expect(node?.textureUrls.length).toBeGreaterThan(0);
+    });
+  }
+
+  test("never unloads a texture a live token still references, however far over budget", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/live" } });
+    await waitForTextureAcquired(backend, "t1");
+    backend.setTextureBudget(0); // far below even a single texture's estimated size
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a texture reporting a non-finite width still contributes a finite, budget-comparable byte estimate", async () => {
+    // A NaN dimension must fail closed to the fixed minimum estimate (1) rather than propagating
+    // through Math.max, which would poison TextureCacheManager.totalBytes()'s running sum for
+    // every entry, not just this one.
+    // A real Texture.EMPTY clone (so Sprite's texture setter still finds every property/method it
+    // needs) with width/height overridden as own properties shadowing the class's getters.
+    const nanTexture = Object.create(Texture.EMPTY) as typeof Texture.EMPTY;
+    Object.defineProperty(nanTexture, "width", { value: Number.NaN, configurable: true });
+    Object.defineProperty(nanTexture, "height", { value: 10, configurable: true });
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(nanTexture as never);
+    const backend = headlessBackend();
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/nan-width" } });
+    await waitForTextureAcquired(backend, "t1");
+    const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+    expect(Number.isFinite(cache.totalBytes())).toBe(true);
+    expect(cache.totalBytes()).toBe(1 * 10 * 4); // width floors to 1, height stays 10
+    loadSpy.mockRestore();
+  });
+
+  test("unloads a texture once its token is removed and the budget is exceeded", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/gone" } });
+    await waitForTextureAcquired(backend, "t1");
+    backend.removeToken("t1");
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/gone");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("does not unload a removed token's texture while still within budget", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/kept" } });
+    await waitForTextureAcquired(backend, "t1");
+    backend.removeToken("t1");
+    backend.setTextureBudget(1024 * 1024 * 1024); // 1 GiB — a 1x1 stub texture fits comfortably
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("the sweep is throttled: a burst of small ticks under the interval never sweeps", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/throttled" } });
+    await waitForTextureAcquired(backend, "t1");
+    backend.removeToken("t1");
+    backend.setTextureBudget(0);
+    for (let i = 0; i < 10; i++) backend.tickTokenAnimations(16); // 160ms total, well under the interval
+    expect(unloadSpy).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("an in-flight load can never be evicted: it is untracked until it resolves", () => {
+    const backend = headlessBackend();
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    const loadSpy = vi.spyOn(Assets, "load").mockReturnValue(new Promise(() => {})); // never resolves
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/pending" } });
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a reload reusing an already-held url is TOUCHED, not re-acquired — a second load resolving with an overlapping URL set leaves the count at 1 after removeToken", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+    const acquireSpy = vi.spyOn(cache, "acquire");
+    const touchSpy = vi.spyOn(cache, "touch");
+    const animatedVisual = (fps: number): TokenNodeSpec["visual"] => ({
+      kind: "animated",
+      source: { type: "frames", urls: ["/tex/shared"] },
+      fps,
+      loop: true,
+    });
+    backend.setToken("t1", { ...base, visual: animatedVisual(2) });
+    await waitForTextureAcquired(backend, "t1");
+    expect(acquireSpy).toHaveBeenCalledTimes(1);
+    // Same url, different fps: a new `visualSourceKey` (so a new load fires) resolving to the
+    // SAME url set the node already holds a reference for.
+    backend.setToken("t1", { ...base, visual: animatedVisual(4) });
+    await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(touchSpy).toHaveBeenCalledWith("/tex/shared", expect.any(Number)));
+    expect(acquireSpy).toHaveBeenCalledTimes(1); // still exactly one acquire — the reload only touched
+    backend.removeToken("t1");
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/shared");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a background load superseded before it resolves is still fed into the cache, so a later sweep can evict it", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    backend.setBackground({ url: "/bg/superseded" });
+    backend.setBackground({ url: "/bg/current" }); // supersedes the first load before it resolves
+    await vi.waitFor(() => {
+      const bgUrl = (backend as unknown as { backgroundTextureUrl: string | null }).backgroundTextureUrl;
+      expect(bgUrl).toBe("/bg/current");
+    });
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/bg/superseded")).toBe(true);
+    });
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/bg/superseded");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a token visual load superseded before it resolves is still fed into the cache, so a later sweep can evict it", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/superseded" } });
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/current" } }); // supersedes before resolve
+    await waitForTextureAcquired(backend, "t1");
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/tex/superseded")).toBe(true);
+    });
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/superseded");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("an ANIMATED token visual load superseded before it resolves is still fed into the cache, so a later sweep can evict it", async () => {
+    // Mirrors the image-branch test above: `loadAssetTexture` registers every url it loads with
+    // `TextureCacheManager` at load completion, regardless of what the caller does with the
+    // result — so a lost-race frame texture (`updateTokenVisual`'s animated arm, via
+    // `loadAnimatedTextures`) is already tracked and sweep-eligible with no per-site bookkeeping.
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    const animatedVisual = (url: string): TokenNodeSpec["visual"] => ({
+      kind: "animated",
+      source: { type: "frames", urls: [url] },
+      fps: 2,
+      loop: true,
+    });
+    backend.setToken("t1", { ...base, visual: animatedVisual("/tex/anim-superseded") });
+    backend.setToken("t1", { ...base, visual: animatedVisual("/tex/anim-current") }); // supersedes before resolve
+    await waitForTextureAcquired(backend, "t1");
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/tex/anim-superseded")).toBe(true);
+    });
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/anim-superseded");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a VFX sheet+sidecar load superseded before it resolves is still fed into the cache, so a later sweep can evict it", async () => {
+    // Same loader-owned-registration shape as the token/background tests above, exercised
+    // through `setVfx`'s `imageUrl` (spritesheet + JSON sidecar) branch: this branch has no
+    // per-site acquire/release compensation of its own — `loadAssetTexture` (the one loader
+    // every branch goes through) registers the atlas url on load completion regardless of
+    // whether this branch's own stale-guard discards the result.
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ frames: {}, animations: { play: [] }, meta: { size: { w: 1, h: 1 }, scale: "1" } }),
+    } as never);
+    backend.setVfx("oneshot:1", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { kind: "sheet", imageUrl: "/tex/vfx-superseded", sheetUrl: "/sidecar.json", animation: "play" },
+      loop: false, anchor: "point",
+    });
+    backend.removeVfx("oneshot:1"); // supersedes before the imageUrl load resolves
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/tex/vfx-superseded")).toBe(true);
+    });
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/vfx-superseded");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+    fetchSpy.mockRestore();
+  });
+
+  test("a NEW caller that loads and discards a texture through the loader directly still leaves it evictable — the registration duty lives in the loader, not in any current or future call site", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    // A hypothetical caller with no acquire/release of its own — it drives the private loader
+    // seam directly and discards the result immediately.
+    const loader = backend as unknown as { loadAssetTexture(url: string): Promise<unknown> };
+    await loader.loadAssetTexture("/tex/loaded-and-discarded");
+    const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+    expect(cache.has("/tex/loaded-and-discarded")).toBe(true);
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/loaded-and-discarded");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+
+  test("a sweep landing while a texture's load is still in flight never evicts it, even at refCount 0 and over budget", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    const unloadSpy = vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    let resolveLoad!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveLoad = r)) as never);
+    const loader = backend as unknown as { loadAssetTexture(url: string): Promise<unknown> };
+    const pending = loader.loadAssetTexture("/tex/in-flight");
+    // The load has started but not yet resolved: `beginLoad` has fired, `register` has not.
+    // A sweep landing in this exact window must not be able to unload the url once it lands
+    // (there is nothing to unload yet, but nothing must misfire either).
+    backend.setTextureBudget(0);
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).not.toHaveBeenCalled();
+    resolveLoad(Texture.EMPTY);
+    await pending;
+    const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+    expect(cache.has("/tex/in-flight")).toBe(true);
+    // Now unreferenced and load-complete: the NEXT sweep (past the throttle interval again) may
+    // evict it.
+    backend.tickTokenAnimations(SWEEP_INTERVAL_MS);
+    expect(unloadSpy).toHaveBeenCalledWith("/tex/in-flight");
+    loadSpy.mockRestore();
+    unloadSpy.mockRestore();
+  });
+});
+
+describe("PixiBackend.drawRulers", () => {
+  /** The backend's remote-ruler overlay `Graphics`. */
+  function rulerLayer(backend: PixiBackend): Graphics {
+    return (backend as unknown as { rulerGraphics: Graphics }).rulerGraphics;
+  }
+
+  test("a polyline ruler paints its extent, a lone vertex paints a dot, and an empty list clears the overlay", () => {
+    const backend = headlessBackend();
+    const layer = rulerLayer(backend);
+
+    backend.drawRulers([{ user: "a", origin: "o1", points: [[0, 0], [100, 0]], color: 0x4fc3f7 }]);
+    // `getLocalBounds` returns a shared object, so each reading is copied out at once.
+    const lineWidth = layer.getLocalBounds().width;
+    expect(lineWidth).toBeGreaterThanOrEqual(100);
+
+    backend.drawRulers([{ user: "a", origin: "o1", points: [[40, 40]], color: 0x4fc3f7 }]);
+    const dotWidth = layer.getLocalBounds().width;
+    expect(dotWidth).toBeGreaterThan(0);
+    expect(dotWidth).toBeLessThan(lineWidth);
+
+    backend.drawRulers([]);
+    expect(layer.getLocalBounds().width).toBe(0);
+  });
+
+  test("every sender's ruler is painted in the same pass, not only the last", () => {
+    const backend = headlessBackend();
+    backend.drawRulers([
+      { user: "a", origin: "o1", points: [[0, 0], [10, 0]], color: 0x4fc3f7 },
+      { user: "b", origin: "o2", points: [[500, 500], [510, 500]], color: 0xba68c8 },
+    ]);
+    const { width, height } = rulerLayer(backend).getLocalBounds();
+    expect(width).toBeGreaterThanOrEqual(510);
+    expect(height).toBeGreaterThanOrEqual(500);
+  });
+});
+
+describe("PixiBackend.drawEmotes", () => {
+  test("a \"caption\"-kind overlay's Text node is configured to word-wrap, centered, at the shared wrap width", () => {
+    const backend = headlessBackend();
+    backend.drawEmotes([{ x: 0, y: 0, emote: "A very long region-triggered scrolling-text overlay line that must wrap.", kind: "caption", alpha: 1 }]);
+    const layer = (backend as unknown as { emoteLayer: Container }).emoteLayer;
+    expect(layer.children).toHaveLength(1);
+    const text = layer.children[0] as Text;
+    // Pins the exact style configuration, not just visual output — a mutation removing
+    // `wordWrap: true` (or `wordWrapWidth`) leaves this failing since PixiJS's default style
+    // has `wordWrap: false`, which this assertion would then catch immediately.
+    expect(text.style.wordWrap).toBe(true);
+    expect(text.style.wordWrapWidth).toBeGreaterThan(0);
+    expect(text.style.align).toBe("center");
+    // Pinned exactly, not merely "smaller than the glyph size": the height budget in
+    // `MAX_OVERLAY_DISPLAY_CHARS`'s doc is derived from this exact value together with
+    // `EMOTE_WRAP_WIDTH`, so any other value silently invalidates that derivation.
+    expect(text.style.fontSize).toBe(20);
+    // A run with no whitespace must still wrap rather than extend past the wrap width.
+    expect(text.style.breakWords).toBe(true);
+  });
+
+  test("a \"glyph\"-kind overlay's Text node is NEVER word-wrapped and keeps the original 48-unit font size", () => {
+    const backend = headlessBackend();
+    backend.drawEmotes([{ x: 0, y: 0, emote: "😀", kind: "glyph", alpha: 1 }]);
+    const layer = (backend as unknown as { emoteLayer: Container }).emoteLayer;
+    const text = layer.children[0] as Text;
+    // A player's short emoji cluster must render exactly as it always has — no wrapping.
+    // Mutation: applying the caption's wrap style unconditionally (regardless of `kind`) would
+    // flip `wordWrap` to `true` here and fail this assertion.
+    expect(text.style.wordWrap).toBe(false);
+    expect(text.style.fontSize).toBe(48);
+  });
+
+  test("every overlay kind anchors bottom-center so a multi-line block grows upward from the token's top edge", () => {
+    const backend = headlessBackend();
+    backend.drawEmotes([
+      { x: 10, y: 20, emote: "😀", kind: "glyph", alpha: 1 },
+      { x: 30, y: 40, emote: "A caption.", kind: "caption", alpha: 1 },
+    ]);
+    const layer = (backend as unknown as { emoteLayer: Container }).emoteLayer;
+    for (const child of layer.children as Text[]) {
+      // Mutation: setting the anchor to `(0.5, 0.5)` here fails this assertion — the block's
+      // BOTTOM, not its center, sits at the token's recorded top-edge y, so a block whose
+      // height varies grows upward instead of spreading down over the token.
+      expect(child.anchor.x).toBeCloseTo(0.5);
+      expect(child.anchor.y).toBeCloseTo(1);
+    }
+  });
+});
+
+describe("PixiBackend.updateTokenPlate", () => {
+  const base: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", url: "https://example.test/t.png" } as never, borderColor: null, badges: [], shape: "square", perceived: false };
+  const plateOf = (node: TokenNodeLike): Container | null => (node as unknown as { plate: Container | null }).plate;
+  // Text width needs a canvas to measure; the node environment has none, so every string measures 8 units per character.
+  beforeEach(() => {
+    vi.spyOn(CanvasTextMetrics, "measureText").mockImplementation(
+      (text) => ({ width: text.length * 8, height: 20, lines: [text], lineWidths: [text.length * 8], lineHeight: 20, maxLineWidth: text.length * 8, fontProperties: { ascent: 16, descent: 4, fontSize: 20 } }) as unknown as CanvasTextMetrics,
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const callPlate = (backend: unknown, node: TokenNodeLike, spec: TokenNodeSpec): void =>
+    (backend as { updateTokenPlate(n: TokenNodeLike, s: TokenNodeSpec): void }).updateTokenPlate(node, spec);
+
+  test("a spec with a nameplate and two bars draws a backdrop pill, the text, and a track plus label per bar", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    callPlate(backend, node, { ...base, nameplate: "Goblin", bars: [{ label: "HP", fraction: 0.5, color: 0xff0000 }, { label: "MP", fraction: 0, color: 0x0000ff }] });
+    const plate = plateOf(node)!;
+    expect(plate.parent).toBe(node.container);
+    expect(plate.children).toHaveLength(6);
+    expect(pathActions(plate.children[0] as unknown as GraphicsInstructionLog)).toContain("roundRect");
+    expect((plate.children[1] as Text).text).toBe("Goblin");
+    expect((plate.children[1] as Text).anchor.y).toBeCloseTo(1);
+    // The first bar's fill is the track plus one fill rect; the empty bar draws the track only.
+    expect(pathActions(plate.children[2] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(2);
+    expect(pathActions(plate.children[4] as unknown as GraphicsInstructionLog).filter((a) => a === "rect")).toHaveLength(1);
+  });
+
+  test("the drawn pill and the exported clearance agree", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    callPlate(backend, node, { ...base, nameplate: "Goblin" });
+    const plate = plateOf(node)!;
+    const [, y, , height] = roundRectData(plate.children[0] as unknown as GraphicsInstructionLog);
+    expect(height + NAMEPLATE_GAP).toBeCloseTo(nameplateClearance(base.w, base.h));
+    expect(y + height).toBeCloseTo(-base.h / 2 - NAMEPLATE_GAP);
+  });
+
+  test("an unchanged spec keeps the same container; a changed one rebuilds it; absent plates destroy it", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    const spec = { ...base, nameplate: "Goblin" };
+    callPlate(backend, node, spec);
+    const first = plateOf(node)!;
+    callPlate(backend, node, { ...spec });
+    expect(plateOf(node)).toBe(first);
+    callPlate(backend, node, { ...spec, nameplate: "Orc" });
+    expect(plateOf(node)).not.toBe(first);
+    expect(first.destroyed).toBe(true);
+    const second = plateOf(node)!;
+    callPlate(backend, node, base);
+    expect(plateOf(node)).toBeNull();
+    expect(second.destroyed).toBe(true);
+  });
+
+  test("a token that never had a plate leaves nothing behind", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    callPlate(backend, node, base);
+    expect(plateOf(node)).toBeNull();
+  });
+});
+
+describe("PixiBackend.setContentChangedListener", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+
+  test("a background texture that resolves signals a content change once its sprite is attached", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/map" });
+    expect(listener).not.toHaveBeenCalled(); // the load is still in flight
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("a background load that yields no texture, or loses the supersession race, signals nothing", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockRejectedValueOnce(new Error("decode failed"));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/superseded" });
+    backend.setBackground({ url: "/bg/broken" }); // supersedes the first; itself resolves null
+    await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/bg/superseded")).toBe(true);
+    });
+    expect(listener).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+  });
+
+  test("clearing the background while its load is in flight leaves no sprite once the load resolves", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveLoad!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveLoad = r)) as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as {
+      background: unknown;
+      textureCache: TextureCacheManager;
+      layers: Map<string, { children: unknown[] }>;
+    };
+    backend.setBackground({ url: "/bg/cleared" });
+    backend.setBackground(null);
+    resolveLoad(Texture.EMPTY);
+    await vi.waitFor(() => expect(internals.textureCache.has("/bg/cleared")).toBe(true));
+    expect(internals.background).toBeNull();
+    expect(internals.layers.get("background")?.children).toHaveLength(0);
+    expect(listener).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+  });
+
+  test("a background load that yields no texture clears the previous background and signals once", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    loadSpy.mockRejectedValueOnce(new Error("decode failed"));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["background"]);
+    const internals = backend as unknown as { background: unknown };
+    backend.setBackground({ url: "/bg/a" });
+    await vi.waitFor(() => expect(internals.background).not.toBeNull());
+    listener.mockClear();
+    backend.setBackground({ url: "/bg/b" }); // resolves null
+    await vi.waitFor(() => expect(internals.background).toBeNull());
+    expect(listener).toHaveBeenCalledTimes(1);
+    loadSpy.mockRestore();
+  });
+
+  test("an image token visual that resolves signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/art" } });
+    expect(listener).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("an image token visual replaced before its load resolves signals only for the surviving load", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load");
+    let resolveFirst!: (t: typeof Texture.EMPTY) => void;
+    loadSpy.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)) as never);
+    loadSpy.mockResolvedValueOnce(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/old" } });
+    backend.setToken("t1", { ...base, visual: { kind: "image", url: "/tex/new" } });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    resolveFirst(Texture.EMPTY);
+    await vi.waitFor(() => {
+      const cache = (backend as unknown as { textureCache: TextureCacheManager }).textureCache;
+      expect(cache.has("/tex/old")).toBe(true);
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    loadSpy.mockRestore();
+  });
+
+  test("an animated token visual whose frames resolve signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.setToken("t1", { ...base, visual: { kind: "animated", source: { type: "frames", urls: ["/tex/f0"] }, fps: 4, loop: true } });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("a vfx spritesheet whose frames attach signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const sheetJson = { frames: { f0: { frame: { x: 0, y: 0, w: 1, h: 1 } } }, animations: { default: ["f0"] }, meta: {} };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(sheetJson), { status: 200 })));
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("oneshot:1", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { kind: "sheet", imageUrl: "/atlas.png", sheetUrl: "/atlas.json", animation: "default" },
+      loop: true, anchor: "point",
+    });
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
+    loadSpy.mockRestore();
+  });
+
+  test("a vfx frames source whose textures attach signals a content change", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    const listener = vi.fn();
+    backend.setContentChangedListener(listener);
+    backend.ensureLayers(["vfx"]);
+    backend.setVfx("oneshot:2", {
+      layer: "vfx", x: 0, y: 0, scale: 1, rotation: 0,
+      source: { type: "frames", urls: ["/tex/f0"] },
+      loop: true, anchor: "point",
+    });
+    expect(listener).not.toHaveBeenCalled(); // the load is still in flight
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    loadSpy.mockRestore();
+  });
+
+  test("a backend with no listener set resolves its loads without error", async () => {
+    const backend = headlessBackend();
+    const loadSpy = vi.spyOn(Assets, "load").mockResolvedValue(Texture.EMPTY as never);
+    backend.ensureLayers(["background"]);
+    backend.setBackground({ url: "/bg/map" });
+    await vi.waitFor(() => {
+      const bgUrl = (backend as unknown as { backgroundTextureUrl: string | null }).backgroundTextureUrl;
+      expect(bgUrl).toBe("/bg/map");
+    });
+    loadSpy.mockRestore();
+  });
+});
+
+describe("PixiBackend default token image", () => {
+  const base: Omit<TokenNodeSpec, "visual"> = { x: 0, y: 0, w: 100, h: 50, rotation: 0, borderColor: null, badges: [], shape: "square", perceived: false };
+  const ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><circle cx="128" cy="128" r="64"/></svg>';
+  /** A backend that has been handed the default token image, as `RenderEngine` does. */
+  const artBackend = (): PixiBackendTokenInternals => {
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    return backend as unknown as PixiBackendTokenInternals;
+  };
+  const withArt = (color: number): TokenNodeSpec => ({ ...base, visual: { kind: "generated", crop: "circle", defaultArt: { key: "sc-default-token", color } } });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("draws the supplied icon in the given colour, centred at 60% of the smaller extent", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    const glyph = node.generated!.glyph!;
+    expect(svg).toHaveBeenCalledTimes(1);
+    const markup = svg.mock.calls[0][0];
+    expect(markup).toContain(ART.slice(0, 40));
+    expect(markup).toContain("#112233");
+    expect(markup).not.toContain("currentColor");
+    // 0.6 * min(100, 50) = 30 box units over a 256-unit icon.
+    expect(glyph.graphics.scale.x).toBeCloseTo(30 / 256);
+    expect(glyph.graphics.position.x).toBeCloseTo(-15);
+    // Above the decorative ring, below the faction border.
+    expect(node.visualContainer.children.indexOf(glyph.graphics)).toBe(node.visualContainer.children.indexOf(node.generated!.ring as unknown as Container) + 1);
+  });
+
+  test("a size-only re-push rescales without reparsing; a colour change rebuilds", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    backend.updateTokenGeneratedFrame(node, { ...withArt(0x112233), w: 200, h: 200 });
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(node.generated!.glyph!.graphics.scale.x).toBeCloseTo(120 / 256);
+    backend.updateTokenGeneratedFrame(node, withArt(0x445566));
+    expect(svg).toHaveBeenCalledTimes(2);
+  });
+
+  test("draws no glyph until the host supplies the art", () => {
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    expect(svg).not.toHaveBeenCalled();
+    expect(node.generated!.glyph).toBeNull();
+  });
+
+  test("a frame without defaultArt carries no glyph", () => {
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = artBackend();
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenGeneratedFrame(node, withArt(0x112233));
+    backend.updateTokenGeneratedFrame(node, { ...base, visual: { kind: "generated", crop: "circle" } });
+    expect(node.generated!.glyph).toBeNull();
+  });
+});
+
+describe("PixiBackend failed token picture", () => {
+  const ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><circle cx="128" cy="128" r="64"/></svg>';
+  const fallbackVisual: TokenNodeSpec["visual"] = {
+    kind: "generated",
+    crop: "circle",
+    background: { color: 0x6b6b6b },
+    border: { color: 0x2b2b2b, width: 0.06 },
+    defaultArt: { key: "sc-default-token", color: 0x2b2b2b },
+  };
+  const failing: TokenNodeSpec = {
+    x: 0, y: 0, w: 100, h: 50, rotation: 0,
+    visual: { kind: "image", url: "/api/assets/missing" },
+    fallbackVisual,
+    borderColor: null, badges: [], shape: "square", perceived: false,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The backend's render node for token `id`. */
+  const nodeOf = (backend: PixiBackend, id: string) => (backend as unknown as { tokens: Map<string, ReturnType<PixiBackendTokenInternals["createTokenNode"]>> }).tokens.get(id)!;
+
+  test("a picture that fails to load draws the same silhouette and default image as a token with no picture", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    expect(node.generated).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(svg.mock.calls[0][0]).toContain("#2b2b2b");
+    expect(styleOf(node.generated!.ring, "stroke")?.color).toBe(0x2b2b2b);
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+
+  test("a later push of the same failed picture keeps the fallback, at the new size", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    backend.setToken("t1", { ...failing, w: 200, h: 200 });
+    expect(node.generated?.glyph?.graphics.scale.x).toBeCloseTo(120 / 256);
+  });
+
+  test("a new picture url clears the fallback", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValueOnce(new Error("404")).mockResolvedValue(Texture.EMPTY as never);
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", failing);
+    const node = nodeOf(backend, "t1");
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    backend.setToken("t1", { ...failing, visual: { kind: "image", url: "/api/assets/found" } });
+    expect(node.generated).toBeNull();
+  });
+
+  test("an animated picture whose frames fail to load draws the fallback", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    const svg = vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    backend.setToken("t1", { ...failing, visual: { kind: "animated", source: { type: "frames", urls: ["/api/assets/missing"] }, fps: 4, loop: true } });
+    const node = nodeOf(backend, "t1");
+    expect(node.generated).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(svg).toHaveBeenCalledTimes(1);
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+
+  test("a generated frame around a failed picture is replaced by the fallback frame", async () => {
+    vi.spyOn(Assets, "load").mockRejectedValue(new Error("404"));
+    vi.spyOn(Graphics.prototype, "svg").mockImplementation(function (this: Graphics) { return this; });
+    const backend = headlessBackend();
+    backend.setDefaultTokenArt(ART);
+    const authored: TokenNodeSpec["visual"] = { kind: "generated", crop: "square", background: { color: 0x112233 }, art: { kind: "image", url: "/api/assets/missing" } };
+    backend.setToken("t1", { ...failing, visual: authored });
+    const node = nodeOf(backend, "t1");
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x112233);
+    expect(node.generated!.glyph).toBeNull();
+    await vi.waitFor(() => expect(node.generated?.glyph).toBeTruthy());
+    expect(styleOf(node.generated!.background, "fill")?.color).toBe(0x6b6b6b);
+  });
+});
+
+describe("PixiBackend mine ring", () => {
+  const base: TokenNodeSpec = { x: 0, y: 0, w: 100, h: 50, rotation: 0, visual: { kind: "image", url: "u" }, borderColor: 0x00ff00, badges: [], shape: "square", perceived: false };
+  /** Every stroke style recorded on the border Graphics, in draw order. */
+  const strokes = (g: GraphicsInstructionLog): { width?: number; color?: number }[] =>
+    g.context.instructions
+      .filter((i) => (i as unknown as { action?: string }).action === "stroke")
+      .map((i) => (i.data as unknown as { style: { width?: number; color?: number } }).style);
+
+  test("strokes 3px outside the faction border, in the ring colour", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenBorder(node, { ...base, ownerRing: { color: 0xaa00ff } });
+    const s = strokes(node.border);
+    expect(s.map((x) => x.color)).toEqual([0x00ff00, 0xaa00ff]);
+    expect(s[1].width).toBe(3);
+    const rects = node.border.context.instructions.flatMap((i) => i.data.path.instructions).filter((pi) => pi.action === "rect").map((pi) => (pi.data as number[]).slice(0, 4));
+    expect(rects).toEqual([[-50, -25, 100, 50], [-53, -28, 106, 56]]);
+  });
+
+  test("draws the ring alone when there is no faction border, and nothing when no ring", () => {
+    const backend = headlessBackend() as unknown as PixiBackendTokenInternals;
+    const node = backend.createTokenNode("t1");
+    backend.updateTokenBorder(node, { ...base, borderColor: null, ownerRing: { color: 0xaa00ff } });
+    expect(strokes(node.border).map((x) => x.color)).toEqual([0xaa00ff]);
+    backend.updateTokenBorder(node, { ...base, borderColor: null });
+    expect(strokes(node.border)).toEqual([]);
+  });
+});
+
+describe("PixiBackend.drawPings", () => {
+  test("strokes a 6px dark outline under a 4px ring, both fading with the ring", () => {
+    const backend = headlessBackend();
+    backend.drawPings([{ x: 0, y: 0, radius: 20, alpha: 0.5 }]);
+    const g = (backend as unknown as { pingGraphics: GraphicsInstructionLog }).pingGraphics;
+    const s = g.context.instructions
+      .filter((i) => (i as unknown as { action?: string }).action === "stroke")
+      .map((i) => (i.data as unknown as { style: { width: number; color: number; alpha: number } }).style);
+    expect(s.map((x) => x.width)).toEqual([6, 4]);
+    expect(s[0].color).toBe(0x000000);
+    expect(s[0].alpha).toBeCloseTo(0.3);
+    expect(s[1].alpha).toBeCloseTo(0.5);
   });
 });

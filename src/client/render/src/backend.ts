@@ -2,6 +2,7 @@ import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, ShapeNod
 import type { LightingFrame } from "./lighting";
 import type { PingRing } from "./ping-view";
 import type { EmoteGlyph } from "./emote-view";
+import type { RemoteRulerPath } from "./remote-ruler-view";
 
 /** The background-layer sprite spec — the statement of record for this shape; every
  * implementation/recording site (`PixiBackend`, `MockBackend`) references this type rather
@@ -9,6 +10,12 @@ import type { EmoteGlyph } from "./emote-view";
 export interface BackgroundSpec {
   /** Background image serve URL. */
   url: string;
+  /** Scene x of the picture's top-left corner; absent = 0. */
+  x?: number;
+  /** Scene y of the picture's top-left corner; absent = 0. */
+  y?: number;
+  /** Uniform scale about the top-left corner; absent = 1. */
+  scale?: number;
 }
 
 /** The narrow GL abstraction the render model drives. The real implementation is
@@ -25,10 +32,21 @@ export interface DisplayBackend {
    * `RenderEngine.setThemeColors` grid recolor.
    * @param color The new clear color, `0xRRGGBB`. */
   setClearColor(color: number): void;
+  /** Optional: supply the SVG document drawn as the default token image (a `TokenNodeSpec` visual whose
+   * `defaultArt` names `defaultTokenTextureKey`). Its `currentColor` fill takes the colour the token's `defaultArt` names.
+   * Until it is supplied, or on a backend that does not implement it, no default image is drawn.
+   * @param svg The SVG text, with a `viewBox="0 0 256 256"`. */
+  setDefaultTokenArt?(svg: string): void;
   /** Replace the grid-layer line set (scene coords) with the given color (0xRRGGBB).
    * @param lines The grid line segments to draw, in scene coordinates.
+   * @param color Line color, `0xRRGGBB`.
+   * @param alpha Line opacity, `0..1`. */
+  drawGrid(lines: LineSeg[], color: number, alpha: number): void;
+  /** Replace the scene-bounds outline (scene coords), drawn in the grid layer above the grid lines
+   * and separately from them so a camera-driven grid redraw never erases it.
+   * @param lines The outline segments to draw, in scene coordinates; empty clears the outline.
    * @param color Line color, `0xRRGGBB`. */
-  drawGrid(lines: LineSeg[], color: number): void;
+  drawBoundsOutline(lines: LineSeg[], color: number): void;
   /** Apply the visibility mask (the mask slot). Empty `visible` = identity
    * (full visibility → transparent overlay).
    * @param input The fog/mask state to render — see `VisibilityInput`. */
@@ -88,6 +106,9 @@ export interface DisplayBackend {
   /** Redraw the transient emote glyphs (rising/fading emoji over tokens).
    * @param glyphs The emote glyphs to draw — see `EmoteGlyph`. */
   drawEmotes(glyphs: EmoteGlyph[]): void;
+  /** Redraw the remote shared rulers (other users' live measured routes).
+   * @param rulers The live rulers to draw — see `RemoteRulerPath`. */
+  drawRulers(rulers: RemoteRulerPath[]): void;
   /** Paint the lighting overlay (the `lighting` layer): per-cell darkening + tint + desaturate hint.
    * @param frame The resolved lighting overlay to paint. */
   setLighting(frame: LightingFrame): void;
@@ -117,8 +138,32 @@ export interface DisplayBackend {
    * known viewport size at the new resolution.
    * @param scale The render-scale fraction, already clamped by the caller. */
   setRenderScale(scale: number): void;
+  /** Set the GPU texture-cache byte budget (`PerformanceSettings.textureBudgetBytes`) — the
+   * backend's own periodic sweep (driven off `tickTokenAnimations`) evicts least-recently-used,
+   * unreferenced texture sources once tracked bytes exceed this. Never evicts a texture a live
+   * sprite or an in-flight load still references, regardless of budget.
+   * @param bytes The new byte budget. */
+  setTextureBudget(bytes: number): void;
   /** Draw exactly one frame now — the idle-skip ticker's render call. */
   render(): void;
+  /** Register the one callback a backend invokes when a texture load that resolved after the
+   * draw call that requested it changes what the next frame shows (a background, token art or
+   * vfx frames attached asynchronously). The idle-skip ticker skips a frame no synchronous
+   * draw call marked dirty, so without this signal a late attach stays undrawn until something
+   * else dirties the frame. A later call replaces the earlier listener. Optional: a backend with
+   * no asynchronous attach never needs it.
+   * @param listener Called with no arguments, after the attached content is in the scene graph. */
+  setContentChangedListener?(listener: () => void): void;
+  /** Show or hide everything the scene draws (every layer, token and overlay under the camera
+   * transform) without touching the canvas clear colour. Optional: a backend without it always
+   * shows its content.
+   * @param visible `false` hides the scene content; `true` shows it. */
+  setSceneVisible?(visible: boolean): void;
+  /** Wait for the image loads in flight at this moment (the background and the token art the
+   * latest reconcile requested) to settle. Optional: a backend that loads nothing never needs it.
+   * @returns `null` when nothing is in flight; otherwise a promise that resolves `true` when all
+   * of those loads produced a texture and `false` when any produced none. It never rejects. */
+  settleLoads?(): Promise<boolean> | null;
   /** Release all GPU resources and detach the canvas. */
   destroy(): void;
 }

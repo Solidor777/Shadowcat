@@ -18,7 +18,7 @@
       component: null,
       sceneTool: {
         id: "vfx",
-        icon: "✨",
+        icon: "vfx",
         labelKey: "vfx.toolLabel",
         onSceneClick: (x, y) => {
           void onFxSceneClick(ctx, x, y);
@@ -86,13 +86,12 @@
   .fx-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-2);
+    gap: var(--gap-row);
   }
   .fx-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .fx-preview {
     max-width: 48px;

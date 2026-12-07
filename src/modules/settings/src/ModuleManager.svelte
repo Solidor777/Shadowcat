@@ -4,16 +4,55 @@
     listInstalledModules,
     getEnabledModules,
     setEnabledModules,
+    checkSatisfiability,
     type InstalledModuleInfo,
+    type ModuleManifest,
+    type SatisfiabilityIssue,
   } from "@shadowcat/core";
 
-  const { world, t, reconcileInstalledModules } = getAppContext();
+  const { world, t, reconcileInstalledModules, moduleStatus, activeModuleManifests } =
+    getAppContext();
 
   let installed = $state<InstalledModuleInfo[]>([]);
   let enabled = $state<Map<string, boolean>>(new Map());
   let loaded = $state(false);
   let saving = $state(false);
   let error = $state<string | null>(null);
+
+  /** Problems with the currently checked set, recomputed on every toggle and after every load.
+   * Advisory: the server re-checks `conflicts` on save and stays the authority. */
+  const issues = $derived<SatisfiabilityIssue[]>(
+    checkSatisfiability(
+      [...enabled.keys()],
+      installed.map((info) => ({ id: info.id, manifest: info.manifest as unknown as ModuleManifest })),
+      activeModuleManifests(),
+    ),
+  );
+
+  /**
+   * The inline message for one satisfiability issue, naming both modules where there are two.
+   * @param issue The problem to describe.
+   * @returns The translated message.
+   * @example
+   * ```
+   * // private function; not part of the public API — used for the issue list below
+   * declare const issue: SatisfiabilityIssue;
+   * issueMessage(issue);
+   * ```
+   */
+  function issueMessage(issue: SatisfiabilityIssue): string {
+    const label = (id: string): string => {
+      const info = installed.find((i) => i.id === id);
+      return info ? displayName(info) : id;
+    };
+    const key =
+      issue.kind === "conflict"
+        ? "settings.modules.conflict"
+        : issue.kind === "dependency-unmet"
+          ? "settings.modules.dependencyUnmet"
+          : "settings.modules.contractUnmet";
+    return t(key, { id: label(issue.moduleId), target: label(issue.target) });
+  }
 
   /**
    * Display-only label: the manifest's author-declared `id`, falling back to
@@ -42,6 +81,47 @@
       id?: unknown;
     }).id;
     return typeof id === "string" ? id : info.id;
+  }
+
+  /**
+   * The engine range the manifest declares it needs (`engines.shadowcat`), for display next to
+   * the server's `engine_compat_ok` verdict. The verdict itself is never recomputed here: the
+   * server owns the semver match, and a second implementation could disagree on a range edge.
+   * @param info The installed module.
+   * @returns The declared range, or `null` when the manifest declares none.
+   * @example
+   * ```
+   * // private function; not part of the public API — used for the incompatibility line below
+   * declare const info: InstalledModuleInfo;
+   * requiredEngineRange(info);
+   * ```
+   */
+  function requiredEngineRange(info: InstalledModuleInfo): string | null {
+    const range = (info.manifest as {
+      /** The manifest's `engines` block, read structurally since `InstalledModuleInfo.manifest`
+       * is untyped JSON. */
+      engines?: {
+        /** The semver range of server versions the module supports. */
+        shadowcat?: unknown;
+      };
+    }).engines?.shadowcat;
+    return typeof range === "string" ? range : null;
+  }
+
+  /**
+   * Maps a module problem class to the i18n key of its status line.
+   * @param status The problem class from `AppContext.moduleStatus`.
+   * @returns The `settings.modules.*` key naming that problem.
+   * @example
+   * ```
+   * // private function; not part of the public API — used for the status line below
+   * statusKey("load-failed");
+   * ```
+   */
+  function statusKey(status: "skipped-deps-unmet" | "failed" | "load-failed"): string {
+    if (status === "load-failed") return "settings.modules.loadFailed";
+    if (status === "skipped-deps-unmet") return "settings.modules.skippedDepsUnmet";
+    return "settings.modules.activationFailed";
   }
 
   /**
@@ -173,7 +253,7 @@
 </script>
 
 <section class="module-manager">
-  <h3>{t("settings.modules.title")}</h3>
+  <h3 class="section-title">{t("settings.modules.title")}</h3>
   {#if !loaded}
     <p>{t("settings.modules.loading")}</p>
   {:else if installed.length === 0}
@@ -187,10 +267,26 @@
               type="checkbox"
               aria-label={displayName(info)}
               checked={enabled.has(info.id)}
+              disabled={!info.engine_compat_ok && !enabled.has(info.id)}
               onchange={() => toggle(info.id)}
             />
             {displayName(info)}
           </label>
+          {#if !info.engine_compat_ok}
+            <p class="error" data-testid="module-incompatible">
+              {requiredEngineRange(info) === null
+                ? t("settings.modules.incompatibleNoRange")
+                : t("settings.modules.incompatible", { required: requiredEngineRange(info) ?? "" })}
+            </p>
+          {/if}
+          {#if moduleStatus.get(info.id)}
+            <p class="error" data-testid="module-status-error">
+              {t(statusKey(moduleStatus.get(info.id)!.status), {
+                id: displayName(info),
+                detail: moduleStatus.get(info.id)!.error ?? "",
+              })}
+            </p>
+          {/if}
           {#if info.has_validators && enabled.has(info.id)}
             <label>
               <input
@@ -210,7 +306,10 @@
         </li>
       {/each}
     </ul>
-    <button onclick={save} disabled={saving}>{t("settings.modules.save")}</button>
+    {#each issues as issue (`${issue.kind}:${issue.moduleId}:${issue.target}`)}
+      <p class="error" data-testid="module-satisfiability-issue">{issueMessage(issue)}</p>
+    {/each}
+    <button onclick={save} disabled={saving || issues.length > 0}>{t("settings.modules.save")}</button>
   {/if}
   {#if error}
     <p class="error">{t("settings.modules.error", { message: error })}</p>
@@ -220,7 +319,21 @@
 <style lang="scss">
   .module-manager {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--gap-row);
+  }
+  .module-manager p {
+    margin: 0;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--gap-row);
+  }
+  li {
+    display: grid;
+    gap: var(--gap-group);
   }
   .error {
     color: var(--danger);
@@ -229,7 +342,15 @@
     min-width: 36px;
     min-height: 36px;
   }
-  button {
-    min-height: 32px;
+  @media (pointer: coarse) {
+    input[type="checkbox"] {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
+    }
+  }
+  @media (pointer: fine) {
+    button {
+      min-height: 32px;
+    }
   }
 </style>

@@ -14,6 +14,44 @@ const SETTLE_EPSILON = 0.02;
 const SETTLE_HOLD_MS = 300;
 /** Hard cap: settle (damped to rest) regardless of velocity past this many ms. */
 const SETTLE_TIMEOUT_MS = 4000;
+/** Upper bound on the device pixel ratio the dice canvas renders at; a ratio past 2 costs
+ * fill rate for detail a die this small cannot show. */
+const MAX_PIXEL_RATIO = 2;
+/** The tallest a single die should look on screen, in CSS pixels; `cameraDistanceScale`
+ * pulls the camera back on an overlay tall enough to push a die past it. */
+const MAX_DIE_SCREEN_PX = 200;
+/** The share of the overlay height one die spans at the base camera distance; with
+ * {@link MAX_DIE_SCREEN_PX} it sets the overlay height at which the camera starts moving back. */
+const DIE_HEIGHT_FRACTION = 0.5;
+/** The camera position at the base distance, before {@link cameraDistanceScale}. */
+const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
+
+/** The renderer pixel ratio: the device ratio capped at {@link MAX_PIXEL_RATIO}, times the
+ * device's render scale.
+ * @param devicePixelRatio The browser's `devicePixelRatio` (0 or NaN falls back to 1).
+ * @param renderScale The performance budget's render scale multiplier.
+ * @returns The ratio to pass to `WebGLRenderer.setPixelRatio`.
+ * @example
+ * ```ts
+ * dicePixelRatio(3, 1); // 2
+ * ```
+ */
+export function dicePixelRatio(devicePixelRatio: number, renderScale: number): number {
+  return Math.min(devicePixelRatio || 1, MAX_PIXEL_RATIO) * renderScale;
+}
+
+/** How many times farther than the base distance the camera sits, so a die stays within
+ * {@link MAX_DIE_SCREEN_PX} on a tall overlay; 1 while the overlay is short enough.
+ * @param heightPx The overlay height in CSS pixels.
+ * @returns A multiplier of at least 1 for the base camera position.
+ * @example
+ * ```ts
+ * cameraDistanceScale(1080); // 2.7
+ * ```
+ */
+export function cameraDistanceScale(heightPx: number): number {
+  return Math.max(1, (heightPx * DIE_HEIGHT_FRACTION) / MAX_DIE_SCREEN_PX);
+}
 
 /** One die's request to `DiceEngine.throwDice`. */
 export interface DieThrowSpec {
@@ -52,6 +90,9 @@ interface LiveDie {
   geom: ShapeGeometry;
   /** The visual mesh (one material per physical face). */
   mesh: import("three").Mesh;
+  /** Set by {@link DiceEngine.clearDice}: the body is freed and the mesh released, so the
+   * pending settle loop must not touch either. */
+  cleared: boolean;
 }
 
 /** Construction options for {@link DiceEngine} (a named interface rather than an inline
@@ -59,6 +100,8 @@ interface LiveDie {
 export interface DiceEngineOpts {
   /** Whether the WebGL context multisamples. */
   antialias: boolean;
+  /** The renderer pixel ratio (see `dicePixelRatio`); 1 when omitted. */
+  pixelRatio?: number;
   /** Resolved die-body color (device override or theme accent). */
   color: string;
   /** Resolved label glyph color (device override or theme primary text). */
@@ -77,6 +120,8 @@ export class DiceEngine {
   #canvas: HTMLCanvasElement;
   /** Whether the WebGL context multisamples. */
   #antialias: boolean;
+  /** The renderer pixel ratio applied right after the renderer is created. */
+  #pixelRatio: number;
   /** Die-body base color for the label texture's background; `readDice3DSettings().color ||
    * deviceAccentColor` at construction time (empty override falls back to the theme accent —
    * `DiceOverlay` resolves the theme token and passes it in, the `Stage.svelte` `readColor`
@@ -98,8 +143,12 @@ export class DiceEngine {
   #world: import("@dimforge/rapier3d-compat").World | null = null;
   /** The render loop's current animation-frame handle, `null` when unscheduled. */
   #rafHandle: number | null = null;
+  /** Every die currently in the scene, from spawn until {@link clearDice}. */
+  #live: LiveDie[] = [];
   /** Set by {@link dispose}: stops the render loop and makes a racing {@link init} a no-op. */
   #disposed = false;
+  /** The one in-flight or finished {@link init} construction, `null` before the first call. */
+  #initPromise: Promise<void> | null = null;
 
   /** Creates an engine bound to one overlay canvas; the WebGL context and physics
    * world are not constructed until {@link init} (or the first {@link throwDice}).
@@ -108,12 +157,13 @@ export class DiceEngine {
    * @example
    * ```ts
    * declare const canvas: HTMLCanvasElement;
-   * const engine = new DiceEngine(canvas, { antialias: true, color: "#2d6ee8", labelColor: "#ffffff" });
+   * const engine = new DiceEngine(canvas, { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
    * ```
    */
   constructor(canvas: HTMLCanvasElement, opts: DiceEngineOpts) {
     this.#canvas = canvas;
     this.#antialias = opts.antialias;
+    this.#pixelRatio = opts.pixelRatio ?? 1;
     this.#deviceColor = opts.color;
     this.#deviceLabelColor = opts.labelColor;
   }
@@ -121,7 +171,9 @@ export class DiceEngine {
   /**
    * Lazily loads `three` and `@dimforge/rapier3d-compat` (their chunks never load for a
    * device with 3D dice off) and constructs the renderer/scene/camera/physics world. Must
-   * resolve before the first {@link throwDice} call.
+   * resolve before the first {@link throwDice} call. Concurrent and repeated calls share one
+   * construction: a second construction would replace the scene and world that dice already
+   * spawned into, leaving those dice in a world `clearDice` cannot free.
    * @returns Resolves once both libraries are loaded and the scene is constructed.
    * @example
    * ```ts
@@ -129,7 +181,20 @@ export class DiceEngine {
    * await engine.init();
    * ```
    */
-  async init(): Promise<void> {
+  init(): Promise<void> {
+    this.#initPromise ??= this.#construct();
+    return this.#initPromise;
+  }
+
+  /** Builds the renderer, scene, camera and physics world; {@link init} runs it at most once.
+   * @returns Resolves once the scene is constructed, or at once when disposed during the import.
+   * @example
+   * ```ts
+   * // private; invoked only from `init`
+   * await this.#construct();
+   * ```
+   */
+  async #construct(): Promise<void> {
     const [THREE, RAPIER] = await Promise.all([
       import("three"),
       import("@dimforge/rapier3d-compat"),
@@ -144,9 +209,17 @@ export class DiceEngine {
       antialias: this.#antialias,
       powerPreference: "low-power",
     });
+    this.#renderer.setPixelRatio(this.#pixelRatio);
     this.#scene = new THREE.Scene();
+    // MeshStandardMaterial is physically based and renders black without a light: a soft
+    // ambient fill keeps the shaded sides readable and a directional key light from the
+    // camera side gives the faces form.
+    this.#scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(4, 12, 6);
+    this.#scene.add(key);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(0, 12, 6);
+    camera.position.set(...BASE_CAMERA_POSITION);
     camera.lookAt(0, 0, 0);
     this.#camera = camera;
     this.#world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -191,6 +264,13 @@ export class DiceEngine {
   resize(width: number, height: number): void {
     if (!this.#renderer || !this.#camera) return;
     this.#renderer.setSize(width, height, false);
+    const distance = cameraDistanceScale(height);
+    this.#camera.position.set(
+      BASE_CAMERA_POSITION[0] * distance,
+      BASE_CAMERA_POSITION[1] * distance,
+      BASE_CAMERA_POSITION[2] * distance,
+    );
+    this.#camera.lookAt(0, 0, 0);
     this.#camera.aspect = width / Math.max(1, height);
     this.#camera.updateProjectionMatrix();
   }
@@ -243,8 +323,9 @@ export class DiceEngine {
       );
       const mesh = new THREE.Mesh(geometry, materials);
       scene.add(mesh);
-      bodies.push({ body, spec, shape, geom, mesh });
+      bodies.push({ body, spec, shape, geom, mesh, cleared: false });
     });
+    this.#live.push(...bodies);
 
     return this.#stepUntilSettled(THREE, world, bodies);
   }
@@ -274,6 +355,11 @@ export class DiceEngine {
       const quietSince = new Map<number, number>();
       const start = performance.now();
       const tick = (): void => {
+        // clearDice freed these bodies mid-tumble; there is nothing left to settle.
+        if (bodies.some((b) => b.cleared)) {
+          resolve([]);
+          return;
+        }
         world.step();
         const now = performance.now();
         const elapsed = now - start;
@@ -315,6 +401,34 @@ export class DiceEngine {
     });
   }
 
+  /** Removes every die from the scene and the physics world, releases their geometry,
+   * materials and label textures, and renders once so the canvas shows no dice. A throw
+   * still tumbling resolves with no settled dice. Safe to call with nothing in the scene.
+   * @example
+   * ```ts
+   * declare const engine: DiceEngine;
+   * engine.clearDice();
+   * ```
+   */
+  clearDice(): void {
+    const live = this.#live;
+    this.#live = [];
+    for (const die of live) {
+      die.cleared = true;
+      this.#scene?.remove(die.mesh);
+      this.#world?.removeRigidBody(die.body);
+      die.mesh.geometry.dispose();
+      const materials = Array.isArray(die.mesh.material) ? die.mesh.material : [die.mesh.material];
+      for (const material of materials) {
+        (material as import("three").MeshStandardMaterial).map?.dispose();
+        material.dispose();
+      }
+    }
+    if (this.#renderer && this.#scene && this.#camera) {
+      this.#renderer.render(this.#scene, this.#camera);
+    }
+  }
+
   /** Renders the scene on every animation frame until disposed.
    * @example
    * ```ts
@@ -343,6 +457,10 @@ export class DiceEngine {
   dispose(): void {
     this.#disposed = true;
     if (this.#rafHandle !== null) cancelAnimationFrame(this.#rafHandle);
+    // Mark every die cleared so a tumble still ticking resolves instead of stepping the
+    // freed world.
+    for (const die of this.#live) die.cleared = true;
+    this.#live = [];
     this.#renderer?.dispose();
     this.#world?.free();
     this.#renderer = null;
@@ -420,9 +538,10 @@ function meshGeometry(
   return geometry;
 }
 
-/** Square size (px) of one runtime-drawn label texture — small enough that a die's full
- * material set costs nothing noticeable, large enough that a label reads clearly up close. */
-const LABEL_TEXTURE_SIZE = 128;
+/** Side length (px) of one runtime-drawn label texture: 256 x 256 RGBA is 256 KiB per face
+ * before mipmaps, so a d20 holds about 5 MiB of textures; the size keeps glyph edges sharp
+ * when a die fills a few hundred screen pixels. */
+const LABEL_TEXTURE_SIZE = 256;
 
 /**
  * Draws one face's label onto a 2D canvas and returns it as a `CanvasTexture` — face labels

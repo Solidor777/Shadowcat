@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, MovementTagsEditor } from "@shadowcat/ui-kit";
-  import { resolveTokenActor, buildUpdate, type Faction, type FactionRegistryEngine, type WireDocument } from "@shadowcat/core";
+  import { getAppContext, MovementTagsEditor, Select } from "@shadowcat/ui-kit";
+  import { randomUuid, resolveTokenActor, buildUpdate, type Faction, type FactionRegistryEngine, type WireDocument } from "@shadowcat/core";
 
   const ctx = getAppContext();
   const t = ctx.t;
@@ -56,7 +56,7 @@
    */
   function add(): void {
     if (!registry) return;
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     const f: Faction = { name: "New faction", color: "#9e9e9e", stance: "neutral", movement: [] };
     ctx.dispatchIntent([buildUpdate(registry.id, [{ path: `/engine/factions/${id}`, old: null, value: f }])]);
   }
@@ -94,7 +94,7 @@
 </script>
 
 <section class="factions">
-  <h3>{t("factions.title")}</h3>
+  <h2 class="panel-title">{t("factions.title")}</h2>
   <ul class="list">
     {#each factionEntries as [id, f] (id)}
       <li>
@@ -102,11 +102,12 @@
         {#if ctx.role === "gm"}
           <input aria-label={t("factions.name")} value={f.name} onchange={(e) => update(id, { name: e.currentTarget.value })} />
           <input type="color" aria-label={t("factions.color")} value={f.color} onchange={(e) => update(id, { color: e.currentTarget.value })} />
-          <select aria-label={t("factions.stance")} value={f.stance} onchange={(e) => update(id, { stance: e.currentTarget.value as Faction["stance"] })}>
-            <option value="friendly">{t("factions.friendly")}</option>
-            <option value="neutral">{t("factions.neutral")}</option>
-            <option value="hostile">{t("factions.hostile")}</option>
-          </select>
+          <Select
+            label={t("factions.stance")}
+            options={[{ value: "friendly", label: t("factions.friendly") }, { value: "neutral", label: t("factions.neutral") }, { value: "hostile", label: t("factions.hostile") }]}
+            value={f.stance}
+            onchange={(picked) => update(id, { stance: picked as Faction["stance"] })}
+          />
           <!-- Per-row movement-tag editor; `update` reads the raw stored list as the OCC
                pre-image (whole-array write, one op). -->
           <MovementTagsEditor value={f.movement ?? []} onCommit={(next) => update(id, { movement: next })} />
@@ -127,8 +128,7 @@
   .factions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-1);
+    gap: var(--gap-row);
   }
   .list {
     list-style: none;
@@ -136,12 +136,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-row);
   }
   .list li {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    flex-wrap: wrap;
+    gap: var(--gap-group);
   }
   .swatch {
     width: 16px;
@@ -151,8 +152,15 @@
     flex: 0 0 auto;
   }
   input,
-  select,
+  :global(.sc-select),
   button {
     min-height: 32px;
+  }
+  // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
+  @media (pointer: coarse) {
+    input,
+    :global(.sc-select) {
+      min-height: var(--input-height-coarse);
+    }
   }
 </style>

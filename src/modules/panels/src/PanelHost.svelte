@@ -1,12 +1,12 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
-  import { getAppContext, notifications, sizeClass, Surface } from "@shadowcat/ui-kit";
+  import { findTourAnchor, getAppContext, notifications, panelName, scrollFade, sizeClass, Surface } from "@shadowcat/ui-kit";
   import { consoleLogger, type Logger } from "@shadowcat/core";
   import type { EngineAdapter } from "./engine/adapter";
   import { FakeEngine } from "./engine/fake";
   import { PanelsController, type PanelsBridgeLike } from "./controller.svelte";
   import { locate, type LayoutOp, type PanelLayoutV1 } from "./layout/tree";
-  import CompactSwitcher from "./CompactSwitcher.svelte";
+    import CompactSwitcher from "./CompactSwitcher.svelte";
 
   /** `engine` defaults to `FakeEngine` (the bespoke-fallback engine); a real
    * docking engine can be injected by a caller. `controller` defaults to a
@@ -74,7 +74,7 @@
   function describeOp(op: LayoutOp, prevLayout: PanelLayoutV1): string | null {
     const label = (id: string): string => {
       const meta = ctrl.metaMap.get(id);
-      return meta ? t(meta.labelKey) : t("panels.unknownPanel", { id });
+      return meta ? panelName(meta, t) : t("panels.unknownPanel", { id });
     };
     let where: string;
     switch (op.op) {
@@ -144,9 +144,10 @@
   // so this is the sole binding site — guarded at runtime rather than cast
   // unchecked, so a violated convention fails loudly here instead of
   // surfacing as a confusing error deeper inside `PanelsController`.
-  if (typeof (ctx.panels as Partial<PanelsBridgeLike>)?.bind !== "function") {
+  const bridgeProbe = ctx.panels as Partial<PanelsBridgeLike> | undefined;
+  if (typeof bridgeProbe?.bind !== "function" || typeof bridgeProbe.notifyClosed !== "function") {
     throw new Error(
-      "PanelHost expects AppContext.panels to be a PanelsBridgeLike (missing .bind) — check the composition-root binding in Table.svelte",
+      "PanelHost expects AppContext.panels to be a PanelsBridgeLike (missing .bind or .notifyClosed) — check the composition-root binding in Table.svelte",
     );
   }
   const bridge: PanelsBridgeLike = ctx.panels as unknown as PanelsBridgeLike;
@@ -159,8 +160,19 @@
         role: ctx.role,
         getPanelLayout: () => ctx.uiState.getPanelLayout(),
         setPanelLayout: (blob) => ctx.uiState.setPanelLayout(blob),
+        getNamedLayouts: () => ctx.uiState.getNamedLayouts(),
+        setNamedLayouts: (store) => ctx.uiState.setNamedLayouts(store),
         bridge,
         logger: log,
+        // The shape-aware default (landscape side column, portrait bottom group) and its zone
+        // size read the live window at the moment a default is built.
+        viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
+        // Floating windows live inside the engine host, which is smaller than the viewport once
+        // zones are docked; a sheet's declared size is clamped to it.
+        floatingArea: () => (hostEl && hostEl.clientWidth > 0 && hostEl.clientHeight > 0 ? { width: hostEl.clientWidth, height: hostEl.clientHeight } : undefined),
+        // Compact presentation shows one panel at a time (`compact.activeView`), so the launcher
+        // selects that view instead of reading a group's active tab.
+        compact: () => sizeClass() === "compact",
         // The controller already logs a reset via `logger.warn`; `onReset` is
         // the seam a visible toast (e.g. a statusbar live region) hangs off
         // once that surface exists — a no-op until then.
@@ -202,6 +214,10 @@
           // already-active docked tab), so there is nothing to raise in that
           // case either.
           if (op.op === "open") eng.focus(op.id);
+          // Every close that changed the layout (tab menu, close button, Escape, compact close,
+          // API) is announced so the owner of a runtime panel, such as the sheets controller,
+          // can drop its registration.
+          if (op.op === "close") bridge.notifyClosed(op.id);
           const text = describeOp(op, prev);
           if (text !== null) announce = text;
         },
@@ -243,6 +259,12 @@
   // async-completion guard keys on object identity, not a mode string.
   let stageHomeEl = $state<HTMLElement | null>(null);
   const slotEls = new Map<string, HTMLElement>();
+  // `PanelsApi.revealAnchor` finds the panel holding an anchor by searching every slot, since a
+  // background tab's content is out of the page.
+  ctrl.bindAnchorHolder((anchor) => {
+    for (const [id, slot] of slotEls) if (findTourAnchor(slot, anchor) !== null) return id;
+    return null;
+  });
   // Bumped only by a boundary's reload affordance — the sole sanctioned
   // remount path; ordinary layout ops never touch it.
   let remountKeys = $state<Map<string, number>>(new Map());
@@ -424,7 +446,7 @@
   <div class="staging" bind:this={stagingEl}>
     {#each visibleRegs as c (c.id)}
       {@const Comp = c.component as Component<Record<string, unknown>>}
-      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id}>
+      <div class="panel-slot" class:sc-theme-isolate={c.styling === "isolated"} data-panel={c.id} use:registerSlot={c.id} use:scrollFade>
         {#key remountKeys.get(c.id) ?? 0}
           <svelte:boundary onerror={(e) => log.error(`panel "${c.id}" crashed`, e)}>
             <Comp {...(c.props ?? {})} />
@@ -474,6 +496,7 @@
     {slotFor}
     release={releaseToStaging}
     onSwitch={(id) => ctrl.dispatch({ op: "compactView", id })}
+    onClose={(id) => ctrl.close(id)}
   />
 
   <!-- Narrates every layout-changing op (drag OR menu-driven — both funnel

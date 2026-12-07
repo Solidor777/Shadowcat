@@ -7,8 +7,8 @@ use crate::scene::pathfinding::MoveTraits;
 /// intensity = 0). The visible mask is therefore empty; only explored memory can admit cells.
 /// Returns `(ecs, user, scene_id)`.
 fn scene_revealed_player_token() -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -40,7 +40,7 @@ fn pathfind_gm_unconstrained_routes_without_a_mask() {
     let (ecs, _user, scene) = scene_with_lit_player_token();
     let r = ecs.pathfind(
         RouteRequester {
-            user: Uuid::from_u128(1),
+            user: crate::test_ids::test_uuid(1),
             is_gm: true,
             world_role: WorldRole::Gm,
             world_defaults: &no_world_grants(),
@@ -54,6 +54,7 @@ fn pathfind_gm_unconstrained_routes_without_a_mask() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     let outcome = r.expect("GM route");
@@ -88,14 +89,14 @@ fn pathfind_dispatches_to_the_navmesh_router_for_a_continuous_scene() {
     let outcome = ecs
         .pathfind(
             RouteRequester {
-user: Uuid::from_u128(1),
+user: crate::test_ids::test_uuid(1),
 is_gm: true,
 world_role: WorldRole::Gm,
 world_defaults: &no_world_grants(),
 explored: // GM: unrestricted mask
             None,
 },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(950.0, 50.0)],
             crate::scene::RouteMover {
@@ -103,6 +104,7 @@ explored: // GM: unrestricted mask
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("continuous route over an open bounded scene");
@@ -144,13 +146,13 @@ fn pathfind_continuous_budget_cut_truncates_the_final_span_at_the_boundary() {
     let outcome = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(950.0, 50.0)],
             crate::scene::RouteMover {
@@ -158,6 +160,7 @@ fn pathfind_continuous_budget_cut_truncates_the_final_span_at_the_boundary() {
                 budget_cells: Some(4.0),
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("continuous route over an open bounded scene");
@@ -196,7 +199,7 @@ fn pathfind_grid_and_continuous_report_the_same_cell_cost_for_a_straight_route()
 
     let world_defaults = no_world_grants();
     let requester = || RouteRequester {
-        user: Uuid::from_u128(1),
+        user: crate::test_ids::test_uuid(1),
         is_gm: true,
         world_role: WorldRole::Gm,
         world_defaults: &world_defaults,
@@ -208,7 +211,7 @@ fn pathfind_grid_and_continuous_report_the_same_cell_cost_for_a_straight_route()
     let grid_out = grid_ecs
         .pathfind(
             requester(),
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             start,
             &[goal],
             crate::scene::RouteMover {
@@ -216,13 +219,14 @@ fn pathfind_grid_and_continuous_report_the_same_cell_cost_for_a_straight_route()
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("grid-stepped straight route");
     let continuous_out = continuous_ecs
         .pathfind(
             requester(),
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             start,
             &[goal],
             crate::scene::RouteMover {
@@ -230,6 +234,7 @@ fn pathfind_grid_and_continuous_report_the_same_cell_cost_for_a_straight_route()
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("continuous straight route");
@@ -284,14 +289,14 @@ fn pathfind_continuous_start_equals_goal_is_a_single_point_zero_cost() {
     let outcome = ecs
         .pathfind(
             RouteRequester {
-user: Uuid::from_u128(1),
+user: crate::test_ids::test_uuid(1),
 is_gm: true,
 world_role: WorldRole::Gm,
 world_defaults: &no_world_grants(),
 explored: // GM: unrestricted mask
             None,
 },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(50.0, 50.0)],
             crate::scene::RouteMover {
@@ -299,6 +304,7 @@ explored: // GM: unrestricted mask
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("start == goal must succeed, not Unreachable");
@@ -312,8 +318,8 @@ explored: // GM: unrestricted mask
 /// `visible_cells` mask through the continuous dispatch branch instead of a hand-built
 /// `BTreeSet` test double.
 fn scene_with_lit_player_token_continuous() -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -409,13 +415,13 @@ fn pathfind_continuous_terrain_bends_the_route_and_costs_cells() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(250.0, 50.0)],
             crate::scene::RouteMover {
@@ -423,6 +429,7 @@ fn pathfind_continuous_terrain_bends_the_route_and_costs_cells() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("weighted continuous route");
@@ -497,7 +504,12 @@ fn pathfind_hex_continuous_arrest_truncates_at_the_axial_hex_not_the_square_cell
     // neighbour arrests too, so the whole ring is checked rather than the two cells the route
     // happens to pass through.
     let field = ecs
-        .region_field(Uuid::from_u128(10), None, elevation::GROUND)
+        .region_field(
+            crate::test_ids::test_uuid(10),
+            None,
+            elevation::GROUND,
+            None,
+        )
         .expect("scene exists");
     assert!(
         field.is_arrest(arrest_cell),
@@ -513,13 +525,13 @@ fn pathfind_hex_continuous_arrest_truncates_at_the_axial_hex_not_the_square_cell
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             g.cell_center((0, 1)),
             &[g.cell_center((4, 1))],
             crate::scene::RouteMover {
@@ -527,6 +539,7 @@ fn pathfind_hex_continuous_arrest_truncates_at_the_axial_hex_not_the_square_cell
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("hex continuous route");
@@ -561,13 +574,13 @@ fn pathfind_continuous_no_region_is_a_straight_polyanya_route() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(250.0, 50.0)],
             crate::scene::RouteMover {
@@ -575,6 +588,7 @@ fn pathfind_continuous_no_region_is_a_straight_polyanya_route() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("polyanya route");
@@ -609,13 +623,13 @@ fn pathfind_continuous_impassable_routes_around() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(250.0, 350.0)],
             crate::scene::RouteMover {
@@ -623,6 +637,7 @@ fn pathfind_continuous_impassable_routes_around() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("route around impassable");
@@ -665,7 +680,7 @@ fn pathfind_continuous_secret_terrain_absent_from_player_route_present_for_gm() 
     docs.push(secret);
     let mut ecs = SceneEcs::from_documents(docs, 0);
     ecs.set_world_settings_for_test(continuous_world_settings());
-    let player = Uuid::from_u128(2);
+    let player = crate::test_ids::test_uuid(2);
     // Player (non-GM, unrestricted movement => no mask): secret terrain absent => straight route.
     let p = ecs
         .pathfind(
@@ -676,7 +691,7 @@ fn pathfind_continuous_secret_terrain_absent_from_player_route_present_for_gm() 
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(250.0, 50.0)],
             crate::scene::RouteMover {
@@ -684,6 +699,7 @@ fn pathfind_continuous_secret_terrain_absent_from_player_route_present_for_gm() 
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("player route");
@@ -698,13 +714,13 @@ fn pathfind_continuous_secret_terrain_absent_from_player_route_present_for_gm() 
     let g = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             (50.0, 50.0),
             &[(250.0, 50.0)],
             crate::scene::RouteMover {
@@ -712,6 +728,7 @@ fn pathfind_continuous_secret_terrain_absent_from_player_route_present_for_gm() 
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("gm route");
@@ -768,6 +785,7 @@ fn pathfind_continuous_nongm_route_clips_to_the_visible_mask() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("clip truncates the route short of the unseen goal rather than failing outright");
@@ -799,7 +817,7 @@ fn pathfind_continuous_weighted_nongm_route_clips_to_the_visible_mask() {
     // for a non-GM requester under a real RESTRICTING `visible_cells` mask (default
     // fail-closed `MovementRestriction::Visible`, same fixture as the pure-polyanya test —
     // its default settings already yield a small, genuinely restricting mask).
-    let user = Uuid::from_u128(7);
+    let user = crate::test_ids::test_uuid(7);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -840,7 +858,7 @@ fn pathfind_continuous_weighted_nongm_route_clips_to_the_visible_mask() {
         },
     );
     let ecs = SceneEcs::from_documents(vec![scene, tok, light, terrain], 0);
-    let scene_id = Uuid::from_u128(10);
+    let scene_id = crate::test_ids::test_uuid(10);
     let cell = 100.0;
 
     let lenient = ecs.resolve_scene(scene_id).partial_cell_leniency;
@@ -854,9 +872,9 @@ fn pathfind_continuous_weighted_nongm_route_clips_to_the_visible_mask() {
     );
     assert!(!mask.is_empty(), "the lit token has a non-empty mask");
     assert!(
-        ecs.region_field(scene_id, Some(user), elevation::GROUND)
+        ecs.region_field(scene_id, Some(user), elevation::GROUND, None)
             .expect("scene exists")
-            .has_terrain_or_impassable(),
+            .has_terrain_or_impassable(&std::collections::BTreeSet::new()),
         "the terrain region flips the Continuous dispatch to the weighted sub-path"
     );
 
@@ -881,6 +899,7 @@ fn pathfind_continuous_weighted_nongm_route_clips_to_the_visible_mask() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("weighted route to a visible goal succeeds");
@@ -913,6 +932,7 @@ fn pathfind_continuous_weighted_nongm_route_clips_to_the_visible_mask() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     assert!(
@@ -949,7 +969,7 @@ fn pathfind_continuous_secret_arrest_absent_from_player_preview_but_springs_at_e
         .property_overrides
         .insert("/engine".into(), crate::data::document::Visibility::GmOnly);
     docs.push(secret);
-    let player = Uuid::from_u128(2);
+    let player = crate::test_ids::test_uuid(2);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -960,8 +980,8 @@ fn pathfind_continuous_secret_arrest_absent_from_player_preview_but_springs_at_e
     docs.push(tok);
     let mut ecs = SceneEcs::from_documents(docs, 0);
     ecs.set_world_settings_for_test(continuous_world_settings());
-    let scene = Uuid::from_u128(10);
-    let token = Uuid::from_u128(11);
+    let scene = crate::test_ids::test_uuid(10);
+    let token = crate::test_ids::test_uuid(11);
 
     // Player (non-GM): secret arrest is invisible to their per-requester field, so the
     // preview is the full, untruncated straight polyanya route.
@@ -982,6 +1002,7 @@ fn pathfind_continuous_secret_arrest_absent_from_player_preview_but_springs_at_e
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("player route");
@@ -1001,7 +1022,7 @@ fn pathfind_continuous_secret_arrest_absent_from_player_preview_but_springs_at_e
     let g = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
@@ -1015,6 +1036,7 @@ fn pathfind_continuous_secret_arrest_absent_from_player_preview_but_springs_at_e
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("gm route");
@@ -1075,8 +1097,8 @@ fn scene_with_secret_wall_between_two_cells(owner_is_gm: bool) -> (SceneEcs, Uui
                 "bounds": { "width": 4.0, "height": 4.0 },
                 "vision": { "movementModel": "continuous" } }),
     );
-    let scene_id = Uuid::from_u128(10);
-    let user = Uuid::from_u128(if owner_is_gm { 1 } else { 2 });
+    let scene_id = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(if owner_is_gm { 1 } else { 2 });
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1084,7 +1106,7 @@ fn scene_with_secret_wall_between_two_cells(owner_is_gm: bool) -> (SceneEcs, Uui
         json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
     );
     tok.owner = Some(user);
-    let token_id = Uuid::from_u128(11);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut wall = wall_doc_eng(scene_id, (150.0, 0.0), (150.0, 100.0));
     wall.permissions
         .property_overrides
@@ -1116,6 +1138,7 @@ fn non_gm_route_crosses_a_gm_only_wall_that_springs_at_execution() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("the player's route ignores a wall it cannot see");
@@ -1182,6 +1205,7 @@ fn gm_route_does_not_cross_a_gm_only_wall() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("a GM route exists (bounds admit a detour around the wall's endpoint)");
@@ -1203,7 +1227,7 @@ fn pathfind_grid_stepped_scene_is_byte_for_byte_unchanged() {
     let (ecs, _user, scene) = scene_with_lit_player_token();
     let r = ecs.pathfind(
         RouteRequester {
-            user: Uuid::from_u128(1),
+            user: crate::test_ids::test_uuid(1),
             is_gm: true,
             world_role: WorldRole::Gm,
             world_defaults: &no_world_grants(),
@@ -1217,6 +1241,7 @@ fn pathfind_grid_stepped_scene_is_byte_for_byte_unchanged() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     let outcome = r.expect("GM route");
@@ -1257,6 +1282,7 @@ fn pathfind_nongm_visible_is_bounded_by_the_mask() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     assert_eq!(far, Err(crate::scene::pathfinding::PathFail::Unreachable));
@@ -1286,6 +1312,7 @@ fn pathfind_revealed_unions_explored_memory() {
             budget_cells: None,
             traits: MoveTraits::default(),
             elevation: elevation::GROUND,
+            token: None,
         },
     );
     assert!(
@@ -1303,9 +1330,9 @@ fn vision_at_grows_as_token_advances() {
     // Vertical blocksSight wall at x=100 (y ±200). Token committed at (50,50).
     // The wall spans the relevant y range of the bounding box so the test point
     // (150,50) is directly occluded from the near side.
-    let scene = Uuid::from_u128(10);
-    let user = Uuid::from_u128(7);
-    let token_id = Uuid::from_u128(11);
+    let scene = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(7);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1356,9 +1383,9 @@ fn vision_at_grows_as_token_advances() {
 #[test]
 fn vision_at_uses_full_wall_set() {
     use crate::data::document::DocRole;
-    let scene = Uuid::from_u128(10);
-    let user = Uuid::from_u128(7);
-    let token_id = Uuid::from_u128(11);
+    let scene = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(7);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1403,8 +1430,8 @@ fn vision_at_uses_full_wall_set() {
 /// the viewpoint.
 #[test]
 fn wall_less_scene_gives_full_intrascene_vision_not_a_degenerate_box() {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1446,7 +1473,7 @@ fn each_scenes_vision_bound_uses_its_own_extent_not_a_neighbours() {
     // so whichever scene is not the source of that value fails one of its two assertions —
     // the small scene reveals a point beyond its own extent, or the large scene stops short of
     // one inside its own.
-    let user = Uuid::from_u128(7);
+    let user = crate::test_ids::test_uuid(7);
     let mut docs = Vec::new();
     for (scene_id, token_id, block) in [(10u128, 11u128, 5.0_f64), (20, 21, 1.0)] {
         let mut tok = entity_doc_eng(
@@ -1474,7 +1501,7 @@ fn each_scenes_vision_bound_uses_its_own_extent_not_a_neighbours() {
 
     let extents: Vec<grid_shape::WorldExtent> = [10u128, 20]
         .iter()
-        .map(|&s| ecs.scene_world_extent(Uuid::from_u128(s)))
+        .map(|&s| ecs.scene_world_extent(crate::test_ids::test_uuid(s)))
         .collect();
     assert!(
         extents[0].max.0 > extents[1].max.0,
@@ -1484,7 +1511,7 @@ fn each_scenes_vision_bound_uses_its_own_extent_not_a_neighbours() {
     for (i, scene_id) in [10u128, 20].iter().enumerate() {
         let (_, _, poly) = polys
             .iter()
-            .find(|(sid, _, _)| *sid == Uuid::from_u128(*scene_id))
+            .find(|(sid, _, _)| *sid == crate::test_ids::test_uuid(*scene_id))
             .expect("scene present");
         let (ex, ey) = extents[i].max;
         // Just inside this scene's own extent, on the diagonal from the viewpoint.
@@ -1511,8 +1538,8 @@ fn each_scenes_vision_bound_uses_its_own_extent_not_a_neighbours() {
 /// unbounded, never leaking beyond `bounds`.
 #[test]
 fn wall_less_scene_vision_does_not_leak_beyond_its_own_bounds() {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1543,9 +1570,9 @@ fn wall_less_scene_vision_does_not_leak_beyond_its_own_bounds() {
 /// bound.
 #[test]
 fn player_vision_polygons_and_player_vision_polygons_at_agree_on_wall_less_bound() {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
-    let token_id = Uuid::from_u128(11);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1577,14 +1604,128 @@ fn player_vision_polygons_and_player_vision_polygons_at_agree_on_wall_less_bound
     );
 }
 
+/// One-way-wall parity between the rest polygon and the streamed re-raycast: the wall set
+/// `SightSources::los_at` re-raycasts through is the same `sight_wall_entries`-collected set
+/// (carrying `Seg::one_way`) the committed polygon was built from, so a one-way wall behaves
+/// identically in both reads — the streamed-vision parity pin for the one-way kernel change.
+#[test]
+fn one_way_wall_is_transparent_in_the_rest_polygon_and_the_streamed_recast_alike() {
+    let scene = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(7);
+    let token_id = crate::test_ids::test_uuid(11);
+    let mut tok = entity_doc_eng(
+        11,
+        10,
+        "token",
+        json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+    );
+    tok.owner = Some(user);
+    // Vertical wall x=100 spanning y±200: `(b - a) × (p - a)` = `-400 * (p.x - 100)`, so
+    // `blockingSide: 1.0` makes the x<100 side the solid one — the token at (50,50) is on the
+    // blocking side; a viewpoint at (150,50) is on the transparent side.
+    let wall = entity_doc_eng(
+        12,
+        10,
+        "wall",
+        json!({ "seg": {"x1": 100, "y1": -200, "x2": 100, "y2": 200},
+                "blocksSight": true, "direction": { "blockingSide": 1.0 } }),
+    );
+    let ecs = SceneEcs::from_documents(vec![doc(10, None, "scene"), tok, wall], 0);
+
+    // The rest read from the committed (blocking-side) viewpoint: (150,50) is occluded.
+    let rest = ecs
+        .player_vision_polygons(user, WorldRole::Player, &no_world_grants())
+        .into_iter()
+        .find(|(sid, _, _)| *sid == scene)
+        .map(|(_, _, p)| p)
+        .expect("the owned token yields a polygon for its scene");
+    assert!(
+        !vision::point_in_poly(&rest, (150.0, 50.0)),
+        "from the blocking side the one-way wall occludes like any wall"
+    );
+    assert!(vision::point_in_poly(&rest, (50.0, 150.0)));
+
+    // The streamed re-raycast at the SAME viewpoint must agree vertex-for-vertex (identical
+    // wall set, identical one-way metadata).
+    let streamed_same = ecs.player_vision_polygons_at(user, scene, token_id, (50.0, 50.0));
+    assert_eq!(
+        streamed_same.first(),
+        Some(&rest),
+        "the streamed re-raycast must reuse the same one-way wall set as the rest polygon"
+    );
+
+    // Re-raycast from the transparent side: the wall is absent, the polygon extends past it.
+    let streamed_far = ecs.player_vision_polygons_at(user, scene, token_id, (150.0, 50.0));
+    assert!(
+        vision::point_in_poly(&streamed_far[0], (50.0, 50.0)),
+        "from the transparent side the streamed polygon sees straight through the wall"
+    );
+}
+
+/// Proximity-wall parity between the rest polygon and the streamed re-raycast: a wall whose
+/// `proximity` tier names sight is absent for a viewpoint within the tier's distance and solid
+/// beyond it, on both paths, because both re-raycast through the `sight_wall_entries` set that
+/// carries `Seg::open_within`. Fails when the streamed path builds its walls without the tier
+/// (the near viewpoint would then stay occluded) or ignores the distance (the far one would see
+/// through).
+#[test]
+fn proximity_wall_opens_within_range_in_the_rest_polygon_and_the_streamed_recast_alike() {
+    let scene = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(7);
+    let token_id = crate::test_ids::test_uuid(11);
+    let mut tok = entity_doc_eng(
+        11,
+        10,
+        "token",
+        json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
+    );
+    tok.owner = Some(user);
+    // Vertical sight wall at x=100 opening for a viewer within 1 cell (100 units at the 100-unit
+    // grid), so the token's rest viewpoint (50,50), 50 units away, sees through it.
+    let wall = entity_doc_eng(
+        12,
+        10,
+        "wall",
+        json!({ "seg": {"x1": 100, "y1": -200, "x2": 100, "y2": 200},
+                "blocksSight": true,
+                "proximity": { "within": 1.0, "senses": ["sight"], "soundGain": null } }),
+    );
+    let ecs = SceneEcs::from_documents(vec![doc(10, None, "scene"), tok, wall], 0);
+
+    let rest = ecs
+        .player_vision_polygons(user, WorldRole::Player, &no_world_grants())
+        .into_iter()
+        .find(|(sid, _, _)| *sid == scene)
+        .map(|(_, _, p)| p)
+        .expect("the owned token yields a polygon for its scene");
+    assert!(
+        vision::point_in_poly(&rest, (150.0, 50.0)),
+        "within the tier's distance the rest polygon sees through the wall"
+    );
+
+    let streamed_near = ecs.player_vision_polygons_at(user, scene, token_id, (50.0, 50.0));
+    assert_eq!(
+        streamed_near.first(),
+        Some(&rest),
+        "the streamed re-raycast at the same viewpoint matches the rest polygon"
+    );
+
+    // 150 units from the wall: beyond the 100-unit tier, the wall blocks again.
+    let streamed_far = ecs.player_vision_polygons_at(user, scene, token_id, (-50.0, 50.0));
+    assert!(
+        !vision::point_in_poly(&streamed_far[0], (150.0, 50.0)),
+        "beyond the tier's distance the streamed polygon is occluded by the wall"
+    );
+}
+
 /// Returns empty when the user owns no token in the scene, even when `moving_token`
 /// points to an existing token owned by another user.
 #[test]
 fn vision_at_empty_when_user_owns_no_token() {
-    let scene = Uuid::from_u128(10);
-    let user = Uuid::from_u128(7);
-    let stranger = Uuid::from_u128(999);
-    let token_id = Uuid::from_u128(11);
+    let scene = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(7);
+    let stranger = crate::test_ids::test_uuid(999);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1611,8 +1752,8 @@ fn vision_at_empty_when_user_owns_no_token() {
 /// scene's authored extent but strictly outside a degenerate
 /// `viewpoint±VISION_BOUND_MARGIN(100)` box around the token at (50,50): `[-50,-50]..[150,150]`.
 fn wall_less_large_scene_all_bright() -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1811,8 +1952,8 @@ fn hex_open_scene() -> (SceneEcs, Uuid, Uuid) {
 /// -50. That dominance is why this fixture's dependants measure the same mask an
 /// origin-anchored rectangle would give — a property of this size, not of the conversion.
 fn hex_open_scene_with_vision_range(range_cells: Option<f64>) -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -1937,7 +2078,7 @@ fn visible_cells_hex_lenient_includes_cell_whose_vertex_clips_the_mask() {
 fn hex_lenient_mask_lets_the_executor_enter_a_cell_the_strict_mask_stops_at() {
     let (ecs, user, scene) = hex_open_scene();
     let cell = HEX_FIXTURE_SIZE;
-    let token = Uuid::from_u128(11);
+    let token = crate::test_ids::test_uuid(11);
     let grid = ecs.resolve_grid_shape(scene, cell);
     let dest = grid.cell_center((4, 0));
 
@@ -2110,8 +2251,8 @@ const HEX_LIGHT_BLOCK: (f64, f64) = (6.0, 4.0);
 /// document here (there are none), so the LOS polygon stays the plain rectangle and vision
 /// never gates a probe either.
 fn hex_lit_scene() -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -2203,8 +2344,8 @@ fn a_hex_light_radius_is_measured_in_grid_steps() {
 /// run in a unit suite. Wall-less, all-bright, LOS off, one owned token at the origin cell, so
 /// the whole scan is a single source's.
 fn over_cap_scan_scene() -> (SceneEcs, Uuid, Uuid) {
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -2298,9 +2439,9 @@ fn an_over_cap_lit_mask_scan_yields_a_bounded_cell_set_not_an_empty_one() {
 /// (`VISION_BOUND_MARGIN` cancels against the token's own offset on the low edge; the scene's
 /// extent dominates the high edge).
 fn strict_lenient_clamp_band_scene() -> (SceneEcs, Uuid, Uuid, Uuid) {
-    let user = Uuid::from_u128(8);
-    let scene_id = Uuid::from_u128(20);
-    let token_id = Uuid::from_u128(21);
+    let user = crate::test_ids::test_uuid(8);
+    let scene_id = crate::test_ids::test_uuid(20);
+    let token_id = crate::test_ids::test_uuid(21);
     let mut tok = entity_doc_eng(
         21,
         20,
@@ -2353,6 +2494,7 @@ fn strict_lenient_band_span(ecs: &SceneEcs, scene: Uuid, token: Uuid) -> (i64, i
         &walls,
         settings.los_restriction,
         grid.world_extent(settings.bounds),
+        None,
     );
     let (mut minx, mut miny, mut maxx, mut maxy) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for &(x, y) in &poly {
@@ -2493,7 +2635,7 @@ fn hex_continuous_routes_along_axial_row_zero_strictly_inside_the_mesh() {
     );
     // The row is strictly interior: the envelope's bottom edge sits a full circumradius under
     // these centres, and its left edge half the flats to the left of the leftmost one.
-    let envelope = ecs.scene_world_extent(Uuid::from_u128(10));
+    let envelope = ecs.scene_world_extent(crate::test_ids::test_uuid(10));
     assert!(
         envelope.min.1 < corner.1 - g.size * 0.99 && envelope.min.0 < corner.0,
         "the origin row must sit strictly inside the envelope {envelope:?}"
@@ -2509,13 +2651,13 @@ fn hex_continuous_routes_along_axial_row_zero_strictly_inside_the_mesh() {
         let out = ecs
             .pathfind(
                 RouteRequester {
-                    user: Uuid::from_u128(1),
+                    user: crate::test_ids::test_uuid(1),
                     is_gm: true,
                     world_role: WorldRole::Gm,
                     world_defaults: &no_world_grants(),
                     explored: None,
                 },
-                Uuid::from_u128(10),
+                crate::test_ids::test_uuid(10),
                 from,
                 &[to],
                 crate::scene::RouteMover {
@@ -2523,6 +2665,7 @@ fn hex_continuous_routes_along_axial_row_zero_strictly_inside_the_mesh() {
                     budget_cells: None,
                     traits: MoveTraits::default(),
                     elevation: elevation::GROUND,
+                    token: None,
                 },
             )
             .unwrap_or_else(|e| panic!("routing {label} along row 0 must succeed, got {e:?}"));
@@ -2581,13 +2724,13 @@ fn hex_continuous_routes_below_the_origin_row_inside_its_own_hexes() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             from,
             &[to],
             crate::scene::RouteMover {
@@ -2595,6 +2738,7 @@ fn hex_continuous_routes_below_the_origin_row_inside_its_own_hexes() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("a position inside an authored hex must be on-mesh and routable");
@@ -2642,13 +2786,13 @@ fn hex_continuous_navmesh_spans_the_authored_play_area() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             g.cell_center((1, 1)),
             &[dest],
             crate::scene::RouteMover {
@@ -2656,6 +2800,7 @@ fn hex_continuous_navmesh_spans_the_authored_play_area() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("a hex cell inside the authored bounds must be routable");
@@ -2704,10 +2849,15 @@ fn hex_continuous_weighted_cost_is_reported_in_cells() {
     // predicate fires. Asserted rather than assumed: with an empty field the pure-polyanya
     // path runs instead and the cost assertion would be measuring a different function.
     let field = ecs
-        .region_field(Uuid::from_u128(10), None, elevation::GROUND)
+        .region_field(
+            crate::test_ids::test_uuid(10),
+            None,
+            elevation::GROUND,
+            None,
+        )
         .expect("the fixture's scene resolves a region field");
     assert!(
-        field.has_terrain_or_impassable(),
+        field.has_terrain_or_impassable(&std::collections::BTreeSet::new()),
         "fixture: the terrain region must select the weighted sub-path"
     );
     let a = g.cell_center((1, 1));
@@ -2717,13 +2867,13 @@ fn hex_continuous_weighted_cost_is_reported_in_cells() {
     let out = ecs
         .pathfind(
             RouteRequester {
-                user: Uuid::from_u128(1),
+                user: crate::test_ids::test_uuid(1),
                 is_gm: true,
                 world_role: WorldRole::Gm,
                 world_defaults: &no_world_grants(),
                 explored: None,
             },
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             a,
             &[b],
             crate::scene::RouteMover {
@@ -2731,6 +2881,7 @@ fn hex_continuous_weighted_cost_is_reported_in_cells() {
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: elevation::GROUND,
+                token: None,
             },
         )
         .expect("hex continuous weighted route");
@@ -2764,19 +2915,21 @@ fn a_degenerate_authored_grid_size_never_reaches_the_extent_conversion() {
     let ecs = SceneEcs::from_documents(vec![scene], 0);
     let cell = ecs
         .scene_grid_sizes()
-        .get(&Uuid::from_u128(10))
+        .get(&crate::test_ids::test_uuid(10))
         .copied()
         .expect("a live scene always carries a grid size");
     assert!(
         cell > 0.0,
         "a non-positive authored grid size must be hardened before it converts, got {cell}"
     );
-    let e = ecs.scene_world_extent(Uuid::from_u128(10));
+    let e = ecs.scene_world_extent(crate::test_ids::test_uuid(10));
     assert!(
         e.width() > 0.0 && e.height() > 0.0,
         "the converted envelope is therefore never degenerate, got {e:?}"
     );
-    assert!(ecs.navmesh_for(Uuid::from_u128(10), 0.4, "", &[]).is_some());
+    assert!(ecs
+        .navmesh_for(crate::test_ids::test_uuid(10), 0.4, "", &[])
+        .is_some());
 }
 
 #[test]
@@ -2797,11 +2950,11 @@ fn navmesh_for_refuses_a_radius_over_the_footprint_cap() {
     let ecs = SceneEcs::from_documents(vec![scene], 0);
     let over_cap = crate::scene::pathfinding::MAX_FOOTPRINT_CELLS + 1.0;
     assert!(ecs
-        .navmesh_for(Uuid::from_u128(10), over_cap, "", &[])
+        .navmesh_for(crate::test_ids::test_uuid(10), over_cap, "", &[])
         .is_none());
     assert!(ecs
         .navmesh_for(
-            Uuid::from_u128(10),
+            crate::test_ids::test_uuid(10),
             crate::scene::pathfinding::MAX_FOOTPRINT_CELLS,
             "",
             &[]
@@ -2825,7 +2978,9 @@ fn navmesh_for_refuses_a_scene_whose_converted_extent_is_over_magnitude() {
                 "bounds": { "width": 1e10, "height": 100.0 } }),
     );
     let ecs = SceneEcs::from_documents(vec![over], 0);
-    assert!(ecs.navmesh_for(Uuid::from_u128(10), 0.4, "", &[]).is_none());
+    assert!(ecs
+        .navmesh_for(crate::test_ids::test_uuid(10), 0.4, "", &[])
+        .is_none());
 
     let under = entity_doc_top_eng(
         11,
@@ -2834,7 +2989,9 @@ fn navmesh_for_refuses_a_scene_whose_converted_extent_is_over_magnitude() {
                 "bounds": { "width": 10.0, "height": 10.0 } }),
     );
     let ecs = SceneEcs::from_documents(vec![under], 0);
-    assert!(ecs.navmesh_for(Uuid::from_u128(11), 0.4, "", &[]).is_some());
+    assert!(ecs
+        .navmesh_for(crate::test_ids::test_uuid(11), 0.4, "", &[])
+        .is_some());
 }
 
 /// A scene whose corridor from (50,50) to (250,50) is crossed by a blocksMove wall at x=150
@@ -2851,8 +3008,8 @@ fn scene_with_banded_wall_between_two_cells(
                 "bounds": { "width": 4.0, "height": 4.0 },
                 "vision": { "movementModel": "continuous" } }),
     );
-    let scene_id = Uuid::from_u128(10);
-    let user = Uuid::from_u128(2);
+    let scene_id = crate::test_ids::test_uuid(10);
+    let user = crate::test_ids::test_uuid(2);
     let mut tok = entity_doc_eng(
         11,
         10,
@@ -2860,7 +3017,7 @@ fn scene_with_banded_wall_between_two_cells(
         json!({ "x": 50.0, "y": 50.0, "w": 100.0, "h": 100.0, "rotation": 0.0 }),
     );
     tok.owner = Some(user);
-    let token_id = Uuid::from_u128(11);
+    let token_id = crate::test_ids::test_uuid(11);
     let mut wall = wall_doc_eng(scene_id, (150.0, 0.0), (150.0, 100.0));
     wall.engine
         .as_mut()
@@ -2900,6 +3057,7 @@ fn route_and_execute_at(
                 budget_cells: None,
                 traits: MoveTraits::default(),
                 elevation: mover_elevation,
+                token: None,
             },
         )
         .expect("a route exists (bounds admit a detour around the wall's endpoint)");
@@ -3051,8 +3209,8 @@ fn player_vision_polygons_tags_each_polygon_with_its_sources_level() {
     // Two levels on one scene; the user owns a token on each floor. Each polygon carries the
     // level `level_of` resolves for its source's elevation, so the client cuts fog holes only
     // into the viewed level's fog.
-    let user = Uuid::from_u128(7);
-    let scene_id = Uuid::from_u128(10);
+    let user = crate::test_ids::test_uuid(7);
+    let scene_id = crate::test_ids::test_uuid(10);
     let scene = entity_doc_top_eng(
         10,
         "scene",

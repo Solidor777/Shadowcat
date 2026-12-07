@@ -1,6 +1,22 @@
 <script lang="ts">
-  import { getAppContext, SegmentList } from "@shadowcat/ui-kit";
+  import type { Component } from "svelte";
+  import { createSubscriber } from "svelte/reactivity";
   import {
+    getAppContext,
+    SegmentList,
+    confirmDialog,
+    ContextMenu,
+    RowMenuButton,
+    Icon,
+    ICONS,
+    createContextMenuTrigger,
+    type ContextMenuItem,
+    type ContextMenuRequest,
+    Select,
+    TextBox,
+  } from "@shadowcat/ui-kit";
+  import {
+    CHAT_CARD_EXTENSION_CONTRACT,
     parseMessageEngine,
     isKnownSegment,
     resolveTokenActor,
@@ -9,6 +25,7 @@
     numericBounds,
     type ChatSegment,
     type RollEmbedSegment,
+    type RollOutcome,
     type UnknownSegment,
     type WireActorOwnerRef,
     type WireDocument,
@@ -32,6 +49,35 @@
   // foreign-shaped body renders nothing rather than a partially-broken card.
   const sys = $derived(parseMessageEngine(message));
 
+  // Bridges the framework-neutral registry's subscribe/snapshot to Svelte's reactivity, the
+  // same pattern `Settings.svelte` uses for its contributed sections.
+  const subscribeExtensions = createSubscriber((update) => {
+    const off = ctx.contributions.subscribe(update);
+    return () => off();
+  });
+
+  // Extensions render in descending `priority`; equal priorities fall back to the registering
+  // module id, then the contribution id — the `pickSheet` tie-break, so the order does not
+  // depend on module load order. A provider whose `match` returns false for this message's
+  // `system` is skipped; a provider without `match` renders for every message.
+  const extensions = $derived.by(() => {
+    subscribeExtensions();
+    if (!sys) return [];
+    const engine = sys;
+    return ctx.contributions
+      .entriesFor(CHAT_CARD_EXTENSION_CONTRACT)
+      .filter((e) => e.contribution.chatCardExtension && (!e.contribution.chatCardExtension.match || e.contribution.chatCardExtension.match(message.system, engine)))
+      .sort((a, b) => {
+        const pa = a.contribution.chatCardExtension!.priority;
+        const pb = b.contribution.chatCardExtension!.priority;
+        if (pb !== pa) return pb > pa ? 1 : -1;
+        return (a.module ?? a.contribution.id).localeCompare(b.module ?? b.contribution.id) || a.contribution.id.localeCompare(b.contribution.id);
+      })
+      .map((e) => e.contribution);
+  });
+
+  // The author's account colour accent, from the same roster read as `ctx.members`.
+  const authorColour = $derived(sys ? (ctx.memberProfiles.get(sys.user_owner)?.colour ?? null) : null);
   const authorName = $derived(sys ? (ctx.members.get(sys.user_owner) ?? sys.user_owner.slice(0, 8)) : "");
 
   // Actor attribution: wraps the ActorOwnerRef in the same read-through every other
@@ -161,12 +207,23 @@
   // known-segment-filtered list — filtering first would let an extra UNKNOWN segment silently
   // vanish and the lone roll_embed still render as a block, contradicting this guard's own
   // "additional/other segments fall back to the pending shell" intent.
-  const rollBlock = $derived.by((): RollEmbedSegment | null => {
+  // A roll_embed the server withheld (no outcome) is not a block: `isWithheldRoll` below renders it.
+  const rollBlock = $derived.by((): (RollEmbedSegment & { /** The formula, present on a block. */ formula: string; /** The outcome, present on a block. */ outcome: RollOutcome }) | null => {
     if (!sys || sys.kind !== "roll") return null;
     if (sys.content.length !== 1) return null;
     const known = sys.content.filter(isKnownSegment);
-    if (known.length === 1 && known[0].kind === "roll_embed") return known[0] as RollEmbedSegment;
+    if (known.length === 1 && known[0].kind === "roll_embed" && known[0].formula !== undefined && known[0].outcome !== undefined) {
+      return known[0] as RollEmbedSegment & { /** The formula, present on a block. */ formula: string; /** The outcome, present on a block. */ outcome: RollOutcome };
+    }
     return null;
+  });
+
+  // A blind roll's card for a reader the server withheld the result from: every raw segment a
+  // known `roll_embed` or `table_draw` with no outcome. The audience gate keeps a malformed
+  // public roll on the pending-shell fallback; `SegmentList` draws the "rolled blind" card.
+  const isWithheldRoll = $derived.by((): boolean => {
+    if (!sys || sys.kind !== "roll" || sys.audience.kind !== "blind" || sys.content.length === 0) return false;
+    return sys.content.every((s) => isKnownSegment(s) && (s.kind === "roll_embed" || s.kind === "table_draw") && s.outcome === undefined);
   });
 
   // A `table_draw` message is ALSO `MessageKind::Roll` (`tables::handle_draw_table` reuses
@@ -185,8 +242,7 @@
   // delete); this gate only decides whether to SHOW the actions, never whether one succeeds.
   const canModerate = $derived(!!sys && (sys.user_owner === ctx.selfId || ctx.role === "gm"));
 
-  const isGm = $derived(ctx.role === "gm");
-  // Per-die "replace with" draft input, keyed by die id -- a plain object
+  const isGm = $derived(ctx.role === "gm");  // Per-die "replace with" draft input, keyed by die id -- a plain object
   // (not a Map) so Svelte's reactivity tracks individual key writes.
   let replaceDrafts = $state<Record<number, string>>({});
 
@@ -226,8 +282,48 @@
     ctx.chat.recalc(message.id, rollId, [op]);
   }
 
+  // GM reveal/conceal editor state. Advisory UI only: the server re-authorizes every
+  // revision against its own GM-only check in `handle_revise_audience`.
+  let revising = $state(false);
+  let reviseKind = $state<"public" | "gm_only" | "whisper" | "blind">("public");
+  let reviseRecipients = $state<string[]>([]);
+  // Members a whisper can name: everyone but the author, who always keeps the message.
+  const whisperCandidates = $derived(
+    [...ctx.members.entries()].filter(([id]) => id !== sys?.user_owner).sort((a, b) => a[1].localeCompare(b[1])),
+  );
+
+  /** Opens the audience editor seeded from the message's current audience.
+   * @example
+   * ```
+   * // internal; called from the "Change audience" button
+   * startRevise();
+   * ```
+   */
+  function startRevise(): void {
+    if (!sys) return;
+    reviseKind = sys.audience.kind;
+    reviseRecipients = sys.audience.kind === "whisper" ? [...sys.audience.recipients] : [];
+    revising = true;
+  }
+  /** Sends the chosen audience via `ctx.chat.reviseAudience` and closes the editor; a server
+   * rejection surfaces through chat's shared `ChatError` seam, not through this function.
+   * @example
+   * ```
+   * // internal; called from the audience editor's Apply button
+   * applyRevise();
+   * ```
+   */
+  function applyRevise(): void {
+    const audience = reviseKind === "whisper" ? { kind: "whisper" as const, recipients: [...reviseRecipients] } : { kind: reviseKind };
+    ctx.chat.reviseAudience(message.id, audience);
+    revising = false;
+  }
+
   let editing = $state(false);
   let draft = $state("");
+  // A deleted message and a message being edited offer no actions: the tombstone has nothing
+  // to act on, and the edit box has its own Save and Cancel.
+  const actionsAllowed = $derived(!!sys && canModerate && !sys.deleted_at && !editing);
 
   /** Enters edit mode, prefilling the draft from the raw author input (falling back to the
    * rendered text when `source` is absent).
@@ -265,7 +361,7 @@
   function cancelEdit(): void {
     editing = false;
   }
-  /** Sends chat's dedicated delete frame (`ctx.chat.delete`) after a native confirm dialog.
+  /** Sends chat's dedicated delete frame (`ctx.chat.delete`) after a confirm dialog.
    * The server applies this as a soft-tombstoning `Operation::Update` on `/engine` in
    * `handle_delete_message`, published under `WriteOrigin::ServerMessageRevision` — never a
    * hard `Operation::Delete`; the doc stays in the sequenced log at its original seq. A
@@ -279,18 +375,72 @@
    * doDelete();
    * ```
    */
-  function doDelete(): void {
-    if (window.confirm(t("chat.deleteConfirm"))) ctx.chat.delete(message.id);
+  async function doDelete(): Promise<void> {
+    const confirmed = await confirmDialog(
+      { t },
+      {
+        titleKey: "chat.deleteTitle",
+        messageKey: "chat.deleteConfirm",
+        confirmLabelKey: "chat.delete",
+        cancelLabelKey: "chat.cancel",
+        danger: true,
+      },
+    );
+    if (confirmed) ctx.chat.delete(message.id);
   }
+
+  /** The card element, read by `noTextSelected` to scope the selection check to this card. */
+  let cardEl = $state<HTMLElement | null>(null);
+  /** The open actions menu's position and items, or null when none is open. */
+  let contextMenu = $state<ContextMenuRequest | null>(null);
+
+  /** The actions the viewer may run on this message, in menu order: Edit and Delete for the
+   * author or a GM, Change audience for a GM only. Advisory like `canModerate`: the server
+   * re-authorizes each action.
+   * @returns The allowed items; empty when none is allowed.
+   * @example
+   * ```
+   * // internal; read by the menu button and the context-menu trigger
+   * menuItems();
+   * ```
+   */
+  function menuItems(): ContextMenuItem[] {
+    if (!actionsAllowed) return [];
+    const items: ContextMenuItem[] = [{ id: "edit", labelKey: "chat.edit", icon: "edit", action: startEdit }];
+    if (isGm) items.push({ id: "revise", labelKey: "chat.revise.open", icon: "users", action: startRevise });
+    items.push({ id: "delete", labelKey: "chat.delete", icon: "trash", danger: true, action: doDelete });
+    return items;
+  }
+
+  /** Whether no text inside this card is selected. A held touch on selected text is the
+   * browser's selection gesture, so the menu must not open over it.
+   * @returns `false` while a non-empty selection starts inside the card.
+   * @example
+   * ```
+   * // internal; passed to the context-menu trigger as `canOpen`
+   * noTextSelected();
+   * ```
+   */
+  function noTextSelected(): boolean {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !cardEl) return true;
+    return !cardEl.contains(selection.anchorNode);
+  }
+
+  const menuTrigger = createContextMenuTrigger({
+    getItems: menuItems,
+    onOpen: (request) => (contextMenu = request),
+    canOpen: noTextSelected,
+  });
 </script>
 
 {#if sys}
-  <article class="card" class:emote={sys.kind === "emote"} class:system={sys.kind === "system"}>
+  <article bind:this={cardEl} {...menuTrigger} class="card" class:emote={sys.kind === "emote"} class:ooc={sys.kind === "ooc"} class:system={sys.kind === "system"}>
     <header class="header">
-      <span class="author">{authorName}</span>
+      <span class="author" style:color={authorColour ?? undefined}>{authorName}</span>
       {#if actorName}
         {#if actorOpenRef}
-          <button type="button" class="actor-name link" onclick={() => ctx.openDocument(actorOpenRef)} aria-label={t("chat.openActor", { name: actorName })}>({actorName})</button>
+          <button type="button" class="actor-name link btn-ghost" onclick={() => ctx.openDocument(actorOpenRef)} aria-label={t("chat.openActor", { name: actorName })}>({actorName})</button>
         {:else}
           <em class="actor-name">({actorName})</em>
         {/if}
@@ -308,8 +458,20 @@
       {#if sys.audience.kind === "gm_only"}
         <span class="chip gm">{t("chat.gmBadge")}</span>
       {/if}
+      {#if sys.audience.kind === "blind" && isGm}
+        <span class="chip blind" data-testid="blind-badge">{t("chat.blind.badge")}</span>
+      {/if}
       {#if sys.kind === "system"}
         <span class="chip system-badge">{t("chat.systemBadge")}</span>
+      {/if}
+      {#if sys.kind === "ooc"}
+        <span class="chip ooc-badge">{t("chat.kind.ooc")}</span>
+      {/if}
+      {#if actionsAllowed}
+        <span class="header-actions">
+          <button type="button" class="delete-button btn-ghost" aria-label={t("chat.delete")} onclick={doDelete}><Icon svg={ICONS.trash} /></button>
+          <RowMenuButton getItems={menuItems} label={t("chat.actions")} onOpen={(request) => (contextMenu = request)} />
+        </span>
       {/if}
     </header>
 
@@ -317,7 +479,7 @@
       <p class="tombstone">{t("chat.deleted")}</p>
     {:else if editing}
       <div class="edit-box">
-        <textarea aria-label={t("chat.edit")} bind:value={draft}></textarea>
+        <TextBox aria-label={t("chat.edit")} bind:value={draft} />
         <div class="edit-actions">
           <button type="button" onclick={saveEdit}>{t("chat.save")}</button>
           <button type="button" onclick={cancelEdit}>{t("chat.cancel")}</button>
@@ -330,7 +492,7 @@
             <div class="roll-formula" aria-label={t("chat.roll.formula")}>{rollBlock.formula}</div>
             {#if rollBlock.outcome.successes != null}
               <div class="roll-result">
-                <span class="roll-successes">{t("chat.roll.successes", { n: rollBlock.outcome.successes })}</span>
+                <span class="roll-successes">{ctx.plural("chat.roll.successes", rollBlock.outcome.successes, { n: rollBlock.outcome.successes })}</span>
                 {#if rollBlock.outcome.tier_label}
                   <span class="roll-tier">{rollBlock.outcome.tier_label}</span>
                 {:else if rollBlock.outcome.pass != null}
@@ -367,39 +529,42 @@
             {/if}
             {#if isGm && rollBlock.raw}
               {@const rollId = rollBlock!.roll_id!}
-              <div class="recalc-menu">
-                {#each baseRollDice(rollBlock.raw) as die, i (die.id)}
-                  {@const bounds = numericBounds(die.kind)}
-                  <div class="recalc-die-row">
-                    <span class="recalc-die-natural">{die.natural}</span>
-                    <button type="button" onclick={() => sendRecalc(rollId, { kind: "reroll_dice", ids: [die.id] })}>
-                      {t("chat.roll.reroll")}
-                    </button>
-                    <button type="button" onclick={() => sendRecalc(rollId, { kind: "remove_dice", ids: [die.id] })}>
-                      {t("chat.roll.remove")}
-                    </button>
-                    {#if bounds}
-                      <input
-                        type="number"
-                        aria-label={t("chat.roll.replaceInput", { index: i + 1 })}
-                        min={bounds.min}
-                        max={bounds.max}
-                        value={replaceDrafts[die.id] ?? ""}
-                        oninput={(e) => (replaceDrafts[die.id] = (e.currentTarget as HTMLInputElement).value)}
-                      />
-                      <button
-                        type="button"
-                        onclick={() => {
-                          const n = Number(replaceDrafts[die.id]);
-                          if (Number.isFinite(n)) sendRecalc(rollId, { kind: "replace_die", id: die.id, natural: n });
-                        }}
-                      >
-                        {t("chat.roll.replace")}
+              <details class="recalc">
+                <summary>{t("chat.roll.editRoll")}</summary>
+                <div class="recalc-menu">
+                  {#each baseRollDice(rollBlock.raw) as die, i (die.id)}
+                    {@const bounds = numericBounds(die.kind)}
+                    <div class="recalc-die-row">
+                      <span class="recalc-die-natural">{die.natural}</span>
+                      <button type="button" onclick={() => sendRecalc(rollId, { kind: "reroll_dice", ids: [die.id] })}>
+                        {t("chat.roll.reroll")}
                       </button>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
+                      <button type="button" onclick={() => sendRecalc(rollId, { kind: "remove_dice", ids: [die.id] })}>
+                        {t("chat.roll.remove")}
+                      </button>
+                      {#if bounds}
+                        <input
+                          type="number"
+                          aria-label={t("chat.roll.replaceInput", { index: i + 1 })}
+                          min={bounds.min}
+                          max={bounds.max}
+                          value={replaceDrafts[die.id] ?? ""}
+                          oninput={(e) => (replaceDrafts[die.id] = (e.currentTarget as HTMLInputElement).value)}
+                        />
+                        <button
+                          type="button"
+                          onclick={() => {
+                            const n = Number(replaceDrafts[die.id]);
+                            if (Number.isFinite(n)) sendRecalc(rollId, { kind: "replace_die", id: die.id, natural: n });
+                          }}
+                        >
+                          {t("chat.roll.replace")}
+                        </button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </details>
             {/if}
             {#if rollBlock.outcome.positive_counter !== 0 || rollBlock.outcome.negative_counter !== 0}
               <div class="roll-counters">
@@ -419,7 +584,7 @@
               </div>
             {/if}
           </div>
-        {:else if isTableDrawContent}
+        {:else if isTableDrawContent || isWithheldRoll}
           <SegmentList segments={sys.content} channel={sys.channel} />
         {:else if sys.kind === "roll"}
           <p class="roll-pending">{t("chat.rollPending", { formula: rollFormula })}</p>
@@ -433,37 +598,93 @@
         {/if}
       </div>
 
-      {#if canModerate}
-        <div class="actions">
-          <button type="button" onclick={startEdit}>{t("chat.edit")}</button>
-          <button type="button" onclick={doDelete}>{t("chat.delete")}</button>
+      {#each extensions as extension (extension.id)}
+        {@const ExtensionComponent = extension.component as Component<Record<string, unknown>>}
+        <div class="card-extension">
+          <ExtensionComponent {...(extension.props ?? {})} system={message.system} message={sys} />
+        </div>
+      {/each}
+
+      {#if isGm && revising}
+        <div class="revise-box">
+          <Select
+            label={t("chat.revise.audience")}
+            options={[{ value: "public", label: t("chat.revise.public") }, { value: "gm_only", label: t("chat.revise.gmOnly") }, { value: "blind", label: t("chat.revise.blind") }, { value: "whisper", label: t("chat.revise.whisper") }]}
+            value={reviseKind}
+            onchange={(picked) => (reviseKind = picked as typeof reviseKind)}
+          />
+          {#if reviseKind === "whisper"}
+            <ul class="revise-recipients">
+              {#each whisperCandidates as [id, name] (id)}
+                <li>
+                  <label>
+                    <input type="checkbox" value={id} bind:group={reviseRecipients} />
+                    {name}
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="revise-actions">
+            <button type="button" onclick={applyRevise}>{t("chat.revise.apply")}</button>
+            <button type="button" onclick={() => (revising = false)}>{t("chat.cancel")}</button>
+          </div>
         </div>
       {/if}
     {/if}
   </article>
+  {#if contextMenu}
+    <ContextMenu items={contextMenu.items} x={contextMenu.x} y={contextMenu.y} onClose={() => (contextMenu = null)} />
+  {/if}
 {/if}
 
 <style lang="scss">
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
   }
   .header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .author {
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
   .chip {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     padding: 0 4px;
     border-radius: var(--radius-1);
     border: 1px solid var(--border);
+  }
+  .revise-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-group);
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-1);
+  }
+  .revise-recipients {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-group);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .revise-recipients label {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    min-height: 2.5rem;
+  }
+  .revise-actions {
+    display: flex;
+    gap: var(--gap-group);
   }
   .tombstone {
     font-style: italic;
@@ -471,8 +692,6 @@
   }
   .actor-name.link {
     font-style: italic;
-    background: none;
-    border: none;
     padding: 0;
     color: var(--accent);
     cursor: pointer;
@@ -487,27 +706,30 @@
   .card.emote .body p {
     font-style: italic;
   }
+  // Out-of-character text reads italic like an emote; the header's OOC chip names the kind.
+  .card.ooc .body p {
+    font-style: italic;
+  }
   .roll-pending {
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
   .roll-block {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding: var(--space-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
   }
   .roll-formula {
-    font-family: monospace;
+    font-family: var(--font-mono);
     opacity: 0.8;
   }
   .roll-result {
     display: flex;
     align-items: baseline;
-    gap: var(--space-1);
-    font-size: 1.4em;
-    font-weight: 700;
+    gap: var(--gap-group);
+    font-size: var(--font-size-figure);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-bold);
   }
   .roll-pass.pass {
     color: var(--success);
@@ -518,37 +740,36 @@
   .roll-dice {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .die-chip {
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
-    padding: 0 6px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-1);
+    padding: 0 var(--space-1-5);
+    font-variant-numeric: tabular-nums;
   }
   .die-chip.dropped {
     opacity: 0.5;
     text-decoration: line-through;
   }
   .die-chip.crit-success {
-    border-color: var(--success);
+    color: var(--success);
   }
   .die-chip.crit-fail {
-    border-color: var(--danger);
+    color: var(--danger);
   }
   .die-label,
   .die-symbols {
-    font-size: 0.85em;
+    font-size: var(--font-size-label);
     opacity: 0.8;
   }
   .roll-counters,
   .roll-symbol-counts {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
-    font-size: 0.9em;
+    gap: var(--gap-group);
+    font-size: var(--font-size-sm);
   }
   .counter.positive {
     color: var(--success);
@@ -560,17 +781,27 @@
     font-style: normal;
     opacity: 0.9;
   }
+  .recalc > summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
   .recalc-menu {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
     padding-top: var(--space-1);
     border-top: 1px dashed var(--border);
   }
   .recalc-die-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
   .recalc-die-row input[type="number"] {
     width: 4em;
@@ -580,6 +811,7 @@
     padding: 0 var(--space-1);
   }
   .card.system {
+    font-family: var(--font-display);
     opacity: 0.75;
     font-style: italic;
   }
@@ -592,42 +824,39 @@
     // message collapses to one visual line despite the \n surviving in the DOM text node.
     white-space: pre-wrap;
   }
-  .actions {
-    display: flex;
-    gap: var(--space-1);
+  // The buttons keep the touch-sized hit area but take no height in the header row: a negative
+  // block margin cancels the excess over one text line, so a message is no taller than its text.
+  // position: relative paints the overflow above the body, which follows the header in the DOM.
+  .header-actions {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    margin-inline-start: auto;
+    margin-block: calc((1lh - var(--input-height-coarse)) / 2);
   }
-  .actions button {
-    // Touch floor: these buttons are permanently visible on touch devices (no
-    // hover concept to reveal them), so they must clear the 44px minimum even
-    // though they render as small pill-style controls on desktop.
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0 var(--space-1);
-  }
-  // Hover/focus-reveal on hover-capable devices, always-visible on touch (no hover concept
-  // to reveal on). Uses opacity/pointer-events, never visibility/display, so the buttons
-  // stay in the tab order — Tab-focusing one triggers :focus-within on .card and reveals it.
-  @media (hover: hover) {
-    .actions {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .card:hover .actions,
-    .card:focus-within .actions {
-      opacity: 1;
-      pointer-events: auto;
+  .delete-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--danger);
+    cursor: pointer;
+    @media (pointer: coarse) {
+      min-width: var(--input-height-coarse);
+      min-height: var(--input-height-coarse);
     }
   }
   .edit-box {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
-  .edit-box textarea {
-    min-height: 44px;
+  // The frame adds a 1px border on each side, so the textarea's minimum is 2px short of the 44px touch target.
+  .edit-box :global(.sc-textbox textarea) {
+    min-height: calc(44px - 2px);
   }
   .edit-actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--gap-group);
   }
 </style>
