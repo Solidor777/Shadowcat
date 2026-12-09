@@ -43,7 +43,7 @@ test("a skip link to chat follows the panels link while its target exists in the
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
   const links = [...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim());
-  expect(links).toEqual(["Skip to panels", "Skip to chat"]);
+  expect(links).toEqual(["Skip to panels", "Skip to chat", "Skip to tools"]);
   chat.remove();
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
@@ -62,7 +62,7 @@ test("a skip link shows only while its target is rendered, and follows later vis
   slot.style.display = "";
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
-  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat"]);
+  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat", "Skip to tools"]);
   slot.style.display = "none";
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
@@ -77,6 +77,17 @@ test("activating a skip link focuses its target and leaves the hash router's loc
   expect(notPrevented).toBe(false);
   expect(location.hash).toBe(before);
   expect(document.activeElement).toBe(container.querySelector("#sc-panels"));
+});
+
+test("a skip link to the tools is last, targets the tool rail, and focuses it so the next Tab enters the rail", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const links = [...container.querySelectorAll<HTMLAnchorElement>("a.skip-link")];
+  const tools = links[links.length - 1];
+  expect(tools.textContent?.trim()).toBe("Skip to tools");
+  expect(tools.getAttribute("href")).toBe("#sc-tools");
+  expect(container.querySelector(".toolrail")?.id).toBe("sc-tools");
+  tools.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(container.querySelector("#sc-tools"));
 });
 
 test("renders the four region cells inside the layout grid", () => {

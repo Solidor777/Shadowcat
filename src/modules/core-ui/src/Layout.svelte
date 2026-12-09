@@ -11,11 +11,12 @@
 
   /** The skip links in Tab order. The map and chat regions belong to other modules, so a link
    * shows only while its target element is rendered (no ancestor is `display: none` or `visibility: hidden`), because
-   * a closed, minimized or compact-hidden panel keeps its element in the document; `sc-panels` is this layout's own cell. */
+   * a closed, minimized or compact-hidden panel keeps its element in the document; `sc-panels` and `sc-tools` are this layout's own cells. */
   const SKIP_TARGETS: readonly SkipTarget[] = [
     { id: "sc-stage", labelKey: "layout.skipToMap" },
     { id: "sc-panels", labelKey: "layout.skipToPanels" },
     { id: "sc-chat", labelKey: "layout.skipToChat" },
+    { id: "sc-tools", labelKey: "layout.skipToTools" },
   ];
 
   /** The ids from `SKIP_TARGETS` whose element currently exists and is rendered. */
@@ -102,7 +103,7 @@
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
   <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
-  <aside class="toolrail" aria-label={t("tools.title")}><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></aside>
+  <aside class="toolrail" id="sc-tools" aria-label={t("tools.title")}><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></aside>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
 <!-- App-level overlay layer (modal scrims and similar fixed-position chrome).

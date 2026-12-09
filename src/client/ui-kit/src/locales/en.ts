@@ -1660,4 +1660,5 @@ export const en: Messages = {
   "layout.skipToMap": "Skip to map",
   "layout.skipToPanels": "Skip to panels",
   "layout.skipToChat": "Skip to chat",
+  "layout.skipToTools": "Skip to tools",
 };
