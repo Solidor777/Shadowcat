@@ -3149,3 +3149,19 @@ test("a group whose tab labels do not fit shows icons only, and full labels agai
     vi.unstubAllGlobals();
   }
 });
+
+test("apply() tags each side-by-side sash that borders the stage with the side the stage lies on", () => {
+  const host = document.createElement("div");
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: 1366, bottom: 600, width: 1366, height: 600, toJSON: () => ({}),
+  });
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(["chat", "notes"]), document.createElement("div"));
+  const layout = defaultLayout([
+    { id: "chat", placement: { kind: "docked", zone: "left" } },
+    { id: "notes", placement: { kind: "docked", zone: "right" } },
+  ]);
+  engine.apply(layout.expanded, new Map());
+  const sashes = [...host.querySelectorAll(".dv-horizontal > .dv-sash-container > .dv-sash")];
+  expect(sashes.map((s) => s.getAttribute("data-sc-stage-side"))).toEqual(["end", "start"]);
+});

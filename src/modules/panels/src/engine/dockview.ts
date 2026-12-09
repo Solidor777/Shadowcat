@@ -1060,6 +1060,7 @@ export class DockviewEngine implements EngineAdapter {
       api.onDidLayoutChange(() => {
         this.#handleFloatingLayoutChange();
         this.#markDrawerSash(api);
+        this.#markStageSashes(api);
       }),
       api.onDidPopoutGroupSizeChange((event) => this.#handlePopoutGeometryChange(event.group)),
       api.onDidPopoutGroupPositionChange((event) => this.#handlePopoutGeometryChange(event.group)),
@@ -2404,6 +2405,7 @@ export class DockviewEngine implements EngineAdapter {
       this.#syncZoneSizes(api, expanded);
       this.#syncDrawerCollapse(api, expanded);
       this.#markDrawerSash(api);
+      this.#markStageSashes(api);
     } finally {
       this.#applying = false;
     }
@@ -2507,6 +2509,39 @@ export class DockviewEngine implements EngineAdapter {
     if (views.children[at + 1] !== bottomView) return;
     const sashes = views.parentElement?.querySelectorAll(":scope > .dv-sash-container > .dv-sash");
     sashes?.[at]?.classList.add("sc-drawer-sash");
+  }
+
+  /** Tags every side-by-side sash that borders the stage with `data-sc-stage-side`: `"end"` when the
+   * stage lies after the sash (the dock group, and its tab strip, lie before it) and `"start"` when
+   * the stage lies before it. The stage group draws no tab strip, so the stylesheet widens a touch
+   * hit area only toward that side; a widened area on the dock side would sit over the first tab and
+   * the header buttons. The stage view and each ancestor view of it that sits in a horizontal split
+   * contribute their two neighbouring sashes. Dockview recreates sash elements when views are added
+   * or removed, so this runs after every `apply()` and layout change, like `#markDrawerSash`.
+   * @param api The dockview API.
+   * @example
+   * ```
+   * // private method; not part of the public API — invoked from apply() and the layout-change
+   * // subscription
+   * declare const api: import("dockview-core").DockviewApi;
+   * this.#markStageSashes(api);
+   * ```
+   */
+  #markStageSashes(api: DockviewApi): void {
+    this.#host?.querySelectorAll("[data-sc-stage-side]").forEach((el) => el.removeAttribute("data-sc-stage-side"));
+    const stageGroup = api.getGroup(STAGE_GROUP_ID);
+    let view = stageGroup ? groupElement(stageGroup)?.closest(".dv-view") : null;
+    while (view) {
+      const split = view.parentElement?.parentElement;
+      if (!split) return;
+      if (split.classList.contains("dv-horizontal")) {
+        const at = [...(view.parentElement?.children ?? [])].indexOf(view);
+        const sashes = split.querySelectorAll(":scope > .dv-sash-container > .dv-sash");
+        sashes[at - 1]?.setAttribute("data-sc-stage-side", "end");
+        sashes[at]?.setAttribute("data-sc-stage-side", "start");
+      }
+      view = split.closest(".dv-view");
+    }
   }
 
   /** Translates a managed group's live

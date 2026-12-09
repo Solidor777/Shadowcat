@@ -39,7 +39,7 @@ describe("dock header height on a coarse pointer", () => {
 
 describe("stacked-group sash", () => {
   it("reaches up into the group above and never down over the tab strip of the group below", () => {
-    const body = ruleBody(".sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash {");
+    const body = ruleBody(".sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:not(.dv-disabled) {");
     expect(body).toMatch(/@media \(pointer: coarse\) \{\s*bottom: 0;/);
   });
 });
