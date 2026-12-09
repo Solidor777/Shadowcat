@@ -440,7 +440,10 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
+    // The menu is as wide as its widest row; the viewport cap keeps it on screen when a long name widens it.
+    width: max-content;
     min-width: 12rem;
+    max-width: calc(100vw - var(--space-4));
     /* A tall panel list scrolls inside the viewport instead of running past its bottom edge. */
     max-height: calc(100dvh - var(--topbar-height, 3rem) - var(--space-3));
     // The frame never scrolls: the fade mask on a scroller would dissolve its border and shadow.
@@ -460,9 +463,13 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  // Every row fills the menu so the row tints end at one edge and the action words line up; names stay on one line.
   .sc-launcher-item {
     display: flex;
     align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    white-space: nowrap;
     gap: var(--space-2);
     min-height: 36px; /* fine pointer; the coarse-pointer rule below raises it to --input-height-coarse */
     padding: 0 var(--space-2);
