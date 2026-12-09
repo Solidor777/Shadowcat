@@ -1,4 +1,4 @@
-import { AccessibilitySystem, Application, BlurFilter, ColorMatrixFilter, Container, Graphics, RenderTexture, Sprite, AnimatedSprite, Spritesheet, Texture, Rectangle, Text, Assets, extensions, type Filter } from "pixi.js";
+import { AccessibilitySystem, Application, BlurFilter, ColorMatrixFilter, Container, Graphics, RenderTexture, Sprite, AnimatedSprite, Spritesheet, Texture, Rectangle, Text, Assets, extensions, loadEnvironmentExtensions, type Filter } from "pixi.js";
 import type { DisplayBackend, BackgroundSpec } from "./backend";
 import { MAX_DARK_ALPHA, type LightingFrame } from "./lighting";
 import type { LineSeg, CameraTransform, VisibilityInput, TokenNodeSpec, DefaultTokenArt, TokenFx, ShapeNodeSpec, Point, ResolvedAnimatedSource, ResolvedArtVisual, VfxNodeSpec } from "./types";
@@ -2622,8 +2622,11 @@ export async function createPixiBackend(
   const app = new Application();
   // The canvas exposes no accessible tree (the app's own DOM carries every accessible control), yet
   // the accessibility system inserts a hidden English-only "select to enable accessibility" button
-  // on touch devices. A renderer builds its systems from the extension registry during `init`, so
-  // unregistering the system first keeps it, its button and its Tab-key activation out entirely.
+  // on touch devices. A renderer builds its systems from the extension registry during `init`, after
+  // `init` has imported the browser environment extensions, and that import registers the system. The
+  // environment is therefore loaded first (the import runs once, so `init`'s own load adds nothing),
+  // and only then is the system unregistered, which keeps it, its button and its Tab-key activation out.
+  await loadEnvironmentExtensions(false);
   extensions.remove(AccessibilitySystem);
   await app.init({
     canvas,
