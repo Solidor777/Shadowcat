@@ -410,5 +410,5 @@
   .move-picker { display: flex; flex-direction: column; gap: var(--gap-group); flex-basis: 100%; }
   .list button { min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
   form { display: flex; gap: var(--gap-group); }
-  form input, form button { min-height: 44px; }
+  form input:where(:not([type="checkbox"], [type="radio"])), form button { min-height: 44px; }
 </style>

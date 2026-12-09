@@ -836,7 +836,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-1);
   }
-  .doc-picker input {
+  .doc-picker input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 44px;
   }
   .doc-picker-results {

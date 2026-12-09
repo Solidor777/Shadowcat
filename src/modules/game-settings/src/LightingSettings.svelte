@@ -58,7 +58,7 @@
 </SettingsRow>
 
 <style lang="scss">
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
     }

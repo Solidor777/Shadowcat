@@ -192,7 +192,7 @@
 {/if}
 
 <style lang="scss">
-  input,
+  input:where(:not([type="checkbox"], [type="radio"])),
   button {
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);

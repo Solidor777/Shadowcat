@@ -91,13 +91,13 @@
     color: var(--text-muted);
   }
   @media (pointer: fine) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     .toggle {
       min-height: 32px;
     }
   }
   @media (pointer: coarse) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     .toggle {
       min-height: var(--input-height-coarse);
     }

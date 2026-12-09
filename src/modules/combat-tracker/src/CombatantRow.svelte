@@ -512,7 +512,7 @@
     @media (pointer: fine) {
       .drag-handle,
       button,
-      input {
+      input:where(:not([type="checkbox"], [type="radio"])) {
         min-height: 32px;
       }
     }
@@ -540,7 +540,7 @@
 
     &.compact {
       button,
-      input {
+      input:where(:not([type="checkbox"], [type="radio"])) {
         min-height: 44px;
       }
     }

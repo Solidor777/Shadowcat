@@ -154,7 +154,7 @@
     border-top: 1px solid var(--border);
     background: var(--surface-raised);
     button,
-    input {
+    input:where(:not([type="checkbox"], [type="radio"])) {
       min-height: 2rem;
     }
   }

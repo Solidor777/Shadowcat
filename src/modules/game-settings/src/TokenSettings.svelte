@@ -86,7 +86,7 @@
     color: var(--text-muted);
     font-size: var(--font-size-sm);
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     @media (pointer: coarse) {
       min-height: var(--input-height-coarse);
     }

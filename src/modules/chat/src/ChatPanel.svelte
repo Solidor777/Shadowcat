@@ -538,7 +538,7 @@
     align-items: center;
     gap: var(--gap-group);
   }
-  .editor-row input,
+  .editor-row input:where(:not([type="checkbox"], [type="radio"])),
   .editor-row button {
     min-height: 44px;
   }

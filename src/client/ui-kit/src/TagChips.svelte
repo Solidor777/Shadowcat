@@ -83,7 +83,7 @@
       color: var(--text-muted);
     }
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 44px;
   }
 </style>

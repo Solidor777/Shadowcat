@@ -530,7 +530,7 @@
   }
   @media (pointer: fine) {
     .controls :global(.sc-select),
-    .controls input {
+    .controls input:where(:not([type="checkbox"], [type="radio"])) {
       min-height: 32px;
     }
   }
