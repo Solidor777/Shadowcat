@@ -66,6 +66,13 @@
   --dv-tab-group-chip-font-size: var(--font-size-caption);
 
   height: 100%;
+
+  // The tab strip (and so every group header) is as tall as the touch target: the 44px hit area of a
+  // tab and of a header button overflows its drawn box, and the strip clips that overflow
+  // vertically, so a shorter strip cuts the hit area down to the strip's own height.
+  @media (pointer: coarse) {
+    --dv-tabs-and-actions-container-height: var(--input-height-coarse);
+  }
 }
 
 // A panel's slot fills its host's content box and is the panel's scroll container. The hosts are
@@ -193,12 +200,16 @@
   }
 }
 
-// `:focus-visible` ring on every interactive part the stage-well skin owns — dockview's
-// own `.dv-tab` wrapper already carries its own focus styling via its theme
-// vars; this covers the parts the skin introduces (the header buttons, popover
-// menu items — the latter styled in `PanelMenu` itself, scoped there).
+// `:focus-visible` ring on every interactive part of the dock chrome: the `.dv-tab` wrapper (which
+// owns the roving tabindex; dockview itself paints only a faint fill change and a 1px divider-coloured
+// outline there) and the header buttons. Popover menu items are styled in `PanelMenu` itself, scoped
+// there. The ring is inset so the tab strip's overflow clipping cannot cut it off.
 .sc-group-collapse-btn[hidden] {
   display: none;
+}
+.sc-dockview-root .dv-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .sc-group-collapse-btn:focus-visible,
 .sc-group-menu-btn:focus-visible,
@@ -219,20 +230,20 @@
 // drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area beyond
 // dockview's own sash area (4px line plus 10px each side: 24px) to 34px with a mouse and 44px, the
 // touch floor, on a coarse pointer, and `::after` draws a centred 40x4 grip so the drawer reads as
-// draggable on touch. The extra reach goes up into the stage, because below the line the area would
-// cover the drawer's tab header and its buttons.
+// draggable on touch. The whole extra reach goes up into the stage (`bottom: 0` ends the area at the
+// line, overriding dockview's coarse-pointer `bottom: -10px`), because any area below the line sits
+// over the drawer's tabs and header buttons and steals their taps.
 .sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash.sc-drawer-sash {
   &::before {
     content: "";
     position: absolute;
     left: 0;
     right: 0;
-    top: -20px;
-    bottom: -10px;
+    top: -30px;
+    bottom: 0;
     background: transparent;
     @media (pointer: coarse) {
-      top: -32px;
-      bottom: -8px;
+      top: -40px;
     }
   }
   &::after {
