@@ -25,13 +25,34 @@ import {
 import { decodeLayout, encodeLayout } from "./layout/persist";
 import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
 
+/** Resolves a role-list `startClosed` against `role`, so everything downstream sees a boolean.
+ * @param reg The registration to resolve.
+ * @param role The current world session's role.
+ * @returns `reg` itself unless it carries a role-list `startClosed`; else a copy whose
+ * `startClosed` is `true` when `role` is listed and `false` otherwise.
+ * @example
+ * ```ts
+ * import type { Contribution } from "@shadowcat/core";
+ *
+ * declare const reg: Contribution;
+ * const resolved = resolveStartClosed(reg, "player");
+ * ```
+ */
+function resolveStartClosed(reg: Contribution, role: WorldRole): Contribution {
+  const placement = reg.panel?.defaultPlacement;
+  if (reg.panel === undefined || placement === undefined || placement.kind !== "docked" || !Array.isArray(placement.startClosed)) return reg;
+  const startClosed = (placement.startClosed as readonly WorldRole[]).includes(role);
+  return { ...reg, panel: { ...reg.panel, defaultPlacement: { ...placement, startClosed } } };
+}
+
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
  * UI, exactly like `PanelHost`'s prior inline filter. It is not a security
  * boundary — the server remains the sole authority over any data a gmOnly
  * panel displays or writes.
  * @param regs Candidate `shadowcat.panel` contract registrations to filter.
  * @param role The current world session's role.
- * @returns `regs` with every `gmOnly` registration removed for a non-`"gm"` role.
+ * @returns `regs` with every `gmOnly` registration removed for a non-`"gm"` role, and every
+ * role-list `startClosed` resolved to a boolean for `role`.
  * @example
  * ```ts
  * import { regsForRole } from "@shadowcat/module-panels";
@@ -42,7 +63,7 @@ import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
  * ```
  */
 export function regsForRole(regs: readonly Contribution[], role: WorldRole): Contribution[] {
-  return regs.filter((c) => !(c.panel?.gmOnly && role !== "gm"));
+  return regs.filter((c) => !(c.panel?.gmOnly && role !== "gm")).map((c) => resolveStartClosed(c, role));
 }
 
 /** The narrow shape this controller needs from the shell's `PanelsBridge` —
