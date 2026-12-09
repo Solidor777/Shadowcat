@@ -411,43 +411,6 @@
     min-width: 0;
     max-width: 100%;
   }
-  /* The native slider paints its own grey track and ignores the track background, so the appearance
-   * is dropped and the track and thumb are drawn from the theme tokens for each engine family. The
-   * thumb is centred on the track with a negative top margin in the WebKit family only (Firefox
-   * centres it itself). The global focus ring and the coarse-pointer 44px height still apply to the
-   * input element. */
-  .audio-panel input[type="range"] {
-    appearance: none;
-    background: transparent;
-  }
-  .audio-panel input[type="range"]::-webkit-slider-runnable-track {
-    height: 0.5rem;
-    border-radius: var(--radius-1);
-    background: var(--surface-overlay);
-    box-shadow: inset 0 0 0 1px var(--border-field);
-  }
-  .audio-panel input[type="range"]::-moz-range-track {
-    height: 0.5rem;
-    border-radius: var(--radius-1);
-    background: var(--surface-overlay);
-    box-shadow: inset 0 0 0 1px var(--border-field);
-  }
-  .audio-panel input[type="range"]::-webkit-slider-thumb {
-    appearance: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin-top: -0.375rem;
-    border: 0;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-  .audio-panel input[type="range"]::-moz-range-thumb {
-    width: 1.25rem;
-    height: 1.25rem;
-    border: 0;
-    border-radius: 50%;
-    background: var(--accent);
-  }
   .audio-panel .now-playing,
   .audio-panel .playlists {
     list-style: none;
