@@ -91,8 +91,8 @@ function namesBareInput(selector: string): boolean {
   });
 }
 
-describe("scoped input height rules", () => {
-  it("leave checkboxes and radios out unless they size the input square", () => {
+describe("scoped input size rules", () => {
+  it("leave checkboxes and radios out of every rule that sets a height or a width on a bare input", () => {
     const offenders: string[] = [];
     const files = repoFiles({ cwd: REPO_ROOT, roots: ["src/modules", "src/client"], exts: [".svelte", ".scss"], log: () => {} });
     expect(files.length).toBeGreaterThan(100);
