@@ -298,7 +298,7 @@
    * ```
    */
   function toolName(tool: (typeof tools)[number]): string {
-    return showNames && tool.short !== tool.label ? `${tool.short}: ${tool.label}` : tool.label;
+    return showNames && tool.short !== tool.label ? t("ui.labelWithValue", { label: tool.short, value: tool.label }) : tool.label;
   }
   /** The rail element, for the arrow-key group. */
   let railEl = $state<HTMLElement | null>(null);

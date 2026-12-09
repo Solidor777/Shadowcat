@@ -1339,6 +1339,7 @@ export const en: Messages = {
   "ui.settingsSearchCategories": "Search categories",
   "ui.settingsChooseSection": "Choose section",
   "ui.settingsChooseSectionCurrent": "Choose section, now {section}",
+  "ui.labelWithValue": "{label}: {value}",
   "ui.settingsExportError": "Settings could not be exported",
   "ui.settingsExport": "Export",
   "ui.settingsImport": "Import",

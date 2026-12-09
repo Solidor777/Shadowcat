@@ -2,6 +2,7 @@
   import { SELECT_MENU_MAX_OPTIONS, type SelectOption } from "./selectOptions";
   import { tick } from "svelte";
   import Popover from "./Popover.svelte";
+  import { t } from "./i18n.svelte";
 
   let {
     options,
@@ -201,7 +202,7 @@
     data-testid={testid}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={chosen ? `${label}: ${chosen.label}` : label}
+    aria-label={chosen ? t("ui.labelWithValue", { label, value: chosen.label }) : label}
     {disabled}
     bind:this={button}
     onclick={() => (open ? closeMenu() : void openMenu())}

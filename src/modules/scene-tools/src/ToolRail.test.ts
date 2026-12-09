@@ -722,10 +722,28 @@ test("on a coarse pointer the default setting prints each tool's short name unde
   expect(screen.getByTestId("tool-measure").querySelector(".tool-name")?.textContent).toBe("tools.measureShort");
 });
 
+/**
+ * A translate stub that fills the label-and-value pattern with the given template and echoes every other key.
+ * @param pattern - The template, with `{label}` and `{value}` placeholders.
+ * @returns The stub, usable as the context's `t`.
+ * @example
+ * const t = patternT("{label}: {value}");
+ */
+function patternT(pattern: string): (key: string, params?: Record<string, string | number>) => string {
+  return (key, params) => (key === "ui.labelWithValue" ? pattern.replace("{label}", String(params?.label)).replace("{value}", String(params?.value)) : key);
+}
+
+test("the short-name and full-label accessible name follows the locale's label-and-value pattern", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, t: patternT("{value} / {label}") }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.template / tools.templateShort");
+});
+
 test("while a tool shows its short name, its accessible name starts with that visible text and keeps the full label", () => {
   stubCoarsePointer();
   const { scene } = captureScene();
-  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, t: patternT("{label}: {value}") }) });
   expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.templateShort: tools.template");
   expect(screen.getByTestId("tool-measure").getAttribute("aria-label")).toBe("tools.measureShort: tools.measure");
   // A tool whose short name equals its label keeps the bare label.

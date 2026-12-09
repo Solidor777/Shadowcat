@@ -2,8 +2,16 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, fireEvent, cleanup, screen, waitFor } from "@testing-library/svelte";
 import Select from "./Select.svelte";
 import { SELECT_MENU_MAX_OPTIONS } from "./selectOptions";
+import { i18n } from "./i18n.svelte";
 
-afterEach(cleanup);
+// The module tag scopes the test-only locale entry to this file's cleanup.
+const TEST_MODULE = "test-select";
+
+afterEach(() => {
+  cleanup();
+  i18n.setLocale("en");
+  i18n.removeModule(TEST_MODULE);
+});
 
 /**
  * Builds `n` options labelled "Option 1" ... "Option n" with values "v1" ... "vn".
@@ -58,6 +66,15 @@ describe("Select", () => {
     });
     const button = screen.getByRole("button", { name: "Pick: Option 2" });
     expect(button.getAttribute("aria-label")).toBe("Pick: Option 2");
+  });
+
+  it("builds the trigger name through the locale's pattern, so word order follows the language", () => {
+    i18n.addMessages("zz", { "ui.labelWithValue": "{value} <- {label}" }, { module: TEST_MODULE });
+    i18n.setLocale("zz");
+    render(Select, {
+      props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" },
+    });
+    expect(screen.getByRole("button", { name: "Option 2 <- Pick" }).getAttribute("aria-label")).toBe("Option 2 <- Pick");
   });
 
   it("keeps the bare label as the name of the native select", () => {
