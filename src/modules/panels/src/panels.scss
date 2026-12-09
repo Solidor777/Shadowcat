@@ -226,6 +226,17 @@
   z-index: var(--z-popover);
 }
 
+// A sash between two groups stacked in one column: dockview's coarse-pointer area reaches 10px below
+// the line, over the top of the lower group's tab strip, where it steals taps meant for the tabs. The
+// area ends at the line instead, so the whole reach goes up into the group above.
+.sc-dockview-root .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash {
+  &::before {
+    @media (pointer: coarse) {
+      bottom: 0;
+    }
+  }
+}
+
 // The sash between the stage and the bottom zone (`DockviewEngine` tags it `sc-drawer-sash`): the
 // drawn line stays dockview's 4px; the transparent `::before` widens the pointer hit area beyond
 // dockview's own sash area (4px line plus 10px each side: 24px) to 34px with a mouse and 44px, the
