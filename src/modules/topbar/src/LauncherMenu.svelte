@@ -495,6 +495,13 @@
     text-align: center;
     color: var(--accent);
   }
+  // A long open-sheet title truncates inside the capped menu instead of pushing the action word out;
+  // min-width: 0 lets the flex item shrink below its text width.
+  .sc-launcher-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   // The action a choice performs, as visible text so a touch user, who has no hover title, can read it.
   .sc-launcher-action {
     margin-inline-start: auto;
