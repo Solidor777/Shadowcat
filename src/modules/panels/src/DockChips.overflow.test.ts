@@ -5,6 +5,7 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import type { PanelMeta } from "@shadowcat/core";
 import DockChips from "./DockChips.svelte";
+import dockChipsSource from "./DockChips.svelte?raw";
 
 /** The jsdom width getter, put back after each test. */
 const originalOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!;
@@ -181,5 +182,66 @@ describe("DockChips overflow", () => {
     await tick();
     expect(screen.queryByTestId("chip-p3")).toBeNull();
     expect(document.activeElement).toBe(more);
+  });
+
+  test("a chip takes its touch height from the global coarse rule and the +N button is 44px wide on a coarse pointer", () => {
+    expect(dockChipsSource).not.toMatch(/min-height:\s*44px/);
+    expect(dockChipsSource).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.chip\.more\s*\{[^{}]*min-width:\s*var\(--input-height-coarse\)/);
+  });
+
+  test("restoring the last hidden panel from the menu moves focus to the first chip", async () => {
+    stubObserver(350);
+    stubWidths();
+    const minimized = ["p0", "p1", "p2", "p3"];
+    const meta = new Map<string, PanelMeta>(minimized.map((id) => [id, { labelKey: id + ".tab", icon: "audio" } as PanelMeta]));
+    const context = setAppContextForTest({ t: (k, p) => i18n.t(k, p), plural: (k, c, p) => i18n.plural(k, c, p) });
+    const view = render(DockChips, {
+      props: { minimized, meta, onRestore: (id: string) => void view.rerender({ minimized: minimized.filter((m) => m !== id), meta, onRestore: () => {} }) },
+      context,
+    });
+    await tick();
+    expect(screen.getByTestId("chip-more").textContent).toBe("+1");
+    await fireEvent.click(screen.getByTestId("chip-more"));
+    await fireEvent.click(screen.getByTestId("chip-p3"));
+    await tick();
+    await tick();
+    expect(screen.queryByTestId("chip-more")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("chip-p0"));
+  });
+
+  test("a resize while the menu is open leaves focus on the entry the user reached", async () => {
+    const observers = stubObserver(350);
+    stubWidths();
+    renderChips(6, () => {});
+    await tick();
+    await fireEvent.click(screen.getByTestId("chip-more"));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByTestId("chip-p3"));
+    const second = screen.getByTestId("chip-p4");
+    second.focus();
+    observers[0](250);
+    await tick();
+    await tick();
+    expect(screen.getByTestId("chip-more").textContent).toBe("+4");
+    expect(document.activeElement).toBe(second);
+  });
+
+  test("re-fits when a chip's width changes with no change to its label", async () => {
+    const observers = stubObserver(350);
+    let chipWidth = 100;
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("more") ? 40 : this.classList.contains("chip") ? chipWidth : 0;
+      },
+    });
+    renderChips(6, () => {});
+    await tick();
+    expect(screen.getByTestId("chip-more").textContent).toBe("+3");
+    chipWidth = 200;
+    // observers[0] watches the row, observers[1] the hidden measuring row.
+    observers[1](0);
+    await tick();
+    expect(screen.getByTestId("chip-more").textContent).toBe("+5");
   });
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PanelMeta } from "@shadowcat/core";
-  import { getAppContext, PanelIcon, createPanelNames, createArrowGroup, createMenuKeyboard, overflowLayout, Popover } from "@shadowcat/ui-kit";
+  import { getAppContext, PanelIcon, createPanelNames, createOverflowController, OverflowMenu } from "@shadowcat/ui-kit";
 
   /** Renders minimized panel ids as labeled restore chips on one row. Chips that do not fit the
    * row's width move behind one "+N" button (N = how many moved) that opens a menu of them.
@@ -25,34 +25,38 @@
   const t = ctx.t;
   const nameOf = createPanelNames(() => meta, t);
 
-  /** Width of the row's content box; infinite until the observer reports. */
-  let available = $state(Number.POSITIVE_INFINITY);
-  /** Each chip's measured width, in `minimized` order; empty until measured. */
-  let widths = $state<number[]>([]);
-  /** Width of the "+N" button, measured with the largest N. */
-  let moreWidth = $state(0);
-  /** The row's flex gap in px. */
-  let gap = $state(0);
   let rootEl = $state<HTMLDivElement | null>(null);
   let measureRow = $state<HTMLDivElement | null>(null);
   let measureMore = $state<HTMLButtonElement | null>(null);
   let moreButton = $state<HTMLButtonElement | null>(null);
-  let moreOpen = $state(false);
   let menuEls: HTMLButtonElement[] = $state([]);
 
-  // Chips and the "+N" button are laid out by the shared overflow rule; a chip has no icon-only form,
-  // so the label-less widths passed to the rule equal the labeled ones and the rule goes straight from
+  /**
+   * The menu's entries, in order, for arrow-key movement.
+   * @returns The menu item buttons.
+   * @example
+   * ```
+   * // private function; read by the keyboard handler on every keypress
+   * menuItems();
+   * ```
+   */
+  function menuItems(): HTMLButtonElement[] {
+    return menuEls.filter((el) => el);
+  }
+
+  // A chip has no narrow form, so the controller measures one row: the layout goes straight from
   // "everything fits" to "a prefix fits beside the button".
-  const layout = $derived(
-    widths.length === minimized.length
-      ? overflowLayout(
-          available + gap,
-          widths.map((w) => w + gap),
-          widths.map((w) => w + gap),
-          moreWidth + gap,
-        )
-      : { mode: "full" as const, visible: minimized.length },
-  );
+  const overflow = createOverflowController({
+    count: () => minimized.length,
+    signature: () => minimized.map(labelOf),
+    root: () => rootEl,
+    fullRow: () => measureRow,
+    moreProbe: () => measureMore,
+    moreButton: () => moreButton,
+    barItems: (root) => [...root.querySelectorAll<HTMLElement>(":scope > button")],
+    menuItems,
+  });
+  const layout = $derived(overflow.layout);
   const shown = $derived(layout.mode === "overflow" ? minimized.slice(0, layout.visible) : minimized);
   const hidden = $derived(layout.mode === "overflow" ? minimized.slice(layout.visible) : []);
 
@@ -70,61 +74,9 @@
     return nameOf(id) ?? t("panels.unknownPanel", { id });
   }
 
-  /**
-   * The menu's entries, in order, for arrow-key movement.
-   * @returns The menu item buttons.
-   * @example
-   * ```
-   * // private function; read by the keyboard handler on every keypress
-   * menuItems();
-   * ```
-   */
-  function menuItems(): HTMLButtonElement[] {
-    return menuEls.filter((el) => el);
-  }
-
-  const menuKeyboard = createMenuKeyboard(menuItems, () => (moreOpen = false));
-
-  // Each width carries one trailing flex gap and the available width one extra gap, so the layout's sums
-  // equal the rendered row width (n widths have n - 1 gaps between them). Measures every chip and the
-  // "+N" button from the hidden measuring row; reruns when the chips or their names change.
-  $effect(() => {
-    void minimized.map(labelOf);
-    if (!measureRow || !measureMore) return;
-    widths = Array.from(measureRow.children, (c) => (c as HTMLElement).offsetWidth).slice(0, minimized.length);
-    moreWidth = measureMore.offsetWidth;
-    gap = Number.parseFloat(getComputedStyle(measureRow).columnGap) || 0;
-  });
-
-  // Tracks the row's own width, so a window resize re-fits the chips.
-  $effect(() => {
-    if (!rootEl) return;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[entries.length - 1];
-      if (entry) available = entry.contentRect.width;
-    });
-    observer.observe(rootEl);
-    return () => observer.disconnect();
-  });
-
-  // The visible chips and the "+N" button are one Tab stop; arrow keys move along the row.
-  $effect(() => {
-    const root = rootEl;
-    if (!root) return;
-    return createArrowGroup({
-      getItems: () => [...root.querySelectorAll<HTMLElement>(":scope > button")],
-      orientation: "horizontal",
-    }).attach(root);
-  });
-
-  // Moves focus to the first menu entry when the menu opens.
-  $effect(() => {
-    if (moreOpen) menuItems()[0]?.focus();
-  });
-
   // The menu closes once nothing is hidden behind the button (the chips fit again, or the last one was restored).
   $effect(() => {
-    if (hidden.length === 0) moreOpen = false;
+    if (hidden.length === 0) overflow.moreOpen = false;
   });
 
   /**
@@ -137,9 +89,7 @@
    * ```
    */
   function choose(id: string): void {
-    moreOpen = false;
-    moreButton?.focus();
-    onRestore(id);
+    overflow.choose(() => onRestore(id));
   }
 </script>
 
@@ -162,32 +112,30 @@
       class="chip more"
       data-testid="chip-more"
       aria-haspopup="menu"
-      aria-expanded={moreOpen}
+      aria-expanded={overflow.moreOpen}
       aria-label={ctx.plural("panels.hiddenMore", hidden.length, { n: hidden.length })}
       title={ctx.plural("panels.hiddenMore", hidden.length, { n: hidden.length })}
       bind:this={moreButton}
-      onclick={() => (moreOpen = !moreOpen)}
+      onclick={() => (overflow.moreOpen = !overflow.moreOpen)}
     >+{hidden.length}</button>
   {/if}
-  <Popover anchor={moreButton} open={moreOpen} onClose={() => (moreOpen = false)} label={t("panels.moreViews")} placement="above">
-    <div role="menu" class="menu">
+  <OverflowMenu anchor={moreButton} open={overflow.moreOpen} onClose={() => (overflow.moreOpen = false)} label={t("panels.moreViews")} placement="above">
       {#each hidden as id, i (id)}
         {@const m = meta.get(id)}
         {@const name = labelOf(id)}
         <button
           type="button"
           role="menuitem"
-          class="menu-item"
+          class="sc-overflow-menu-item btn-ghost"
           data-testid="chip-{id}"
           aria-label="{t('panels.restore')} {name}"
           title="{t('panels.restore')} {name}"
           bind:this={menuEls[i]}
           onclick={() => choose(id)}
-          onkeydown={(e) => menuKeyboard.handleKeydown(e, i)}
+          onkeydown={(e) => overflow.menuKeyboard.handleKeydown(e, i)}
         ><PanelIcon icon={m?.icon ?? ""} /> {name}</button>
       {/each}
-    </div>
-  </Popover>
+  </OverflowMenu>
   <!-- Hidden row the widths are read from: every chip, then the "+N" button for the largest N. -->
   <div class="measure" aria-hidden="true" inert>
     <div bind:this={measureRow}>
@@ -214,32 +162,13 @@
     overflow: hidden;
     white-space: nowrap;
   }
+  // The chip is as tall as its text and padding on a fine pointer, so it sits inside the status bar's
+  // row; the global button rule gives it the coarse-pointer height.
   .chip {
     flex: none;
-    /* Touch target floor (mobile invariant). */
-    min-height: 44px;
     padding: 0 0.75rem;
     border-radius: 999px;
     font-size: var(--font-size-label);
-  }
-  .menu {
-    display: flex;
-    flex-direction: column;
-    min-width: 10rem;
-  }
-  .menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-1);
-    color: var(--text-primary);
-    text-align: left;
-    cursor: pointer;
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
   }
   // The measuring row has the real row's gap and chip styles but takes no space and shows nothing.
   .measure {
@@ -254,10 +183,10 @@
       width: max-content;
     }
   }
-  /* Touch-target floor: menu entries keep the coarse-pointer hit size. */
+  /* Touch-target floor: the "+N" button is as wide as it is tall. */
   @media (pointer: coarse) {
-    .menu-item {
-      min-height: var(--input-height-coarse);
+    .chip.more {
+      min-width: var(--input-height-coarse);
     }
   }
 </style>
