@@ -211,7 +211,7 @@ async function setupTorchScene(
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -265,7 +265,7 @@ async function setupTorchScene(
   await expect(watcher).toHaveCount(1);
   await watcher.getByTestId("actor-open").click();
   const watcherSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-  await pickDropdown(watcherSheet.getByLabel("Owner", { exact: true }), { label: playerName });
+  await pickDropdown(watcherSheet.getByLabel(/^Owner(: .*)?$/), { label: playerName });
   await closeActorSheet(watcherSheet);
 
   await actors.getByLabel("Name", { exact: true }).fill("Bearer");

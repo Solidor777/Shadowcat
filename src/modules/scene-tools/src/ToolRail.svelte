@@ -284,6 +284,22 @@
     { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
     { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
+  /**
+   * The accessible name of a built-in tool button. While the short name is printed on the button the
+   * name leads with it (WCAG 2.5.3 Label in Name) and keeps the full label after it; otherwise the
+   * full label alone.
+   * @param tool The tool entry.
+   * @param tool.label The full localized label.
+   * @param tool.short The localized short name printed under the icon.
+   * @returns The accessible name.
+   * @example
+   * ```ts
+   * toolName({ label: "Template", short: "Area" });
+   * ```
+   */
+  function toolName(tool: (typeof tools)[number]): string {
+    return showNames && tool.short !== tool.label ? `${tool.short}: ${tool.label}` : tool.label;
+  }
   /** The rail element, for the arrow-key group. */
   let railEl = $state<HTMLElement | null>(null);
   // The rail is one Tab stop; arrow keys move along it (down the column, or across the compact strip).
@@ -367,7 +383,7 @@
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
       data-moves-frozen={movesFrozen && MOVE_TOOLS.includes(tool.id) ? "true" : undefined}
-      aria-label={tool.label}
+      aria-label={toolName(tool)}
       title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? `${tool.label}: ${t("tools.paused")}` : tool.label}
       onclick={() => controller.toggle(tool.id)}
       use:holdName={{ label: tool.label, enabled: holdNames }}

@@ -129,7 +129,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -171,7 +171,7 @@ test("a tremorsense assignment reveals a grounded token through fog, and raising
     // Hand the actor to the player; ownership of a LINKED token resolves through it.
     await row.getByTestId("actor-open").click();
     const lurkerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await pickDropdown(lurkerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
+    await pickDropdown(lurkerSheet.getByLabel(/^Owner(: .*)?$/), { label: playerName });
     await closeActorSheet(lurkerSheet);
 
     // Place the player's token, then the raw target token 3 cells away.

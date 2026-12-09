@@ -69,7 +69,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

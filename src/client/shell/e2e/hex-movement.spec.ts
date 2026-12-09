@@ -189,7 +189,7 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
   await createAccount(gm, playerName, playerPassword);
   // Mint a player-role invite. The GM never names the account — the invitee redeems
   // the code from their own session — so this is the only seating path there is.
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -241,18 +241,18 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // --- GM authors the scene through the real game-settings controls. ---
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await pickDropdown(gm.getByLabel("Grid kind", { exact: true }), "hex");
+    await pickDropdown(gm.getByLabel(/^Grid kind(: .*)?$/), "hex");
     // Unrestricted is what makes the rejection below attributable to the wall: the
     // visibility mask cannot reject in this mode, so `blocks_move` is the only gate left.
     // Set at the WORLD tier, which the scene inherits. The per-scene override control
     // cannot be used: a scene document's `engine.vision` is `null` until something
     // writes it, and `/engine/vision/movementRestriction` cannot descend through null.
     await pickDropdown(gm
-      .getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+      .getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/), "unrestricted");
     // Pin that it persisted. Silently falling back to `Visible` would move the rejection
     // below onto the visibility mask, re-entering the very ambiguity the control leg closes —
     // and on a lit scene the control leg would still pass, so nothing else would catch it.
-    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/),
       "unrestricted",
     );
     await gm.getByTestId("launcher-trigger").click();
@@ -437,10 +437,10 @@ test("a non-GM player's wall-crossing drag on a hex scene is rejected by the ser
     // Panel-open is not instant under a session this long (many panels stay
     // mounted); wait for the control to be VISIBLE before asserting its value,
     // with its own generous budget.
-    await expect(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true })).toBeVisible({
+    await expect(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/)).toBeVisible({
       timeout: 30_000,
     });
-    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }),
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/),
       "unrestricted",
     );
   } finally {

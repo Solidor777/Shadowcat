@@ -33,7 +33,7 @@ async function openSelect(
   options = makeOptions(3),
 ): Promise<HTMLElement> {
   render(Select, { props: { options, value: options[0].value, onchange, label: "Pick" } });
-  const button = screen.getByRole("button", { name: "Pick" });
+  const button = screen.getByRole("button", { name: `Pick: ${options[0].label}` });
   button.focus();
   await fireEvent.keyDown(button, { key: "Enter" });
   await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("option"));
@@ -45,11 +45,26 @@ describe("Select", () => {
     const { container } = render(Select, {
       props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" },
     });
-    const button = screen.getByRole("button", { name: "Pick" });
+    const button = screen.getByRole("button", { name: "Pick: Option 2" });
     expect(button.getAttribute("aria-haspopup")).toBe("listbox");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.textContent).toContain("Option 2");
     expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("names the trigger with its label and the shown value so the visible text is in the name", () => {
+    render(Select, {
+      props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" },
+    });
+    const button = screen.getByRole("button", { name: "Pick: Option 2" });
+    expect(button.getAttribute("aria-label")).toBe("Pick: Option 2");
+  });
+
+  it("keeps the bare label as the name of the native select", () => {
+    const { container } = render(Select, {
+      props: { options: makeOptions(SELECT_MENU_MAX_OPTIONS + 1), value: "v1", onchange: vi.fn(), label: "Pick" },
+    });
+    expect(container.querySelector("select")?.getAttribute("aria-label")).toBe("Pick");
   });
 
   it("renders a native select for a long list", () => {
@@ -97,14 +112,14 @@ describe("Select", () => {
 
   it("marks the chosen option selected", async () => {
     render(Select, { props: { options: makeOptions(3), value: "v2", onchange: vi.fn(), label: "Pick" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pick: Option 2" }));
     expect(screen.getByRole("option", { name: "Option 2" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("option", { name: "Option 1" }).getAttribute("aria-selected")).toBe("false");
   });
 
   it("carries each option's value as data-value", async () => {
     render(Select, { props: { options: makeOptions(3), value: "v1", onchange: vi.fn(), label: "Pick" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pick: Option 1" }));
     const values = screen.getAllByRole("option").map((o) => o.getAttribute("data-value"));
     expect(values).toEqual(["v1", "v2", "v3"]);
   });
@@ -114,7 +129,7 @@ describe("Select", () => {
     // cancelled; jsdom has no label activation, so the test checks the cancellation itself.
     const onchange = vi.fn();
     render(Select, { props: { options: makeOptions(3), value: "v1", onchange, label: "Pick" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pick: Option 1" }));
     const notCancelled = await fireEvent.click(screen.getByRole("option", { name: "Option 2" }));
     expect(onchange).toHaveBeenCalledWith("v2");
     expect(notCancelled).toBe(false);

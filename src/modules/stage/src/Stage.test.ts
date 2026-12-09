@@ -126,7 +126,7 @@ test("the GM vision select takes its label and option texts from the locale keys
       t: (k: string, p?: Record<string, unknown>) => (p ? `${k}|${JSON.stringify(p)}` : k),
     }),
   });
-  await vi.waitFor(() => expect(getByLabelText("stage.gmView.label")).toBeTruthy());
+  await vi.waitFor(() => expect(getByLabelText(/^stage\.gmView\.label(: .*)?$/)).toBeTruthy());
   expect(getByTestId("gm-view-select").getAttribute("aria-haspopup")).toBe("listbox");
   const list = within(await openGmView(getByTestId));
   expect(list.getByText("stage.gmView.all")).toBeTruthy();

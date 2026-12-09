@@ -201,7 +201,7 @@
     data-testid={testid}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={label}
+    aria-label={chosen ? `${label}: ${chosen.label}` : label}
     {disabled}
     bind:this={button}
     onclick={() => (open ? closeMenu() : void openMenu())}

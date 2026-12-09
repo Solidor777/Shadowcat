@@ -33,7 +33,7 @@ describe("Settings theme picker", () => {
   it("renders a theme listbox listing every built-in theme by its label key", async () => {
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
 
-    const select = screen.getByLabelText("settings.theme.label");
+    const select = screen.getByLabelText(/^settings\.theme\.label(: .*)?$/);
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     const builtinLabel = BUILTIN_THEMES.find((b) => b.id === DEFAULT_THEME_ID)!.labelKey;
     expect(selectedLabel(select)).toBe(builtinLabel);
@@ -46,7 +46,7 @@ describe("Settings theme picker", () => {
     theme.saveCustom("mine", { label: "My Theme", base: "slate-dark", tokens: {} });
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
 
-    await fireEvent.click(screen.getByLabelText("settings.theme.label"));
+    await fireEvent.click(screen.getByLabelText(/^settings\.theme\.label(: .*)?$/));
     const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
     expect(labels).toContain("My Theme");
   });
@@ -54,7 +54,7 @@ describe("Settings theme picker", () => {
   it("changing the selection calls through to the theme controller", async () => {
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
 
-    await pickOption(screen.getByLabelText("settings.theme.label"), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
+    await pickOption(screen.getByLabelText(/^settings\.theme\.label(: .*)?$/), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
     expect(theme.active).toBe("slate-light");
   });
 });
@@ -69,7 +69,7 @@ describe("Settings saved note", () => {
 
   it("shows Saved after the theme changes", async () => {
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
-    await pickOption(screen.getByLabelText("settings.theme.label"), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
+    await pickOption(screen.getByLabelText(/^settings\.theme\.label(: .*)?$/), BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey);
     expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved");
   });
 
@@ -141,7 +141,7 @@ describe("Settings saved note for button actions", () => {
 describe("Settings language picker", () => {
   it("labels each locale option with its own-language name", async () => {
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
-    const select = screen.getByLabelText("settings.language");
+    const select = screen.getByLabelText(/^settings\.language(: .*)?$/);
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     await fireEvent.click(select);
     const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
@@ -351,8 +351,8 @@ describe("Settings layout", () => {
   it("opens a category and shows only its sections", async () => {
     const { container } = render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
     await fireEvent.click(container.querySelector("[data-category='appearance']")!);
-    expect(screen.getByLabelText("settings.theme.label")).toBeTruthy();
-    expect(screen.queryByLabelText("settings.language")).toBeNull();
+    expect(screen.getByLabelText(/^settings\.theme\.label(: .*)?$/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^settings\.language(: .*)?$/)).toBeNull();
   });
 
   it("does not show a world-scoped setting in User Settings", () => {
@@ -436,7 +436,7 @@ describe("Settings language list follows the registered locales", () => {
   it("lists a locale a mod adds after Settings mounted, without a remount", async () => {
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
     i18n.addMessages("fr", { "mock.key": "Bonjour" }, { module: "mock-mod" });
-    await fireEvent.click(screen.getByLabelText("settings.language"));
+    await fireEvent.click(screen.getByLabelText(/^settings\.language(: .*)?$/));
     const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
     expect(labels).toContain("français");
   });
@@ -445,7 +445,7 @@ describe("Settings language list follows the registered locales", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     render(Settings, { props: { keybindings }, context: setAppContextForTest({ role: "player" }) });
     i18n.addMessages("en_@@", { "mock.key": "Hi" }, { module: "mock-mod" });
-    await fireEvent.click(screen.getByLabelText("settings.language"));
+    await fireEvent.click(screen.getByLabelText(/^settings\.language(: .*)?$/));
     expect(await screen.findAllByRole("option")).toBeTruthy();
   });
 });

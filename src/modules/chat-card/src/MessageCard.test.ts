@@ -1142,7 +1142,7 @@ describe("MessageCard — revise audience", () => {
       }),
     });
     await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
-    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "whisper" });
+    await pickOption(screen.getByLabelText(/^chat\.revise\.audience(: .*)?$/), { value: "whisper" });
     expect(screen.queryByLabelText("Author")).toBeNull();
     await fireEvent.click(screen.getByLabelText("Friend"));
     await fireEvent.click(screen.getByText("chat.revise.apply"));
@@ -1163,8 +1163,8 @@ describe("MessageCard — revise audience", () => {
       }),
     });
     await chooseMenuItem(/^(chat\.revise\.open|Change audience)$/);
-    expect((await readOptions(screen.getByLabelText("chat.revise.audience"))).selected).toBe("gm_only");
-    await pickOption(screen.getByLabelText("chat.revise.audience"), { value: "public" });
+    expect((await readOptions(screen.getByLabelText(/^chat\.revise\.audience(: .*)?$/))).selected).toBe("gm_only");
+    await pickOption(screen.getByLabelText(/^chat\.revise\.audience(: .*)?$/), { value: "public" });
     await fireEvent.click(screen.getByText("chat.revise.apply"));
     expect(reviseAudience).toHaveBeenCalledWith("m1", { kind: "public" });
   });

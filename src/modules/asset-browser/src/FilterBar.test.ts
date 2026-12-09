@@ -97,8 +97,8 @@ test("committing the tag input adds a chip; its remove button drops it", async (
 test("the kind and sort selects carry accessible names", async () => {
   render(FilterBar, { props: { filter: BASE, onChange: vi.fn() }, context: setAppContextForTest() });
   await openFilters();
-  expect(screen.getByLabelText("assetBrowser.filterKind")).toBe(screen.getByTestId("filter-kind"));
-  expect(screen.getByLabelText("assetBrowser.filterSort")).toBe(screen.getByTestId("filter-sort"));
+  expect(screen.getByLabelText(/^assetBrowser\.filterKind(: .*)?$/)).toBe(screen.getByTestId("filter-kind"));
+  expect(screen.getByLabelText(/^assetBrowser\.filterSort(: .*)?$/)).toBe(screen.getByTestId("filter-sort"));
 });
 
 test("the kind and sort controls render as listbox buttons", async () => {

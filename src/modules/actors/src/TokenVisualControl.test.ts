@@ -77,7 +77,7 @@ describe("TokenVisualControl", () => {
       props: { tokenId: "tok1" },
     });
     expect(screen.getByText("actors.tokenVisualHint")).toBeTruthy();
-    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
+    expect(selectedLabel(screen.getByLabelText(/^actors\.visualKind(: .*)?$/))).toBe("actors.visualKindImage");
     // No stored override yet → no clear affordance.
     expect(screen.queryByText("actors.clearVisualOverride")).toBeNull();
   });
@@ -105,7 +105,7 @@ describe("TokenVisualControl", () => {
       props: { tokenId: "tok1" },
     });
     // The effective visual IS the stored override (resolveTokenActor folds it over the actor base).
-    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
+    expect(selectedLabel(screen.getByLabelText(/^actors\.visualKind(: .*)?$/))).toBe("actors.visualKindImage");
     const apply = screen.getByText("actors.applyVisual") as HTMLButtonElement;
     await vi.waitFor(() => expect(apply.disabled).toBe(false));
     await fireEvent.click(apply);

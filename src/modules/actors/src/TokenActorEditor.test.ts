@@ -76,21 +76,21 @@ describe("TokenActorEditor", () => {
     const pickAsset = vi.fn().mockResolvedValue("a2");
     const { dispatchIntent } = mount(buildActorDoc("w1", "Troll", base, "act1"), { pickAsset: pickAsset as never });
     await fireEvent.click(screen.getByText("actors.editVisual"));
-    expect(selectedLabel(screen.getByLabelText("actors.visualKind"))).toBe("actors.visualKindImage");
+    expect(selectedLabel(screen.getByLabelText(/^actors\.visualKind(: .*)?$/))).toBe("actors.visualKindImage");
     await fireEvent.click(screen.getByTestId("visual-pick"));
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledWith({ kind: "image" }));
     await fireEvent.click(screen.getByText("actors.applyVisual"));
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "act1", changes: [{ path: "/engine/visual", old: { kind: "image", asset: "a1" }, new: { kind: "image", asset: "a2" } }] },
     ]);
-    expect(screen.queryByLabelText("actors.visualKind")).toBeNull();
+    expect(screen.queryByLabelText(/^actors\.visualKind(: .*)?$/)).toBeNull();
   });
 
   it("cancel closes the visual editor without dispatching", async () => {
     const { dispatchIntent } = mount(buildActorDoc("w1", "Troll", base, "act1"));
     await fireEvent.click(screen.getByText("actors.editVisual"));
     await fireEvent.click(screen.getByText("actors.cancelVisual"));
-    expect(screen.queryByLabelText("actors.visualKind")).toBeNull();
+    expect(screen.queryByLabelText(/^actors\.visualKind(: .*)?$/)).toBeNull();
     expect(dispatchIntent).not.toHaveBeenCalled();
   });
 });

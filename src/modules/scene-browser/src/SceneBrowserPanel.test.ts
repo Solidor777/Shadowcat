@@ -290,7 +290,7 @@ describe("SceneBrowserPanel", () => {
     const utils = render(SceneBrowserPanel, { context });
     // The default test-fixture `t()` returns the raw i18n key (identity stub, matching the
     // convention every other module test in this repo relies on, e.g. GameSettingsPanel's
-    // getByLabelText("gameSettings.movementRestriction")) — match the key substring, not
+    // getByLabelText(/^gameSettings\.movementRestriction(: .*)?$/)) — match the key substring, not
     // translated English text.
     await chooseFromMenu(utils, 1, "view");
     expect(roams).toEqual(["sB"]);

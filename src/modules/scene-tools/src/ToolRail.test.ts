@@ -722,6 +722,23 @@ test("on a coarse pointer the default setting prints each tool's short name unde
   expect(screen.getByTestId("tool-measure").querySelector(".tool-name")?.textContent).toBe("tools.measureShort");
 });
 
+test("while a tool shows its short name, its accessible name starts with that visible text and keeps the full label", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.templateShort: tools.template");
+  expect(screen.getByTestId("tool-measure").getAttribute("aria-label")).toBe("tools.measureShort: tools.measure");
+  // A tool whose short name equals its label keeps the bare label.
+  expect(screen.getByTestId("tool-wall").getAttribute("aria-label")).toBe("tools.wall");
+  expect(screen.getByTestId("tool-template").getAttribute("title")).toBe("tools.template");
+});
+
+test("with no visible names a tool is named by its full label alone", () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.template");
+});
+
 test("on a fine pointer no tool shows a name", () => {
   const { scene } = captureScene();
   render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
