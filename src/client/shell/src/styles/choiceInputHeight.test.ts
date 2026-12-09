@@ -1,7 +1,8 @@
-// A scoped component rule that gives a bare `input` selector a height stretches a checkbox or radio
-// into a tall pill: the global choice-box rule draws a square, and a rule scoped to the component
-// out-ranks it. Every such rule must leave choice inputs out (`input:where(:not([type="checkbox"],
-// [type="radio"]))`), or size the input square by also declaring a width. jsdom applies no component
+// A scoped component rule that gives a bare `input` selector a height or a width resizes a checkbox or
+// radio: the global choice-box rule draws a 1.25rem square, and a rule scoped to the component
+// out-ranks it, so the drawn box grows (a height alone makes a tall pill, a height and a width a
+// large square). Every such rule must leave choice inputs out (`input:where(:not([type="checkbox"],
+// [type="radio"]))`); the wrapping label supplies the touch target. jsdom applies no component
 // styles, so the rules are read from the sources.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -98,9 +99,8 @@ describe("scoped input height rules", () => {
     for (const file of files) {
       for (const rule of parseRules(readFileSync(join(REPO_ROOT, file), "utf8"), file.endsWith(".scss"))) {
         if (!namesBareInput(rule.selector)) continue;
-        const heights = rule.declarations.filter((d) => /^(min-)?height\s*:\s*(?=\S)(?!0\b|auto|\d+%|inherit)/.test(d));
-        const squared = rule.declarations.some((d) => /^(min-)?width\s*:\s*(?=\S)(?!0\b|auto|\d+%|inherit)/.test(d));
-        if (heights.length > 0 && !squared) offenders.push(`${file} :: ${rule.selector.replace(/\s+/g, " ")}`);
+        const sizes = rule.declarations.filter((d) => /^(min-)?(height|width)\s*:\s*(?=\S)(?!0\b|auto|\d+%|inherit)/.test(d));
+        if (sizes.length > 0) offenders.push(`${file} :: ${rule.selector.replace(/\s+/g, " ")}`);
       }
     }
     expect(offenders).toEqual([]);

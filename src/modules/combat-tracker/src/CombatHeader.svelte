@@ -230,7 +230,7 @@
     align-items: center;
     gap: var(--gap-group);
 
-    input {
+    input:where(:not([type="checkbox"], [type="radio"])) {
       width: 7em;
       min-height: var(--input-height-coarse);
     }

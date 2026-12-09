@@ -147,7 +147,7 @@
   .bar-row button {
     min-width: 44px;
   }
-  .bar-row input {
+  .bar-row input:where(:not([type="checkbox"], [type="radio"])) {
     width: 6em;
   }
 </style>
