@@ -5,7 +5,7 @@
 // adapter and the compact/expanded presentation switch; this class owns
 // nothing but layout state, registration visibility, and the persistence
 // round-trip, so it is usable and testable without mounting any component.
-import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
+import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import type { PanelLayoutsApi, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
@@ -17,6 +17,7 @@ import {
   placeNewRegistrations,
   placementForShape,
   prune,
+  type ResolvedPlacement,
   type LayoutOp,
   type PanelLayoutV1,
   type PopoutWindowLayout,
@@ -25,24 +26,24 @@ import {
 import { decodeLayout, encodeLayout } from "./layout/persist";
 import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
 
-/** Resolves a role-list `startClosed` against `role`, so everything downstream sees a boolean.
- * @param reg The registration to resolve.
+/** Resolves a registration's declared default placement for `role`: a role-list `startClosed` becomes
+ * a boolean, so layout code only sees the resolved form.
+ * @param reg The registration whose placement to resolve.
  * @param role The current world session's role.
- * @returns `reg` itself unless it carries a role-list `startClosed`; else a copy whose
- * `startClosed` is `true` when `role` is listed and `false` otherwise.
+ * @returns The placement with `startClosed` `true` when `role` is listed and `false` otherwise, the
+ * declared placement when `startClosed` is already a boolean or absent, or `undefined` when none is declared.
  * @example
  * ```ts
  * import type { Contribution } from "@shadowcat/core";
  *
  * declare const reg: Contribution;
- * const resolved = resolveStartClosed(reg, "player");
+ * const placement = placementForRole(reg, "player");
  * ```
  */
-function resolveStartClosed(reg: Contribution, role: WorldRole): Contribution {
+export function placementForRole(reg: Contribution, role: WorldRole): ResolvedPlacement | undefined {
   const placement = reg.panel?.defaultPlacement;
-  if (reg.panel === undefined || placement === undefined || placement.kind !== "docked" || !Array.isArray(placement.startClosed)) return reg;
-  const startClosed = (placement.startClosed as readonly WorldRole[]).includes(role);
-  return { ...reg, panel: { ...reg.panel, defaultPlacement: { ...placement, startClosed } } };
+  if (placement === undefined || placement.kind !== "docked" || !Array.isArray(placement.startClosed)) return placement as ResolvedPlacement | undefined;
+  return { ...placement, startClosed: (placement.startClosed as readonly WorldRole[]).includes(role) };
 }
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
@@ -51,8 +52,7 @@ function resolveStartClosed(reg: Contribution, role: WorldRole): Contribution {
  * panel displays or writes.
  * @param regs Candidate `shadowcat.panel` contract registrations to filter.
  * @param role The current world session's role.
- * @returns `regs` with every `gmOnly` registration removed for a non-`"gm"` role, and every
- * role-list `startClosed` resolved to a boolean for `role`.
+ * @returns `regs` with every `gmOnly` registration removed for a non-`"gm"` role.
  * @example
  * ```ts
  * import { regsForRole } from "@shadowcat/module-panels";
@@ -63,7 +63,7 @@ function resolveStartClosed(reg: Contribution, role: WorldRole): Contribution {
  * ```
  */
 export function regsForRole(regs: readonly Contribution[], role: WorldRole): Contribution[] {
-  return regs.filter((c) => !(c.panel?.gmOnly && role !== "gm")).map((c) => resolveStartClosed(c, role));
+  return regs.filter((c) => !(c.panel?.gmOnly && role !== "gm"));
 }
 
 /** The narrow shape this controller needs from the shell's `PanelsBridge` —
@@ -253,7 +253,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     const known = new Set(regs.map((c) => c.id));
     const buildDefault = () =>
       defaultLayout(
-        regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+        regs.map((c) => ({ id: c.id, placement: placementForRole(c, deps.role) })),
         deps.viewport?.(),
       );
     const { layout, reset, source } = decodeLayout(deps.getPanelLayout(), known, buildDefault);
@@ -577,9 +577,9 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#placementFor(reg);
    * ```
    */
-  #placementFor(reg: Contribution): DefaultPlacement | undefined {
+  #placementFor(reg: Contribution): ResolvedPlacement | undefined {
     const viewport = this.#deps.viewport?.();
-    const declared = reg.panel?.defaultPlacement;
+    const declared = placementForRole(reg, this.#deps.role);
     return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
   }
 
@@ -596,8 +596,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#openPlacementFor(reg);
    * ```
    */
-  #openPlacementFor(reg: Contribution | undefined): DefaultPlacement {
-    const declared = reg?.panel?.defaultPlacement ?? { kind: "docked", zone: "right" };
+  #openPlacementFor(reg: Contribution | undefined): ResolvedPlacement {
+    const declared: ResolvedPlacement = (reg && placementForRole(reg, this.#deps.role)) ?? { kind: "docked", zone: "right" };
     const viewport = this.#deps.viewport?.();
     return (viewport ? placementForShape(declared, layoutShape(viewport)) : declared) ?? declared;
   }
@@ -620,7 +620,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     const encoded = encodeLayout(l);
     const regs = regsForRole(this.#deps.contributions.contributionsFor(PANEL_CONTRACT), this.#deps.role);
     const defaults = defaultLayout(
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: placementForRole(c, this.#deps.role) })),
       this.#deps.viewport?.(),
     );
     // While a saved non-default layout is still being restored (`#persistedSource`), a tree that
@@ -857,7 +857,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   resetLayout(): void {
     const regs = this.visibleRegs;
     const next = defaultLayout(
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: placementForRole(c, this.#deps.role) })),
       this.#deps.viewport?.(),
     );
     this.#persistedSource = null;

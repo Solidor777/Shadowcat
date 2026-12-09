@@ -2,7 +2,35 @@
 // no dockview, no ui-kit — a host component maps this state onto whatever docking widget
 // it renders (dockview-core, in this codebase). All mutating functions return a NEW object;
 // unchanged-input calls return the SAME reference so a host can cheaply skip a re-render.
-import type { ZoneId, DefaultPlacement, PanelSize } from "@shadowcat/core";
+import type { ZoneId, PanelSize } from "@shadowcat/core";
+
+/** A `DefaultPlacement` whose docked `startClosed` is a plain boolean. A contribution may declare
+ * a role list there; the controller resolves it against the session role, and every layout
+ * function takes this resolved form so an unresolved list is a type error rather than a value
+ * read as "closed for everyone". */
+export type ResolvedPlacement =
+  | {
+      /** Starts docked into a `ZoneId`. */
+      kind: "docked";
+      /** The dock zone to start docked into. */
+      zone: ZoneId;
+      /** Ascending sort key among panels docked in the same zone; default 0. */
+      order?: number;
+      /** Id of the dock group, within the zone, the panel's tab joins; absent joins `"main"`. */
+      group?: string;
+      /** Leaves the panel out of the default layout when `true`; opening it then places it here. */
+      startClosed?: boolean;
+    }
+  | {
+      /** Starts minimized. */
+      kind: "minimized";
+    }
+  | {
+      /** Starts floating. */
+      kind: "floating";
+      /** The window's starting size in CSS px; absent opens it at the panel manager's default size. */
+      size?: PanelSize;
+    };
 
 /** A floating panel's position and size, in CSS px relative to the panel host's own
  * container (not the viewport). Carried on `floating` entries and on the `float`/
@@ -158,7 +186,7 @@ export type LayoutOp =
       /** Where to place `id` when it is currently minimized or closed; ignored when `id`
        * is already docked or floating. Absent docks it in zone `"right"`, joining that
        * zone's first group as a focused tab (see `placeByPlacement`). */
-      placement?: DefaultPlacement;
+      placement?: ResolvedPlacement;
       /** The size of the area floating windows live in. A floating `placement.size` is clamped
        * to it, leaving `FLOAT_MARGIN` px on every side. Absent leaves the size as given. */
       container?: ViewportSize;
@@ -207,7 +235,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: DefaultPlacement;
+      placement?: ResolvedPlacement;
     }
   | {
       /** Activate one tab within a docked group; a no-op if `id` is not a member of that
@@ -312,7 +340,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: DefaultPlacement;
+      placement?: ResolvedPlacement;
     }
   | {
       /** Replace the whole arrangement with `layout` (loading a saved layout). The caller
@@ -598,7 +626,7 @@ function insertGroupByOrder(groups: GroupNode[], node: GroupNode): GroupNode[] {
  * placeByPlacement(layout, "chat", { kind: "docked", zone: "right" });
  * ```
  */
-function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
+function placeByPlacement(l: PanelLayoutV1, id: string, placement?: ResolvedPlacement, container?: ViewportSize): PanelLayoutV1 {
   if (placement?.kind === "floating") {
     const rect = floatingRect(l.expanded.floating.length, placement.size, container);
     const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
@@ -659,7 +687,7 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
  * openPanel(layout, "chat");
  * ```
  */
-function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
+function openPanel(l: PanelLayoutV1, id: string, placement?: ResolvedPlacement, container?: ViewportSize): PanelLayoutV1 {
   const loc = locate(l, id);
   if (loc.where === "docked") {
     const zoneNode = l.expanded.zones[loc.zone];
@@ -1254,7 +1282,7 @@ export function placeNewRegistrations(
     id: string;
     /** Its static default placement; see `placeByPlacement`. Consulted only when `id` is
      * genuinely absent from `persistedSource` (never seen by the user's saved session). */
-    placement?: DefaultPlacement;
+    placement?: ResolvedPlacement;
   }[],
   persistedSource: PanelLayoutV1 | null = null,
   viewport?: ViewportSize,
@@ -1371,7 +1399,7 @@ export function layoutShape(viewport: ViewportSize): LayoutShape {
  * placementForShape({ kind: "docked", zone: "right" }, "portrait"); // { kind: "docked", zone: "bottom" }
  * ```
  */
-export function placementForShape(placement: DefaultPlacement | undefined, shape: LayoutShape): DefaultPlacement | undefined {
+export function placementForShape(placement: ResolvedPlacement | undefined, shape: LayoutShape): ResolvedPlacement | undefined {
   if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
     return { ...placement, zone: "bottom" };
   }
@@ -1475,7 +1503,7 @@ export function defaultLayout(
     /** The panel id being registered. */
     id: string;
     /** Its static default placement; see `placeByPlacement`. */
-    placement?: DefaultPlacement;
+    placement?: ResolvedPlacement;
   }[],
   viewport?: ViewportSize,
 ): PanelLayoutV1 {
