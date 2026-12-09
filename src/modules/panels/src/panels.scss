@@ -280,9 +280,11 @@
 // 4x40 grip marks it as draggable, brightens to the accent on hover, and the pointer area grows
 // from dockview's own 24px (4px line plus 10px each side) to the 44px touch floor on a coarse pointer.
 // The whole extra reach goes toward the stage (`DockviewEngine` tags the sash with `data-sc-stage-side`,
-// the side the stage lies on): the stage group has no tab strip, while the dock group on the other side
-// has its first tab or its header buttons at the line, and an area over them steals their taps. A sash
-// with no tag keeps dockview's own 10px each side. The accent fill dockview applies on hover waits `--dv-active-sash-transition-delay`; the grip has
+// the side the stage lies on): the stage group has no tab strip, while the dock group on the other
+// side has its first tab or its header buttons at the line, and an area over them steals their taps.
+// A sash that also spans a bottom drawer's rows is not tagged, because the widened area would cover
+// the drawer's first tab or header buttons; an untagged sash keeps dockview's own 10px each side.
+// The accent fill dockview applies on hover waits `--dv-active-sash-transition-delay`; the grip has
 // no delay. Specificity beats dockview's `.dv-sash:not(.dv-disabled)::before` through the root class.
 .sc-dockview-root .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled) {
   &::after {

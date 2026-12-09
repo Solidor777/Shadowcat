@@ -2516,7 +2516,10 @@ export class DockviewEngine implements EngineAdapter {
    * the stage lies before it. The stage group draws no tab strip, so the stylesheet widens a touch
    * hit area only toward that side; a widened area on the dock side would sit over the first tab and
    * the header buttons. The stage view and each ancestor view of it that sits in a horizontal split
-   * contribute their two neighbouring sashes. Dockview recreates sash elements when views are added
+   * contribute their two neighbouring sashes, up to the first ancestor split that stacks the stage's
+   * subtree with another view (the bottom drawer): a sash outside that split spans the drawer's rows
+   * too, so a widened area there would cover the drawer's first tab or header buttons, and it keeps
+   * dockview's own area. Dockview recreates sash elements when views are added
    * or removed, so this runs after every `apply()` and layout change, like `#markDrawerSash`.
    * @param api The dockview API.
    * @example
@@ -2534,6 +2537,7 @@ export class DockviewEngine implements EngineAdapter {
     while (view) {
       const split = view.parentElement?.parentElement;
       if (!split) return;
+      if (split.classList.contains("dv-vertical") && (view.parentElement?.children.length ?? 0) > 1) return;
       if (split.classList.contains("dv-horizontal")) {
         const at = [...(view.parentElement?.children ?? [])].indexOf(view);
         const sashes = split.querySelectorAll(":scope > .dv-sash-container > .dv-sash");
