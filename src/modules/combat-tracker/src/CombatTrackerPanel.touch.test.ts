@@ -30,6 +30,7 @@ import type { CombatantEngine } from "@shadowcat/core";
 
 afterEach(() => cleanup());
 
+// The source-regex tests below pin the declarations; the scroll-fade e2e spec proves the rendered layout.
 describe("CombatTrackerPanel compact sizing", () => {
   it("applies the compact class to the panel and rows under a narrow viewport", () => {
     const store = new DocumentStore();

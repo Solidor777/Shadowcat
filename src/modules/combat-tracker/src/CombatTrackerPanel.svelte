@@ -351,9 +351,9 @@
     }
   }
 
-  // The scroll region between the header and the bottom bar. The minimum height keeps one row
-  // visible when the dock is short instead of letting the flex column squeeze them to nothing; a
-  // taller minimum would push the bottom bar out of the dock, so on a short dock CombatHeader
+  // The scroll region between the header and the bottom bar. The minimum height keeps one 44px row
+  // visible when the dock is short, instead of letting the flex column squeeze the rows to nothing.
+  // A taller minimum would push the bottom bar out of the dock, so on a short dock CombatHeader
   // tightens itself to three 44px lines and the header, one row and the bottom bar still fit.
   .body {
     flex: 1 1 auto;
