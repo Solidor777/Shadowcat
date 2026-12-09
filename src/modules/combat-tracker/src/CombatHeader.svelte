@@ -244,11 +244,28 @@
       display: contents;
     }
 
-    // The round counter wraps onto two tight lines (still inside one 44px line) so the second
-    // control line fits the panel's width.
-    .round {
-      max-width: 5em;
+    // The encounter label and the round counter wrap onto tight lines inside one 44px line, so the
+    // previous and next arrows, the label and the first controls share the first flow line and the
+    // rest, with the round counter, share the second: two encounters still take three 44px lines
+    // in a 288px dock.
+    .round,
+    .switcher > span {
       line-height: 1.2;
+      text-align: center;
+    }
+
+    // Caption-size text in a 3rem box: the word "Combat" fits one line, so the counter takes two lines
+    // inside one 44px line.
+    .round {
+      max-width: 3rem;
+      font-size: var(--font-size-caption);
+      font-weight: normal;
+      line-height: 1;
+    }
+
+    .switcher > span {
+      max-width: 6em;
+      font-size: var(--font-size-label);
     }
 
     .meta {

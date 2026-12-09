@@ -88,7 +88,8 @@ describe("CombatTrackerPanel compact sizing", () => {
     const query = combatHeaderSource.match(/@container combat-tracker \(max-height:\s*[\d.]+rem\)\s*\{([\s\S]*?)\n {2}\}\n/)?.[1] ?? "";
     expect(query).toMatch(/header\s*\{[^{}]*flex-flow:\s*row wrap/);
     expect(query).toMatch(/\.line,\s*\.slot,\s*\.switcher\s*\{[^{}]*display:\s*contents/);
-    expect(query).toMatch(/\.round\s*\{[^{}]*max-width:\s*5em/);
+    expect(query).toMatch(/\.round\s*\{[^{}]*max-width:\s*3rem/);
+    expect(query).toMatch(/\.switcher > span\s*\{[^{}]*max-width:\s*6em/);
     expect(query).toMatch(/\.meta\s*\{[^{}]*display:\s*grid;[^{}]*flex:\s*1 1 100%/);
   });
 
