@@ -1098,6 +1098,7 @@ export const en: Messages = {
   "chat.channels": "Channels",
   "chat.all": "All",
   "chat.empty": "No messages yet",
+  "chat.messageLog": "Chat messages",
   "chat.gmChannel": "GM",
   "chat.channels.edit": "Edit channels",
   "chat.channels.add": "Add channel",
