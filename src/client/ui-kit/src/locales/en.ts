@@ -1188,6 +1188,10 @@ export const en: Messages = {
     "Floating window: Arrow keys move · Ctrl+arrows resize · Shift = larger steps",
   "panels.reopenWindows": "Reopen windows",
   "panels.moreViews": "More views",
+  "panels.hiddenMore": {
+    one: "{n} more hidden panel",
+    other: "{n} more hidden panels",
+  },
   "panels.unknownPanel": "Unknown panel ({id})",
   "panels.crashed": "Panel crashed",
   "panels.reload": "Reload",

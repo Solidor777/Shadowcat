@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import StatusBar from "./StatusBar.svelte";
+import statusBarSource from "./StatusBar.svelte?raw";
 
 function ctxWithAudio(audio: {
   unlock: () => Promise<void>;
@@ -47,6 +48,14 @@ describe("StatusBar role and unlock styling", () => {
     first.unmount();
     const second = render(StatusBar, { context: ctxWithAudio({ ...base, needsGesture: true }) });
     expect(second.getByTestId("audio-unlock").classList.contains("needs-gesture")).toBe(true);
+  });
+});
+
+describe("StatusBar layout styles", () => {
+  it("keeps the status items on one line and gives the dock the width the chip row measures", () => {
+    expect(statusBarSource).toMatch(/\.statusbar\s*\{[^{}]*white-space:\s*nowrap/);
+    expect(statusBarSource).toMatch(/\.statusbar > :not\(\.dock\)\s*\{[^{}]*flex:\s*none/);
+    expect(statusBarSource).toMatch(/\.dock\s*\{[^{}]*flex:\s*1 1 0;[^{}]*min-width:\s*0/);
   });
 });
 
