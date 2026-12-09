@@ -552,10 +552,9 @@ describe("ChatPanel — channel tabs and buttons", () => {
     expect(screen.getByRole("tablist").contains(toggle)).toBe(false);
   });
 
-  it("the message list is a keyboard-reachable log named by the message-log key", () => {
+  it("the message list is a log named by the message-log key", () => {
     render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: new DocumentStore(), contributions: new ContributionRegistry() }) });
-    const log = screen.getByRole("log", { name: "chat.messageLog" });
-    expect(log.getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("log", { name: "chat.messageLog" })).toBeTruthy();
   });
 
   it("chat panel has no primary button", () => {

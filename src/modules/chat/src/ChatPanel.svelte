@@ -468,7 +468,7 @@
     </div>
   {/if}
 
-  <div class="messages" role="log" tabindex="0" aria-label={t("chat.messageLog")} data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
+  <div class="messages" role="log" aria-label={t("chat.messageLog")} data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
     {#if visibleDocs.length === 0}
       <p class="empty" data-testid="chat-empty">{t("chat.empty")}</p>
     {/if}
