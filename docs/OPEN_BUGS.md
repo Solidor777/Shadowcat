@@ -37,9 +37,24 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Flake, UNSEPARATED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
   click (the button named for the world, after Leave world); 8 of 8 later repeats and the full runs
   passed. Cause not found.
+- [Flake, UNSEPARATED] `stage.spec.ts` "the map fits the screen on load" failed once in a full
+  loopback run and passed 4 of 4 alone. Two mechanisms are unseparated: the fit running before the
+  stage's final size under full-suite load, and a resize after the fit that the fit does not follow.
+- [Flake, UNSEPARATED] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
+  light, diagonal and easing choice shows a plain label" runs in about 0.7 s alone but passed the
+  5 s default timeout (5.2 s) twice when `pnpm -r test` ran every package at once. Machine load is
+  the likely cause; a slow render path in the panel is not excluded.
 - [Flake, UNEXPLAINED] `combat-settings.spec.ts` (the line-142 step) and `lan-plain-http.spec.ts` (the
   line-77 step) failed in an earlier full run and passed first time, with no change, on the final
   tree. The original cause is unknown; they are not baselined.
+
+## Combat tracker — the default floating window clips the bottom bar on a touch tablet
+
+- [Low] On a touch tablet (Playwright android-tablet profile), choosing Float from the combat
+  tracker's panel menu opens a 360×280 window (`MENU_FLOAT_RECT`) whose content is 202 px tall.
+  The tracker needs about 236 px (compact header 140, one 44 px list row, 44 px bottom bar, gaps),
+  so the bottom bar sits 34 px below the window's edge until the user resizes it. The uncompacted
+  header was 200 px, so the window clipped more before the compact header existed.
 
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
