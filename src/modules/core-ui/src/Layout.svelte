@@ -102,7 +102,7 @@
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
   <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
-  <div class="toolrail"><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></div>
+  <aside class="toolrail" aria-label={t("tools.title")}><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></aside>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
 <!-- App-level overlay layer (modal scrims and similar fixed-position chrome).

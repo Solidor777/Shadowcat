@@ -17,6 +17,14 @@ async function nextFrame(): Promise<void> {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+test("the tool rail cell is a named landmark that still wraps the toolbar surface", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const rail = container.querySelector(".toolrail") as HTMLElement;
+  expect(rail.tagName).toBe("ASIDE");
+  expect(rail.getAttribute("aria-label")).toBe("Tools");
+  expect(screen.getByRole("complementary", { name: "Tools" })).toBe(rail);
+});
+
 test("the first focusable element is the skip link to the panels, and only its own target exists", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
   const first = container.querySelector("a[href], button, input, [tabindex]") as HTMLAnchorElement;
