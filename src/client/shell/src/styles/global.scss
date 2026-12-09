@@ -278,11 +278,14 @@ textarea:focus-visible {
 // and Gecko take separate pseudo-elements). The WebKit thumb is centred on the track with a
 // negative top margin; Gecko centres it itself. accent-color stays as the fallback where the
 // appearance returns. The keyboard focus ring is the shared input:focus-visible outline on the
-// input box, and the coarse-pointer block below gives the box its 44px hit height.
+// input box, and the coarse-pointer block below gives the box its 44px hit height. On a fine pointer
+// the box is at least as tall as the thumb, so the thumb sits inside it (an overflow ancestor does
+// not clip it) and the focus ring surrounds the thumb instead of hugging the thin track.
 input[type="range"] {
   accent-color: var(--accent);
   appearance: none;
   background: transparent;
+  min-height: 1.25rem;
 }
 input[type="range"]::-webkit-slider-runnable-track {
   height: 0.5rem;

@@ -46,9 +46,21 @@ describe("shared range slider theme", () => {
     }
   });
 
-  it("keeps the keyboard focus ring and the coarse-pointer hit height", () => {
+  it("gives the fine-pointer box at least the thumb's height, so the thumb sits inside it", () => {
+    expect(ruleBody('input[type="range"]')).toMatch(/min-height:\s*1\.25rem/);
+    expect(ruleBody('input[type="range"]::-webkit-slider-thumb')).toMatch(/height:\s*1\.25rem/);
+    expect(ruleBody('input[type="range"]::-moz-range-thumb')).toMatch(/height:\s*1\.25rem/);
+  });
+
+  it("keeps the keyboard focus ring and the coarse-pointer hit height inside the coarse media block", () => {
     expect(GLOBAL).toMatch(/input:focus-visible[^{]*\{[^}]*outline:\s*2px solid var\(--accent\)/);
-    expect(GLOBAL).toMatch(/@media \(pointer: coarse\)[\s\S]*?input\[type="range"\]\s*\{\s*min-height:\s*var\(--input-height-coarse\)/);
+    const coarseBlocks = GLOBAL.split("\n@media (pointer: coarse) {").slice(1).map((rest) => rest.slice(0, rest.indexOf("\n}\n")));
+    expect(coarseBlocks.length).toBeGreaterThan(0);
+    expect(coarseBlocks.some((block) => /input\[type="range"\]\s*\{\s*min-height:\s*var\(--input-height-coarse\)/.test(block))).toBe(true);
+  });
+
+  it("keeps the forced-colors block that returns the native slider", () => {
+    expect(GLOBAL).toMatch(/@media \(forced-colors: active\)\s*\{\s*input\[type="range"\]\s*\{\s*appearance:\s*auto/);
   });
 
   it("is not redrawn by any component stylesheet", () => {
