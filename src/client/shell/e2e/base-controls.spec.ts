@@ -772,7 +772,7 @@ test("Tab moves group to group", async ({ page, account }) => {
     visited.push(stop);
   }
   expect(stops, "Tab never left the page within the limit").toBeLessThan(limit);
-  // The three skip links count as stops; each control group is one stop. A fresh world's empty
+  // The four skip links count as stops; each control group is one stop. A fresh world's empty
   // scene also shows the stage's "Open scenes" button, which is one more stop.
-  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(17);
+  expect(stops, visited.join(" > ")).toBeLessThanOrEqual(18);
 });

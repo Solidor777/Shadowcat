@@ -243,7 +243,9 @@ test("a GM's first layout has the Options tab above chat and no Inspector tab", 
   expect(inspectorBox.y).toBeGreaterThan(chatBox.y);
 });
 
-test("a player's first layout has the Options tab above chat and no Inspector tab", async ({
+// The tool Options panel starts closed for a player (its registration lists the non-GM roles in
+// `startClosed`); the launcher still opens it.
+test("a player's first layout shows chat with no Options or Inspector tab, and the launcher opens Options", async ({
   page,
   browser,
   account,
@@ -269,7 +271,13 @@ test("a player's first layout has the Options tab above chat and no Inspector ta
     await player.getByLabel("Invite code").fill(code);
     await player.getByRole("button", { name: "Join with an invite code" }).click();
     await expect(player.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
-    await expectOptionsAboveChat(player);
+    const chat = player.getByRole("tab", { name: "Chat", exact: true });
+    await expect(chat).toBeVisible();
+    await expect(player.getByRole("tab", { name: "Options", exact: true })).toHaveCount(0);
+    await expect(player.getByRole("tab", { name: "Inspector", exact: true })).toHaveCount(0);
+
+    await openPanel(player, "scene-tools:options");
+    await expect(player.getByRole("tab", { name: "Options", exact: true })).toBeVisible();
   } finally {
     await playerCtx.close();
   }
