@@ -122,21 +122,21 @@
     {/if}
   </div>
   <OverflowMenu anchor={moreButton} open={overflow.moreOpen} onClose={() => (overflow.moreOpen = false)} label={t("ui.more")} placement="below">
-      {#each hidden as item, i (item.id)}
-        <button
-          type="button"
-          role={item.pressed === undefined ? "menuitem" : "menuitemcheckbox"}
-          class="sc-overflow-menu-item btn-ghost"
-          aria-checked={item.pressed}
-          title={item.disabled && item.reason ? item.reason : undefined}
-          disabled={item.disabled && !item.reason}
-          use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
-          bind:this={menuEls[i]}
-          onclick={() => choose(item)}
-          {...item.attrs}
-          onkeydown={(e) => overflow.menuKeyboard.handleKeydown(e, enabledMenuEls().indexOf(menuEls[i] as HTMLButtonElement))}
-        ><Icon svg={item.icon} />{item.label}</button>
-      {/each}
+    {#each hidden as item, i (item.id)}
+      <button
+        type="button"
+        role={item.pressed === undefined ? "menuitem" : "menuitemcheckbox"}
+        class="sc-overflow-menu-item btn-ghost"
+        aria-checked={item.pressed}
+        title={item.disabled && item.reason ? item.reason : undefined}
+        disabled={item.disabled && !item.reason}
+        use:disabledReason={{ disabled: !!item.disabled && !!item.reason, reason: item.reason ?? "" }}
+        bind:this={menuEls[i]}
+        onclick={() => choose(item)}
+        {...item.attrs}
+        onkeydown={(e) => overflow.menuKeyboard.handleKeydown(e, enabledMenuEls().indexOf(menuEls[i] as HTMLButtonElement))}
+      ><Icon svg={item.icon} />{item.label}</button>
+    {/each}
   </OverflowMenu>
   <!-- Hidden rows the widths are read from: every item with its label, every item as an icon, and the More button. -->
   <div class="sc-overflow-measure" aria-hidden="true" inert>

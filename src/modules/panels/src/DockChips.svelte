@@ -74,11 +74,6 @@
     return nameOf(id) ?? t("panels.unknownPanel", { id });
   }
 
-  // The menu closes once nothing is hidden behind the button (the chips fit again, or the last one was restored).
-  $effect(() => {
-    if (hidden.length === 0) overflow.moreOpen = false;
-  });
-
   /**
    * Restores a panel chosen from the menu, after closing the menu and returning focus to the "+N" button.
    * @param id - The panel id chosen.
@@ -120,21 +115,21 @@
     >+{hidden.length}</button>
   {/if}
   <OverflowMenu anchor={moreButton} open={overflow.moreOpen} onClose={() => (overflow.moreOpen = false)} label={t("panels.moreViews")} placement="above">
-      {#each hidden as id, i (id)}
-        {@const m = meta.get(id)}
-        {@const name = labelOf(id)}
-        <button
-          type="button"
-          role="menuitem"
-          class="sc-overflow-menu-item btn-ghost"
-          data-testid="chip-{id}"
-          aria-label="{t('panels.restore')} {name}"
-          title="{t('panels.restore')} {name}"
-          bind:this={menuEls[i]}
-          onclick={() => choose(id)}
-          onkeydown={(e) => overflow.menuKeyboard.handleKeydown(e, i)}
-        ><PanelIcon icon={m?.icon ?? ""} /> {name}</button>
-      {/each}
+    {#each hidden as id, i (id)}
+      {@const m = meta.get(id)}
+      {@const name = labelOf(id)}
+      <button
+        type="button"
+        role="menuitem"
+        class="sc-overflow-menu-item btn-ghost"
+        data-testid="chip-{id}"
+        aria-label="{t('panels.restore')} {name}"
+        title="{t('panels.restore')} {name}"
+        bind:this={menuEls[i]}
+        onclick={() => choose(id)}
+        onkeydown={(e) => overflow.menuKeyboard.handleKeydown(e, i)}
+      ><PanelIcon icon={m?.icon ?? ""} /> {name}</button>
+    {/each}
   </OverflowMenu>
   <!-- Hidden row the widths are read from: every chip, then the "+N" button for the largest N. -->
   <div class="measure" aria-hidden="true" inert>

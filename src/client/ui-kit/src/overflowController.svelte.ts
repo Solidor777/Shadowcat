@@ -3,7 +3,7 @@ import { createArrowGroup } from "./arrowGroup";
 import { createMenuKeyboard, type MenuKeyboard } from "./MenuKeyboard";
 import { overflowLayout, type OverflowLayout } from "./overflowLayout";
 
-/** What {@link createOverflowController} reads from its component; every getter is called inside an effect or derived, so reads of component state are tracked. */
+/** What {@link createOverflowController} reads from its component; the getters are called from effects and a derived (so reads of component state are tracked) and also from event handlers and the post-choice tick callback, where they read the current value untracked. */
 export interface OverflowControllerOptions {
   /** How many items the row holds. */
   count: () => number;
@@ -149,6 +149,12 @@ export function createOverflowController(options: OverflowControllerOptions): Ov
       orientation: "horizontal",
       focusableWhenDisabled: options.focusableWhenDisabled,
     }).attach(root);
+  });
+
+  // The menu closes once the layout hides nothing behind the overflow button (the items fit again, or
+  // the last hidden one was chosen), so it cannot reopen by itself when a later resize hides items again.
+  $effect(() => {
+    if (layout.mode !== "overflow") moreOpen = false;
   });
 
   // Moves focus to the first menu entry once per open: a later change to the entry list (a resize

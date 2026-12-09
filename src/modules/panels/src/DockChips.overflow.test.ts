@@ -1,6 +1,7 @@
 import { describe, test, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
 import type { PanelMeta } from "@shadowcat/core";
@@ -243,5 +244,41 @@ describe("DockChips overflow", () => {
     observers[1](0);
     await tick();
     expect(screen.getByTestId("chip-more").textContent).toBe("+5");
+  });
+
+  test("counts the flex gap so the visible chips and the +N button fit the row", async () => {
+    stubObserver(350);
+    stubWidths();
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = real(el, pseudo);
+      return el.parentElement?.classList.contains("measure") ? ({ columnGap: "8px" } as CSSStyleDeclaration) : style;
+    });
+    renderChips(6, () => {});
+    await tick();
+    // Three 100px chips, the 40px button and three 8px gaps need 364px, over the 350px row: two chips fit.
+    expect(screen.queryByTestId("chip-p2")).toBeNull();
+    expect(screen.getByTestId("chip-p1")).toBeTruthy();
+    expect(screen.getByTestId("chip-more").textContent).toBe("+4");
+  });
+
+  test("re-fits when a chip is renamed", async () => {
+    stubObserver(350);
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("more") ? 40 : this.classList.contains("chip") ? (this.textContent ?? "").trim().length * 10 : 0;
+      },
+    });
+    const ids = ["p0", "p1", "p2", "p3"];
+    // A reactive map renames chips in place, so no prop changes and only the labels signal a re-measure.
+    const meta = new SvelteMap<string, PanelMeta>(ids.map((id) => [id, { labelKey: id + ".tab", icon: "audio" } as PanelMeta]));
+    const context = setAppContextForTest({ t: (k, p) => i18n.t(k, p), plural: (k, c, p) => i18n.plural(k, c, p) });
+    render(DockChips, { props: { minimized: ids, meta, onRestore: () => {} }, context });
+    await tick();
+    expect(screen.queryByTestId("chip-more")).toBeNull();
+    for (const id of ids) meta.set(id, { labelKey: id + ".a.much.longer.tab", icon: "audio" } as PanelMeta);
+    await tick();
+    expect(screen.getByTestId("chip-more")).toBeTruthy();
   });
 });
