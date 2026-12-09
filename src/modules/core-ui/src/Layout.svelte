@@ -230,7 +230,13 @@
   // them in both the expanded and the compact grid. This block follows the compact rule above:
   // both are (0,2,0), so the later declaration of grid-template-rows wins.
   // Implicit coupling: the tour offer and hint offset themselves by the same max() expression.
+  // The status bar's top rule is an inset shadow on a coarse pointer, so it takes no layout space and
+  // the cell's full height is the content box a 44px control needs.
   @media (pointer: coarse) {
+    .statusbar {
+      border-top: none;
+      box-shadow: inset 0 1px 0 var(--border);
+    }
     .layout {
       grid-template-rows: var(--topbar-height) 1fr max(var(--statusbar-height), var(--input-height-coarse));
     }

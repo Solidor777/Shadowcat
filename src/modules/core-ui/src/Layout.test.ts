@@ -229,3 +229,9 @@ test("a toolrail taller than its cell fades its bottom edge", async () => {
   }
   await vi.waitFor(() => expect(rail.matches("[data-fade-bottom]") || rail.querySelector("[data-fade-bottom]") !== null).toBe(true));
 });
+
+test("on a coarse pointer the status bar draws its top rule as an inset shadow, so the cell's whole height holds a 44px control", () => {
+  const coarse = layoutSource.match(/@media \(pointer: coarse\)\s*\{\s*\.statusbar\s*\{([^{}]*)\}/)?.[1] ?? "";
+  expect(coarse).toMatch(/border-top:\s*none/);
+  expect(coarse).toMatch(/box-shadow:\s*inset 0 1px 0 var\(--border\)/);
+});
