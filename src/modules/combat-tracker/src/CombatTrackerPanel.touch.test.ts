@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/svelte";
 import combatTrackerPanelSource from "./CombatTrackerPanel.svelte?raw";
 import iconButtonSource from "./IconButton.svelte?raw";
+import combatHeaderSource from "./CombatHeader.svelte?raw";
 import combatantRowSource from "./CombatantRow.svelte?raw";
 
 /** Minimal fake `MediaQueryList` (mirrors `PanelHost.test.ts`'s own) so `sizeClass()`'s
@@ -75,6 +76,19 @@ describe("CombatTrackerPanel compact sizing", () => {
 
   it("the row's no-select rule is overridden for its inputs so WebKit can type into the number boxes", () => {
     expect(combatantRowSource).toMatch(/\n {4}input\s*\{[^{}]*-webkit-user-select:\s*text;[^{}]*user-select:\s*text/);
+  });
+
+  it("the body keeps one 44px row, and the panel is the size container the header's short-dock query reads", () => {
+    expect(combatTrackerPanelSource).toMatch(/\.body\s*\{[^{}]*min-height:\s*var\(--input-height-coarse\)/);
+    expect(combatTrackerPanelSource).toMatch(/container:\s*combat-tracker\s*\/\s*size/);
+  });
+
+  it("a short panel packs the header's control lines into one wrapping flow, keeping the turn line on its own row", () => {
+    const query = combatHeaderSource.match(/@container combat-tracker \(max-height:\s*[\d.]+rem\)\s*\{([\s\S]*?)\n {2}\}\n/)?.[1] ?? "";
+    expect(query).toMatch(/header\s*\{[^{}]*flex-flow:\s*row wrap/);
+    expect(query).toMatch(/\.line,\s*\.slot,\s*\.switcher\s*\{[^{}]*display:\s*contents/);
+    expect(query).toMatch(/\.round\s*\{[^{}]*max-width:\s*5em/);
+    expect(query).toMatch(/\.meta\s*\{[^{}]*display:\s*grid;[^{}]*flex:\s*1 1 100%/);
   });
 
   it("the icon button holds a 44px tap area on every pointer", () => {

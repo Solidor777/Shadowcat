@@ -338,6 +338,10 @@
     // Fills the dock so the header and bottom bar stay in view while only .body scrolls.
     height: 100%;
     min-height: 0;
+    // Named size container: CombatHeader reflows its controls with a container query on this
+    // panel's own height, so a short dock tightens the header while a tall one keeps its layout.
+    // Size containment needs the definite height above.
+    container: combat-tracker / size;
 
     &.compact {
       button,
@@ -347,14 +351,13 @@
     }
   }
 
-  // The scroll region between the header and the bottom bar. The minimum height keeps a strip of the
-  // rows visible when the dock is short instead of letting the flex column squeeze them to nothing;
-  // it stays small enough that the header (200px when its second line wraps in a 288px dock), the
-  // body and the bottom bar fit the 295px a touch dock leaves under its 44px tab strip, because a
-  // taller minimum pushes the bottom bar out of the dock.
+  // The scroll region between the header and the bottom bar. The minimum height keeps one row
+  // visible when the dock is short instead of letting the flex column squeeze them to nothing; a
+  // taller minimum would push the bottom bar out of the dock, so on a short dock CombatHeader
+  // tightens itself to three 44px lines and the header, one row and the bottom bar still fit.
   .body {
     flex: 1 1 auto;
-    min-height: 1.5rem;
+    min-height: var(--input-height-coarse);
     overflow-y: auto;
     display: flex;
     flex-direction: column;

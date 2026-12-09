@@ -225,6 +225,38 @@
     overflow-wrap: anywhere;
   }
 
+  // A short panel (the container is CombatTrackerPanel's size container) packs the two control
+  // lines into one wrapping flow in DOM order, with a tight gap, so the header takes three 44px
+  // lines instead of four: the lines and their slots drop out of the box tree and every control
+  // becomes a direct flex item of the header. The turn and notation line keeps its own full-width
+  // row. Keep the threshold above the dock height at which the header, one 44px row and the
+  // bottom bar stop fitting.
+  @container combat-tracker (max-height: 22.5rem) {
+    header {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: var(--space-1);
+    }
+
+    .line,
+    .slot,
+    .switcher {
+      display: contents;
+    }
+
+    // The round counter wraps onto two tight lines (still inside one 44px line) so the second
+    // control line fits the panel's width.
+    .round {
+      max-width: 5em;
+      line-height: 1.2;
+    }
+
+    .meta {
+      display: grid;
+      flex: 1 1 100%;
+    }
+  }
+
   .notation {
     display: flex;
     align-items: center;
