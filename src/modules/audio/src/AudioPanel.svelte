@@ -369,13 +369,15 @@
     margin-block: var(--gap-section) var(--gap-group);
   }
   /* Label, slider, value readout and mute button share four columns so every slider starts at one x
-   * and ends at one x. The label is display: contents so its text and its input become the first two
+   * and ends at one x. The readout column is 5ch so "100%" (three digits plus a percent sign, which
+   * is wider than a digit) fits beside the mute button in every font. The label is display: contents so its text and its input become the first two
    * grid items. minmax(0, 1fr) lets the slider column shrink below its intrinsic width. */
   .audio-panel .channel-row {
     display: grid;
-    grid-template-columns: 7rem minmax(0, 1fr) 3.5ch auto;
+    grid-template-columns: 7rem minmax(0, 1fr) 5ch auto;
     align-items: center;
     gap: var(--gap-group);
+    margin-block-end: var(--gap-row);
   }
   .audio-panel .channel-label {
     display: contents;
