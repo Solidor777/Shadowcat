@@ -278,7 +278,7 @@ export interface SettingsSectionMeta {
    * places the section in a category named after its module. */
   category?: string;
   /** Which settings window shows the section: `"user"` (default) for User Settings, `"world"` for
-   * World Settings. */
+   * World settings. */
   scope?: "user" | "world";
   /** i18n key of a one-line description shown under the section heading. */
   description?: string;

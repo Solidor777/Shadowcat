@@ -351,7 +351,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(gm.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
     await gm.getByTestId("combat-tracker:add-selected").click();
     await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat round 1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();
 

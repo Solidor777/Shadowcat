@@ -282,7 +282,7 @@ test("vertex snap mode lands a dragged wall's endpoints on grid vertices", async
   // The seeded scene is square/100 and the camera fits the map on load, so scene points are
   // converted to canvas pixels: the press at scene (4105,4098) sits just off the (4100,4100)
   // vertex, and the release at (4298,4104) just off (4300,4100). The gesture runs away from the
-  // map centre, where the empty-scene notice's Open Scenes button takes the pointer.
+  // map centre, where the empty-scene notice's Open scenes button takes the pointer.
   await page.getByTestId("snap-mode-toggle").click();
   await page.getByTestId("tool-wall").click();
   await expect

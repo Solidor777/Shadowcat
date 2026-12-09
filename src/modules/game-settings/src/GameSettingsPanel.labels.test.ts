@@ -34,8 +34,8 @@ function storeWith(...docs: WireDocument[]): DocumentStore {
 }
 
 describe("GameSettingsPanel heading", () => {
-  it("the in-panel heading reads World Settings, the same as the tab", () => {
-    expect(en["gameSettings.title"]).toBe("World Settings");
+  it("the in-panel heading reads World settings, the same as the tab", () => {
+    expect(en["gameSettings.title"]).toBe("World settings");
     expect(en["gameSettings.title"]).toBe(en["gameSettings.tab"]);
   });
 });

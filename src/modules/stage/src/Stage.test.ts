@@ -1619,7 +1619,7 @@ test("writes the wall and region markers only when their values change", async (
   observer.disconnect();
 });
 
-test("an empty world shows the no-active-scene block, with an Open Scenes button for the GM only", async () => {
+test("an empty world shows the no-active-scene block, with an Open scenes button for the GM only", async () => {
   const open = vi.fn();
   const panels = { open } as unknown as import("@shadowcat/ui-kit").AppContext["panels"];
   const gm = render(Stage, {

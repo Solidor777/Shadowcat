@@ -428,7 +428,7 @@ for (const profile of COVER_PROFILES) {
         await page.getByTestId("tour-offer-never").click({ timeout: 10_000 });
         await expect(page.getByTestId("tour-hint")).toHaveCount(0);
         // The check closes the Levels editor's docked options panel before the invite shows, because with that panel
-        // open the card (below the Open Scenes button) can cover its fields. That overlap is accepted: automatic
+        // open the card (below the Open scenes button) can cover its fields. That overlap is accepted: automatic
         // placement avoids screen edges only, not other panels.
         await page.getByRole("region", { name: "scene-tools:options" }).getByRole("button", { name: "Close", exact: true }).click({ timeout: 10_000 });
         // The invite card shows once the settings panel is out of the way: bring it forward, then minimize it.

@@ -38,7 +38,7 @@ async function enterFreshWorld(page: Page, name: string, account: WorkerAccount)
   await expect(page.locator(".stage-host")).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
 }
 
-/** The Settings panel's slot. The World Settings panel renders the same layout, so layout test ids resolve twice on the page.
+/** The Settings panel's slot. The World settings panel renders the same layout, so layout test ids resolve twice on the page.
  * @param page - The page to drive.
  * @returns The locator for the Settings panel slot.
  * @example

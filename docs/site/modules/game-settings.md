@@ -22,7 +22,7 @@ Server admin values (such as port forwarding) are not part of the file.
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
-| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 7, group `settings`, icon `gameSettings`, labelKey `gameSettings.tab` ("World Settings"), **gmOnly**, launcher-closed |
+| `game-settings:panel` | `shadowcat.panel` | `GameSettingsPanel` | order 7, group `settings`, icon `gameSettings`, labelKey `gameSettings.tab` ("World settings"), **gmOnly**, launcher-closed |
 
 ## Components
 

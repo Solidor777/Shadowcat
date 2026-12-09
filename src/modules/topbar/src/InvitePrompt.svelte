@@ -14,7 +14,7 @@
 </script>
 
 <!-- A card at the stage centre, apart from the notice stack at the stage canvas's bottom-right. It sits just below the
-     stage's Open Scenes button (the `stage.open-scenes` anchor) so it never covers it, and at the screen centre while that
+     stage's Open scenes button (the `stage.open-scenes` anchor) so it never covers it, and at the screen centre while that
      button is absent. The 6em shift to the left keeps its right edge clear of the notice stack on the narrowest tablet
      canvas (about 650px wide, notices about 213px wide) and costs nothing on a wider one; the phone layout has no notice stack beside it and keeps the centred spot. It shows only while no other
      first-run card is up (see `ToursApi.busy`). The two buttons dismiss it. -->
