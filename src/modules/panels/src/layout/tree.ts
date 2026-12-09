@@ -8,7 +8,7 @@ import type { ZoneId, PanelSize } from "@shadowcat/core";
  * a role list there; the controller resolves it against the session role, and every layout
  * function takes this resolved form so an unresolved list is a type error rather than a value
  * read as "closed for everyone". */
-export type ResolvedPlacement =
+export type ResolvedDefaultPlacement =
   | {
       /** Starts docked into a `ZoneId`. */
       kind: "docked";
@@ -186,7 +186,7 @@ export type LayoutOp =
       /** Where to place `id` when it is currently minimized or closed; ignored when `id`
        * is already docked or floating. Absent docks it in zone `"right"`, joining that
        * zone's first group as a focused tab (see `placeByPlacement`). */
-      placement?: ResolvedPlacement;
+      placement?: ResolvedDefaultPlacement;
       /** The size of the area floating windows live in. A floating `placement.size` is clamped
        * to it, leaving `FLOAT_MARGIN` px on every side. Absent leaves the size as given. */
       container?: ViewportSize;
@@ -235,7 +235,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: ResolvedPlacement;
+      placement?: ResolvedDefaultPlacement;
     }
   | {
       /** Activate one tab within a docked group; a no-op if `id` is not a member of that
@@ -340,7 +340,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: ResolvedPlacement;
+      placement?: ResolvedDefaultPlacement;
     }
   | {
       /** Replace the whole arrangement with `layout` (loading a saved layout). The caller
@@ -626,7 +626,7 @@ function insertGroupByOrder(groups: GroupNode[], node: GroupNode): GroupNode[] {
  * placeByPlacement(layout, "chat", { kind: "docked", zone: "right" });
  * ```
  */
-function placeByPlacement(l: PanelLayoutV1, id: string, placement?: ResolvedPlacement, container?: ViewportSize): PanelLayoutV1 {
+function placeByPlacement(l: PanelLayoutV1, id: string, placement?: ResolvedDefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   if (placement?.kind === "floating") {
     const rect = floatingRect(l.expanded.floating.length, placement.size, container);
     const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
@@ -687,7 +687,7 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: ResolvedPlac
  * openPanel(layout, "chat");
  * ```
  */
-function openPanel(l: PanelLayoutV1, id: string, placement?: ResolvedPlacement, container?: ViewportSize): PanelLayoutV1 {
+function openPanel(l: PanelLayoutV1, id: string, placement?: ResolvedDefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   const loc = locate(l, id);
   if (loc.where === "docked") {
     const zoneNode = l.expanded.zones[loc.zone];
@@ -1282,7 +1282,7 @@ export function placeNewRegistrations(
     id: string;
     /** Its static default placement; see `placeByPlacement`. Consulted only when `id` is
      * genuinely absent from `persistedSource` (never seen by the user's saved session). */
-    placement?: ResolvedPlacement;
+    placement?: ResolvedDefaultPlacement;
   }[],
   persistedSource: PanelLayoutV1 | null = null,
   viewport?: ViewportSize,
@@ -1399,7 +1399,7 @@ export function layoutShape(viewport: ViewportSize): LayoutShape {
  * placementForShape({ kind: "docked", zone: "right" }, "portrait"); // { kind: "docked", zone: "bottom" }
  * ```
  */
-export function placementForShape(placement: ResolvedPlacement | undefined, shape: LayoutShape): ResolvedPlacement | undefined {
+export function placementForShape(placement: ResolvedDefaultPlacement | undefined, shape: LayoutShape): ResolvedDefaultPlacement | undefined {
   if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
     return { ...placement, zone: "bottom" };
   }
@@ -1503,7 +1503,7 @@ export function defaultLayout(
     /** The panel id being registered. */
     id: string;
     /** Its static default placement; see `placeByPlacement`. */
-    placement?: ResolvedPlacement;
+    placement?: ResolvedDefaultPlacement;
   }[],
   viewport?: ViewportSize,
 ): PanelLayoutV1 {

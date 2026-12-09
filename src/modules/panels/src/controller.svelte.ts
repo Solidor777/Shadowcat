@@ -17,7 +17,7 @@ import {
   placeNewRegistrations,
   placementForShape,
   prune,
-  type ResolvedPlacement,
+  type ResolvedDefaultPlacement,
   type LayoutOp,
   type PanelLayoutV1,
   type PopoutWindowLayout,
@@ -40,10 +40,12 @@ import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
  * const placement = placementForRole(reg, "player");
  * ```
  */
-export function placementForRole(reg: Contribution, role: WorldRole): ResolvedPlacement | undefined {
+export function placementForRole(reg: Contribution, role: WorldRole): ResolvedDefaultPlacement | undefined {
   const placement = reg.panel?.defaultPlacement;
-  if (placement === undefined || placement.kind !== "docked" || !Array.isArray(placement.startClosed)) return placement as ResolvedPlacement | undefined;
-  return { ...placement, startClosed: (placement.startClosed as readonly WorldRole[]).includes(role) };
+  if (placement?.kind !== "docked") return placement;
+  const { startClosed, ...rest } = placement;
+  if (typeof startClosed === "object") return { ...rest, startClosed: startClosed.includes(role) };
+  return startClosed === undefined ? rest : { ...rest, startClosed };
 }
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
@@ -577,7 +579,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#placementFor(reg);
    * ```
    */
-  #placementFor(reg: Contribution): ResolvedPlacement | undefined {
+  #placementFor(reg: Contribution): ResolvedDefaultPlacement | undefined {
     const viewport = this.#deps.viewport?.();
     const declared = placementForRole(reg, this.#deps.role);
     return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
@@ -596,8 +598,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#openPlacementFor(reg);
    * ```
    */
-  #openPlacementFor(reg: Contribution | undefined): ResolvedPlacement {
-    const declared: ResolvedPlacement = (reg && placementForRole(reg, this.#deps.role)) ?? { kind: "docked", zone: "right" };
+  #openPlacementFor(reg: Contribution | undefined): ResolvedDefaultPlacement {
+    const declared: ResolvedDefaultPlacement = (reg && placementForRole(reg, this.#deps.role)) ?? { kind: "docked", zone: "right" };
     const viewport = this.#deps.viewport?.();
     return (viewport ? placementForShape(declared, layoutShape(viewport)) : declared) ?? declared;
   }

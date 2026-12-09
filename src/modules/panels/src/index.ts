@@ -13,7 +13,7 @@ export type { EngineAdapter } from "./engine/adapter";
 export { FakeEngine } from "./engine/fake";
 export { DockviewEngine } from "./engine/dockview";
 export { classifyDrop, STAGE_ID, type DropSite, type ClassifyResult } from "./engine/policy";
-export { PanelsController, placementForRole, regsForRole, type PanelsBridgeLike, type PanelsControllerDeps } from "./controller.svelte";
+export { PanelsController, regsForRole, type PanelsBridgeLike, type PanelsControllerDeps } from "./controller.svelte";
 export { default as PanelHost } from "./PanelHost.svelte";
 export { default as CompactSwitcher } from "./CompactSwitcher.svelte";
 export { default as DockChips } from "./DockChips.svelte";
