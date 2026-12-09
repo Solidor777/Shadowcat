@@ -282,7 +282,7 @@
 </table>
 
 <style lang="scss">
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     min-width: 0;
     max-width: 100%;
     @media (pointer: coarse) {

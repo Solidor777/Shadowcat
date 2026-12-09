@@ -98,8 +98,8 @@ describe("scoped input height rules", () => {
     for (const file of files) {
       for (const rule of parseRules(readFileSync(join(REPO_ROOT, file), "utf8"), file.endsWith(".scss"))) {
         if (!namesBareInput(rule.selector)) continue;
-        const heights = rule.declarations.filter((d) => /^(min-)?height\s*:\s*(?!0\b|auto|\d+%|inherit)/.test(d));
-        const squared = rule.declarations.some((d) => /^(min-)?width\s*:\s*(?!0\b|auto|\d+%|inherit)/.test(d));
+        const heights = rule.declarations.filter((d) => /^(min-)?height\s*:\s*(?=\S)(?!0\b|auto|\d+%|inherit)/.test(d));
+        const squared = rule.declarations.some((d) => /^(min-)?width\s*:\s*(?=\S)(?!0\b|auto|\d+%|inherit)/.test(d));
         if (heights.length > 0 && !squared) offenders.push(`${file} :: ${rule.selector.replace(/\s+/g, " ")}`);
       }
     }
