@@ -170,7 +170,7 @@ function pausedStore(paused: boolean): DocumentStore {
 }
 
 test("a paused session marks a non-GM's move tools with the paused tooltip and leaves ping alone", () => {
-  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true) }) });
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true), t: patternT("{label}: {value}") }) });
   for (const id of ["select", "measure"]) {
     const btn = screen.getByTestId(`tool-${id}`);
     expect(btn.getAttribute("data-moves-frozen")).toBe("true");
@@ -459,10 +459,11 @@ test("pan-to-owned is unavailable, says why on a tap, and pans nowhere, when the
   const scene = new SceneInteractionBridge();
   scene.attach(fakeSceneHost({ panToPoint: (x, y) => pans.push([x, y]) }));
   render(ToolRail, {
-    context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
+    context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1", t: patternT("{label}: {value}") }),
   });
   const button = screen.getByTestId("pan-to-owned");
   expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.getAttribute("title")).toBe("tools.panToOwnedTokens: tools.panToOwnedTokensNone");
   await fireEvent.click(button);
   expect(pans).toEqual([]);
   // A tap explains why in a status bubble.
@@ -664,10 +665,11 @@ test("every rail tool button has an accessible name, a tooltip and an icon, and 
 test("the snap-mode button names the current mode and changes icon with it", async () => {
   const snapModePreference = new SnapModePreference();
   render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference }),
+    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference, t: patternT("{label}: {value}") }),
   });
   const toggle = screen.getByTestId("snap-mode-toggle");
-  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeCenter");
+  expect(toggle.getAttribute("aria-label")).toBe("tools.snapMode: tools.snapModeCenter");
+  expect(toggle.getAttribute("title")).toBe("tools.snapMode: tools.snapModeCenter");
   const centerIcon = toggle.querySelector(".icon")!.innerHTML;
   await fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeVertex");
