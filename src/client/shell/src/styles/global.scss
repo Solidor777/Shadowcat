@@ -276,6 +276,13 @@ textarea:focus-visible {
 input[type="range"] {
   accent-color: var(--accent);
 }
+// A colour swatch takes the same fill, edge and corner as the other inputs instead of the browser's
+// button-face frame. :where() keeps it at (0,0,1) so a component's own swatch rule wins.
+input:where([type="color"]) {
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-1);
+}
 // A checkbox or radio draws its own box so the edge uses the field-edge token (the native box
 // ignores it). It is a fixed 1.25rem square that never shrinks inside a flex row. The ::before
 // glyph (a tick for a checkbox, a dot for a radio) is scaled to zero until the control is
@@ -409,12 +416,12 @@ input[type="file"]::file-selector-button {
   input[type="range"] {
     min-height: var(--input-height-coarse);
   }
-  // Transparent padding grows the box to the target while the swatch keeps about its drawn size.
+  // Padding grows the box to the target while the swatch keeps about its drawn size; the box keeps
+  // the field fill and edge, so it reads as a framed swatch.
   input[type="color"] {
     box-sizing: border-box;
     min-height: var(--input-height-coarse);
     padding-block: calc((var(--input-height-coarse) - 1.75rem) / 2);
-    background: transparent;
   }
 }
 
