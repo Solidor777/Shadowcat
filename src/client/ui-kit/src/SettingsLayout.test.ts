@@ -316,6 +316,15 @@ describe("SettingsLayout narrow", () => {
     expect(screen.queryByTestId("settings-section-list")).toBeNull();
   });
 
+  it("narrow: the breadcrumb separators are padded spans, not text spaces Svelte trims", async () => {
+    render(Harness, { props: { width: 500, requestedCategory: "appearance" } });
+    await tick();
+    const button = screen.getByTestId("settings-section-button");
+    const separators = [...button.querySelectorAll(".sc-settings-sep")];
+    expect(separators.map((el) => el.textContent)).toEqual(["›", "▾"]);
+    expect(button.textContent).toBe("Appearance›Theme section▾");
+  });
+
   it("narrow: the section button opens a popover with the section search and list, and choosing closes it", async () => {
     const { container } = render(Harness, { props: { width: 500 } });
     expect(screen.queryByTestId("settings-section-popover")).toBeNull();
