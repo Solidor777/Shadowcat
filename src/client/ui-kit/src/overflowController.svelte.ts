@@ -119,8 +119,9 @@ export function createOverflowController(options: OverflowControllerOptions): Ov
      * Reads the rows' current widths into state, leaving unchanged state untouched.
      * @example
      * ```
-     * // private closure; runs once per measuring effect and on every observed row resize
-     * measure();
+     * // A private closure: the controller's measuring effect runs it once and on every observed row resize.
+     * declare const options: OverflowControllerOptions;
+     * createOverflowController(options);
      * ```
      */
     const measure = (): void => {
@@ -176,8 +177,9 @@ export function createOverflowController(options: OverflowControllerOptions): Ov
    * Moves focus to the first toolbar control when focus fell to the page because the overflow button left.
    * @example
    * ```
-   * // private function; runs after a menu entry's action has settled
-   * restoreFocusIfDropped();
+   * // A private function: the controller's `choose` runs it after a menu entry's action has settled.
+   * declare const options: OverflowControllerOptions;
+   * createOverflowController(options);
    * ```
    */
   function restoreFocusIfDropped(): void {

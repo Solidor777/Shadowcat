@@ -294,7 +294,7 @@
    * @returns The accessible name.
    * @example
    * ```ts
-   * toolName({ label: "Template", short: "Area" });
+   * toolName(tools[0]);
    * ```
    */
   function toolName(tool: (typeof tools)[number]): string {
