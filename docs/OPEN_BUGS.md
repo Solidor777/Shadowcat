@@ -53,14 +53,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   line-77 step) failed in an earlier full run and passed first time, with no change, on the final
   tree. The original cause is unknown; they are not baselined.
 
-## Combat tracker — the default floating window clips the bottom bar on a touch tablet
-
-- [Low] On a touch tablet (Playwright android-tablet profile), choosing Float from the combat
-  tracker's panel menu opens a 360×280 window (`MENU_FLOAT_RECT`) whose content is 202 px tall.
-  The tracker needs about 236 px (compact header 140, one 44 px list row, 44 px bottom bar, gaps),
-  so the bottom bar sits 34 px below the window's edge until the user resizes it. The uncompacted
-  header was 200 px, so the window clipped more before the compact header existed.
-
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
 - [Low, UPSTREAM — routed around] In the vendored `dockview-core` popout wiring

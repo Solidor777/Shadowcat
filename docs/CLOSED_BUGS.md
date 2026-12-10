@@ -1089,3 +1089,11 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   `notify` returns a handle, the combat tracker closes its own-turn notice when the turn moves on and
   a new own turn replaces it; a notice with no level is info and the five unlevelled failure notices
   are errors.
+
+## Combat tracker — the floating window and a very narrow dock pushed the bottom bar out of reach
+
+- [Low, FIXED] On a touch tablet, choosing Float from the combat tracker's panel menu opens a 360×280
+  window whose content is 202 px tall, and a dock dragged under about 232 px wide grew the header
+  past the panel; in both cases the Start/Next bar sat below the panel's edge with no way to reach
+  it. Fixed: when even the menu header and one 44 px row do not fit, the whole tracker scrolls as
+  one column (header, rows and bar together), so every control is reachable by scrolling.
