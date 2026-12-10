@@ -72,6 +72,8 @@
     disabled: boolean;
     /** Draws the action as destructive. */
     danger?: boolean;
+    /** Starts a new group in the "More actions" menu: the menu draws a divider above the entry. */
+    separatorBefore?: boolean;
     /** The full header's control line and side the action's button sits on. */
     area: ActionArea;
   }
@@ -85,6 +87,12 @@
   const turnName = $derived(rows.find((r) => r.doc.id === engine.turn)?.name ?? null);
   /** Zero-based position of this combat in the switcher. */
   const position = $derived(Math.max(0, combats.findIndex((c) => c.id === combat.id)));
+  /** Whether the combat has siblings on the scene; the switcher is drawn only then. */
+  const multiple = $derived(combats.length > 1);
+  /** The switcher's accessible name and hover text: "Encounter 1 of 2". */
+  const encounterName = $derived(ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length }));
+  /** The turn label's text; also its hover text, since the stylesheet caps the label to two lines. */
+  const turnText = $derived(engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn"));
 
   /**
    * Rolls the shared notation for `targets`, posted to the first channel {@link firstChannel}
@@ -186,18 +194,16 @@
     rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId));
   }
 
-  /** The secondary actions a GM has, in the order the "More actions" menu lists them and, within a control line side, the full header draws them; empty for a player. */
+  /** The secondary actions a GM has, in the order the "More actions" menu lists them and, within a control line side, the full header draws them; empty for a player. The menu groups them as bulk rolls and ordering, then encounter-level controls, then deletion. */
   const actions = $derived.by((): HeaderAction[] => {
     if (!isGm) return [];
-    const list: HeaderAction[] = [
-      { id: "reset-initiative", labelKey: "combatTracker.resetInitiative", icon: "reset", run: () => void resetInitiative(), disabled: busy, area: "top-start" },
-      { id: "create", labelKey: "combatTracker.createEncounter", icon: "plus", run: onCreate, disabled: busy, area: "bottom-start" },
-      { id: "roll-npcs", labelKey: "combatTracker.rollNpcs", icon: "userGear", run: () => rollFor(npcRollTargets(rows, ctx.selfId)), disabled: busy, area: "bottom-start" },
-    ];
+    const list: HeaderAction[] = [{ id: "roll-npcs", labelKey: "combatTracker.rollNpcs", icon: "userGear", run: () => rollFor(npcRollTargets(rows, ctx.selfId)), disabled: busy, area: "bottom-start" }];
     if (can.sort) list.push({ id: "sort", labelKey: "combatTracker.sort", icon: "list", run: () => void run(() => ctx.combat.sort(combat.id)), disabled: busy, area: "bottom-end" });
     list.push(
+      { id: "reset-initiative", labelKey: "combatTracker.resetInitiative", icon: "reset", run: () => void resetInitiative(), disabled: busy, area: "top-start" },
+      { id: "create", labelKey: "combatTracker.createEncounter", icon: "plus", run: onCreate, disabled: busy, area: "bottom-start", separatorBefore: true },
       { id: "settings", labelKey: "combatTracker.settings", icon: "gear", run: openConfiguration, disabled: false, area: "top-end" },
-      { id: "delete", labelKey: "combatTracker.delete", icon: "trash", run: () => void deleteEncounter(), disabled: busy, danger: true, area: "bottom-end" },
+      { id: "delete", labelKey: "combatTracker.delete", icon: "trash", run: () => void deleteEncounter(), disabled: busy, danger: true, area: "bottom-end", separatorBefore: true },
     );
     return list;
   });
@@ -213,7 +219,7 @@
    * ```
    */
   function moreItems(): ContextMenuItem[] {
-    return actions.map((a) => ({ id: a.id, labelKey: a.labelKey, icon: a.icon, disabled: a.disabled, danger: a.danger, action: a.run }));
+    return actions.map((a) => ({ id: a.id, labelKey: a.labelKey, icon: a.icon, disabled: a.disabled, danger: a.danger, separatorBefore: a.separatorBefore, action: a.run }));
   }
 
   // The menu is drawn only by the short header, so a layout switch closes it; otherwise it would
@@ -230,12 +236,10 @@
 {/snippet}
 
 {#snippet switcher(live: boolean)}
-  <span class="switcher">
-    {#if combats.length > 1}
+  <span class="switcher" role={multiple ? "group" : undefined} aria-label={live && multiple ? encounterName : undefined} title={live && multiple ? encounterName : undefined}>
+    {#if multiple}
       <IconButton svg={ICONS.caretLeft} label={live ? ctx.t("combatTracker.encounterPrev") : ""} testid={live ? "combat-tracker:encounter-prev" : undefined} disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
-    {/if}
-    <span data-testid={live ? "combat-tracker:encounter" : undefined}>{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
-    {#if combats.length > 1}
+      <span data-testid={live ? "combat-tracker:encounter" : undefined}>{ctx.t("combatTracker.encounterPosition", { n: position + 1, m: combats.length })}</span>
       <IconButton svg={ICONS.caretRight} label={live ? ctx.t("combatTracker.encounterNext") : ""} testid={live ? "combat-tracker:encounter-next" : undefined} disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
     {/if}
   </span>
@@ -250,7 +254,7 @@
 {/snippet}
 
 {#snippet turnLabel(live: boolean)}
-  <span class="turn" data-testid={live ? "combat-tracker:turn" : undefined}>{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
+  <span class="turn" title={live ? turnText : undefined} data-testid={live ? "combat-tracker:turn" : undefined}>{turnText}</span>
 {/snippet}
 
 {#snippet metaLine(live: boolean)}
@@ -404,10 +408,18 @@
     align-items: center;
   }
 
+  // A long name shows two lines and is cut after them. The full text stays in the element, so
+  // assistive technology reads all of it; a pointer user reads it on the title, and a touch user
+  // reads it on the current-turn row, which wraps the name in full and is scrolled into view.
   .turn {
     flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
 
   // The short layout is one wrapping line: the switcher, the round counter and the Roll all and
@@ -419,6 +431,11 @@
 
     .slot.end {
       margin-inline-start: auto;
+    }
+
+    // With one encounter the switcher is empty and takes no room, not even a gap.
+    .switcher:empty {
+      display: none;
     }
   }
 

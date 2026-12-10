@@ -169,7 +169,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
 
     // Start the combat — round 1, the first row is aria-current on BOTH browsers.
     await gm.getByTestId("combat-tracker:start").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat round 1", { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Round 1", { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -244,11 +244,11 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     const roundText = (await gm.getByTestId("combat-tracker:round").textContent()) ?? "";
     const round = Number(roundText.replace(/\D+/g, ""));
     await gm.getByTestId("combat-tracker:advance-round").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat round ${round + 1}`, { timeout: 15_000 });
-    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat round ${round + 1}`, { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Round ${round + 1}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Round ${round + 1}`, { timeout: 15_000 });
     await gm.getByTestId("combat-tracker:rewind-round").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat round ${round}`, { timeout: 15_000 });
-    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat round ${round}`, { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Round ${round}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Round ${round}`, { timeout: 15_000 });
 
     // The row menu: the GM's "…" button opens the four entries; Clear initiative empties that row's
     // initiative (its dice button returns); Remove asks first, and cancelling keeps the row. The row

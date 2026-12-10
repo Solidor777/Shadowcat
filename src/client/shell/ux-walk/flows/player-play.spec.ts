@@ -222,7 +222,7 @@ test("player-play", async ({ openWalk, walkServer }) => {
   await gm.step(
     "begin-combat",
     (io) => io.tap(gmPage.getByRole("button", { name: "Start", exact: true })),
-    gmPage.getByTestId("combat-tracker:round").filter({ hasText: "Combat round 1" }),
+    gmPage.getByTestId("combat-tracker:round").filter({ hasText: "Round 1" }),
     {
       dependsOn: ["roll-initiative"],
     },

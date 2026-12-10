@@ -123,13 +123,12 @@ describe("CombatHeader visibility", () => {
     expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
   });
 
-  it("a player sees the round, the encounter label, the turn label, the notation field and Roll all, and nothing else", () => {
+  it("a player sees the round, the turn label, the notation field and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
     expect(Array.from(container.querySelectorAll<HTMLButtonElement>("header button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
     expect(getByTestId("combat-tracker:notation")).toBeTruthy();
     expect(getByTestId("combat-tracker:round")).toBeTruthy();
-    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
     expect(getByTestId("combat-tracker:turn")).toBeTruthy();
   });
 
@@ -218,12 +217,27 @@ describe("CombatHeader visibility", () => {
 });
 
 describe("CombatHeader encounter switcher", () => {
-  it("shows the label alone for one encounter", () => {
+  it("is hidden with one encounter, in both the full and the short layout", () => {
     const c = combat();
-    const { getByTestId, queryByTestId } = renderHeader({ combat: c, store: seeded(c) });
-    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
-    expect(queryByTestId("combat-tracker:encounter-prev")).toBeNull();
-    expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+    for (const short of [false, true]) {
+      const { queryByTestId, queryByRole } = renderHeader({ combat: c, store: seeded(c), short });
+      expect(queryByTestId("combat-tracker:encounter")).toBeNull();
+      expect(queryByTestId("combat-tracker:encounter-prev")).toBeNull();
+      expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+      expect(queryByRole("group")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the position without the word Encounter and names it 'Encounter n of m' for assistive technology and hover", () => {
+    const a = combat("a");
+    const b = combat("b");
+    const { getByTestId, getByRole } = renderHeader({ combat: b, store: seeded(a, b), combats: [a, b] });
+    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounterPosition");
+    const group = getByRole("group");
+    expect(group.getAttribute("aria-label")).toBe("combatTracker.encounter");
+    expect(group.getAttribute("title")).toBe("combatTracker.encounter");
+    expect(group.contains(getByTestId("combat-tracker:encounter"))).toBe(true);
   });
 
   it("previous and next pick the neighbouring encounter, and stop at the ends", async () => {
@@ -254,7 +268,7 @@ describe("CombatHeader encounter arrows for a player", () => {
 });
 
 describe("CombatHeader actions", () => {
-  it("Create new encounter calls onCreate", async () => {
+  it("Create encounter calls onCreate", async () => {
     const c = combat();
     const onCreate = vi.fn();
     const { getByTestId } = renderHeader({ combat: c, store: seeded(c), onCreate });
@@ -353,12 +367,13 @@ describe("CombatHeader rolls", () => {
 describe("CombatHeader on a short panel", () => {
   const registry = () =>
     buildChannelRegistryDoc("w1", { general: { name: "General" } });
+  // In the order the menu lists them.
   const MOVED = [
-    "reset-initiative",
-    "settings",
-    "create",
     "roll-npcs",
     "sort",
+    "reset-initiative",
+    "create",
+    "settings",
     "delete",
   ];
 
@@ -406,8 +421,8 @@ describe("CombatHeader on a short panel", () => {
     const NAMES: Record<string, [string, string]> = {
       "reset-initiative": ["combatTracker.resetInitiative", "Reset initiative"],
       settings: ["combatTracker.settings", "Tracker configuration"],
-      create: ["combatTracker.createEncounter", "Create new encounter"],
-      "roll-npcs": ["combatTracker.rollNpcs", "Roll all NPCs"],
+      create: ["combatTracker.createEncounter", "Create encounter"],
+      "roll-npcs": ["combatTracker.rollNpcs", "Roll NPCs"],
       sort: ["combatTracker.sort", "Sort"],
       delete: ["combatTracker.delete", "Delete encounter"],
     };
@@ -423,6 +438,15 @@ describe("CombatHeader on a short panel", () => {
       expect(entry.textContent, id).toBe(NAMES[id][1]);
       expect(entry.disabled, id).toBe(buttons[i].disabled);
     });
+  });
+
+  it("lists the entries in the agreed order and divides them into three groups, Delete last", async () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c), short: true });
+    await openMenu(utils);
+    const menuEl = utils.getByTestId("context-menu");
+    const sequence = Array.from(menuEl.children).map((el) => (el.getAttribute("role") === "separator" ? "|" : el.getAttribute("data-testid")?.replace("context-menu-item-", "")));
+    expect(sequence).toEqual(["roll-npcs", "sort", "reset-initiative", "|", "create", "settings", "|", "delete"]);
   });
 
   it("runs each entry's action", async () => {
@@ -516,5 +540,21 @@ describe("CombatHeader on a short panel", () => {
     const c = combat();
     const utils = renderHeader({ combat: c, store: seeded(c) });
     expect(utils.queryByLabelText("combatTracker.moreActions")).toBeNull();
+  });
+});
+
+describe("CombatHeader turn label", () => {
+  const LONG = "Captain Aurelia Vandermeer of the Third Harbour Watch";
+
+  it("holds the whole turn name in the page and on its title", () => {
+    const engine = newCombatEngine("scene-1");
+    engine.active = true;
+    engine.turn = "row-1";
+    const c = buildCombatDoc("w1", engine, "c1");
+    const row = { ...actorRow("row-1", null), name: LONG };
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), rows: [row] });
+    const label = getByTestId("combat-tracker:turn");
+    expect(label.textContent).toBe("combatTracker.turnOf");
+    expect(label.getAttribute("title")).toBe("combatTracker.turnOf");
   });
 });

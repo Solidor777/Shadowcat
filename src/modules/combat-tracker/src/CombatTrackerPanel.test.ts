@@ -38,7 +38,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     });
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
     expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
-    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounter");
+    expect(queryByTestId("combat-tracker:encounter")).toBeNull();
   });
 
   it("defaults to the active combat (combatsFor's own active-first order) when more than one exists", () => {
