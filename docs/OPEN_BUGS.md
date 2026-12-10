@@ -40,6 +40,11 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Flake, UNSEPARATED] `stage.spec.ts` "the map fits the screen on load" failed once in a full
   loopback run and passed 4 of 4 alone. Two mechanisms are unseparated: the fit running before the
   stage's final size under full-suite load, and a resize after the fit that the fit does not follow.
+- [Flake, UNSEPARATED] `live-roster.spec.ts` "a late joiner sees who is online" failed once in a full
+  loopback run: after the player's page closed, the GM's presence badge still read "(online)" at the
+  15 s limit. It passed 3 of 3 alone (`--repeat-each=3`). Unseparated: the closed page's socket
+  close reaching the server late under full-suite load, and the presence timeout firing after the
+  assertion's window.
 - [Flake, UNSEPARATED] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
   light, diagonal and easing choice shows a plain label" runs in about 0.7 s alone but passed the
   5 s default timeout (5.2 s) twice when `pnpm -r test` ran every package at once. Machine load is
