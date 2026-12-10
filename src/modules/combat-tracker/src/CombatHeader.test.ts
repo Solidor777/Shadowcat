@@ -60,6 +60,7 @@ function renderHeader(opts: {
   settingsOpen?: (panel: string, section: string) => void;
   panelsOpen?: (id: string) => void;
   notify?: (m: string, level?: string) => void;
+  short?: boolean;
 }) {
   const combatApi = fakeCombatApi(opts.store, { role: opts.role ?? "gm" });
   const utils = render(CombatHeader, {
@@ -74,6 +75,7 @@ function renderHeader(opts: {
       combats: opts.combats ?? [opts.combat],
       onPick: opts.onPick ?? (() => {}),
       onCreate: opts.onCreate ?? (() => {}),
+      short: opts.short ?? false,
     },
     context: setAppContextForTest({
       store: opts.store,
@@ -323,5 +325,149 @@ describe("CombatHeader rolls", () => {
     await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
     expect(combatApi.calls.roll).toBeUndefined();
     expect(notify).toHaveBeenCalledWith("combatTracker.noChannel", "warning");
+  });
+});
+
+describe("CombatHeader on a short panel", () => {
+  const registry = () =>
+    buildChannelRegistryDoc("w1", { general: { name: "General" } });
+  const MOVED = [
+    "reset-initiative",
+    "settings",
+    "create",
+    "roll-npcs",
+    "sort",
+    "delete",
+  ];
+
+  /** Opens the More actions menu. */
+  async function openMenu(
+    utils: ReturnType<typeof renderHeader>,
+  ): Promise<void> {
+    await fireEvent.click(utils.getByLabelText("combatTracker.moreActions"));
+  }
+
+  it("keeps the switcher, the round and Roll all as buttons and moves the rest into one menu button", () => {
+    const c = combat();
+    const a = combat("a");
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c, a),
+      combats: [c, a],
+      short: true,
+    });
+    for (const id of MOVED)
+      expect(utils.queryByTestId("combat-tracker:" + id)).toBeNull();
+    for (const id of ["roll-all", "encounter-next", "encounter", "round"])
+      expect(utils.getByTestId("combat-tracker:" + id)).toBeTruthy();
+    expect(
+      utils
+        .getByLabelText("combatTracker.moreActions")
+        .getAttribute("aria-haspopup"),
+    ).toBe("menu");
+  });
+
+  it("offers every moved control as a menu entry, with delete drawn as danger", async () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c), short: true });
+    await openMenu(utils);
+    for (const id of MOVED)
+      expect(utils.getByTestId("context-menu-item-" + id)).toBeTruthy();
+    expect(utils.getByTestId("context-menu-item-delete").className).toMatch(
+      /danger/,
+    );
+  });
+
+  it("runs each entry's action", async () => {
+    const c = combat();
+    const onCreate = vi.fn();
+    const settingsOpen = vi.fn();
+    const panelsOpen = vi.fn();
+    const rows = [actorRow("npc", null)];
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c, registry()),
+      rows,
+      short: true,
+      onCreate,
+      settingsOpen,
+      panelsOpen,
+    });
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-create"));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-settings"));
+    expect(settingsOpen).toHaveBeenCalledWith("game-settings:panel", "combat");
+    expect(panelsOpen).toHaveBeenCalledWith("game-settings:panel");
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-roll-npcs"));
+    expect(utils.combatApi.calls.roll).toEqual([
+      ["c1", "general", [{ combatant_id: "npc", notation: "1d20" }]],
+    ]);
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-sort"));
+    expect(utils.combatApi.calls.sort).toEqual([["c1"]]);
+  });
+
+  it("keeps the confirmation on Delete and on Reset initiative", async () => {
+    const c = combat();
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      rows: [actorRow("a", null, 3)],
+      short: true,
+    });
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-delete"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    await openMenu(utils);
+    await fireEvent.click(
+      utils.getByTestId("context-menu-item-reset-initiative"),
+    );
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(2));
+    expect(utils.combatApi.calls.deleteCombat).toBeUndefined();
+    expect(utils.combatApi.calls.clearInitiative).toBeUndefined();
+  });
+
+  it("disables every entry but Tracker configuration while busy", async () => {
+    const c = combat();
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      busy: true,
+      short: true,
+    });
+    await openMenu(utils);
+    for (const id of MOVED) {
+      expect(
+        (utils.getByTestId("context-menu-item-" + id) as HTMLButtonElement)
+          .disabled,
+        id,
+      ).toBe(id !== "settings");
+    }
+  });
+
+  it("gives a player Roll all and no menu button", () => {
+    const c = combat();
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      role: "player",
+      short: true,
+    });
+    expect(
+      Array.from(utils.container.querySelectorAll("button")).map(
+        (b) => b.dataset.testid,
+      ),
+    ).toEqual(["combat-tracker:roll-all"]);
+    expect(utils.queryByLabelText("combatTracker.moreActions")).toBeNull();
+  });
+
+  it("a tall panel has no menu button", () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c) });
+    expect(utils.queryByLabelText("combatTracker.moreActions")).toBeNull();
   });
 });

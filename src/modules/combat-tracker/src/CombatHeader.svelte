@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAppContext, confirmDialog, ICONS } from "@shadowcat/ui-kit";
+  import { getAppContext, confirmDialog, ICONS, ContextMenu, RowMenuButton, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { firstChannel, type WireDocument, type CombatEngine } from "@shadowcat/core";
   import { rollTargets, npcRollTargets, type Row } from "./model";
   import IconButton from "./IconButton.svelte";
@@ -22,8 +22,13 @@
     onPick: (combatId: string) => void;
     /** Creates a combat on the viewed scene. */
     onCreate: () => void;
+    /** The panel is short: the secondary controls move into one "More actions" menu so the header stays within two control lines. */
+    short?: boolean;
   }
-  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate }: Props = $props();
+  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate, short = false }: Props = $props();
+
+  /** The open "More actions" menu request, or `null` while it is closed. */
+  let menu = $state<ContextMenuRequest | null>(null);
 
   const ctx = getAppContext();
 
@@ -121,49 +126,99 @@
     ctx.settingsNav.open("game-settings:panel", "combat");
     ctx.panels.open("game-settings:panel");
   }
+
+  /**
+   * Builds the "More actions" menu entries: every GM control except the encounter switcher, the
+   * round counter and Roll all. Each entry runs the handler its full-header button runs, and
+   * inherits the same busy gate.
+   * @returns The entries in display order; empty for a player.
+   * @example
+   * ```
+   * // private function; not part of the public API — read when the "More actions" button is pressed
+   * moreItems();
+   * ```
+   */
+  function moreItems(): ContextMenuItem[] {
+    if (!isGm) return [];
+    const items: ContextMenuItem[] = [
+      { id: "roll-npcs", labelKey: "combatTracker.rollNpcs", icon: "userGear", disabled: busy, action: () => rollFor(npcRollTargets(rows, ctx.selfId)) },
+      { id: "reset-initiative", labelKey: "combatTracker.resetInitiative", icon: "reset", disabled: busy, action: () => void resetInitiative() },
+    ];
+    if (can.sort) items.push({ id: "sort", labelKey: "combatTracker.sort", icon: "list", disabled: busy, action: () => void run(() => ctx.combat.sort(combat.id)) });
+    items.push(
+      { id: "create", labelKey: "combatTracker.createEncounter", icon: "plus", disabled: busy, action: onCreate },
+      { id: "settings", labelKey: "combatTracker.settings", icon: "gear", action: openConfiguration },
+      { id: "delete", labelKey: "combatTracker.delete", icon: "trash", danger: true, disabled: busy, action: () => void deleteEncounter() },
+    );
+    return items;
+  }
 </script>
 
 <header>
-  <div class="line">
-    <span class="slot start">
-      {#if isGm}
-        <IconButton svg={ICONS.reset} label={ctx.t("combatTracker.resetInitiative")} testid="combat-tracker:reset-initiative" disabled={busy} onclick={() => void resetInitiative()} />
-      {/if}
-    </span>
-    <span class="switcher">
-      {#if combats.length > 1}
-        <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.encounterPrev")} testid="combat-tracker:encounter-prev" disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
-      {/if}
-      <span data-testid="combat-tracker:encounter">{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
-      {#if combats.length > 1}
-        <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.encounterNext")} testid="combat-tracker:encounter-next" disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
-      {/if}
-    </span>
-    <span class="slot end">
-      {#if isGm}
-        <IconButton svg={ICONS.gear} label={ctx.t("combatTracker.settings")} testid="combat-tracker:settings" onclick={openConfiguration} />
-      {/if}
-    </span>
-  </div>
-
-  <div class="line">
-    <span class="slot start">
-      {#if isGm}
-        <IconButton svg={ICONS.plus} label={ctx.t("combatTracker.createEncounter")} testid="combat-tracker:create" disabled={busy} onclick={onCreate} />
-        <IconButton svg={ICONS.userGear} label={ctx.t("combatTracker.rollNpcs")} testid="combat-tracker:roll-npcs" disabled={busy} onclick={() => rollFor(npcRollTargets(rows, ctx.selfId))} />
-      {/if}
-    </span>
-    <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
-    <span class="slot end">
-      <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId))} />
-      {#if isGm}
-        {#if can.sort}
-          <IconButton svg={ICONS.list} label={ctx.t("combatTracker.sort")} testid="combat-tracker:sort" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))} />
+  {#if short}
+    <div class="line short">
+      <span class="switcher">
+        {#if combats.length > 1}
+          <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.encounterPrev")} testid="combat-tracker:encounter-prev" disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
         {/if}
-        <IconButton svg={ICONS.trash} label={ctx.t("combatTracker.delete")} testid="combat-tracker:delete" danger disabled={busy} onclick={() => void deleteEncounter()} />
-      {/if}
-    </span>
-  </div>
+        <span data-testid="combat-tracker:encounter">{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
+        {#if combats.length > 1}
+          <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.encounterNext")} testid="combat-tracker:encounter-next" disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
+        {/if}
+      </span>
+      <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
+      <span class="slot end">
+        <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId))} />
+        {#if isGm}
+          <RowMenuButton getItems={moreItems} label={ctx.t("combatTracker.moreActions")} outlined onOpen={(request) => (menu = request)} />
+        {/if}
+      </span>
+    </div>
+    {#if menu}
+      <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
+    {/if}
+  {:else}
+    <div class="line">
+      <span class="slot start">
+        {#if isGm}
+          <IconButton svg={ICONS.reset} label={ctx.t("combatTracker.resetInitiative")} testid="combat-tracker:reset-initiative" disabled={busy} onclick={() => void resetInitiative()} />
+        {/if}
+      </span>
+      <span class="switcher">
+        {#if combats.length > 1}
+          <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.encounterPrev")} testid="combat-tracker:encounter-prev" disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
+        {/if}
+        <span data-testid="combat-tracker:encounter">{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
+        {#if combats.length > 1}
+          <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.encounterNext")} testid="combat-tracker:encounter-next" disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
+        {/if}
+      </span>
+      <span class="slot end">
+        {#if isGm}
+          <IconButton svg={ICONS.gear} label={ctx.t("combatTracker.settings")} testid="combat-tracker:settings" onclick={openConfiguration} />
+        {/if}
+      </span>
+    </div>
+
+    <div class="line">
+      <span class="slot start">
+        {#if isGm}
+          <IconButton svg={ICONS.plus} label={ctx.t("combatTracker.createEncounter")} testid="combat-tracker:create" disabled={busy} onclick={onCreate} />
+          <IconButton svg={ICONS.userGear} label={ctx.t("combatTracker.rollNpcs")} testid="combat-tracker:roll-npcs" disabled={busy} onclick={() => rollFor(npcRollTargets(rows, ctx.selfId))} />
+        {/if}
+      </span>
+      <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
+      <span class="slot end">
+        <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={() => rollFor(rollTargets(rows, isGm ? "gm" : "player", ctx.selfId))} />
+        {#if isGm}
+          {#if can.sort}
+            <IconButton svg={ICONS.list} label={ctx.t("combatTracker.sort")} testid="combat-tracker:sort" disabled={busy} onclick={() => void run(() => ctx.combat.sort(combat.id))} />
+          {/if}
+          <IconButton svg={ICONS.trash} label={ctx.t("combatTracker.delete")} testid="combat-tracker:delete" danger disabled={busy} onclick={() => void deleteEncounter()} />
+        {/if}
+      </span>
+    </div>
+  {/if}
 
   <div class="line meta">
     <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
@@ -225,52 +280,15 @@
     overflow-wrap: anywhere;
   }
 
-  // A short panel (the container is CombatTrackerPanel's size container) packs the two control
-  // lines into one wrapping flow in DOM order, with a tight gap, so the header takes three 44px
-  // lines instead of four: the lines and their slots drop out of the box tree and every control
-  // becomes a direct flex item of the header. The turn and notation line keeps its own full-width
-  // row. Keep the threshold above the dock height at which the header, one 44px row and the
-  // bottom bar stop fitting.
-  @container combat-tracker (max-height: 22.5rem) {
-    header {
-      flex-flow: row wrap;
-      align-items: center;
-      gap: var(--space-1);
-    }
+  // The short layout is one wrapping line: the switcher, the round counter and the Roll all and
+  // "More actions" buttons wrap onto a second line when the dock is narrow.
+  .short {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
 
-    .line,
-    .slot,
-    .switcher {
-      display: contents;
-    }
-
-    // The encounter label and the round counter wrap onto tight lines inside one 44px line, so the
-    // previous and next arrows, the label and the first controls share the first flow line and the
-    // rest, with the round counter, share the second: two encounters still take three 44px lines
-    // in a 288px dock.
-    .round,
-    .switcher > span {
-      line-height: 1.2;
-      text-align: center;
-    }
-
-    // Caption-size text in a 3rem box: the word "Combat" fits one line, so the counter takes two lines
-    // inside one 44px line.
-    .round {
-      max-width: 3rem;
-      font-size: var(--font-size-caption);
-      font-weight: normal;
-      line-height: 1;
-    }
-
-    .switcher > span {
-      max-width: 6em;
-      font-size: var(--font-size-label);
-    }
-
-    .meta {
-      display: grid;
-      flex: 1 1 100%;
+    .slot.end {
+      margin-inline-start: auto;
     }
   }
 

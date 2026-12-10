@@ -616,6 +616,7 @@ export const en: Messages = {
   "combatTracker.menuReroll": "Re-roll initiative",
   "combatTracker.menuRemove": "Remove combatant",
   "combatTracker.rowActions": "Combatant actions",
+  "combatTracker.moreActions": "More actions",
   "combatTracker.removeTitle": "Remove this combatant?",
   "combatTracker.removeBody": "The combatant leaves the encounter.",
   "combatTracker.unnamed": "Unnamed",

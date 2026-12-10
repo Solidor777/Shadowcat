@@ -29,6 +29,9 @@
     turn: string | null;
   };
 
+  /** Panel height, in rem, at or below which the header moves its secondary controls into a "More actions" menu. At this height the full header, one 44px row and the bottom bar stop fitting. */
+  const SHORT_PANEL_REM = 22.5;
+
   const ctx = getAppContext();
 
   // Reactive bridge: every reactive read below calls subscribe() so it re-resolves once the
@@ -287,6 +290,26 @@
     if (rowRect.top < bodyRect.top || rowRect.bottom > bodyRect.bottom) body.scrollTop += rowRect.top - bodyRect.top;
   });
 
+  /** The panel root, whose height decides the header layout. */
+  let rootEl = $state<HTMLElement | null>(null);
+  /** Whether the panel is shorter than {@link SHORT_PANEL_REM}; the header then moves its secondary controls into a menu. */
+  let short = $state(false);
+  // A CSS container query cannot move buttons into a menu, so the panel's own height is observed
+  // and compared with the threshold converted through the root font size.
+  $effect(() => {
+    const root = rootEl;
+    if (root === null || typeof ResizeObserver === "undefined") return;
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const update = (height: number): void => {
+      // A zero height is a hidden or unmeasured panel, which keeps the full header.
+      short = height > 0 && height <= SHORT_PANEL_REM * remPx;
+    };
+    update(root.getBoundingClientRect().height);
+    const observer = new ResizeObserver((entries) => update(entries[0].contentRect.height));
+    observer.observe(root);
+    return () => observer.disconnect();
+  });
+
   /** The row list element, for the arrow-key group. */
   let listEl = $state<HTMLElement | null>(null);
   // The row list is one Tab stop: arrow keys move between the rows' name buttons.
@@ -297,7 +320,7 @@
   });
 </script>
 
-<section class="combat-tracker" class:compact aria-label={ctx.t("combatTracker.title")}>
+<section class="combat-tracker" class:compact bind:this={rootEl} aria-label={ctx.t("combatTracker.title")}>
   <h2 class="panel-title">{ctx.t("combatTracker.title")}</h2>
   {#if frozen}
     <p role="status" data-testid="combat-tracker:paused" title={ctx.t("combatTracker.paused")}>{ctx.t("combatTracker.paused")}</p>
@@ -305,7 +328,7 @@
 
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} {short} />
     <div class="body" bind:this={bodyEl} use:scrollFade>
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}
@@ -338,10 +361,6 @@
     // Fills the dock so the header and bottom bar stay in view while only .body scrolls.
     height: 100%;
     min-height: 0;
-    // Named size container: CombatHeader reflows its controls with a container query on this
-    // panel's own height, so a short dock tightens the header while a tall one keeps its layout.
-    // Size containment needs the definite height above.
-    container: combat-tracker / size;
 
     &.compact {
       button,
@@ -354,7 +373,7 @@
   // The scroll region between the header and the bottom bar. The minimum height keeps one 44px row
   // visible when the dock is short, instead of letting the flex column squeeze the rows to nothing.
   // A taller minimum would push the bottom bar out of the dock, so on a short dock CombatHeader
-  // tightens itself to three 44px lines and the header, one row and the bottom bar still fit.
+  // moves its secondary controls into a menu and the header, one row and the bottom bar still fit.
   .body {
     flex: 1 1 auto;
     min-height: var(--input-height-coarse);

@@ -2,7 +2,6 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/svelte";
 import combatTrackerPanelSource from "./CombatTrackerPanel.svelte?raw";
 import iconButtonSource from "./IconButton.svelte?raw";
-import combatHeaderSource from "./CombatHeader.svelte?raw";
 import combatantRowSource from "./CombatantRow.svelte?raw";
 
 /** Minimal fake `MediaQueryList` (mirrors `PanelHost.test.ts`'s own) so `sizeClass()`'s
@@ -51,6 +50,50 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(container.querySelector(".row.compact")).toBeTruthy();
   });
 
+  it("a panel at or below 22.5rem tall renders the More actions menu, a taller one the full header", async () => {
+    const store = new DocumentStore();
+    const combatEngine = newCombatEngine("scene-1");
+    combatEngine.active = true;
+    const combat = buildCombatDoc("w1", combatEngine, "c1");
+    store.applyCommand({
+      seq: 1,
+      world_id: "w1",
+      author: "x",
+      ts: 0,
+      ops: [{ op: "create", doc: combat }],
+    });
+    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    try {
+      for (const [height, short] of [
+        [360, true],
+        [361, false],
+      ] as const) {
+        spy.mockImplementation(() => ({ height }) as DOMRect);
+        const utils = render(CombatTrackerPanel, {
+          props: { badge: new TurnBadge() },
+          context: setAppContextForTest({
+            store,
+            documents: store,
+            combat: fakeCombatApi(store, { role: "gm" }),
+            viewedSceneId: "scene-1",
+            role: "gm",
+          }),
+        });
+        await vi.waitFor(() =>
+          expect(
+            utils.queryByLabelText("combatTracker.moreActions") !== null,
+          ).toBe(short),
+        );
+        expect(utils.queryByTestId("combat-tracker:delete") === null).toBe(
+          short,
+        );
+        cleanup();
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("every button/input carries the 44px coarse-target rule in the compact branch of each component's own styles", () => {
     for (const source of [combatTrackerPanelSource, combatantRowSource]) {
       const ruleMatch = source.match(/&\.compact\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/);
@@ -79,18 +122,8 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(combatantRowSource).toMatch(/\n {4}input\s*\{[^{}]*-webkit-user-select:\s*text;[^{}]*user-select:\s*text/);
   });
 
-  it("the body keeps one 44px row, and the panel is the size container the header's short-dock query reads", () => {
+  it("the body keeps one 44px row", () => {
     expect(combatTrackerPanelSource).toMatch(/\.body\s*\{[^{}]*min-height:\s*var\(--input-height-coarse\)/);
-    expect(combatTrackerPanelSource).toMatch(/container:\s*combat-tracker\s*\/\s*size/);
-  });
-
-  it("a short panel packs the header's control lines into one wrapping flow, keeping the turn line on its own row", () => {
-    const query = combatHeaderSource.match(/@container combat-tracker \(max-height:\s*[\d.]+rem\)\s*\{([\s\S]*?)\n {2}\}\n/)?.[1] ?? "";
-    expect(query).toMatch(/header\s*\{[^{}]*flex-flow:\s*row wrap/);
-    expect(query).toMatch(/\.line,\s*\.slot,\s*\.switcher\s*\{[^{}]*display:\s*contents/);
-    expect(query).toMatch(/\.round\s*\{[^{}]*max-width:\s*3rem/);
-    expect(query).toMatch(/\.switcher > span\s*\{[^{}]*max-width:\s*6em/);
-    expect(query).toMatch(/\.meta\s*\{[^{}]*display:\s*grid;[^{}]*flex:\s*1 1 100%/);
   });
 
   it("the icon button holds a 44px tap area on every pointer", () => {
