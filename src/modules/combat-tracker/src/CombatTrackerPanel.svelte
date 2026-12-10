@@ -304,8 +304,10 @@
   // needs one row, else the whole panel scrolls as one column. Each comparison adds the other
   // in-flow children (the paused notice, the bottom bar) and the gaps between them. The inputs are
   // the panel's own box, the two width-dependent copies and children that do not depend on the
-  // layout, so choosing a layout never changes what the next comparison reads. The first read and every observer
-  // callback run the same comparison.
+  // layout, so the comparison reads the same inputs in every layout. The one exception is the scroll
+  // bar the column layout adds: it narrows the width the header
+  // copies measure at, which keeps or raises their heights, so the column keeps itself and never
+  // reverses itself. The first read and every observer callback run the same comparison.
   $effect(() => {
     const root = rootEl;
     const fullHeight = fullHeaderHeight;
@@ -329,9 +331,9 @@
       let count = 1;
       for (const child of root.children) {
         const childStyle = getComputedStyle(child);
-        // The header frame is counted by the header copies' heights; hidden children take no space; the transient
-        // busy indicator is skipped so an intent in flight does not flip the layout.
-        if (child.classList.contains("header-frame") || child.tagName === "SPAN" || childStyle.display === "none") continue;
+        // The header frame is counted by the header copies' heights; hidden and out-of-flow children (the
+        // busy indicator) take no space.
+        if (child.classList.contains("header-frame") || childStyle.position === "absolute" || childStyle.display === "none") continue;
         if (child.classList.contains("body")) {
           rowHeight = parseFloat(childStyle.minHeight) || 0;
           others += rowHeight;
@@ -388,7 +390,7 @@
   {:else}
     <p>{ctx.t("combatTracker.noCombatPlayer")}</p>
   {/if}
-  {#if busy}<span aria-hidden="true">{ctx.t("combatTracker.busy")}</span>{/if}
+  {#if busy}<span class="busy" aria-hidden="true">{ctx.t("combatTracker.busy")}</span>{/if}
 </section>
 
 <style lang="scss">
@@ -399,8 +401,10 @@
     color: var(--text-primary);
     // Fills the dock so the header and bottom bar stay in view while only .body scrolls. The root
     // itself scrolls only in the column layout, when nothing else fits. The scroll bar that layout
-    // adds only narrows the width the header copies measure at, which never makes them shorter, so
-    // entering the column keeps it and leaving it measures at the full width.
+    // adds narrows the width the header copies measure at, which keeps or raises their heights, so
+    // the column layout keeps itself and leaving it measures at the full width. The root is the
+    // positioning context of the out-of-flow busy indicator.
+    position: relative;
     height: 100%;
     min-height: 0;
     overflow-y: auto;
@@ -424,6 +428,17 @@
         min-height: 44px;
       }
     }
+  }
+
+  // The busy text is read by assistive technology only and takes no space, so it never changes the
+  // layout the fit decision measures.
+  .busy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   // The scroll region between the header and the bottom bar. The minimum height keeps one 44px row

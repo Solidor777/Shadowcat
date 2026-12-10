@@ -397,7 +397,8 @@
 
   // The turn label and the roll notation share one line under the two reference rows, so the
   // header stays short enough for the rows to show in a short dock.
-  // The turn label takes its own line when the notation field does not fit beside it.
+  // The turn label shares the row with the notation field and wraps beside it; it takes its own
+  // line only when less than its minimum width is left beside the field.
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -405,8 +406,8 @@
   }
 
   .turn {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 4em;
     overflow-wrap: anywhere;
   }
 
