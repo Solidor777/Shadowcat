@@ -407,9 +407,11 @@
   // The turn label and the roll notation share one line under the two reference rows, so the
   // header stays short enough for the rows to show in a short dock.
   // The turn label takes its own line when it and the notation field do not fit one line. Its
-  // flex basis is zero and its minimum width is 8em, so the wrap decision depends on that minimum
-  // and not on the name's length: a long name sits beside Notation, wrapping within its two lines,
-  // down to the width where 8em and Notation no longer fit; below that the label has the line to itself.
+  // flex basis is zero and its minimum width is 4em (about two short words), so the wrap decision
+  // depends on that minimum and not on the name's length: a typical label or a long name sits beside
+  // Notation, wrapping within its two lines, down to the width where 4em and Notation no longer fit
+  // (about 257px); below that the label has the line to itself. Narrowing the header therefore only
+  // ever adds a line to the label's row, so the header never gets shorter as it gets narrower there.
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -421,7 +423,7 @@
   // reads it on the current-turn row, which wraps the name in full and is scrolled into view.
   .turn {
     flex: 1 1 0;
-    min-width: 8em;
+    min-width: 4em;
     // Two tight lines are shorter than the 44px notation field they sit beside, so a two-line name
     // adds nothing to the header's height.
     line-height: var(--line-height-tight);

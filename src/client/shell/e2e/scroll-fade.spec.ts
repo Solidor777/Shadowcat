@@ -75,6 +75,27 @@ test.describe("the combat tracker on an Android tablet", () => {
     if (!bar || !slotBox) throw new Error("the bottom bar or panel slot has no box");
     expect(bar.y + bar.height, "the bottom bar is inside the panel slot, not pushed below it").toBeLessThanOrEqual(slotBox.y + slotBox.height);
   });
+
+  test("a started combat's tracker and bottom bar have no horizontal overflow in the tablet dock", async ({ page, account }) => {
+    await enterFreshWorld(page, "Started Combat World", account);
+    await page.getByTestId("launcher-trigger").click();
+    await page.getByTestId("launcher-item-combat-tracker:panel").click();
+    await page.getByTestId("combat-tracker:create").click();
+    await page.getByRole("button", { name: "Add event" }).click();
+    await page.getByLabel("Event name", { exact: true }).fill("Mock Trap Trigger");
+    await page.getByTestId("combat-tracker:add-event").click();
+    await page.getByTestId("combat-tracker:start").click();
+    const end = page.getByTestId("combat-tracker:end");
+    await expect(end).toBeVisible();
+    const tracker = page.locator(".combat-tracker");
+    const bar = tracker.getByTestId("combat-tracker:bottom-bar");
+    expect(await tracker.evaluate((el) => el.scrollWidth - el.clientWidth), "nothing in the started tracker is cut at its right edge").toBeLessThanOrEqual(0);
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth), "the started bottom bar does not overflow its own width").toBeLessThanOrEqual(0);
+    const dock = await page.locator(".panel-slot").filter({ has: tracker }).boundingBox();
+    const barBox = await bar.boundingBox();
+    if (!dock || !barBox) throw new Error("the panel slot or the bottom bar has no box");
+    expect(barBox.x + barBox.width, "the bottom bar's right edge is inside the panel slot").toBeLessThanOrEqual(dock.x + dock.width + 1);
+  });
 });
 
 test.describe("a panel on a wide desktop", () => {
