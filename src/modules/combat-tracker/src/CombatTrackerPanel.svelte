@@ -304,9 +304,7 @@
   // needs one row, else the whole panel scrolls as one column. Each comparison adds the other
   // in-flow children (the paused notice, the bottom bar) and the gaps between them. The inputs are
   // the panel's own box, the two width-dependent copies and children that do not depend on the
-  // layout, so choosing a layout never changes what the next comparison reads. The scroll bar the
-  // column layout adds is always reserved (scrollbar-gutter on the root), so the width the copies
-  // and the bottom bar lay out at is the same in every layout. The first read and every observer
+  // layout, so choosing a layout never changes what the next comparison reads. The first read and every observer
   // callback run the same comparison.
   $effect(() => {
     const root = rootEl;
@@ -400,12 +398,12 @@
     gap: var(--gap-row);
     color: var(--text-primary);
     // Fills the dock so the header and bottom bar stay in view while only .body scrolls. The root
-    // itself scrolls only in the column layout, when nothing else fits; its scroll bar space is
-    // always reserved so the layout measurements read the same width in every layout.
+    // itself scrolls only in the column layout, when nothing else fits. The scroll bar that layout
+    // adds only narrows the width the header copies measure at, which never makes them shorter, so
+    // entering the column keeps it and leaving it measures at the full width.
     height: 100%;
     min-height: 0;
     overflow-y: auto;
-    scrollbar-gutter: stable;
 
     // The column layout: every child keeps its natural height and the rows region stops being a
     // scroll region, so the header, the rows and the bottom bar scroll together.

@@ -444,6 +444,47 @@ describe("CombatTrackerPanel current-turn scroll", () => {
     store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
     await vi.waitFor(() => expect(scrollTop).toBe(100));
   });
+
+  it("scrolls the panel root, not the rows region, when the tracker is one scrolling column", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a", "b"];
+    (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "x", ts: 0,
+      ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) }],
+    });
+    // jsdom has no layout: a 100px panel cannot hold the 100px short header plus the 44px bottom bar, so the column layout is chosen.
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("combat-tracker")) return { top: 100, bottom: 200, height: 100 } as DOMRect;
+      if (this.classList.contains("short-probe")) return { height: 100 } as DOMRect;
+      if (this.classList.contains("probe")) return { height: 200 } as DOMRect;
+      if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
+      return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    });
+    try {
+      const { container } = render(CombatTrackerPanel, {
+        props: { badge: new TurnBadge() },
+        context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+      });
+      const root = container.querySelector("section.combat-tracker") as HTMLElement;
+      const body = container.querySelector(".body") as HTMLElement;
+      await vi.waitFor(() => expect(root.classList.contains("column")).toBe(true));
+      let rootScroll = 0;
+      let bodyScroll = 0;
+      Object.defineProperty(root, "scrollTop", { get: () => rootScroll, set: (v: number) => (rootScroll = v) });
+      Object.defineProperty(body, "scrollTop", { get: () => bodyScroll, set: (v: number) => (bodyScroll = v) });
+      const [, rowB] = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
+      rowB.getBoundingClientRect = () => ({ top: 300 - rootScroll, bottom: 385 - rootScroll }) as DOMRect;
+
+      store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
+      await vi.waitFor(() => expect(rootScroll).toBe(200));
+      expect(bodyScroll).toBe(0);
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
 });
 
 describe("CombatTrackerPanel row menu", () => {

@@ -39,16 +39,16 @@
   // depend on which layout is showing, so the reported heights cannot change when the layout switches.
   $effect(() => {
     const full = probeEl;
-    const short = shortProbeEl;
-    if (full === null || short === null || typeof ResizeObserver === "undefined") return;
+    const compactProbe = shortProbeEl;
+    if (full === null || compactProbe === null || typeof ResizeObserver === "undefined") return;
     const update = (): void => {
       fullHeight = full.getBoundingClientRect().height;
-      shortHeight = short.getBoundingClientRect().height;
+      shortHeight = compactProbe.getBoundingClientRect().height;
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(full);
-    observer.observe(short);
+    observer.observe(compactProbe);
     return () => observer.disconnect();
   });
 
@@ -397,11 +397,15 @@
 
   // The turn label and the roll notation share one line under the two reference rows, so the
   // header stays short enough for the rows to show in a short dock.
+  // The turn label takes its own line when the notation field does not fit beside it.
   .meta {
-    grid-template-columns: 1fr auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
   }
 
   .turn {
+    flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
   }

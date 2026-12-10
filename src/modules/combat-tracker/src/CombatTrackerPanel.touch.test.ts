@@ -207,11 +207,6 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(combatTrackerPanelSource).toMatch(/\.body\s*\{[^{}]*min-height:\s*var\(--input-height-coarse\)/);
   });
 
-  it("the root scrolls with a reserved gutter and the column layout makes the body take its natural height", () => {
-    expect(combatTrackerPanelSource).toMatch(/\.combat-tracker\s*\{[^]*?overflow-y:\s*auto;\s*scrollbar-gutter:\s*stable/);
-    expect(combatTrackerPanelSource).toMatch(/&\.column\s*\{[^]*?\.body\s*\{[^{}]*flex:\s*none;[^{}]*overflow:\s*visible/);
-  });
-
   it("the icon button holds a 44px tap area on every pointer", () => {
     expect(iconButtonSource).toMatch(/min-width:\s*var\(--input-height-coarse\)/);
     expect(iconButtonSource).toMatch(/min-height:\s*var\(--input-height-coarse\)/);
