@@ -112,6 +112,17 @@ describe("CombatHeader visibility", () => {
     expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
   });
 
+  it("the short-layout measuring copy is inert, carries no test ids or names and holds the same buttons as the live short header", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c), short: true });
+    const probe = container.querySelector(".short-probe")?.closest(".probe-clip");
+    expect(probe?.getAttribute("aria-hidden")).toBe("true");
+    expect(probe?.hasAttribute("inert")).toBe(true);
+    expect(probe?.querySelectorAll("[data-testid]").length).toBe(0);
+    for (const button of Array.from(probe?.querySelectorAll("button") ?? [])) expect(button.getAttribute("aria-label")).toBe("");
+    expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
+  });
+
   it("a player sees the round, the encounter label, the turn label, the notation field and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });

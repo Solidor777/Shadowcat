@@ -50,7 +50,7 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(container.querySelector(".row.compact")).toBeTruthy();
   });
 
-  it("the header follows whether the full header fits at the panel's width, live and in both directions, and the menu closes on a switch", async () => {
+  it("the layout follows what fits the panel: full header with two rows, menu header with one row, else one scrolling column, live and in both directions, and the menu closes on a switch", async () => {
     const store = new DocumentStore();
     const combatEngine = newCombatEngine("scene-1");
     combatEngine.active = true;
@@ -62,10 +62,12 @@ describe("CombatTrackerPanel compact sizing", () => {
       ts: 0,
       ops: [{ op: "create", doc: combat }],
     });
-    // Needed height = probe + the rows region's 44px minimum + the 44px bottom bar + the
-    // 0px-high title + 3 gaps of 12px.
+    // Other children = the rows region's 44px minimum + the 44px bottom bar + the 0px-high title,
+    // with 3 gaps of 12px. The full layout needs its copy + those + one more 44px row and a gap;
+    // the menu layout needs its copy + those; below that the panel scrolls as one column.
     let panelHeight = 400;
     let probeHeight = 200;
+    let shortProbeHeight = 100;
     const observers = new Set<() => void>();
     class FakeResizeObserver {
       callback: () => void;
@@ -82,6 +84,7 @@ describe("CombatTrackerPanel compact sizing", () => {
     globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
     const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this.classList.contains("combat-tracker")) return { height: panelHeight } as DOMRect;
+      if (this.classList.contains("short-probe")) return { height: shortProbeHeight } as DOMRect;
       if (this.classList.contains("probe")) return { height: probeHeight } as DOMRect;
       if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
       return { height: 0 } as DOMRect;
@@ -114,22 +117,40 @@ describe("CombatTrackerPanel compact sizing", () => {
         }),
       });
       const isShort = (): boolean => utils.queryByLabelText("combatTracker.moreActions") !== null;
+      const isColumn = (): boolean => utils.container.querySelector("section.combat-tracker")?.classList.contains("column") ?? false;
       await vi.waitFor(() => expect(utils.getByTestId("combat-tracker:delete")).toBeTruthy());
       expect(isShort()).toBe(false);
-      // The panel height against the full header that is 200px high: 324px is the exact fit.
-      for (const [next, short] of [
-        [323, true],
-        [324, false],
-        [100, true],
-        [1000, false],
+      expect(isColumn()).toBe(false);
+      // The full header is 200px and the menu header 100px: 380px is the exact fit of the full
+      // header with two rows, 224px the exact fit of the menu header with one row.
+      for (const [next, short, column] of [
+        [379, true, false],
+        [380, false, false],
+        [224, true, false],
+        [223, true, true],
+        [100, true, true],
+        [1000, false, false],
+        [223, true, true],
+        [224, true, false],
+        [380, false, false],
       ] as const) {
         panelHeight = next;
         resized();
         await vi.waitFor(() => expect(isShort()).toBe(short));
+        expect(isColumn()).toBe(column);
         expect(utils.queryByTestId("combat-tracker:delete") === null).toBe(short);
       }
+      // The menu header's own height decides the column: a 120px copy needs 244px.
+      panelHeight = 243;
+      shortProbeHeight = 120;
+      resized();
+      await vi.waitFor(() => expect(isColumn()).toBe(true));
+      panelHeight = 244;
+      resized();
+      await vi.waitFor(() => expect(isColumn()).toBe(false));
+      shortProbeHeight = 100;
       // The same panel height fits a wider tracker's shorter full header (150px) and not a narrow one's (200px).
-      panelHeight = 300;
+      panelHeight = 340;
       probeHeight = 150;
       resized();
       await vi.waitFor(() => expect(isShort()).toBe(false));
@@ -144,6 +165,7 @@ describe("CombatTrackerPanel compact sizing", () => {
       panelHeight = 200;
       resized();
       await vi.waitFor(() => expect(isShort()).toBe(true));
+      expect(isColumn()).toBe(true);
       expect(utils.queryByTestId("context-menu-item-create")).toBeNull();
     } finally {
       cleanup();
@@ -183,6 +205,11 @@ describe("CombatTrackerPanel compact sizing", () => {
 
   it("the body keeps one 44px row", () => {
     expect(combatTrackerPanelSource).toMatch(/\.body\s*\{[^{}]*min-height:\s*var\(--input-height-coarse\)/);
+  });
+
+  it("the root scrolls with a reserved gutter and the column layout makes the body take its natural height", () => {
+    expect(combatTrackerPanelSource).toMatch(/\.combat-tracker\s*\{[^]*?overflow-y:\s*auto;\s*scrollbar-gutter:\s*stable/);
+    expect(combatTrackerPanelSource).toMatch(/&\.column\s*\{[^]*?\.body\s*\{[^{}]*flex:\s*none;[^{}]*overflow:\s*visible/);
   });
 
   it("the icon button holds a 44px tap area on every pointer", () => {

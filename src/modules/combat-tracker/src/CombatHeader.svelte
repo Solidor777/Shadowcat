@@ -26,22 +26,29 @@
     short?: boolean;
     /** The border-box height, in px, the full layout takes at the header's current width, reported from a hidden measuring copy that is rendered in both layouts; `0` before the first measurement. */
     fullHeight?: number;
+    /** The border-box height, in px, the short layout takes at the header's current width, reported from a second hidden measuring copy that is rendered in both layouts; `0` before the first measurement. */
+    shortHeight?: number;
   }
-  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate, short = false, fullHeight = $bindable(0) }: Props = $props();
+  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate, short = false, fullHeight = $bindable(0), shortHeight = $bindable(0) }: Props = $props();
 
-  /** The measuring copy's inner element, whose natural height is the full layout's height at the header's width. */
+  /** The full-layout measuring copy's inner element, whose natural height is the full layout's height at the header's width. */
   let probeEl = $state<HTMLElement | null>(null);
-  // The copy is laid out at the header's width in either layout and its content does not depend on
-  // which layout is showing, so the reported height cannot change when the layout switches.
+  /** The short-layout measuring copy's inner element, whose natural height is the short layout's height at the header's width. */
+  let shortProbeEl = $state<HTMLElement | null>(null);
+  // Both copies are laid out at the header's width in either layout and their content does not
+  // depend on which layout is showing, so the reported heights cannot change when the layout switches.
   $effect(() => {
-    const probe = probeEl;
-    if (probe === null || typeof ResizeObserver === "undefined") return;
+    const full = probeEl;
+    const short = shortProbeEl;
+    if (full === null || short === null || typeof ResizeObserver === "undefined") return;
     const update = (): void => {
-      fullHeight = probe.getBoundingClientRect().height;
+      fullHeight = full.getBoundingClientRect().height;
+      shortHeight = short.getBoundingClientRect().height;
     };
     update();
     const observer = new ResizeObserver(update);
-    observer.observe(probe);
+    observer.observe(full);
+    observer.observe(short);
     return () => observer.disconnect();
   });
 
@@ -246,6 +253,37 @@
   <span class="turn" data-testid={live ? "combat-tracker:turn" : undefined}>{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
 {/snippet}
 
+{#snippet metaLine(live: boolean)}
+  <div class="line meta">
+    {@render turnLabel(live)}
+    <label class="notation">
+      <span>{ctx.t("combatTracker.notation")}</span>
+      {#if live}
+        <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
+      {:else}
+        <input type="text" tabindex="-1" disabled value={notation} />
+      {/if}
+    </label>
+  </div>
+{/snippet}
+
+{#snippet shortLine(live: boolean)}
+  <div class="line short">
+    {@render switcher(live)}
+    {@render round(live)}
+    <span class="slot end">
+      {@render rollAllButton(live)}
+      {#if isGm}
+        {#if live}
+          <RowMenuButton getItems={moreItems} label={ctx.t("combatTracker.moreActions")} outlined onOpen={(request) => (menu = request)} />
+        {:else}
+          <RowMenuButton getItems={() => []} label="" outlined onOpen={() => {}} />
+        {/if}
+      {/if}
+    </span>
+  </div>
+{/snippet}
+
 {#snippet fullLines(live: boolean)}
   <div class="line">
     <span class="slot start">{@render actionButtons("top-start", live)}</span>
@@ -266,16 +304,7 @@
 <div class="header-frame">
 <header>
   {#if short}
-    <div class="line short">
-      {@render switcher(true)}
-      {@render round(true)}
-      <span class="slot end">
-        {@render rollAllButton(true)}
-        {#if isGm}
-          <RowMenuButton getItems={moreItems} label={ctx.t("combatTracker.moreActions")} outlined onOpen={(request) => (menu = request)} />
-        {/if}
-      </span>
-    </div>
+    {@render shortLine(true)}
     {#if menu}
       <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
     {/if}
@@ -283,26 +312,22 @@
     {@render fullLines(true)}
   {/if}
 
-  <div class="line meta">
-    {@render turnLabel(true)}
-    <label class="notation">
-      <span>{ctx.t("combatTracker.notation")}</span>
-      <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
-    </label>
-  </div>
+  {@render metaLine(true)}
 </header>
 
 <!-- A hidden, inert copy of the full layout at this header's width; its height is reported as fullHeight. The zero-height clip keeps it out of the scrollable overflow of the dock. -->
 <div class="probe-clip" aria-hidden="true" inert>
   <div class="probe" bind:this={probeEl}>
     {@render fullLines(false)}
-    <div class="line meta">
-      {@render turnLabel(false)}
-      <label class="notation">
-        <span>{ctx.t("combatTracker.notation")}</span>
-        <input type="text" tabindex="-1" disabled value={notation} />
-      </label>
-    </div>
+    {@render metaLine(false)}
+  </div>
+</div>
+
+<!-- The same for the short layout; its height is reported as shortHeight. -->
+<div class="probe-clip" aria-hidden="true" inert>
+  <div class="probe short-probe" bind:this={shortProbeEl}>
+    {@render shortLine(false)}
+    {@render metaLine(false)}
   </div>
 </div>
 </div>
