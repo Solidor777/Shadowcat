@@ -208,6 +208,9 @@
     return list;
   });
 
+  /** Whether the full header draws its first control line: only when the switcher or a top-line action has something to show, so a player with one encounter has no empty line. */
+  const hasTopLine = $derived(multiple || actions.some((a) => a.area === "top-start" || a.area === "top-end"));
+
   /**
    * Builds the "More actions" menu entries from {@link actions}, so each entry runs the handler and
    * takes the gating its full-header button has.
@@ -289,11 +292,13 @@
 {/snippet}
 
 {#snippet fullLines(live: boolean)}
-  <div class="line">
-    <span class="slot start">{@render actionButtons("top-start", live)}</span>
-    {@render switcher(live)}
-    <span class="slot end">{@render actionButtons("top-end", live)}</span>
-  </div>
+  {#if hasTopLine}
+    <div class="line">
+      <span class="slot start">{@render actionButtons("top-start", live)}</span>
+      {@render switcher(live)}
+      <span class="slot end">{@render actionButtons("top-end", live)}</span>
+    </div>
+  {/if}
 
   <div class="line">
     <span class="slot start">{@render actionButtons("bottom-start", live)}</span>
@@ -401,7 +406,10 @@
 
   // The turn label and the roll notation share one line under the two reference rows, so the
   // header stays short enough for the rows to show in a short dock.
-  // The turn label takes its own line when the notation field does not fit beside it.
+  // The turn label takes its own line when it and the notation field do not fit one line. Its
+  // flex basis is zero and its minimum width is 8em, so the wrap decision depends on that minimum
+  // and not on the name's length: a long name sits beside Notation, wrapping within its two lines,
+  // down to the width where 8em and Notation no longer fit; below that the label has the line to itself.
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -412,8 +420,11 @@
   // assistive technology reads all of it; a pointer user reads it on the title, and a touch user
   // reads it on the current-turn row, which wraps the name in full and is scrolled into view.
   .turn {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 8em;
+    // Two tight lines are shorter than the 44px notation field they sit beside, so a two-line name
+    // adds nothing to the header's height.
+    line-height: var(--line-height-tight);
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;

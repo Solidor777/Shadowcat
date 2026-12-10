@@ -17,6 +17,9 @@ afterEach(() => {
   vi.mocked(confirmDialog).mockReset();
 });
 
+/** A translator that keeps the parameters in its output, so a test can read the values a label is built from. */
+const paramsTranslator = (key: string, params?: Record<string, string | number>): string => (params ? `${key}:${JSON.stringify(params)}` : key);
+
 function combat(id = "c1", active = false, round = 0): WireDocument {
   const engine = newCombatEngine("scene-1");
   engine.active = active;
@@ -61,6 +64,8 @@ function renderHeader(opts: {
   panelsOpen?: (id: string) => void;
   notify?: (m: string, level?: string) => void;
   short?: boolean;
+  /** Replaces the identity translator, so a test can assert the parameters a label is built from. */
+  t?: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const combatApi = fakeCombatApi(opts.store, { role: opts.role ?? "gm" });
   const utils = render(CombatHeader, {
@@ -84,6 +89,7 @@ function renderHeader(opts: {
       role: opts.role ?? "gm",
       selfId: opts.selfId,
       notify: opts.notify as never,
+      ...(opts.t ? { t: opts.t as never } : {}),
       settingsNav: opts.settingsOpen ? ({ open: opts.settingsOpen } as never) : undefined,
       panels: opts.panelsOpen ? ({ open: opts.panelsOpen } as never) : undefined,
     }),
@@ -150,6 +156,19 @@ describe("CombatHeader visibility", () => {
     (c.engine as { turn: string | null }).turn = null;
     const gmNone = renderHeader({ combat: c, store: seeded(c), rows: [] });
     expect(gmNone.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.noTurn");
+  });
+
+  it("a player with one encounter has no empty first control line, and a player with several has the switcher line", () => {
+    const a = combat("a");
+    const b = combat("b");
+    const one = renderHeader({ combat: a, store: seeded(a), role: "player", combats: [a] });
+    expect(one.container.querySelectorAll("header .line").length).toBe(2);
+    cleanup();
+    const several = renderHeader({ combat: a, store: seeded(a, b), role: "player", combats: [a, b] });
+    expect(several.container.querySelectorAll("header .line").length).toBe(3);
+    cleanup();
+    const gm = renderHeader({ combat: a, store: seeded(a), combats: [a] });
+    expect(gm.container.querySelectorAll("header .line").length).toBe(3);
   });
 
   it("a player's Roll all rolls only their own combatants with the shared notation", async () => {
@@ -232,11 +251,11 @@ describe("CombatHeader encounter switcher", () => {
   it("shows the position without the word Encounter and names it 'Encounter n of m' for assistive technology and hover", () => {
     const a = combat("a");
     const b = combat("b");
-    const { getByTestId, getByRole } = renderHeader({ combat: b, store: seeded(a, b), combats: [a, b] });
-    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounterPosition");
+    const { getByTestId, getByRole } = renderHeader({ combat: b, store: seeded(a, b), combats: [a, b], t: paramsTranslator });
+    expect(getByTestId("combat-tracker:encounter").textContent).toBe('combatTracker.encounterPosition:{"n":2,"m":2}');
     const group = getByRole("group");
-    expect(group.getAttribute("aria-label")).toBe("combatTracker.encounter");
-    expect(group.getAttribute("title")).toBe("combatTracker.encounter");
+    expect(group.getAttribute("aria-label")).toBe('combatTracker.encounter:{"n":2,"m":2}');
+    expect(group.getAttribute("title")).toBe('combatTracker.encounter:{"n":2,"m":2}');
     expect(group.contains(getByTestId("combat-tracker:encounter"))).toBe(true);
   });
 
@@ -346,7 +365,7 @@ describe("CombatHeader rolls", () => {
     ]);
   });
 
-  it("Roll all NPCs rolls only combatants no player owns", async () => {
+  it("Roll NPCs rolls only combatants no player owns", async () => {
     const c = combat();
     const rows = [actorRow("npc", null), actorRow("pc", "u1")];
     const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry()), rows });
@@ -552,9 +571,10 @@ describe("CombatHeader turn label", () => {
     engine.turn = "row-1";
     const c = buildCombatDoc("w1", engine, "c1");
     const row = { ...actorRow("row-1", null), name: LONG };
-    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), rows: [row] });
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), rows: [row], t: paramsTranslator });
     const label = getByTestId("combat-tracker:turn");
-    expect(label.textContent).toBe("combatTracker.turnOf");
-    expect(label.getAttribute("title")).toBe("combatTracker.turnOf");
+    const expected = `combatTracker.turnOf:{"name":"${LONG}"}`;
+    expect(label.textContent).toBe(expected);
+    expect(label.getAttribute("title")).toBe(expected);
   });
 });

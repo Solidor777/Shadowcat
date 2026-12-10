@@ -26,7 +26,7 @@ contributes into. Internally: a pure layout tree with a `LayoutOp` reducer, an
 - `CompactSwitcher.svelte` — narrow-viewport panel switcher.
 - `PanelMenu.svelte` — per-panel menu (float, minimize, pop out).
 
-## Short screens
+## Default right dock
 
 In the default layout, when the right zone has a group of panels with no named `group` (chat, actors, combat) beside other groups, that main group takes two thirds of the zone's height (`MAIN_GROUP_SHARE`) and the other groups share the remaining third equally. The portrait shape and every saved layout are unchanged.
 
