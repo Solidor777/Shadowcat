@@ -28,7 +28,7 @@ contributes into. Internally: a pure layout tree with a `LayoutOp` reducer, an
 
 ## Short screens
 
-In the default layout, when the viewport is shorter than `SHORT_SCREEN_HEIGHT` (700 px) and the right zone has a group of panels with no named `group` (chat, actors, combat) beside other groups, that main group takes two thirds of the zone's height (`SHORT_SCREEN_MAIN_GROUP_SHARE`) and the other groups share the remaining third equally. Taller viewports, the portrait shape and every saved layout are unchanged.
+In the default layout, when the right zone has a group of panels with no named `group` (chat, actors, combat) beside other groups, that main group takes two thirds of the zone's height (`MAIN_GROUP_SHARE`) and the other groups share the remaining third equally. The portrait shape and every saved layout are unchanged.
 
 ## Stacking
 

@@ -124,6 +124,31 @@ test("three launcher panels each keep at least 300px of content height at 1366x7
   expect(stage.width / LAPTOP_VIEWPORT.width).toBeGreaterThan(0.6);
 });
 
+// The right dock gives the Chat/Combat group two thirds of its height, so the combat list has room,
+// and the Options group above it still holds the tallest fixed-size tool options (the place tool's)
+// without scrolling.
+test("the Chat group takes two thirds of the right dock and Options still fits the place tool at 1366x768", async ({
+  page,
+  account,
+}) => {
+  await enterFreshWorld(page, "Split World", account);
+  await page.getByTestId("tool-place").click();
+  const options = page.locator('[data-panel="scene-tools:options"]');
+  await expect(options).toBeVisible();
+  const heights = await page.evaluate(() => {
+    const groupOf = (tab: string): HTMLElement | undefined =>
+      [...document.querySelectorAll<HTMLElement>(".dv-groupview")].find((g) => [...g.querySelectorAll(".dv-tab")].some((t) => t.textContent?.trim() === tab));
+    const slot = document.querySelector<HTMLElement>('[data-panel="scene-tools:options"]');
+    return {
+      options: groupOf("Options")?.getBoundingClientRect().height ?? 0,
+      chat: groupOf("Chat")?.getBoundingClientRect().height ?? 0,
+      slotOverflow: slot ? slot.scrollHeight - slot.clientHeight : -1,
+    };
+  });
+  expect(heights.chat / (heights.chat + heights.options)).toBeCloseTo(2 / 3, 1);
+  expect(heights.slotOverflow).toBeLessThanOrEqual(0);
+});
+
 // Panels share one tab group, so choosing a panel that sits behind the visible tab must show it
 // rather than close it; choosing the visible one still closes it.
 test("the launcher brings a background tab forward and still minimizes the visible one", async ({

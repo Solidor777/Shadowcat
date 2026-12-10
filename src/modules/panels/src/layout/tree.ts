@@ -1262,10 +1262,10 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * @param regs The panel registrations to check for and place, in contribution order.
  * @param persistedSource The persisted (pre-prune) layout to reconstruct positions from, or
  * `null` for a fresh layout with no persisted history.
- * @param viewport The viewport to arrange for. With no persisted history, a viewport shorter than
- * `SHORT_SCREEN_HEIGHT` gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of its
- * height after a pass that placed registrations, provided the zone's groups still share its height
- * equally (a resized group keeps its size). Absent leaves the equal split.
+ * @param viewport The viewport to arrange for. With no persisted history, a viewport gives the
+ * right zone's main group `MAIN_GROUP_SHARE` of its height after a pass that placed registrations,
+ * provided the zone's groups still share its height equally (a resized group keeps its size).
+ * Absent leaves the equal split.
  * @returns The resulting layout, or `l` itself when every `regs` id is already known.
  * @example
  * ```ts
@@ -1346,7 +1346,7 @@ export function placeNewRegistrations(
     }
   }
   if (!changed) return l;
-  return persistedSource === null && viewport ? giveMainGroupShortScreenShare(out, viewport) : out;
+  return persistedSource === null && viewport ? giveMainGroupShare(out) : out;
 }
 
 /** A viewport's size in CSS px — the only environment input the default arrangement reads. */
@@ -1447,22 +1447,18 @@ export function clampZoneSize(zone: ZoneId, size: number, host: ViewportSize): n
   return Math.min(Math.max(floor, Math.round(extent * MAX_ZONE_SHARE)), Math.max(floor, size));
 }
 
-/** Viewport height in CSS px below which the default right zone gives its main group
- * (the group chat, actors and combat share) most of the zone's height. */
-export const SHORT_SCREEN_HEIGHT = 700;
+/** Share of the right zone's height the default main group (the group chat, actors and combat
+ * share) takes; the zone's other groups divide the rest equally. The other group is the Options
+ * panel, whose tallest fixed-size tool options (the place tool) need a 187px panel plus the 32px tab
+ * strip; one third of the 696px zone a 1366x768 viewport leaves is 232px, which holds them. */
+export const MAIN_GROUP_SHARE = 2 / 3;
 
-/** Share of the right zone's height the main group takes on a short screen; the zone's other
- * groups divide the rest equally. */
-export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
-
-/** Gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of the zone's height on a
- * viewport shorter than `SHORT_SCREEN_HEIGHT`, the other groups dividing the rest equally. The
- * split changes only while every group still holds the equal share a group insert leaves, so a
- * group the user resized keeps its size.
+/** Gives the right zone's main group `MAIN_GROUP_SHARE` of the zone's height, the other groups
+ * dividing the rest equally. The split changes only while every group still holds the equal share a
+ * group insert leaves, so a group the user resized keeps its size.
  * @param l The layout to adjust.
- * @param viewport The viewport the layout is arranged for.
- * @returns A new layout with the split applied, or `l` itself when the viewport is not short, the
- * zone has fewer than two groups or no main group, or its groups are not an equal split.
+ * @returns A new layout with the split applied, or `l` itself when the zone has fewer than two
+ * groups or no main group, or its groups are not an equal split.
  * @example
  * ```ts
  * import { defaultLayout } from "@shadowcat/module-panels";
@@ -1470,15 +1466,14 @@ export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
  * defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }], { width: 1024, height: 640 });
  * ```
  */
-function giveMainGroupShortScreenShare(l: PanelLayoutV1, viewport: ViewportSize): PanelLayoutV1 {
-  if (viewport.height >= SHORT_SCREEN_HEIGHT) return l;
+function giveMainGroupShare(l: PanelLayoutV1): PanelLayoutV1 {
   const right = l.expanded.zones.right;
   const mainAt = right.groups.findIndex((g) => g.key === undefined || g.key === MAIN_GROUP);
   if (mainAt === -1 || right.groups.length < 2) return l;
   const equal = 1 / right.groups.length;
   if (right.groups.some((g) => Math.abs(g.size - equal) > 1e-9)) return l;
-  const rest = (1 - SHORT_SCREEN_MAIN_GROUP_SHARE) / (right.groups.length - 1);
-  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? SHORT_SCREEN_MAIN_GROUP_SHARE : rest }));
+  const rest = (1 - MAIN_GROUP_SHARE) / (right.groups.length - 1);
+  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? MAIN_GROUP_SHARE : rest }));
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, right: { ...right, groups } } } };
 }
 
@@ -1488,8 +1483,8 @@ function giveMainGroupShortScreenShare(l: PanelLayoutV1, viewport: ViewportSize)
  * @param regs The panel registrations to seed the fresh layout with.
  * @param viewport The viewport to arrange for: sizes the zones to it and, in portrait, redirects
  * docked placements to the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
- * placements. A viewport shorter than `SHORT_SCREEN_HEIGHT` gives the right zone's main group
- * `SHORT_SCREEN_MAIN_GROUP_SHARE` of its height when other groups share the zone.
+ * placements. The right zone's main group takes `MAIN_GROUP_SHARE` of its height when other groups
+ * share the zone.
  * @returns A new `PanelLayoutV1` with every one of `regs` placed per its `placement`.
  * @example
  * ```ts
