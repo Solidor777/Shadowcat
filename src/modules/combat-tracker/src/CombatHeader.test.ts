@@ -378,6 +378,31 @@ describe("CombatHeader on a short panel", () => {
     );
   });
 
+  it("names and gates each menu entry as its full-header button", async () => {
+    // The button's name is its i18n key (the test context's translator echoes keys); the menu
+    // translates through the real catalog, so each entry carries the English text of that key.
+    const NAMES: Record<string, [string, string]> = {
+      "reset-initiative": ["combatTracker.resetInitiative", "Reset initiative"],
+      settings: ["combatTracker.settings", "Tracker configuration"],
+      create: ["combatTracker.createEncounter", "Create new encounter"],
+      "roll-npcs": ["combatTracker.rollNpcs", "Roll all NPCs"],
+      sort: ["combatTracker.sort", "Sort"],
+      delete: ["combatTracker.delete", "Delete encounter"],
+    };
+    const c = combat();
+    const full = renderHeader({ combat: c, store: seeded(c), busy: true });
+    const buttons = MOVED.map((id) => full.getByTestId("combat-tracker:" + id) as HTMLButtonElement);
+    cleanup();
+    const utils = renderHeader({ combat: c, store: seeded(c), busy: true, short: true });
+    await openMenu(utils);
+    MOVED.forEach((id, i) => {
+      const entry = utils.getByTestId("context-menu-item-" + id) as HTMLButtonElement;
+      expect(buttons[i].getAttribute("aria-label"), id).toBe(NAMES[id][0]);
+      expect(entry.textContent, id).toBe(NAMES[id][1]);
+      expect(entry.disabled, id).toBe(buttons[i].disabled);
+    });
+  });
+
   it("runs each entry's action", async () => {
     const c = combat();
     const onCreate = vi.fn();

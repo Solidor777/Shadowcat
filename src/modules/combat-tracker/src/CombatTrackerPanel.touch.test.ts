@@ -19,7 +19,7 @@ class FakeMediaQueryList {
 const mql = new FakeMediaQueryList(false); // start compact (query does not match)
 vi.stubGlobal("matchMedia", () => mql);
 
-const { render } = await import("@testing-library/svelte");
+const { render, fireEvent } = await import("@testing-library/svelte");
 const { setAppContextForTest } = await import("@shadowcat/ui-kit/test");
 const { DocumentStore, buildCombatDoc, buildCombatantDoc, newCombatEngine } = await import("@shadowcat/core");
 const { default: CombatTrackerPanel } = await import("./CombatTrackerPanel.svelte");
@@ -50,7 +50,7 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(container.querySelector(".row.compact")).toBeTruthy();
   });
 
-  it("a panel at or below 22.5rem tall renders the More actions menu, a taller one the full header", async () => {
+  it("the header follows the panel's height live: a panel shorter than 19.75rem gets the More actions menu, and the menu closes on a switch", async () => {
     const store = new DocumentStore();
     const combatEngine = newCombatEngine("scene-1");
     combatEngine.active = true;
@@ -62,35 +62,61 @@ describe("CombatTrackerPanel compact sizing", () => {
       ts: 0,
       ops: [{ op: "create", doc: combat }],
     });
-    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect");
-    try {
-      for (const [height, short] of [
-        [360, true],
-        [361, false],
-      ] as const) {
-        spy.mockImplementation(() => ({ height }) as DOMRect);
-        const utils = render(CombatTrackerPanel, {
-          props: { badge: new TurnBadge() },
-          context: setAppContextForTest({
-            store,
-            documents: store,
-            combat: fakeCombatApi(store, { role: "gm" }),
-            viewedSceneId: "scene-1",
-            role: "gm",
-          }),
-        });
-        await vi.waitFor(() =>
-          expect(
-            utils.queryByLabelText("combatTracker.moreActions") !== null,
-          ).toBe(short),
-        );
-        expect(utils.queryByTestId("combat-tracker:delete") === null).toBe(
-          short,
-        );
-        cleanup();
+    let height = 400;
+    const observed: Array<() => void> = [];
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        observed.push(callback);
       }
+      observe(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(() => ({ height }) as DOMRect);
+    /** Reports the new panel height to every observer the panel registered. */
+    const resizeTo = (next: number): void => {
+      height = next;
+      for (const callback of observed) callback();
+    };
+    try {
+      const utils = render(CombatTrackerPanel, {
+        props: { badge: new TurnBadge() },
+        context: setAppContextForTest({
+          store,
+          documents: store,
+          combat: fakeCombatApi(store, { role: "gm" }),
+          viewedSceneId: "scene-1",
+          role: "gm",
+        }),
+      });
+      const isShort = (): boolean =>
+        utils.queryByLabelText("combatTracker.moreActions") !== null;
+      await vi.waitFor(() => expect(utils.getByTestId("combat-tracker:delete")).toBeTruthy());
+      expect(isShort()).toBe(false);
+      for (const [next, short] of [
+        [315, true],
+        [316, false],
+        [100, true],
+        [1000, false],
+      ] as const) {
+        resizeTo(next);
+        await vi.waitFor(() => expect(isShort()).toBe(short));
+        expect(utils.queryByTestId("combat-tracker:delete") === null).toBe(short);
+      }
+      resizeTo(200);
+      await vi.waitFor(() => expect(isShort()).toBe(true));
+      await fireEvent.click(utils.getByLabelText("combatTracker.moreActions"));
+      expect(utils.getByTestId("context-menu-item-create")).toBeTruthy();
+      resizeTo(500);
+      await vi.waitFor(() => expect(isShort()).toBe(false));
+      resizeTo(200);
+      await vi.waitFor(() => expect(isShort()).toBe(true));
+      expect(utils.queryByTestId("context-menu-item-create")).toBeNull();
     } finally {
       spy.mockRestore();
+      Reflect.deleteProperty(globalThis, "ResizeObserver");
     }
   });
 

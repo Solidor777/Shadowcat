@@ -29,8 +29,8 @@
     turn: string | null;
   };
 
-  /** Panel height, in rem, at or below which the header moves its secondary controls into a "More actions" menu. At this height the full header, one 44px row and the bottom bar stop fitting. */
-  const SHORT_PANEL_REM = 22.5;
+  /** Panel height, in rem, below which the full header, one 44px row and the bottom bar no longer fit, so the header moves its secondary controls into a "More actions" menu. Measured at the default 288px tracker width with one and two encounters: the three stack to 19.5rem and 19.75rem on coarse and fine pointers alike (the 44px header controls are the same on both), so the larger value is the threshold. */
+  const FULL_HEADER_PANEL_REM = 19.75;
 
   const ctx = getAppContext();
 
@@ -292,20 +292,22 @@
 
   /** The panel root, whose height decides the header layout. */
   let rootEl = $state<HTMLElement | null>(null);
-  /** Whether the panel is shorter than {@link SHORT_PANEL_REM}; the header then moves its secondary controls into a menu. */
+  /** Whether the panel is shorter than {@link FULL_HEADER_PANEL_REM}; the header then moves its secondary controls into a menu. */
   let short = $state(false);
-  // A CSS container query cannot move buttons into a menu, so the panel's own height is observed
-  // and compared with the threshold converted through the root font size.
+  // A CSS container query cannot move buttons into a menu, so the panel's own border-box height is
+  // observed (the first read and every observer callback read the same box) and compared with the
+  // threshold converted through the root font size read at the time of each comparison.
   $effect(() => {
     const root = rootEl;
     if (root === null || typeof ResizeObserver === "undefined") return;
-    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const update = (height: number): void => {
+    const update = (): void => {
+      const height = root.getBoundingClientRect().height;
+      const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // A zero height is a hidden or unmeasured panel, which keeps the full header.
-      short = height > 0 && height <= SHORT_PANEL_REM * remPx;
+      short = height > 0 && height < FULL_HEADER_PANEL_REM * remPx;
     };
-    update(root.getBoundingClientRect().height);
-    const observer = new ResizeObserver((entries) => update(entries[0].contentRect.height));
+    update();
+    const observer = new ResizeObserver(update);
     observer.observe(root);
     return () => observer.disconnect();
   });
