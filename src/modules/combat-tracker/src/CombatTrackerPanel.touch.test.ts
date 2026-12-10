@@ -50,7 +50,7 @@ describe("CombatTrackerPanel compact sizing", () => {
     expect(container.querySelector(".row.compact")).toBeTruthy();
   });
 
-  it("the header follows the panel's height live: a panel shorter than 19.75rem gets the More actions menu, and the menu closes on a switch", async () => {
+  it("the header follows whether the full header fits at the panel's width, live and in both directions, and the menu closes on a switch", async () => {
     const store = new DocumentStore();
     const combatEngine = newCombatEngine("scene-1");
     combatEngine.active = true;
@@ -62,23 +62,45 @@ describe("CombatTrackerPanel compact sizing", () => {
       ts: 0,
       ops: [{ op: "create", doc: combat }],
     });
-    let height = 400;
-    const observed: Array<() => void> = [];
+    // Needed height = probe + the rows region's 44px minimum + the 44px bottom bar + the
+    // 0px-high title + 3 gaps of 12px.
+    let panelHeight = 400;
+    let probeHeight = 200;
+    const observers = new Set<() => void>();
     class FakeResizeObserver {
+      callback: () => void;
       constructor(callback: () => void) {
-        observed.push(callback);
+        this.callback = callback;
+        observers.add(callback);
       }
       observe(): void {}
-      disconnect(): void {}
+      disconnect(): void {
+        observers.delete(this.callback);
+      }
     }
-    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-    const spy = vi
-      .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockImplementation(() => ({ height }) as DOMRect);
-    /** Reports the new panel height to every observer the panel registered. */
-    const resizeTo = (next: number): void => {
-      height = next;
-      for (const callback of observed) callback();
+    const originalObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("combat-tracker")) return { height: panelHeight } as DOMRect;
+      if (this.classList.contains("probe")) return { height: probeHeight } as DOMRect;
+      if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
+      return { height: 0 } as DOMRect;
+    });
+    const realStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((element: Element, pseudo?: string | null) => {
+      const style = realStyle(element, pseudo);
+      return new Proxy(style, {
+        get(target, key) {
+          if (key === "rowGap") return "12px";
+          if (key === "minHeight" && element.classList.contains("body")) return "44px";
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    /** Reports the changed sizes to every observer that is connected. */
+    const resized = (): void => {
+      for (const callback of [...observers]) callback();
     };
     try {
       const utils = render(CombatTrackerPanel, {
@@ -91,32 +113,43 @@ describe("CombatTrackerPanel compact sizing", () => {
           role: "gm",
         }),
       });
-      const isShort = (): boolean =>
-        utils.queryByLabelText("combatTracker.moreActions") !== null;
+      const isShort = (): boolean => utils.queryByLabelText("combatTracker.moreActions") !== null;
       await vi.waitFor(() => expect(utils.getByTestId("combat-tracker:delete")).toBeTruthy());
       expect(isShort()).toBe(false);
+      // The panel height against the full header that is 200px high: 324px is the exact fit.
       for (const [next, short] of [
-        [315, true],
-        [316, false],
+        [323, true],
+        [324, false],
         [100, true],
         [1000, false],
       ] as const) {
-        resizeTo(next);
+        panelHeight = next;
+        resized();
         await vi.waitFor(() => expect(isShort()).toBe(short));
         expect(utils.queryByTestId("combat-tracker:delete") === null).toBe(short);
       }
-      resizeTo(200);
+      // The same panel height fits a wider tracker's shorter full header (150px) and not a narrow one's (200px).
+      panelHeight = 300;
+      probeHeight = 150;
+      resized();
+      await vi.waitFor(() => expect(isShort()).toBe(false));
+      probeHeight = 200;
+      resized();
       await vi.waitFor(() => expect(isShort()).toBe(true));
       await fireEvent.click(utils.getByLabelText("combatTracker.moreActions"));
       expect(utils.getByTestId("context-menu-item-create")).toBeTruthy();
-      resizeTo(500);
+      panelHeight = 500;
+      resized();
       await vi.waitFor(() => expect(isShort()).toBe(false));
-      resizeTo(200);
+      panelHeight = 200;
+      resized();
       await vi.waitFor(() => expect(isShort()).toBe(true));
       expect(utils.queryByTestId("context-menu-item-create")).toBeNull();
     } finally {
-      spy.mockRestore();
-      Reflect.deleteProperty(globalThis, "ResizeObserver");
+      cleanup();
+      rectSpy.mockRestore();
+      styleSpy.mockRestore();
+      globalThis.ResizeObserver = originalObserver;
     }
   });
 

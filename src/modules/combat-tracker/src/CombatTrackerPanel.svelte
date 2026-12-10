@@ -29,9 +29,6 @@
     turn: string | null;
   };
 
-  /** Panel height, in rem, below which the full header, one 44px row and the bottom bar no longer fit, so the header moves its secondary controls into a "More actions" menu. Measured at the default 288px tracker width with one and two encounters: the three stack to 19.5rem and 19.75rem on coarse and fine pointers alike (the 44px header controls are the same on both), so the larger value is the threshold. */
-  const FULL_HEADER_PANEL_REM = 19.75;
-
   const ctx = getAppContext();
 
   // Reactive bridge: every reactive read below calls subscribe() so it re-resolves once the
@@ -292,23 +289,51 @@
 
   /** The panel root, whose height decides the header layout. */
   let rootEl = $state<HTMLElement | null>(null);
-  /** Whether the panel is shorter than {@link FULL_HEADER_PANEL_REM}; the header then moves its secondary controls into a menu. */
+  /** The height, in px, the full header takes at the panel's width, reported by the header's measuring copy. */
+  let fullHeaderHeight = $state(0);
+  /** Whether the full header, one minimum-height row and the rest of the panel do not fit the panel's height; the header then moves its secondary controls into a menu. */
   let short = $state(false);
-  // A CSS container query cannot move buttons into a menu, so the panel's own border-box height is
-  // observed (the first read and every observer callback read the same box) and compared with the
-  // threshold converted through the root font size read at the time of each comparison.
+  // A CSS container query cannot move buttons into a menu, so the layout is chosen by measurement:
+  // the panel needs the full header's height (measured at the current width by CombatHeader's
+  // hidden copy, which exists in both layouts), the rows region's minimum height, every other
+  // in-flow child (the paused notice, the bottom bar) and the gaps between them. The inputs are the
+  // panel's own box, the width-dependent copy and children that do not depend on the header layout,
+  // so choosing a layout never changes what the next comparison reads. The first read and every
+  // observer callback run the same comparison.
   $effect(() => {
     const root = rootEl;
+    const headerHeight = fullHeaderHeight;
+    // Re-measure when the paused notice or the selected combat's controls come or go.
+    void frozen;
+    void selectedCombat;
     if (root === null || typeof ResizeObserver === "undefined") return;
     const update = (): void => {
       const height = root.getBoundingClientRect().height;
-      const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // A zero height is a hidden or unmeasured panel, which keeps the full header.
-      short = height > 0 && height < FULL_HEADER_PANEL_REM * remPx;
+      if (height <= 0 || headerHeight <= 0) {
+        short = false;
+        return;
+      }
+      const style = getComputedStyle(root);
+      const gap = parseFloat(style.rowGap) || 0;
+      let needed = headerHeight;
+      let count = 1;
+      for (const child of root.children) {
+        const childStyle = getComputedStyle(child);
+        // The header frame is counted by the full header's height; hidden children take no space; the transient
+        // busy indicator is skipped so an intent in flight does not flip the layout.
+        if (child.classList.contains("header-frame") || child.tagName === "SPAN" || childStyle.display === "none") continue;
+        if (child.classList.contains("body")) needed += parseFloat(childStyle.minHeight) || 0;
+        else needed += child.getBoundingClientRect().height;
+        count += 1;
+      }
+      needed += gap * (count - 1);
+      short = height < needed;
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(root);
+    for (const child of root.children) observer.observe(child);
     return () => observer.disconnect();
   });
 
@@ -330,7 +355,7 @@
 
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} {short} />
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} {short} bind:fullHeight={fullHeaderHeight} />
     <div class="body" bind:this={bodyEl} use:scrollFade>
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}

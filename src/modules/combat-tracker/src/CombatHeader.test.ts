@@ -101,10 +101,21 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:round").textContent).toBe("combatTracker.combatRound");
   });
 
+  it("the measuring copy is inert, hidden from assistive technology and carries no test ids or names, so it adds no second control", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c) });
+    const probe = container.querySelector(".probe-clip");
+    expect(probe?.getAttribute("aria-hidden")).toBe("true");
+    expect(probe?.hasAttribute("inert")).toBe(true);
+    expect(probe?.querySelectorAll("[data-testid]").length).toBe(0);
+    for (const button of Array.from(probe?.querySelectorAll("button") ?? [])) expect(button.getAttribute("aria-label")).toBe("");
+    expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
+  });
+
   it("a player sees the round, the encounter label, the turn label, the notation field and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
-    expect(Array.from(container.querySelectorAll("button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
+    expect(Array.from(container.querySelectorAll<HTMLButtonElement>("header button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
     expect(getByTestId("combat-tracker:notation")).toBeTruthy();
     expect(getByTestId("combat-tracker:round")).toBeTruthy();
     expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
@@ -181,7 +192,7 @@ describe("CombatHeader visibility", () => {
   it("every header button is an icon with an accessible name", () => {
     const c = combat();
     const { container } = renderHeader({ combat: c, store: seeded(c) });
-    const buttons = Array.from(container.querySelectorAll("button"));
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>("header button"));
     expect(buttons.length).toBeGreaterThan(0);
     for (const b of buttons) expect(b.getAttribute("aria-label")).toBeTruthy();
   });
@@ -189,7 +200,7 @@ describe("CombatHeader visibility", () => {
   it("busy disables every intent control but not Tracker configuration", () => {
     const c = combat();
     const { container } = renderHeader({ combat: c, store: seeded(c), busy: true });
-    for (const b of Array.from(container.querySelectorAll("button")) as HTMLButtonElement[]) {
+    for (const b of Array.from(container.querySelectorAll<HTMLButtonElement>("header button")) as HTMLButtonElement[]) {
       expect(b.disabled).toBe(b.dataset.testid !== "combat-tracker:settings");
     }
   });
@@ -483,7 +494,7 @@ describe("CombatHeader on a short panel", () => {
       short: true,
     });
     expect(
-      Array.from(utils.container.querySelectorAll("button")).map(
+      Array.from(utils.container.querySelectorAll<HTMLButtonElement>("header button")).map(
         (b) => b.dataset.testid,
       ),
     ).toEqual(["combat-tracker:roll-all"]);

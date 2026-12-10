@@ -24,8 +24,26 @@
     onCreate: () => void;
     /** The panel is short: the secondary controls move into one "More actions" menu so the header stays within two control lines. */
     short?: boolean;
+    /** The border-box height, in px, the full layout takes at the header's current width, reported from a hidden measuring copy that is rendered in both layouts; `0` before the first measurement. */
+    fullHeight?: number;
   }
-  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate, short = false }: Props = $props();
+  let { combat, rows, busy, run, notation = $bindable(), combats, onPick, onCreate, short = false, fullHeight = $bindable(0) }: Props = $props();
+
+  /** The measuring copy's inner element, whose natural height is the full layout's height at the header's width. */
+  let probeEl = $state<HTMLElement | null>(null);
+  // The copy is laid out at the header's width in either layout and its content does not depend on
+  // which layout is showing, so the reported height cannot change when the layout switches.
+  $effect(() => {
+    const probe = probeEl;
+    if (probe === null || typeof ResizeObserver === "undefined") return;
+    const update = (): void => {
+      fullHeight = probe.getBoundingClientRect().height;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  });
 
   /** The open "More actions" menu request, or `null` while it is closed. */
   let menu = $state<ContextMenuRequest | null>(null);
@@ -198,39 +216,61 @@
   });
 </script>
 
-{#snippet actionButtons(area: ActionArea)}
+{#snippet actionButtons(area: ActionArea, live: boolean)}
   {#each actions.filter((a) => a.area === area) as a (a.id)}
-    <IconButton svg={ICONS[a.icon]} label={ctx.t(a.labelKey)} testid={"combat-tracker:" + a.id} danger={a.danger} disabled={a.disabled} onclick={a.run} />
+    <IconButton svg={ICONS[a.icon]} label={live ? ctx.t(a.labelKey) : ""} testid={live ? "combat-tracker:" + a.id : undefined} danger={a.danger} disabled={a.disabled} onclick={a.run} />
   {/each}
 {/snippet}
 
-{#snippet switcher()}
+{#snippet switcher(live: boolean)}
   <span class="switcher">
     {#if combats.length > 1}
-      <IconButton svg={ICONS.caretLeft} label={ctx.t("combatTracker.encounterPrev")} testid="combat-tracker:encounter-prev" disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
+      <IconButton svg={ICONS.caretLeft} label={live ? ctx.t("combatTracker.encounterPrev") : ""} testid={live ? "combat-tracker:encounter-prev" : undefined} disabled={position === 0} onclick={() => onPick(combats[position - 1].id)} />
     {/if}
-    <span data-testid="combat-tracker:encounter">{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
+    <span data-testid={live ? "combat-tracker:encounter" : undefined}>{ctx.t("combatTracker.encounter", { n: position + 1, m: combats.length })}</span>
     {#if combats.length > 1}
-      <IconButton svg={ICONS.caretRight} label={ctx.t("combatTracker.encounterNext")} testid="combat-tracker:encounter-next" disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
+      <IconButton svg={ICONS.caretRight} label={live ? ctx.t("combatTracker.encounterNext") : ""} testid={live ? "combat-tracker:encounter-next" : undefined} disabled={position === combats.length - 1} onclick={() => onPick(combats[position + 1].id)} />
     {/if}
   </span>
 {/snippet}
 
-{#snippet round()}
-  <span class="round" data-testid="combat-tracker:round">{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
+{#snippet round(live: boolean)}
+  <span class="round" data-testid={live ? "combat-tracker:round" : undefined}>{ctx.t("combatTracker.combatRound", { n: engine.round })}</span>
 {/snippet}
 
-{#snippet rollAllButton()}
-  <IconButton svg={ICONS.usersThree} label={ctx.t("combatTracker.rollAllCombatants")} testid="combat-tracker:roll-all" disabled={busy} onclick={rollAll} />
+{#snippet rollAllButton(live: boolean)}
+  <IconButton svg={ICONS.usersThree} label={live ? ctx.t("combatTracker.rollAllCombatants") : ""} testid={live ? "combat-tracker:roll-all" : undefined} disabled={busy} onclick={rollAll} />
 {/snippet}
 
+{#snippet turnLabel(live: boolean)}
+  <span class="turn" data-testid={live ? "combat-tracker:turn" : undefined}>{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
+{/snippet}
+
+{#snippet fullLines(live: boolean)}
+  <div class="line">
+    <span class="slot start">{@render actionButtons("top-start", live)}</span>
+    {@render switcher(live)}
+    <span class="slot end">{@render actionButtons("top-end", live)}</span>
+  </div>
+
+  <div class="line">
+    <span class="slot start">{@render actionButtons("bottom-start", live)}</span>
+    {@render round(live)}
+    <span class="slot end">
+      {@render rollAllButton(live)}
+      {@render actionButtons("bottom-end", live)}
+    </span>
+  </div>
+{/snippet}
+
+<div class="header-frame">
 <header>
   {#if short}
     <div class="line short">
-      {@render switcher()}
-      {@render round()}
+      {@render switcher(true)}
+      {@render round(true)}
       <span class="slot end">
-        {@render rollAllButton()}
+        {@render rollAllButton(true)}
         {#if isGm}
           <RowMenuButton getItems={moreItems} label={ctx.t("combatTracker.moreActions")} outlined onOpen={(request) => (menu = request)} />
         {/if}
@@ -240,24 +280,11 @@
       <ContextMenu items={menu.items} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
     {/if}
   {:else}
-    <div class="line">
-      <span class="slot start">{@render actionButtons("top-start")}</span>
-      {@render switcher()}
-      <span class="slot end">{@render actionButtons("top-end")}</span>
-    </div>
-
-    <div class="line">
-      <span class="slot start">{@render actionButtons("bottom-start")}</span>
-      {@render round()}
-      <span class="slot end">
-        {@render rollAllButton()}
-        {@render actionButtons("bottom-end")}
-      </span>
-    </div>
+    {@render fullLines(true)}
   {/if}
 
   <div class="line meta">
-    <span class="turn" data-testid="combat-tracker:turn">{engine.turn ? (turnName ? ctx.t("combatTracker.turnOf", { name: turnName }) : ctx.t("combatTracker.turn")) : ctx.t("combatTracker.noTurn")}</span>
+    {@render turnLabel(true)}
     <label class="notation">
       <span>{ctx.t("combatTracker.notation")}</span>
       <input type="text" data-testid="combat-tracker:notation" disabled={busy} bind:value={notation} />
@@ -265,9 +292,47 @@
   </div>
 </header>
 
+<!-- A hidden, inert copy of the full layout at this header's width; its height is reported as fullHeight. The zero-height clip keeps it out of the scrollable overflow of the dock. -->
+<div class="probe-clip" aria-hidden="true" inert>
+  <div class="probe" bind:this={probeEl}>
+    {@render fullLines(false)}
+    <div class="line meta">
+      {@render turnLabel(false)}
+      <label class="notation">
+        <span>{ctx.t("combatTracker.notation")}</span>
+        <input type="text" tabindex="-1" disabled value={notation} />
+      </label>
+    </div>
+  </div>
+</div>
+</div>
+
 <style lang="scss">
-  header {
+  // The frame is the one flex item of the panel; it positions the measuring copy at the live header's width.
+  .header-frame {
     flex: none;
+    position: relative;
+  }
+
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-group);
+  }
+
+  // The measuring copy takes the header's width and the full layout's natural height, and is
+  // clipped to nothing so it neither shows nor extends the dock's scrollable area.
+  .probe-clip {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .probe {
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
