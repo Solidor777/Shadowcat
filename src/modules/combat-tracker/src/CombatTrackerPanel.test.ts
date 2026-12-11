@@ -499,14 +499,14 @@ describe("CombatTrackerPanel layout choice", () => {
     return store;
   }
 
-  /** Renders the panel in a root of `rootHeight` px whose full header copy is 100px, short header copy 60px, bottom bar 44px and rows 80px each. */
-  function mountAt(rootHeight: number, store: DocumentStore) {
+  /** Renders the panel in a root of `rootHeight` px whose full header copy is 100px, short header copy 60px, bottom bar 44px and rows `rowHeight` px each (80 unless given). */
+  function mountAt(rootHeight: number, store: DocumentStore, rowHeight = 80) {
     const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this.classList.contains("combat-tracker")) return { top: 0, bottom: rootHeight, height: rootHeight } as DOMRect;
       if (this.classList.contains("short-probe")) return { height: 60 } as DOMRect;
       if (this.classList.contains("probe")) return { height: 100 } as DOMRect;
       if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
-      if (this.classList.contains("row-wrap")) return { height: 80 } as DOMRect;
+      if (this.classList.contains("row-wrap")) return { height: rowHeight } as DOMRect;
       return { top: 0, bottom: 0, height: 0 } as DOMRect;
     });
     // jsdom does not resolve the list region's CSS minimum height, so the spy supplies the 44px the stylesheet sets.
@@ -544,7 +544,7 @@ describe("CombatTrackerPanel layout choice", () => {
   });
 
   it("scrolls as one column only when the short header, the bar and the 44px list minimum do not fit (60 + 44 + 44), not for a tall real row", async () => {
-    const fits = mountAt(148, combatWith(3));
+    const fits = mountAt(148, combatWith(3), 148);
     try {
       await vi.waitFor(() => expect(fits.container.querySelector(".rows")).not.toBeNull());
       expect(fits.container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(false);

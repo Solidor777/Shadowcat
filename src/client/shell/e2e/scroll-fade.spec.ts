@@ -1,6 +1,13 @@
 import { test, expect, login, type WorkerAccount } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { profileOptions } from "./cover-support";
+import { activateTool, clickScene, sceneCenter } from "./stage-gestures";
+
+// A 1x1 PNG used as token art.
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgAB" + "DQottAAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 /** Creates a fresh world as the worker's account and waits for the stage to render.
  * @param page - The page to drive.
@@ -95,6 +102,53 @@ test.describe("the combat tracker on an Android tablet", () => {
     const barBox = await bar.boundingBox();
     if (!dock || !barBox) throw new Error("the panel slot or the bottom bar has no box");
     expect(barBox.x + barBox.width, "the bottom bar's right edge is inside the panel slot").toBeLessThanOrEqual(dock.x + dock.width + 1);
+  });
+});
+
+test.describe("a started combat of tall rows on an Android tablet", () => {
+  test.use(profileOptions("android-tablet"));
+
+  test("the default dock keeps the tracker out of the column layout, with its header and bottom bar inside the tracker box", async ({ page, account }) => {
+    await enterFreshWorld(page, "Tall Rows World", account);
+    await page.getByTestId("launcher-trigger").click();
+    await page.getByTestId("launcher-item-asset-browser:panel").click();
+    await page.getByTestId("asset-upload-input").setInputFiles({ name: "tok.png", mimeType: "image/png", buffer: PNG_1X1 });
+    await expect(page.getByTestId("asset-tile")).toHaveCount(1);
+    await page.getByTestId("tool-place").click();
+    const pick = page.getByTestId("picker-asset").first();
+    await expect(pick).toBeVisible({ timeout: 10_000 });
+    await pick.click();
+    const center = await sceneCenter(page);
+    const points = [center, { x: center.x + 80, y: center.y }];
+    for (const point of points) await clickScene(page, point);
+    await expect(page.locator(".stage-host")).toHaveAttribute("data-token-count", "2", { timeout: 15_000 });
+    await activateTool(page, "select");
+    await clickScene(page, points[0]);
+    await page.keyboard.down("Shift");
+    await clickScene(page, points[1]);
+    await page.keyboard.up("Shift");
+    await page.getByTestId("launcher-trigger").click();
+    await page.getByTestId("launcher-item-combat-tracker:panel").click();
+    await page.getByTestId("combat-tracker:create").click();
+    await expect(page.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
+    await page.getByTestId("combat-tracker:add-selected").click();
+    await page.getByTestId("combat-tracker:start").click();
+    const tracker = page.locator(".combat-tracker");
+    await expect(page.getByTestId("combat-tracker:end")).toBeVisible({ timeout: 15_000 });
+    await expect(tracker.locator(".row")).toHaveCount(2);
+    await expect(tracker).not.toHaveClass(/column/);
+    const boxes = await tracker.evaluate((el) => {
+      const box = (node: Element) => node.getBoundingClientRect();
+      const root = box(el);
+      const header = box(el.querySelector("header") as Element);
+      const bar = box(el.querySelector(".bar") as Element);
+      return { rowHeight: box(el.querySelector(".row") as Element).height, root, header, bar };
+    });
+    expect(boxes.header.top, "the header starts inside the tracker box").toBeGreaterThanOrEqual(boxes.root.top - 1);
+    expect(boxes.header.bottom, "the header ends inside the tracker box").toBeLessThanOrEqual(boxes.root.bottom + 1);
+    expect(boxes.bar.top, "the bottom bar starts inside the tracker box").toBeGreaterThanOrEqual(boxes.root.top - 1);
+    expect(boxes.bar.bottom, "the bottom bar ends inside the tracker box").toBeLessThanOrEqual(boxes.root.bottom + 1);
+    expect(boxes.rowHeight, 'the rows are the tall touch rows').toBeGreaterThanOrEqual(140);
   });
 });
 

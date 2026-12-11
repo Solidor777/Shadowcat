@@ -282,7 +282,7 @@
   let shortHeaderHeight = $state(0);
   /** Whether the full header and two rows of the list do not fit the panel's height; the header then moves its secondary controls into a menu. */
   let short = $state(false);
-  /** Whether even the short header and one row of the list do not fit the panel's height; the whole tracker then scrolls as one column. */
+  /** Whether even the short header and the list's one-row minimum do not fit the panel's height; the whole tracker then scrolls as one column. */
   let column = $state(false);
   /** The row list element: the arrow-key group's root and the source of the real row heights the layout choice reads. */
   let listEl = $state<HTMLElement | null>(null);
@@ -333,10 +333,10 @@
   // row (a touch row is about 148px) therefore never forces the column layout. Each comparison adds
   // the other in-flow children (the paused notice, the bottom bar) and the gaps between them. The
   // inputs are the panel's own box, the two width-dependent copies, the rows (which have the same
-  // width in every layout) and children that do not depend on the layout, so the comparison reads the same
-  // inputs in every layout. The one exception is the scroll bar the column layout adds: it narrows
-  // the width the header copies and the rows measure at, which keeps or raises their heights, so a
-  // layout choice can keep itself but never reverses itself. The first read, every observer callback
+  // width in every layout) and children that do not depend on the layout, so the comparison reads
+  // the same inputs in every layout. The one exception is the scroll bar the column layout adds: it
+  // narrows the width the header copies and the rows measure at, which keeps or raises their heights,
+  // so a layout choice can keep itself but never reverses itself. The first read, every observer callback
   // and every change of the row set run the same comparison; the list and each row are observed, so
   // a row that is added, removed or resized re-runs it.
   $effect(() => {
@@ -466,7 +466,7 @@
   // visible when the dock is short, instead of letting the flex column squeeze the rows to nothing.
   // A taller minimum would push the bottom bar out of the dock, so when the full header and two
   // rows do not fit CombatHeader moves its secondary controls into a menu, and when even the short
-  // header and one row do not fit the whole panel scrolls as one column.
+  // header and the list's one-row minimum do not fit the whole panel scrolls as one column.
   .body {
     flex: 1 1 auto;
     min-height: var(--input-height-coarse);
