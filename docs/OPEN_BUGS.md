@@ -53,6 +53,16 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   line-77 step) failed in an earlier full run and passed first time, with no change, on the final
   tree. The original cause is unknown; they are not baselined.
 
+## Combat tracker — narrow-width and current-turn limits
+
+- [Low, MEASURED in an emulated slot] With the tracker forced to 168 px wide (a slot width set by
+  style, not a sash drag; the side zone's default is at least 320 px), the root is 17 px wider than its
+  box: the Notation field (about 185 px) does not shrink. The extra width scrolls sideways with the
+  pinned header. Whether a real sash drag reaches this width is unverified.
+- [Low, INFERRED] The current-turn row is scrolled into view only when the turn changes. A list region
+  that shrinks later (for example a Float window opened at its default size) can leave the current row
+  out of view until the next turn.
+
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
 - [Low, UPSTREAM — routed around] In the vendored `dockview-core` popout wiring
