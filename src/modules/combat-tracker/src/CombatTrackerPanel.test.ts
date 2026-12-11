@@ -509,11 +509,17 @@ describe("CombatTrackerPanel layout choice", () => {
       if (this.classList.contains("row-wrap")) return { height: 80 } as DOMRect;
       return { top: 0, bottom: 0, height: 0 } as DOMRect;
     });
+    // jsdom does not resolve the list region's CSS minimum height, so the spy supplies the 44px the stylesheet sets.
+    const realStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = realStyle(el, pseudo);
+      return el.classList.contains("body") ? new Proxy(style, { get: (target, key) => (key === "minHeight" ? "44px" : Reflect.get(target, key) as unknown) }) : style;
+    });
     const view = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
       context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
     });
-    return { ...view, restore: () => spy.mockRestore() };
+    return { ...view, restore: () => { spy.mockRestore(); styleSpy.mockRestore(); } };
   }
 
   it("keeps the full header when the header, the bar and the two real rows fit (100 + 44 + 160)", async () => {
@@ -537,8 +543,8 @@ describe("CombatTrackerPanel layout choice", () => {
     }
   });
 
-  it("scrolls as one column only when the short header, the bar and one real row do not fit (60 + 44 + 80)", async () => {
-    const fits = mountAt(184, combatWith(3));
+  it("scrolls as one column only when the short header, the bar and the 44px list minimum do not fit (60 + 44 + 44), not for a tall real row", async () => {
+    const fits = mountAt(148, combatWith(3));
     try {
       await vi.waitFor(() => expect(fits.container.querySelector(".rows")).not.toBeNull());
       expect(fits.container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(false);
@@ -546,7 +552,7 @@ describe("CombatTrackerPanel layout choice", () => {
       fits.restore();
       cleanup();
     }
-    const tight = mountAt(183, combatWith(3));
+    const tight = mountAt(147, combatWith(3));
     try {
       await vi.waitFor(() => expect(tight.container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(true));
     } finally {
@@ -556,10 +562,10 @@ describe("CombatTrackerPanel layout choice", () => {
 
   it("counts a missing second row as the minimum, and re-runs the choice when a combatant is added", async () => {
     const store = combatWith(1);
-    const { container, queryByLabelText, getByLabelText, restore } = mountAt(250, store);
+    const { container, queryByLabelText, getByLabelText, restore } = mountAt(268, store);
     try {
       await vi.waitFor(() => expect(container.querySelectorAll(".rows > div").length).toBe(1));
-      // One real row (80) plus the minimum for the missing second: 100 + 44 + 80 fits 250.
+      // One real row (80) plus the minimum for the missing second: 100 + 44 + 80 + 44 fits 268.
       expect(queryByLabelText("combatTracker.moreActions")).toBeNull();
       const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
       store.applyCommand({
@@ -569,7 +575,7 @@ describe("CombatTrackerPanel layout choice", () => {
           { op: "update", doc_id: "c1", changes: [{ path: "/engine/order", old: ["m0"], new: ["m0", "late"] }] },
         ],
       });
-      // Two real rows now need 100 + 44 + 160, which does not fit 250.
+      // Two real rows now need 100 + 44 + 160, which does not fit 268.
       await vi.waitFor(() => expect(getByLabelText("combatTracker.moreActions")).toBeTruthy());
     } finally {
       restore();

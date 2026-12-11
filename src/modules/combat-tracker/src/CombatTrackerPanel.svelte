@@ -326,13 +326,14 @@
   }
 
   // A CSS container query cannot move buttons into a menu or change what scrolls, so the layout is
-  // chosen by measurement. A "row" is the height the first rendered rows of the list really take;
-  // the list region's minimum height stands in for a row that is not rendered. The full header
-  // needs two rows (and the gap between them) beside it, else the menu layout takes over; the short
-  // header needs one row, else the whole panel scrolls as one column. Each comparison adds the other
-  // in-flow children (the paused notice, the bottom bar) and the gaps between them. The inputs are
-  // the panel's own box, the two width-dependent copies, the rows (which have the same width in
-  // every layout) and children that do not depend on the layout, so the comparison reads the same
+  // chosen by measurement. The full header needs two rows beside it at the height they really take
+  // (the list region's minimum height stands in for a row that is not rendered), else the menu
+  // layout takes over. The short header needs only the list region's minimum height (one 44px row
+  // partly visible, the list scrolling), else the whole panel scrolls as one column; a tall real
+  // row (a touch row is about 148px) therefore never forces the column layout. Each comparison adds
+  // the other in-flow children (the paused notice, the bottom bar) and the gaps between them. The
+  // inputs are the panel's own box, the two width-dependent copies, the rows (which have the same
+  // width in every layout) and children that do not depend on the layout, so the comparison reads the same
   // inputs in every layout. The one exception is the scroll bar the column layout adds: it narrows
   // the width the header copies and the rows measure at, which keeps or raises their heights, so a
   // layout choice can keep itself but never reverses itself. The first read, every observer callback
@@ -370,10 +371,9 @@
         else others += child.getBoundingClientRect().height;
         count += 1;
       }
-      const oneRow = rowsHeight(list, 1, minimum);
       const twoRows = rowsHeight(list, 2, minimum);
       const gaps = gap * (count - 1);
-      column = height < shortHeight + others + oneRow + gaps;
+      column = height < shortHeight + others + minimum + gaps;
       short = column || height < fullHeight + others + twoRows + gaps;
     };
     update();
