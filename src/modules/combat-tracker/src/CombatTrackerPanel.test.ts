@@ -38,7 +38,7 @@ describe("CombatTrackerPanel scoping/picker/create", () => {
     });
     expect(getByTestId("combat-tracker:selected").textContent).toBe("c1");
     expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
-    expect(getByTestId("combat-tracker:encounter").textContent).toBe("combatTracker.encounter");
+    expect(queryByTestId("combat-tracker:encounter")).toBeNull();
   });
 
   it("defaults to the active combat (combatsFor's own active-first order) when more than one exists", () => {
@@ -443,6 +443,143 @@ describe("CombatTrackerPanel current-turn scroll", () => {
 
     store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
     await vi.waitFor(() => expect(scrollTop).toBe(100));
+  });
+
+  it("scrolls the panel root, not the rows region, when the tracker is one scrolling column", async () => {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    (c.engine as { order: string[]; turn: string | null }).order = ["a", "b"];
+    (c.engine as { turn: string | null }).turn = "a";
+    store.applyCommand({
+      seq: 1, world_id: "w1", author: "x", ts: 0,
+      ops: [{ op: "create", doc: c }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a" }) }, { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "b", name: "b" }) }],
+    });
+    // jsdom has no layout: a 100px panel cannot hold the 100px short header plus the 44px bottom bar, so the column layout is chosen.
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("combat-tracker")) return { top: 100, bottom: 200, height: 100 } as DOMRect;
+      if (this.classList.contains("short-probe")) return { height: 100 } as DOMRect;
+      if (this.classList.contains("probe")) return { height: 200 } as DOMRect;
+      if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
+      return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    });
+    try {
+      const { container } = render(CombatTrackerPanel, {
+        props: { badge: new TurnBadge() },
+        context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+      });
+      const root = container.querySelector("section.combat-tracker") as HTMLElement;
+      const body = container.querySelector(".body") as HTMLElement;
+      await vi.waitFor(() => expect(root.classList.contains("column")).toBe(true));
+      let rootScroll = 0;
+      let bodyScroll = 0;
+      Object.defineProperty(root, "scrollTop", { get: () => rootScroll, set: (v: number) => (rootScroll = v) });
+      Object.defineProperty(body, "scrollTop", { get: () => bodyScroll, set: (v: number) => (bodyScroll = v) });
+      const [, rowB] = Array.from(container.querySelectorAll(".rows > div")) as HTMLElement[];
+      rowB.getBoundingClientRect = () => ({ top: 300 - rootScroll, bottom: 385 - rootScroll }) as DOMRect;
+
+      store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "update", doc_id: "c1", changes: [{ path: "/engine/turn", old: "a", new: "b" }] }] });
+      await vi.waitFor(() => expect(rootScroll).toBe(200));
+      expect(bodyScroll).toBe(0);
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+});
+
+describe("CombatTrackerPanel layout choice", () => {
+  /** A store holding one active combat with `count` combatants and the order that lists them. */
+  function combatWith(count: number): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+    const ids = Array.from({ length: count }, (_, i) => "m" + i);
+    (c.engine as { order: string[] }).order = ids;
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: c }, ...ids.map((id) => ({ op: "create" as const, doc: buildCombatantDoc("w1", "c1", engine, { id, name: id }) }))] });
+    return store;
+  }
+
+  /** Renders the panel in a root of `rootHeight` px whose full header copy is 100px, short header copy 60px, bottom bar 44px and rows `rowHeight` px each (80 unless given). */
+  function mountAt(rootHeight: number, store: DocumentStore, rowHeight = 80) {
+    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("combat-tracker")) return { top: 0, bottom: rootHeight, height: rootHeight } as DOMRect;
+      if (this.classList.contains("short-probe")) return { height: 60 } as DOMRect;
+      if (this.classList.contains("probe")) return { height: 100 } as DOMRect;
+      if (this.classList.contains("bar")) return { height: 44 } as DOMRect;
+      if (this.classList.contains("row-wrap")) return { height: rowHeight } as DOMRect;
+      return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    });
+    // jsdom does not resolve the list region's CSS minimum height, so the spy supplies the 44px the stylesheet sets.
+    const realStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = realStyle(el, pseudo);
+      return el.classList.contains("body") ? new Proxy(style, { get: (target, key) => (key === "minHeight" ? "44px" : Reflect.get(target, key) as unknown) }) : style;
+    });
+    const view = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat: fakeCombatApi(store, { role: "gm" }), viewedSceneId: "scene-1", role: "gm" }),
+    });
+    return { ...view, restore: () => { spy.mockRestore(); styleSpy.mockRestore(); } };
+  }
+
+  it("keeps the full header when the header, the bar and the two real rows fit (100 + 44 + 160)", async () => {
+    const { container, queryByLabelText, restore } = mountAt(304, combatWith(3));
+    try {
+      await vi.waitFor(() => expect(container.querySelector(".rows")).not.toBeNull());
+      expect(queryByLabelText("combatTracker.moreActions")).toBeNull();
+      expect(container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it("moves to the menu header when the two real rows do not fit, though the minimum row would", async () => {
+    const { container, getByLabelText, restore } = mountAt(303, combatWith(3));
+    try {
+      await vi.waitFor(() => expect(getByLabelText("combatTracker.moreActions")).toBeTruthy());
+      expect(container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it("scrolls as one column only when the short header, the bar and the 44px list minimum do not fit (60 + 44 + 44), not for a tall real row", async () => {
+    const fits = mountAt(148, combatWith(3), 148);
+    try {
+      await vi.waitFor(() => expect(fits.container.querySelector(".rows")).not.toBeNull());
+      expect(fits.container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(false);
+    } finally {
+      fits.restore();
+      cleanup();
+    }
+    const tight = mountAt(147, combatWith(3));
+    try {
+      await vi.waitFor(() => expect(tight.container.querySelector("section.combat-tracker")?.classList.contains("column")).toBe(true));
+    } finally {
+      tight.restore();
+    }
+  });
+
+  it("counts a missing second row as the minimum, and re-runs the choice when a combatant is added", async () => {
+    const store = combatWith(1);
+    const { container, queryByLabelText, getByLabelText, restore } = mountAt(268, store);
+    try {
+      await vi.waitFor(() => expect(container.querySelectorAll(".rows > div").length).toBe(1));
+      // One real row (80) plus the minimum for the missing second: 100 + 44 + 80 + 44 fits 268.
+      expect(queryByLabelText("combatTracker.moreActions")).toBeNull();
+      const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: null, resources: {} };
+      store.applyCommand({
+        seq: 2, world_id: "w1", author: "x", ts: 0,
+        ops: [
+          { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "late", name: "late" }) },
+          { op: "update", doc_id: "c1", changes: [{ path: "/engine/order", old: ["m0"], new: ["m0", "late"] }] },
+        ],
+      });
+      // Two real rows now need 100 + 44 + 160, which does not fit 268.
+      await vi.waitFor(() => expect(getByLabelText("combatTracker.moreActions")).toBeTruthy());
+    } finally {
+      restore();
+    }
   });
 });
 

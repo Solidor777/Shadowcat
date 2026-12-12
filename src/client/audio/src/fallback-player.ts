@@ -6,7 +6,7 @@ import type {
 } from "@shadowcat/core";
 import type { MediaElementLike } from "./context";
 import type { PlaybackGate } from "./playback-gate";
-import { createMediaElement, pickStreamSrc, syncElementPosition } from "./track-player";
+import { createMediaElement, pickStreamSrc, syncElementPosition, TrackEndReporter } from "./track-player";
 
 /** The no-Web-Audio degraded player: when `AudioEngine.unlock` finds no `AudioContext` at
  * all, every entry — loops included — plays through a BARE `<audio>` element (no mixer graph,
@@ -21,15 +21,13 @@ export class FallbackTrackPlayer {
   #el: MediaElementLike;
   /** The entry's server channel (selects the bus half of the volume product). */
   #channel: AudioChannelId;
-  /** This player's entry id (stable — an advance assigns a fresh id, which creates a NEW
-   * player, so a player's own report can never name a stale id). */
-  #entryId: string;
   /** The latest entry gain (the per-track half of the volume product). */
   #entryGain: number;
   /** Live read of the engine's channel-state record (volume recomputes against it). */
   #channelState: (id: AudioChannelId) => AudioChannelState;
-  /** The client-observed track-end reporter (`AudioEngineOpts.onTrackEnded`). */
-  #onTrackEnded: (id: string) => void;
+  /** Reports this entry's natural end until the server advances it. The entry id is stable: an
+   * advance assigns a fresh id, which creates a NEW player. */
+  #endReporter: TrackEndReporter;
   /** The one place the element is started (`play()` only while paused). */
   #gate: PlaybackGate;
   /** Set on `dispose()`; the end handler checks it before reporting. */
@@ -59,14 +57,13 @@ export class FallbackTrackPlayer {
     this.#gate = gate;
     this.#channelState = channelState;
     this.#channel = entry.channel;
-    this.#entryId = entry.id;
     this.#entryGain = entry.gain;
-    this.#onTrackEnded = onTrackEnded;
+    this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#el = createMediaElement();
     this.#el.src = pickStreamSrc(this.#el, resolver.audioUrl(entry.asset));
     this.#el.loop = entry.loop;
     this.#el.onended = () => {
-      if (!this.#disposed) this.#onTrackEnded(this.#entryId);
+      if (!this.#disposed) this.#endReporter.ended();
     };
     this.applyChannelGain();
   }
@@ -114,6 +111,8 @@ export class FallbackTrackPlayer {
     const el = this.#el;
     if (entry.pausedAt != null) {
       el.pause();
+    } else if (this.#endReporter.holds(targetSecs, el.duration)) {
+      return;
     }
     syncElementPosition(el, targetSecs);
     if (entry.pausedAt == null) this.#gate.play(el);

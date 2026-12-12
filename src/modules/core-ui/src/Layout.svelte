@@ -11,11 +11,12 @@
 
   /** The skip links in Tab order. The map and chat regions belong to other modules, so a link
    * shows only while its target element is rendered (no ancestor is `display: none` or `visibility: hidden`), because
-   * a closed, minimized or compact-hidden panel keeps its element in the document; `sc-panels` is this layout's own cell. */
+   * a closed, minimized or compact-hidden panel keeps its element in the document; `sc-panels` and `sc-tools` are this layout's own cells. */
   const SKIP_TARGETS: readonly SkipTarget[] = [
     { id: "sc-stage", labelKey: "layout.skipToMap" },
     { id: "sc-panels", labelKey: "layout.skipToPanels" },
     { id: "sc-chat", labelKey: "layout.skipToChat" },
+    { id: "sc-tools", labelKey: "layout.skipToTools" },
   ];
 
   /** The ids from `SKIP_TARGETS` whose element currently exists and is rendered. */
@@ -102,7 +103,7 @@
        controls; grid-template-areas alone govern visual placement in BOTH
        modes, so expanded (toolrail left, main right) is unaffected. -->
   <div class="main" id="sc-panels"><Surface contract="shadowcat.surface:panel-host" /></div>
-  <div class="toolrail"><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></div>
+  <aside class="toolrail" id="sc-tools" aria-label={t("tools.title")}><div class="toolrail-scroll" use:scrollFade><Surface contract="shadowcat.surface:toolrail" /></div></aside>
   <div class="statusbar"><Surface contract="shadowcat.surface:statusbar" /></div>
 </div>
 <!-- App-level overlay layer (modal scrims and similar fixed-position chrome).
@@ -229,7 +230,13 @@
   // them in both the expanded and the compact grid. This block follows the compact rule above:
   // both are (0,2,0), so the later declaration of grid-template-rows wins.
   // Implicit coupling: the tour offer and hint offset themselves by the same max() expression.
+  // The status bar's top rule is an inset shadow on a coarse pointer, so it takes no layout space and
+  // the cell's full height is the content box a 44px control needs.
   @media (pointer: coarse) {
+    .statusbar {
+      border-top: none;
+      box-shadow: inset 0 1px 0 var(--border);
+    }
     .layout {
       grid-template-rows: var(--topbar-height) 1fr max(var(--statusbar-height), var(--input-height-coarse));
     }

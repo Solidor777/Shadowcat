@@ -17,6 +17,14 @@ async function nextFrame(): Promise<void> {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+test("the tool rail cell is a named landmark that still wraps the toolbar surface", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const rail = container.querySelector(".toolrail") as HTMLElement;
+  expect(rail.tagName).toBe("ASIDE");
+  expect(rail.getAttribute("aria-label")).toBe("Tools");
+  expect(screen.getByRole("complementary", { name: "Tools" })).toBe(rail);
+});
+
 test("the first focusable element is the skip link to the panels, and only its own target exists", () => {
   const { container } = render(Layout, { context: setAppContextForTest() });
   const first = container.querySelector("a[href], button, input, [tabindex]") as HTMLAnchorElement;
@@ -35,7 +43,7 @@ test("a skip link to chat follows the panels link while its target exists in the
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
   const links = [...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim());
-  expect(links).toEqual(["Skip to panels", "Skip to chat"]);
+  expect(links).toEqual(["Skip to panels", "Skip to chat", "Skip to tools"]);
   chat.remove();
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
@@ -54,7 +62,7 @@ test("a skip link shows only while its target is rendered, and follows later vis
   slot.style.display = "";
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeTruthy());
-  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat"]);
+  expect([...container.querySelectorAll("a.skip-link")].map((a) => a.textContent?.trim())).toEqual(["Skip to panels", "Skip to chat", "Skip to tools"]);
   slot.style.display = "none";
   await nextFrame();
   await vi.waitFor(() => expect(screen.queryByText("Skip to chat")).toBeNull());
@@ -69,6 +77,17 @@ test("activating a skip link focuses its target and leaves the hash router's loc
   expect(notPrevented).toBe(false);
   expect(location.hash).toBe(before);
   expect(document.activeElement).toBe(container.querySelector("#sc-panels"));
+});
+
+test("a skip link to the tools is last, targets the tool rail, and focuses it so the next Tab enters the rail", () => {
+  const { container } = render(Layout, { context: setAppContextForTest() });
+  const links = [...container.querySelectorAll<HTMLAnchorElement>("a.skip-link")];
+  const tools = links[links.length - 1];
+  expect(tools.textContent?.trim()).toBe("Skip to tools");
+  expect(tools.getAttribute("href")).toBe("#sc-tools");
+  expect(container.querySelector(".toolrail")?.id).toBe("sc-tools");
+  tools.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(container.querySelector("#sc-tools"));
 });
 
 test("renders the four region cells inside the layout grid", () => {
@@ -209,4 +228,10 @@ test("a toolrail taller than its cell fades its bottom edge", async () => {
     el.dispatchEvent(new Event("scroll"));
   }
   await vi.waitFor(() => expect(rail.matches("[data-fade-bottom]") || rail.querySelector("[data-fade-bottom]") !== null).toBe(true));
+});
+
+test("on a coarse pointer the status bar draws its top rule as an inset shadow, so the cell's whole height holds a 44px control", () => {
+  const coarse = layoutSource.match(/@media \(pointer: coarse\)\s*\{\s*\.statusbar\s*\{([^{}]*)\}/)?.[1] ?? "";
+  expect(coarse).toMatch(/border-top:\s*none/);
+  expect(coarse).toMatch(/box-shadow:\s*inset 0 1px 0 var\(--border\)/);
 });

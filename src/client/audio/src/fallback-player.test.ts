@@ -72,6 +72,16 @@ describe("FallbackTrackPlayer", () => {
     player.dispose();
   });
 
+  it("repeats an end report the server has not accepted, on the next sync", () => {
+    const ended: string[] = [];
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), (id) => ended.push(id), quietGate());
+    player.sync(entry("e1"), 99_000);
+    els[0].onended?.(new Event("ended"));
+    player.sync(entry("e1"), 100_000);
+    expect(ended).toEqual(["e1", "e1"]);
+    player.dispose();
+  });
+
   it("volume combines the entry gain with the channel AND master buses, honoring mute", () => {
     const channels = channelStates({ sfx: { gain: 0.8 } });
     const player = new FallbackTrackPlayer(

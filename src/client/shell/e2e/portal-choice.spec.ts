@@ -79,7 +79,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -87,7 +87,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
   // A second player who does not own the token: the chooser must never reach this account.
   const bystanderName = `bystander-${test.info().workerIndex}-${Date.now().toString(36)}`;
   await createAccount(gm, bystanderName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const bystanderCode = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(bystanderCode.length).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
     // restriction would refuse the player's route regardless of the portal.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

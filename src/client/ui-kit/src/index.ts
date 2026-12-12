@@ -50,6 +50,9 @@ export { default as Select } from "./Select.svelte";
 export { SELECT_MENU_MAX_OPTIONS } from "./selectOptions";
 export type { SelectOption } from "./selectOptions";
 export { default as OverflowBar } from "./OverflowBar.svelte";
+export { default as OverflowMenu } from "./OverflowMenu.svelte";
+export { createOverflowController } from "./overflowController.svelte";
+export type { OverflowController, OverflowControllerOptions } from "./overflowController.svelte";
 export { overflowLayout } from "./overflowLayout";
 export type { OverflowLayout } from "./overflowLayout";
 export {

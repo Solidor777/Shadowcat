@@ -77,7 +77,7 @@ test("gm-session-combat-audio", async ({ openWalk, walkServer }) => {
     },
     { dependsOn: ["add-hero-a"] },
   );
-  await session.step("begin-combat", (io) => io.tap(page.getByRole("button", { name: "Start", exact: true })), page.getByTestId("combat-tracker:round").filter({ hasText: "Combat Round 1" }), {
+  await session.step("begin-combat", (io) => io.tap(page.getByRole("button", { name: "Start", exact: true })), page.getByTestId("combat-tracker:round").filter({ hasText: "Round 1" }), {
     dependsOn: ["roll-initiative"],
   });
 

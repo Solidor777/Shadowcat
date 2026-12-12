@@ -408,7 +408,7 @@ describe("scene page reset in the panel", () => {
     render(DialogHost);
     const { container } = render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: ctx.documents, dispatchIntent }) });
     await fireEvent.click(container.querySelector("[data-category='scene']")!);
-    await pickOption(screen.getByLabelText("gameSettings.scene.pick"), { value: shown });
+    await pickOption(screen.getByLabelText(/^gameSettings\.scene\.pick(: .*)?$/), { value: shown });
     return dispatchIntent;
   }
 

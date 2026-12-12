@@ -303,7 +303,7 @@
     flex-direction: column;
     gap: var(--gap-row);
   }
-  .light-emission-editor input {
+  .light-emission-editor input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 32px;
 
     @media (pointer: coarse) {

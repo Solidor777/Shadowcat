@@ -308,7 +308,7 @@
         aria-expanded={pickerOpen}
         bind:this={pickerButton}
         onclick={() => (pickerOpen = !pickerOpen)}
-        ><span>{active.label}</span>{#if shownSection !== undefined}<span aria-hidden="true"> › </span><span>{shownSection.label}</span>{/if}<span aria-hidden="true"> ▾</span></button
+        ><span>{active.label}</span>{#if shownSection !== undefined}<span class="sc-settings-sep" aria-hidden="true">›</span><span>{shownSection.label}</span>{/if}<span class="sc-settings-sep" aria-hidden="true">▾</span></button
       >
       <Popover anchor={pickerButton} open={pickerOpen} onClose={() => (pickerOpen = false)} label={t("ui.settingsChooseSection")}>
         <div class="sc-settings-picker" data-testid="settings-section-popover">
@@ -462,6 +462,10 @@
   .sc-settings-search {
     width: 100%;
     box-sizing: border-box;
+  }
+  // The separator glyphs carry their own spacing: Svelte trims the spaces inside the spans' text.
+  .sc-settings-sep {
+    padding-inline: var(--space-1);
   }
   .sc-settings-section-button {
     text-align: start;

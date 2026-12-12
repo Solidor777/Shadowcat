@@ -7,6 +7,7 @@ import type { ChatMessageEngine } from "./chat-docs";
 import { TOUR_CONTRACT, isTourAnchorId, validateTourMeta } from "./tour";
 import type { TourMeta } from "./tour";
 import type { WireDocument } from "./wire";
+import type { WorldRole } from "@shadowcat/types";
 
 /** One provider or many for a surface contract. `"singleton"` enforcement (a collision demotes
  * every losing claimant rather than aborting it) lives on the consumer, `ContractProvide.cardinality`
@@ -37,9 +38,12 @@ export type DefaultPlacement =
        * share one tab strip; different groups in a zone stack top to bottom. Absent joins the
        * zone's `"main"` group. */
       group?: string;
-      /** True registers the panel and lists it in the launcher but leaves it out of the default
-       * layout; opening it then places it at this placement. */
-      startClosed?: boolean;
+      /** Registers the panel and lists it in the launcher but leaves it out of the default
+       * layout; opening it then places it at this placement. `true` leaves it out for every role;
+       * a role list leaves it out only for those roles and places it by default for the rest.
+       * The panel manager resolves a role list against the session's role before it builds the
+       * default layout, so layout code sees a plain boolean. */
+      startClosed?: boolean | readonly WorldRole[];
     }
   | {
       /** Starts minimized (chip in the panel-dock strip, not rendered). */
@@ -278,7 +282,7 @@ export interface SettingsSectionMeta {
    * places the section in a category named after its module. */
   category?: string;
   /** Which settings window shows the section: `"user"` (default) for User Settings, `"world"` for
-   * World Settings. */
+   * World settings. */
   scope?: "user" | "world";
   /** i18n key of a one-line description shown under the section heading. */
   description?: string;

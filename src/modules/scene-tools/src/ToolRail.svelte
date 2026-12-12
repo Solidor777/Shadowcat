@@ -284,6 +284,22 @@
     { id: "light", label: t("tools.light"), short: t("tools.light"), icon: "light" },
     { id: "levels", label: t("tools.levels"), short: t("tools.levels"), icon: "levels" },
   ];
+  /**
+   * The accessible name of a built-in tool button. While the short name is printed on the button the
+   * name leads with it (WCAG 2.5.3 Label in Name) and keeps the full label after it; otherwise the
+   * full label alone.
+   * @param tool The tool entry.
+   * @param tool.label The full localized label.
+   * @param tool.short The localized short name printed under the icon.
+   * @returns The accessible name.
+   * @example
+   * ```ts
+   * toolName(tools[0]);
+   * ```
+   */
+  function toolName(tool: (typeof tools)[number]): string {
+    return showNames && tool.short !== tool.label ? t("ui.labelWithValue", { label: tool.short, value: tool.label }) : tool.label;
+  }
   /** The rail element, for the arrow-key group. */
   let railEl = $state<HTMLElement | null>(null);
   // The rail is one Tab stop; arrow keys move along it (down the column, or across the compact strip).
@@ -367,8 +383,10 @@
       data-testid="tool-{tool.id}"
       data-tour="scene-tools.{tool.id}"
       data-moves-frozen={movesFrozen && MOVE_TOOLS.includes(tool.id) ? "true" : undefined}
-      aria-label={tool.label}
-      title={movesFrozen && MOVE_TOOLS.includes(tool.id) ? `${tool.label}: ${t("tools.paused")}` : tool.label}
+      aria-label={toolName(tool)}
+      title={movesFrozen && MOVE_TOOLS.includes(tool.id)
+        ? t("ui.labelWithValue", { label: tool.label, value: t("tools.paused") })
+        : tool.label}
       onclick={() => controller.toggle(tool.id)}
       use:holdName={{ label: tool.label, enabled: holdNames }}
     >
@@ -444,8 +462,8 @@
       class="tool icon-only"
       aria-pressed={ctx.snapModePreference.mode !== "center"}
       data-testid="snap-mode-toggle"
-      aria-label={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
-      title={`${t("tools.snapMode")}: ${snapModeLabel(ctx.snapModePreference.mode)}`}
+      aria-label={t("ui.labelWithValue", { label: t("tools.snapMode"), value: snapModeLabel(ctx.snapModePreference.mode) })}
+      title={t("ui.labelWithValue", { label: t("tools.snapMode"), value: snapModeLabel(ctx.snapModePreference.mode) })}
       onclick={toggleSnapMode}
     >
       <Icon svg={ICONS[SNAP_MODE_ICON[ctx.snapModePreference.mode]]} />
@@ -477,7 +495,9 @@
     aria-label={t("tools.panToOwnedTokens")}
     data-testid="pan-to-owned"
     data-explains-disabled
-    title={ownedTokens.length === 0 ? `${t("tools.panToOwnedTokens")}: ${t("tools.panToOwnedTokensNone")}` : t("tools.panToOwnedTokens")}
+    title={ownedTokens.length === 0
+      ? t("ui.labelWithValue", { label: t("tools.panToOwnedTokens"), value: t("tools.panToOwnedTokensNone") })
+      : t("tools.panToOwnedTokens")}
     use:disabledReason={{ disabled: ownedTokens.length === 0, reason: t("tools.panToOwnedTokensNone") }}
     onclick={panToOwnedTokens}
   >

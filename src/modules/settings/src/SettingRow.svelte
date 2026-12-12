@@ -71,7 +71,7 @@
 
 <style lang="scss">
   @media (pointer: coarse) {
-    :global(.sc-settings-row-control) input {
+    :global(.sc-settings-row-control) input:where(:not([type="checkbox"], [type="radio"])) {
       min-height: var(--input-height-coarse);
     }
   }

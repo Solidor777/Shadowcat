@@ -272,23 +272,121 @@
     }
   }
 
-  /** The scroll region holding the rows, for the current-turn scroll. */
+  /** The scroll region holding the rows while the header and bottom bar stay pinned. */
   let bodyEl = $state<HTMLElement | null>(null);
+  /** The panel root, whose height decides the layout. */
+  let rootEl = $state<HTMLElement | null>(null);
+  /** The height, in px, the full header takes at the panel's width, reported by the header's full-layout measuring copy. */
+  let fullHeaderHeight = $state(0);
+  /** The height, in px, the short header takes at the panel's width, reported by the header's short-layout measuring copy. */
+  let shortHeaderHeight = $state(0);
+  /** Whether the full header and two rows of the list do not fit the panel's height; the header then moves its secondary controls into a menu. */
+  let short = $state(false);
+  /** Whether even the short header and the list's one-row minimum do not fit the panel's height; the whole tracker then scrolls as one column. */
+  let column = $state(false);
+  /** The row list element: the arrow-key group's root and the source of the real row heights the layout choice reads. */
+  let listEl = $state<HTMLElement | null>(null);
   const currentTurn = $derived((selectedCombat?.engine as CombatTurnShape | undefined)?.turn ?? null);
-  // Scrolls the current-turn row into the rows region whenever the turn changes, so a short dock
-  // still shows whose turn it is. Only the region's own scrollTop moves: scrollIntoView would also
-  // scroll the dock and push the header or bottom bar out of view.
+  // Scrolls the current-turn row into whichever element is the scroll region (the root in the
+  // column layout, the rows region otherwise) whenever the turn or the layout changes, so a short
+  // dock still shows whose turn it is. Only that element's own scrollTop moves: scrollIntoView
+  // would also scroll the dock and push the header or bottom bar out of view.
   $effect(() => {
-    const body = bodyEl;
+    const region = column ? rootEl : bodyEl;
     const row = currentTurn === null ? undefined : rowEls.get(currentTurn);
-    if (body === null || row === undefined) return;
-    const bodyRect = body.getBoundingClientRect();
+    if (region === null || row === undefined) return;
+    const regionRect = region.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
-    if (rowRect.top < bodyRect.top || rowRect.bottom > bodyRect.bottom) body.scrollTop += rowRect.top - bodyRect.top;
+    if (rowRect.top < regionRect.top || rowRect.bottom > regionRect.bottom) region.scrollTop += rowRect.top - regionRect.top;
   });
 
-  /** The row list element, for the arrow-key group. */
-  let listEl = $state<HTMLElement | null>(null);
+  /**
+   * The height, in px, the first `count` rendered rows of the list take with the gaps between them.
+   * A row not rendered yet (fewer rows than `count`, or none) counts as `minimum`, the list
+   * region's minimum height.
+   * @param list The row list element, or `null` before it is bound.
+   * @param count How many rows to add up.
+   * @param minimum The height a missing row counts as.
+   * @returns The summed height of the `count` rows and the gaps between them.
+   * @example
+   * ```
+   * // private function; not part of the public API — read by the layout-fit effect
+   * declare const list: HTMLElement;
+   * rowsHeight(list, 2, 44);
+   * ```
+   */
+  function rowsHeight(list: HTMLElement | null, count: number, minimum: number): number {
+    const gap = list === null ? 0 : parseFloat(getComputedStyle(list).rowGap) || 0;
+    let total = 0;
+    for (let i = 0; i < count; i += 1) {
+      const row = list?.children[i];
+      total += (row === undefined ? minimum : row.getBoundingClientRect().height) + (i > 0 ? gap : 0);
+    }
+    return total;
+  }
+
+  // A CSS container query cannot move buttons into a menu or change what scrolls, so the layout is
+  // chosen by measurement. The full header needs two rows beside it at the height they really take
+  // (the list region's minimum height stands in for a row that is not rendered), else the menu
+  // layout takes over. The short header needs only the list region's minimum height (one 44px row
+  // partly visible, the list scrolling), else the whole panel scrolls as one column; a tall real
+  // row (a touch row is about 148px) therefore never forces the column layout. Each comparison adds
+  // the other in-flow children (the paused notice, the bottom bar) and the gaps between them. The
+  // inputs are the panel's own box, the two width-dependent copies, the rows (which have the same
+  // width in every layout) and children that do not depend on the layout, so the comparison reads
+  // the same inputs in every layout. The one exception is the scroll bar the column layout adds: it
+  // narrows the width the header copies and the rows measure at, which keeps or raises their heights,
+  // so a layout choice can keep itself but never reverses itself. The first read, every observer callback
+  // and every change of the row set run the same comparison; the list and each row are observed, so
+  // a row that is added, removed or resized re-runs it.
+  $effect(() => {
+    const root = rootEl;
+    const list = listEl;
+    const fullHeight = fullHeaderHeight;
+    const shortHeight = shortHeaderHeight;
+    // Re-measure when the paused notice, the selected combat's controls or the row set come or go.
+    void frozen;
+    void selectedCombat;
+    void rows;
+    if (root === null || typeof ResizeObserver === "undefined") return;
+    const update = (): void => {
+      const height = root.getBoundingClientRect().height;
+      // A zero height is a hidden or unmeasured panel, which keeps the full header.
+      if (height <= 0 || fullHeight <= 0 || shortHeight <= 0) {
+        short = false;
+        column = false;
+        return;
+      }
+      const style = getComputedStyle(root);
+      const gap = parseFloat(style.rowGap) || 0;
+      let minimum = 0;
+      let others = 0;
+      let count = 1;
+      for (const child of root.children) {
+        const childStyle = getComputedStyle(child);
+        // The header frame is counted by the header copies' heights; hidden children take no space; the
+        // transient busy indicator is skipped so an intent in flight does not flip the layout.
+        if (child.classList.contains("header-frame") || child.tagName === "SPAN" || childStyle.display === "none") continue;
+        if (child.classList.contains("body")) minimum = parseFloat(childStyle.minHeight) || 0;
+        else others += child.getBoundingClientRect().height;
+        count += 1;
+      }
+      const twoRows = rowsHeight(list, 2, minimum);
+      const gaps = gap * (count - 1);
+      column = height < shortHeight + others + minimum + gaps;
+      short = column || height < fullHeight + others + twoRows + gaps;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    for (const child of root.children) observer.observe(child);
+    if (list !== null) {
+      observer.observe(list);
+      for (const row of list.children) observer.observe(row);
+    }
+    return () => observer.disconnect();
+  });
+
   // The row list is one Tab stop: arrow keys move between the rows' name buttons.
   $effect(() => {
     const list = listEl;
@@ -297,7 +395,7 @@
   });
 </script>
 
-<section class="combat-tracker" class:compact aria-label={ctx.t("combatTracker.title")}>
+<section class="combat-tracker" class:compact class:column bind:this={rootEl} use:scrollFade aria-label={ctx.t("combatTracker.title")}>
   <h2 class="panel-title">{ctx.t("combatTracker.title")}</h2>
   {#if frozen}
     <p role="status" data-testid="combat-tracker:paused" title={ctx.t("combatTracker.paused")}>{ctx.t("combatTracker.paused")}</p>
@@ -305,7 +403,7 @@
 
   {#if selectedCombat && can}
     <p data-testid="combat-tracker:selected" hidden>{selectedCombat.id}</p>
-    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} />
+    <CombatHeader combat={selectedCombat} {rows} busy={busy || frozen} {run} bind:notation {combats} onPick={(id) => (selectedId = id)} onCreate={create} {short} bind:fullHeight={fullHeaderHeight} bind:shortHeight={shortHeaderHeight} />
     <div class="body" bind:this={bodyEl} use:scrollFade>
       <div class="rows" class:compact bind:this={listEl}>
         {#each rows as row, i (row.doc.id)}
@@ -335,9 +433,26 @@
     flex-direction: column;
     gap: var(--gap-row);
     color: var(--text-primary);
-    // Fills the dock so the header and bottom bar stay in view while only .body scrolls.
+    // Fills the dock so the header and bottom bar stay in view while only .body scrolls. The root
+    // itself scrolls only in the column layout, when nothing else fits. The scroll bar that layout
+    // adds narrows the width the header copies measure at, which keeps or raises their heights, so a
+    // layout choice can keep itself but never reverses itself.
     height: 100%;
     min-height: 0;
+    overflow-y: auto;
+
+    // The column layout: every child keeps its natural height and the rows region stops being a
+    // scroll region, so the header, the rows and the bottom bar scroll together.
+    &.column {
+      > :global(*) {
+        flex-shrink: 0;
+      }
+
+      .body {
+        flex: none;
+        overflow: visible;
+      }
+    }
 
     &.compact {
       button,
@@ -347,10 +462,11 @@
     }
   }
 
-  // The scroll region between the header and the bottom bar. The minimum height keeps one row
-  // visible when the dock is short instead of letting the flex column squeeze them to nothing; it
-  // stays small enough that the header, the body and the bottom bar fit a dock about 300px tall,
-  // because a taller minimum pushes the bottom bar out of the dock.
+  // The scroll region between the header and the bottom bar. The minimum height keeps one 44px row
+  // visible when the dock is short, instead of letting the flex column squeeze the rows to nothing.
+  // A taller minimum would push the bottom bar out of the dock, so when the full header and two
+  // rows do not fit CombatHeader moves its secondary controls into a menu, and when even the short
+  // header and the list's one-row minimum do not fit the whole panel scrolls as one column.
   .body {
     flex: 1 1 auto;
     min-height: var(--input-height-coarse);

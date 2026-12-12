@@ -81,7 +81,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -132,7 +132,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
     await expect(row).toHaveCount(1);
     await row.getByTestId("actor-open").click();
     const ownerSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await pickDropdown(ownerSheet.getByLabel("Owner", { exact: true }), { label: playerName });
+    await pickDropdown(ownerSheet.getByLabel(/^Owner(: .*)?$/), { label: playerName });
     await closeActorSheet(ownerSheet);
     await row.getByRole("button", { name: "Select Lurker" }).click();
     await gm.getByTestId("tool-place").click();

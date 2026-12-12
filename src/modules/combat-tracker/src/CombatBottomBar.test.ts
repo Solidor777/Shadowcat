@@ -65,7 +65,7 @@ describe("CombatBottomBar for a GM", () => {
     }
   });
 
-  it("the middle slot reads End Combat and Start as text", () => {
+  it("the middle slot reads End combat and Start as text", () => {
     const running = renderBar(1, "gm");
     expect(running.getByTestId("combat-tracker:end").textContent?.trim()).toBe("combatTracker.endCombat");
     cleanup();

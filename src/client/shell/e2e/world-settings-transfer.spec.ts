@@ -2,7 +2,7 @@ import { test, expect, login, openPanel, openSettingsCategory, type WorkerAccoun
 import { profileOptions } from "./cover-support";
 import type { Page } from "@playwright/test";
 
-// A world settings file written from the World Settings window restores a setting that a reset
+// A world settings file written from the World settings window restores a setting that a reset
 // cleared: Export downloads it, Reset section clears the page, Import reads the file back.
 
 test.use(profileOptions("desktop-1920"));

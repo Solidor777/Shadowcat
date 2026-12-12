@@ -128,6 +128,9 @@ export interface MediaElementLike {
   src: string;
   /** Playback position, seconds. */
   currentTime: number;
+  /** The resource's length, seconds: `NaN` before metadata loads, and an estimate in some engines
+   * (a few seconds short), so it can tell "near the end" from "mid-track" but not time the end. */
+  readonly duration: number;
   /** Playback-rate multiplier (the small-drift nudge). */
   playbackRate: number;
   /** Whether playback is paused (the DOM's own `HTMLMediaElement.paused`: `true` before the

@@ -63,7 +63,7 @@ describe("ActorsPanel — shape + size", () => {
     });
 
     // The create-form shape select (aria-label = "actors.shape")
-    const shapeSelect = screen.getByLabelText("actors.shape");
+    const shapeSelect = screen.getByLabelText(/^actors\.shape(: .*)?$/);
     expect(shapeSelect.getAttribute("aria-haspopup")).toBe("listbox");
     expect(selectedLabel(shapeSelect)).toBe("actors.shapeSquare");
   });
@@ -78,7 +78,7 @@ describe("ActorsPanel — shape + size", () => {
       }),
     });
 
-    const shapeSelect = screen.getByLabelText("actors.shape");
+    const shapeSelect = screen.getByLabelText(/^actors\.shape(: .*)?$/);
     const widthInput = screen.getByLabelText("actors.width");
     const heightInput = screen.getByLabelText("actors.height");
 
@@ -118,7 +118,7 @@ describe("ActorsPanel — shape + size", () => {
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalled());
 
     // Choose circle shape
-    const shapeSelect = screen.getByLabelText("actors.shape");
+    const shapeSelect = screen.getByLabelText(/^actors\.shape(: .*)?$/);
     await pickOption(shapeSelect, "actors.shapeCircle");
 
     // Set size 2x2 — bind:value on number inputs updates on the input event in Svelte 5.
@@ -223,7 +223,7 @@ describe("ActorsPanel — visual kind editor", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
     });
     await fireEvent.input(screen.getByPlaceholderText("actors.name"), { target: { value: "Wisp" } });
-    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindAnimated");
+    await pickOption(screen.getByLabelText(/^actors\.visualKind(: .*)?$/), "actors.visualKindAnimated");
     await fireEvent.click(screen.getByTestId("visual-pick-frames"));
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledWith({ kind: "image", multiple: true }));
     await fireEvent.change(screen.getByLabelText("actors.animFps"), { target: { value: "10" } });
@@ -240,7 +240,7 @@ describe("ActorsPanel — visual kind editor", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
     });
     await fireEvent.input(screen.getByPlaceholderText("actors.name"), { target: { value: "Goblin" } });
-    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindFaces");
+    await pickOption(screen.getByLabelText(/^actors\.visualKind(: .*)?$/), "actors.visualKindFaces");
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     const nameInputs = screen.getAllByLabelText("actors.faceName");
@@ -251,7 +251,7 @@ describe("ActorsPanel — visual kind editor", () => {
     await fireEvent.click(within(faceRowEls[0] as HTMLElement).getByTestId("visual-pick"));
     await fireEvent.click(within(faceRowEls[1] as HTMLElement).getByTestId("visual-pick"));
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledTimes(2));
-    await pickOption(screen.getByLabelText("actors.faceDefault"), "normal");
+    await pickOption(screen.getByLabelText(/^actors\.faceDefault(: .*)?$/), "normal");
     await fireEvent.click(screen.getByText("actors.create"));
     const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
     const op = ops[0] as { doc: WireDocument };
@@ -267,12 +267,12 @@ describe("ActorsPanel — visual kind editor", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
     });
     await fireEvent.input(screen.getByPlaceholderText("actors.name"), { target: { value: "Goblin" } });
-    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindFaces");
+    await pickOption(screen.getByLabelText(/^actors\.visualKind(: .*)?$/), "actors.visualKindFaces");
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     const nameInputs = screen.getAllByLabelText("actors.faceName");
     await fireEvent.input(nameInputs[0], { target: { value: "normal" } });
     // Leave the row on kind "image" with no asset picked, then set defaultFace.
-    await pickOption(screen.getByLabelText("actors.faceDefault"), "normal");
+    await pickOption(screen.getByLabelText(/^actors\.faceDefault(: .*)?$/), "normal");
 
     const submitBtn = screen.getByText("actors.create");
     expect((submitBtn as HTMLButtonElement).disabled).toBe(true);
@@ -287,7 +287,7 @@ describe("ActorsPanel — visual kind editor", () => {
       context: setAppContextForTest({ role: "gm", world: "w1", documents: new DocumentStore(), dispatchIntent, pickAsset: pickAsset as never, assets: { url: (id: string) => `/assets/${id}`, reconcile: () => {} } as never }),
     });
     await fireEvent.input(screen.getByPlaceholderText("actors.name"), { target: { value: "Goblin" } });
-    await pickOption(screen.getByLabelText("actors.visualKind"), "actors.visualKindFaces");
+    await pickOption(screen.getByLabelText(/^actors\.visualKind(: .*)?$/), "actors.visualKindFaces");
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     await fireEvent.click(screen.getByText("actors.faceAdd"));
     const nameInputs = screen.getAllByLabelText("actors.faceName");
@@ -298,7 +298,7 @@ describe("ActorsPanel — visual kind editor", () => {
     await fireEvent.click(within(faceRowEls[0] as HTMLElement).getByTestId("visual-pick"));
     await fireEvent.click(within(faceRowEls[1] as HTMLElement).getByTestId("visual-pick"));
     await vi.waitFor(() => expect(pickAsset).toHaveBeenCalledTimes(2));
-    await pickOption(screen.getByLabelText("actors.faceDefault"), "normal");
+    await pickOption(screen.getByLabelText(/^actors\.faceDefault(: .*)?$/), "normal");
 
     const submitBtn = screen.getByText("actors.create");
     expect((submitBtn as HTMLButtonElement).disabled).toBe(true);

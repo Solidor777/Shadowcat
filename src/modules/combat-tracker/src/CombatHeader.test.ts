@@ -17,6 +17,9 @@ afterEach(() => {
   vi.mocked(confirmDialog).mockReset();
 });
 
+/** A translator that keeps the parameters in its output, so a test can read the values a label is built from. */
+const paramsTranslator = (key: string, params?: Record<string, string | number>): string => (params ? `${key}:${JSON.stringify(params)}` : key);
+
 function combat(id = "c1", active = false, round = 0): WireDocument {
   const engine = newCombatEngine("scene-1");
   engine.active = active;
@@ -60,6 +63,9 @@ function renderHeader(opts: {
   settingsOpen?: (panel: string, section: string) => void;
   panelsOpen?: (id: string) => void;
   notify?: (m: string, level?: string) => void;
+  short?: boolean;
+  /** Replaces the identity translator, so a test can assert the parameters a label is built from. */
+  t?: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const combatApi = fakeCombatApi(opts.store, { role: opts.role ?? "gm" });
   const utils = render(CombatHeader, {
@@ -74,6 +80,7 @@ function renderHeader(opts: {
       combats: opts.combats ?? [opts.combat],
       onPick: opts.onPick ?? (() => {}),
       onCreate: opts.onCreate ?? (() => {}),
+      short: opts.short ?? false,
     },
     context: setAppContextForTest({
       store: opts.store,
@@ -82,6 +89,7 @@ function renderHeader(opts: {
       role: opts.role ?? "gm",
       selfId: opts.selfId,
       notify: opts.notify as never,
+      ...(opts.t ? { t: opts.t as never } : {}),
       settingsNav: opts.settingsOpen ? ({ open: opts.settingsOpen } as never) : undefined,
       panels: opts.panelsOpen ? ({ open: opts.panelsOpen } as never) : undefined,
     }),
@@ -99,13 +107,34 @@ describe("CombatHeader visibility", () => {
     expect(getByTestId("combat-tracker:round").textContent).toBe("combatTracker.combatRound");
   });
 
-  it("a player sees the round, the encounter label, the turn label, the notation field and Roll all, and nothing else", () => {
+  it("the measuring copy is inert, hidden from assistive technology and carries no test ids or names, so it adds no second control", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c) });
+    const probe = container.querySelector(".probe-clip");
+    expect(probe?.getAttribute("aria-hidden")).toBe("true");
+    expect(probe?.hasAttribute("inert")).toBe(true);
+    expect(probe?.querySelectorAll("[data-testid]").length).toBe(0);
+    for (const button of Array.from(probe?.querySelectorAll("button") ?? [])) expect(button.getAttribute("aria-label")).toBe("");
+    expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
+  });
+
+  it("the short-layout measuring copy is inert, carries no test ids or names and holds the same buttons as the live short header", () => {
+    const c = combat();
+    const { container } = renderHeader({ combat: c, store: seeded(c), short: true });
+    const probe = container.querySelector(".short-probe")?.closest(".probe-clip");
+    expect(probe?.getAttribute("aria-hidden")).toBe("true");
+    expect(probe?.hasAttribute("inert")).toBe(true);
+    expect(probe?.querySelectorAll("[data-testid]").length).toBe(0);
+    for (const button of Array.from(probe?.querySelectorAll("button") ?? [])) expect(button.getAttribute("aria-label")).toBe("");
+    expect(probe?.querySelectorAll("button").length).toBe(container.querySelectorAll<HTMLButtonElement>("header button").length);
+  });
+
+  it("a player sees the round, the turn label, the notation field and Roll all, and nothing else", () => {
     const c = combat();
     const { container, getByTestId } = renderHeader({ combat: c, store: seeded(c), role: "player" });
-    expect(Array.from(container.querySelectorAll("button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
+    expect(Array.from(container.querySelectorAll<HTMLButtonElement>("header button")).map((b) => b.dataset.testid)).toEqual(["combat-tracker:roll-all"]);
     expect(getByTestId("combat-tracker:notation")).toBeTruthy();
     expect(getByTestId("combat-tracker:round")).toBeTruthy();
-    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
     expect(getByTestId("combat-tracker:turn")).toBeTruthy();
   });
 
@@ -127,6 +156,19 @@ describe("CombatHeader visibility", () => {
     (c.engine as { turn: string | null }).turn = null;
     const gmNone = renderHeader({ combat: c, store: seeded(c), rows: [] });
     expect(gmNone.getByTestId("combat-tracker:turn").textContent).toBe("combatTracker.noTurn");
+  });
+
+  it("a player with one encounter has no empty first control line, and a player with several has the switcher line", () => {
+    const a = combat("a");
+    const b = combat("b");
+    const one = renderHeader({ combat: a, store: seeded(a), role: "player", combats: [a] });
+    expect(one.container.querySelectorAll("header .line").length).toBe(2);
+    cleanup();
+    const several = renderHeader({ combat: a, store: seeded(a, b), role: "player", combats: [a, b] });
+    expect(several.container.querySelectorAll("header .line").length).toBe(3);
+    cleanup();
+    const gm = renderHeader({ combat: a, store: seeded(a), combats: [a] });
+    expect(gm.container.querySelectorAll("header .line").length).toBe(3);
   });
 
   it("a player's Roll all rolls only their own combatants with the shared notation", async () => {
@@ -179,7 +221,7 @@ describe("CombatHeader visibility", () => {
   it("every header button is an icon with an accessible name", () => {
     const c = combat();
     const { container } = renderHeader({ combat: c, store: seeded(c) });
-    const buttons = Array.from(container.querySelectorAll("button"));
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>("header button"));
     expect(buttons.length).toBeGreaterThan(0);
     for (const b of buttons) expect(b.getAttribute("aria-label")).toBeTruthy();
   });
@@ -187,19 +229,34 @@ describe("CombatHeader visibility", () => {
   it("busy disables every intent control but not Tracker configuration", () => {
     const c = combat();
     const { container } = renderHeader({ combat: c, store: seeded(c), busy: true });
-    for (const b of Array.from(container.querySelectorAll("button")) as HTMLButtonElement[]) {
+    for (const b of Array.from(container.querySelectorAll<HTMLButtonElement>("header button")) as HTMLButtonElement[]) {
       expect(b.disabled).toBe(b.dataset.testid !== "combat-tracker:settings");
     }
   });
 });
 
 describe("CombatHeader encounter switcher", () => {
-  it("shows the label alone for one encounter", () => {
+  it("is hidden with one encounter, in both the full and the short layout", () => {
     const c = combat();
-    const { getByTestId, queryByTestId } = renderHeader({ combat: c, store: seeded(c) });
-    expect(getByTestId("combat-tracker:encounter")).toBeTruthy();
-    expect(queryByTestId("combat-tracker:encounter-prev")).toBeNull();
-    expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+    for (const short of [false, true]) {
+      const { queryByTestId, queryByRole } = renderHeader({ combat: c, store: seeded(c), short });
+      expect(queryByTestId("combat-tracker:encounter")).toBeNull();
+      expect(queryByTestId("combat-tracker:encounter-prev")).toBeNull();
+      expect(queryByTestId("combat-tracker:encounter-next")).toBeNull();
+      expect(queryByRole("group")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the position without the word Encounter and names it 'Encounter n of m' for assistive technology and hover", () => {
+    const a = combat("a");
+    const b = combat("b");
+    const { getByTestId, getByRole } = renderHeader({ combat: b, store: seeded(a, b), combats: [a, b], t: paramsTranslator });
+    expect(getByTestId("combat-tracker:encounter").textContent).toBe('combatTracker.encounterPosition:{"n":2,"m":2}');
+    const group = getByRole("group");
+    expect(group.getAttribute("aria-label")).toBe('combatTracker.encounter:{"n":2,"m":2}');
+    expect(group.getAttribute("title")).toBe('combatTracker.encounter:{"n":2,"m":2}');
+    expect(group.contains(getByTestId("combat-tracker:encounter"))).toBe(true);
   });
 
   it("previous and next pick the neighbouring encounter, and stop at the ends", async () => {
@@ -230,7 +287,7 @@ describe("CombatHeader encounter arrows for a player", () => {
 });
 
 describe("CombatHeader actions", () => {
-  it("Create new encounter calls onCreate", async () => {
+  it("Create encounter calls onCreate", async () => {
     const c = combat();
     const onCreate = vi.fn();
     const { getByTestId } = renderHeader({ combat: c, store: seeded(c), onCreate });
@@ -308,7 +365,7 @@ describe("CombatHeader rolls", () => {
     ]);
   });
 
-  it("Roll all NPCs rolls only combatants no player owns", async () => {
+  it("Roll NPCs rolls only combatants no player owns", async () => {
     const c = combat();
     const rows = [actorRow("npc", null), actorRow("pc", "u1")];
     const { getByTestId, combatApi } = renderHeader({ combat: c, store: seeded(c, registry()), rows });
@@ -323,5 +380,201 @@ describe("CombatHeader rolls", () => {
     await fireEvent.click(getByTestId("combat-tracker:roll-npcs"));
     expect(combatApi.calls.roll).toBeUndefined();
     expect(notify).toHaveBeenCalledWith("combatTracker.noChannel", "warning");
+  });
+});
+
+describe("CombatHeader on a short panel", () => {
+  const registry = () =>
+    buildChannelRegistryDoc("w1", { general: { name: "General" } });
+  // In the order the menu lists them.
+  const MOVED = [
+    "roll-npcs",
+    "sort",
+    "reset-initiative",
+    "create",
+    "settings",
+    "delete",
+  ];
+
+  /** Opens the More actions menu. */
+  async function openMenu(
+    utils: ReturnType<typeof renderHeader>,
+  ): Promise<void> {
+    await fireEvent.click(utils.getByLabelText("combatTracker.moreActions"));
+  }
+
+  it("keeps the switcher, the round and Roll all as buttons and moves the rest into one menu button", () => {
+    const c = combat();
+    const a = combat("a");
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c, a),
+      combats: [c, a],
+      short: true,
+    });
+    for (const id of MOVED)
+      expect(utils.queryByTestId("combat-tracker:" + id)).toBeNull();
+    for (const id of ["roll-all", "encounter-next", "encounter", "round"])
+      expect(utils.getByTestId("combat-tracker:" + id)).toBeTruthy();
+    expect(
+      utils
+        .getByLabelText("combatTracker.moreActions")
+        .getAttribute("aria-haspopup"),
+    ).toBe("menu");
+  });
+
+  it("offers every moved control as a menu entry, with delete drawn as danger", async () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c), short: true });
+    await openMenu(utils);
+    for (const id of MOVED)
+      expect(utils.getByTestId("context-menu-item-" + id)).toBeTruthy();
+    expect(utils.getByTestId("context-menu-item-delete").className).toMatch(
+      /danger/,
+    );
+  });
+
+  it("names and gates each menu entry as its full-header button", async () => {
+    // The button's name is its i18n key (the test context's translator echoes keys); the menu
+    // translates through the real catalog, so each entry carries the English text of that key.
+    const NAMES: Record<string, [string, string]> = {
+      "reset-initiative": ["combatTracker.resetInitiative", "Reset initiative"],
+      settings: ["combatTracker.settings", "Tracker configuration"],
+      create: ["combatTracker.createEncounter", "Create encounter"],
+      "roll-npcs": ["combatTracker.rollNpcs", "Roll NPCs"],
+      sort: ["combatTracker.sort", "Sort"],
+      delete: ["combatTracker.delete", "Delete encounter"],
+    };
+    const c = combat();
+    const full = renderHeader({ combat: c, store: seeded(c), busy: true });
+    const buttons = MOVED.map((id) => full.getByTestId("combat-tracker:" + id) as HTMLButtonElement);
+    cleanup();
+    const utils = renderHeader({ combat: c, store: seeded(c), busy: true, short: true });
+    await openMenu(utils);
+    MOVED.forEach((id, i) => {
+      const entry = utils.getByTestId("context-menu-item-" + id) as HTMLButtonElement;
+      expect(buttons[i].getAttribute("aria-label"), id).toBe(NAMES[id][0]);
+      expect(entry.textContent, id).toBe(NAMES[id][1]);
+      expect(entry.disabled, id).toBe(buttons[i].disabled);
+    });
+  });
+
+  it("lists the entries in the agreed order and divides them into three groups, Delete last", async () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c), short: true });
+    await openMenu(utils);
+    const menuEl = utils.getByTestId("context-menu");
+    const sequence = Array.from(menuEl.children).map((el) => (el.getAttribute("role") === "separator" ? "|" : el.getAttribute("data-testid")?.replace("context-menu-item-", "")));
+    expect(sequence).toEqual(["roll-npcs", "sort", "reset-initiative", "|", "create", "settings", "|", "delete"]);
+  });
+
+  it("runs each entry's action", async () => {
+    const c = combat();
+    const onCreate = vi.fn();
+    const settingsOpen = vi.fn();
+    const panelsOpen = vi.fn();
+    const rows = [actorRow("npc", null)];
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c, registry()),
+      rows,
+      short: true,
+      onCreate,
+      settingsOpen,
+      panelsOpen,
+    });
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-create"));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-settings"));
+    expect(settingsOpen).toHaveBeenCalledWith("game-settings:panel", "combat");
+    expect(panelsOpen).toHaveBeenCalledWith("game-settings:panel");
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-roll-npcs"));
+    expect(utils.combatApi.calls.roll).toEqual([
+      ["c1", "general", [{ combatant_id: "npc", notation: "1d20" }]],
+    ]);
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-sort"));
+    expect(utils.combatApi.calls.sort).toEqual([["c1"]]);
+  });
+
+  it("keeps the confirmation on Delete and on Reset initiative", async () => {
+    const c = combat();
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      rows: [actorRow("a", null, 3)],
+      short: true,
+    });
+    await openMenu(utils);
+    await fireEvent.click(utils.getByTestId("context-menu-item-delete"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    await openMenu(utils);
+    await fireEvent.click(
+      utils.getByTestId("context-menu-item-reset-initiative"),
+    );
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(2));
+    expect(utils.combatApi.calls.deleteCombat).toBeUndefined();
+    expect(utils.combatApi.calls.clearInitiative).toBeUndefined();
+  });
+
+  it("disables every entry but Tracker configuration while busy", async () => {
+    const c = combat();
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      busy: true,
+      short: true,
+    });
+    await openMenu(utils);
+    for (const id of MOVED) {
+      expect(
+        (utils.getByTestId("context-menu-item-" + id) as HTMLButtonElement)
+          .disabled,
+        id,
+      ).toBe(id !== "settings");
+    }
+  });
+
+  it("gives a player Roll all and no menu button", () => {
+    const c = combat();
+    const utils = renderHeader({
+      combat: c,
+      store: seeded(c),
+      role: "player",
+      short: true,
+    });
+    expect(
+      Array.from(utils.container.querySelectorAll<HTMLButtonElement>("header button")).map(
+        (b) => b.dataset.testid,
+      ),
+    ).toEqual(["combat-tracker:roll-all"]);
+    expect(utils.queryByLabelText("combatTracker.moreActions")).toBeNull();
+  });
+
+  it("a tall panel has no menu button", () => {
+    const c = combat();
+    const utils = renderHeader({ combat: c, store: seeded(c) });
+    expect(utils.queryByLabelText("combatTracker.moreActions")).toBeNull();
+  });
+});
+
+describe("CombatHeader turn label", () => {
+  const LONG = "Captain Aurelia Vandermeer of the Third Harbour Watch";
+
+  it("holds the whole turn name in the page and on its title", () => {
+    const engine = newCombatEngine("scene-1");
+    engine.active = true;
+    engine.turn = "row-1";
+    const c = buildCombatDoc("w1", engine, "c1");
+    const row = { ...actorRow("row-1", null), name: LONG };
+    const { getByTestId } = renderHeader({ combat: c, store: seeded(c), rows: [row], t: paramsTranslator });
+    const label = getByTestId("combat-tracker:turn");
+    const expected = `combatTracker.turnOf:{"name":"${LONG}"}`;
+    expect(label.textContent).toBe(expected);
+    expect(label.getAttribute("title")).toBe(expected);
   });
 });

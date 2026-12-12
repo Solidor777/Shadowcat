@@ -5,7 +5,7 @@
 // adapter and the compact/expanded presentation switch; this class owns
 // nothing but layout state, registration visibility, and the persistence
 // round-trip, so it is usable and testable without mounting any component.
-import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type DefaultPlacement, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
+import { PANEL_CONTRACT, type Contribution, type ContributionRegistry, type Logger, type PanelSize, type PanelMeta } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import type { PanelLayoutsApi, PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import { createSubscriber } from "svelte/reactivity";
@@ -17,6 +17,7 @@ import {
   placeNewRegistrations,
   placementForShape,
   prune,
+  type ResolvedDefaultPlacement,
   type LayoutOp,
   type PanelLayoutV1,
   type PopoutWindowLayout,
@@ -24,6 +25,28 @@ import {
 } from "./layout/tree";
 import { decodeLayout, encodeLayout } from "./layout/persist";
 import { listNamed, removeNamed, saveNamed } from "./layout/namedLayouts";
+
+/** Resolves a registration's declared default placement for `role`: a role-list `startClosed` becomes
+ * a boolean, so layout code only sees the resolved form.
+ * @param reg The registration whose placement to resolve.
+ * @param role The current world session's role.
+ * @returns The placement with `startClosed` `true` when `role` is listed and `false` otherwise, the
+ * declared placement when `startClosed` is already a boolean or absent, or `undefined` when none is declared.
+ * @example
+ * ```ts
+ * import type { Contribution } from "@shadowcat/core";
+ *
+ * declare const reg: Contribution;
+ * const placement = placementForRole(reg, "player");
+ * ```
+ */
+export function placementForRole(reg: Contribution, role: WorldRole): ResolvedDefaultPlacement | undefined {
+  const placement = reg.panel?.defaultPlacement;
+  if (placement?.kind !== "docked") return placement;
+  const { startClosed, ...rest } = placement;
+  if (typeof startClosed === "object") return { ...rest, startClosed: startClosed.includes(role) };
+  return startClosed === undefined ? rest : { ...rest, startClosed };
+}
 
 /** gmOnly filtering is ADVISORY ONLY: it hides a panel from this client's own
  * UI, exactly like `PanelHost`'s prior inline filter. It is not a security
@@ -232,7 +255,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     const known = new Set(regs.map((c) => c.id));
     const buildDefault = () =>
       defaultLayout(
-        regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+        regs.map((c) => ({ id: c.id, placement: placementForRole(c, deps.role) })),
         deps.viewport?.(),
       );
     const { layout, reset, source } = decodeLayout(deps.getPanelLayout(), known, buildDefault);
@@ -556,9 +579,9 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#placementFor(reg);
    * ```
    */
-  #placementFor(reg: Contribution): DefaultPlacement | undefined {
+  #placementFor(reg: Contribution): ResolvedDefaultPlacement | undefined {
     const viewport = this.#deps.viewport?.();
-    const declared = reg.panel?.defaultPlacement;
+    const declared = placementForRole(reg, this.#deps.role);
     return viewport ? placementForShape(declared, layoutShape(viewport)) : declared;
   }
 
@@ -575,8 +598,8 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
    * this.#openPlacementFor(reg);
    * ```
    */
-  #openPlacementFor(reg: Contribution | undefined): DefaultPlacement {
-    const declared = reg?.panel?.defaultPlacement ?? { kind: "docked", zone: "right" };
+  #openPlacementFor(reg: Contribution | undefined): ResolvedDefaultPlacement {
+    const declared: ResolvedDefaultPlacement = (reg && placementForRole(reg, this.#deps.role)) ?? { kind: "docked", zone: "right" };
     const viewport = this.#deps.viewport?.();
     return (viewport ? placementForShape(declared, layoutShape(viewport)) : declared) ?? declared;
   }
@@ -599,7 +622,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
     const encoded = encodeLayout(l);
     const regs = regsForRole(this.#deps.contributions.contributionsFor(PANEL_CONTRACT), this.#deps.role);
     const defaults = defaultLayout(
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: placementForRole(c, this.#deps.role) })),
       this.#deps.viewport?.(),
     );
     // While a saved non-default layout is still being restored (`#persistedSource`), a tree that
@@ -836,7 +859,7 @@ export class PanelsController implements PanelsApi, PanelsChipsView {
   resetLayout(): void {
     const regs = this.visibleRegs;
     const next = defaultLayout(
-      regs.map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement })),
+      regs.map((c) => ({ id: c.id, placement: placementForRole(c, this.#deps.role) })),
       this.#deps.viewport?.(),
     );
     this.#persistedSource = null;

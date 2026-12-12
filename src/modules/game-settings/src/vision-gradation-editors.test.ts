@@ -68,7 +68,7 @@ describe("gradation band editor", () => {
     ]);
     // World defaults, gradation, vision modes, dice, chat, audio and scene all render as sections.
     expect(container.querySelectorAll(".sc-settings-section").length).toBeGreaterThanOrEqual(6);
-    expect(container.querySelector('[aria-haspopup="listbox"][aria-label="Restriction"]')).not.toBeNull();
+    expect(container.querySelector('[aria-haspopup="listbox"][aria-label^="Restriction: "]')).not.toBeNull();
     expect(container.querySelectorAll("button").length).toBeGreaterThan(3);
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0);
   });
@@ -115,7 +115,7 @@ describe("vision-mode editor", () => {
   it("the floor dropdown options derive from the resolved gradation, not a hardcoded list", async () => {
     const gradation: LightGradationEngine = { bands: [{ name: "gloom", minIllumination: 0.2 }, { name: "noon", minIllumination: 0.9 }] };
     renderPanel(vi.fn(), [buildLightGradationDoc("w1", gradation, "lg1"), buildVisionModesDoc("w1", undefined, "vm1")]);
-    const select = screen.getByLabelText("Illumination floor for vision mode normal");
+    const select = screen.getByLabelText(/^Illumination floor for vision mode normal(: .*)?$/);
     // resolveGradation sorts brightest-first; the seeded "dim"/"dark" floors are absent from a
     // custom gradation, so "dim" (normal's stored floor) appears once as the raw-value fallback.
     expect((await readOptions(select)).values).toEqual(["noon", "gloom", "dim"]);
@@ -125,7 +125,7 @@ describe("vision-mode editor", () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildLightGradationDoc("w1", undefined, "lg1"), buildVisionModesDoc("w1", undefined, "vm1")]);
 
-    await pickOption(screen.getByLabelText("Illumination floor for vision mode darkvision"), { value: "dim" });
+    await pickOption(screen.getByLabelText(/^Illumination floor for vision mode darkvision(: .*)?$/), { value: "dim" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/illuminationFloor", old: "dark", new: "dim" }] },
     ]);
@@ -135,7 +135,7 @@ describe("vision-mode editor", () => {
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/defaultRange", old: 12, new: 24 }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Perceives for vision mode tremorsense"), { value: "terrain" });
+    await pickOption(screen.getByLabelText(/^Perceives for vision mode tremorsense(: .*)?$/), { value: "terrain" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/tremorsense/perceives", old: "creatures", new: "terrain" }] },
     ]);
@@ -155,17 +155,17 @@ describe("vision-mode editor", () => {
     const dispatchIntent = vi.fn();
     renderPanel(dispatchIntent, [buildVisionModesDoc("w1", undefined, "vm1")]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), { value: "colorWash" });
+    await pickOption(screen.getByLabelText(/^Render hint for vision mode normal(: .*)?$/), { value: "colorWash" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: null, new: { kind: "colorWash", color: "#808080", opacity: 0.25 } }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode normal"), { value: "outline" });
+    await pickOption(screen.getByLabelText(/^Render hint for vision mode normal(: .*)?$/), { value: "outline" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/normal/renderHint", old: null, new: { kind: "outline", color: "#ffffff" } }] },
     ]);
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), { value: "" });
+    await pickOption(screen.getByLabelText(/^Render hint for vision mode darkvision(: .*)?$/), { value: "" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/renderHint", old: { kind: "desaturate" }, new: null }] },
     ]);
@@ -173,8 +173,8 @@ describe("vision-mode editor", () => {
 
   it("the seeded darkvision hint shows as desaturate and no hint shows as none", async () => {
     renderPanel(vi.fn(), [buildVisionModesDoc("w1", undefined, "vm1")]);
-    expect((await readOptions(screen.getByLabelText("Render hint for vision mode darkvision"))).selected).toBe("desaturate");
-    expect((await readOptions(screen.getByLabelText("Render hint for vision mode normal"))).selected).toBe("");
+    expect((await readOptions(screen.getByLabelText(/^Render hint for vision mode darkvision(: .*)?$/))).selected).toBe("desaturate");
+    expect((await readOptions(screen.getByLabelText(/^Render hint for vision mode normal(: .*)?$/))).selected).toBe("");
   });
 
   it("color wash colour and opacity edits replace the whole hint, keeping the other field", async () => {
@@ -225,7 +225,7 @@ describe("vision-mode editor", () => {
     expect(dispatchIntent).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("not valid JSON");
 
-    await pickOption(screen.getByLabelText("Render hint for vision mode darkvision"), { value: "custom" });
+    await pickOption(screen.getByLabelText(/^Render hint for vision mode darkvision(: .*)?$/), { value: "custom" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "vm1", changes: [{ path: "/engine/modes/darkvision/renderHint", old: { kind: "desaturate" }, new: { kind: "custom", treatment: "blood-sense", params: null } }] },
     ]);
@@ -233,7 +233,7 @@ describe("vision-mode editor", () => {
 
   it("without a registered treatment the render-hint select offers no custom option", async () => {
     renderPanel(vi.fn(), [buildVisionModesDoc("w1", undefined, "vm1")]);
-    const select = screen.getByLabelText("Render hint for vision mode normal");
+    const select = screen.getByLabelText(/^Render hint for vision mode normal(: .*)?$/);
     expect((await readOptions(select)).values).toEqual(["", "desaturate", "colorWash", "outline"]);
   });
 
@@ -245,7 +245,7 @@ describe("vision-mode editor", () => {
         documents: storeWith(buildWorldSettingsDoc("w1", undefined, "ws-seed"), buildVisionModesDoc("w1", undefined, "vm1")),
       }),
     });
-    const select = screen.getByLabelText("Render hint for vision mode normal");
+    const select = screen.getByLabelText(/^Render hint for vision mode normal(: .*)?$/);
     expect((await readOptions(select)).values).not.toContain("custom");
 
     contributions.contribute(
@@ -307,7 +307,7 @@ describe("vision-mode editor", () => {
     } as unknown as VisionModesEngine["modes"][string];
     renderPanel(vi.fn(), [buildVisionModesDoc("w1", { modes: { normal: legacy } }, "vm1")]);
     expect((screen.getByLabelText("Sight line for vision mode normal") as HTMLInputElement).checked).toBe(true);
-    expect((await readOptions(screen.getByLabelText("Perceives for vision mode normal"))).selected).toBe("terrain");
+    expect((await readOptions(screen.getByLabelText(/^Perceives for vision mode normal(: .*)?$/))).selected).toBe("terrain");
   });
 });
 

@@ -1089,3 +1089,26 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   `notify` returns a handle, the combat tracker closes its own-turn notice when the turn moves on and
   a new own turn replaces it; a notice with no level is info and the five unlevelled failure notices
   are errors.
+
+## Combat tracker — the floating window and a very narrow dock pushed the bottom bar out of reach
+
+- [Low, FIXED] On a touch tablet, choosing Float from the combat tracker's panel menu opens a 360×280
+  window whose content is 202 px tall, and a dock dragged under about 232 px wide grew the header
+  past the panel; in both cases the Start/Next bar sat below the panel's edge with no way to reach
+  it. Fixed: when even the menu header and one 44 px row do not fit, the whole tracker scrolls as
+  one column (header, rows and bar together), so every control is reachable by scrolling.
+
+## Audio — a track whose end was reported early never advanced
+
+- [Medium, FIXED] A playlist stopped for good at the end of a track when the element ended slightly
+  early by the server's clock. Seen in the `long-audio-https-webkit` leg on Linux CI (run
+  48762482475: `ended` at server position 1199.77 s of 1200 s, no new entry in 30 s) and reproduced
+  in Chromium by ending the element at 1198.84 s (no advance 19 s past the track's end).
+  `handle_transport_locked` drops a `TrackEnded` report that arrives before the stored duration has
+  elapsed, without a reply, and the players reported once. `TrackEndReporter` now repeats the report
+  while the entry is still playing: on the next sync, then after 1, 2, 4 and 8 s, five repeats at
+  most, so one end stays inside `AUDIO_RATE_PER_MIN`. Until the entry is replaced the ended element is
+  neither seeked nor started, since starting it would replay the track's opening; a seek back, or an
+  end more than 15 s before the element's `duration` (a stream that broke off), releases it. An
+  element ended 3.7 s early in Chromium then stayed quiet and the playlist advanced about 4 s after
+  the track's real end. The server's gate is unchanged.

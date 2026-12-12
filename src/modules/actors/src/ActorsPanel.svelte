@@ -443,7 +443,7 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
-  input,
+  input:where(:not([type="checkbox"], [type="radio"])),
   label,
   .field,
   button[type="submit"] {
@@ -451,7 +451,7 @@
   }
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     label,
     .field {
       min-height: var(--input-height-coarse);

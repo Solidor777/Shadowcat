@@ -47,7 +47,7 @@ describe("FactionsPanel stance control", () => {
     const dispatchIntent = vi.fn();
     const registry = buildFactionRegistryDoc("w1", { f1: { name: "Friendly", color: "#3fb950", stance: "friendly", movement: [] } }, "reg1");
     render(FactionsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(registry), dispatchIntent }) });
-    const stance = screen.getByLabelText("factions.stance");
+    const stance = screen.getByLabelText(/^factions\.stance(: .*)?$/);
     expect(stance.getAttribute("aria-haspopup")).toBe("listbox");
     await pickOption(stance, { value: "hostile" });
     expect(dispatchIntent).toHaveBeenCalledWith([

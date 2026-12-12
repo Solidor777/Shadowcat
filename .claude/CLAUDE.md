@@ -27,6 +27,9 @@ pnpm gate:push
 
 - `scripts/gates.toml` lists what each tier runs. `pnpm lint:gate-manifest` fails when it and `ci.yml` disagree.
 - Every gate is retroactive. A violation already in the tree is a defect to fix, not a precedent.
+- A gate that changes the state other checks read (a compile, a migration, an asset validation that recompiles) runs after them.
+- The test run at the end of a phase covers the phase's own tests plus the earlier tests that read what it changed, and finishes within 20 minutes. Trim or combine tests to fit.
+- The 20-minute limit is an estimate. Once real phase runs are timed, calibrate it to them.
 
 | Gate | Fails when |
 |---|---|

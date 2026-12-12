@@ -411,7 +411,7 @@
   .mini {
     padding: 0 var(--space-1);
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 2rem;
   }
   @media (pointer: coarse) {

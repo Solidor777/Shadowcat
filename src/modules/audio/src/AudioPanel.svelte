@@ -256,31 +256,33 @@
     {t("audio.duckGain", { percent: duckPercent(ctx.audio.duck.gain) })}
   </p>
   <h3 class="section-title">{t("audio.channelsTitle")}</h3>
-  {#each CHANNELS as id (id)}
-    <div class="channel-row">
-      <label class="channel-label">
-        {t(CHANNEL_LABEL[id])}
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          data-testid={`channel-gain-${id}`}
-          aria-label={t("audio.channelGainFor", { channel: t(CHANNEL_LABEL[id]) })}
-          value={gainToSliderPosition(ctx.audio.channels[id].gain)}
-          onchange={(e) =>
-            ctx.audio.setChannel(id, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
-        />
-      </label>
-      <output class="channel-value" data-testid={`channel-value-${id}`}>{duckPercent(ctx.audio.channels[id].gain)}%</output>
-      <button
-        type="button"
-        data-testid={`channel-mute-${id}`}
-        aria-label={t(ctx.audio.channels[id].muted ? "audio.unmuteChannel" : "audio.muteChannel", { channel: t(CHANNEL_LABEL[id]) })}
-        onclick={() => ctx.audio.setChannel(id, { muted: !ctx.audio.channels[id].muted })}
-      ><Icon svg={ctx.audio.channels[id].muted ? ICONS.muted : ICONS.audio} /></button>
-    </div>
-  {/each}
+  <div class="channel-list">
+    {#each CHANNELS as id (id)}
+      <div class="channel-row">
+        <label class="channel-label">
+          {t(CHANNEL_LABEL[id])}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            data-testid={`channel-gain-${id}`}
+            aria-label={t("audio.channelGainFor", { channel: t(CHANNEL_LABEL[id]) })}
+            value={gainToSliderPosition(ctx.audio.channels[id].gain)}
+            onchange={(e) =>
+              ctx.audio.setChannel(id, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
+          />
+        </label>
+        <output class="channel-value" data-testid={`channel-value-${id}`}>{duckPercent(ctx.audio.channels[id].gain)}%</output>
+        <button
+          type="button"
+          data-testid={`channel-mute-${id}`}
+          aria-label={t(ctx.audio.channels[id].muted ? "audio.unmuteChannel" : "audio.muteChannel", { channel: t(CHANNEL_LABEL[id]) })}
+          onclick={() => ctx.audio.setChannel(id, { muted: !ctx.audio.channels[id].muted })}
+        ><Icon svg={ctx.audio.channels[id].muted ? ICONS.muted : ICONS.audio} /></button>
+      </div>
+    {/each}
+  </div>
 
   {#if isGm}
     <label class="listen-as">
@@ -368,12 +370,23 @@
   .audio-panel .section-title {
     margin-block: var(--gap-section) var(--gap-group);
   }
+  /* The rows are spaced by the list's row gap, so the last row leaves no trailing space. */
+  .audio-panel .channel-list {
+    display: grid;
+    row-gap: var(--gap-row);
+  }
+  /* The list has no trailing space, so the listen-as row below it is spaced by one row gap. */
+  .audio-panel .channel-list + .listen-as {
+    margin-block-start: var(--gap-row);
+  }
   /* Label, slider, value readout and mute button share four columns so every slider starts at one x
-   * and ends at one x. The label is display: contents so its text and its input become the first two
-   * grid items. minmax(0, 1fr) lets the slider column shrink below its intrinsic width. */
+   * and ends at one x. The readout column is 5ch so "100%" (three digits plus a percent sign, which
+   * is wider than a digit) fits beside the mute button in every font. The label is display:
+   * contents so its text and its input become the first two grid items. minmax(0, 1fr) lets the
+   * slider column shrink below its intrinsic width. */
   .audio-panel .channel-row {
     display: grid;
-    grid-template-columns: 7rem minmax(0, 1fr) 3.5ch auto;
+    grid-template-columns: 7rem minmax(0, 1fr) 5ch auto;
     align-items: center;
     gap: var(--gap-group);
   }
@@ -397,15 +410,6 @@
     flex: 1 1 0;
     min-width: 0;
     max-width: 100%;
-  }
-  .audio-panel input[type="range"] {
-    accent-color: var(--accent);
-  }
-  .audio-panel input[type="range"]::-webkit-slider-runnable-track {
-    background: var(--surface-overlay);
-  }
-  .audio-panel input[type="range"]::-moz-range-track {
-    background: var(--surface-overlay);
   }
   .audio-panel .now-playing,
   .audio-panel .playlists {

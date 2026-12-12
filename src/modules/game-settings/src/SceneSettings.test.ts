@@ -63,7 +63,7 @@ describe("SceneSettings grid edits under a background picture", () => {
   it("changing the grid kind to hex rewrites the bounds with the hex reach of the picture", async () => {
     vi.mocked(listAssets).mockResolvedValueOnce([picture]);
     const dispatchIntent = renderCategory({ background: "a1", bounds: { width: 14, height: 11 } });
-    await pickOption(screen.getByLabelText("gameSettings.scene.gridKind"), { value: "hex" });
+    await pickOption(screen.getByLabelText(/^gameSettings\.scene\.gridKind(: .*)?$/), { value: "hex" });
     await vi.waitFor(() => expect(dispatchIntent).toHaveBeenCalledTimes(1));
     const changes = dispatchIntent.mock.calls[0][0][0].changes;
     expect(changes[0]).toEqual({ path: "/engine/grid/kind", old: "square", new: "hex" });

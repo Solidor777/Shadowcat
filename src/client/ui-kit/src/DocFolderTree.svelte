@@ -625,7 +625,7 @@
   .delete-dialog .danger {
     color: var(--danger);
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 2.75rem;
     margin-top: var(--space-1-5);
   }

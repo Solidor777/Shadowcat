@@ -192,7 +192,12 @@
   .sheet { display: flex; flex-direction: column; gap: var(--gap-row); height: 100%; overflow: auto; }
   .section-title { margin-block-start: calc(var(--gap-section) - var(--gap-row)); }
   .sheet-header { display: flex; align-items: center; justify-content: space-between; }
-  label { display: flex; flex-direction: column; gap: var(--gap-group); }
+  // Each field stacks its label text above its control. The row and entry editors are child
+  // components whose own scoped styles do not reach this sheet, so their labels are matched through
+  // :global under the sheet root.
+  label,
+  .sheet :global(.row > label),
+  .sheet :global(.entry > label) { display: flex; flex-direction: column; gap: var(--gap-group); }
   .draw-controls { display: flex; align-items: center; gap: var(--gap-group); }
   .no-channel { opacity: 0.7; font-style: italic; }
   .missing { opacity: 0.7; font-style: italic; }

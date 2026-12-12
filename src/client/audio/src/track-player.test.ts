@@ -122,6 +122,70 @@ describe("TrackPlayer — track-end report", () => {
   });
 });
 
+describe("TrackPlayer — a track end the server has not accepted", () => {
+  /** A playing streaming player with its element, its end reports, and a sync at a position. */
+  function playing() {
+    const ctx = stubAudioContext();
+    const el = stubMediaElement();
+    setMediaElementFactory(() => el);
+    const reports: string[] = [];
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), (id) => reports.push(id), quietGate());
+    const at = (secs: number, over: Partial<PlayingTrack> = {}): void => player.sync(entry(over), secs * 1000);
+    return { el, reports, at };
+  }
+
+  it("repeats the report at growing intervals while the entry keeps playing, then stops", () => {
+    const { el, reports, at } = playing();
+    at(99);
+    el.onended!(new Event("ended"));
+    const sentAt: number[] = [];
+    for (let secs = 100; secs < 160; secs++) {
+      const before = reports.length;
+      at(secs);
+      if (reports.length > before) sentAt.push(secs);
+    }
+    expect(sentAt).toEqual([100, 101, 103, 107, 115]);
+    expect(reports).toHaveLength(6);
+  });
+
+  it("never restarts the ended element, between repeats and after the last one", () => {
+    const { el, at } = playing();
+    el.duration = 100;
+    at(99);
+    el.currentTime = 100;
+    el.pause();
+    el.onended!(new Event("ended"));
+    for (let secs = 100; secs < 160; secs++) {
+      at(secs);
+      expect([secs, el.paused, el.currentTime]).toEqual([secs, true, 100]);
+    }
+  });
+
+  it("recovers a stream that breaks off mid-track on the next sync", () => {
+    const { el, reports, at } = playing();
+    el.duration = 1200;
+    at(99);
+    el.currentTime = 60;
+    el.pause();
+    el.onended!(new Event("ended"));
+    at(100);
+    expect(el.paused).toBe(false);
+    expect(el.currentTime).toBe(100);
+    expect(reports).toHaveLength(1);
+  });
+
+  it("sends nothing while paused and nothing after a seek back", () => {
+    const { el, reports, at } = playing();
+    at(99);
+    el.onended!(new Event("ended"));
+    at(100, { pausedAt: 100_000 });
+    expect(reports).toHaveLength(1);
+    at(20);
+    at(100);
+    expect(reports).toHaveLength(1);
+  });
+});
+
 describe("TrackPlayer — buffered loop mode", () => {
   it("decodes the buffer, then starts a full-buffer loop at the position offset", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));

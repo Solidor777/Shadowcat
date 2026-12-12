@@ -170,7 +170,7 @@ function pausedStore(paused: boolean): DocumentStore {
 }
 
 test("a paused session marks a non-GM's move tools with the paused tooltip and leaves ping alone", () => {
-  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true) }) });
+  render(ToolRail, { context: setAppContextForTest({ role: "player", documents: pausedStore(true), t: patternT("{label}: {value}") }) });
   for (const id of ["select", "measure"]) {
     const btn = screen.getByTestId(`tool-${id}`);
     expect(btn.getAttribute("data-moves-frozen")).toBe("true");
@@ -459,10 +459,11 @@ test("pan-to-owned is unavailable, says why on a tap, and pans nowhere, when the
   const scene = new SceneInteractionBridge();
   scene.attach(fakeSceneHost({ panToPoint: (x, y) => pans.push([x, y]) }));
   render(ToolRail, {
-    context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1" }),
+    context: setAppContextForTest({ role: "player", selfId: "u-other", scene, documents: ownedTokenStore(), viewedSceneId: "S1", t: patternT("{label}: {value}") }),
   });
   const button = screen.getByTestId("pan-to-owned");
   expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.getAttribute("title")).toBe("tools.panToOwnedTokens: tools.panToOwnedTokensNone");
   await fireEvent.click(button);
   expect(pans).toEqual([]);
   // A tap explains why in a status bubble.
@@ -664,10 +665,11 @@ test("every rail tool button has an accessible name, a tooltip and an icon, and 
 test("the snap-mode button names the current mode and changes icon with it", async () => {
   const snapModePreference = new SnapModePreference();
   render(ToolRail, {
-    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference }),
+    context: setAppContextForTest({ role: "gm", documents: sceneStore(), snapModePreference, t: patternT("{label}: {value}") }),
   });
   const toggle = screen.getByTestId("snap-mode-toggle");
-  expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeCenter");
+  expect(toggle.getAttribute("aria-label")).toBe("tools.snapMode: tools.snapModeCenter");
+  expect(toggle.getAttribute("title")).toBe("tools.snapMode: tools.snapModeCenter");
   const centerIcon = toggle.querySelector(".icon")!.innerHTML;
   await fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-label")).toContain("tools.snapModeVertex");
@@ -720,6 +722,41 @@ test("on a coarse pointer the default setting prints each tool's short name unde
   expect(screen.getByTestId("tool-wall").querySelector(".tool-name")?.textContent).toBe("tools.wall");
   expect(screen.getByTestId("tool-template").querySelector(".tool-name")?.textContent).toBe("tools.templateShort");
   expect(screen.getByTestId("tool-measure").querySelector(".tool-name")?.textContent).toBe("tools.measureShort");
+});
+
+/**
+ * A translate stub that fills the label-and-value pattern with the given template and echoes every other key.
+ * @param pattern - The template, with `{label}` and `{value}` placeholders.
+ * @returns The stub, usable as the context's `t`.
+ * @example
+ * const t = patternT("{label}: {value}");
+ */
+function patternT(pattern: string): (key: string, params?: Record<string, string | number>) => string {
+  return (key, params) => (key === "ui.labelWithValue" ? pattern.replace("{label}", String(params?.label)).replace("{value}", String(params?.value)) : key);
+}
+
+test("the short-name and full-label accessible name follows the locale's label-and-value pattern", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, t: patternT("{value} / {label}") }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.template / tools.templateShort");
+});
+
+test("while a tool shows its short name, its accessible name starts with that visible text and keeps the full label", () => {
+  stubCoarsePointer();
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene, t: patternT("{label}: {value}") }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.templateShort: tools.template");
+  expect(screen.getByTestId("tool-measure").getAttribute("aria-label")).toBe("tools.measureShort: tools.measure");
+  // A tool whose short name equals its label keeps the bare label.
+  expect(screen.getByTestId("tool-wall").getAttribute("aria-label")).toBe("tools.wall");
+  expect(screen.getByTestId("tool-template").getAttribute("title")).toBe("tools.template");
+});
+
+test("with no visible names a tool is named by its full label alone", () => {
+  const { scene } = captureScene();
+  render(ToolRail, { context: setAppContextForTest({ role: "gm", scene }) });
+  expect(screen.getByTestId("tool-template").getAttribute("aria-label")).toBe("tools.template");
 });
 
 test("on a fine pointer no tool shows a name", () => {

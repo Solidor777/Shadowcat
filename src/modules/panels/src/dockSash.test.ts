@@ -25,7 +25,12 @@ describe("dock sash between side-by-side zones", () => {
     expect(block).toMatch(/&:hover::after \{\s*background: var\(--accent\);/);
   });
 
-  it("widens the pointer area to 44px on a coarse pointer", () => {
-    expect(block).toMatch(/@media \(pointer: coarse\) \{\s*left: -20px;\s*right: -20px;/);
+  it("widens the pointer area to 44px on a coarse pointer, all of it toward the stage", () => {
+    expect(block).toMatch(/&\[data-sc-stage-side="end"\]::before \{\s*@media \(pointer: coarse\) \{\s*left: 0;\s*right: -40px;/);
+    expect(block).toMatch(/&\[data-sc-stage-side="start"\]::before \{\s*@media \(pointer: coarse\) \{\s*left: -40px;\s*right: 0;/);
+  });
+
+  it("never reaches over the dock side of the line", () => {
+    expect(block).not.toMatch(/left: -20px|right: -20px/);
   });
 });

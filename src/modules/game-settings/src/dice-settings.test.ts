@@ -27,7 +27,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.dice.mode");
+    const sel = screen.getByLabelText(/^gameSettings\.dice\.mode(: .*)?$/);
     await pickOption(sel, { value: "success_count" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -40,7 +40,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.dice.direction");
+    const sel = screen.getByLabelText(/^gameSettings\.dice\.direction(: .*)?$/);
     await pickOption(sel, { value: "low_wins" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -53,8 +53,8 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "success_count", direction: "low_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const modeSel = screen.getByLabelText("gameSettings.dice.mode");
-    const dirSel = screen.getByLabelText("gameSettings.dice.direction");
+    const modeSel = screen.getByLabelText(/^gameSettings\.dice\.mode(: .*)?$/);
+    const dirSel = screen.getByLabelText(/^gameSettings\.dice\.direction(: .*)?$/);
     expect((await readOptions(modeSel)).selected).toBe("success_count");
     expect((await readOptions(dirSel)).selected).toBe("low_wins");
   });
@@ -64,7 +64,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    expect(screen.queryByLabelText("gameSettings.dice.mode")).toBeNull();
+    expect(screen.queryByLabelText(/^gameSettings\.dice\.mode(: .*)?$/)).toBeNull();
   });
 
   // Insurance: pins the panel's rendered option VALUES to the exact DiceSettingsSystem literal
@@ -76,8 +76,8 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const modeSel = screen.getByLabelText("gameSettings.dice.mode");
-    const dirSel = screen.getByLabelText("gameSettings.dice.direction");
+    const modeSel = screen.getByLabelText(/^gameSettings\.dice\.mode(: .*)?$/);
+    const dirSel = screen.getByLabelText(/^gameSettings\.dice\.direction(: .*)?$/);
     const modeValues = (await readOptions(modeSel)).values;
     const dirValues = (await readOptions(dirSel)).values;
 
@@ -89,7 +89,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice) }) });
 
-    const sel = await screen.findByLabelText("gameSettings.dice.sound");
+    const sel = await screen.findByLabelText(/^gameSettings\.dice\.sound(: .*)?$/);
     const values = (await readOptions(sel)).values;
     expect(values).toEqual(["", "snd-1"]);
   });
@@ -99,7 +99,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {} }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const sel = await screen.findByLabelText("gameSettings.dice.sound");
+    const sel = await screen.findByLabelText(/^gameSettings\.dice\.sound(: .*)?$/);
     await pickOption(sel, { value: "snd-1" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -112,7 +112,7 @@ describe("dice settings editor", () => {
     const dice = buildDiceSettingsDoc("w1", { mode: "total", direction: "high_wins", channel_overrides: {}, sound: "snd-1" }, "dice1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice), dispatchIntent }) });
 
-    const sel = await screen.findByLabelText("gameSettings.dice.sound");
+    const sel = await screen.findByLabelText(/^gameSettings\.dice\.sound(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("snd-1");
     await pickOption(sel, { value: "" });
 

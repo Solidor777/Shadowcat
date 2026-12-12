@@ -245,7 +245,7 @@ describe("SystemTreeEditor", () => {
     // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule's
     // presence directly in the component's source styles instead (mirrors the "select/input
     // controls get a 44px coarse-pointer min-height" test).
-    const ruleMatch = systemTreeEditorSource.match(/\.node input\s*\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
+    const ruleMatch = systemTreeEditorSource.match(/\.node input:where\(:not\(\[type="checkbox"\], \[type="radio"\]\)\)\s*\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
     expect(ruleMatch).toBeTruthy();
     expect(ruleMatch?.[1]).toMatch(/@media \(pointer: coarse\)\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}/);
   });
