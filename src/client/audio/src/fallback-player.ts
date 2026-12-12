@@ -111,7 +111,7 @@ export class FallbackTrackPlayer {
     const el = this.#el;
     if (entry.pausedAt != null) {
       el.pause();
-    } else if (this.#endReporter.repeatDue(targetSecs)) {
+    } else if (this.#endReporter.holds(targetSecs, el.duration)) {
       return;
     }
     syncElementPosition(el, targetSecs);

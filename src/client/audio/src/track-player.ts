@@ -116,20 +116,25 @@ export function syncElementPosition(el: MediaElementLike, targetSecs: number): v
 /** Waits between repeated track-end reports, seconds of playback position. The first repeat goes out
  * on the first `sync` after the end, and each wait then precedes the next one. Their sum covers an
  * element that ends several seconds early, and the fixed count bounds what one end can spend of the
- * sender's server-side audio command budget (and stops on a track whose length the server does not
- * know, whose reports it never accepts). */
+ * sender's server-side audio command budget, including on a track whose length the server does not
+ * know, whose reports it never accepts. */
 const END_REPORT_WAITS_SECS: readonly number[] = [1, 2, 4, 8];
+
+/** How far before the element's own `duration` an end may fall and still count as the track's end,
+ * seconds: the span `END_REPORT_WAITS_SECS` covers. An earlier end is a stream that broke off, which
+ * the normal seek-and-play sync recovers. */
+const TRACK_END_WINDOW_SECS = END_REPORT_WAITS_SECS.reduce((sum, wait) => sum + wait, 0);
 
 /** Reports a track's natural end until the server acts on it. The server drops a report that
  * arrives before the track's stored length has elapsed and sends no reply, and an element can end
- * slightly early by the server's clock. The server's answer is the entry leaving the `playing` set,
+ * slightly early by the server's clock. An accepted report makes the entry leave the `playing` set,
  * which disposes the player, so a player still being synced after an end has an unaccepted report.
  * The element's own `duration` cannot time a single exact repeat, because some engines estimate it
  * seconds short. Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer`. */
 export class TrackEndReporter {
   /** Sends one report. */
   #report: () => void;
-  /** The server-derived position of the latest `repeatDue` call, seconds. */
+  /** The server-derived position of the latest `holds` call, seconds. */
   #position = 0;
   /** The position at which the element ended, or `null` while no end awaits acceptance. */
   #endedAt: number | null = null;
@@ -162,27 +167,30 @@ export class TrackEndReporter {
     this.#report();
   }
 
-  /** Repeat the report when one is due. A position before the end (the GM seeked back) cancels the
-   * remaining repeats. Not called for a paused entry.
+  /** Whether the element has ended and must be left alone, repeating the report when one is due.
+   * Starting an ended element would play the track's opening again and fire a second end, so the
+   * hold lasts until the entry is replaced. A position before the end (the GM seeked back) or an end
+   * that fell mid-track releases it. Not called for a paused entry.
    * @param position The server-derived playback position, seconds.
-   * @returns Whether a report was sent. The caller then leaves the element alone for this call:
-   * starting an ended element would play the track's opening again.
+   * @param duration The element's own `duration`, seconds.
+   * @returns `true` when the caller must neither seek nor start the element.
    * @example
    * ```
    * // exercised through `track-player.test.ts`'s unaccepted-end cases
    * ```
    */
-  repeatDue(position: number): boolean {
+  holds(position: number, duration: number): boolean {
     this.#position = position;
     if (this.#endedAt === null) return false;
-    if (position < this.#endedAt - SYNC_SEEK_THRESHOLD_SECS || this.#repeats > END_REPORT_WAITS_SECS.length) {
+    if (position < this.#endedAt - SYNC_SEEK_THRESHOLD_SECS || duration - position > TRACK_END_WINDOW_SECS) {
       this.#endedAt = null;
       return false;
     }
-    if (position < this.#nextAt) return false;
-    this.#nextAt = position + (END_REPORT_WAITS_SECS[this.#repeats] ?? 0);
-    this.#repeats += 1;
-    this.#report();
+    if (position >= this.#nextAt && this.#repeats <= END_REPORT_WAITS_SECS.length) {
+      this.#nextAt = position + (END_REPORT_WAITS_SECS[this.#repeats] ?? 0);
+      this.#repeats += 1;
+      this.#report();
+    }
     return true;
   }
 }
@@ -466,7 +474,7 @@ export class TrackPlayer {
     if (!el) return;
     if (entry.pausedAt != null) {
       el.pause();
-    } else if (this.#endReporter.repeatDue(targetSecs)) {
+    } else if (this.#endReporter.holds(targetSecs, el.duration)) {
       return;
     }
     syncElementPosition(el, targetSecs);

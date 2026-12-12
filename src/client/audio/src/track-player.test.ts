@@ -148,15 +148,30 @@ describe("TrackPlayer — a track end the server has not accepted", () => {
     expect(reports).toHaveLength(6);
   });
 
-  it("leaves the ended element alone on a tick that repeats the report", () => {
+  it("never restarts the ended element, between repeats and after the last one", () => {
     const { el, at } = playing();
+    el.duration = 100;
     at(99);
     el.currentTime = 100;
     el.pause();
     el.onended!(new Event("ended"));
+    for (let secs = 100; secs < 160; secs++) {
+      at(secs);
+      expect([secs, el.paused, el.currentTime]).toEqual([secs, true, 100]);
+    }
+  });
+
+  it("recovers a stream that breaks off mid-track on the next sync", () => {
+    const { el, reports, at } = playing();
+    el.duration = 1200;
+    at(99);
+    el.currentTime = 60;
+    el.pause();
+    el.onended!(new Event("ended"));
     at(100);
-    expect(el.paused).toBe(true);
+    expect(el.paused).toBe(false);
     expect(el.currentTime).toBe(100);
+    expect(reports).toHaveLength(1);
   });
 
   it("sends nothing while paused and nothing after a seek back", () => {

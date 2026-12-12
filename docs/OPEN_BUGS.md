@@ -17,6 +17,14 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
   `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
 
+## Audio — a playlist stops at a track the server cannot time
+
+- [Low, READ in the code, not reproduced] `handle_transport_locked` drops every `TrackEnded` report
+  for an asset with no stored `duration_ms` (a failed transcode or an over-cap upload), so the
+  playlist stays on that track, silent, until the GM presses Next. When the playlist document was
+  deleted while its track played, the server refuses the advance instead, and each repeated report
+  can show the sender one "no such playlist" notice.
+
 ## Flaky tests — three Playwright specs
 
 - [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's

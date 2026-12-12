@@ -1107,5 +1107,8 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   `handle_transport_locked` drops a `TrackEnded` report that arrives before the stored duration has
   elapsed, without a reply, and the players reported once. `TrackEndReporter` now repeats the report
   while the entry is still playing: on the next sync, then after 1, 2, 4 and 8 s, five repeats at
-  most, so one end stays inside `AUDIO_RATE_PER_MIN` and a track with no stored duration stops
-  asking. The same forced early end then advanced about 4 s later. The server's gate is unchanged.
+  most, so one end stays inside `AUDIO_RATE_PER_MIN`. Until the entry is replaced the ended element is
+  neither seeked nor started, since starting it would replay the track's opening; a seek back, or an
+  end more than 15 s before the element's `duration` (a stream that broke off), releases it. An
+  element ended 3.7 s early in Chromium then stayed quiet and the playlist advanced about 4 s after
+  the track's real end. The server's gate is unchanged.
