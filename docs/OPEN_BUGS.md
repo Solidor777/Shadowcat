@@ -16,6 +16,15 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   or not, the event log after `seeked`, network state and `readyState`, event times against
   traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
   `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
+  MEASURED in run 48993186726 (same leg; the push run of the same commit passed it): after the GM's
+  seek to 1185 s the element re-requested the whole file with no `Range` (`200`), then fired
+  `seeking` seven times in 10 s and never `seeked`, `playing`, `ended` or `error`. It stayed unpaused
+  at `readyState` 2, `networkState` 2, with `livePausedAt` null and `currentTime` sitting at each
+  seek target, and the output was silent from the first read. So the element never finishes the
+  seek. Each later `seeking` matches a hard seek by `syncElementPosition`, about every 2 s, because
+  a stuck element drifts past the threshold. Unseparated: those repeated seeks restarting a seek
+  that would have finished, and the engine stalling on the first one. A run that does not re-seek
+  an element whose `seeking` is true separates them.
 
 ## Audio — a playlist stops at a track the server cannot time
 
@@ -70,6 +79,14 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, INFERRED] The current-turn row is scrolled into view only when the turn changes. A list region
   that shrinks later (for example a Float window opened at its default size) can leave the current row
   out of view until the next turn.
+
+## E2E — the Windows HTTPS-First driver timed out once
+
+- [Flake, UNSEPARATED] `https-upgrade-chromium.spec.ts` "HTTPS-First's 'Continue to site' reaches the
+  plain-HTTP app" failed once on the Windows CI runner (run 48993181328): the PowerShell browser-UI
+  driver hit its time limit (`spawnSync powershell.exe ETIMEDOUT`) with an empty last report. The
+  pull-request run of the same commit passed it. Unseparated: a slow PowerShell start on the runner,
+  and the driver waiting on a page element that never appeared.
 
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 
