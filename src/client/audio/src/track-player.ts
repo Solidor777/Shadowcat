@@ -113,6 +113,80 @@ export function syncElementPosition(el: MediaElementLike, targetSecs: number): v
   if (rate !== el.playbackRate) el.playbackRate = rate;
 }
 
+/** Waits between repeated track-end reports, seconds of playback position. The first repeat goes out
+ * on the first `sync` after the end, and each wait then precedes the next one. Their sum covers an
+ * element that ends several seconds early, and the fixed count bounds what one end can spend of the
+ * sender's server-side audio command budget (and stops on a track whose length the server does not
+ * know, whose reports it never accepts). */
+const END_REPORT_WAITS_SECS: readonly number[] = [1, 2, 4, 8];
+
+/** Reports a track's natural end until the server acts on it. The server drops a report that
+ * arrives before the track's stored length has elapsed and sends no reply, and an element can end
+ * slightly early by the server's clock. The server's answer is the entry leaving the `playing` set,
+ * which disposes the player, so a player still being synced after an end has an unaccepted report.
+ * The element's own `duration` cannot time a single exact repeat, because some engines estimate it
+ * seconds short. Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer`. */
+export class TrackEndReporter {
+  /** Sends one report. */
+  #report: () => void;
+  /** The server-derived position of the latest `repeatDue` call, seconds. */
+  #position = 0;
+  /** The position at which the element ended, or `null` while no end awaits acceptance. */
+  #endedAt: number | null = null;
+  /** The position from which the next repeat is due, seconds. */
+  #nextAt = 0;
+  /** Repeats sent for the current end. */
+  #repeats = 0;
+
+  /** Construct a reporter.
+   * @param report Sends one track-end report to the server.
+   * @example
+   * ```
+   * // constructed by `TrackPlayer` and `FallbackTrackPlayer`
+   * ```
+   */
+  constructor(report: () => void) {
+    this.#report = report;
+  }
+
+  /** Report the element's natural end now and arm the repeats.
+   * @example
+   * ```
+   * // called from the players' `onended` handlers
+   * ```
+   */
+  ended(): void {
+    this.#endedAt = this.#position;
+    this.#nextAt = this.#position;
+    this.#repeats = 0;
+    this.#report();
+  }
+
+  /** Repeat the report when one is due. A position before the end (the GM seeked back) cancels the
+   * remaining repeats. Not called for a paused entry.
+   * @param position The server-derived playback position, seconds.
+   * @returns Whether a report was sent. The caller then leaves the element alone for this call:
+   * starting an ended element would play the track's opening again.
+   * @example
+   * ```
+   * // exercised through `track-player.test.ts`'s unaccepted-end cases
+   * ```
+   */
+  repeatDue(position: number): boolean {
+    this.#position = position;
+    if (this.#endedAt === null) return false;
+    if (position < this.#endedAt - SYNC_SEEK_THRESHOLD_SECS || this.#repeats > END_REPORT_WAITS_SECS.length) {
+      this.#endedAt = null;
+      return false;
+    }
+    if (position < this.#nextAt) return false;
+    this.#nextAt = position + (END_REPORT_WAITS_SECS[this.#repeats] ?? 0);
+    this.#repeats += 1;
+    this.#report();
+    return true;
+  }
+}
+
 /** Pick the `<audio>`-element source for a streaming track: the first candidate the element
  * reports playable (Ogg derivative, then WebM, then the native original). Shared by
  * `TrackPlayer`'s streaming mode and `FallbackTrackPlayer`'s bare-element mode.
@@ -176,13 +250,11 @@ export class TrackPlayer {
   #el: MediaElementLike | null = null;
   /** Streaming-mode graph source (null in buffered mode). */
   #source: MediaElementSourceNodeLike | null = null;
-  /** This player's entry id (stable — an advance assigns a fresh id, which creates a NEW
-   * player, so a player's own report can never name a stale id). */
-  #entryId: string;
   /** The source playlist id, for `AudioEngine.applyState`'s replace-pairing (crossfade). */
   #playlist: string | null;
-  /** The client-observed track-end reporter (`AudioEngineOpts.onTrackEnded`). */
-  #onTrackEnded: (id: string) => void;
+  /** Reports this entry's natural end until the server advances it (streaming mode). The entry id
+   * is stable: an advance assigns a fresh id, which creates a NEW player. */
+  #endReporter: TrackEndReporter;
   /** The one place the streaming element is started (`play()` only while paused). */
   #gate: PlaybackGate;
   /** Set on `dispose()`; async continuations (decode) check it before touching the graph. */
@@ -235,9 +307,8 @@ export class TrackPlayer {
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
     this.#loop = entry.loop;
-    this.#entryId = entry.id;
     this.#playlist = entry.playlist;
-    this.#onTrackEnded = onTrackEnded;
+    this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#gain = context.createGain();
     // Clamped: the server validates only finiteness (`0..=1` is a convention, not enforced).
     const gain = Math.max(0, Math.min(1, entry.gain));
@@ -252,7 +323,7 @@ export class TrackPlayer {
       // entry's id (the server's pause-aware elapsed gate decides; the first report wins).
       // A looping entry never reaches here — buffered mode has no natural end.
       this.#el.onended = () => {
-        if (!this.#disposed) this.#onTrackEnded(this.#entryId);
+        if (!this.#disposed) this.#endReporter.ended();
       };
       this.#source = context.createMediaElementSource(this.#el);
       this.#source.connect(this.#gain);
@@ -395,6 +466,8 @@ export class TrackPlayer {
     if (!el) return;
     if (entry.pausedAt != null) {
       el.pause();
+    } else if (this.#endReporter.repeatDue(targetSecs)) {
+      return;
     }
     syncElementPosition(el, targetSecs);
     if (entry.pausedAt == null) this.#gate.play(el);
