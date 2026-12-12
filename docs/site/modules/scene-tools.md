@@ -12,7 +12,7 @@ internals (the contract-only element boundary).
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `scene-tools:toolrail` | `shadowcat.surface:toolrail` | `ToolRail` | — |
-| `scene-tools:options` | `shadowcat.panel` | `ToolOptionsPanel` | label "Options", icon `toolOptions`, docked right in group `tool-options` (order -10) |
+| `scene-tools:options` | `shadowcat.panel` | `ToolOptionsPanel` | label "Options", icon `toolOptions`, docked right in group `tool-options` (order -10), starts closed for players and spectators |
 | `scene-tools:inspector` | `shadowcat.panel` | `InspectorPanel` | label "Inspector", icon `inspector`, docked right in group `inspector` (order 100), starts closed |
 | `scene-tools:inspector-wall`, `-light`, `-region`, `-drawing`, `-template` | `shadowcat.inspector-section` | `SelectionInspector` | `appliesTo` the matching entity type |
 | `scene-tools:edge-arrows` | `shadowcat.stage-overlay` | `EdgeArrows` | an arrow at the screen edge for each off-screen token: a player's own tokens, a GM's selected tokens |
