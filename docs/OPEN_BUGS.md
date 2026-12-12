@@ -17,6 +17,19 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
   `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
 
+## Audio — a track whose end is reported early never advances
+
+- [Medium, product defect] A playlist can stop for good at the end of a track. MEASURED in the
+  `long-audio-https-webkit` leg on Linux CI (run 48762482475; the pull-request run of the same commit
+  passed): the element fired `ended` at server position 1199.77 s of a 1200 s track, about 0.23 s
+  early, and no new entry started in the next 30 s. READ in the code: `handle_transport_locked` drops a
+  `TrackEnded` report that arrives before the track's duration has elapsed, without a reply, and
+  `TrackPlayer` and `FallbackTrackPlayer` report only from `onended`. INFERRED: the early report was
+  dropped and nothing sent another; the recording holds no second `ended` event. Any client whose
+  element runs slightly ahead of the server clock can hit it when no other client reports later.
+  A fix that repeats the report must respect `AUDIO_RATE_PER_MIN` and tracks with no known duration,
+  whose reports the server always drops.
+
 ## Flaky tests — three Playwright specs
 
 - [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
