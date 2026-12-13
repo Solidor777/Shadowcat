@@ -1,6 +1,7 @@
 # Open Bugs
 
-Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
+Currently open defects. An entry says when its failure was seen but not reproduced, or its cause is
+inferred. Deferrals belong in `TODO.md`, not here.
 
 ## Flaky tests — four that failed and were not reproduced
 
@@ -21,6 +22,13 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   run. Both upload pictures, and one worker's tests shared a 40-per-minute upload limit that a spec
   seeding 30 pictures could spend; the test server's limit has been raised since. The failing runs'
   output is gone, so this stays an inference. 12 repeats of each passed.
+
+## Presence — a quick reconnect can leave a member shown offline
+
+- [Low, READ in the code, not reproduced] `handle_socket` changes the presence count and broadcasts the
+  `Presence` frame in two steps. When a member's last connection closes at the same moment a new one
+  opens, the "offline" frame can go out after the "online" one, and other clients show the member offline
+  until that member's next transition, their own reconnect or a broadcast lag.
 
 ## Combat tracker — narrow-width and current-turn limits
 

@@ -28,16 +28,18 @@ Confirmed-real defects that have since been fixed, kept for provenance. New fixe
   list 4 s: the old check fails, the new one, which waits for the centre, passes.
 - [Flake, FIXED] `levels.spec.ts`'s compound-region drag staged no part when it landed before the first
   scene existed. Reproduced with the same 4 s delay: 0 parts. The spec's `frameStage` step waits for the
-  fitted camera, which needs the scene; with it the part is staged under the same delay.
+  fitted camera, which needs the scene; with it the part is staged under the same delay. The step was
+  added before the cause was known, so no new change was needed.
 - [Flake, FIXED, original cause INFERRED] `chat-bubbles.spec.ts` saw no asset tile after an upload. Two
   routes to that are closed: an upload refused by the per-account limit another spec had spent (the test
   server's limit was raised), and an asset browser left on the list view by another test (the fixture now
   clears the account's module settings after each test). The failing run's trace is gone.
-- [Flake, FIXED] `https-upgrade-chromium.spec.ts` "Continue to site" failed on the Windows runner (run
+- [Flake, RETRIED, cause of the slow run UNKNOWN] `https-upgrade-chromium.spec.ts` "Continue to site" failed on the Windows runner (run
   48993181328). Its trace shows the browser at the prompt and the first PowerShell run still going after
   15 s. The time-out threw out of the poll that was meant to survive one slow run; it now counts as "no
   button yet" and is named in the failure. The Windows script also wrote its report to standard output,
-  where the test never read it. Why that PowerShell run was slow is not known.
+  where the test never read it. Why that PowerShell run was slow is not known, and no slow run has happened
+  since to exercise the retry on Windows.
 - [Test, FIXED] Two specs found their world by a fixed name and failed under `--repeat-each`, which reuses
   the account: "Background World" (`stage.spec.ts`) and "Scroll Listing World" (`asset-browser.spec.ts`).
 

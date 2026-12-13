@@ -323,8 +323,8 @@ async fn egress_lag_resends_the_presence_changes_it_dropped() {
         }
     }
     assert!(room.stats.lagged_drops.load(Ordering::Relaxed) > 0);
-    assert_eq!(presence[&leaver.to_string()], false);
-    assert_eq!(presence[&joiner.to_string()], true);
+    assert!(!presence[&leaver.to_string()]);
+    assert!(presence[&joiner.to_string()]);
     assert!(
         !presence.contains_key(&author.to_string()),
         "a member whose presence did not change is not announced again"
