@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import type { WorldRole } from "@shadowcat/types";
 import { ContributionRegistry, PANEL_CONTRACT, STAGE_OVERLAY_CONTRACT, silentLogger } from "@shadowcat/core";
 import { coreUi } from "@shadowcat/module-core-ui";
 import { panels } from "@shadowcat/module-panels";
@@ -17,7 +18,7 @@ import { sceneBrowser } from "@shadowcat/module-scene-browser";
 import { chat } from "@shadowcat/module-chat";
 import { notes } from "@shadowcat/module-notes";
 import { tables } from "@shadowcat/module-tables";
-import { defaultLayout, PanelsController } from "@shadowcat/module-panels";
+import { PanelsController } from "@shadowcat/module-panels";
 import { sheetFallback } from "@shadowcat/module-sheet-fallback";
 import { sheetActor } from "@shadowcat/module-sheet-actor";
 import { sheetItem } from "@shadowcat/module-sheet-item";
@@ -63,26 +64,36 @@ describe("default module set — default docked panel", () => {
     expect(list[0]?.id).toBe("chat:panel");
   });
 
-  it("the built default layout docks the tool options above chat:panel; every other panel, the inspector included, starts closed in the launcher", () => {
-    const contributions = new ContributionRegistry();
-    const ctx = fakeCtx(contributions);
-    for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
-      m.register(ctx);
-    }
-    const regs = contributions.contributionsFor(PANEL_CONTRACT).map((c) => ({ id: c.id, placement: c.panel?.defaultPlacement }));
-    const layout = defaultLayout(regs);
+  // Panels that declare gmOnly are absent from a player's registry.
+  const GM_ONLY = ["game-settings:panel", "asset-browser:panel", "settings:modules"];
 
-    // Only chat:panel and the tool options dock by default (right zone, the options group
-    // above chat's); the inspector declares startClosed and every other panel has no
-    // placement, so placeNewRegistrations records them in compact.order without placing them
-    // in expanded — they start closed (reachable via the launcher), not minimized chips.
-    const docked = Object.values(layout.expanded.zones).flatMap((z) => z.groups.flatMap((g) => g.tabs));
-    expect(docked).toEqual(["scene-tools:options", "chat:panel"]);
-    expect(layout.expanded.minimized).toEqual([]);
-    expect(layout.compact.order.sort()).toEqual(
-      ["chat:panel", "scene-tools:options", "scene-tools:inspector", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"].sort(),
-    );
-  });
+  it.each([
+    ["gm", ["scene-tools:options", "chat:panel"]],
+    ["player", ["chat:panel"]],
+  ] as const)(
+    "the default layout for a %s docks %j; every other panel starts closed in the launcher",
+    (role, docked) => {
+      const contributions = new ContributionRegistry();
+      const ctx = fakeCtx(contributions);
+      for (const m of [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, notes, tables, audio, vfx]) {
+        m.register(ctx);
+      }
+      const layout = controllerFor(contributions, role).layout;
+
+      // The tool options dock above chat:panel for the GM only (a role-list startClosed); the
+      // inspector declares startClosed and every other panel has no placement, so
+      // placeNewRegistrations records them in compact.order without placing them in expanded —
+      // they start closed (reachable via the launcher), not minimized chips.
+      const tabs = Object.values(layout.expanded.zones).flatMap((z) => z.groups.flatMap((g) => g.tabs));
+      expect(tabs).toEqual(docked);
+      expect(layout.expanded.minimized).toEqual([]);
+      expect([...layout.compact.order].sort()).toEqual(
+        ["chat:panel", "scene-tools:options", "scene-tools:inspector", "asset-browser:panel", "actors:panel", "factions:panel", "conditions:panel", "combat-tracker:panel", "game-settings:panel", "settings:panel", "settings:modules", "notes:panel", "tables:panel", "audio:panel", "vfx:panel"]
+          .filter((id) => role === "gm" || !GM_ONLY.includes(id))
+          .sort(),
+      );
+    },
+  );
 });
 
 describe("default module set — launcher Content group order", () => {
@@ -105,6 +116,7 @@ const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gam
 
 /** Builds a panels controller over `contributions` with no saved layout.
  * @param contributions The registry the controller reads panels from.
+ * @param role The world role the controller resolves registrations for; defaults to `"gm"`.
  * @returns The controller.
  * @example
  * ```ts
@@ -112,10 +124,10 @@ const DEFAULT_MODULES = [panels, coreUi, topBar, statusBar, stage, settings, gam
  * const controller = controllerFor(new ContributionRegistry());
  * ```
  */
-function controllerFor(contributions: ContributionRegistry): PanelsController {
+function controllerFor(contributions: ContributionRegistry, role: WorldRole = "gm"): PanelsController {
   return new PanelsController({
     contributions,
-    role: "gm",
+    role,
     getPanelLayout: () => null,
     setPanelLayout: () => {}, getNamedLayouts: () => ({}), setNamedLayouts: () => {},
     bridge: { bind: () => {}, notifyClosed: () => {} },

@@ -168,7 +168,7 @@
     flex-direction: column;
     gap: var(--gap-row);
   }
-  input {
+  input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 44px;
   }
   label {

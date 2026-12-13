@@ -89,7 +89,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -119,7 +119,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
     // Unrestricted removes the visibility mask, so the margin's reach is the only thing under test.
-    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/), "unrestricted");
     const margin = gm.getByLabel("Margin (cells)", { exact: true });
     await margin.fill(String(MARGIN_CELLS));
     await margin.press("Tab"); // the input commits on change, which a number field fires on blur

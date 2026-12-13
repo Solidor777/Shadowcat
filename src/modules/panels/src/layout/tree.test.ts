@@ -11,8 +11,7 @@ import {
   placementForShape,
   placeNewRegistrations,
   prune,
-  SHORT_SCREEN_HEIGHT,
-  SHORT_SCREEN_MAIN_GROUP_SHARE,
+  MAIN_GROUP_SHARE,
   type LayoutOp,
   type PanelLayoutV1,
 } from "./tree";
@@ -1283,22 +1282,15 @@ function rightGroups(l: PanelLayoutV1): { tabs: string[]; size: number }[] {
   return l.expanded.zones.right.groups.map((g) => ({ tabs: g.tabs, size: g.size }));
 }
 
-describe("short-screen default split", () => {
-  it("gives the chat group two thirds of the right zone when the viewport is shorter than 700", () => {
-    const groups = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 600 }));
-    const chat = groups.find((g) => g.tabs.includes("chat"))!;
-    expect(chat.size).toBeCloseTo(2 / 3, 5);
-    for (const other of groups.filter((g) => g !== chat)) expect(other.size).toBeCloseTo(1 / 6, 5);
-    expect(groups).toHaveLength(3);
-  });
-
-  it("leaves the default sizes alone at 700 and taller", () => {
-    const short = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 699 }));
-    const edge = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 700 }));
-    const tall = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height: 1080 }));
-    expect(edge).toEqual(tall);
-    expect(edge.find((g) => g.tabs.includes("chat"))!.size).not.toBeCloseTo(2 / 3, 2);
-    expect(short.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
+describe("default split of the right zone", () => {
+  it("gives the chat group two thirds of the right zone at every landscape height", () => {
+    for (const height of [600, 699, 700, 768, 1080]) {
+      const groups = rightGroups(defaultLayout(RIGHT_ZONE_REGS, { width: 1366, height }));
+      const chat = groups.find((g) => g.tabs.includes("chat"))!;
+      expect(chat.size, String(height)).toBeCloseTo(2 / 3, 5);
+      for (const other of groups.filter((g) => g !== chat)) expect(other.size, String(height)).toBeCloseTo(1 / 6, 5);
+      expect(groups).toHaveLength(3);
+    }
   });
 
   it("leaves the portrait shape alone", () => {
@@ -1309,7 +1301,7 @@ describe("short-screen default split", () => {
   });
 
   it("gives the main group two thirds when the panels register after the layout was built", () => {
-    const viewport = { width: 1366, height: 600 };
+    const viewport = { width: 1366, height: 768 };
     const layout = placeNewRegistrations(defaultLayout([], viewport), RIGHT_ZONE_REGS, null, viewport);
     const groups = rightGroups(layout);
     expect(groups.find((g) => g.tabs.includes("chat"))!.size).toBeCloseTo(2 / 3, 5);
@@ -1335,8 +1327,7 @@ describe("short-screen default split", () => {
     expect(layout.expanded.zones.right.groups[1]!.size).toBe(0.5);
   });
 
-  it("exports the thresholds", () => {
-    expect(SHORT_SCREEN_HEIGHT).toBe(700);
-    expect(SHORT_SCREEN_MAIN_GROUP_SHARE).toBe(2 / 3);
+  it("exports the share", () => {
+    expect(MAIN_GROUP_SHARE).toBe(2 / 3);
   });
 });

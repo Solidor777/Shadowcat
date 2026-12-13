@@ -122,6 +122,7 @@
     style:top="{top}px"
   >
     {#each items as item, i (item.id)}
+      {#if item.separatorBefore && i > 0}<div class="sc-context-separator" role="separator"></div>{/if}
       <button
         type="button"
         role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
@@ -169,6 +170,12 @@
   .sc-context-check {
     display: inline-flex;
     width: 1.25em;
+  }
+  // A divider between item groups; it is a flex child, so it spans the menu's inner width.
+  .sc-context-separator {
+    height: 1px;
+    margin: var(--space-1) var(--space-2);
+    background: var(--border);
   }
   .sc-context-item {
     display: flex;

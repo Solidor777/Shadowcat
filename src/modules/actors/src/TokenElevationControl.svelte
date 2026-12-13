@@ -96,7 +96,7 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
-  .token-elevation input {
+  .token-elevation input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 44px;
   }
 </style>

@@ -150,7 +150,7 @@
         if (id !== null) target.vfx = id;
       })}
   >
-    {target.vfx ? `${t("tools.triggerTeleportVfx")}: ${target.vfx}` : t("tools.triggerTeleportVfx")}
+    {target.vfx ? t("ui.labelWithValue", { label: t("tools.triggerTeleportVfx"), value: target.vfx }) : t("tools.triggerTeleportVfx")}
   </button>
   {#if target.vfx}
     <button

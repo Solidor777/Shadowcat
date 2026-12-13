@@ -49,6 +49,12 @@
     gap: var(--gap-group);
     padding: 0 var(--space-3);
     height: 100%;
+    // The status items stay on one line: the dock takes the shrinking, so their text never wraps
+    // inside the fixed-height row.
+    white-space: nowrap;
+  }
+  .statusbar > :not(.dock) {
+    flex: none;
   }
   /* The row is a grid track (`Layout.svelte`) of `--statusbar-height` on a fine pointer and of at least
    * `--input-height-coarse` on a coarse one, in the expanded and the compact grid alike; the layout's
@@ -66,7 +72,13 @@
     border-color: transparent;
     color: var(--text-muted);
   }
+  // The dock takes the width the other items leave and right-aligns the panel chips inside it; its
+  // zero minimum width lets the chip row measure that width and move the chips that do not fit
+  // into the "+N" menu.
   .dock {
-    margin-left: auto;
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
   }
 </style>

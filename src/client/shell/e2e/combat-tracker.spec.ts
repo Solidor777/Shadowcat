@@ -69,7 +69,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -169,7 +169,7 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
 
     // Start the combat — round 1, the first row is aria-current on BOTH browsers.
     await gm.getByTestId("combat-tracker:start").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Round 1", { timeout: 15_000 });
     await expect(gm.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(player.locator('[aria-current="true"]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -244,11 +244,11 @@ test("the combat tracker runs a full turn cycle across a GM and player session",
     const roundText = (await gm.getByTestId("combat-tracker:round").textContent()) ?? "";
     const round = Number(roundText.replace(/\D+/g, ""));
     await gm.getByTestId("combat-tracker:advance-round").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
-    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round + 1}`, { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Round ${round + 1}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Round ${round + 1}`, { timeout: 15_000 });
     await gm.getByTestId("combat-tracker:rewind-round").click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
-    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Combat Round ${round}`, { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText(`Round ${round}`, { timeout: 15_000 });
+    await expect(player.getByTestId("combat-tracker:round")).toHaveText(`Round ${round}`, { timeout: 15_000 });
 
     // The row menu: the GM's "…" button opens the four entries; Clear initiative empties that row's
     // initiative (its dice button returns); Remove asks first, and cancelling keeps the row. The row
@@ -337,4 +337,48 @@ test("the combat tracker keeps its header and bottom bar in view while the rows 
       { message: "header and bottom bar stay in view while the rows scroll", timeout: 10_000 },
     )
     .toEqual({ rowsScroll: true, headerInside: true, barInside: true, dockScrolled: 0 });
+});
+
+// A viewport too short for even the menu header and one row makes the whole tracker one scrolling
+// column: the root is the scroll region, and scrolling it brings the Start button into reach.
+test("the combat tracker scrolls as one column in a viewport too short for it, and the Start button stays clickable", async ({
+  page,
+  account,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill(`Tracker Column World ${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "Create world" }).click();
+  await expect(stageHost(page)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+
+  await openTracker(page);
+  await page.getByTestId("combat-tracker:create").click();
+  await expect(page.getByRole("button", { name: "Add event" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Add event" }).click();
+  await page.getByLabel("Event name", { exact: true }).fill("Trap 1");
+  await page.getByLabel("Turns remaining", { exact: true }).fill("1");
+  await page.getByLabel("Message", { exact: true }).fill("The floor gives way!");
+  await page.getByTestId("combat-tracker:add-event").click();
+  await expect(page.getByText("Trap 1")).toBeVisible({ timeout: 15_000 });
+
+  const tracker = page.locator(".combat-tracker");
+  await expect(tracker).toHaveClass(/column/, { timeout: 10_000 });
+  await expect
+    .poll(() => tracker.evaluate((el) => el.scrollHeight > el.clientHeight), { message: "the tracker root is the scroll region" })
+    .toBe(true);
+
+  const start = page.getByTestId("combat-tracker:start");
+  await start.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      tracker.evaluate((el) => {
+        const bar = el.querySelector(".bar") as Element;
+        const clip = el.getBoundingClientRect();
+        return { barInside: bar.getBoundingClientRect().bottom <= clip.bottom + 1, scrolled: el.scrollTop > 0 };
+      }),
+    )
+    .toEqual({ barInside: true, scrolled: true });
+  // A combat of one event has nobody to start, so the server answers the click with a notice; the notice shows the click reached the server.
+  await start.click();
+  await expect(page.getByText("nothing to do").first()).toBeVisible({ timeout: 15_000 });
 });

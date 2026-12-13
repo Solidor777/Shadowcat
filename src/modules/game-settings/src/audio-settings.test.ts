@@ -26,7 +26,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
+    await pickOption(screen.getByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -41,7 +41,7 @@ describe("world audio overlay editor", () => {
       },
     ]);
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.occlusion"), { value: "none" });
+    await pickOption(screen.getByLabelText(/^gameSettings\.audio\.occlusion(: .*)?$/), { value: "none" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -77,7 +77,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: false, occlusion: null, throughWallGain: 0.5 } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "" });
+    await pickOption(screen.getByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/), { value: "" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -98,7 +98,7 @@ describe("world audio overlay editor", () => {
     const ws = buildWorldSettingsDoc("w1", {}, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    await pickOption(screen.getByLabelText("gameSettings.audio.spatial"), { value: "false" });
+    await pickOption(screen.getByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/), { value: "false" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -143,8 +143,8 @@ describe("world audio overlay editor", () => {
   it("the audio fieldset is hidden for a non-GM", () => {
     const ws = buildWorldSettingsDoc("w1", {}, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: gmStoreWith(ws), dispatchIntent: vi.fn() }) });
-    expect(screen.queryByLabelText("gameSettings.audio.spatial")).toBeNull();
-    expect(screen.queryByLabelText("gameSettings.audio.occlusion")).toBeNull();
+    expect(screen.queryByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/)).toBeNull();
+    expect(screen.queryByLabelText(/^gameSettings\.audio\.occlusion(: .*)?$/)).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.throughWallGain")).toBeNull();
     expect(screen.queryByLabelText("gameSettings.audio.pause")).toBeNull();
   });

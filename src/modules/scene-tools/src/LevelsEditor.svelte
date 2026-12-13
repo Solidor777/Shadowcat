@@ -192,7 +192,7 @@
   .level-row input[type="number"] {
     flex: 1 1 4rem;
   }
-  .level-row input,
+  .level-row input:where(:not([type="checkbox"], [type="radio"])),
   .level-row button,
   .levels-editor > button {
     min-height: var(--input-height-coarse);

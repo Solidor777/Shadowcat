@@ -2,7 +2,35 @@
 // no dockview, no ui-kit — a host component maps this state onto whatever docking widget
 // it renders (dockview-core, in this codebase). All mutating functions return a NEW object;
 // unchanged-input calls return the SAME reference so a host can cheaply skip a re-render.
-import type { ZoneId, DefaultPlacement, PanelSize } from "@shadowcat/core";
+import type { ZoneId, PanelSize } from "@shadowcat/core";
+
+/** A `DefaultPlacement` whose docked `startClosed` is a plain boolean. A contribution may declare
+ * a role list there; the controller resolves it against the session role, and every layout
+ * function takes this resolved form so an unresolved list is a type error rather than a value
+ * read as "closed for everyone". */
+export type ResolvedDefaultPlacement =
+  | {
+      /** Starts docked into a `ZoneId`. */
+      kind: "docked";
+      /** The dock zone to start docked into. */
+      zone: ZoneId;
+      /** Ascending sort key among panels docked in the same zone; default 0. */
+      order?: number;
+      /** Id of the dock group, within the zone, the panel's tab joins; absent joins `"main"`. */
+      group?: string;
+      /** Leaves the panel out of the default layout when `true`; opening it then places it here. */
+      startClosed?: boolean;
+    }
+  | {
+      /** Starts minimized. */
+      kind: "minimized";
+    }
+  | {
+      /** Starts floating. */
+      kind: "floating";
+      /** The window's starting size in CSS px; absent opens it at the panel manager's default size. */
+      size?: PanelSize;
+    };
 
 /** A floating panel's position and size, in CSS px relative to the panel host's own
  * container (not the viewport). Carried on `floating` entries and on the `float`/
@@ -158,7 +186,7 @@ export type LayoutOp =
       /** Where to place `id` when it is currently minimized or closed; ignored when `id`
        * is already docked or floating. Absent docks it in zone `"right"`, joining that
        * zone's first group as a focused tab (see `placeByPlacement`). */
-      placement?: DefaultPlacement;
+      placement?: ResolvedDefaultPlacement;
       /** The size of the area floating windows live in. A floating `placement.size` is clamped
        * to it, leaving `FLOAT_MARGIN` px on every side. Absent leaves the size as given. */
       container?: ViewportSize;
@@ -207,7 +235,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: DefaultPlacement;
+      placement?: ResolvedDefaultPlacement;
     }
   | {
       /** Activate one tab within a docked group; a no-op if `id` is not a member of that
@@ -312,7 +340,7 @@ export type LayoutOp =
       id: string;
       /** Where to dock `id`. Absent docks it in zone `"right"`; the controller fills in the
        * zone for the device shape. */
-      placement?: DefaultPlacement;
+      placement?: ResolvedDefaultPlacement;
     }
   | {
       /** Replace the whole arrangement with `layout` (loading a saved layout). The caller
@@ -598,7 +626,7 @@ function insertGroupByOrder(groups: GroupNode[], node: GroupNode): GroupNode[] {
  * placeByPlacement(layout, "chat", { kind: "docked", zone: "right" });
  * ```
  */
-function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
+function placeByPlacement(l: PanelLayoutV1, id: string, placement?: ResolvedDefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   if (placement?.kind === "floating") {
     const rect = floatingRect(l.expanded.floating.length, placement.size, container);
     const maxZ = l.expanded.floating.reduce((m, f) => Math.max(m, f.z), -1);
@@ -659,7 +687,7 @@ function placeByPlacement(l: PanelLayoutV1, id: string, placement?: DefaultPlace
  * openPanel(layout, "chat");
  * ```
  */
-function openPanel(l: PanelLayoutV1, id: string, placement?: DefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
+function openPanel(l: PanelLayoutV1, id: string, placement?: ResolvedDefaultPlacement, container?: ViewportSize): PanelLayoutV1 {
   const loc = locate(l, id);
   if (loc.where === "docked") {
     const zoneNode = l.expanded.zones[loc.zone];
@@ -1234,10 +1262,10 @@ function insertPersistedOrder(order: string[], id: string, persistedSource: Pane
  * @param regs The panel registrations to check for and place, in contribution order.
  * @param persistedSource The persisted (pre-prune) layout to reconstruct positions from, or
  * `null` for a fresh layout with no persisted history.
- * @param viewport The viewport to arrange for. With no persisted history, a viewport shorter than
- * `SHORT_SCREEN_HEIGHT` gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of its
- * height after a pass that placed registrations, provided the zone's groups still share its height
- * equally (a resized group keeps its size). Absent leaves the equal split.
+ * @param viewport The viewport to arrange for. With no persisted history, a viewport gives the
+ * right zone's main group `MAIN_GROUP_SHARE` of its height after a pass that placed registrations,
+ * provided the zone's groups still share its height equally (a resized group keeps its size).
+ * Absent leaves the equal split.
  * @returns The resulting layout, or `l` itself when every `regs` id is already known.
  * @example
  * ```ts
@@ -1254,7 +1282,7 @@ export function placeNewRegistrations(
     id: string;
     /** Its static default placement; see `placeByPlacement`. Consulted only when `id` is
      * genuinely absent from `persistedSource` (never seen by the user's saved session). */
-    placement?: DefaultPlacement;
+    placement?: ResolvedDefaultPlacement;
   }[],
   persistedSource: PanelLayoutV1 | null = null,
   viewport?: ViewportSize,
@@ -1318,7 +1346,7 @@ export function placeNewRegistrations(
     }
   }
   if (!changed) return l;
-  return persistedSource === null && viewport ? giveMainGroupShortScreenShare(out, viewport) : out;
+  return persistedSource === null && viewport ? giveMainGroupShare(out) : out;
 }
 
 /** A viewport's size in CSS px — the only environment input the default arrangement reads. */
@@ -1371,7 +1399,7 @@ export function layoutShape(viewport: ViewportSize): LayoutShape {
  * placementForShape({ kind: "docked", zone: "right" }, "portrait"); // { kind: "docked", zone: "bottom" }
  * ```
  */
-export function placementForShape(placement: DefaultPlacement | undefined, shape: LayoutShape): DefaultPlacement | undefined {
+export function placementForShape(placement: ResolvedDefaultPlacement | undefined, shape: LayoutShape): ResolvedDefaultPlacement | undefined {
   if (shape === "portrait" && placement?.kind === "docked" && placement.zone !== "bottom") {
     return { ...placement, zone: "bottom" };
   }
@@ -1419,22 +1447,18 @@ export function clampZoneSize(zone: ZoneId, size: number, host: ViewportSize): n
   return Math.min(Math.max(floor, Math.round(extent * MAX_ZONE_SHARE)), Math.max(floor, size));
 }
 
-/** Viewport height in CSS px below which the default right zone gives its main group
- * (the group chat, actors and combat share) most of the zone's height. */
-export const SHORT_SCREEN_HEIGHT = 700;
+/** Share of the right zone's height the default main group (the group chat, actors and combat
+ * share) takes; the zone's other groups divide the rest equally. The other group is the Options
+ * panel, whose tallest fixed-size tool options (the place tool) need a 187px panel plus the 32px tab
+ * strip; one third of the 696px zone a 1366x768 viewport leaves is 232px, which holds them. */
+export const MAIN_GROUP_SHARE = 2 / 3;
 
-/** Share of the right zone's height the main group takes on a short screen; the zone's other
- * groups divide the rest equally. */
-export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
-
-/** Gives the right zone's main group `SHORT_SCREEN_MAIN_GROUP_SHARE` of the zone's height on a
- * viewport shorter than `SHORT_SCREEN_HEIGHT`, the other groups dividing the rest equally. The
- * split changes only while every group still holds the equal share a group insert leaves, so a
- * group the user resized keeps its size.
+/** Gives the right zone's main group `MAIN_GROUP_SHARE` of the zone's height, the other groups
+ * dividing the rest equally. The split changes only while every group still holds the equal share a
+ * group insert leaves, so a group the user resized keeps its size.
  * @param l The layout to adjust.
- * @param viewport The viewport the layout is arranged for.
- * @returns A new layout with the split applied, or `l` itself when the viewport is not short, the
- * zone has fewer than two groups or no main group, or its groups are not an equal split.
+ * @returns A new layout with the split applied, or `l` itself when the zone has fewer than two
+ * groups or no main group, or its groups are not an equal split.
  * @example
  * ```ts
  * import { defaultLayout } from "@shadowcat/module-panels";
@@ -1442,15 +1466,14 @@ export const SHORT_SCREEN_MAIN_GROUP_SHARE = 2 / 3;
  * defaultLayout([{ id: "chat", placement: { kind: "docked", zone: "right" } }], { width: 1024, height: 640 });
  * ```
  */
-function giveMainGroupShortScreenShare(l: PanelLayoutV1, viewport: ViewportSize): PanelLayoutV1 {
-  if (viewport.height >= SHORT_SCREEN_HEIGHT) return l;
+function giveMainGroupShare(l: PanelLayoutV1): PanelLayoutV1 {
   const right = l.expanded.zones.right;
   const mainAt = right.groups.findIndex((g) => g.key === undefined || g.key === MAIN_GROUP);
   if (mainAt === -1 || right.groups.length < 2) return l;
   const equal = 1 / right.groups.length;
   if (right.groups.some((g) => Math.abs(g.size - equal) > 1e-9)) return l;
-  const rest = (1 - SHORT_SCREEN_MAIN_GROUP_SHARE) / (right.groups.length - 1);
-  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? SHORT_SCREEN_MAIN_GROUP_SHARE : rest }));
+  const rest = (1 - MAIN_GROUP_SHARE) / (right.groups.length - 1);
+  const groups = right.groups.map((g, i) => ({ ...g, size: i === mainAt ? MAIN_GROUP_SHARE : rest }));
   return { ...l, expanded: { ...l.expanded, zones: { ...l.expanded.zones, right: { ...right, groups } } } };
 }
 
@@ -1460,8 +1483,8 @@ function giveMainGroupShortScreenShare(l: PanelLayoutV1, viewport: ViewportSize)
  * @param regs The panel registrations to seed the fresh layout with.
  * @param viewport The viewport to arrange for: sizes the zones to it and, in portrait, redirects
  * docked placements to the bottom zone. Absent keeps the fixed legacy zone sizes and the declared
- * placements. A viewport shorter than `SHORT_SCREEN_HEIGHT` gives the right zone's main group
- * `SHORT_SCREEN_MAIN_GROUP_SHARE` of its height when other groups share the zone.
+ * placements. The right zone's main group takes `MAIN_GROUP_SHARE` of its height when other groups
+ * share the zone.
  * @returns A new `PanelLayoutV1` with every one of `regs` placed per its `placement`.
  * @example
  * ```ts
@@ -1475,7 +1498,7 @@ export function defaultLayout(
     /** The panel id being registered. */
     id: string;
     /** Its static default placement; see `placeByPlacement`. */
-    placement?: DefaultPlacement;
+    placement?: ResolvedDefaultPlacement;
   }[],
   viewport?: ViewportSize,
 ): PanelLayoutV1 {

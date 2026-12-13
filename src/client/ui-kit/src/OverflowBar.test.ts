@@ -13,8 +13,18 @@ afterEach(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", originalOffsetWidth);
 });
 
-/** Stubs a ResizeObserver that reports one fixed width as soon as it observes. */
-function stubObserver(width: number): void {
+/**
+ * Stubs a ResizeObserver that reports one fixed width as soon as it observes, and again on demand.
+ * @param width - The width reported on observe.
+ * @returns The report functions, one per observed target in observe order: the toolbar first, then the measuring rows.
+ * @example
+ * ```
+ * const observers = stubObserver(100);
+ * observers[0](300);
+ * ```
+ */
+function stubObserver(width: number): ((width: number) => void)[] {
+  const reports: ((width: number) => void)[] = [];
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -24,9 +34,11 @@ function stubObserver(width: number): void {
       constructor(cb: ResizeObserverCallback) {
         this.cb = cb;
       }
-      /** Reports the fixed width at once. */
+      /** Reports the fixed width at once and registers a later report. */
       observe(target: Element): void {
-        this.cb([{ target, contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        const report = (w: number): void => this.cb([{ target, contentRect: { width: w } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        reports.push(report);
+        report(width);
       }
       /** No-op. */
       unobserve(): void {}
@@ -34,6 +46,7 @@ function stubObserver(width: number): void {
       disconnect(): void {}
     },
   );
+  return reports;
 }
 
 /** Makes measured buttons 100px with labels, 40px without, and the More button 40px. */
@@ -127,6 +140,86 @@ describe("OverflowBar", () => {
     const bar = screen.getByRole("toolbar", { name: "Tools" });
     expect(bar.querySelectorAll(".sc-overflow-visible button")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
+  });
+});
+
+describe("OverflowBar shared overflow behaviour", () => {
+  it("closes the More menu once nothing is hidden and does not reopen it when items hide again", async () => {
+    const observers = stubObserver(100);
+    stubWidths();
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "More" }).getAttribute("aria-expanded")).toBe("true");
+
+    observers[0]!(1000);
+    await tick();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    observers[0]!(100);
+    await tick();
+    expect(screen.getByRole("button", { name: "More" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("moves focus to the first menu entry once per open and leaves it where the user put it after a resize", async () => {
+    const observers = stubObserver(100);
+    stubWidths();
+    const items = [0, 1, 2, 3].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Item 1" }));
+    const reached = screen.getByRole("menuitem", { name: "Item 2" });
+    reached.focus();
+    observers[0]!(70);
+    await tick();
+    await tick();
+    expect(screen.getByRole("menuitem", { name: "Item 2" })).toBe(reached);
+    expect(document.activeElement).toBe(reached);
+  });
+
+  it("moves focus to the first toolbar control when choosing the last hidden item removes the More button", async () => {
+    stubObserver(100);
+    stubWidths();
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i }));
+    const view = render(OverflowBar, {
+      props: {
+        items: items.map((item) => ({ ...item, onclick: () => void view.rerender({ items: items.slice(0, 2).map((x) => ({ ...x, onclick: vi.fn() })), label: "Tools" }) })),
+        label: "Tools",
+      },
+    });
+    await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Item 2" }));
+    await tick();
+    await tick();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 0" }));
+  });
+
+  it("re-measures when a measuring row changes width with no change to the labels", async () => {
+    const observers = stubObserver(250);
+    let fullWidth = 100;
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.closest('[data-measure="full"]') ? fullWidth : 40;
+      },
+    });
+    const items = [0, 1, 2].map((i) => ({ id: "i" + i, icon: ICONS.more, label: "Item " + i, onclick: vi.fn() }));
+    render(OverflowBar, { props: { items, label: "Tools" } });
+    await tick();
+    // Three 100px labelled items need 300px, over the 250px bar: icon-only, so each button carries an aria-label.
+    expect(screen.getByRole("button", { name: "Item 0" }).hasAttribute("aria-label")).toBe(true);
+    fullWidth = 60;
+    // observers[0] watches the toolbar, observers[1] the labelled measuring row.
+    observers[1]!(0);
+    await tick();
+    expect(screen.getByRole("button", { name: "Item 0" }).hasAttribute("aria-label")).toBe(false);
   });
 });
 

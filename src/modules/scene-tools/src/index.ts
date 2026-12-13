@@ -59,7 +59,7 @@ export const sceneTools: Module = {
         icon: "toolOptions",
         labelKey: "tools.options",
         group: "play",
-        defaultPlacement: { kind: "docked", zone: "right", group: "tool-options", order: -10 },
+        defaultPlacement: { kind: "docked", zone: "right", group: "tool-options", order: -10, startClosed: ["player", "spectator"] },
       },
     });
     ctx.contributions.contribute({

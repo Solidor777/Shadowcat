@@ -159,7 +159,7 @@
     display: flex;
     gap: var(--gap-group);
   }
-  .movement-tags input,
+  .movement-tags input:where(:not([type="checkbox"], [type="radio"])),
   .movement-tags .add-row button {
     min-height: 32px;
 

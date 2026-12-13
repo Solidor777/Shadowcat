@@ -250,7 +250,7 @@
     justify-content: space-between;
   }
   @media (pointer: fine) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     button {
       min-height: 32px;
     }

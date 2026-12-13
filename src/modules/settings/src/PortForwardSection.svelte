@@ -142,9 +142,5 @@
       min-height: var(--input-height-coarse);
       min-width: var(--input-height-coarse);
     }
-    .toggle input {
-      min-height: var(--input-height-coarse);
-      min-width: var(--input-height-coarse);
-    }
   }
 </style>

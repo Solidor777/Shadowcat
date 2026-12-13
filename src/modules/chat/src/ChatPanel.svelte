@@ -468,7 +468,7 @@
     </div>
   {/if}
 
-  <div class="messages" data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
+  <div class="messages" role="log" aria-label={t("chat.messageLog")} data-tour="chat.messages" bind:this={container} onscroll={checkAtBottom} use:scrollFade>
     {#if visibleDocs.length === 0}
       <p class="empty" data-testid="chat-empty">{t("chat.empty")}</p>
     {/if}
@@ -538,7 +538,7 @@
     align-items: center;
     gap: var(--gap-group);
   }
-  .editor-row input,
+  .editor-row input:where(:not([type="checkbox"], [type="radio"])),
   .editor-row button {
     min-height: 44px;
   }

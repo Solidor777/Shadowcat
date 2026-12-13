@@ -30,7 +30,7 @@ test("the invite prompt sits at the screen's centre, not in the top-left card st
   expect([card?.style.left, card?.style.top]).toEqual(["404px", "400px"]);
 });
 
-test("the invite prompt sits just below the stage's Open Scenes button so it never covers it", () => {
+test("the invite prompt sits just below the stage's Open scenes button so it never covers it", () => {
   window.innerWidth = 1000;
   window.innerHeight = 800;
   const button = document.createElement("button");
@@ -52,7 +52,7 @@ test("the invite prompt sits just below the stage's Open Scenes button so it nev
   }
 });
 
-test("on the phone layout the invite prompt stays centred under the Open Scenes button, with no shift", () => {
+test("on the phone layout the invite prompt stays centred under the Open scenes button, with no shift", () => {
   window.innerWidth = 1000;
   window.innerHeight = 800;
   vi.stubGlobal("matchMedia", () => ({ matches: false }));

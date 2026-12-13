@@ -225,7 +225,7 @@
     margin: 0;
   }
   @media (pointer: fine) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     button {
       min-height: 32px;
     }
@@ -234,7 +234,7 @@
     min-width: 48px;
   }
   @media (pointer: coarse) {
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     button {
       min-height: var(--input-height-coarse);
     }

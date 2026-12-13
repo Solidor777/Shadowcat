@@ -143,7 +143,7 @@
     gap: var(--gap-group);
     align-items: center;
   }
-  .vision-assignments input,
+  .vision-assignments input:where(:not([type="checkbox"], [type="radio"])),
   .vision-assignments button {
     min-height: 32px;
 

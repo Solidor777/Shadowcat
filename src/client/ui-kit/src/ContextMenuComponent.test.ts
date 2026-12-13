@@ -207,4 +207,31 @@ describe("ContextMenu", () => {
     expect(action).toHaveBeenCalledOnce();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("a separatorBefore item is preceded by one separator, and the first item draws none", () => {
+    const list: ContextMenuItem[] = [
+      { id: "a", labelKey: "notes.open", action: vi.fn(), separatorBefore: true },
+      { id: "b", labelKey: "notes.delete", action: vi.fn() },
+      { id: "c", labelKey: "notes.moveTo", action: vi.fn(), separatorBefore: true },
+    ];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+
+    const separators = screen.getAllByRole("separator");
+    expect(separators).toHaveLength(1);
+    expect(separators[0].nextElementSibling).toBe(screen.getByTestId("context-menu-item-c"));
+  });
+
+  it("arrow keys step over a separator and a separator is not a menuitem", async () => {
+    const list: ContextMenuItem[] = [
+      { id: "a", labelKey: "notes.open", action: vi.fn() },
+      { id: "b", labelKey: "notes.delete", action: vi.fn(), separatorBefore: true },
+    ];
+    render(ContextMenu, { props: { items: list, x: 0, y: 0, onClose: () => {} } });
+
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    await fireEvent.keyDown(screen.getByTestId("context-menu-item-a"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByTestId("context-menu-item-b"));
+    await fireEvent.keyDown(screen.getByTestId("context-menu-item-b"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByTestId("context-menu-item-a"));
+  });
 });

@@ -37,7 +37,7 @@ describe("SettingRow", () => {
         { value: "b", labelKey: "example.b" },
       ],
     });
-    const select = screen.getByRole("button", { name: "example.label" });
+    const select = screen.getByRole("button", { name: /^example\.label: / });
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     await fireEvent.click(select);
     expect((await screen.findAllByRole("option")).map((o) => o.textContent?.trim())).toEqual(["example.a", "example.b"]);

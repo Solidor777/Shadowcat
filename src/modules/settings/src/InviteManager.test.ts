@@ -57,7 +57,7 @@ describe("InviteManager", () => {
     const { createWorldInvite } = await import("@shadowcat/core");
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
-    await pickOption(screen.getByLabelText("settings.invites.role"), "spectator");
+    await pickOption(screen.getByLabelText(/^settings\.invites\.role(: .*)?$/), "spectator");
     await fireEvent.click(screen.getByText("settings.invites.mint"));
 
     await vi.waitFor(() =>
@@ -156,7 +156,7 @@ describe("InviteManager", () => {
 
   it("offers only world-tier roles — no server tier is selectable", async () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
-    const select = screen.getByLabelText("settings.invites.role");
+    const select = screen.getByLabelText(/^settings\.invites\.role(: .*)?$/);
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     expect(selectedLabel(select)).toBe("player");
     await fireEvent.click(select);

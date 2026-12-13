@@ -185,13 +185,13 @@
     font-size: var(--font-size-icon);
     flex: 0 0 auto;
   }
-  input,
+  input:where(:not([type="checkbox"], [type="radio"])),
   button {
     min-height: 32px;
   }
   // A scoped min-height outranks the global coarse-pointer rule, so touch re-states the target size here.
   @media (pointer: coarse) {
-    input {
+    input:where(:not([type="checkbox"], [type="radio"])) {
       min-height: var(--input-height-coarse);
     }
   }

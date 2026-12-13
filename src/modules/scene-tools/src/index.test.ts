@@ -23,6 +23,16 @@ describe("scene-tools module", () => {
     ]);
   });
 
+  it("declares the Options panel docked for a GM and closed by default for every non-GM role", () => {
+    const contributions = new ContributionRegistry();
+    sceneTools.register({ contributions, keybindings: { register: () => ({ dispose() {}, conflictsWith: null }) } } as never);
+    const options = contributions.contributionsFor("shadowcat.panel").find((c) => c.id === "scene-tools:options");
+    const placement = options!.panel!.defaultPlacement as { kind: "docked"; startClosed: readonly string[] };
+    expect(placement.kind).toBe("docked");
+    expect(placement.startClosed).toEqual(["player", "spectator"]);
+    expect(placement.startClosed).not.toContain("gm");
+  });
+
   it("registers the grid edit keys, and each one steps the mounted controller's grid draft", () => {
     const registered = new Map<string, { defaultCombo: string; labelKey: string; action: () => void; when?: () => boolean }>();
     const keybindings = { register: (id: string, opts: { defaultCombo: string; labelKey: string; action: () => void; when?: () => boolean }) => (registered.set(id, opts), { dispose() {}, conflictsWith: null }) };

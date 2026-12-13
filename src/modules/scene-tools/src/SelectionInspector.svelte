@@ -681,7 +681,7 @@
     gap: var(--gap-group);
   }
   .controls :global(.sc-select),
-  .controls input {
+  .controls input:where(:not([type="checkbox"], [type="radio"])) {
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
@@ -692,7 +692,7 @@
   }
   @media (pointer: fine) {
     .controls :global(.sc-select),
-    .controls input {
+    .controls input:where(:not([type="checkbox"], [type="radio"])) {
       min-height: 32px;
     }
   }

@@ -73,7 +73,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -131,7 +131,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
     await expect(row).toHaveCount(1);
     await row.getByTestId("actor-open").click();
     const watcherSheet = gm.getByRole("dialog", { name: "Sheet", exact: true });
-    await pickDropdown(watcherSheet.getByLabel("Owner", { exact: true }), { label: playerName });
+    await pickDropdown(watcherSheet.getByLabel(/^Owner(: .*)?$/), { label: playerName });
 
     // Sight for the actor, so the dark default scene lights what it perceives.
     await watcherSheet.getByTestId("vision-add").click();

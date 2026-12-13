@@ -219,6 +219,18 @@ test("selecting teleport seeds the default target (same scene, origin, no elevat
   expect((screen.getByTestId("region-trigger-teleport-elevation") as HTMLInputElement).value).toBe("");
 });
 
+/**
+ * A translate stub that fills the label-and-value pattern as "label: value" and echoes every other key.
+ * @param key - The i18n key.
+ * @param params - The placeholder values.
+ * @returns The translated text.
+ * @example
+ * const text = labelValueT("ui.labelWithValue", { label: "VFX", value: "a" });
+ */
+function labelValueT(key: string, params?: Record<string, string | number>): string {
+  return key === "ui.labelWithValue" ? `${params?.label}: ${params?.value}` : key;
+}
+
 test("editing scene/x/y/elevation/vfx updates the trigger row's target", async () => {
   const { scene } = captureScene();
   const vaultDoc = buildSceneDoc("w1", {}, "scene-2");
@@ -231,6 +243,7 @@ test("editing scene/x/y/elevation/vfx updates the trigger row's target", async (
         return Promise.resolve({ unsubscribe: () => {} });
       },
       pickAsset: (async () => "vfx-asset-1") as never,
+      t: labelValueT,
     }),
   });
   await openRegionTriggerRow();
@@ -255,6 +268,7 @@ test("the teleport VFX clear button resets target.vfx to null and disappears unt
     context: setAppContextForTest({
       role: "gm", scene,
       pickAsset: (async () => "vfx-asset-1") as never,
+      t: labelValueT,
     }),
   });
   await openRegionTriggerRow();

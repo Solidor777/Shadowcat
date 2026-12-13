@@ -33,7 +33,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("selecting an interpretation override dispatches a whole-object write with the raw pre-image", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ enforcement: "warn" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.interpretation(: .*)?$/);
     await pickOption(sel, { value: "spaces" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { enforcement: "warn" }, new: { enforcement: "warn", interpretation: "spaces" } }] },
@@ -43,7 +43,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("selecting Inherit removes the key, collapsing to null when it was the last authored leaf", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ interpretation: "spaces" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.interpretation");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.interpretation(: .*)?$/);
     await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { interpretation: "spaces" }, new: null }] },
@@ -53,7 +53,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("movementResource: selecting None writes null; selecting Inherit removes the key", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws(), scene({ movementResource: "gold" })), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.movementResource(: .*)?$/);
     await pickOption(sel, { value: "__none" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([
       { op: "update", doc_id: "s1", changes: [{ path: "/engine/combat", old: { movementResource: "gold" }, new: { movementResource: null } }] },
@@ -68,7 +68,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(ws({ expiryNotice: "visible" }), scene({ expiryNotice: "gm_only" })), dispatchIntent }) });
     expect(screen.getByRole("button", { name: "Reset gameSettings.combat.scene.expiryNotice" })).toBeTruthy();
-    const sel = screen.getByLabelText("gameSettings.combat.scene.expiryNotice");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.expiryNotice(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("gm_only");
     await pickOption(sel, { value: "__inherit" });
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -79,7 +79,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
   it("the movement-resource select lists the resource registry's keys", async () => {
     const store = storeWith(ws(), scene(), buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.movementResource(: .*)?$/);
     expect(sel.getAttribute("aria-haspopup")).toBe("listbox");
     expect((await readOptions(sel)).values).toContain("gold");
   });
@@ -138,7 +138,7 @@ describe("CombatSceneOverrides (per-scene chain editor)", () => {
     // subscription here — only `prov`'s own `subscribe()` call does.
     const store = storeWith(ws(), scene(), buildResourceRegistryDoc("w1", { gold: { name: "Gold", order: 0, binding: { kind: "mirror", value: 0 } } }));
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: store, dispatchIntent: vi.fn() }) });
-    const sel = screen.getByLabelText("gameSettings.combat.scene.movementResource");
+    const sel = screen.getByLabelText(/^gameSettings\.combat\.scene\.movementResource(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("__inherit");
 
     store.applyCommand({

@@ -138,7 +138,7 @@ describe("ThemeEditor", () => {
     expect((screen.getByLabelText("settings.theme.editor.name") as HTMLInputElement).value).toBe(
       "Mine",
     );
-    expect(selectedLabel(screen.getByLabelText("settings.theme.editor.base"))).toBe(
+    expect(selectedLabel(screen.getByLabelText(/^settings\.theme\.editor\.base(: .*)?$/))).toBe(
       BUILTIN_THEMES.find((b) => b.id === "slate-light")!.labelKey,
     );
     expect((screen.getByLabelText("--accent") as HTMLInputElement).value).toBe("#123456");

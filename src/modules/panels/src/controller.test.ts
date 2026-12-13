@@ -1461,6 +1461,58 @@ test("saving past the limit leaves the list unchanged", () => {
   expect(ctrl.layouts.list()).not.toContain("One more");
 });
 
+/** Builds a controller over one always-docked panel and one `startClosed` panel with the given value.
+ * @param startClosed - The inspector panel's `startClosed` declaration.
+ * @param role - The session role.
+ * @returns The controller.
+ * @example
+ * roleController(["player"], "player");
+ */
+function roleController(startClosed: boolean | readonly ("gm" | "player" | "spectator")[], role: "gm" | "player" | "spectator"): PanelsController {
+  const contributions = new ContributionRegistry();
+  contributions.contribute({
+    id: "a:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "a", labelKey: "a.tab", defaultPlacement: { kind: "docked", zone: "right" } },
+  });
+  contributions.contribute({
+    id: "options:panel",
+    contract: PANEL_CONTRACT,
+    component: {},
+    panel: { icon: "o", labelKey: "o.tab", defaultPlacement: { kind: "docked", zone: "right", group: "options", order: -10, startClosed } },
+  });
+  return new PanelsController({
+    contributions,
+    role,
+    getPanelLayout: () => null,
+    setPanelLayout: vi.fn(),
+    getNamedLayouts: () => ({}),
+    setNamedLayouts: vi.fn(),
+    bridge: fakeBridge(),
+    logger: silentLogger,
+  });
+}
+
+test("a role-list startClosed leaves the panel open for a role not listed and closed, but listed, for a listed role", () => {
+  const gm = roleController(["player", "spectator"], "gm");
+  expect(locate(gm.layout, "options:panel").where).toBe("docked");
+  for (const role of ["player", "spectator"] as const) {
+    const ctrl = roleController(["player", "spectator"], role);
+    expect(ctrl.visibleRegs.map((c) => c.id)).toContain("options:panel");
+    expect(locate(ctrl.layout, "options:panel").where).toBe("closed");
+    ctrl.open("options:panel");
+    expect(locate(ctrl.layout, "options:panel").where).toBe("docked");
+  }
+});
+
+test("startClosed true closes the panel for every role, and false opens it", () => {
+  for (const role of ["gm", "player"] as const) {
+    expect(locate(roleController(true, role).layout, "options:panel").where).toBe("closed");
+    expect(locate(roleController(false, role).layout, "options:panel").where).toBe("docked");
+  }
+});
+
 test("a startClosed panel is listed but not in the default layout, and open docks it into its own group", () => {
   const contributions = new ContributionRegistry();
   contributions.contribute({

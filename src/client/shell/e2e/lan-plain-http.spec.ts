@@ -134,7 +134,7 @@ test("a GM session without secure-context APIs authors, searches, places, draws,
   await expect(page.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId("combat-tracker:add-selected").click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
+  await expect(page.getByTestId("combat-tracker:round")).toHaveText("Round 1", { timeout: 15_000 });
 
   // Chat (`SendMessage` request id).
   const line = `lan hello ${Date.now().toString(36)}`;
@@ -223,7 +223,7 @@ test("a player session without secure-context APIs joins by invite, chats and sh
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

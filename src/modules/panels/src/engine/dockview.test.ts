@@ -3149,3 +3149,85 @@ test("a group whose tab labels do not fit shows icons only, and full labels agai
     vi.unstubAllGlobals();
   }
 });
+
+test("apply() tags each side-by-side sash that borders the stage with the side the stage lies on", () => {
+  const host = document.createElement("div");
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: 1366, bottom: 600, width: 1366, height: 600, toJSON: () => ({}),
+  });
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(["chat", "notes"]), document.createElement("div"));
+  const layout = defaultLayout([
+    { id: "chat", placement: { kind: "docked", zone: "left" } },
+    { id: "notes", placement: { kind: "docked", zone: "right" } },
+  ]);
+  engine.apply(layout.expanded, new Map());
+  const sashes = [...host.querySelectorAll(".dv-horizontal > .dv-sash-container > .dv-sash")];
+  expect(sashes.map((s) => s.getAttribute("data-sc-stage-side"))).toEqual(["end", "start"]);
+});
+
+/**
+ * Applies a layout to a fresh engine inside a host and reads the stage-side tag of every horizontal sash.
+ * @param layout - The expanded layout to apply.
+ * @param host - The host element the engine renders into.
+ * @returns The tags of the horizontal sashes in document order, `null` for an untagged one.
+ * @example
+ * ```ts
+ * const host = document.createElement("div");
+ * stageSideTags(defaultLayout([]).expanded, host);
+ * ```
+ */
+function stageSideTags(layout: PanelLayoutV1["expanded"], host: HTMLElement): (string | null)[] {
+  engine!.apply(layout, new Map());
+  return [...host.querySelectorAll(".dv-horizontal > .dv-sash-container > .dv-sash")].map((s) => s.getAttribute("data-sc-stage-side"));
+}
+
+/**
+ * Builds a host whose bounding box reads as a 1366x600 container and initialises a fresh engine in it.
+ * @param ids - The panel ids the engine gets slots for.
+ * @returns The host element.
+ * @example
+ * ```ts
+ * const host = stageSashHost(["chat", "notes"]);
+ * ```
+ */
+function stageSashHost(ids: string[]): HTMLElement {
+  const host = document.createElement("div");
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: 1366, bottom: 600, width: 1366, height: 600, toJSON: () => ({}),
+  });
+  engine = new DockviewEngine(silentLogger);
+  engine.init(host, makeSlots(ids), document.createElement("div"));
+  return host;
+}
+
+test("apply() leaves a sash outside the split that stacks the stage with a bottom drawer untagged", () => {
+  const host = stageSashHost(["chat", "notes", "assets"]);
+  const layout = defaultLayout([
+    { id: "chat", placement: { kind: "docked", zone: "left" } },
+    { id: "notes", placement: { kind: "docked", zone: "right" } },
+    { id: "assets", placement: { kind: "docked", zone: "bottom" } },
+  ]);
+  // Document order: the outer sash next to the right dock spans the drawer's rows, then the inner
+  // sash between the left dock and the stage.
+  expect(stageSideTags(layout.expanded, host)).toEqual([null, "end"]);
+});
+
+test("apply() tags the one sash of a layout with a single side zone", () => {
+  const host = stageSashHost(["notes"]);
+  const layout = defaultLayout([{ id: "notes", placement: { kind: "docked", zone: "right" } }]);
+  expect(stageSideTags(layout.expanded, host)).toEqual(["start"]);
+});
+
+test("apply() clears the tag of a sash that a later layout leaves outside the stage's own rows", () => {
+  const host = stageSashHost(["notes", "assets"]);
+  const sideOnly = defaultLayout([{ id: "notes", placement: { kind: "docked", zone: "right" } }]);
+  expect(stageSideTags(sideOnly.expanded, host)).toEqual(["start"]);
+  const withDrawer = defaultLayout([
+    { id: "notes", placement: { kind: "docked", zone: "right" } },
+    { id: "assets", placement: { kind: "docked", zone: "bottom" } },
+  ]);
+  const tags = stageSideTags(withDrawer.expanded, host);
+  expect(tags.every((tag) => tag === null)).toBe(true);
+  expect(host.querySelectorAll("[data-sc-stage-side]")).toHaveLength(0);
+});

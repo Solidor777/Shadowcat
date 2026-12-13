@@ -148,7 +148,7 @@ export function rollTargets(rows: Row[], role: WorldRole, selfId: string): strin
   return out;
 }
 
-/** The "Roll all NPCs" target set: `rollTargets` for a GM, restricted to combatants no player
+/** The "Roll NPCs" target set: `rollTargets` for a GM, restricted to combatants no player
  * owns (a combatant's `owner` is its host's effective owner, stamped when it joins the combat,
  * so `null` means no player owns the actor).
  * @param rows The panel's current rows.

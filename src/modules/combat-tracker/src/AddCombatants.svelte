@@ -184,5 +184,24 @@
     margin: 0;
     padding: 0;
     min-inline-size: 0;
+    /* A wrapping row: each control sits beside the next with a gap instead of running together. */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  /* A label's text and its control sit on one line with a gap between them. */
+  .add-combatants label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  /* The event form takes its own full-width row and lays its fields out the same way. */
+  .add-combatants form {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
   }
 </style>

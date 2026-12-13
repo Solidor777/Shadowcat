@@ -94,7 +94,7 @@
     flex-direction: column;
     gap: var(--gap-group);
   }
-  .token-rotation input {
+  .token-rotation input:where(:not([type="checkbox"], [type="radio"])) {
     min-height: 44px;
   }
 </style>

@@ -7,6 +7,7 @@ import { PanelsBridge, confirmDialog, promptDialog } from "@shadowcat/ui-kit";
 import { silentLogger, type PanelMeta } from "@shadowcat/core";
 import type { PanelsApi, PanelsChipsView } from "@shadowcat/ui-kit";
 import LauncherMenu from "./LauncherMenu.svelte";
+import launcherSource from "./LauncherMenu.svelte?raw";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
@@ -500,4 +501,18 @@ test("an open sheet is listed under its live title and follows a rename", async 
   for (const fn of listeners) fn();
   await tick();
   expect(screen.getByTestId("launcher-item-sheet:doc-1").textContent).toContain("Mock Blade");
+});
+
+// jsdom applies no component styles, so the sizing rules are read from the source.
+test("the menu sizes to its widest row and every row fills it without wrapping", () => {
+  const rule = (selector: string): string =>
+    launcherSource.match(new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  const menu = rule(".sc-launcher-menu");
+  expect(menu).toMatch(/width:\s*max-content\s*;/);
+  expect(menu).toMatch(/min-width:\s*12rem\s*;/);
+  expect(menu).toMatch(/max-width:\s*calc\(100vw/);
+  const item = rule(".sc-launcher-item");
+  expect(item).toMatch(/width:\s*100%\s*;/);
+  expect(item).toMatch(/box-sizing:\s*border-box\s*;/);
+  expect(item).toMatch(/white-space:\s*nowrap\s*;/);
 });

@@ -53,7 +53,7 @@ describe("per-channel dice-settings editor", () => {
       render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) }),
     ).not.toThrow();
 
-    const sel = screen.getByLabelText("Custom settings for channel general");
+    const sel = screen.getByLabelText(/^Custom settings for channel general(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("");
   });
 
@@ -63,11 +63,11 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" }, ic: { name: "In Character" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const generalSel = screen.getByLabelText("Custom settings for channel general");
-    const icSel = screen.getByLabelText("Custom settings for channel ic");
+    const generalSel = screen.getByLabelText(/^Custom settings for channel general(: .*)?$/);
+    const icSel = screen.getByLabelText(/^Custom settings for channel ic(: .*)?$/);
     expect((await readOptions(generalSel)).selected).toBe("");
     expect((await readOptions(icSel)).selected).toBe("");
-    expect(screen.queryByLabelText("Mode for channel general")).toBeNull();
+    expect(screen.queryByLabelText(/^Mode for channel general(: .*)?$/)).toBeNull();
   });
 
   it("selecting Custom seeds mode/direction from the world default and dispatches a create", async () => {
@@ -76,7 +76,7 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const sel = screen.getByLabelText("Custom settings for channel general");
+    const sel = screen.getByLabelText(/^Custom settings for channel general(: .*)?$/);
     await pickOption(sel, { value: "override" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -94,7 +94,7 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const modeSel = screen.getByLabelText("Mode for channel general");
+    const modeSel = screen.getByLabelText(/^Mode for channel general(: .*)?$/);
     await pickOption(modeSel, { value: "success_count" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -119,7 +119,7 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const dirSel = screen.getByLabelText("Direction for channel general");
+    const dirSel = screen.getByLabelText(/^Direction for channel general(: .*)?$/);
     await pickOption(dirSel, { value: "low_wins" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -144,7 +144,7 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    const sel = screen.getByLabelText("Custom settings for channel general");
+    const sel = screen.getByLabelText(/^Custom settings for channel general(: .*)?$/);
     await pickOption(sel, { value: "" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -165,6 +165,6 @@ describe("per-channel dice-settings editor", () => {
     const reg = buildChannelRegistryDoc("w1", { general: { name: "General" } }, "reg1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: gmStoreWith(dice, reg), dispatchIntent, t }) });
 
-    expect(screen.queryByLabelText("Custom settings for channel general")).toBeNull();
+    expect(screen.queryByLabelText(/^Custom settings for channel general(: .*)?$/)).toBeNull();
   });
 });

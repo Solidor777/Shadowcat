@@ -57,7 +57,7 @@ function setComposerWidth(width: number): void {
  * ```
  */
 function speakAsPicker(): HTMLElement {
-  return screen.getByLabelText("chat.composer.speakAs");
+  return screen.getByLabelText(/^chat\.composer\.speakAs(: .*)?$/);
 }
 
 /** The roll picker's trigger button.
@@ -360,7 +360,7 @@ describe("Composer — sending", () => {
 
   it("Blind puts the blind command in front of a roll on send and the picker keeps reading Blind", async () => {
     const { send } = renderComposer();
-    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.rollMode(: .*)?$/), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/r 1d20" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -373,7 +373,7 @@ describe("Composer — sending", () => {
 
   it("Self puts the self command in front of a roll", async () => {
     const { send } = renderComposer();
-    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeSelf");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.rollMode(: .*)?$/), "chat.composer.rollModeSelf");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/roll 2d6" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -382,7 +382,7 @@ describe("Composer — sending", () => {
 
   it("a typed /selfroll wins over the Blind picker", async () => {
     const { send } = renderComposer();
-    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.rollMode(: .*)?$/), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "/selfroll /r 1d20" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -391,7 +391,7 @@ describe("Composer — sending", () => {
 
   it("a message that is not a roll is sent unchanged whatever the picker reads", async () => {
     const { send } = renderComposer();
-    await pickOption(screen.getByLabelText("chat.composer.rollMode"), "chat.composer.rollModeBlind");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.rollMode(: .*)?$/), "chat.composer.rollModeBlind");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "hello there" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -772,7 +772,7 @@ describe("Composer — speak-as-actor picker", () => {
   it("picking an actor sends actorOwner: {kind: actor, actor_id} exactly", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.speakAs(: .*)?$/), "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "grr" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -812,7 +812,7 @@ describe("Composer — speak-as-actor picker", () => {
     const actor = ownedActor("act1", "u-self", "Goblin");
     const documents = storeWith(actor);
     const { send } = renderComposer({ documents, members: new Map([["u-self", "MockUserA"]]) });
-    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.speakAs(: .*)?$/), "Goblin");
     expect(speakAsPicker().textContent?.trim()).toBe("Goblin");
 
     documents.applyCommand(cmd([{ op: "delete", doc: actor }]));
@@ -828,7 +828,7 @@ describe("Composer — speak-as-actor picker", () => {
   it("selection is sticky across a send", async () => {
     const documents = storeWith(ownedActor("act1", "u-self", "Goblin"));
     const { send } = renderComposer({ documents });
-    await pickOption(screen.getByLabelText("chat.composer.speakAs"), "Goblin");
+    await pickOption(screen.getByLabelText(/^chat\.composer\.speakAs(: .*)?$/), "Goblin");
     const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: "first" } });
     await fireEvent.keyDown(textarea, { key: "Enter" });
@@ -1145,8 +1145,8 @@ describe("Composer button names", () => {
 describe("Composer — selector titles and Send reason", () => {
   it("names the speak-as and roll pickers by their label", () => {
     renderComposer();
-    expect(speakAsPicker().getAttribute("aria-label")).toBe("chat.composer.speakAs");
-    expect(rollPicker().getAttribute("aria-label")).toBe("chat.composer.rollMode");
+    expect(speakAsPicker().getAttribute("aria-label")).toMatch(/^chat\.composer\.speakAs: /);
+    expect(rollPicker().getAttribute("aria-label")).toMatch(/^chat\.composer\.rollMode: /);
   });
 
   it("explains a disabled Send with a title that clears once there is text", async () => {

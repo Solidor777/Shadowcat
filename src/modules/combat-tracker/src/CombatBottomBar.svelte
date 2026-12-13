@@ -66,16 +66,22 @@
 <style lang="scss">
   // The bar is the panel column's last, non-shrinking item below the scrolling rows region, so
   // it never lies over a row. The middle control takes the free width so the two step pairs sit
-  // at the edges.
+  // at the edges. Four 44px step buttons, four gaps and the middle control's longest word do not
+  // fit a dock under about 280px, so the controls wrap onto a second line there instead of
+  // widening the panel past its dock.
   .bar {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
   }
 
+  // A zero flex basis makes the wrap decision use the control's minimum (its longest word plus
+  // padding) instead of its full label, so the bar stays on one line down to about 280px.
   .middle {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    padding-inline: var(--space-2);
     min-height: var(--input-height-coarse);
   }
 

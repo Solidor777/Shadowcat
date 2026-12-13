@@ -98,7 +98,7 @@ describe("ResourceRegistryEditor", () => {
   it("switching kind dispatches ONE update at the binding path with the new kind's defaults, preserving name/order", async () => {
     const dispatchIntent = vi.fn();
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: storeWith(registry({ gold: { name: "Gold", order: 3, binding: { kind: "mirror", value: 7 } } })), dispatchIntent, t }) });
-    const kind = screen.getByLabelText("Kind for resource gold");
+    const kind = screen.getByLabelText(/^Kind for resource gold(: .*)?$/);
     expect(kind.getAttribute("aria-haspopup")).toBe("listbox");
     await pickOption(kind, { value: "tracked" });
     expect(dispatchIntent).toHaveBeenCalledTimes(1);

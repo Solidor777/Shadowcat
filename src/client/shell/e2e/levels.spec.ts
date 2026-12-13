@@ -166,7 +166,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -204,8 +204,8 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // needs no vision/lighting authoring, so unrestricted movement is the correct setup here too.
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
-    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
-    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel("Restriction", { exact: true }), "unrestricted");
+    await pickDropdown(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/), "unrestricted");
+    await expectDropdownValue(gm.getByRole("group").filter({ hasText: "Movement Restriction" }).getByLabel(/^Restriction(: .*)?$/), "unrestricted");
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-game-settings:panel").click();
 

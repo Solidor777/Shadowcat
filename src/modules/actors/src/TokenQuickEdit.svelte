@@ -139,15 +139,15 @@
   .label {
     flex: 1 1 6em;
   }
-  .bar-row input,
-  .step input,
+  .bar-row input:where(:not([type="checkbox"], [type="radio"])),
+  .step input:where(:not([type="checkbox"], [type="radio"])),
   .bar-row button {
     min-height: 44px;
   }
   .bar-row button {
     min-width: 44px;
   }
-  .bar-row input {
+  .bar-row input:where(:not([type="checkbox"], [type="radio"])) {
     width: 6em;
   }
 </style>

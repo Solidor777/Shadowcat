@@ -29,6 +29,10 @@ export interface ContextMenuItem {
   /** Makes the item a toggle: `true` draws a check mark before the label, `false` leaves its
    * space empty. Absent for an ordinary action item. */
   checked?: boolean;
+  /** Draws a divider line above the item, grouping it with the items after it. The divider is a
+   * `role="separator"` element, not a menu item, so arrow-key navigation skips it; the first item of a
+   * menu never draws one. */
+  separatorBefore?: boolean;
 }
 
 /** Where and with what a context menu opens. */

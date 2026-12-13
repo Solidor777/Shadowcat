@@ -135,7 +135,7 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    const sel = screen.getByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/);
     await pickOption(sel, { value: "true" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -148,7 +148,7 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    const sel = screen.getByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/);
     await pickOption(sel, { value: "false" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -161,7 +161,7 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true, link_previews: false }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    const sel = screen.getByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/);
     await pickOption(sel, { value: "" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -174,7 +174,7 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    const sel = screen.getByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("");
   });
 
@@ -183,7 +183,7 @@ describe("chat settings editor", () => {
     const chat = buildChatSettingsDoc("w1", chatEngine({ hyperlinks: true, link_previews: true }), "chat1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.chat.linkPreviews");
+    const sel = screen.getByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/);
     expect((await readOptions(sel)).selected).toBe("true");
   });
 
@@ -193,6 +193,6 @@ describe("chat settings editor", () => {
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: gmStoreWith(chat), dispatchIntent }) });
 
     expect(screen.queryByLabelText("gameSettings.chat.hyperlinks")).toBeNull();
-    expect(screen.queryByLabelText("gameSettings.chat.linkPreviews")).toBeNull();
+    expect(screen.queryByLabelText(/^gameSettings\.chat\.linkPreviews(: .*)?$/)).toBeNull();
   });
 });

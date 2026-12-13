@@ -158,7 +158,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel("Role", { exact: true }), { label: "player" });
+  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -242,30 +242,30 @@ test("the resource registry and combat chain editors drive a real movement-budge
     const worldTier = gm.getByRole("group").filter({ hasText: "Combat rules Movement" });
     const sceneTier = gm.getByRole("group").filter({ hasText: "Scene 1 settings" });
     const worldMovement = gm.getByRole("group").filter({ hasText: "Movement Restriction" });
-    await pickDropdown(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
-    await expectDropdownValue(worldMovement.getByLabel("Restriction", { exact: true }), "unrestricted");
+    await pickDropdown(worldMovement.getByLabel(/^Restriction(: .*)?$/), "unrestricted");
+    await expectDropdownValue(worldMovement.getByLabel(/^Restriction(: .*)?$/), "unrestricted");
 
     // --- Resources editor: add a Tracked "movement" resource. `max`/`turnStart` reference the
     // actor's own named `system.speed` leaf authored above.
     await gm.getByLabel("Key", { exact: true }).fill("movement");
     await gm.getByRole("button", { name: "Add", exact: true }).click();
-    await pickDropdown(gm.getByLabel("Kind for resource movement", { exact: true }), "tracked");
+    await pickDropdown(gm.getByLabel(/^Kind for resource movement(: .*)?$/), "tracked");
     await gm.getByLabel("Max for resource movement", { exact: true }).fill("speed");
     await gm.getByLabel("Turn start for resource movement", { exact: true }).fill("speed");
 
     // --- Chain editor (world tier): movementResource = movement, interpretation = per_cell,
     // enforcement = hard.
-    await pickDropdown(worldTier.getByLabel("Movement resource", { exact: true }), "movement");
+    await pickDropdown(worldTier.getByLabel(/^Movement resource(: .*)?$/), "movement");
     await expect(worldTier.getByRole("button", { name: "Reset Movement resource", exact: true })).toBeVisible();
     // `spaces`: the resource IS the cell count (`per_cell` would divide `speed` by the scene's
     // distance-per-cell), so `speed` = 2 is the 2-cell budget the geometry above assumes.
-    await pickDropdown(worldTier.getByLabel("Budget", { exact: true }), "spaces");
-    await pickDropdown(worldTier.getByLabel("Enforcement", { exact: true }), "hard");
+    await pickDropdown(worldTier.getByLabel(/^Budget(: .*)?$/), "spaces");
+    await pickDropdown(worldTier.getByLabel(/^Enforcement(: .*)?$/), "hard");
     await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"hard"');
 
     // --- Scene tier: enforcement = warn overrides the world's hard on the selected scene.
-    await pickDropdown(sceneTier.getByLabel("Enforcement", { exact: true }), "warn");
+    await pickDropdown(sceneTier.getByLabel(/^Enforcement(: .*)?$/), "warn");
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
     await expect(sceneTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toBeVisible();
 
@@ -278,7 +278,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await worldTier.getByRole("button", { name: "Reset Enforcement", exact: true }).click();
     await expect(worldTier.getByRole("button", { name: "Reset Enforcement", exact: true })).toHaveCount(0);
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"none"');
-    await pickDropdown(worldTier.getByLabel("Enforcement", { exact: true }), "hard");
+    await pickDropdown(worldTier.getByLabel(/^Enforcement(: .*)?$/), "hard");
     await closeGameSettings(gm);
 
     // --- Assign the seated token's ownership (the actor + linked token were placed above,
@@ -337,7 +337,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     // fresh combatant reads its budget as full (lazy-full), so no refill is needed.
     await openGameSettings(gm);
     await pickDropdown(
-      gm.getByRole("group").filter({ hasText: "Combat rules Movement" }).getByLabel("Enforcement", { exact: true }),
+      gm.getByRole("group").filter({ hasText: "Combat rules Movement" }).getByLabel(/^Enforcement(: .*)?$/),
       "warn",
     );
     await expect(gm.getByTestId("gameSettings:combat-effective-combat.enforcement")).toHaveText('"warn"');
@@ -351,7 +351,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
     await expect(gm.getByTestId("combat-tracker:add-selected")).toBeEnabled({ timeout: 15_000 });
     await gm.getByTestId("combat-tracker:add-selected").click();
     await gm.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Combat Round 1", { timeout: 15_000 });
+    await expect(gm.getByTestId("combat-tracker:round")).toHaveText("Round 1", { timeout: 15_000 });
     await gm.getByTestId("launcher-trigger").click();
     await gm.getByTestId("launcher-item-combat-tracker:panel").click();
 

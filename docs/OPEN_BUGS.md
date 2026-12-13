@@ -17,6 +17,14 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
   traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
   `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
 
+## Audio — a playlist stops at a track the server cannot time
+
+- [Low, READ in the code, not reproduced] `handle_transport_locked` drops every `TrackEnded` report
+  for an asset with no stored `duration_ms` (a failed transcode or an over-cap upload), so the
+  playlist stays on that track, silent, until the GM presses Next. When the playlist document was
+  deleted while its track played, the server refuses the advance instead, and each repeated report
+  can show the sender one "no such playlist" notice.
+
 ## Flaky tests — three Playwright specs
 
 - [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
@@ -37,9 +45,31 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Flake, UNSEPARATED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
   click (the button named for the world, after Leave world); 8 of 8 later repeats and the full runs
   passed. Cause not found.
+- [Flake, UNSEPARATED] `stage.spec.ts` "the map fits the screen on load" failed once in a full
+  loopback run and passed 4 of 4 alone. Two mechanisms are unseparated: the fit running before the
+  stage's final size under full-suite load, and a resize after the fit that the fit does not follow.
+- [Flake, UNSEPARATED] `live-roster.spec.ts` "a late joiner sees who is online" failed once in a full
+  loopback run: after the player's page closed, the GM's presence badge still read "(online)" at the
+  15 s limit. It passed 3 of 3 alone (`--repeat-each=3`). Unseparated: the closed page's socket
+  close reaching the server late under full-suite load, and the presence timeout firing after the
+  assertion's window.
+- [Flake, UNSEPARATED] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
+  light, diagonal and easing choice shows a plain label" runs in about 0.7 s alone but passed the
+  5 s default timeout (5.2 s) twice when `pnpm -r test` ran every package at once. Machine load is
+  the likely cause; a slow render path in the panel is not excluded.
 - [Flake, UNEXPLAINED] `combat-settings.spec.ts` (the line-142 step) and `lan-plain-http.spec.ts` (the
   line-77 step) failed in an earlier full run and passed first time, with no change, on the final
   tree. The original cause is unknown; they are not baselined.
+
+## Combat tracker — narrow-width and current-turn limits
+
+- [Low, MEASURED in an emulated slot] With the tracker forced to 168 px wide (a slot width set by
+  style, not a sash drag; the side zone's default is at least 320 px), the root is 17 px wider than its
+  box: the Notation field (about 185 px) does not shrink. The extra width scrolls sideways with the
+  pinned header. Whether a real sash drag reaches this width is unverified.
+- [Low, INFERRED] The current-turn row is scrolled into view only when the turn changes. A list region
+  that shrinks later (for example a Float window opened at its default size) can leave the current row
+  out of view until the next turn.
 
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 

@@ -234,6 +234,8 @@ export function stubAudioContext(): StubAudioContext {
 export interface StubMediaElement extends MediaElementLike {
   /** Whether the stub is paused; `play()` clears it and `pause()` sets it. */
   paused: boolean;
+  /** The stub resource's length, seconds; `NaN` (no metadata) until a test sets it. */
+  duration: number;
 }
 
 /** A minimal `MediaElementLike` stub for `TrackPlayer` tests.
@@ -248,6 +250,7 @@ export function stubMediaElement(): StubMediaElement {
   const el: StubMediaElement = {
     src: "",
     currentTime: 0,
+    duration: Number.NaN,
     playbackRate: 1,
     volume: 1,
     loop: false,

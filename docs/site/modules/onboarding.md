@@ -75,7 +75,7 @@ second card, and neither does Turn off tours (a quiet text button, so it is not 
 second toast repeats how to take a tour later; its Got it button closes it.
 
 First-run cards show one at a time: the offer, then (when one is due) that second toast,
-then the top bar's "Invite your players" card, which sits below the stage's Open Scenes button (at the screen's centre when that button is absent). The
+then the top bar's "Invite your players" card, which sits below the stage's Open scenes button (at the screen's centre when that button is absent). The
 invite card waits while `ctx.tours.busy()` is true.
 
 A step whose anchor is not mounted is skipped, and the "Step n of m" counter

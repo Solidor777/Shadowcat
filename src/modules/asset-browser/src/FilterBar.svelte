@@ -196,7 +196,7 @@
     padding: var(--space-2);
     border-bottom: 1px solid var(--border);
 
-    input,
+    input:where(:not([type="checkbox"], [type="radio"])),
     :global(.sc-select),
     button {
       min-height: 2rem;

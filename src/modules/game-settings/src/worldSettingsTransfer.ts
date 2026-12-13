@@ -23,7 +23,7 @@ type Edit = Parameters<typeof buildUpdate>[1][number];
 /** The edits to write, grouped by the document that stores them. */
 type Edits = Map<string, Edit[]>;
 
-/** The core key each built-in page of the World Settings window shows, in the window's order. Every
+/** The core key each built-in page of the World settings window shows, in the window's order. Every
  * key is one of: a world-defaults leaf (`scene.<key>`, `pathfinding.diagonalRule`,
  * `animation.<key>`, `ownerTokenControls.<leaf>`), a whole-object setting (`combat`, `audio`,
  * `session.pauseAudio`), the engine of a config document (`dice-settings`, `chat-settings`), a
@@ -275,7 +275,7 @@ function sessionWith(current: Record<string, unknown> | undefined, on: boolean):
 }
 
 /**
- * Creates the transfer of the World Settings window: export, import and reset for every setting the
+ * Creates the transfer of the World settings window: export, import and reset for every setting the
  * window shows, each read from and written to the document that stores it. The write conventions
  * (pointer, OCC pre-image, whole-object writes) are those of `GameSettingsPanel`'s `set`,
  * `setAudio` and `setPauseAudio` and of the page editors.

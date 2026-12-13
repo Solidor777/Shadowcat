@@ -19,16 +19,19 @@ const SOURCES: Record<string, string> = {
   ResourceRegistryEditor: registrySource,
 };
 
+/** The `input` selector as written in a component: choice inputs are excluded by a zero-specificity type test. */
+const INPUT = String.raw`\binput(?::where\(:not\(\[type="checkbox"\], \[type="radio"\]\)\))`;
+
 describe("category components touch sizing", () => {
   it.each(Object.entries(SOURCES))("%s carries the shared coarse-pointer touch-sizing rule on every input and plain button", (_name, source) => {
     // jsdom doesn't evaluate @media (pointer: coarse), so assert the rule's presence directly in
     // the component's source styles. The selector list may extend the `input` rule with other
     // comma-separated selectors before the brace.
-    const ruleMatch = source.match(/\binput\s*(?:,[^{]*)?\{([^}]*@media[^}]*\{[^}]*\}[^}]*)\}/);
+    const ruleMatch = source.match(new RegExp(`${INPUT}\\s*(?:,[^{]*)?\\{([^}]*@media[^}]*\\{[^}]*\\}[^}]*)\\}`));
     expect(ruleMatch).toBeTruthy();
     expect(ruleMatch?.[1]).toMatch(/@media \(pointer: coarse\)\s*\{\s*min-height:\s*var\(--input-height-coarse\);\s*\}/);
     // A component that draws a bare `<button>` names it in the same selector list, so every plain
     // button is sized, not one class name at a time.
-    if (/<button\b/.test(source)) expect(source).toMatch(/\binput\s*,\s*button\s*\{/);
+    if (/<button\b/.test(source)) expect(source).toMatch(new RegExp(`${INPUT}\\s*,\\s*button\\s*\\{`));
   });
 });

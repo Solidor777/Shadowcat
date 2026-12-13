@@ -27,7 +27,7 @@ describe("world defaults editor", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.movementRestriction");
+    const sel = screen.getByLabelText(/^gameSettings\.movementRestriction(: .*)?$/);
     await pickOption(sel, { value: "revealed" });
 
     // The seeded doc is the empty overlay: the leaf's stored pre-image is
@@ -42,7 +42,7 @@ describe("world defaults editor", () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.diagonalRule");
+    const sel = screen.getByLabelText(/^gameSettings\.diagonalRule(: .*)?$/);
     await pickOption(sel, { value: "alternating" });
     expect(dispatchIntent).toHaveBeenCalledWith([
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/pathfinding/diagonalRule", old: null, new: "alternating" }] },
@@ -56,7 +56,7 @@ describe("world defaults editor", () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
-    const sel = screen.getByLabelText("gameSettings.diagonalRule");
+    const sel = screen.getByLabelText(/^gameSettings\.diagonalRule(: .*)?$/);
     expect(sel.getAttribute("aria-haspopup")).toBe("listbox");
     expect((await readOptions(sel)).values).toEqual([
       "chebyshev", "alternating", "euclidean", "manhattan", "approximate", "orthogonal",
@@ -68,7 +68,7 @@ describe("world defaults editor", () => {
     const ws = buildWorldSettingsDoc("w1", undefined, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
-    const sel = screen.getByLabelText("gameSettings.movementModel");
+    const sel = screen.getByLabelText(/^gameSettings\.movementModel(: .*)?$/);
     await pickOption(sel, { value: "continuous" });
 
     expect(dispatchIntent).toHaveBeenCalledWith([
@@ -88,7 +88,7 @@ describe("world defaults editor", () => {
       { op: "update", doc_id: "ws1", changes: [{ path: "/engine/scene/facingVision", old: null, new: true }] },
     ]);
 
-    const rule = screen.getByLabelText("gameSettings.facingTurnRule");
+    const rule = screen.getByLabelText(/^gameSettings\.facingTurnRule(: .*)?$/);
     expect((await readOptions(rule)).selected).toBe("free");
     await pickOption(rule, { value: "own_turn" });
     expect(dispatchIntent).toHaveBeenLastCalledWith([

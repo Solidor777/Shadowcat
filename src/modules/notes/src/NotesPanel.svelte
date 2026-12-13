@@ -98,5 +98,5 @@
   .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { opacity: 0.7; font-style: italic; }
   form { display: flex; gap: var(--gap-group); }
-  form input, form button { min-height: 44px; }
+  form input:where(:not([type="checkbox"], [type="radio"])), form button { min-height: 44px; }
 </style>

@@ -110,7 +110,7 @@ describe("EmissionEditor", () => {
       context: setAppContextForTest({ assets: new AssetResolver() }),
       props: { aura: null, sound: null, vfx, onAura: vi.fn(), onSound: vi.fn(), onVfx: vi.fn() },
     });
-    const select = await screen.findByLabelText("actors.vfxAsset");
+    const select = await screen.findByLabelText(/^actors\.vfxAsset(: .*)?$/);
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
     await vi.waitFor(async () => expect((await readOptions(select)).labels).toHaveLength(3)); // — placeholder + both assets
     await fireEvent.click(screen.getByLabelText("actors.vfxOnlyFilter"));
