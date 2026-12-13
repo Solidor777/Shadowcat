@@ -3,6 +3,44 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Audio — a playlist stopped at a track the server could not time
+
+- [Low, FIXED] `handle_transport_locked` dropped every `TrackEnded` report for an asset with no stored
+  `duration_ms` (a failed transcode or an over-cap upload), so the playlist stayed silent on that track
+  until the GM pressed Next. The length is now read from the file's packets even when the audio is not
+  converted, so such a track ends like any other. When a file's length cannot be read at all, the GM's
+  own report advances the playlist and other members' reports stay ignored. A track that ends after its
+  playlist was deleted stops without an error notice.
+
+## Presence — a member who left could stay "(online)" for one client
+
+- [Low, FIXED] A client that fell behind the room's broadcast ring had its missed events replayed, but a
+  missed `Presence` frame carries no sequence number and was never resent, so the badge stayed wrong
+  until that client reconnected. The connection now remembers what it told its client and, after a lag,
+  sends the differences. Found by reading the code while chasing the live-roster flake;
+  `egress_lag_resends_the_presence_changes_it_dropped` fails without the fix.
+
+## E2E — three flaky browser tests and the Windows HTTPS-First driver
+
+- [Flake, FIXED] `stage.spec.ts` "the map fits the screen on load" accepted the camera's starting scale of
+  1 as fitted. The stage reports ready before a new world's first scene exists when the member list is
+  slow to load, so the centre check then read the unfitted camera. Reproduced by delaying the member
+  list 4 s: the old check fails, the new one, which waits for the centre, passes.
+- [Flake, FIXED] `levels.spec.ts`'s compound-region drag staged no part when it landed before the first
+  scene existed. Reproduced with the same 4 s delay: 0 parts. The spec's `frameStage` step waits for the
+  fitted camera, which needs the scene; with it the part is staged under the same delay.
+- [Flake, FIXED, original cause INFERRED] `chat-bubbles.spec.ts` saw no asset tile after an upload. Two
+  routes to that are closed: an upload refused by the per-account limit another spec had spent (the test
+  server's limit was raised), and an asset browser left on the list view by another test (the fixture now
+  clears the account's module settings after each test). The failing run's trace is gone.
+- [Flake, FIXED] `https-upgrade-chromium.spec.ts` "Continue to site" failed on the Windows runner (run
+  48993181328). Its trace shows the browser at the prompt and the first PowerShell run still going after
+  15 s. The time-out threw out of the poll that was meant to survive one slow run; it now counts as "no
+  button yet" and is named in the failure. The Windows script also wrote its report to standard output,
+  where the test never read it. Why that PowerShell run was slow is not known.
+- [Test, FIXED] Two specs found their world by a fixed name and failed under `--repeat-each`, which reuses
+  the account: "Background World" (`stage.spec.ts`) and "Scroll Listing World" (`asset-browser.spec.ts`).
+
 ## Audio — a jump that loads slowly never finished, so the track stayed silent
 
 - [Medium, FIXED] After a seek, `syncElementPosition` seeked the element again on each later sync while the

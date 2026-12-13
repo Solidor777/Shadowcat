@@ -61,11 +61,14 @@ describe("invokeBrowserButton", () => {
     expect(() => invokeBrowserButton(1, "x", run, "linux")).toThrow("exit 1");
   });
 
-  it("rethrows a timeout instead of reading it as 'not shown yet'", () => {
+  it("lets the caller retry a run that timed out, and names the timeout in the report", () => {
     const run: RunProgram = () => {
-      throw Object.assign(new Error("spawnSync ETIMEDOUT"), { code: "ETIMEDOUT" });
+      throw Object.assign(new Error("spawnSync ETIMEDOUT"), { code: "ETIMEDOUT", status: null });
     };
-    expect(() => invokeBrowserButton(1, "x", run, "win32")).toThrow("ETIMEDOUT");
+    expect(invokeBrowserButton(1, "x", run, "win32")).toEqual({
+      invoked: false,
+      report: `powershell.exe did not finish within ${INVOKE_TIMEOUT_MS} ms`,
+    });
   });
 
   it("bounds every driver run, because a hung accessibility call cannot be interrupted from the poll", () => {

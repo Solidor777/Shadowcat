@@ -1136,7 +1136,9 @@ are observations awaiting triage, not committed work.
   still completing. Not reproduced under page-side instrumentation in about 700
   further runs; three mechanisms (no active scene at press, the compound flag not
   armed at release, a hit-target change between the actionability check and the
-  press) remain unseparated. Status: Needs Review.
+  press) were left unseparated. Delaying the member list by 4 s reproduces it: the
+  stage is ready before the first scene exists, so the drag has no scene to act on.
+  The spec's `frameStage` step waits for that scene. Status: Resolved.
 
 - Title: `axum` was built without its `http2` feature.
   Summary: Advertising ALPN `h2` on the built-in HTTPS listener would have made every

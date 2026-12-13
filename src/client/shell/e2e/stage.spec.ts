@@ -51,14 +51,18 @@ test("the map fits the screen on load", async ({ page, account }) => {
   await page.getByRole("button", { name: "Create world" }).click();
   const host = page.locator(".stage-host");
   await expect(host).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
+  // The stage can report ready before the world's first scene exists, and the camera then stands at
+  // scale 1, which is inside the clamp. Only the centre tells a fitted camera from that start.
   await expect
-    .poll(async () => Number(await host.getAttribute("data-camera-scale")))
-    .toBeGreaterThanOrEqual(0.25);
+    .poll(async () => {
+      const scale = Number(await host.getAttribute("data-camera-scale"));
+      const [cx, cy] = ((await host.getAttribute("data-camera-center")) ?? "0,0").split(",").map(Number);
+      return Math.max(Math.abs(cx - 5000), Math.abs(cy - 5000)) * scale;
+    })
+    .toBeLessThanOrEqual(32);
   const scale = Number(await host.getAttribute("data-camera-scale"));
+  expect(scale).toBeGreaterThanOrEqual(0.25);
   expect(scale).toBeLessThanOrEqual(2);
-  const [cx, cy] = (await host.getAttribute("data-camera-center"))!.split(",").map(Number);
-  expect(Math.abs(cx - 5000) * scale).toBeLessThanOrEqual(32);
-  expect(Math.abs(cy - 5000) * scale).toBeLessThanOrEqual(32);
 });
 
 // The map stays hidden behind the loading spinner until its pictures load; a world with no
@@ -394,7 +398,8 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   account,
 }) => {
   await login(page, account.username, account.password);
-  await page.getByLabel("New world name").fill("Background World");
+  const worldName = `Background World ${Date.now().toString(36)}`;
+  await page.getByLabel("New world name").fill(worldName);
   await page.getByRole("button", { name: "Create world" }).click();
 
   const host = page.locator(".stage-host");
@@ -419,7 +424,7 @@ test("pick a scene background via the scene browser; it reaches the stage", asyn
   await page.getByTestId("launcher-trigger").click();
   await page.getByTestId("launcher-item-settings:panel").click();
   await page.getByRole("button", { name: /leave world/i }).click();
-  await page.getByRole("button", { name: /Background World/ }).click();
+  await page.getByRole("button", { name: new RegExp(worldName) }).click();
   await expect(host).toHaveAttribute("data-render-ready", "true", {
     timeout: 30_000,
   });

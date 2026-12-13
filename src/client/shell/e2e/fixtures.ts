@@ -265,28 +265,31 @@ export interface WorkerAccount {
   password: string;
 }
 
-/** Forgets the per-world slices of `account`'s stored UI state, through the account's own session.
+/** Forgets the per-world and per-module slices of `account`'s stored UI state, through the account's own session.
  *
  * INVARIANT: the server caps one account's whole stored UI state (`MAX_UI_STATE_BYTES`), and every
  * world a test creates adds a `worlds.<id>` slice (its panel layout) to the creating account. A
  * worker account that outlives its tests therefore fills the cap after enough worlds, and from then
  * on every UI-state save is refused, so a test waiting on a save times out. Clearing the slices after
  * each test keeps the stored size independent of how many tests a worker runs.
+ * A module's slice (the asset browser's grid or list view) applies in every world of the account, so
+ * one a test leaves behind changes what the next test sees.
  * @param request - The API request context to sign in through (its own cookie jar).
- * @param account - The account whose world slices are cleared.
+ * @param account - The account whose slices are cleared.
  * @example
  * ```
  * declare const request: import("@playwright/test").APIRequestContext;
- * await clearWorldUiState(request, { username: "e2e-worker-0", password: "pw-e2e-worker" });
+ * await clearStoredUiState(request, { username: "e2e-worker-0", password: "pw-e2e-worker" });
  * ```
  */
-async function clearWorldUiState(request: APIRequestContext, account: WorkerAccount): Promise<void> {
+async function clearStoredUiState(request: APIRequestContext, account: WorkerAccount): Promise<void> {
   const signIn = await request.post("api/login", { data: { username: account.username, password: account.password } });
   expect(signIn.ok()).toBe(true);
-  const stored = (await (await request.get("api/me/ui-state")).json()) as { /** The stored per-world slices, keyed by world id. */ worlds?: Record<string, unknown> };
-  const cleared = Object.fromEntries(Object.keys(stored.worlds ?? {}).map((id) => [id, null]));
-  if (Object.keys(cleared).length === 0) return;
-  expect((await request.put("api/me/ui-state", { data: { worlds: cleared } })).ok()).toBe(true);
+  const stored = (await (await request.get("api/me/ui-state")).json()) as { /** The stored per-world slices, keyed by world id. */ worlds?: Record<string, unknown>; /** The stored per-module slices, keyed by module id. */ modules?: Record<string, unknown> };
+  const cleared = (slices: Record<string, unknown> = {}) => Object.fromEntries(Object.keys(slices).map((id) => [id, null]));
+  const patch = { worlds: cleared(stored.worlds), modules: cleared(stored.modules) };
+  if (Object.keys(patch.worlds).length + Object.keys(patch.modules).length === 0) return;
+  expect((await request.put("api/me/ui-state", { data: patch })).ok()).toBe(true);
 }
 
 /** Custom `test`, extended with an `account` fixture backed by a worker-scoped account: a fresh server-admin account
@@ -303,8 +306,8 @@ export const test = base.extend<
   {
     /** The auto performance-budget pin's marker type — the fixture yields no value. */
     performanceBudgetPin: void;
-    /** The worker's account, handed to each test that asks for it; its stored world slices are cleared
-     * when the test ends (see `clearWorldUiState`).
+    /** The worker's account, handed to each test that asks for it; its stored world and module slices are
+     * cleared when the test ends (see `clearStoredUiState`).
      * @example
      * ```
      * declare const account: { username: string; password: string };
@@ -346,7 +349,7 @@ export const test = base.extend<
     },
     { auto: true },
   ],
-  /** Hands the worker's account to a test, then clears the world slices the test left in its stored UI state.
+  /** Hands the worker's account to a test, then clears the world and module slices the test left in its stored UI state.
    * @param root0 The fixtures this setup function depends on.
    * @param root0.workerAccount The worker-scoped account.
    * @param root0.playwright The Playwright instance, used to open the request context that clears the slices.
@@ -378,7 +381,7 @@ export const test = base.extend<
       ignoreHTTPSErrors,
     });
     try {
-      await clearWorldUiState(request, workerAccount);
+      await clearStoredUiState(request, workerAccount);
     } finally {
       await request.dispose();
     }

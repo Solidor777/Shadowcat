@@ -15,7 +15,8 @@ $byProcess = New-Object System.Windows.Automation.PropertyCondition([System.Wind
 $byName = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $ButtonName)
 $isButton = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
 $match = New-Object System.Windows.Automation.AndCondition($byName, $isButton)
-foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $byProcess)) {
+$windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $byProcess)
+foreach ($window in $windows) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $match)
   if ($null -ne $button) {
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -23,5 +24,6 @@ foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Childre
     exit 0
   }
 }
-Write-Output "NOT FOUND"
+# Standard error carries the report the caller shows when the button never appears.
+[Console]::Error.WriteLine("no button named '$ButtonName' in process $ProcId, which has $($windows.Count) window(s)")
 exit 3
