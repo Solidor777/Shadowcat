@@ -68,7 +68,6 @@ import { readFileSync, writeFileSync, existsSync, lstatSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { constants, setPriority } from "node:os";
 import process from "node:process";
 import { isDirectEntry } from "./lib/is-main.mjs";
 import { runGit } from "./lib/run-git.mjs";
@@ -378,8 +377,8 @@ if (isDirectEntry(import.meta.url)) {
     startTable = captureFileTable(trackedFiles);
   }
 
-  // Every command inherits this, so the person's own programs win the CPU whenever both want it.
-  setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+  // The steps keep normal priority: at a lower one, another program's build starves them, and tests
+  // with wall-clock limits then fail on the host's load instead of on the code.
   const commands = tierCommands(entries, mode);
   console.log(`gate:${mode} — ${commands.length} step(s)`);
   for (const cmd of commands) {
