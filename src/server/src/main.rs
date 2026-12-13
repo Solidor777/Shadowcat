@@ -179,9 +179,9 @@ async fn main() -> anyhow::Result<()> {
     // never waits on it, and no router answer (or silence) can fail startup: the task reports
     // failures as status (`portmap::runtime`).
     portmap.activate(bound, stored_port_forward).await;
-    // Upgrades stored Opus derivatives written by an older encoder or muxer, one asset at a time
-    // in the background. Started after the listener is bound so it never delays accepting; it
-    // writes no database row and bumps no version (`data::asset::audio_upgrade`).
+    // Upgrades stored Opus derivatives written by an older encoder or muxer and converts stored
+    // audio that has none, one asset at a time in the background. Started after the listener is
+    // bound so it never delays accepting; it bumps no version (`data::asset::audio_upgrade`).
     shadowcat::data::asset::audio_upgrade::spawn_audio_upgrade(
         state.repo.clone(),
         config.assets_path(),

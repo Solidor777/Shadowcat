@@ -10,8 +10,9 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 pub mod audio;
+mod identify;
 
-use super::AssetMeta;
+use super::{AssetError, AssetMeta};
 use crate::trash::Trash;
 use image::imageops::FilterType;
 use image::{AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageReader};
@@ -32,7 +33,7 @@ const DERIVATIVE_QUALITY: f32 = 80.0;
 /// MIME type of every converted canonical and every derivative.
 pub const WEBP_CONTENT_TYPE: &str = "image/webp";
 /// Largest axis any decode admits; a header declaring more is refused before
-/// a pixel buffer exists (pass-through, `conversion_note`).
+/// a pixel buffer exists and the file is stored without a conversion.
 pub const MAX_DECODE_AXIS_PX: u32 = 16_384;
 /// Largest pixel-buffer allocation any decode admits (256 MiB) — well under
 /// the `image` crate's 512 MiB default, pinned here rather than inherited
@@ -392,10 +393,7 @@ fn is_animated(path: &Path, content_type: &str) -> bool {
 /// Decode every frame of an animated GIF/WebP at `path`, honoring the same decode limits
 /// every other decode in this module runs under. Returns an empty vec for a content type
 /// this module cannot decode as an animation (the caller only reaches this after
-/// `is_animated` already confirmed one of the two supported types) or on any decode error —
-/// callers treat an empty result as "sheet generation produced nothing", never a hard
-/// failure (an upload/reconvert is never rejected for a sheet-generation reason, mirroring
-/// `process_staged`'s own pass-through-on-failure convention).
+/// `is_animated` already confirmed one of the two supported types).
 ///
 /// BOTH decoders PRE-COMPOSITE: the vendored `image` crate's GIF path inserts each sub-rect
 /// frame at its left/top into a full logical-screen buffer and applies the frame's disposal
@@ -404,23 +402,20 @@ fn is_animated(path: &Path, content_type: &str) -> bool {
 /// no further offset/disposal handling is needed here. `generate_grid_sheet` still guards
 /// against a non-uniform buffer size, so a future decoder that stops pre-compositing fails
 /// closed rather than tiling garbage.
-fn decode_animation_frames(path: &Path, content_type: &str) -> Vec<Frame> {
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let reader = BufReader::new(file);
-    let frames = match content_type {
-        "image/gif" => image::codecs::gif::GifDecoder::new(reader)
-            .and_then(|mut d| d.set_limits(decode_limits()).map(|()| d))
-            .map(|d| d.into_frames().collect_frames()),
-        "image/webp" => image::codecs::webp::WebPDecoder::new(reader)
-            .and_then(|mut d| d.set_limits(decode_limits()).map(|()| d))
-            .map(|d| d.into_frames().collect_frames()),
-        _ => return Vec::new(),
-    };
-    match frames {
-        Ok(Ok(frames)) => frames,
-        _ => Vec::new(),
+fn decode_animation_frames(path: &Path, content_type: &str) -> image::ImageResult<Vec<Frame>> {
+    let reader = BufReader::new(std::fs::File::open(path)?);
+    match content_type {
+        "image/gif" => {
+            let mut decoder = image::codecs::gif::GifDecoder::new(reader)?;
+            decoder.set_limits(decode_limits())?;
+            decoder.into_frames().collect_frames()
+        }
+        "image/webp" => {
+            let mut decoder = image::codecs::webp::WebPDecoder::new(reader)?;
+            decoder.set_limits(decode_limits())?;
+            decoder.into_frames().collect_frames()
+        }
+        _ => Ok(Vec::new()),
     }
 }
 
@@ -462,10 +457,9 @@ pub struct SheetMeta {
 /// and writes `<canonical>.sheet.webp` (always LOSSLESS — the sheet's transparency must
 /// survive exactly, unlike the lossy-when-opaque derivative thumbnails) + `<canonical>.sheet.json`
 /// (the same `SheetMeta` serialized, so a re-import can restore `AssetMeta.sheet` from the
-/// sibling file alone, without re-decoding the source animation). Returns `None` (no files
-/// written) for fewer than 2 decoded frames — nothing to tile. A write failure partway
-/// through is a best-effort no-op: the caller (`process_staged`) never fails an upload for a
-/// sheet-generation reason, matching `write_derivatives_of`'s own best-effort convention.
+/// sibling file alone, without re-decoding the source animation). Returns `Ok(None)` (no files
+/// written) for fewer than 2 decoded frames — nothing to tile — and when a write fails, which
+/// is no reason to refuse an upload. `Err` is a frame that did not decode.
 ///
 /// # Examples
 ///
@@ -474,16 +468,21 @@ pub struct SheetMeta {
 /// use shadowcat::trash::{Trash, TrashRetention};
 /// use std::path::{Path, PathBuf};
 ///
-/// // No frames decode from a nonexistent file; nothing is written.
+/// // A nonexistent file has no frames to decode; nothing is written.
 /// let trash = Trash::new(PathBuf::from("trash"), TrashRetention::Disabled);
-/// assert!(generate_grid_sheet(Path::new("no-such-file"), "image/gif", &trash).is_none());
+/// assert!(generate_grid_sheet(Path::new("no-such-file"), "image/gif", &trash).is_err());
 /// ```
 pub fn generate_grid_sheet(
     canonical: &Path,
     content_type: &str,
     trash: &Trash,
-) -> Option<SheetMeta> {
-    let frames = decode_animation_frames(canonical, content_type);
+) -> image::ImageResult<Option<SheetMeta>> {
+    let frames = decode_animation_frames(canonical, content_type)?;
+    Ok(tile_frames(canonical, &frames, trash))
+}
+
+/// Tiles `frames` and writes the sheet and its sidecar, as `generate_grid_sheet` describes.
+fn tile_frames(canonical: &Path, frames: &[Frame], trash: &Trash) -> Option<SheetMeta> {
     if frames.len() < 2 {
         return None;
     }
@@ -608,17 +607,18 @@ fn pass_through(
 /// both derivatives at `derivative_path(staged, _)` whenever the source
 /// decoded at all.
 ///
-/// Pass-through (canonical = the arrived bytes, `converted: false`) for: a
-/// non-`image/*` type, SVG, an animation (never re-encoded), a static WebP
-/// (nothing to gain), and any decode failure. A conversion failure after a
-/// successful decode also falls back to pass-through with the reason in
-/// `conversion_note` — an upload is never rejected for conversion reasons. The arrived bytes
+/// Pass-through (canonical = the arrived bytes, `converted: false`) for: SVG, PDF, video and
+/// JSON, an animation (never re-encoded), a static WebP (nothing to gain), an image over the
+/// decode bound, and an image whose WebP encode failed. Audio keeps its canonical too and gains
+/// Opus siblings. A file that is damaged or of an unknown type is `AssetError::Rejected`, with a
+/// message for the uploader. The arrived bytes
 /// of a converted upload whose original is not retained move into `trash`.
 ///
 /// # Examples
 ///
 /// ```
 /// use shadowcat::data::asset::process::{audio::AudioContainers, process_staged};
+/// use shadowcat::data::asset::AssetError;
 /// use shadowcat::trash::{Trash, TrashRetention};
 /// use std::path::{Path, PathBuf};
 ///
@@ -626,7 +626,7 @@ fn pass_through(
 /// let trash = Trash::new(PathBuf::from("trash"), TrashRetention::Disabled);
 /// let err = process_staged(Path::new("no-such-staged-upload"), "image/png", 0, true, AudioContainers::default(), &trash)
 ///     .unwrap_err();
-/// assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+/// assert!(matches!(err, AssetError::Io(_)));
 /// ```
 pub fn process_staged(
     staged: &Path,
@@ -635,7 +635,9 @@ pub fn process_staged(
     retain_originals: bool,
     audio_containers: audio::AudioContainers,
     trash: &Trash,
-) -> io::Result<Processed> {
+) -> Result<Processed, AssetError> {
+    let identified = identify::identify(staged, original_content_type)?;
+    let original_content_type = identified.as_str();
     if original_content_type.starts_with("audio/") {
         return audio::process_staged_audio(
             staged,
@@ -670,12 +672,13 @@ pub fn process_staged(
     let img = match reader.decode() {
         Ok(img) => img,
         Err(e) => {
+            let note = identify::over_decode_bound(e)?;
             return Ok(pass_through(
                 original_content_type,
                 original_byte_size,
                 None,
                 false,
-                Some(format!("decode failed: {e}")),
+                Some(note),
             ));
         }
     };
@@ -686,7 +689,15 @@ pub fn process_staged(
         tracing::warn!(?e, path = %staged.display(), "derivative write failed");
     }
     if animated {
-        let sheet = generate_grid_sheet(staged, original_content_type, trash);
+        let sheet = match generate_grid_sheet(staged, original_content_type, trash) {
+            Ok(sheet) => sheet,
+            Err(e) => {
+                // Bound first: a disabled log level does not evaluate the macro's arguments.
+                let note = identify::over_decode_bound(e)?;
+                tracing::info!(note, "no sheet for animation");
+                None
+            }
+        };
         let mut processed = pass_through(
             original_content_type,
             original_byte_size,

@@ -1,17 +1,17 @@
 //! This module transcodes an uploaded audio file into Opus sibling derivatives.
 //!
 //! It sniffs the real container/codec via `symphonia`'s probe (never trusting the client-declared
-//! `content_type`), decodes, resamples to 48 kHz via `rubato`, encodes Opus (VBR) via `opus`, and
+//! `content_type`), decodes (Opus via `opus`, everything else via `symphonia`), resamples to
+//! 48 kHz via `rubato`, encodes Opus (VBR) via `opus`, and
 //! muxes the encoded frames into the container(s) the import selected — Ogg pages via `ogg`, WebM
 //! via the `webm` submodule's own minimal EBML writer (no extra dependency for a fixed
 //! single-audio-track shape) — each written as a SIBLING derivative.
 //!
 //! `process_staged` dispatches an `audio/` upload here before the image branch. The canonical file
 //! is NEVER rewritten, unlike the image pipeline's canonical swap; the uploaded original stays
-//! the playback fallback every client can request on the ordinary serve route. Over-cap input or
-//! any pipeline failure falls back to pass-through with `audio:untranscoded` (tagged by the
-//! caller via `tags::derive`, not here) and no derivative. There is no lazy on-demand
-//! regeneration for a minutes-long transcode.
+//! the playback fallback every client can request on the ordinary serve route. A file that cannot
+//! be decoded is refused. There is no lazy on-demand regeneration for a minutes-long transcode.
+//! `audio_upgrade` converts stored audio that has no derivative.
 
 // Ratchet: every item in this module must carry a doc comment, enforced by
 // the two crate-level deny attributes this module declares.
@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{with_suffix, AssetMeta, Processed};
+use crate::data::asset::AssetError;
 
 /// File-name suffix of the Ogg/Opus derivative sibling.
 pub const OPUS_SUFFIX: &str = ".opus.ogg";
@@ -34,12 +35,6 @@ pub const OPUS_CONTENT_TYPE: &str = "audio/ogg; codecs=opus";
 pub const WEBM_SUFFIX: &str = ".opus.webm";
 /// MIME type of the WebM/Opus derivative.
 pub const WEBM_CONTENT_TYPE: &str = "audio/webm; codecs=opus";
-/// Longest admitted source duration; beyond this the upload is stored pass-through
-/// (`audio:untranscoded`), never rejected.
-pub const MAX_AUDIO_DURATION_SECS: f64 = 30.0 * 60.0;
-/// Largest admitted decoded sample count (across all channels), the companion cap to
-/// `MAX_AUDIO_DURATION_SECS` for a pathological sample rate.
-pub const MAX_AUDIO_SAMPLES: u64 = 1 << 28;
 /// Opus's own maximum sample rate, and the pipeline's fixed resample target.
 pub const OPUS_TARGET_SAMPLE_RATE: u32 = 48_000;
 /// Opus frame size in milliseconds (20 ms is Opus's recommended default for VBR speech/music).
@@ -50,6 +45,8 @@ const OPUS_FRAME_SAMPLES: u64 = OPUS_TARGET_SAMPLE_RATE as u64 * OPUS_FRAME_MS a
 /// it marks a sibling current.
 pub(crate) const OPUS_VENDOR_MARKER: &str = "shadowcat-opus/2";
 
+mod encode;
+mod pcm;
 pub(super) mod webm;
 
 pub(crate) mod upgrade;
@@ -96,8 +93,7 @@ impl AudioContainers {
 
 /// The selection a re-transcode (`replace`/`reconvert`) re-emits when the caller made no
 /// explicit choice: the derivative set the asset CURRENTLY has on disk, or `Both` when it has
-/// none (a never-transcoded or failed import retries everything — the only recovery path
-/// from an over-cap or failed first transcode).
+/// none (an asset stored without derivatives gets both).
 ///
 /// # Examples
 ///
@@ -117,186 +113,6 @@ pub fn effective_reencode_selection(has_ogg: bool, has_webm: bool) -> AudioConta
     }
 }
 
-/// Decoded PCM plus the facts the caller needs (duration, source sample rate, channel count).
-struct Decoded {
-    /// Interleaved f32 PCM samples at the SOURCE sample rate.
-    samples: Vec<f32>,
-    /// Source sample rate, Hz.
-    sample_rate: u32,
-    /// Channel count (1 = mono, 2 = stereo; the pipeline downmixes anything wider to stereo
-    /// before this struct is built).
-    channels: u16,
-    /// Total duration, seconds (`samples.len() / channels / sample_rate` as f64).
-    duration_secs: f64,
-}
-
-/// Decode `staged` via `symphonia`'s format/codec registries, sniffing the REAL container from
-/// the bytes (never trusting `content_type`). Downmixes to stereo when the source has more than
-/// 2 channels (Opus itself supports more, but the pipeline standardizes on mono/stereo).
-/// Returns `Err` for any unreadable/unsupported source — the caller falls back to
-/// pass-through.
-fn decode_audio(staged: &Path) -> Result<Decoded, String> {
-    use symphonia::core::codecs::audio::AudioDecoderOptions;
-    use symphonia::core::formats::probe::Hint;
-    use symphonia::core::formats::{FormatOptions, TrackType};
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-
-    let file = std::fs::File::open(staged).map_err(|e| e.to_string())?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &Hint::new(),
-            mss,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|e| e.to_string())?;
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| "no default audio track".to_string())?
-        .clone();
-    let audio_params = track
-        .codec_params
-        .as_ref()
-        .and_then(|p| p.audio())
-        .ok_or_else(|| "track is not audio".to_string())?
-        .clone();
-    let mut sample_rate = audio_params.sample_rate.unwrap_or(OPUS_TARGET_SAMPLE_RATE);
-    let mut channels = audio_params
-        .channels
-        .clone()
-        .map(|c| c.count() as u16)
-        .unwrap_or(1)
-        .clamp(1, 2);
-    let track_id = track.id;
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(&audio_params, &AudioDecoderOptions::default())
-        .map_err(|e| e.to_string())?;
-
-    let mut samples: Vec<f32> = Vec::new();
-    loop {
-        let packet = match format.next_packet() {
-            Ok(Some(p)) => p,
-            Ok(None) => break,
-            Err(e) => return Err(e.to_string()),
-        };
-        if packet.track_id != track_id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(d) => d,
-            // A corrupt packet mid-stream is skipped, the same posture symphonia's own
-            // interleaved example takes; a wholly undecodable file errors at the probe or
-            // first-packet stage instead.
-            Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
-            Err(e) => return Err(e.to_string()),
-        };
-        sample_rate = decoded.spec().rate();
-        let true_channels = decoded.spec().channels().count().max(1);
-        let frames = decoded.samples_interleaved() / true_channels;
-        let mut raw = vec![0.0f32; frames * true_channels];
-        decoded.copy_to_slice_interleaved(&mut raw);
-        channels = true_channels.min(2) as u16;
-        if true_channels > 2 {
-            // Documented fold-down to stereo: the front pair is kept as-is; every further
-            // channel (centre, LFE, surrounds) folds into BOTH sides at half weight. libopus
-            // clamps float input internally, so a hot centre channel cannot clip the encode.
-            for f in 0..frames {
-                let mut l = raw[f * true_channels];
-                let mut r = raw[f * true_channels + 1];
-                for c in 2..true_channels {
-                    let s = 0.5 * raw[f * true_channels + c];
-                    l += s;
-                    r += s;
-                }
-                samples.push(l);
-                samples.push(r);
-            }
-        } else if true_channels == 2 {
-            samples.extend_from_slice(&raw);
-        } else {
-            // Mono: one channel, no interleave expansion.
-            samples.extend_from_slice(&raw);
-        }
-        if (samples.len() as u64) > MAX_AUDIO_SAMPLES {
-            break; // caller's cap check below catches this via duration/sample-count
-        }
-    }
-    if samples.is_empty() {
-        return Err("no decodable audio samples".to_string());
-    }
-
-    let frames = samples.len() as f64 / channels as f64;
-    let duration_secs = frames / sample_rate as f64;
-    Ok(Decoded {
-        samples,
-        sample_rate,
-        channels,
-        duration_secs,
-    })
-}
-
-/// Resample `decoded`'s PCM to `OPUS_TARGET_SAMPLE_RATE` via `rubato`'s sinc resampler,
-/// processing ~1-second input chunks so the FFT workspace never scales with the upload's
-/// length (a whole-file chunk on a 30-minute source allocates gigabytes). A no-op (clone)
-/// when the source is already at the target rate.
-fn resample_to_target(decoded: &Decoded) -> Result<Vec<f32>, String> {
-    if decoded.sample_rate == OPUS_TARGET_SAMPLE_RATE {
-        return Ok(decoded.samples.clone());
-    }
-    use rubato::audioadapter_buffers::direct::InterleavedSlice;
-    use rubato::{
-        Async, FixedAsync, Indexing, Resampler, SincInterpolationParameters, SincInterpolationType,
-        WindowFunction,
-    };
-    let params = SincInterpolationParameters {
-        sinc_len: 256,
-        f_cutoff: Some(0.95),
-        interpolation: SincInterpolationType::Linear,
-        oversampling_factor: 256,
-        window: WindowFunction::BlackmanHarris2,
-    };
-    let ratio = OPUS_TARGET_SAMPLE_RATE as f64 / decoded.sample_rate as f64;
-    let channels = decoded.channels as usize;
-    // ~1 s of source audio per chunk: bounded workspace regardless of input length.
-    let chunk_frames = decoded.sample_rate as usize;
-    let mut resampler = Async::new_sinc(
-        ratio,
-        2.0,
-        &params,
-        chunk_frames,
-        channels,
-        FixedAsync::Input,
-    )
-    .map_err(|e| e.to_string())?;
-    let total_frames = decoded.samples.len() / channels;
-    let mut out: Vec<f32> =
-        Vec::with_capacity((total_frames as f64 * ratio) as usize * channels + 8192);
-    let mut pos = 0usize;
-    while pos < total_frames {
-        let n = (total_frames - pos).min(chunk_frames);
-        let adapter = InterleavedSlice::new(
-            &decoded.samples[pos * channels..(pos + n) * channels],
-            channels,
-            n,
-        )
-        .map_err(|e| e.to_string())?;
-        let indexing = (n < chunk_frames).then_some(Indexing {
-            input_offset: 0,
-            output_offset: 0,
-            partial_len: Some(n),
-            active_channels_mask: None,
-        });
-        let chunk = resampler
-            .process(&adapter, indexing.as_ref())
-            .map_err(|e| e.to_string())?;
-        out.extend_from_slice(&chunk.take_data());
-        pos += n;
-    }
-    Ok(out)
-}
-
 /// The encoded Opus stream both containers are muxed from: the 20 ms packets, the encoder's
 /// pre-skip and the exact valid-sample count the end-trim values derive from.
 struct OpusStream {
@@ -307,66 +123,6 @@ struct OpusStream {
     /// Total VALID samples per channel at 48 kHz (before the final frame's zero-padding) —
     /// the Ogg end-trim granule's numerator (RFC 7845: final granule = pre_skip + valid).
     total_valid: u64,
-}
-
-/// Encode 48 kHz PCM to 20 ms Opus frames (VBR; 96 kbps stereo / 64 kbps mono). The final
-/// partial frame is zero-padded with silence, and further silent frames follow until the packets
-/// cover `pre_skip + total_valid` samples (the encoder lookahead flush).
-fn encode_opus_frames(pcm_48k: &[f32], channels: u16) -> Result<OpusStream, String> {
-    let bitrate = if channels >= 2 { 96_000 } else { 64_000 };
-    let mut encoder = opus::Encoder::new(
-        OPUS_TARGET_SAMPLE_RATE,
-        if channels >= 2 {
-            opus::Channels::Stereo
-        } else {
-            opus::Channels::Mono
-        },
-        opus::Application::Audio,
-    )
-    .map_err(|e| e.to_string())?;
-    encoder
-        .set_bitrate(opus::Bitrate::Bits(bitrate))
-        .map_err(|e| e.to_string())?;
-    let pre_skip = encoder
-        .get_lookahead()
-        .unwrap_or(0)
-        .clamp(0, u16::MAX as i32) as u16;
-
-    let frame_samples = OPUS_FRAME_SAMPLES as usize * channels as usize;
-    let mut packets = Vec::new();
-    let mut absolute_pos: usize = 0;
-    while absolute_pos < pcm_48k.len() {
-        let end = (absolute_pos + frame_samples).min(pcm_48k.len());
-        let mut chunk = pcm_48k[absolute_pos..end].to_vec();
-        chunk.resize(frame_samples, 0.0); // pad the final partial frame with silence
-        packets.push(
-            encoder
-                .encode_vec_float(&chunk, 4000)
-                .map_err(|e| e.to_string())?,
-        );
-        absolute_pos = end;
-    }
-    if packets.is_empty() {
-        return Err("nothing to encode".to_string());
-    }
-    // Lookahead flush: the encoder emits each input sample `pre_skip` samples late, so a decoder
-    // that drops `pre_skip` from the front recovers every valid sample only when the packets cover
-    // `pre_skip + total_valid` samples. Silence is fed until they do (RFC 7845 section 4.5,
-    // end-trim by the final granule position, the Opus-in-WebM mapping's `DiscardPadding`).
-    let total_valid = pcm_48k.len() as u64 / channels as u64;
-    let silence = vec![0.0f32; frame_samples];
-    while (packets.len() as u64) * OPUS_FRAME_SAMPLES < pre_skip as u64 + total_valid {
-        packets.push(
-            encoder
-                .encode_vec_float(&silence, 4000)
-                .map_err(|e| e.to_string())?,
-        );
-    }
-    Ok(OpusStream {
-        packets,
-        pre_skip,
-        total_valid,
-    })
 }
 
 /// The 19-byte `OpusHead` both containers carry (Ogg as the first header packet, WebM as the
@@ -474,67 +230,6 @@ pub fn has_sibling(canonical: &Path, suffix: &str) -> bool {
     with_suffix(canonical, suffix).is_file()
 }
 
-/// The length of `staged`'s default audio track in milliseconds, read by walking the container's
-/// packets without decoding them (BLOCKING). It covers what `decode_audio` cannot: a codec
-/// symphonia demuxes but does not decode (Opus), and a source past the decode cap. A walk that
-/// fails part-way returns `None`, never the partial length: `audio::transport` trusts a stored
-/// length to tell a real track end from an early report.
-fn measure_duration_ms(staged: &Path) -> Option<i64> {
-    use symphonia::core::formats::probe::Hint;
-    use symphonia::core::formats::{FormatOptions, TrackType};
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-
-    let file = std::fs::File::open(staged).ok()?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &Hint::new(),
-            mss,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .ok()?;
-    let track = format.default_track(TrackType::Audio)?;
-    let track_id = track.id;
-    let time_base = track.time_base?;
-    // The track's extent is first start to last end, so a container that leaves packet durations
-    // at zero is short by at most its last packet.
-    let mut extent: Option<(i64, i64)> = None;
-    while let Some(packet) = format.next_packet().ok()? {
-        if packet.track_id != track_id {
-            continue;
-        }
-        // A negative timestamp marks encoder delay, which is not played.
-        let start = packet.pts.get().max(0);
-        let end = packet.pts.saturating_add(packet.dur).get();
-        extent = Some(match extent {
-            Some((first, last)) => (first.min(start), last.max(end)),
-            None => (start, end),
-        });
-    }
-    let (first, last) = extent?;
-    let length = symphonia::core::units::Duration::new(u64::try_from(last - first).ok()?);
-    let ms = (time_base.calc_duration(length)?.as_secs_f64() * 1000.0).round() as i64;
-    (ms > 0).then_some(ms)
-}
-
-/// The pass-through outcome (no derivative, `sample_rate` absent, `duration_ms` as measured from
-/// the container when it can be), with `note` recorded as the reason — the caller's `tags::derive` reads `conversion_note` to decide
-/// whether to apply `audio:untranscoded` (mirroring how the image pipeline's own pass-through
-/// note already flows into that same tag-derivation seam).
-fn untranscoded(staged: &Path, content_type: &str, byte_size: i64, note: String) -> Processed {
-    let mut meta = AssetMeta::unprocessed(content_type, byte_size);
-    meta.conversion_note = Some(note);
-    meta.duration_ms = measure_duration_ms(staged);
-    Processed {
-        content_type: content_type.to_string(),
-        byte_size,
-        meta,
-        converted: false,
-    }
-}
-
 /// A source decoded, resampled and encoded: the Opus stream both containers are muxed from and
 /// the facts the container headers and the asset row need.
 struct Transcoded {
@@ -549,26 +244,43 @@ struct Transcoded {
     duration_secs: f64,
 }
 
-/// Decodes `staged`, resamples to 48 kHz and encodes it (BLOCKING). The `Err` is the
-/// `conversion_note` of the pass-through outcome: the source is unreadable, over the admission cap,
-/// or a stage failed. The one transcode both the import pipeline and the derivative upgrade sweep
+impl Transcoded {
+    /// Duration of the decoded source, milliseconds.
+    fn duration_ms(&self) -> i64 {
+        (self.duration_secs * 1000.0).round() as i64
+    }
+}
+
+/// Decodes `staged`, resamples to 48 kHz and encodes it (BLOCKING). The `Err` says why the file
+/// cannot be converted. The one transcode both the import pipeline and the derivative sweep
 /// run, so a re-transcode of a stored original produces the encoding an import would.
 fn transcode(staged: &Path) -> Result<Transcoded, String> {
-    let decoded = decode_audio(staged).map_err(|e| format!("decode failed: {e}"))?;
-    if decoded.duration_secs > MAX_AUDIO_DURATION_SECS
-        || (decoded.samples.len() as u64) > MAX_AUDIO_SAMPLES
-    {
-        return Err("over-cap: duration or sample count".to_string());
-    }
-    let resampled = resample_to_target(&decoded).map_err(|e| format!("resample failed: {e}"))?;
-    let stream = encode_opus_frames(&resampled, decoded.channels)
-        .map_err(|e| format!("opus encode failed: {e}"))?;
-    Ok(Transcoded {
+    let mut encoder: Option<encode::Encoder> = None;
+    pcm::read_pcm(staged, &mut |block| {
+        let encoder = match &mut encoder {
+            Some(e) => e,
+            None => encoder.insert(encode::Encoder::new(&block)?),
+        };
+        encoder.push(&block)
+    })?;
+    encoder
+        .ok_or_else(|| "no decodable audio samples".to_string())?
+        .finish()
+}
+
+/// Muxes `transcoded` into the container of the derivative named by `suffix`.
+fn mux(transcoded: &Transcoded, suffix: &str) -> Result<Vec<u8>, String> {
+    let Transcoded {
         stream,
-        channels: decoded.channels,
-        source_rate: decoded.sample_rate,
-        duration_secs: decoded.duration_secs,
-    })
+        channels,
+        source_rate,
+        ..
+    } = transcoded;
+    if suffix == OPUS_SUFFIX {
+        mux_ogg(stream, *channels, *source_rate)
+    } else {
+        webm::mux_webm(stream, *channels, *source_rate)
+    }
 }
 
 /// Process a staged audio upload (BLOCKING — decode/resample/encode are CPU-bound; the caller,
@@ -581,9 +293,8 @@ fn transcode(staged: &Path) -> Result<Transcoded, String> {
 /// `with_suffix(staged, …)` sibling(s). `duration_ms`/`sample_rate` are populated on the
 /// returned `AssetMeta`.
 ///
-/// On over-cap input or any pipeline failure: pass-through, `audio:untranscoded`-eligible (via
-/// `conversion_note`), no derivative — never a rejected upload. `duration_ms` is still populated
-/// when the container can be walked.
+/// A file that cannot be decoded is refused with `AssetError::Rejected`, so no audio is stored
+/// unconverted.
 ///
 /// # Examples
 ///
@@ -622,53 +333,27 @@ pub fn process_staged_audio(
     original_content_type: &str,
     original_byte_size: i64,
     containers: AudioContainers,
-) -> io::Result<Processed> {
-    let transcoded = match transcode(staged) {
-        Ok(t) => t,
-        Err(note) => {
-            return Ok(untranscoded(
-                staged,
-                original_content_type,
-                original_byte_size,
-                note,
-            ));
-        }
-    };
+) -> Result<Processed, AssetError> {
+    // A missing staged file is a server fault, not a bad upload.
+    std::fs::metadata(staged)?;
+    let transcoded = transcode(staged).map_err(|reason| {
+        tracing::info!(%reason, original_content_type, "audio upload refused");
+        AssetError::Rejected(
+            "This audio file is damaged or in a format that cannot be read.".into(),
+        )
+    })?;
     for (suffix, _content_type) in containers.siblings() {
-        let bytes = match *suffix {
-            OPUS_SUFFIX => mux_ogg(
-                &transcoded.stream,
-                transcoded.channels,
-                transcoded.source_rate,
-            ),
-            _ => webm::mux_webm(
-                &transcoded.stream,
-                transcoded.channels,
-                transcoded.source_rate,
-            ),
-        };
-        let bytes = match bytes {
-            Ok(b) => b,
-            Err(e) => {
-                return Ok(untranscoded(
-                    staged,
-                    original_content_type,
-                    original_byte_size,
-                    format!("mux failed: {e}"),
-                ));
-            }
-        };
-        let sibling = with_suffix(staged, suffix);
+        let bytes = mux(&transcoded, suffix).map_err(io::Error::other)?;
         let tmp = with_suffix(staged, &format!(".{}.tmp", uuid::Uuid::new_v4()));
         std::fs::write(&tmp, &bytes)?;
-        std::fs::rename(&tmp, &sibling)?;
+        std::fs::rename(&tmp, with_suffix(staged, suffix))?;
     }
 
     Ok(Processed {
         content_type: original_content_type.to_string(), // canonical stays the arrived type
         byte_size: original_byte_size,                   // canonical bytes are unchanged
         meta: AssetMeta {
-            duration_ms: Some((transcoded.duration_secs * 1000.0).round() as i64),
+            duration_ms: Some(transcoded.duration_ms()),
             sample_rate: Some(transcoded.source_rate as i64),
             ..AssetMeta::unprocessed(original_content_type, original_byte_size)
         },

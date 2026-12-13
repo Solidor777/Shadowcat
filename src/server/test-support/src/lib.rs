@@ -250,6 +250,24 @@ pub const PNG_1X1: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
+/// Turns `filler` into a PDF of the same length that the upload check accepts, by writing a header
+/// over its start and a trailer over its end. `filler` is at least 40 bytes.
+///
+/// # Examples
+///
+/// ```
+/// let pdf = shadowcat_test_support::pdf_over(vec![7; 64]);
+/// assert_eq!(pdf.len(), 64);
+/// assert!(pdf.starts_with(b"%PDF-") && pdf.ends_with(b"%%EOF\n"));
+/// ```
+pub fn pdf_over(mut filler: Vec<u8>) -> Vec<u8> {
+    let (head, tail) = (b"%PDF-1.7\n", b"\nstartxref\n0\n%%EOF\n");
+    filler[..head.len()].copy_from_slice(head);
+    let at = filler.len() - tail.len();
+    filler[at..].copy_from_slice(tail);
+    filler
+}
+
 impl Harness {
     /// Upload `bytes` as `name` to this world; returns the raw response.
     pub async fn upload(

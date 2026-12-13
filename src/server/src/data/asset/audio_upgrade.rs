@@ -1,14 +1,19 @@
-//! This module is the background sweep that upgrades stale Opus derivatives.
+//! This module is the background sweep that upgrades stale Opus derivatives and converts stored
+//! audio that has none.
 //!
 //! `process::audio::upgrade` defines when a derivative is stale and how each stale sibling is
 //! repaired.
 //!
-//! The sweep runs once per server start, after the listener is bound, one asset at a time. The
+//! The sweep runs once per server start, after the listener is bound, and once after a world
+//! import, whose bundle may hold unconverted audio. It takes one asset at a time. The
 //! decode and mux work of an asset runs on the blocking pool without any lock, and only the swap
 //! (a rename of a staged file over each sibling) holds the write side of the write barrier, which
 //! excludes every asset replace, delete and reconvert (they hold the read side) for the length of
-//! the fingerprint checks and renames. It writes no database row, bumps no asset version and
-//! broadcasts nothing: the derivative's `ETag` is derived from the served file's length,
+//! the fingerprint checks and renames. A conversion also records the length and sample rate on
+//! the asset's row, after the files are in place, so one that stops half way runs again. An asset
+//! that cannot be converted keeps its files and is logged.
+//!
+//! The sweep bumps no asset version and broadcasts nothing: the derivative's `ETag` is derived from the served file's length,
 //! modification time and head bytes, so a rewritten sibling is a new validator for every cache
 //! without a version change.
 
@@ -38,7 +43,7 @@ use crate::trash::Trash;
 /// ```
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct UpgradeReport {
-    /// Transcoded audio assets examined.
+    /// Audio assets examined.
     pub examined: usize,
     /// Assets whose siblings were already current.
     pub current: usize,
@@ -50,6 +55,8 @@ pub struct UpgradeReport {
     /// Tail-loss assets with no stored original: the WebM was remuxed to its decodable length and
     /// the lost tail cannot be recovered.
     pub unrepairable_tail: usize,
+    /// Assets that had no Opus siblings and were converted.
+    pub converted: usize,
     /// Assets selected again by the next pass: those where no write could improve the files, those
     /// whose files changed under the sweep and those whose swap failed.
     pub skipped: usize,
@@ -59,7 +66,8 @@ pub struct UpgradeReport {
 }
 
 impl UpgradeReport {
-    /// Assets whose files the pass rewrote: the remuxed, re-encoded and tail-repaired ones.
+    /// Assets whose files the pass wrote: the remuxed, re-encoded, tail-repaired and converted
+    /// ones.
     ///
     /// # Examples
     ///
@@ -70,18 +78,19 @@ impl UpgradeReport {
     ///     remuxed: 1,
     ///     retranscoded: 2,
     ///     unrepairable_tail: 3,
-    ///     skipped: 4,
+    ///     converted: 4,
+    ///     skipped: 5,
     ///     ..UpgradeReport::default()
     /// };
-    /// assert_eq!(report.written(), 6);
+    /// assert_eq!(report.written(), 10);
     /// ```
     pub fn written(&self) -> usize {
-        self.remuxed + self.retranscoded + self.unrepairable_tail
+        self.remuxed + self.retranscoded + self.unrepairable_tail + self.converted
     }
 }
 
-/// Upgrades every transcoded audio asset's stale Opus siblings, one asset at a time, and reports
-/// what it did. `assets_dir` is the asset store root and `barrier` the write barrier whose write
+/// Upgrades every transcoded audio asset's stale Opus siblings and converts every unconverted
+/// one, one asset at a time, and reports what it did. `assets_dir` is the asset store root and `barrier` the write barrier whose write
 /// side the swap holds.
 ///
 /// # Examples
@@ -137,7 +146,93 @@ pub(crate) async fn upgrade_with(
         )
         .await;
     }
+    match repo.list_unconverted_audio_assets().await {
+        Ok(assets) => {
+            for (id, storage_key, content_type, version) in assets {
+                report.examined += 1;
+                let canonical = assets_dir.join(storage_key);
+                match convert_one(repo, id, version, canonical, content_type, barrier, trash).await
+                {
+                    Ok(Converted::Yes) => {
+                        report.converted += 1;
+                        tracing::info!(%id, "audio conversion: stored audio converted");
+                    }
+                    Ok(Converted::NotAudio) => report.current += 1,
+                    Ok(Converted::Changed) => report.skipped += 1,
+                    Err(error) => {
+                        report.failed += 1;
+                        tracing::warn!(%id, %error, "audio conversion: the stored audio cannot be converted and is kept as it is");
+                    }
+                }
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "audio conversion: listing assets failed"),
+    }
     report
+}
+
+/// What `convert_one` did.
+#[derive(Debug, PartialEq, Eq)]
+enum Converted {
+    /// The asset has its siblings now.
+    Yes,
+    /// The file is stored under another type than audio and is not audio alone.
+    NotAudio,
+    /// The asset's bytes were replaced or it was deleted meanwhile, so the conversion was dropped.
+    Changed,
+}
+
+/// Converts one asset stored without Opus siblings.
+async fn convert_one(
+    repo: &SqliteRepository,
+    id: Uuid,
+    version: i64,
+    canonical: PathBuf,
+    content_type: String,
+    barrier: &RwLock<()>,
+    trash: &Trash,
+) -> Result<Converted, String> {
+    let convert_trash = trash.clone();
+    let staged = tokio::task::spawn_blocking(move || {
+        upgrade::convert(&canonical, &content_type, &convert_trash)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if matches!(staged, Ok(None)) {
+        return Ok(Converted::NotAudio);
+    }
+    // Every asset replace, delete and reconvert holds the read side, so the version read here
+    // still holds when the files move.
+    let _file_ops = barrier.write().await;
+    let current = match repo.get_asset(id).await {
+        Ok(asset) => asset.is_some_and(|a| a.version == version),
+        Err(e) => {
+            if let Ok(Some(staged)) = &staged {
+                staged.discard(trash);
+            }
+            return Err(e.to_string());
+        }
+    };
+    // Checked before the conversion's own error, which a file deleted meanwhile causes.
+    if !current {
+        if let Ok(Some(staged)) = &staged {
+            staged.discard(trash);
+        }
+        return Ok(Converted::Changed);
+    }
+    let Some(staged) = staged? else {
+        return Ok(Converted::NotAudio);
+    };
+    staged.apply(trash).map_err(|e| e.to_string())?;
+    repo.set_audio_converted(
+        id,
+        &staged.content_type,
+        staged.duration_ms,
+        staged.sample_rate,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(Converted::Yes)
 }
 
 /// Plans, stages and swaps one asset, recording the outcome in `report`.

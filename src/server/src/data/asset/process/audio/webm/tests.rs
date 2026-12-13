@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use super::super::tests::synth_wav_440hz_at;
 use super::super::{
-    encode_opus_frames, process_staged_audio, with_suffix, AudioContainers, OpusStream,
+    encode::FrameEncoder, process_staged_audio, with_suffix, AudioContainers, OpusStream,
     OPUS_FRAME_SAMPLES, OPUS_SUFFIX, OPUS_VENDOR_MARKER, WEBM_SUFFIX,
 };
 use super::*;
@@ -96,7 +96,9 @@ fn encoded(valid: usize) -> OpusStream {
     let pcm: Vec<f32> = (0..valid)
         .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5)
         .collect();
-    encode_opus_frames(&pcm, 1).unwrap()
+    let mut encoder = FrameEncoder::new(1).unwrap();
+    encoder.push(&pcm).unwrap();
+    encoder.finish().unwrap()
 }
 
 /// The residues of `total_valid` modulo one frame the loss analysis separates: 0, 649 and 959 are

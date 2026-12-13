@@ -1244,4 +1244,81 @@ impl SqliteRepository {
             })
             .collect()
     }
+
+    /// Every asset that may be audio stored without a conversion, as
+    /// `(id, storage_key, content_type, version)` in date order: the set the derivative sweep
+    /// examines. Audio has a `conversion_note` or no recorded duration. A video or untyped asset has
+    /// no duration either, and its bytes decide whether it is audio.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main] async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.list_unconverted_audio_assets().await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn list_unconverted_audio_assets(
+        &self,
+    ) -> Result<Vec<(Uuid, String, String, i64)>, DataError> {
+        let rows = sqlx::query_as::<_, (String, String, String, i64)>(
+            "SELECT id, storage_key, content_type, version FROM assets \
+             WHERE (content_type LIKE 'audio/%' OR content_type LIKE 'video/%' \
+                    OR content_type = 'application/octet-stream') \
+             AND (duration_ms IS NULL OR (content_type LIKE 'audio/%' AND conversion_note IS NOT NULL)) \
+             ORDER BY modified_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(id, key, content_type, version)| {
+                Uuid::parse_str(&id)
+                    .map(|id| (id, key, content_type, version))
+                    .map_err(|e| DataError::OpFailed(e.to_string()))
+            })
+            .collect()
+    }
+
+    /// Records that audio asset `id` now has its Opus siblings: sets the content type (which differs
+    /// when the audio was stored under a video type), the decoded length and the sample rate, clears `conversion_note` and recomputes the derived tags, in one transaction. The
+    /// version stays, because the canonical bytes do not change.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main] async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use uuid::Uuid;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// // An asset deleted meanwhile is not an error.
+    /// repo.set_audio_converted(Uuid::new_v4(), "audio/wav", 1_000, 48_000).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn set_audio_converted(
+        &self,
+        id: Uuid,
+        content_type: &str,
+        duration_ms: i64,
+        sample_rate: i64,
+    ) -> Result<(), DataError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "UPDATE assets SET content_type = ?, duration_ms = ?, sample_rate = ?, \
+             conversion_note = NULL WHERE id = ?",
+        )
+        .bind(content_type)
+        .bind(duration_ms)
+        .bind(sample_rate)
+        .bind(id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        Self::refresh_derived_tags_tx(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
 }

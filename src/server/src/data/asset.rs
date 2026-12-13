@@ -33,9 +33,9 @@ use uuid::Uuid;
 #[ts(export, export_to = "../../types/generated/")]
 #[serde(default)]
 pub struct AssetMeta {
-    /// Canonical pixel width; `None` for a non-image or undecodable file.
+    /// Canonical pixel width; `None` for a non-image or an image over the decode bound.
     pub width: Option<u32>,
-    /// Canonical pixel height; `None` for a non-image or undecodable file.
+    /// Canonical pixel height; `None` for a non-image or an image over the decode bound.
     pub height: Option<u32>,
     /// Whether the source carried an alpha channel (drives lossless encoding + the `transparent` tag).
     pub has_alpha: bool,
@@ -49,14 +49,14 @@ pub struct AssetMeta {
     pub original_retained: bool,
     /// Why the upload was stored pass-through instead of converted, if it was.
     pub conversion_note: Option<String>,
-    /// Decoded audio duration, milliseconds; `None` for a non-audio asset or a decode
-    /// failure. `f64`-adjacent precision is unnecessary here — this is metadata display, not
+    /// Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that
+    /// is not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not
     /// a sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is
     /// consumed only by `AssetResolver`/display code, never round-tripped through a
     /// client-authored write.
     pub duration_ms: Option<i64>,
     /// Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus
-    /// resample); `None` for a non-audio asset or a decode failure.
+    /// resample); `None` for a non-audio asset or stored audio that is not converted.
     pub sample_rate: Option<i64>,
     /// Server-derived grid-sheet geometry/timing for an animated source, or `None` for a
     /// non-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded
@@ -210,14 +210,17 @@ pub enum AssetError {
     /// The metadata row insert failed.
     #[error("asset row insert failed: {0}")]
     Data(#[from] crate::data::DataError),
+    /// The uploaded file is damaged or of an unknown type. The text is shown to the uploader.
+    #[error("{0}")]
+    Rejected(String),
 }
 
 /// Moves a processed upload from its staged stem to its final stem: the
 /// canonical file, then every sibling artifact (`process::sibling_paths`) —
 /// a sibling present at the staged stem replaces the one at the final stem,
 /// and a sibling ABSENT at the staged stem removes any stale one at the
-/// final stem (a pass-through replace has no `.orig`; an undecodable one has
-/// no derivatives); that stale sibling moves into `trash`. A missing final
+/// final stem (a pass-through replace has no `.orig`; one over the decode bound
+/// has no derivatives); that stale sibling moves into `trash`. A missing final
 /// sibling is not an error.
 ///
 /// # Examples
@@ -335,7 +338,7 @@ pub async fn remove_asset_files(canonical: &std::path::Path, trash: &Trash) {
 /// # Examples
 ///
 /// ```
-/// use shadowcat::data::asset::process_staged_blocking;
+/// use shadowcat::data::asset::{process_staged_blocking, AssetError};
 /// use shadowcat::trash::{Trash, TrashRetention};
 /// use std::path::PathBuf;
 ///
@@ -346,7 +349,7 @@ pub async fn remove_asset_files(canonical: &std::path::Path, trash: &Trash) {
 /// let err = process_staged_blocking(PathBuf::from("no-such-staged"), "image/png".into(), 0, true, Default::default(), &trash)
 ///     .await
 ///     .unwrap_err();
-/// assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+/// assert!(matches!(err, AssetError::Io(_)));
 /// # }
 /// ```
 pub async fn process_staged_blocking(
@@ -356,7 +359,7 @@ pub async fn process_staged_blocking(
     retain_originals: bool,
     audio_containers: process::audio::AudioContainers,
     trash: &Trash,
-) -> std::io::Result<process::Processed> {
+) -> Result<process::Processed, AssetError> {
     let path = staged.clone();
     let blocking_trash = trash.clone();
     let result = tokio::task::spawn_blocking(move || {
@@ -370,7 +373,7 @@ pub async fn process_staged_blocking(
         )
     })
     .await
-    .map_err(std::io::Error::other)
+    .map_err(|e| AssetError::Io(std::io::Error::other(e)))
     .and_then(|r| r);
     if result.is_err() {
         remove_asset_files(&staged, trash).await;

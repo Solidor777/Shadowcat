@@ -17,12 +17,18 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-/// Uploads `size` zero bytes as `name` (a pass-through type, so the stored size is `size`) and
+/// A JSON array of exactly `size` bytes, at least 2.
+fn json(size: usize) -> Vec<u8> {
+    let mut bytes = vec![b' '; size];
+    bytes[0] = b'[';
+    bytes[size - 1] = b']';
+    bytes
+}
+
+/// Uploads `size` bytes as `name` (a pass-through type, so the stored size is `size`) and
 /// returns the new asset's id.
 async fn upload_sized(h: &Harness, name: &str, size: usize) -> String {
-    let res = h
-        .upload(name, "application/octet-stream", vec![0u8; size])
-        .await;
+    let res = h.upload(name, "application/octet-stream", json(size)).await;
     assert_eq!(res.status(), 200, "upload {name}");
     let asset: serde_json::Value = res.json().await.unwrap();
     asset["id"].as_str().unwrap().to_string()
@@ -121,7 +127,7 @@ async fn unknown_direction_is_refused() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn name_descending_lists_z_to_a() {
     let h = spawn().await;
-    for (name, size) in [("b.bin", 2), ("c.bin", 3), ("a.bin", 1)] {
+    for (name, size) in [("b.bin", 2), ("c.bin", 3), ("a.bin", 4)] {
         upload_sized(&h, name, size).await;
     }
     assert_eq!(
@@ -138,7 +144,7 @@ async fn name_descending_lists_z_to_a() {
 async fn size_descending_lists_largest_first() {
     let h = spawn().await;
     // Two assets share a size so the id tie-break is exercised.
-    for (name, size) in [("x.bin", 5), ("y.bin", 5), ("z.bin", 1), ("w.bin", 9)] {
+    for (name, size) in [("x.bin", 5), ("y.bin", 5), ("z.bin", 2), ("w.bin", 9)] {
         upload_sized(&h, name, size).await;
     }
     let asc = ids(&page(&h, "sort=size&dir=asc&limit=10").await);
@@ -193,7 +199,7 @@ async fn a_single_shot_upload_response_carries_modified_at() {
     let h = spawn().await;
     let before = now_ms();
     let res = h
-        .upload("one.bin", "application/octet-stream", vec![0u8; 4])
+        .upload("one.bin", "application/octet-stream", json(4))
         .await;
     let after = now_ms();
     assert_eq!(res.status(), 200);
@@ -228,7 +234,7 @@ async fn a_completed_chunked_upload_response_carries_modified_at() {
     let put = h
         .client
         .put(format!("http://{}/api/assets/uploads/{}/0", h.addr, id))
-        .body(vec![0u8; 4])
+        .body(json(4))
         .send()
         .await
         .unwrap();

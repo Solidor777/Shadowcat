@@ -1,0 +1,213 @@
+//! This module decides what an uploaded file is from its bytes, and refuses a file that is damaged
+//! or of a type the platform has no use for.
+//!
+//! Raster images and audio are checked by the pipelines that decode them. This module checks the
+//! types that are stored as they arrive: SVG, PDF, video and JSON.
+
+use std::fs::File;
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use crate::data::asset::AssetError;
+
+mod container;
+
+/// Bytes read from each end of a file to find its format markers.
+const EDGE_BYTES: u64 = 1024;
+
+/// The content type of the file at `staged` (BLOCKING), or `AssetError::Rejected`. `label` is the
+/// type the upload sniff recorded. A raster image or audio label is returned as it is, because
+/// decoding the file is the check (a JPEG is first checked to be whole). Every other file is
+/// recognised here from its bytes, and so is an audio file in a container that may hold video.
+pub(super) fn identify(staged: &Path, label: &str) -> Result<String, AssetError> {
+    let mut file = File::open(staged)?;
+    let mut head = Vec::new();
+    (&mut file).take(EDGE_BYTES).read_to_end(&mut head)?;
+    // HEIC and AVIF images share the MP4 file structure and differ by brand.
+    let image_brand = matches!(
+        head.get(8..12),
+        Some(b"heic" | b"heix" | b"heif" | b"mif1" | b"msf1" | b"avif" | b"avis")
+    );
+    let mp4 = head.get(4..8) == Some(b"ftyp") && !image_brand;
+    if mp4 || head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return identify_media(&mut file, &head);
+    }
+    if head.starts_with(&[0xFF, 0xD8]) {
+        check_jpeg(&std::fs::read(staged)?)?;
+    }
+    let is_svg = label == "image/svg+xml";
+    if label.starts_with("audio/") || (label.starts_with("image/") && !is_svg) {
+        return Ok(label.to_string());
+    }
+    if head.starts_with(b"%PDF-") {
+        check_pdf(&mut file)?;
+        return Ok("application/pdf".into());
+    }
+    let text = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&head);
+    match text.iter().find(|b| !b.is_ascii_whitespace()) {
+        Some(b'<') if label == "image/svg+xml" || head.windows(4).any(|w| w == b"<svg") => {
+            check_svg(staged)?;
+            Ok("image/svg+xml".into())
+        }
+        Some(b'{' | b'[') => {
+            file.seek(SeekFrom::Start((head.len() - text.len()) as u64))?;
+            serde_json::from_reader::<_, serde::de::IgnoredAny>(BufReader::new(file))
+                .map_err(|e| damaged("JSON", e))?;
+            Ok("application/json".into())
+        }
+        _ => Err(AssetError::Rejected(
+            "This file type is not supported. Upload an image, audio, video, PDF or JSON file."
+                .into(),
+        )),
+    }
+}
+
+/// The refusal for a file of a known type that does not read as one.
+fn damaged(kind: &str, reason: impl std::fmt::Display) -> AssetError {
+    tracing::info!(kind, %reason, "upload refused");
+    AssetError::Rejected(format!("This {kind} file is damaged and cannot be read."))
+}
+
+/// Checks that a JPEG reaches its end-of-image marker. The decoder fills the missing part of a file
+/// that was cut short with grey and reports no error, so the segments are walked here (ITU-T T.81
+/// annex B): every marker segment states its length, and the scan data after one holds no marker
+/// other than a restart.
+fn check_jpeg(bytes: &[u8]) -> Result<(), AssetError> {
+    let mut at = 2;
+    loop {
+        match bytes.get(at..at + 2) {
+            None => return Err(damaged_image("no JPEG end-of-image marker")),
+            Some([0xFF, 0xD9]) => return Ok(()),
+            // Scan data, a stuffed zero, a fill byte, or a marker that carries no length.
+            Some([marker, code])
+                if *marker != 0xFF || matches!(code, 0x00 | 0x01 | 0xD0..=0xD8 | 0xFF) =>
+            {
+                at += 1;
+            }
+            Some(_) => {
+                let length = bytes
+                    .get(at + 2..at + 4)
+                    .map_or(0, |l| usize::from(u16::from_be_bytes([l[0], l[1]])));
+                at += 2 + length;
+            }
+        }
+    }
+}
+
+/// Checks that a PDF reaches its end: the last bytes hold `startxref`, an offset inside the file
+/// and `%%EOF` (ISO 32000-1 section 7.5.5). A file that was cut short has none of them.
+fn check_pdf(file: &mut File) -> Result<(), AssetError> {
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(EDGE_BYTES)))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    let tail = String::from_utf8_lossy(&tail);
+    let offset = tail
+        .rsplit_once("%%EOF")
+        .and_then(|(before, _)| before.rsplit_once("startxref"))
+        .and_then(|(_, offset)| offset.trim().parse::<u64>().ok());
+    match offset {
+        Some(offset) if offset < len => Ok(()),
+        _ => Err(damaged("PDF", "no end-of-file trailer")),
+    }
+}
+
+/// Checks that the file is well-formed XML whose root element is `svg`.
+fn check_svg(staged: &Path) -> Result<(), AssetError> {
+    use quick_xml::events::Event;
+    let not_svg = |reason: &dyn std::fmt::Display| damaged("SVG", reason);
+    let bytes = std::fs::read(staged)?;
+    // The markup characters are ASCII in every encoding an XML file can declare in ASCII, so text in
+    // another encoding is checked with its other characters replaced.
+    let text = String::from_utf8_lossy(&bytes);
+    let replaced = matches!(text, std::borrow::Cow::Owned(_));
+    let mut reader = quick_xml::Reader::from_str(&text);
+    let mut depth = 0usize;
+    let mut has_root = false;
+    let mut other_encoding = false;
+    loop {
+        let event = reader.read_event().map_err(|e| not_svg(&e))?;
+        match &event {
+            Event::Decl(declaration) => {
+                other_encoding = matches!(
+                    declaration.encoding(),
+                    Some(Ok(name)) if !name.eq_ignore_ascii_case("utf-8")
+                );
+            }
+            Event::Start(tag) | Event::Empty(tag) => {
+                if depth == 0 && (has_root || tag.local_name().as_ref() != "svg") {
+                    return Err(not_svg(&"the root element is not a single svg"));
+                }
+                has_root = true;
+                for attribute in tag.attributes() {
+                    attribute.map_err(|e| not_svg(&e))?;
+                }
+                if matches!(event, Event::Start(_)) {
+                    depth += 1;
+                }
+            }
+            // The reader refuses an end tag that does not match the open element.
+            Event::End(_) => depth -= 1,
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if replaced && !other_encoding {
+        Err(not_svg(
+            &"the text is not UTF-8 and declares no other encoding",
+        ))
+    } else if depth == 0 && has_root {
+        Ok(())
+    } else {
+        Err(not_svg(&"the file ends before its root element does"))
+    }
+}
+
+/// The type of a Matroska/WebM or MP4/QuickTime file (`head` is its first bytes): video when it
+/// has a video track, else audio, which the audio pipeline then decodes.
+fn identify_media(file: &mut File, head: &[u8]) -> Result<String, AssetError> {
+    let (container, tracks) = if head.get(4..8) == Some(b"ftyp") {
+        let quicktime = head.get(8..12) == Some(b"qt  ");
+        let name = if quicktime { "quicktime" } else { "mp4" };
+        (name, container::mp4_tracks(file))
+    } else {
+        // The EBML header names its document type, `webm` or `matroska`.
+        let webm = head.windows(4).any(|w| w == b"webm");
+        let name = if webm { "webm" } else { "x-matroska" };
+        (name, container::matroska_tracks(file))
+    };
+    let refused = |reason: &str| damaged("video or audio", reason);
+    let tracks = tracks.map_err(|e| refused(&e))?;
+    if tracks.video {
+        Ok(format!("video/{container}"))
+    } else if tracks.audio {
+        Ok(format!("audio/{container}"))
+    } else {
+        Err(refused("no video or audio track"))
+    }
+}
+
+/// The refusal for a raster image that does not decode.
+pub(super) fn damaged_image(reason: impl std::fmt::Display) -> AssetError {
+    tracing::info!(%reason, "image upload refused");
+    AssetError::Rejected("This image file is damaged or in a format that cannot be read.".into())
+}
+
+/// Maps a decoder error: `Ok` for an image over the decode bound, which may be sound and is
+/// stored without a conversion, `Err` for a file that is damaged or cannot be read.
+pub(super) fn over_decode_bound(error: image::ImageError) -> Result<String, AssetError> {
+    match error {
+        image::ImageError::Limits(e) => Ok(format!("decode failed: {e}")),
+        image::ImageError::IoError(e)
+            if e.kind() != io::ErrorKind::UnexpectedEof
+                && e.kind() != io::ErrorKind::InvalidData
+                && e.kind() != io::ErrorKind::Other =>
+        {
+            Err(AssetError::Io(e))
+        }
+        e => Err(damaged_image(e)),
+    }
+}
+
+#[cfg(test)]
+mod tests;

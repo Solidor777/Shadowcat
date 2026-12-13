@@ -11,9 +11,7 @@ use shadowcat_test_support::Harness;
 
 /// A pass-through (non-image) payload of exactly `len` bytes.
 fn payload(len: usize) -> Vec<u8> {
-    let mut bytes = b"%PDF-1.7 ".to_vec();
-    bytes.resize(len, 7);
-    bytes
+    common::pdf_over(vec![7; len])
 }
 
 /// A server whose trash keeps what it receives, in a directory under `dir`, plus a handle that

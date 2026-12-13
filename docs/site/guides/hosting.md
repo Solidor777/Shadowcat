@@ -688,7 +688,9 @@ decided by its type, once:
   in about three of all lengths: the valid-sample count modulo 960 is 0 or at least 649) lost its
   last few milliseconds; for those, both siblings are encoded again from the stored original. When the
   original is gone the lost milliseconds cannot be recovered, and the WebM is rewritten to the length
-  it can decode and the asset is named in the log. The sweep changes no asset record and no version;
+  it can decode and the asset is named in the log. Stored audio that has no derivatives at all,
+  including audio stored under a video type, is converted and its length recorded; a file that cannot be converted is kept and named in the log.
+  This also runs after a world is imported. The sweep changes no version;
   the derivative's `ETag` changes, so caches fetch the new file. A file that cannot be replaced (a
   platform that refuses to rename over an open file) is retried at the next start.
 - **A retained-original download** (GM only) is a download of whatever type the original was: it is

@@ -144,67 +144,28 @@ fn the_webm_selection_emits_only_the_webm_sibling() {
     assert!(with_suffix(&staged, WEBM_SUFFIX).exists());
 }
 
-#[test]
-fn over_cap_duration_falls_back_to_untranscoded_pass_through() {
-    // A cheap over-cap proof: fabricate a WAV whose declared data length implies > 30 minutes
-    // at a tiny sample rate, without actually encoding that many samples to disk.
-    let dir = tempfile::tempdir().unwrap();
-    let staged = dir.path().join("upload");
-    // 1 Hz sample rate, 2000 samples declared ⇒ 2000 seconds > MAX_AUDIO_DURATION_SECS,
-    // while the actual PCM payload stays tiny.
-    let mut wav = Vec::new();
-    let declared_samples = 2000u32;
-    let data_len = declared_samples * 2;
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u32.to_le_bytes()); // 1 Hz
-    wav.extend_from_slice(&2u32.to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&data_len.to_le_bytes());
-    wav.extend_from_slice(&vec![0u8; data_len as usize]);
-    std::fs::write(&staged, &wav).unwrap();
-    let processed = process_staged_audio(
-        &staged,
-        "audio/wav",
-        wav.len() as i64,
-        AudioContainers::Both,
-    )
-    .unwrap();
-    assert!(!processed.converted);
-    assert!(processed
-        .meta
-        .conversion_note
-        .as_deref()
-        .unwrap_or("")
-        .contains("over-cap"));
-    assert_eq!(
-        processed.meta.duration_ms,
-        Some(2_000_000),
-        "a track too long to transcode still has a known length"
-    );
-    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
-    assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
+/// The message a refused upload carries.
+fn refusal(result: Result<Processed, AssetError>) -> String {
+    match result {
+        Err(AssetError::Rejected(message)) => message,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 #[test]
-fn a_malformed_file_decodes_to_pass_through_not_a_panic() {
+fn a_malformed_file_is_refused_and_leaves_no_sibling() {
     let dir = tempfile::tempdir().unwrap();
     let staged = dir.path().join("upload");
-    std::fs::write(&staged, b"not actually audio").unwrap();
-    let processed = process_staged_audio(&staged, "audio/wav", 18, AudioContainers::Both).unwrap();
-    assert!(!processed.converted);
-    assert!(processed
-        .meta
-        .conversion_note
-        .as_deref()
-        .unwrap_or("")
-        .contains("decode failed"));
+    std::fs::write(&staged, b"not audio at all!!").unwrap();
+    let message = refusal(process_staged_audio(
+        &staged,
+        "audio/wav",
+        18,
+        AudioContainers::Both,
+    ));
+    assert!(message.contains("damaged"), "{message}");
+    assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
+    assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
 }
 
 /// Parse the `TrackType` (0x83) value out of the emitted WebM's TrackEntry, scanning only the
@@ -338,35 +299,171 @@ fn a_five_point_one_wav_downmixes_to_stereo_instead_of_rejecting() {
     assert!(with_suffix(&staged, OPUS_SUFFIX).exists());
 }
 
-/// Symphonia demuxes Ogg/Opus but has no Opus decoder, so an uploaded `.opus` file is stored
-/// untranscoded. The length comes from the container alone.
-#[test]
-fn an_undecodable_but_demuxable_upload_keeps_its_measured_length() {
+/// The Opus siblings of a 2 s, 48 kHz tone, as `(suffix, bytes)`.
+fn opus_files() -> Vec<(&'static str, Vec<u8>)> {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source");
-    let wav = synth_wav_440hz(2.0);
-    std::fs::write(&source, &wav).unwrap();
-    process_staged_audio(
-        &source,
-        "audio/wav",
-        wav.len() as i64,
-        AudioContainers::Both,
+    std::fs::write(&source, synth_wav_440hz_at(48_000, 2.0)).unwrap();
+    process_staged_audio(&source, "audio/wav", 1, AudioContainers::Both).unwrap();
+    [OPUS_SUFFIX, WEBM_SUFFIX]
+        .map(|s| (s, std::fs::read(with_suffix(&source, s)).unwrap()))
+        .into()
+}
+
+/// The decoded samples of `bytes`, with the channel count of the last block.
+fn decoded(bytes: &[u8]) -> (Vec<f32>, u16) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file");
+    std::fs::write(&path, bytes).unwrap();
+    let mut samples = Vec::new();
+    let mut channels = 0;
+    pcm::read_pcm(&path, &mut |block| {
+        samples.extend_from_slice(block.samples);
+        channels = block.channels;
+        Ok(())
+    })
+    .unwrap();
+    (samples, channels)
+}
+
+/// symphonia has no Opus decoder, so this path runs on libopus. The tone must come back at its own
+/// position: a wrong encoder delay shifts it and leaves a large difference.
+#[test]
+fn an_opus_upload_is_converted_and_keeps_its_samples() {
+    for (suffix, bytes) in opus_files() {
+        let (samples, channels) = decoded(&bytes);
+        assert_eq!(channels, 1, "{suffix}");
+        // Ogg carries the exact end; the WebM reader does not report the last frame's padding.
+        let spare = if suffix == OPUS_SUFFIX { 0 } else { 2 * 960 };
+        assert!(
+            (96_000..=96_000 + spare).contains(&samples.len()),
+            "{suffix}: {} samples",
+            samples.len()
+        );
+        let worst = (4_800..91_200)
+            .map(|i| {
+                let t = i as f64 / 48_000.0;
+                (samples[i] - (t * 440.0 * std::f64::consts::TAU).sin() as f32).abs()
+            })
+            .fold(0.0f32, f32::max);
+        assert!(worst < 0.1, "{suffix}: largest difference {worst}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("upload");
+        std::fs::write(&staged, &bytes).unwrap();
+        let processed =
+            process_staged_audio(&staged, "audio/ogg", 1, AudioContainers::Both).unwrap();
+        assert_eq!(processed.meta.conversion_note, None, "{suffix}");
+        assert!(with_suffix(&staged, OPUS_SUFFIX).exists());
+        assert!(with_suffix(&staged, WEBM_SUFFIX).exists());
+        assert_eq!(std::fs::read(&staged).unwrap(), bytes);
+    }
+}
+
+/// Two Ogg files joined end to end are one valid chained file.
+#[test]
+fn a_chained_ogg_is_read_to_its_end() {
+    let (_, ogg) = opus_files().remove(0);
+    let (samples, _) = decoded(&[ogg.clone(), ogg].concat());
+    assert_eq!(samples.len(), 2 * 96_000);
+}
+
+/// The parts of a chained file may differ in rate and channel count.
+#[test]
+fn the_encoder_follows_a_change_of_rate_and_channels() {
+    let mut encoder = encode::Encoder::new(&pcm::Block {
+        samples: &[],
+        channels: 1,
+        rate: 24_000,
+    })
+    .unwrap();
+    for (len, channels, rate) in [(24_000, 1, 24_000), (96_000, 2, 48_000)] {
+        encoder
+            .push(&pcm::Block {
+                samples: &vec![0.1; len],
+                channels,
+                rate,
+            })
+            .unwrap();
+    }
+    let out = encoder.finish().unwrap();
+    assert_eq!((out.channels, out.duration_ms()), (1, 2_000));
+    // The resampler's own output for 24 000 samples is within its filter length of 48 000.
+    assert!(
+        out.stream.total_valid.abs_diff(96_000) < 600,
+        "{}",
+        out.stream.total_valid
+    );
+}
+
+/// The whole length is converted whatever it is. The source is 31 minutes of one repeated Opus
+/// packet of silence, so the file is small and needs no resampling.
+#[test]
+fn a_file_longer_than_thirty_minutes_is_converted() {
+    let mut silence = encode::FrameEncoder::new(1).unwrap();
+    silence.push(&[0.0; OPUS_FRAME_SAMPLES as usize]).unwrap();
+    let mut stream = silence.finish().unwrap();
+    let secs = 31 * 60;
+    stream.total_valid = secs * u64::from(OPUS_TARGET_SAMPLE_RATE);
+    let count = (stream.total_valid + u64::from(stream.pre_skip)).div_ceil(OPUS_FRAME_SAMPLES);
+    stream.packets = vec![stream.packets[0].clone(); count as usize];
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("upload");
+    std::fs::write(
+        &staged,
+        mux_ogg(&stream, 1, OPUS_TARGET_SAMPLE_RATE).unwrap(),
     )
     .unwrap();
 
-    for suffix in [OPUS_SUFFIX, WEBM_SUFFIX] {
-        let staged = dir.path().join(format!("upload{suffix}"));
-        std::fs::copy(with_suffix(&source, suffix), &staged).unwrap();
-        let processed =
-            process_staged_audio(&staged, "audio/ogg", 1, AudioContainers::Both).unwrap();
+    let processed = process_staged_audio(&staged, "audio/ogg", 1, AudioContainers::Ogg).unwrap();
+    assert_eq!(processed.meta.duration_ms, Some(secs as i64 * 1000));
+    assert!(with_suffix(&staged, OPUS_SUFFIX).exists());
+}
+
+/// An MP3 of `frames` silent frames (MPEG-1 Layer III, 128 kbps, 44.1 kHz stereo) after an ID3v2
+/// tag of `tag_bytes` bytes, which is where cover art is stored.
+fn mp3_with_tag(tag_bytes: u32, frames: usize) -> Vec<u8> {
+    let mut bytes = b"ID3\x03\x00\x00".to_vec();
+    // The tag states its size in four bytes of seven bits.
+    bytes.extend([21, 14, 7, 0].map(|shift| (tag_bytes >> shift) as u8 & 0x7F));
+    bytes.resize(bytes.len() + tag_bytes as usize, 0);
+    for _ in 0..frames {
+        bytes.extend([0xFF, 0xFB, 0x90, 0x00]);
+        bytes.resize(bytes.len() + 413, 0);
+    }
+    bytes
+}
+
+/// An AIFF (big-endian PCM) of half a second of mono silence at 48 kHz.
+fn aiff() -> Vec<u8> {
+    let data = vec![0u8; 48_000];
+    let mut bytes = b"FORM".to_vec();
+    bytes.extend((4 + 26 + 16 + data.len() as u32).to_be_bytes());
+    bytes.extend(b"AIFFCOMM\x00\x00\x00\x12\x00\x01");
+    bytes.extend(24_000u32.to_be_bytes());
+    // 16 bits per sample, then the rate as an 80-bit float.
+    bytes.extend([0, 16, 0x40, 0x0E, 0xBB, 0x80, 0, 0, 0, 0, 0, 0]);
+    bytes.extend(b"SSND");
+    bytes.extend((8 + data.len() as u32).to_be_bytes());
+    bytes.extend([0; 8]);
+    bytes.extend(data);
+    bytes
+}
+
+#[test]
+fn an_mp3_with_large_cover_art_and_an_aiff_are_converted() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, bytes, about_ms) in [
+        ("mp3", mp3_with_tag(1_500_000, 40), 1_045),
+        ("aiff", aiff(), 500),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let t = transcode(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(
-            processed.meta.conversion_note.is_some(),
-            "{suffix}: the upload is untranscoded"
-        );
-        let duration_ms = processed.meta.duration_ms.expect("a measured length");
-        assert!(
-            (duration_ms - 2000).abs() <= 25,
-            "{suffix}: expected ~2000ms, got {duration_ms}"
+            (t.duration_ms() - about_ms).abs() < 60,
+            "{name}: {}",
+            t.duration_ms()
         );
     }
 }

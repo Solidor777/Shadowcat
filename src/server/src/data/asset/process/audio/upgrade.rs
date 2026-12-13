@@ -38,9 +38,10 @@ use std::time::SystemTime;
 
 use super::webm::{head_is_current, mux_webm, WEBM_HEAD_BYTES};
 use super::{
-    mux_ogg, transcode, with_suffix, OpusStream, OPUS_FRAME_SAMPLES, OPUS_SUFFIX,
-    OPUS_VENDOR_MARKER, WEBM_SUFFIX,
+    mux, mux_ogg, transcode, with_suffix, AudioContainers, OpusStream, OPUS_FRAME_SAMPLES,
+    OPUS_SUFFIX, OPUS_VENDOR_MARKER, WEBM_SUFFIX,
 };
+use crate::data::asset::process::identify::identify;
 use crate::trash::Trash;
 
 /// Bytes read from the start of the Ogg sibling (`OPUS_SUFFIX`) to cover its `OpusHead` and
@@ -365,6 +366,80 @@ pub(crate) fn plan(canonical: &Path, trash: &Trash) -> Result<Plan, String> {
         kind: Kind::Retranscode,
         staged: vec![staged],
     })
+}
+
+/// The staged Opus siblings of an asset that has none.
+#[derive(Debug)]
+pub(crate) struct Conversion {
+    /// The content type the asset's row takes.
+    pub(crate) content_type: String,
+    /// Each temporary file and the sibling path it takes.
+    files: Vec<(PathBuf, PathBuf)>,
+    /// Decoded length, milliseconds.
+    pub(crate) duration_ms: i64,
+    /// The source's sample rate, Hz.
+    pub(crate) sample_rate: i64,
+}
+
+impl Conversion {
+    /// Moves every staged file to its sibling path. On a failure the rest move into `trash`.
+    pub(crate) fn apply(&self, trash: &Trash) -> io::Result<()> {
+        for (done, (tmp, target)) in self.files.iter().enumerate() {
+            if let Err(e) = fs::rename(tmp, target) {
+                discard_files(&self.files[done..], trash);
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves the staged files of a conversion that is not applied into `trash`.
+    pub(crate) fn discard(&self, trash: &Trash) {
+        discard_files(&self.files, trash);
+    }
+}
+
+/// Moves staged temporary files into `trash`.
+fn discard_files(files: &[(PathBuf, PathBuf)], trash: &Trash) {
+    for (tmp, _) in files {
+        let _ = trash.discard_sync(tmp);
+    }
+}
+
+/// Transcodes `canonical` and stages both siblings (BLOCKING). Writes only temporary files.
+/// `content_type` is the asset's stored type. A file stored under another type than audio is
+/// recognised from its bytes, and `None` means it holds no audio or holds video too.
+pub(crate) fn convert(
+    canonical: &Path,
+    content_type: &str,
+    trash: &Trash,
+) -> Result<Option<Conversion>, String> {
+    let content_type = if content_type.starts_with("audio/") {
+        content_type.to_string()
+    } else {
+        match identify(canonical, content_type) {
+            Ok(found) if found.starts_with("audio/") => found,
+            _ => return Ok(None),
+        }
+    };
+    let transcoded = transcode(canonical)?;
+    let mut files = Vec::new();
+    for (suffix, _content_type) in AudioContainers::Both.siblings() {
+        let tmp = tmp_beside(canonical);
+        let written =
+            mux(&transcoded, suffix).and_then(|b| fs::write(&tmp, b).map_err(|e| e.to_string()));
+        files.push((tmp, with_suffix(canonical, suffix)));
+        if let Err(e) = written {
+            discard_files(&files, trash);
+            return Err(e);
+        }
+    }
+    Ok(Some(Conversion {
+        content_type,
+        files,
+        duration_ms: transcoded.duration_ms(),
+        sample_rate: i64::from(transcoded.source_rate),
+    }))
 }
 
 /// Whether the head of the WebM sibling at `path` carries the current writing-app marker.

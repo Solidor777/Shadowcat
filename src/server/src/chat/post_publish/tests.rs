@@ -19,6 +19,15 @@ async fn spawn_stub(router: Router) -> (String, tokio::task::JoinHandle<()>) {
     (addr.to_string(), handle)
 }
 
+/// The PNG the stub hosts serve.
+fn png() -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(1, 1)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
 /// A fresh, uncontended write-barrier for tests exercising the asset
 /// commit path — no test in this module holds the write side, so the
 /// read permit `resolve_preview_image` acquires never blocks.
@@ -181,12 +190,7 @@ async fn resolve_preview_image_cache_hit_skips_network_fetch() {
 async fn resolve_preview_image_cache_miss_fetches_and_creates_asset() {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![9u8, 9, 9],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -233,7 +237,8 @@ async fn resolve_preview_image_cache_miss_fetches_and_creates_asset() {
     };
     let asset = repo.get_asset(asset_id).await.unwrap().unwrap();
     assert_eq!(asset.created_by, None);
-    assert_eq!(asset.byte_size, 3);
+    assert_eq!(asset.content_type, "image/webp");
+    assert_eq!(asset.meta.original_byte_size, png().len() as i64);
     let row = repo
         .get_link_preview_cache(world.id, preview_url)
         .await
@@ -246,12 +251,7 @@ async fn resolve_preview_image_cache_miss_fetches_and_creates_asset() {
 async fn resolve_preview_image_after_a_redirect_persists_and_dedups_on_the_cache_url() {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![7u8, 7, 7],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -343,12 +343,7 @@ async fn resolve_preview_image_after_a_redirect_persists_and_dedups_on_the_cache
 async fn resolve_inline_image_cache_miss_fetches_creates_a_chat_image_asset() {
     let router = Router::new().route(
         "/pic.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![4u8, 4, 4],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -385,7 +380,8 @@ async fn resolve_inline_image_cache_miss_fetches_creates_a_chat_image_asset() {
     assert_eq!(alt, "a map");
     let asset = repo.get_asset(asset_id).await.unwrap().unwrap();
     assert_eq!(asset.created_by, None);
-    assert_eq!(asset.byte_size, 3);
+    assert_eq!(asset.content_type, "image/webp");
+    assert_eq!(asset.meta.original_byte_size, png().len() as i64);
     assert_eq!(asset.original_name, "pic.png");
     assert_eq!(
         crate::data::asset::tags::provenance_of(&asset.derived_tags),
@@ -506,12 +502,7 @@ async fn resolve_inline_image_refuses_a_body_over_max_inline_image_bytes() {
 async fn run_pending_enrichments_appends_new_image_segment_for_an_inline_image_job() {
     let router = Router::new().route(
         "/pic.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![2u8, 2, 2],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -945,12 +936,7 @@ async fn run_pending_enrichments_appends_new_oembed_segment() {
     // can reach it without a live fetch against the fixed provider host.
     let img_router = Router::new().route(
         "/thumb.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![7u8, 7, 7],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (img_addr, _img_handle) = spawn_stub(img_router).await;
     let img_port: u16 = img_addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -1084,10 +1070,7 @@ async fn resolve_preview_image_concurrent_requests_for_same_url_create_one_asset
                 // caller would reach this handler too, before the first
                 // caller's asset commit + cache write land.
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                (
-                    [(axum::http::header::CONTENT_TYPE, "image/png")],
-                    vec![5u8, 5, 5],
-                )
+                ([(axum::http::header::CONTENT_TYPE, "image/png")], png())
             }
         }),
     );
@@ -1200,12 +1183,7 @@ async fn resolve_preview_image_concurrent_requests_for_same_url_create_one_asset
 async fn preview_fetch_locks_does_not_retain_entries_after_resolvers_complete() {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![1u8, 2, 3],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -1300,10 +1278,7 @@ async fn run_pending_enrichments_serves_candidates_sharing_a_preview_url_with_on
             let fetch_count = fetch_count_for_route.clone();
             async move {
                 fetch_count.fetch_add(1, Ordering::SeqCst);
-                (
-                    [(axum::http::header::CONTENT_TYPE, "image/png")],
-                    vec![4u8, 4, 4],
-                )
+                ([(axum::http::header::CONTENT_TYPE, "image/png")], png())
             }
         }),
     );
@@ -1537,10 +1512,7 @@ async fn resolve_preview_image_does_not_overwrite_an_id_recorded_while_it_fetche
                 repo.set_link_preview_cache_image(world.id, cache_url, rival)
                     .await
                     .unwrap();
-                (
-                    [(axum::http::header::CONTENT_TYPE, "image/png")],
-                    vec![7u8, 7, 7],
-                )
+                ([(axum::http::header::CONTENT_TYPE, "image/png")], png())
             }
         }),
     );
@@ -1635,12 +1607,7 @@ async fn resolve_preview_image_reuses_an_asset_recorded_on_the_landed_address_ro
 async fn resolve_preview_image_records_a_new_asset_on_a_landed_address_row_without_one() {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![7u8, 7, 7],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -1696,12 +1663,7 @@ async fn resolve_preview_image_records_a_new_asset_on_a_landed_address_row_witho
 async fn resolve_preview_image_creates_the_landed_address_row_that_a_later_post_reuses() {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![7u8, 7, 7],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, _handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
@@ -1936,12 +1898,7 @@ async fn two_worlds_and_a_png_stub() -> (
 ) {
     let router = Router::new().route(
         "/img.png",
-        get(|| async {
-            (
-                [(axum::http::header::CONTENT_TYPE, "image/png")],
-                vec![5u8, 5, 5],
-            )
-        }),
+        get(|| async { ([(axum::http::header::CONTENT_TYPE, "image/png")], png()) }),
     );
     let (addr, handle) = spawn_stub(router).await;
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();

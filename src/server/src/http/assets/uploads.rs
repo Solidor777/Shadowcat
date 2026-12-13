@@ -967,11 +967,7 @@ pub async fn complete_session(
             session.audio_containers,
             &state.trash,
         )
-        .await
-        .map_err(|e| {
-            tracing::error!(?e, %id, "chunked upload processing failed");
-            AppError::Internal
-        })?;
+        .await?;
         let folder_names = state.repo.folder_ancestor_names_of(folder_id).await?;
         let derived = derive(DeriveInput {
             content_type: &processed.content_type,

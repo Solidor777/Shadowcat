@@ -92,6 +92,9 @@ async fn three_chunk_upload_completes_into_a_filed_tagged_asset() {
     let h = spawn_with(|c| c.upload_max_bytes_gm = Some(64 * 1024 * 1024)).await;
     let folder = create_folder(&h, "Handouts").await;
     let total = 2 * CHUNK + 1;
+    // A JSON array of `total` bytes, whose last byte is the third chunk.
+    let mut first = vec![b' '; CHUNK];
+    first[0] = b'[';
 
     let res = create_session(
         &h,
@@ -108,19 +111,19 @@ async fn three_chunk_upload_completes_into_a_filed_tagged_asset() {
     let id = body["upload_id"].as_str().unwrap().to_string();
 
     // Out-of-order first chunk is refused; a partial complete is refused.
-    assert_eq!(put_chunk(&h, &id, CHUNK, vec![0u8; CHUNK]).await, 409);
+    assert_eq!(put_chunk(&h, &id, CHUNK, vec![b' '; CHUNK]).await, 409);
     assert_eq!(complete(&h, &id).await.status(), 409);
 
-    assert_eq!(put_chunk(&h, &id, 0, vec![0u8; CHUNK]).await, 204);
+    assert_eq!(put_chunk(&h, &id, 0, first.clone()).await, 204);
     // Re-sending an already-accepted chunk is not a resume.
-    assert_eq!(put_chunk(&h, &id, 0, vec![0u8; CHUNK]).await, 409);
-    assert_eq!(put_chunk(&h, &id, CHUNK, vec![0u8; CHUNK]).await, 204);
-    assert_eq!(put_chunk(&h, &id, 2 * CHUNK, vec![7u8]).await, 204);
+    assert_eq!(put_chunk(&h, &id, 0, first.clone()).await, 409);
+    assert_eq!(put_chunk(&h, &id, CHUNK, vec![b' '; CHUNK]).await, 204);
+    assert_eq!(put_chunk(&h, &id, 2 * CHUNK, vec![b']']).await, 204);
 
     let res = complete(&h, &id).await;
     assert_eq!(res.status(), 200, "{:?}", res.text().await);
     let asset: serde_json::Value = res.json().await.unwrap();
-    assert_eq!(asset["content_type"], "application/octet-stream");
+    assert_eq!(asset["content_type"], "application/json");
     assert_eq!(asset["byte_size"], total as u64);
     assert_eq!(asset["original_name"], "big.bin");
     assert_eq!(asset["folder_id"], folder.to_string());
@@ -140,8 +143,8 @@ async fn three_chunk_upload_completes_into_a_filed_tagged_asset() {
     let asset_id = asset["id"].as_str().unwrap();
     let stored = std::fs::read(h.assets_dir.join(h.world.to_string()).join(asset_id)).unwrap();
     assert_eq!(stored.len(), total);
-    assert_eq!(stored[total - 1], 7);
-    assert!(stored[..total - 1].iter().all(|&b| b == 0));
+    assert_eq!((stored[0], stored[total - 1]), (b'[', b']'));
+    assert!(stored[1..total - 1].iter().all(|&b| b == b' '));
     // Session is gone.
     assert_eq!(complete(&h, &id).await.status(), 404);
     // No staging residue.
@@ -172,6 +175,26 @@ async fn chunked_png_is_converted_like_a_single_shot_upload() {
     assert_eq!(asset["content_type"], "image/webp");
     assert_eq!(asset["original_content_type"], "image/png");
     assert_eq!(asset["folder_id"], serde_json::Value::Null);
+}
+
+/// The chunked path refuses a damaged file as the single-shot path does, with nothing left behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chunked_upload_of_a_damaged_file_is_refused() {
+    let h = spawn_with(|c| c.upload_max_bytes_gm = Some(1024)).await;
+    let half = PNG_1X1[..PNG_1X1.len() / 2].to_vec();
+    let res = create_session(&h, "half.png", "image/png", half.len(), None, &[]).await;
+    let body: serde_json::Value = res.json().await.unwrap();
+    let id = body["upload_id"].as_str().unwrap().to_string();
+    assert_eq!(put_chunk(&h, &id, 0, half).await, 204);
+    let res = complete(&h, &id).await;
+    assert_eq!(res.status(), 422);
+    let body: serde_json::Value = res.json().await.unwrap();
+    assert!(
+        body["error"].as_str().unwrap().contains("damaged"),
+        "{body}"
+    );
+    let left = std::fs::read_dir(h.assets_dir.join(h.world.to_string())).map_or(0, |d| d.count());
+    assert_eq!(left, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -286,7 +309,7 @@ async fn a_folder_deleted_mid_session_lands_the_asset_at_root() {
     assert_eq!(res.status(), 201);
     let body: serde_json::Value = res.json().await.unwrap();
     let id = body["upload_id"].as_str().unwrap().to_string();
-    assert_eq!(put_chunk(&h, &id, 0, vec![9u8; 4]).await, 204);
+    assert_eq!(put_chunk(&h, &id, 0, b"[42]".to_vec()).await, 204);
     let res = h
         .client
         .delete(format!("http://{}/api/asset-folders/{folder}", h.addr))

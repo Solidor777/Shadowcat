@@ -234,62 +234,76 @@ fn static_webp_is_passthrough_without_note() {
     assert_eq!(std::fs::read(&staged).unwrap(), webp_bytes);
 }
 
-#[test]
-fn svg_and_undecodable_and_non_image_are_passthrough() {
-    let dir = tempfile::tempdir().unwrap();
-
-    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
-    let staged = stage(dir.path(), svg);
-    let p = process_staged(
+/// `process_staged` on `bytes` labelled `label`, with the path they were staged at.
+fn process(dir: &Path, bytes: &[u8], label: &str) -> (PathBuf, Result<Processed, AssetError>) {
+    let staged = stage(dir, bytes);
+    let result = process_staged(
         &staged,
-        "image/svg+xml",
-        svg.len() as i64,
+        label,
+        bytes.len() as i64,
         true,
         Default::default(),
         &test_trash(),
-    )
-    .unwrap();
+    );
+    (staged, result)
+}
+
+#[test]
+fn svg_and_pdf_are_stored_as_they_arrive() {
+    let dir = tempfile::tempdir().unwrap();
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+    let (staged, p) = process(dir.path(), svg, "image/svg+xml");
+    let p = p.unwrap();
     assert_eq!(p.content_type, "image/svg+xml");
     assert!(!p.converted);
     assert_eq!(p.meta.conversion_note.as_deref(), Some("svg"));
     assert_eq!(p.meta.width, None);
     assert!(!derivative_path(&staged, Variant::Thumb).exists());
 
-    let garbage = b"\x89PNG\r\n\x1a\nthis is not a png";
-    let staged = stage(dir.path(), garbage);
-    let p = process_staged(
-        &staged,
-        "image/png",
-        garbage.len() as i64,
-        true,
-        Default::default(),
-        &test_trash(),
-    )
-    .unwrap();
-    assert_eq!(p.content_type, "image/png");
-    assert!(!p.converted);
-    assert!(p
-        .meta
-        .conversion_note
-        .as_deref()
-        .is_some_and(|n| n.starts_with("decode failed")));
-    assert_eq!(p.meta.width, None);
-    assert_eq!(std::fs::read(&staged).unwrap(), garbage);
-
-    let pdf = b"%PDF-1.7";
-    let staged = stage(dir.path(), pdf);
-    let p = process_staged(
-        &staged,
-        "application/pdf",
-        pdf.len() as i64,
-        true,
-        Default::default(),
-        &test_trash(),
-    )
-    .unwrap();
+    let pdf = b"%PDF-1.7\nstartxref\n0\n%%EOF\n";
+    let (staged, p) = process(dir.path(), pdf, "application/octet-stream");
+    let p = p.unwrap();
     assert_eq!(p.content_type, "application/pdf");
-    assert_eq!(p.meta.conversion_note.as_deref(), Some("not an image"));
+    assert_eq!(p.meta.original_content_type, "application/pdf");
     assert!(!p.meta.original_retained);
+    assert_eq!(std::fs::read(&staged).unwrap(), pdf);
+}
+
+/// A still WebP file in `dir`.
+fn stage_webp(dir: &Path) -> PathBuf {
+    let staged = stage(dir, &png_rgba(64, 64));
+    let image = image::load_from_memory(&std::fs::read(&staged).unwrap()).unwrap();
+    image.save_with_format(&staged, ImageFormat::WebP).unwrap();
+    staged
+}
+
+/// A damaged image is refused: one that never decodes, one cut short, and an animation whose
+/// first frame is whole and whose later frames are not.
+#[test]
+fn a_damaged_image_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let jpeg = jpeg_rgb(64, 64);
+    let mut png = Cursor::new(Vec::new());
+    RgbaImage::from_fn(64, 64, |x, y| image::Rgba([x as u8, y as u8, 9, 255]))
+        .write_to(&mut png, ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let gif = gif_two_frames();
+    let webp = std::fs::read(stage_webp(dir.path())).unwrap();
+    let cases: [(&[u8], &str); 6] = [
+        (b"\x89PNG\r\n\x1a\nthis is not a png", "image/png"),
+        (&png[..png.len() / 2], "image/png"),
+        (&jpeg[..40], "image/jpeg"),
+        (&jpeg[..jpeg.len() / 2], "image/jpeg"),
+        (&webp[..webp.len() / 2], "image/webp"),
+        (&gif[..gif.len() - 12], "image/gif"),
+    ];
+    for (bytes, label) in cases {
+        match process(dir.path(), bytes, label).1 {
+            Err(AssetError::Rejected(m)) => assert!(m.contains("damaged"), "{m}"),
+            other => panic!("{label} of {} bytes: {other:?}", bytes.len()),
+        }
+    }
 }
 
 /// A GIF whose header declares a 65535×65535 canvas, followed by nothing
@@ -474,7 +488,9 @@ fn generate_grid_sheet_tiles_a_three_frame_gif_with_its_timings() {
     let input = gif_frames_ms(4, 4, &[100, 200, 300]);
     let staged = stage(dir.path(), &input);
 
-    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!(meta.count, 3);
     assert_eq!(meta.rows, 2);
     assert_eq!(meta.cols, 2);
@@ -515,7 +531,9 @@ fn a_grid_over_the_max_axis_downscales_every_frame_uniformly() {
     let input = gif_frames_ms(1500, 1500, &[100, 100, 100, 100, 100, 100, 100, 100, 100]);
     let staged = stage(dir.path(), &input);
 
-    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!((meta.rows, meta.cols, meta.count), (3, 3, 9));
     assert!(meta.width < 1500, "downscaled: {}", meta.width);
     assert!(meta.height < 1500, "downscaled: {}", meta.height);
@@ -565,7 +583,9 @@ fn the_committed_animated_webp_fixture_decodes_through_the_webp_arm() {
     let dir = tempfile::tempdir().unwrap();
     let staged = stage(dir.path(), bytes);
 
-    let meta = generate_grid_sheet(&staged, "image/webp", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/webp", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!(meta.count, 4);
     assert_eq!(meta.rows, 2);
     assert_eq!(meta.cols, 2);
@@ -615,7 +635,9 @@ fn generate_grid_sheet_composites_a_sub_rect_frame_at_its_offset() {
     let dir = tempfile::tempdir().unwrap();
     let staged = stage(dir.path(), bytes);
 
-    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!((meta.count, meta.rows, meta.cols), (2, 1, 2));
     assert_eq!((meta.width, meta.height), (8, 8));
 
@@ -655,7 +677,9 @@ fn generate_grid_sheet_clamps_a_zero_delay_frame_to_the_floor() {
     let dir = tempfile::tempdir().unwrap();
     let staged = stage(dir.path(), &gif_frames_ms(4, 4, &[100, 0, 300]));
 
-    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!(meta.frame_ms, vec![100, 100, 300]);
 }
 
@@ -667,7 +691,9 @@ fn generate_grid_sheet_never_exceeds_the_max_axis_after_downscale() {
     let input = gif_frames_ms(250, 250, &[100].repeat(257));
     let staged = stage(dir.path(), &input);
 
-    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash()).unwrap();
+    let meta = generate_grid_sheet(&staged, "image/gif", &test_trash())
+        .unwrap()
+        .unwrap();
     assert_eq!(meta.cols, 17);
     assert!(
         meta.width * meta.cols <= 4096,

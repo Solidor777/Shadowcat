@@ -84,11 +84,11 @@ tags: Array<string>,
  */
 derived_tags: Array<string>, 
 /**
- * Canonical pixel width; `None` for a non-image or undecodable file.
+ * Canonical pixel width; `None` for a non-image or an image over the decode bound.
  */
 width: number | null, 
 /**
- * Canonical pixel height; `None` for a non-image or undecodable file.
+ * Canonical pixel height; `None` for a non-image or an image over the decode bound.
  */
 height: number | null, 
 /**
@@ -116,8 +116,8 @@ original_retained: boolean,
  */
 conversion_note: string | null, 
 /**
- * Decoded audio duration, milliseconds; `None` for a non-audio asset or a decode
- * failure. `f64`-adjacent precision is unnecessary here — this is metadata display, not
+ * Decoded audio duration, milliseconds; `None` for a non-audio asset or stored audio that
+ * is not converted. `f64`-adjacent precision is unnecessary here — this is metadata display, not
  * a sync anchor (unlike `PlayingTrack.startedAt`), so a plain `i64` is fine: it is
  * consumed only by `AssetResolver`/display code, never round-tripped through a
  * client-authored write.
@@ -125,7 +125,7 @@ conversion_note: string | null,
 duration_ms: bigint | null, 
 /**
  * Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus
- * resample); `None` for a non-audio asset or a decode failure.
+ * resample); `None` for a non-audio asset or stored audio that is not converted.
  */
 sample_rate: bigint | null, 
 /**

@@ -210,9 +210,8 @@ pub async fn reconvert(
     if existing.content_type.starts_with("audio/") || audio_sniff.is_some() {
         // Audio's `original_retained` precondition holds by construction: the canonical is
         // NEVER converted (only sibling derivatives are emitted), so the "original" a retry
-        // re-processes is the canonical file itself. This is audio's only recovery from an
-        // over-cap/failed transcode; a stale derivative of a previous success is removed by
-        // `commit_replacement`'s sibling swap when the retry emits none. The sniffed type
+        // re-processes is the canonical file itself. A file that cannot be decoded is refused and
+        // the stored asset stays as it is. The sniffed type
         // reclassifies a mislabeled canonical; a correctly labeled one sniffs identically.
         let copied = tokio::fs::copy(&final_path, &tmp_path).await;
         if let Err(e) = copied {
@@ -239,11 +238,7 @@ pub async fn reconvert(
             containers,
             &state.trash,
         )
-        .await
-        .map_err(|e| {
-            tracing::error!(?e, %id, "audio reconvert processing failed");
-            AppError::Internal
-        })?;
+        .await?;
         let asset =
             commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await?;
         return Ok(Json(asset));
@@ -265,11 +260,7 @@ pub async fn reconvert(
         Default::default(),
         &state.trash,
     )
-    .await
-    .map_err(|e| {
-        tracing::error!(?e, %id, "asset reconvert processing failed");
-        AppError::Internal
-    })?;
+    .await?;
     let asset = commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await?;
     Ok(Json(asset))
 }

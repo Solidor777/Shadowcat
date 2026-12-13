@@ -1,6 +1,9 @@
 use super::*;
 use crate::data::sqlite::SqliteRepository;
 
+/// A JSON file, which is stored as it arrives.
+const JSON: &[u8] = b"[1, 2, 3]";
+
 #[tokio::test]
 async fn create_asset_from_bytes_and_upload_produce_identical_asset_shape() {
     let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
@@ -17,8 +20,8 @@ async fn create_asset_from_bytes_and_upload_produce_identical_asset_shape() {
         root.path(),
         world.id,
         NewAssetBytes {
-            bytes: b"fake-image-bytes",
-            content_type: "image/png",
+            bytes: JSON,
+            content_type: "application/json",
             original_name: "preview.png",
             created_by,
             provenance: crate::data::asset::Provenance::Uploaded,
@@ -31,7 +34,7 @@ async fn create_asset_from_bytes_and_upload_produce_identical_asset_shape() {
     .unwrap();
 
     assert_eq!(asset.storage_key, format!("{}/{}", world.id, asset.id));
-    assert_eq!(asset.byte_size, "fake-image-bytes".len() as i64);
+    assert_eq!(asset.byte_size, JSON.len() as i64);
     assert_eq!(asset.version, 1);
     assert_eq!(asset.world_id, world.id);
     assert_eq!(asset.created_by, created_by);
@@ -43,7 +46,7 @@ async fn create_asset_from_bytes_and_upload_produce_identical_asset_shape() {
     )
     .await
     .unwrap();
-    assert_eq!(stored, b"fake-image-bytes");
+    assert_eq!(stored, JSON);
 }
 
 #[tokio::test]
@@ -60,8 +63,8 @@ async fn commit_staged_asset_insert_failure_removes_the_renamed_file() {
         root.path(),
         world_id,
         NewAssetBytes {
-            bytes: b"orphan-bytes",
-            content_type: "image/png",
+            bytes: JSON,
+            content_type: "application/json",
             original_name: "orphan.png",
             created_by: None,
             provenance: crate::data::asset::Provenance::Uploaded,
@@ -105,8 +108,8 @@ async fn create_asset_from_bytes_created_by_none_is_accepted() {
         root.path(),
         world.id,
         NewAssetBytes {
-            bytes: b"system-fetched-bytes",
-            content_type: "image/jpeg",
+            bytes: JSON,
+            content_type: "application/json",
             original_name: "og-image.jpg",
             created_by: None,
             provenance: crate::data::asset::Provenance::Uploaded,
