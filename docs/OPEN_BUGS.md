@@ -2,30 +2,6 @@
 
 Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
-## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
-
-- [Medium, UNDIAGNOSED — product defect not excluded] In the `long-audio-https-webkit` leg on
-  Linux CI, a run ended with the track's `<audio>` element neither paused nor ended at the last
-  slot (server position 1194.9 s), yet silent. The earlier reading that the server entry was
-  frozen was a misreading: the position read at the end of the 10 s settle with `pausedAt` null.
-  The remaining question is whether the element's output reaches Web Audio after the engine
-  restarts the stream with a full unranged `200`: either WebKit's GStreamer backend or a
-  `MediaElementSource` detaching can produce it, and no measurement separates them. The spec now
-  records the element's event log (`play`, `playing`, `seeked`), the `livePausedAt` value per
-  read and the traffic start time, so a CI run can answer five open points: `livePausedAt` null
-  or not, the event log after `seeked`, network state and `readyState`, event times against
-  traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
-  `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
-  MEASURED in run 48993186726 (same leg; the push run of the same commit passed it): after the GM's
-  seek to 1185 s the element re-requested the whole file with no `Range` (`200`), then fired
-  `seeking` seven times in 10 s and never `seeked`, `playing`, `ended` or `error`. It stayed unpaused
-  at `readyState` 2, `networkState` 2, with `livePausedAt` null and `currentTime` sitting at each
-  seek target, and the output was silent from the first read. So the element never finishes the
-  seek. Each later `seeking` matches a hard seek by `syncElementPosition`, about every 2 s, because
-  a stuck element drifts past the threshold. Unseparated: those repeated seeks restarting a seek
-  that would have finished, and the engine stalling on the first one. A run that does not re-seek
-  an element whose `seeking` is true separates them.
-
 ## Audio — a playlist stops at a track the server cannot time
 
 - [Low, READ in the code, not reproduced] `handle_transport_locked` drops every `TrackEnded` report

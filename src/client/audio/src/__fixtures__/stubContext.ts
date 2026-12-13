@@ -234,6 +234,8 @@ export function stubAudioContext(): StubAudioContext {
 export interface StubMediaElement extends MediaElementLike {
   /** Whether the stub is paused; `play()` clears it and `pause()` sets it. */
   paused: boolean;
+  /** Whether the stub is mid-seek; `false` (a `currentTime` write lands at once) until a test sets it. */
+  seeking: boolean;
   /** The stub resource's length, seconds; `NaN` (no metadata) until a test sets it. */
   duration: number;
 }
@@ -250,6 +252,7 @@ export function stubMediaElement(): StubMediaElement {
   const el: StubMediaElement = {
     src: "",
     currentTime: 0,
+    seeking: false,
     duration: Number.NaN,
     playbackRate: 1,
     volume: 1,

@@ -128,6 +128,9 @@ export interface MediaElementLike {
   src: string;
   /** Playback position, seconds. */
   currentTime: number;
+  /** Whether a seek is in progress (the DOM's own `HTMLMediaElement.seeking`): `true` until the
+   * data at the new position has arrived. */
+  readonly seeking: boolean;
   /** The resource's length, seconds: `NaN` before metadata loads, and an estimate in some engines
    * (a few seconds short), so it can tell "near the end" from "mid-track" but not time the end. */
   readonly duration: number;

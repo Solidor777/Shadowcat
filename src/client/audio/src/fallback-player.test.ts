@@ -136,6 +136,20 @@ describe("FallbackTrackPlayer", () => {
     player.dispose();
   });
 
+  it("leaves a seek that is still loading alone, then corrects the lag once it lands", () => {
+    const el = stubMediaElement();
+    setMediaElementFactory(() => el);
+    const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), () => {}, quietGate());
+    player.sync(entry("e1"), 900_000);
+    el.seeking = true;
+    for (const secs of [901, 902, 903]) player.sync(entry("e1"), secs * 1000);
+    expect(el.currentTime).toBe(900);
+    el.seeking = false;
+    player.sync(entry("e1"), 904_000);
+    expect(el.currentTime).toBe(904);
+    player.dispose();
+  });
+
   it("dispose pauses the element and drops the end callback (a late end reports nothing)", () => {
     const ended: string[] = [];
     const player = new FallbackTrackPlayer(new AssetResolver(), channelStates().get, entry("e1"), (id) => ended.push(id), quietGate());

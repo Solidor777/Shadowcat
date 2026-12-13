@@ -75,8 +75,12 @@ export function rateForDrift(drift: number, rate: number): number {
  * right after a hard seek equals the one before it, that offset is adopted as the element's
  * baseline and drift is measured from it, so a steady offset costs one seek rather than one per
  * call. A reading that moves away from the baseline by more than the seek threshold is still a
- * real drift or jump and is seeked. Shared by `TrackPlayer`'s streaming arm and
- * `FallbackTrackPlayer` so the two cannot disagree on the decision.
+ * real drift or jump and is seeked. An element that is still seeking is left alone: a second seek
+ * abandons the first one's loading, so on a connection that needs longer than one call interval to
+ * answer, seeking again on every call would never let any seek finish and the track would stay
+ * silent. The call after the seek lands measures the lag it left and seeks again to close it.
+ * Shared by `TrackPlayer`'s streaming arm and `FallbackTrackPlayer` so the two cannot disagree on
+ * the decision.
  * @param el The element to reconcile.
  * @param targetSecs The server-derived target position, seconds.
  * @example
@@ -85,8 +89,14 @@ export function rateForDrift(drift: number, rate: number): number {
  * ```
  */
 export function syncElementPosition(el: MediaElementLike, targetSecs: number): void {
-  const reading = targetSecs - el.currentTime;
   let state = elementOffsets.get(el);
+  if (el.seeking) {
+    // The lag this seek lands with is loading time, so it must not be compared with the reading
+    // taken before the seek and adopted as the element's constant offset.
+    if (state) state.seekReading = null;
+    return;
+  }
+  const reading = targetSecs - el.currentTime;
   if (!state) {
     state = { baseline: 0, seekReading: null };
     elementOffsets.set(el, state);
