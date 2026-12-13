@@ -12,6 +12,9 @@
 #     CARGO_BUILD_JOBS=24 cargo build      # this machine's full parallelism, one command
 #     CARGO_BUILD_JOBS=4  cargo test       # a tighter budget while doing something else
 #
+# `pnpm gate:commit` and `pnpm gate:push` set both budgets in this file from the CPU that is free
+# when each step starts (`scripts/lib/cpu-budget.mjs`); these values cover cargo run by hand.
+#
 # This budget is for a machine the build SHARES with the person running it. Cargo does not clamp
 # this value to the host's parallelism -- measured: 40 requested yields 32 concurrent rustc on 24
 # logical cores -- so on a host with fewer cores than this it RAISES concurrency instead of

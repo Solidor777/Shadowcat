@@ -5,6 +5,7 @@ import { svelteTesting } from "@testing-library/svelte/vite";
 export default defineConfig({
   plugins: [svelte(), svelteTesting()],
   test: {
+    maxWorkers: "25%",
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],

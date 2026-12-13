@@ -3,6 +3,7 @@ import type { PlaywrightTestConfig } from "@playwright/test";
 import path from "node:path";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
+import { cpuBudget } from "../../../scripts/lib/cpu-budget.mjs";
 import { MEDIA_RANGE_EGRESS_WINDOW_SECS } from "./e2e-support/egress-window";
 import { LAN_HOST, hostResolverArg } from "./e2e-support/host-alias";
 import { pickLanAddress } from "./e2e-support/lan-address";
@@ -460,6 +461,7 @@ export default defineConfig({
   // workers with all 34 passing, against 235s at twelve with one failure. The extra
   // workers buy no throughput, make the machine unusable, and push ordinary assertions
   // past `expect`'s budget until they fail on the clock. Four is the measured knee.
+  // A smaller or busier machine gets fewer.
   //
   // The hosted runner gets ONE. It has two cores, and a dual-session spec opens two canvases on
   // its own, so any second worker guarantees more canvases than cores — and a starved page stops
@@ -468,7 +470,7 @@ export default defineConfig({
   //
   // INVARIANT: this cap is what keeps the timeouts below honest. Raising it
   // re-inflates per-test latency and the budgets stop bounding product behaviour.
-  workers: process.env.CI === undefined ? 4 : 1,
+  workers: process.env.CI === undefined ? Math.min(4, cpuBudget()) : 1,
   // Sized on the WORST observed passing test, not the best: run-to-run spread at the
   // capped worker count is wide (a test measured at 27.1s in one run and 59.3s in
   // another), so a budget fitted to a favourable run leaves no headroom and converts a

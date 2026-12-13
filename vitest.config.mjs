@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { cpuBudget } from "./scripts/lib/cpu-budget.mjs";
 
 // `pnpm run test:scripts` (`vitest run scripts/`) is the intended reader of
 // this file. Vitest's config resolution DOES walk up to this file for a
@@ -14,6 +15,7 @@ import { defineConfig } from "vitest/config";
 // is what Vite walked up to when that package had none.
 export default defineConfig({
   test: {
+    maxWorkers: cpuBudget(),
     include: ["scripts/**/*.test.mjs"],
     // Many tests run real `git` and parse the whole repository rather than
     // mocking those boundaries, so their wall-clock cost scales with host load.

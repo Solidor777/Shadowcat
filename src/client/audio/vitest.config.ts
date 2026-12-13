@@ -1,2 +1,7 @@
 import { defineConfig } from "vitest/config";
-export default defineConfig({});
+import { packageTestWorkers } from "../../../scripts/lib/cpu-budget.mjs";
+export default defineConfig({
+  test: {
+    maxWorkers: packageTestWorkers(),
+  },
+});
