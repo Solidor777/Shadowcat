@@ -221,6 +221,119 @@ async fn egress_lag_triggers_resync_and_converges() {
     let _ = egress.await;
 }
 
+/// A `Presence` frame lost to a broadcast lag is made up for: presence carries no sequence number,
+/// so the event replay cannot restore it, and without the catch-up the member who left would read
+/// online until this client reconnects.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn egress_lag_resends_the_presence_changes_it_dropped() {
+    use crate::data::command::Operation;
+    use crate::data::document::WorldRole;
+
+    let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
+    let author = repo
+        .create_user("a", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let world = repo.create_world_owned("W", author, 0).await.unwrap();
+    let ctx = PermissionContext {
+        user_id: author,
+        world_role: WorldRole::Gm,
+    };
+    let reg = crate::ws::room::RoomRegistry::with_capacity(8);
+    let room = reg
+        .get_or_create(repo.as_ref(), world.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let leaver = crate::test_ids::test_uuid(1);
+    let joiner = crate::test_ids::test_uuid(2);
+    room.presence_connect(author);
+    room.presence_connect(leaver);
+    let (rx, current_seq) = room.subscribe();
+
+    let credits = Arc::new(Semaphore::new(1)); // one credit: the `Welcome` send
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Message>();
+    let (etx, erx) = mpsc::channel::<Egress>(8);
+    let egress = tokio::spawn(egress_loop(
+        GatedSink {
+            out: out_tx,
+            credits: credits.clone(),
+            acquiring: None,
+        },
+        rx,
+        erx,
+        EgressConnState {
+            room: room.clone(),
+            repo: repo.clone(),
+            ctx,
+            current_seq,
+            modules_dir: std::path::PathBuf::from("nonexistent-test-modules-dir-for-presence-lag"),
+            module_scan_cache: Arc::new(crate::modules::ModuleScanCache::new()),
+            shutdown: never_shuts_down(),
+            last_activity: fresh_last_activity(),
+        },
+    ));
+    let welcome = tokio::time::timeout(std::time::Duration::from_secs(5), out_rx.recv())
+        .await
+        .expect("egress did not emit Welcome")
+        .expect("egress sink closed before Welcome");
+    let wv: serde_json::Value = serde_json::from_str(msg_text(&welcome)).unwrap();
+    assert_eq!(wv["online_users"].as_array().unwrap().len(), 2);
+
+    // The presence changes go out behind one event, which is the frame the gated egress parks on,
+    // and ahead of enough events to push both out of the ring.
+    for n in 0..30u128 {
+        if n == 1 {
+            assert!(room.presence_disconnect(leaver));
+            assert!(room.presence_connect(joiner));
+            for (user, online) in [(leaver, false), (joiner, true)] {
+                room.broadcast_aux(ServerMsg::Presence { user, online });
+            }
+        }
+        let mut doc = crate::data::document::tests::world_scoped_doc(
+            world.id,
+            crate::test_ids::test_uuid(1000 + n),
+            "actor",
+        );
+        doc.owner = Some(author);
+        room.publish(
+            repo.as_ref(),
+            &ctx,
+            vec![Operation::Create { doc }],
+            0,
+            WriteOrigin::Client,
+        )
+        .await
+        .unwrap();
+    }
+    credits.add_permits(10_000);
+
+    let mut presence = std::collections::HashMap::new();
+    while presence.len() < 2 {
+        let m = tokio::time::timeout(std::time::Duration::from_secs(5), out_rx.recv())
+            .await
+            .expect("the dropped presence changes were never resent")
+            .expect("egress sink closed before the presence catch-up");
+        let v: serde_json::Value = serde_json::from_str(msg_text(&m)).unwrap();
+        if v["type"] == "presence" {
+            presence.insert(
+                v["user"].as_str().unwrap().to_string(),
+                v["online"].as_bool().unwrap(),
+            );
+        }
+    }
+    assert!(room.stats.lagged_drops.load(Ordering::Relaxed) > 0);
+    assert_eq!(presence[&leaver.to_string()], false);
+    assert_eq!(presence[&joiner.to_string()], true);
+    assert!(
+        !presence.contains_key(&author.to_string()),
+        "a member whose presence did not change is not announced again"
+    );
+
+    drop(etx);
+    let _ = egress.await;
+}
+
 /// `WsState::trigger_shutdown`'s signal reaches a live `egress_loop`: it sends a Close frame
 /// and its spawned task completes, mirroring `main`'s `axum::serve(..).with_graceful_shutdown`
 /// wiring — the shutdown future there only resolves once every such task has exited.
