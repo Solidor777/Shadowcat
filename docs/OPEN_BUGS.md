@@ -1,50 +1,34 @@
 # Open Bugs
 
-Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
+Currently open defects. An entry says when its failure was seen but not reproduced, or its cause is
+inferred. Deferrals belong in `TODO.md`, not here.
 
-## Audio — a playlist stops at a track the server cannot time
+## Flaky tests — four that failed and were not reproduced
 
-- [Low, READ in the code, not reproduced] `handle_transport_locked` drops every `TrackEnded` report
-  for an asset with no stored `duration_ms` (a failed transcode or an over-cap upload), so the
-  playlist stays on that track, silent, until the GM presses Next. When the playlist document was
-  deleted while its track played, the server refuses the advance instead, and each repeated report
-  can show the sender one "no such playlist" notice.
-
-## Flaky tests — three Playwright specs
-
-- [Flake, UNSEPARATED] `chat-bubbles.spec.ts` failed once in a full run (the uploaded asset's
-  `asset-tile` count stayed 0 for 15 s after the upload) and passed 3 of 3 alone and in every other
-  run. Two mechanisms are unseparated: the upload finishing late under full-suite load, and the
-  asset grid's virtual window mounting no row before its first geometry read (the grid gained
-  `contain: size` and an items-change re-measure the same day). The trace of the failing run is in
-  that run's `test-results` folder until the next run overwrites it.
-- [Flake, UNSEPARATED] `levels.spec.ts`'s compound-region authoring press sometimes finds the
-  region-create control not committed after a part is added. Three mechanisms are unseparated: no
-  active scene at the press (the press does nothing, a user-visible no-op), the compound flag not
-  armed at release, and the hit target changing between the actionability check and the press.
-  A retry-until-pass edit was rejected because it hides which mechanism fails. `combat-settings.spec.ts`
-  has a load-dependent flake of its own that was not reproduced without a run. Both need an
-  end-to-end runner that instruments the three mechanisms, loops the combat-settings spec, and
-  fixes the product if one is a race.
-
-- [Flake, UNSEPARATED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
-  click (the button named for the world, after Leave world); 8 of 8 later repeats and the full runs
-  passed. Cause not found.
-- [Flake, UNSEPARATED] `stage.spec.ts` "the map fits the screen on load" failed once in a full
-  loopback run and passed 4 of 4 alone. Two mechanisms are unseparated: the fit running before the
-  stage's final size under full-suite load, and a resize after the fit that the fit does not follow.
-- [Flake, UNSEPARATED] `live-roster.spec.ts` "a late joiner sees who is online" failed once in a full
+- [Flake, NOT REPRODUCED] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
+  click (the button named for the world, after Leave world). Excluded: a second world of the same name
+  (the name is unique per test) and a full UI-state store (leave and re-enter works with every save
+  refused). 12 repeats passed at normal speed, and 4 with the browser slowed six times.
+- [Flake, NOT REPRODUCED] `live-roster.spec.ts` "a late joiner sees who is online" failed once in a full
   loopback run: after the player's page closed, the GM's presence badge still read "(online)" at the
-  15 s limit. It passed 3 of 3 alone (`--repeat-each=3`). Unseparated: the closed page's socket
-  close reaching the server late under full-suite load, and the presence timeout firing after the
-  assertion's window.
-- [Flake, UNSEPARATED] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
+  15 s limit. One way to reach that state is fixed (a presence change lost to a broadcast lag, see
+  `CLOSED_BUGS.md`), but nothing shows the failing run lagged. Not excluded: the closed page's socket
+  close reaching the server late under full-suite load.
+- [Flake, NOT REPRODUCED] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
   light, diagonal and easing choice shows a plain label" runs in about 0.7 s alone but passed the
   5 s default timeout (5.2 s) twice when `pnpm -r test` ran every package at once. Machine load is
-  the likely cause; a slow render path in the panel is not excluded.
-- [Flake, UNEXPLAINED] `combat-settings.spec.ts` (the line-142 step) and `lan-plain-http.spec.ts` (the
-  line-77 step) failed in an earlier full run and passed first time, with no change, on the final
-  tree. The original cause is unknown; they are not baselined.
+  the likely cause; the local checks size themselves to the free CPU since.
+- [Flake, INFERRED cause] `combat-settings.spec.ts` and `lan-plain-http.spec.ts` each failed in one full
+  run. Both upload pictures, and one worker's tests shared a 40-per-minute upload limit that a spec
+  seeding 30 pictures could spend; the test server's limit has been raised since. The failing runs'
+  output is gone, so this stays an inference. 12 repeats of each passed.
+
+## Presence — a quick reconnect can leave a member shown offline
+
+- [Low, READ in the code, not reproduced] `handle_socket` changes the presence count and broadcasts the
+  `Presence` frame in two steps. When a member's last connection closes at the same moment a new one
+  opens, the "offline" frame can go out after the "online" one, and other clients show the member offline
+  until that member's next transition, their own reconnect or a broadcast lag.
 
 ## Combat tracker — narrow-width and current-turn limits
 
@@ -55,14 +39,6 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, INFERRED] The current-turn row is scrolled into view only when the turn changes. A list region
   that shrinks later (for example a Float window opened at its default size) can leave the current row
   out of view until the next turn.
-
-## E2E — the Windows HTTPS-First driver timed out once
-
-- [Flake, UNSEPARATED] `https-upgrade-chromium.spec.ts` "HTTPS-First's 'Continue to site' reaches the
-  plain-HTTP app" failed once on the Windows CI runner (run 48993181328): the PowerShell browser-UI
-  driver hit its time limit (`spawnSync powershell.exe ETIMEDOUT`) with an empty last report. The
-  pull-request run of the same commit passed it. Unseparated: a slow PowerShell start on the runner,
-  and the driver waiting on a page element that never appeared.
 
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 

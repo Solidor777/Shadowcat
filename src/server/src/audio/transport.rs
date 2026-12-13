@@ -59,7 +59,7 @@ async fn prefetch_playlist(
     world_id: Uuid,
     state: &AudioStateEngine,
     op: &AudioOp,
-) -> HashMap<Uuid, PlaylistEngine> {
+) -> Result<HashMap<Uuid, PlaylistEngine>, TransportError> {
     let needed = match op {
         AudioOp::Play {
             playlist: Some(pid),
@@ -74,7 +74,12 @@ async fn prefetch_playlist(
     };
     let mut cache = HashMap::new();
     if let Some(pid) = needed {
-        if let Ok(Some(doc)) = repo.get_document(pid).await {
+        // A failed read is an error, never an absent playlist: an absent one stops an ended track.
+        let found = repo
+            .get_document(pid)
+            .await
+            .map_err(|_| TransportError::Internal)?;
+        if let Some(doc) = found {
             let in_world = matches!(doc.scope, Scope::World { world_id: w } if w == world_id);
             if in_world && doc.doc_type == PLAYLIST_DOC_TYPE {
                 if let Some(v) = &doc.engine {
@@ -85,7 +90,7 @@ async fn prefetch_playlist(
             }
         }
     }
-    cache
+    Ok(cache)
 }
 
 /// Entry point for `ClientMsg::AudioTransport` (`ws::conn`'s arm). Per-op authorization:
@@ -116,7 +121,8 @@ pub(crate) async fn handle_transport(
 /// id (already advanced by an earlier report) or arriving before the current track's computed
 /// end time is a silent no-op (`Ok(())`, no `AudioError`), which is what makes "the first
 /// client's report wins" true without punishing a merely-early second reporter with a visible
-/// refusal. Elapsed time is pause-aware: `paused_at.unwrap_or(now) - started_at` — paused time
+/// refusal. When the track's length is unknown only a GM's report advances it, and a track whose
+/// playlist was deleted stops when it ends. Elapsed time is pause-aware: `paused_at.unwrap_or(now) - started_at` — paused time
 /// is not playback time.
 pub(crate) async fn handle_transport_locked(
     repo: &dyn Repository,
@@ -142,32 +148,34 @@ pub(crate) async fn handle_transport_locked(
             let Some(track) = state.playing.iter().find(|t| t.id == id) else {
                 return Ok(()); // stale id: already advanced by an earlier report
             };
-            // The duration must be resolvable to confirm a report is not premature: an
-            // unparsable asset id, a missing asset row, or an asset whose duration was never
-            // probed (`meta.duration_ms == None` — a reachable state after a transcode
-            // failure or an over-cap upload) is treated as premature rather than falling
-            // through to an unconditional advance, which would let any world member skip a
-            // track early by spamming `TrackEnded`.
-            let Ok(asset_id) = Uuid::parse_str(&track.asset) else {
-                return Ok(());
+            let duration_ms = match Uuid::parse_str(&track.asset) {
+                Ok(asset_id) => repo
+                    .get_asset(asset_id)
+                    .await
+                    .map_err(|_| TransportError::Internal)?
+                    .and_then(|asset| asset.meta.duration_ms),
+                Err(_) => None,
             };
-            let Ok(Some(asset)) = repo.get_asset(asset_id).await else {
-                return Ok(());
-            };
-            let Some(duration_ms) = asset.meta.duration_ms else {
-                return Ok(());
-            };
-            let elapsed = track.paused_at.unwrap_or(now_f) - track.started_at;
-            if elapsed < duration_ms as f64 {
-                return Ok(()); // premature report
+            match duration_ms {
+                Some(ms) => {
+                    let elapsed = track.paused_at.unwrap_or(now_f) - track.started_at;
+                    if elapsed < ms as f64 {
+                        return Ok(()); // premature report
+                    }
+                }
+                // With no known length (a file the pipeline could not walk, or a deleted asset)
+                // a report cannot be told from an early one, and accepting it from anyone would
+                // let any member skip tracks. The GM may skip at any time, so the GM's report
+                // is enough.
+                None if ctx.world_role == WorldRole::Gm => {}
+                None => return Ok(()),
             }
-            // The gate passed: advance exactly as an explicit Next would.
-            AudioOp::Next { id }
+            AudioOp::TrackEnded { id }
         }
         other => other,
     };
 
-    let cache = prefetch_playlist(repo, world_id, &state, &op).await;
+    let cache = prefetch_playlist(repo, world_id, &state, &op).await?;
     let lookup = |id: Uuid| cache.get(&id).cloned();
     let next =
         crate::audio::state::apply(&state, &op, now_f, &lookup).map_err(TransportError::Op)?;

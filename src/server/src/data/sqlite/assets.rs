@@ -1214,8 +1214,8 @@ impl SqliteRepository {
         Ok(assets)
     }
 
-    /// Every asset the audio pipeline transcoded (one with a recorded duration), as
-    /// `(id, storage_key)` in creation order: the set whose Opus siblings the derivative upgrade
+    /// Every asset the audio pipeline transcoded (one with a recorded duration and no
+    /// `conversion_note`), as `(id, storage_key)` in creation order: the set whose Opus siblings the derivative upgrade
     /// sweep examines.
     ///
     /// # Examples
@@ -1231,7 +1231,8 @@ impl SqliteRepository {
     /// ```
     pub async fn list_transcoded_audio_assets(&self) -> Result<Vec<(Uuid, String)>, DataError> {
         let rows = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, storage_key FROM assets WHERE duration_ms IS NOT NULL ORDER BY modified_at, id",
+            "SELECT id, storage_key FROM assets WHERE duration_ms IS NOT NULL \
+             AND conversion_note IS NULL ORDER BY modified_at, id",
         )
         .fetch_all(&self.pool)
         .await?;

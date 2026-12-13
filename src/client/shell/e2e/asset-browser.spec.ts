@@ -168,7 +168,8 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
   await page.setViewportSize({ width: 1280, height: SHORT_VIEWPORT_HEIGHT });
   await login(page, account.username, account.password);
   await expect(page.getByText("Your worlds")).toBeVisible();
-  await page.getByLabel("New world name").fill("Scroll Listing World");
+  const listingWorld = `Scroll Listing World ${Date.now().toString(36)}`;
+  await page.getByLabel("New world name").fill(listingWorld);
   await page.getByRole("button", { name: "Create world" }).click();
   await openPanel(page, "asset-browser:panel");
   await expect(page.getByTestId("asset-browser")).toBeVisible();
@@ -189,7 +190,7 @@ test("a docked listing scrolls inside its own box and mounts only the items in v
       }
       return ok;
     },
-    ["Scroll Listing World", SEEDED_ASSETS, PNG_1X1.toString("base64")] as const,
+    [listingWorld, SEEDED_ASSETS, PNG_1X1.toString("base64")] as const,
   );
   expect(seeded).toBe(SEEDED_ASSETS);
   // The browser reloads on an upload broadcast, but the seeding bypassed its own queue: reopen to list.

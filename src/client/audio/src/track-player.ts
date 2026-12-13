@@ -127,7 +127,7 @@ export function syncElementPosition(el: MediaElementLike, targetSecs: number): v
  * on the first `sync` after the end, and each wait then precedes the next one. Their sum covers an
  * element that ends several seconds early, and the fixed count bounds what one end can spend of the
  * sender's server-side audio command budget, including on a track whose length the server does not
- * know, whose reports it never accepts. */
+ * know, where it accepts only a GM's report. */
 const END_REPORT_WAITS_SECS: readonly number[] = [1, 2, 4, 8];
 
 /** How far before the element's own `duration` an end may fall and still count as the track's end,

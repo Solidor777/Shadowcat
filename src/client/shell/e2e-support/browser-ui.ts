@@ -8,8 +8,9 @@ export const NOT_FOUND_STATUS = 3;
 /** Longest one driver invocation may take. A cold PowerShell plus UI Automation, a cold `osascript`
  * or a Python AT-SPI walk takes a few seconds; a hung accessibility provider would otherwise block
  * the test's own poll, which cannot interrupt a synchronous call. Chosen, not measured: well above
- * a cold start. The caller's poll budget is at least twice this, so one hung invocation cannot
- * consume it. */
+ * a usual cold start, which a busy Windows runner can still exceed. `invokeBrowserButton` reports
+ * such a run as "no button yet", and the caller's poll budget is at least twice this, so one slow
+ * or hung invocation cannot consume it. */
 export const INVOKE_TIMEOUT_MS = 15_000;
 
 /** Runs a program to completion within `timeoutMs`; throws an error carrying `status` when it exits
@@ -40,6 +41,8 @@ export interface Invocation {
 
 /** Exit details `execFileSync` attaches to the error it throws. */
 interface ExitFailure {
+  /** `"ETIMEDOUT"` when the program was killed for outliving its time limit. */
+  code?: string;
   /** The program's exit status, when it ran and exited non-zero. */
   status?: number;
   /** What the program wrote to its standard error. */
@@ -52,7 +55,7 @@ export interface ButtonInvoked {
   invoked: true;
 }
 
-/** A driver run that found no such button in the browser (yet). */
+/** A driver run that found no such button in the browser (yet), or ran out of time looking. */
 export interface ButtonAbsent {
   /** Always `false`. */
   invoked: false;
@@ -119,9 +122,10 @@ export function invocationFor(platform: NodeJS.Platform, pid: number, name: stri
  * @param run Runs a program; replaceable in tests.
  * @param platform The operating system; replaceable in tests.
  * @returns `{ invoked: true }` when the button was found and invoked, otherwise `{ invoked: false }`
- *   (not shown yet) with the driver's report of what it saw.
- * @throws When the driver fails for any reason other than the button being absent, including
- *   taking longer than `INVOKE_TIMEOUT_MS`.
+ *   (not shown yet) with the driver's report of what it saw. A run killed at `INVOKE_TIMEOUT_MS`
+ *   counts as not shown yet, and its report says it ran out of time, so a driver that hangs every
+ *   time still fails the caller's poll with that reason.
+ * @throws When the driver fails for any other reason.
  * @example
  * ```ts
  * const result = invokeBrowserButton(4242, "Continue to site", () => {}, "win32");
@@ -141,6 +145,7 @@ export function invokeBrowserButton(
   } catch (e) {
     const failure = e as ExitFailure;
     if (failure.status === NOT_FOUND_STATUS) return { invoked: false, report: String(failure.stderr ?? "").trim() };
+    if (failure.code === "ETIMEDOUT") return { invoked: false, report: `${file} did not finish within ${INVOKE_TIMEOUT_MS} ms` };
     throw e;
   }
 }
