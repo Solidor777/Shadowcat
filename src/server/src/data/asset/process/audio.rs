@@ -474,13 +474,59 @@ pub fn has_sibling(canonical: &Path, suffix: &str) -> bool {
     with_suffix(canonical, suffix).is_file()
 }
 
-/// The pass-through outcome (no derivative, `duration_ms`/`sample_rate` absent), with `note`
-/// recorded as the reason — the caller's `tags::derive` reads `conversion_note` to decide
+/// The length of `staged`'s default audio track in milliseconds, read by walking the container's
+/// packets without decoding them (BLOCKING). It covers what `decode_audio` cannot: a codec
+/// symphonia demuxes but does not decode (Opus), and a source past the decode cap. A walk that
+/// fails part-way returns `None`, never the partial length: `audio::transport` trusts a stored
+/// length to tell a real track end from an early report.
+fn measure_duration_ms(staged: &Path) -> Option<i64> {
+    use symphonia::core::formats::probe::Hint;
+    use symphonia::core::formats::{FormatOptions, TrackType};
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+
+    let file = std::fs::File::open(staged).ok()?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut format = symphonia::default::get_probe()
+        .probe(
+            &Hint::new(),
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .ok()?;
+    let track = format.default_track(TrackType::Audio)?;
+    let track_id = track.id;
+    let time_base = track.time_base?;
+    // The track's extent is first start to last end, so a container that leaves packet durations
+    // at zero is short by at most its last packet.
+    let mut extent: Option<(i64, i64)> = None;
+    while let Some(packet) = format.next_packet().ok()? {
+        if packet.track_id != track_id {
+            continue;
+        }
+        // A negative timestamp marks encoder delay, which is not played.
+        let start = packet.pts.get().max(0);
+        let end = packet.pts.saturating_add(packet.dur).get();
+        extent = Some(match extent {
+            Some((first, last)) => (first.min(start), last.max(end)),
+            None => (start, end),
+        });
+    }
+    let (first, last) = extent?;
+    let length = symphonia::core::units::Duration::new(u64::try_from(last - first).ok()?);
+    let ms = (time_base.calc_duration(length)?.as_secs_f64() * 1000.0).round() as i64;
+    (ms > 0).then_some(ms)
+}
+
+/// The pass-through outcome (no derivative, `sample_rate` absent, `duration_ms` as measured from
+/// the container when it can be), with `note` recorded as the reason — the caller's `tags::derive` reads `conversion_note` to decide
 /// whether to apply `audio:untranscoded` (mirroring how the image pipeline's own pass-through
 /// note already flows into that same tag-derivation seam).
-fn untranscoded(content_type: &str, byte_size: i64, note: String) -> Processed {
+fn untranscoded(staged: &Path, content_type: &str, byte_size: i64, note: String) -> Processed {
     let mut meta = AssetMeta::unprocessed(content_type, byte_size);
     meta.conversion_note = Some(note);
+    meta.duration_ms = measure_duration_ms(staged);
     Processed {
         content_type: content_type.to_string(),
         byte_size,
@@ -536,7 +582,8 @@ fn transcode(staged: &Path) -> Result<Transcoded, String> {
 /// returned `AssetMeta`.
 ///
 /// On over-cap input or any pipeline failure: pass-through, `audio:untranscoded`-eligible (via
-/// `conversion_note`), no derivative — never a rejected upload.
+/// `conversion_note`), no derivative — never a rejected upload. `duration_ms` is still populated
+/// when the container can be walked.
 ///
 /// # Examples
 ///
@@ -580,6 +627,7 @@ pub fn process_staged_audio(
         Ok(t) => t,
         Err(note) => {
             return Ok(untranscoded(
+                staged,
                 original_content_type,
                 original_byte_size,
                 note,
@@ -603,6 +651,7 @@ pub fn process_staged_audio(
             Ok(b) => b,
             Err(e) => {
                 return Ok(untranscoded(
+                    staged,
                     original_content_type,
                     original_byte_size,
                     format!("mux failed: {e}"),

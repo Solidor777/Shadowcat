@@ -429,7 +429,7 @@ async fn insert_audio_asset_no_duration(repo: &SqliteRepository, world: Uuid, id
 }
 
 #[tokio::test]
-async fn track_ended_with_an_unresolvable_duration_never_advances() {
+async fn track_ended_with_an_unresolvable_duration_advances_only_for_the_gm() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
@@ -473,8 +473,60 @@ async fn track_ended_with_an_unresolvable_duration_never_advances() {
     assert_eq!(
         audio_state(&repo, world).await.playing[0].id,
         first_id,
-        "an unresolvable duration must never let TrackEnded advance the track"
+        "an unresolvable duration must never let a player's TrackEnded advance the track"
     );
+
+    // The GM may skip at any time, so the GM's own report needs no duration to be trusted.
+    handle_transport(
+        &repo,
+        &ctx,
+        &room,
+        AudioOp::TrackEnded { id: first_id },
+        1_000_001,
+    )
+    .await
+    .unwrap();
+    assert_ne!(
+        audio_state(&repo, world).await.playing[0].id,
+        first_id,
+        "the GM's report advances a track of unknown length"
+    );
+}
+
+#[tokio::test]
+async fn a_track_ending_after_its_playlist_was_deleted_stops_without_a_refusal() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let asset = Uuid::new_v4();
+    insert_audio_asset(&repo, world, asset, 5_000).await;
+    let playlist = playlist_doc_with_asset(world, asset);
+    let playlist_id = playlist.id;
+    repo.apply_intent(
+        &ctx,
+        world,
+        vec![Operation::Create { doc: playlist }],
+        1,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let stored = repo.get_document(playlist_id).await.unwrap().unwrap();
+    gm_play(&repo, &ctx, &room, playlist_id, 1_000).await;
+    let id = audio_state(&repo, world).await.playing[0].id;
+    repo.apply_intent(
+        &ctx,
+        world,
+        vec![Operation::Delete { doc: stored }],
+        2,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+
+    handle_transport(&repo, &ctx, &room, AudioOp::TrackEnded { id }, 7_000)
+        .await
+        .unwrap();
+    assert!(audio_state(&repo, world).await.playing.is_empty());
 }
 
 #[tokio::test]

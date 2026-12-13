@@ -353,7 +353,7 @@ pub fn apply(
             // distinguishes it from an explicit `Next` lives in
             // `transport::handle_transport_locked` (it needs the asset row's `duration_ms`),
             // never in this pure function — by the time `apply` runs, the report is already
-            // decided, and it advances exactly like a `Next`.
+            // decided, and it advances like a `Next` (except past a deleted playlist, below).
             let forward = !matches!(op, AudioOp::Prev { .. });
             let pos = next
                 .playing
@@ -366,7 +366,15 @@ pub fn apply(
                 next.playing.remove(pos);
                 return Ok(next);
             };
-            let pl = playlist_lookup(pid).ok_or(AudioError::UnknownPlaylist)?;
+            let Some(pl) = playlist_lookup(pid) else {
+                // A track that ends after its playlist is gone has nothing to advance to. An
+                // explicit skip is refused instead, so the GM learns why nothing happened.
+                if matches!(op, AudioOp::TrackEnded { .. }) {
+                    next.playing.remove(pos);
+                    return Ok(next);
+                }
+                return Err(AudioError::UnknownPlaylist);
+            };
             match resolve_track_index(
                 &pl,
                 pl.mode,

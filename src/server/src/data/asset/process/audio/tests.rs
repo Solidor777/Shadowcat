@@ -183,6 +183,11 @@ fn over_cap_duration_falls_back_to_untranscoded_pass_through() {
         .as_deref()
         .unwrap_or("")
         .contains("over-cap"));
+    assert_eq!(
+        processed.meta.duration_ms,
+        Some(2_000_000),
+        "a track too long to transcode still has a known length"
+    );
     assert!(!with_suffix(&staged, OPUS_SUFFIX).exists());
     assert!(!with_suffix(&staged, WEBM_SUFFIX).exists());
 }
@@ -331,4 +336,37 @@ fn a_five_point_one_wav_downmixes_to_stereo_instead_of_rejecting() {
         "expected ~500ms, got {duration_ms}"
     );
     assert!(with_suffix(&staged, OPUS_SUFFIX).exists());
+}
+
+/// Symphonia demuxes Ogg/Opus but has no Opus decoder, so an uploaded `.opus` file is stored
+/// untranscoded. The length comes from the container alone.
+#[test]
+fn an_undecodable_but_demuxable_upload_keeps_its_measured_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source");
+    let wav = synth_wav_440hz(2.0);
+    std::fs::write(&source, &wav).unwrap();
+    process_staged_audio(
+        &source,
+        "audio/wav",
+        wav.len() as i64,
+        AudioContainers::Both,
+    )
+    .unwrap();
+
+    for suffix in [OPUS_SUFFIX, WEBM_SUFFIX] {
+        let staged = dir.path().join(format!("upload{suffix}"));
+        std::fs::copy(with_suffix(&source, suffix), &staged).unwrap();
+        let processed =
+            process_staged_audio(&staged, "audio/ogg", 1, AudioContainers::Both).unwrap();
+        assert!(
+            processed.meta.conversion_note.is_some(),
+            "{suffix}: the upload is untranscoded"
+        );
+        let duration_ms = processed.meta.duration_ms.expect("a measured length");
+        assert!(
+            (duration_ms - 2000).abs() <= 25,
+            "{suffix}: expected ~2000ms, got {duration_ms}"
+        );
+    }
 }
