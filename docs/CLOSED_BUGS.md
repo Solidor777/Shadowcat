@@ -3,6 +3,29 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Flaky tests — four closed by the owner without a reproduction
+
+Closed by the owner's decision. None has been seen to fail again, and no cause was proven. A new
+failure of any of them reopens it.
+
+- [Flake, RESOLVED, not reproduced] `combat-tracker.spec.ts` failed once in a repeat-each run at the world re-entry
+  click (the button named for the world, after Leave world). Excluded: a second world of the same name
+  (the name is unique per test) and a full UI-state store (leave and re-enter works with every save
+  refused). 12 repeats passed at normal speed, and 4 with the browser slowed six times.
+- [Flake, RESOLVED, not reproduced] `live-roster.spec.ts` "a late joiner sees who is online" failed once in a full
+  loopback run: after the player's page closed, the GM's presence badge still read "(online)" at the
+  15 s limit. One way to reach that state is fixed (a presence change lost to a broadcast lag, see
+  "Presence" below), but nothing shows the failing run lagged. Not excluded: the closed page's socket
+  close reaching the server late under full-suite load.
+- [Flake, RESOLVED, not reproduced] The vitest case `GameSettingsPanel.labels.test.ts` "every movement, grid,
+  light, diagonal and easing choice shows a plain label" runs in about 0.7 s alone but passed the
+  5 s default timeout (5.2 s) twice when `pnpm -r test` ran every package at once. Machine load is
+  the likely cause; the local checks size themselves to the free CPU since.
+- [Flake, RESOLVED, cause inferred] `combat-settings.spec.ts` and `lan-plain-http.spec.ts` each failed in one full
+  run. Both upload pictures, and one worker's tests shared a 40-per-minute upload limit that a spec
+  seeding 30 pictures could spend; the test server's limit has been raised since. The failing runs'
+  output is gone, so this stays an inference. 12 repeats of each passed.
+
 ## Audio — a playlist stopped at a track the server could not time
 
 - [Low, FIXED] `handle_transport_locked` dropped every `TrackEnded` report for an asset with no stored
