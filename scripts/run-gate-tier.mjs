@@ -71,6 +71,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { isDirectEntry } from "./lib/is-main.mjs";
 import { runGit } from "./lib/run-git.mjs";
+import { cpuBudget } from "./lib/cpu-budget.mjs";
 import { parseGateManifest, MANIFEST } from "./check-gate-manifest.mjs";
 
 const INCLUDED = { commit: ["commit"], push: ["commit", "push"] };
@@ -87,6 +88,21 @@ export function tierCommands(entries, tier) {
     out.push(e.command);
   }
   return out;
+}
+
+/**
+ * The environment one gate command runs with: cargo's build and test widths follow `budget`, which
+ * a static `.cargo/config.toml` cannot, and `pnpm -r` runs two packages at once, each with its own
+ * test workers (`packageTestWorkers`). A width the caller set is kept. Test threads stay at or
+ * under the four the repo's cargo config allows, because wall-clock bounds in tests are sized to it.
+ */
+export function gateEnv(env, budget) {
+  return {
+    CARGO_BUILD_JOBS: String(budget),
+    RUST_TEST_THREADS: String(Math.min(4, budget)),
+    npm_config_workspace_concurrency: "2",
+    ...env,
+  };
 }
 
 /** Identity of the gate list; a changed manifest invalidates every outstanding receipt. */
@@ -361,17 +377,20 @@ if (isDirectEntry(import.meta.url)) {
     startTable = captureFileTable(trackedFiles);
   }
 
+  // The steps keep normal priority: at a lower one, another program's build starves them, and tests
+  // with wall-clock limits then fail on the host's load instead of on the code.
   const commands = tierCommands(entries, mode);
   console.log(`gate:${mode} — ${commands.length} step(s)`);
   for (const cmd of commands) {
     const started = Date.now();
-    console.log(`  ${cmd}`);
+    const budget = cpuBudget();
+    console.log(`  ${cmd}  (CPU budget ${budget})`);
     try {
       // Streams live rather than buffering: a hung step (this codebase has a recorded history of
       // suites hanging) must show the operator real output, not a frozen prefix, and `stdio:
       // "inherit"` also removes execFileSync's default 10MB maxBuffer ceiling — a real limit
       // against a verbose step like `cargo test --all` or `cargo +nightly doc`.
-      execFileSync(cmd, { shell: true, stdio: "inherit" });
+      execFileSync(cmd, { shell: true, stdio: "inherit", env: gateEnv(process.env, budget) });
     } catch (err) {
       console.error(`\ngate:${mode} FAILED at: ${cmd}\n${err.message}`);
       process.exit(1);

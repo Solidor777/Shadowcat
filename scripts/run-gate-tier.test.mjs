@@ -27,6 +27,7 @@ import {
   captureFileTable,
   parseHeadAndTree,
   buildReceipt,
+  gateEnv,
 } from "./run-gate-tier.mjs";
 import { parseGateManifest, MANIFEST } from "./check-gate-manifest.mjs";
 
@@ -36,6 +37,17 @@ const RUN_GATE_TIER_SOURCE = readFileSync(
 );
 
 const E = (job, command, tier) => ({ job, command, tier, reason: "", line: 1 });
+
+test("a gate command gets cargo widths from the budget, and a width the caller set wins", () => {
+  expect(gateEnv({ PATH: "p" }, 9)).toEqual({
+    PATH: "p",
+    CARGO_BUILD_JOBS: "9",
+    RUST_TEST_THREADS: "4",
+    npm_config_workspace_concurrency: "2",
+  });
+  expect(gateEnv({}, 2).RUST_TEST_THREADS).toBe("2");
+  expect(gateEnv({ CARGO_BUILD_JOBS: "3" }, 9).CARGO_BUILD_JOBS).toBe("3");
+});
 
 test("the commit tier is exactly the commit entries, in workflow order", () => {
   const entries = [

@@ -2,21 +2,6 @@
 
 Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 
-## Audio — after an unranged `200` restart, WebKit on Linux plays the element but produces no sound
-
-- [Medium, UNDIAGNOSED — product defect not excluded] In the `long-audio-https-webkit` leg on
-  Linux CI, a run ended with the track's `<audio>` element neither paused nor ended at the last
-  slot (server position 1194.9 s), yet silent. The earlier reading that the server entry was
-  frozen was a misreading: the position read at the end of the 10 s settle with `pausedAt` null.
-  The remaining question is whether the element's output reaches Web Audio after the engine
-  restarts the stream with a full unranged `200`: either WebKit's GStreamer backend or a
-  `MediaElementSource` detaching can produce it, and no measurement separates them. The spec now
-  records the element's event log (`play`, `playing`, `seeked`), the `livePausedAt` value per
-  read and the traffic start time, so a CI run can answer five open points: `livePausedAt` null
-  or not, the event log after `seeked`, network state and `readyState`, event times against
-  traffic, and a passing baseline run for comparison. The engine-specific allowance recorded in
-  `CLOSED_BUGS.md` covers only the early end and the unranged restart, not silence.
-
 ## Audio — a playlist stops at a track the server cannot time
 
 - [Low, READ in the code, not reproduced] `handle_transport_locked` drops every `TrackEnded` report
@@ -70,6 +55,14 @@ Currently open, confirmed-real defects. Deferrals belong in `TODO.md`, not here.
 - [Low, INFERRED] The current-turn row is scrolled into view only when the turn changes. A list region
   that shrinks later (for example a Float window opened at its default size) can leave the current row
   out of view until the next turn.
+
+## E2E — the Windows HTTPS-First driver timed out once
+
+- [Flake, UNSEPARATED] `https-upgrade-chromium.spec.ts` "HTTPS-First's 'Continue to site' reaches the
+  plain-HTTP app" failed once on the Windows CI runner (run 48993181328): the PowerShell browser-UI
+  driver hit its time limit (`spawnSync powershell.exe ETIMEDOUT`) with an empty last report. The
+  pull-request run of the same commit passed it. Unseparated: a slow PowerShell start on the runner,
+  and the driver waiting on a page element that never appeared.
 
 ## Upstream — dockview-core `onDidPopoutGroupPositionChange` populates `screenY` from `window.screenX`
 

@@ -3,6 +3,21 @@
 Confirmed-real defects that have since been fixed, kept for provenance. New fixes append a new
 `##` section (or bullet under an existing one); do not delete resolved entries.
 
+## Audio — a jump that loads slowly never finished, so the track stayed silent
+
+- [Medium, FIXED] After a seek, `syncElementPosition` seeked the element again on each later sync while the
+  first seek was still loading, because the element's position stands still and falls behind the server's.
+  Each new seek abandons the one in progress, so when the data took longer than about a second to arrive
+  no seek ever finished and the element stayed unpaused and silent. It now leaves an
+  element alone while its `seeking` is true and corrects the lag on the first sync after the seek lands.
+  Reproduced in Chromium by running `TrackPlayer` against a server that delays every response by 3 s:
+  before, 15 `seeking` and no `seeked` in 25 s, all silent; after, the sound returned when the data
+  arrived and was back on the server's position one second later (Firefox the same after the fix).
+  The `long-audio-https-webkit` leg on Linux CI failed intermittently with the same event pattern (run
+  48993186726: seven `seeking`, about every 2 s, no `seeked`). In WebKit's source,
+  `MediaPlayerPrivateGStreamer::finishSeek` starts over when another seek arrived meanwhile. That the two are the same fault is inferred from the matching
+  pattern; the WebKit failure was not reproduced on demand.
+
 ## Stage — a newly added level shows a blank square in the level switcher
 
 - [Low, FIXED] `LevelSwitcher` drew one button per level, labelled with the level's name, and a level added

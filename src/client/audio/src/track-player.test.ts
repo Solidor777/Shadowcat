@@ -86,6 +86,39 @@ describe("TrackPlayer — streaming mode", () => {
     expect(el.currentTime).toBeCloseTo(5, 5);
   });
 
+  it("leaves a seek that is still loading alone, then corrects the lag once it lands", () => {
+    const ctx = stubAudioContext();
+    const el = stubMediaElement();
+    setMediaElementFactory(() => el);
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    player.sync(entry(), 900_000);
+    expect(el.currentTime).toBe(900);
+
+    el.seeking = true;
+    for (const secs of [901, 902, 903]) player.sync(entry(), secs * 1000);
+    expect(el.currentTime).toBe(900);
+
+    el.seeking = false;
+    player.sync(entry(), 904_000);
+    expect(el.currentTime).toBe(904);
+  });
+
+  it("does not take the lag of a slow seek for the element's own constant offset", () => {
+    const ctx = stubAudioContext();
+    const el = stubMediaElement();
+    setMediaElementFactory(() => el);
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate());
+    el.currentTime = 10;
+    player.sync(entry(), 13_000);
+    el.seeking = true;
+    for (const secs of [14, 15]) player.sync(entry(), secs * 1000);
+
+    // The seek lands 3 s late, exactly the drift read before it.
+    el.seeking = false;
+    player.sync(entry(), 16_000);
+    expect(el.currentTime).toBe(16);
+  });
+
   it("clamps a negative server-sent gain to 0, both at construction and on sync", () => {
     const ctx = stubAudioContext();
     setMediaElementFactory(() => stubMediaElement());
