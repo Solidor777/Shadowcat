@@ -313,9 +313,10 @@ are observations awaiting triage, not committed work.
 
 - Title: M10e-1 world-defaults editor exposes a subset of `WorldSceneDefaults`. Summary: the
   `game-settings` world-defaults panel authors movement-restriction, lighting-enabled, light-mode,
-  diagonal-rule, and animation only. `losRestriction`/`fog`/`observerVision`/`partialCellLeniency`
+  diagonal-rule, and animation only. `losRestriction`/`fog`/`observerVision`
   and the world-level `environment` are present in `DEFAULT_WORLD_SETTINGS` (resolve correctly) but
-  are authorable only as PER-SCENE overrides, not as world defaults. Matches the M10e-1 plan (Task
+  are authorable only as PER-SCENE overrides, not as world defaults. `partialCellLeniency` has no
+  per-scene override and no control anywhere. Matches the M10e-1 plan (Task
   6 scope); flagged so the M10e-2+ consumer knows world-level toggles for those axes are not yet in
   the UI. Status: Intentional V1 scope; revisit if world-level authoring of those axes is needed.
 

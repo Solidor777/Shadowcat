@@ -83,7 +83,9 @@ db = "/srv/shadowcat/shadowcat.db"
 
 :::
 
-Full key reference (flag = `--<key>` with dashes, env = `SHADOWCAT_<KEY>`):
+Full key reference. Every key except `config` can be set in `shadowcat.toml` or as
+`SHADOWCAT_<KEY>` in the environment. Most also have a flag, `--<key>` with dashes;
+`trusted_proxies` and the upload, login, invite and world-creation limits have none.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -107,6 +109,7 @@ Full key reference (flag = `--<key>` with dashes, env = `SHADOWCAT_<KEY>`):
 | `retain_originals` | `true` | Keep each converted upload's original bytes (`<uuid>.orig`) for reconvert/download; `false` saves disk |
 | `login_per_min_per_identity` / `login_per_min_per_ip` | built-in | `/api/login` throttle budgets |
 | `invite_per_min_per_account` / `invite_per_min_per_ip` | built-in | Invite-accept throttle budgets |
+| `world_create_per_min_per_account` | 10 | Worlds one account may create per minute |
 | `trusted_proxies` | *(empty)* | Reverse-proxy IP addresses trusted to set `X-Forwarded-For` and `X-Forwarded-Proto`; every entry must be an IP address (anything else stops the server at start, naming the entry) |
 | `behind_proxy` | `false` | Declares a reverse proxy fronts this bind on the same host; makes a loopback bind count as exposed for the setup-token policy. Replaces `behind_tls_proxy`, which now stops the server at start |
 | `route_prefix` | *(unset: served at the root)* | Subpath the whole server is served under, e.g. `/ttrpg`, for a reverse proxy that forwards the path unchanged (see [Serving under a subpath](#serving-under-a-subpath)). A leading slash is added and a trailing one removed; segments may use letters, digits and `-` `.` `_` `~` only, anything else stops the server at start |

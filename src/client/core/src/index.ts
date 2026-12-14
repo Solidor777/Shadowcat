@@ -1,7 +1,7 @@
 import type { HealthStatus } from "@shadowcat/types";
 
 /** Returns true when the server reports itself healthy with a live database.
- * @param status The parsed `/api/health` response body.
+ * @param status The parsed `/health` response body.
  * @returns `true` when `status.status === "ok"` and the database is connected.
  * @example
  * ```ts
