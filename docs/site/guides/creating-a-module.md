@@ -10,8 +10,9 @@ code that runs.
 
 A Shadowcat module is a **client-only contribution package**: a JavaScript library
 the browser loads into the running client, which registers UI and behavior through
-contribution contracts. The server never runs module code — it only stores,
-serves, and gates it (Shadowcat's server runs no third-party code, ever).
+contribution contracts. The server never runs this client code — it only stores,
+serves, and gates it. The one third-party code the server can run is a module's
+optional sandboxed validators, described below.
 
 Two consequences to internalize before you start:
 

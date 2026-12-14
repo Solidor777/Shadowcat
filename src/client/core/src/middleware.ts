@@ -1,8 +1,10 @@
-// Ordered next()-style pipelines around core operations. v1 pipelines:
-// "intent-submit" (transform/cancel an outgoing optimistic intent before
-// OptimisticClient) and "inbound-event" (observe a confirmed event as applied).
+// Ordered next()-style pipelines. Two names are reserved: "intent-submit" (transform/cancel an
+// outgoing optimistic intent before OptimisticClient) and "inbound-event" (observe a confirmed
+// event as applied). No core operation runs either pipeline: WorldSession.dispatchIntent and
+// WorldSession's command handling never call MiddlewareChain.run, so a registered middleware
+// executes only when a caller runs the chain itself.
 // A middleware that omits next() short-circuits the remainder of the chain.
-/** The two v1 pipeline names — see the module note for what each observes. */
+/** The two reserved pipeline names. No core operation runs either one; see the module note. */
 export type PipelineName = "intent-submit" | "inbound-event";
 /** A next()-style handler; omitting the `next()` call short-circuits the remainder of the chain. */
 export type Middleware<C> = (ctx: C, next: () => Promise<void>) => Promise<void>;

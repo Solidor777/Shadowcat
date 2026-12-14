@@ -129,7 +129,8 @@ export interface ModuleContext {
      * @returns `true` iff a service is currently provided under `name`. */
     has(name: string): boolean;
   };
-  /** Registers middleware into a pipeline, stamped with this module's id.
+  /** Registers middleware into a pipeline, stamped with this module's id. No core operation runs
+   * a pipeline, so a registered middleware does not see document writes or confirmed events.
    * @param pipeline The pipeline name to register into.
    * @param mw The middleware to register. */
   use<C>(pipeline: PipelineName, mw: Middleware<C>): void;
