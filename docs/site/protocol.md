@@ -189,7 +189,7 @@ handler runs (a bad path id, query or body) gets the framework's plain-text refu
 | Route | Who may call | Request | Answer |
 |---|---|---|---|
 | `GET /api/worlds/{id}/documents` | A member of the world; each document is returned only if the caller may read it | Query `type` (required): one `doc_type` | `200`, an array of documents |
-| `POST /api/worlds/{id}/documents` | A member of the world, within the caller's permissions for the new document | A whole document as the JSON body | `200`, the `Command` the write made |
+| `POST /api/worlds/{id}/documents` | A member of the world, within the caller's permissions for the new document | A whole document as the JSON body. Required fields: `id`, `scope` (`{ "kind": "world", "world_id": <the path id> }`), `doc_type`, `schema_version`, `system`, `created_at`, `updated_at`. The rest (`name`, `source`, `base`, `owner`, `permissions`, `embedded`, `parent_id`, `engine`) may be left out. A field the document does not define is refused | `200`, the `Command` the write made |
 | `GET /api/documents/{id}` | A member who may read the document | none | `200`, one document |
 | `PATCH /api/documents/{id}` | A member who may write the touched fields | `{ "changes": [...] }`, each change a `WireFieldChange` (`path`, `old`, `new`, optional `remove`) | `200`, the `Command` |
 | `DELETE /api/documents/{id}` | A member who may delete the document | none | `200`, the `Command` |
@@ -197,29 +197,31 @@ handler runs (a bad path id, query or body) gets the framework's plain-text refu
 A server admin is treated as the world's GM. The `by id` routes find the world from the
 document, so the caller never names it.
 
-A write goes through the same path as an `intent`. It makes the same `event`, passes the
+A write goes through the same write path as an `intent`. It makes the same `event`, passes the
 same permission, OCC (pre-image) and schema checks, and is broadcast to the room like
-any other write. The `event` that reaches the caller's socket has a null `intent_id`,
-because no intent caused it. Every answer is filtered for the caller exactly like an
-event: a list or a single document has the fields the caller may not see stripped, and a
-write's `Command` comes back with the same per-recipient filtering. A listed document the
-caller may not read is left out, not refused. Chat `message` documents cannot be written
-here (403); they are made only by the chat send path.
+any other write. One check differs: the session pause refuses some intents sent over the
+socket (token moves, combat), but no HTTP write is checked against it, so a paused session
+does not stop these routes. The `event` that reaches the caller's socket has a null
+`intent_id`, because no intent caused it. Reads omit what the caller may not see. A list
+leaves out a document the caller may not read, and a single document has the fields the
+caller may not see stripped. A write's `Command` comes back with the same per-recipient
+filtering an `event` gets. Chat `message` documents cannot be written here (403); they
+are made only by the chat send path.
 
 Status codes:
 
 | Code | Returned when |
 |---|---|
 | `200` | The read or write succeeded. |
-| `400` | A path id is not a UUID, the query has no `type`, or the body is not valid JSON (all refused by the framework before the handler runs). A write also gets `400` when an operation cannot be applied or a document validator faulted. |
+| `400` | A path id is not a UUID, the query has no `type`, or the body is not valid JSON (all refused by the framework before the handler runs). A write also gets `400` when an operation cannot be applied (for example a `POST` whose `scope` does not name the world in the path: "document scope does not match the command's world") or a document validator faulted. |
 | `401` | There is no valid session. |
-| `403` | `GET` or `POST` on a world route by a user who is not a member of that world. A write the caller's role or capabilities do not allow, including a player writing a document or field they may not. A message document. |
-| `404` | On a by-id route: the document does not exist, is a compendium document, the caller is not a member of its world, or (for `GET`) the caller may not read it. A missing and a forbidden document look the same, so existence stays hidden. `POST`: the world's room cannot be opened. |
-| `409` | A `PATCH` whose `old` no longer matches the stored value, or a write that breaks a uniqueness rule such as a second singleton document. |
+| `403` | `GET` or `POST` on a world route by a user who is not a member of that world. A write the caller's role or capabilities do not allow, including `PATCH` or `DELETE` by a member who may read the document but not write it. A message document. |
+| `404` | On a by-id route: the document does not exist, is a compendium document, or the caller is not a member of its world; `GET` also answers it when a member may not read the document. In those cases a missing and a forbidden document look the same, so existence stays hidden. A member who may read but not write gets `403` on `PATCH` and `DELETE`, not `404`. `POST` answers `404` only for a server admin naming a world that does not exist or is being deleted; a non-member gets `403`. The admin's list `GET` for such a world answers `200` with an empty list. |
+| `409` | A `PATCH` whose `old` no longer matches the stored value. A `POST` whose `id` already exists. A write that breaks a uniqueness rule, such as a second singleton document in the world or a second active combat on a scene. A write that names a document or descendant that is missing. |
 | `413` | A request body over the server's default body limit. |
 | `415` | A body that is not sent as `application/json`. |
 | `422` | The body is JSON but does not fit a document or a `changes` list, or the write is semantically refused: a bad field path, an oversize payload, an invalid `engine` body, or a `system` body that breaks the world's declared schema. |
-| `500` | A server fault, or a stored document redaction cannot classify. The detail is logged, never returned. |
+| `500` | A server fault, or (`GET` by id only) a stored document redaction cannot classify; the list omits such a document instead. The detail is logged, never returned. |
 
 ## Search
 
