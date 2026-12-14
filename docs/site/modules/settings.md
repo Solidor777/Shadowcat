@@ -38,7 +38,7 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
 |---|---|---|---|
 | `settings:panel` | `shadowcat.panel` | `Settings` | order 6, group `settings`, icon `settings`, labelKey `settings.userTab` ("User Settings"), launcher-closed |
 | `settings:modules` | `shadowcat.panel` | `ModulesPanel` | order 8, group `settings`, icon `modules`, labelKey `settings.modulesTab`, **gmOnly**, launcher-closed |
-| `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title`, category `keys` |
+| `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title`, category `keys`; a row whose key another shortcut also holds shows an "Also used by" line naming it (information only, nothing is blocked) |
 | `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly`, category `server` |
 | `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly`, category `server` |
 | `settings:tour` | `shadowcat.tour` | none | tour `settings.intro`, manual (replay only; anchors `settings.panel`, `settings.language`) |
@@ -108,7 +108,7 @@ forwarding**. Its toggle asks the server to open the game port on the home
 router; the toggle is disabled, with a note, when the server configuration
 fixes the setting (`port_forward`). The section shows the current state, the
 protocol that worked, the external address and the lease, and has a Refresh
-button; a standing note beside the toggle warns that turning it on opens the
+button. When a mapping fails, a line under the state gives the reason in plain words (no router address found, no answer, refused, and so on); a reason the client has no text for shows the server's own sentence, and the loopback and non-public states show no extra line because the state line already says it. A standing note beside the toggle warns that turning it on opens the
 server's port to the whole internet. See [Automatic port forwarding](/guides/hosting#automatic-port-forwarding).
 
 ## Contracts & seams

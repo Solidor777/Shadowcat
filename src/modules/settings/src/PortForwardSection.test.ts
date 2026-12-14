@@ -92,13 +92,35 @@ describe("PortForwardSection", () => {
     expect(container.textContent).toContain("settings.portForward.lease");
   });
 
-  it("shows the server's detail sentence for a failure", async () => {
+  it("shows the translated text for a known reason and not the server's detail", async () => {
     const core = await import("@shadowcat/core");
     vi.mocked(core.getPortMapStatus).mockResolvedValue(
       status({ enabled: true, state: "failed", reason: "no_gateway", detail: "No router answered." }) as never,
     );
+    const { container } = render(PortForwardSection, { context: setAppContextForTest({ serverRole: "admin" }) });
+    expect(await screen.findByText("settings.portForward.reason.no_gateway")).toBeTruthy();
+    expect(container.textContent).not.toContain("No router answered.");
+  });
+
+  it("shows the server's detail for a reason it has no text for", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.getPortMapStatus).mockResolvedValue(
+      status({ enabled: true, state: "failed", reason: "brand_new", detail: "Something new." }) as never,
+    );
     render(PortForwardSection, { context: setAppContextForTest({ serverRole: "admin" }) });
-    expect(await screen.findByText("No router answered.")).toBeTruthy();
+    expect(await screen.findByText("Something new.")).toBeTruthy();
+  });
+
+  it.each(["mapped_not_public", "unreachable_bind"])("shows no second line for %s", async (reason) => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.getPortMapStatus).mockResolvedValue(
+      status({ enabled: true, state: reason, reason, detail: "Server sentence." }) as never,
+    );
+    const { container } = render(PortForwardSection, { context: setAppContextForTest({ serverRole: "admin" }) });
+    await screen.findByRole("status");
+    expect(container.querySelector(".hint.reason")).toBeNull();
+    expect(container.textContent).not.toContain("Server sentence.");
+    expect(container.textContent).not.toContain("settings.portForward.reason.");
   });
 
   it("reports a failed toggle and keeps the prior status", async () => {

@@ -58,6 +58,42 @@ describe("KeybindingsSection", () => {
     expect(container.querySelector(".row")?.getAttribute("title")).toBe("example");
   });
 
+  /** Renders the section over two bindings on the given combos (null = unbound); the translator formats the conflict line. */
+  function renderPair(a: string, b: string): { container: HTMLElement } {
+    const target = new EventTarget();
+    controller = new KeybindingsController(new HookBus(silentLogger), target);
+    controller.register("example", "one", { defaultCombo: a, labelKey: "example.one", action: () => {} });
+    controller.register("example", "two", { defaultCombo: b, labelKey: "example.two", action: () => {} });
+    const keybindings = {
+      register: () => ({ dispose() {}, conflictsWith: null }),
+      rebind: (m: string, id: string, c: string | null) => controller!.rebind(m, id, c),
+      bindingsFor: (m: string) => controller!.bindingsFor(m),
+      allBindings: () => controller!.allBindings(),
+      subscribe: (l: () => void) => controller!.subscribe(l),
+    };
+    const t = ((k: string, p?: Record<string, unknown>) =>
+      k === "settings.keybindings.conflict" ? `Also used by ${String(p?.names)}` : k) as typeof realT;
+    const { container } = render(KeybindingsSection, { props: { keybindings }, context: setAppContextForTest({ t }) });
+    return { container };
+  }
+
+  it("two shortcuts on one key each name the other, and rebinding one removes both lines", async () => {
+    const { container } = renderPair("KeyK", "KeyK");
+    const lines = () => Array.from(container.querySelectorAll(".conflict")).map((e) => e.textContent);
+    expect(lines()).toEqual(["Also used by example.two", "Also used by example.one"]);
+    controller!.rebind("example", "two", "KeyL");
+    await tick();
+    expect(lines()).toEqual([]);
+  });
+
+  it("two shortcuts without a key show no conflict line", async () => {
+    const { container } = renderPair("KeyK", "KeyL");
+    controller!.rebind("example", "one", null);
+    controller!.rebind("example", "two", null);
+    await tick();
+    expect(container.querySelector(".conflict")).toBeNull();
+  });
+
   it("labels a Backquote binding through the real en catalog", () => {
     const { container } = renderSection("Backquote", realT);
     expect(container.querySelector("kbd.keycap")?.textContent).toBe("`");

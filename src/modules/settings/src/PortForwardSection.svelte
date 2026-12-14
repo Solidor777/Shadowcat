@@ -8,6 +8,20 @@
   // settings-section contract, so the host supplies the heading.
   const { t, serverRole } = getAppContext();
 
+  /** Failure reasons that have translated text; a reason outside this set shows the server's `detail`. The
+   * `mapped_not_public` and `unreachable_bind` reasons are absent because the state line already says it. */
+  const TRANSLATED_REASONS = new Set([
+    "no_gateway",
+    "no_response",
+    "refused",
+    "untrusted_endpoint",
+    "io_error",
+    "igd_error",
+    "not_listening",
+  ]);
+  /** Reasons whose state line already explains them, so no second line shows. */
+  const STATE_LINE_REASONS = new Set(["mapped_not_public", "unreachable_bind"]);
+
   let status = $state<PortMapStatus | null>(null);
   let loaded = $state(false);
   let busy = $state(false);
@@ -85,8 +99,10 @@
       <p class="state" role="status">
         {t(`settings.portForward.state.${status.state}`)}
       </p>
-      {#if status.detail}
-        <p class="hint">{status.detail}</p>
+      {#if status.reason && TRANSLATED_REASONS.has(status.reason)}
+        <p class="hint reason">{t(`settings.portForward.reason.${status.reason}`)}</p>
+      {:else if status.detail && !(status.reason && STATE_LINE_REASONS.has(status.reason))}
+        <p class="hint reason">{status.detail}</p>
       {/if}
       {#if status.protocol}
         <p class="meta">{t(`settings.portForward.protocol.${status.protocol}`)}</p>

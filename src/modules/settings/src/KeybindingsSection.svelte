@@ -23,6 +23,24 @@
     return keybindings.allBindings();
   });
 
+  /**
+   * The names of the other bindings that hold the same combo as `binding`; empty when it is unbound
+   * or alone on its key. Informational only: two bindings may share a key when each acts in its own place.
+   * @param binding The row's binding.
+   * @returns The translated labels of the other bindings on the same combo.
+   * @example
+   * ```
+   * // private function; not part of the public API — called once per row
+   * const names = sharedWith(bindings[0]);
+   * ```
+   */
+  function sharedWith(binding: (typeof bindings)[number]): string[] {
+    if (binding.combo === null) return [];
+    return bindings
+      .filter((o) => o.combo === binding.combo && !(o.moduleId === binding.moduleId && o.bindingId === binding.bindingId))
+      .map((o) => t(o.labelKey));
+  }
+
   /** The binding whose next keystroke is being captured, or `null` when no capture is armed. */
   let capturing = $state<{
     /** The binding's module id. */
@@ -96,6 +114,7 @@
 <div class="keybindings">
   {#each bindings as binding (`${binding.moduleId}:${binding.bindingId}`)}
     {@const name = t(binding.labelKey)}
+    {@const shared = sharedWith(binding)}
     <div class="row" title={binding.moduleId}>
       <span class="name">{name}</span>
       <span class="combo">
@@ -131,6 +150,9 @@
           </button>
         {/if}
       </span>
+      {#if shared.length > 0}
+        <span class="conflict">{t("settings.keybindings.conflict", { names: shared.join(", ") })}</span>
+      {/if}
     </div>
   {:else}
     <p>{t("settings.keybindings.empty")}</p>
@@ -150,6 +172,11 @@
   }
   .name {
     flex: 1 1 8rem;
+  }
+  .conflict {
+    flex-basis: 100%;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
   .actions {
     display: flex;
