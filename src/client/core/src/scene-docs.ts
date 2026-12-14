@@ -1,7 +1,7 @@
 // Client-owned scene-entity doc builders + pure resolvers over the three-band document shape
 // (envelope(+name) + engine? + system). The per-doc-type ENGINE bodies are ts-rs-generated from
 // the server's `data/engine` structs (`@shadowcat/types`) and server-validated at ingress
-// (`validate_engine`), never a client-owned interpretation of an opaque `system` blob. Only
+// (`normalize_engine_opt`), never a client-owned interpretation of an opaque `system` blob. Only
 // genuinely game-system-owned shapes (`item`) and client-only resolution helpers are defined here.
 export type { WireDocument } from "./wire";
 import { randomUuid } from "./uuid";

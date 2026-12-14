@@ -1160,7 +1160,7 @@ pub struct ActorEngine {
     /// `TokenEngine.w`/`h`, which are the token's rendered box in scene units.
     pub size: Size,
     /// "square" | "circle"; a `String`, not a Rust enum. `shape_literal_set_deserializes` checks
-    /// that both literals pass `validate_engine`.
+    /// that both literals pass `normalize_engine_opt`.
     pub shape: String,
     /// The client's `ActorEngine.faction: string | null`. INVARIANT: `Option<T>`
     /// always accepts a missing key as `None` (serde special-cases `Option`

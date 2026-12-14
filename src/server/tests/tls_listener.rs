@@ -522,9 +522,15 @@ async fn graceful_shutdown_releases_the_port_with_a_live_tls_connection() {
     };
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(async move {
-        shadowcat::http::serve(l, state, async {
-            let _ = rx.await;
-        })
+        let limits = shadowcat::http::conn_serve::ConnLimits::for_config(&state.config);
+        shadowcat::http::serve_with(
+            l,
+            state,
+            async {
+                let _ = rx.await;
+            },
+            limits,
+        )
         .await
     });
     // A live TLS connection that has completed a request/response on keep-alive.

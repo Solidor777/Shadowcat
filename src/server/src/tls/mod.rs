@@ -267,8 +267,11 @@ pub struct TlsStatus {
 /// # Examples
 ///
 /// ```
+/// use shadowcat::tls::resolver::PeerScope;
+///
 /// let rt = shadowcat::tls::TlsRuntime::disabled();
-/// assert!(rt.admin_status().fingerprint.is_none());
+/// let admin = rt.admin_status_for(PeerScope::Lan, time::OffsetDateTime::now_utc());
+/// assert!(admin.fingerprint.is_none());
 /// ```
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export, export_to = "../../types/generated/")]
@@ -646,38 +649,10 @@ impl TlsRuntime {
         }
     }
 
-    /// The admin-only status: [`TlsRuntime::status`] plus fingerprints, expiry and diagnostics.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let rt = shadowcat::tls::TlsRuntime::start(&shadowcat::config::Config {
-    ///     db: "sqlite::memory:".into(),
-    ///     ..Default::default()
-    /// });
-    /// let admin = rt.admin_status();
-    /// assert_eq!(admin.fingerprint, admin.fallback_fingerprint);
-    /// ```
-    pub fn admin_status(&self) -> TlsAdminStatus {
-        self.admin_status_at(OffsetDateTime::now_utc())
-    }
-
-    /// [`TlsRuntime::admin_status`] evaluated at `now` (see [`TlsRuntime::status_at`]): the
+    /// The admin-only status: [`TlsRuntime::status`] plus fingerprints, expiry and diagnostics, as
+    /// seen at `now` (see [`TlsRuntime::status_at`]) by an admin whose connection has `scope`: the
     /// fingerprint and expiry are those of the certificate a named connection would actually
-    /// receive at `now`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let rt = shadowcat::tls::TlsRuntime::disabled();
-    /// assert!(rt.admin_status_at(time::OffsetDateTime::now_utc()).fingerprint.is_none());
-    /// ```
-    pub fn admin_status_at(&self, now: OffsetDateTime) -> TlsAdminStatus {
-        self.admin_status_for(PeerScope::Lan, now)
-    }
-
-    /// [`TlsRuntime::admin_status_at`] for an admin whose connection has `scope`: the
-    /// self-signed certificate it reports (`fallback_fingerprint`, and `fingerprint` when no
+    /// receive at `now`; the self-signed certificate it reports (`fallback_fingerprint`, and `fingerprint` when no
     /// operator certificate is loaded) is the one [`Snapshot::self_signed_for`] gives that
     /// scope, so a host-machine admin is told about the certificate the admin's own browser
     /// received.

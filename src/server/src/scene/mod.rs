@@ -80,7 +80,7 @@ pub enum LightMode {
     /// an `ambient_light` region darkens/brightens/overrides its cells even here.
     GlobalIllumination,
     /// Ambient environment level + per-light contributions, sampled per cell
-    /// by `lighting::cell_illumination`.
+    /// by `lighting::cell_illumination_from`.
     EnvironmentLight,
 }
 
@@ -213,7 +213,7 @@ pub struct ResolvedScene {
     pub light_mode: LightMode,
     /// Environment ambient color, packed `0xRRGGBB` (`parse_hex_color`).
     pub env_color: u32,
-    /// Environment ambient intensity level fed to `cell_illumination`.
+    /// Environment ambient intensity level fed to `cell_illumination_from`.
     pub env_intensity: f64,
     /// Resolved movement gate mode (see `MovementRestriction`).
     pub movement_restriction: MovementRestriction,
@@ -691,7 +691,7 @@ impl RecipientSight {
                 rotation: sample.rotation.unwrap_or(0.0),
             },
             // The sample's own occluder; a sample carrying none composes as an unoccluded light,
-            // exactly as `cell_illumination` reads an empty occluder for a committed light.
+            // exactly as `cell_illumination_from` reads an empty occluder for a committed light.
             occluder: sample
                 .polygons
                 .first()
@@ -1554,15 +1554,10 @@ impl SceneEcs {
     pub fn world_settings_doc(&self) -> Option<&Document> {
         self.world_settings.as_ref()
     }
-    /// The `system-defaults` singleton, or `None` (resolvers fall through to the engine literal).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let ecs = shadowcat::scene::SceneEcs::new();
-    /// assert!(ecs.system_defaults_doc().is_none());
-    /// ```
-    pub fn system_defaults_doc(&self) -> Option<&Document> {
+    /// The `system-defaults` singleton, or `None` (resolvers fall through to the engine literal). Test-only: no
+    /// production code reads the raw document.
+    #[cfg(test)]
+    pub(crate) fn system_defaults_doc(&self) -> Option<&Document> {
         self.system_defaults.as_ref()
     }
     /// The `resource-registry` singleton's parsed engine, or `None` (absent,
@@ -1592,26 +1587,16 @@ impl SceneEcs {
         let doc = self.faction_registry.as_ref()?;
         self.engine_as_cached::<eng::FactionRegistryEngine>(doc.id, doc)
     }
-    /// The `vision-modes` singleton, or `None` (seed modes apply).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let ecs = shadowcat::scene::SceneEcs::new();
-    /// assert!(ecs.vision_modes_doc().is_none());
-    /// ```
-    pub fn vision_modes_doc(&self) -> Option<&Document> {
+    /// The `vision-modes` singleton, or `None` (seed modes apply). Test-only: no
+    /// production code reads the raw document.
+    #[cfg(test)]
+    pub(crate) fn vision_modes_doc(&self) -> Option<&Document> {
         self.vision_modes.as_ref()
     }
-    /// The `light-gradation` singleton, or `None` (built-in bands apply).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let ecs = shadowcat::scene::SceneEcs::new();
-    /// assert!(ecs.gradation_doc().is_none());
-    /// ```
-    pub fn gradation_doc(&self) -> Option<&Document> {
+    /// The `light-gradation` singleton, or `None` (built-in bands apply). Test-only: no
+    /// production code reads the raw document.
+    #[cfg(test)]
+    pub(crate) fn gradation_doc(&self) -> Option<&Document> {
         self.gradation.as_ref()
     }
 
@@ -2212,7 +2197,9 @@ impl SceneEcs {
         out
     }
 
-    /// Count of hydrated scene entities. Feeds the debug-only `"identity"` channel's payload.
+    /// Count of hydrated scene entities. Feeds the debug-only `"identity"` channel's payload;
+    /// compiled under the same gate as that channel (`compute_derived`'s `"identity"` arm) and for
+    /// tests.
     ///
     /// # Examples
     ///
@@ -2220,6 +2207,7 @@ impl SceneEcs {
     /// let ecs = shadowcat::scene::SceneEcs::new();
     /// assert_eq!(ecs.entity_count(), 0);
     /// ```
+    #[cfg(any(test, debug_assertions))]
     pub fn entity_count(&self) -> usize {
         self.index.len()
     }

@@ -3721,7 +3721,8 @@ async fn serve_honours_the_configured_egress_window() {
         ..Config::default()
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let outcome = tokio::spawn(serve(listener, state, async {})).await;
+    let limits = conn_serve::ConnLimits::for_config(&state.config);
+    let outcome = tokio::spawn(serve_with(listener, state, async {}, limits)).await;
     let err = outcome.expect_err("serve ran on a window other than the configured one");
     assert!(err.is_panic(), "{err:?}");
 }

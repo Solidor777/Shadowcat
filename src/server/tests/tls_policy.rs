@@ -14,11 +14,16 @@ use shadowcat::tls::selfsigned::{
     load_or_generate, regen_reason, CertGenerator, Generated, InterfaceInfo, RcgenGenerator,
     RegenReason, SanSet, SanSources, CERT_FILE, KEY_FILE,
 };
-use shadowcat::tls::{Selected, TlsError, TlsRuntime, TlsSource};
+use shadowcat::tls::{Selected, TlsAdminStatus, TlsError, TlsRuntime, TlsSource};
 use time::{Duration, OffsetDateTime};
 
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
+}
+
+/// The admin status as a LAN-scoped admin sees it, at the current time.
+fn lan_status(rt: &TlsRuntime) -> TlsAdminStatus {
+    rt.admin_status_for(PeerScope::Lan, now())
 }
 
 /// A trash that removes outright: the policy tests never inspect trashed files.
@@ -881,7 +886,7 @@ fn defaults_serve_an_in_memory_self_signed_certificate() {
     assert!(status.enabled);
     assert_eq!(status.source, Some(TlsSource::SelfSigned));
     assert_eq!(status.alpn, vec!["h2".to_string(), "http/1.1".to_string()]);
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert_eq!(admin.fingerprint, admin.fallback_fingerprint);
     assert!(admin.degraded_from.is_none());
 }
@@ -915,7 +920,7 @@ fn valid_operator_pem_becomes_the_primary_source() {
         .https_origins
         .contains(&"https://game.example:31234".to_string()));
     assert!(!status.https_origins.iter().any(|o| o.contains('*')));
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert_eq!(admin.fingerprint.as_deref(), Some(g.loaded.fingerprint()));
     assert_ne!(admin.fingerprint, admin.fallback_fingerprint);
 }
@@ -932,7 +937,7 @@ fn expired_pem_at_boot_degrades_to_self_signed_and_says_so() {
     });
     assert!(rt.status().enabled);
     assert_eq!(rt.status().source, Some(TlsSource::SelfSigned));
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert_eq!(admin.degraded_from, Some(TlsSource::Operator));
     assert!(admin.last_error.is_some());
 }
@@ -950,7 +955,7 @@ fn garbage_pem_at_boot_degrades() {
         ..memory_config()
     });
     assert_eq!(rt.status().source, Some(TlsSource::SelfSigned));
-    assert_eq!(rt.admin_status().degraded_from, Some(TlsSource::Operator));
+    assert_eq!(lan_status(&rt).degraded_from, Some(TlsSource::Operator));
 }
 
 #[test]
@@ -968,7 +973,7 @@ fn unwritable_tls_dir_falls_back_to_an_in_memory_certificate() {
         "TLS stays up on an in-memory certificate"
     );
     assert_eq!(rt.status().source, Some(TlsSource::SelfSigned));
-    assert!(rt.admin_status().last_error.is_some());
+    assert!(lan_status(&rt).last_error.is_some());
 }
 
 #[test]
@@ -981,7 +986,7 @@ fn forced_generation_failure_disables_tls_only() {
     );
     assert!(rt.resolver().is_none());
     assert!(!rt.status().enabled);
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert!(admin
         .last_error
         .unwrap()
@@ -1000,7 +1005,7 @@ fn unreadable_acme_ca_root_degrades_acme_and_reports_it() {
     });
     assert!(rt.status().enabled);
     assert_eq!(rt.status().source, Some(TlsSource::SelfSigned));
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert_eq!(admin.degraded_from, Some(TlsSource::Acme));
     assert!(admin.last_error.unwrap().contains("acme_ca_root"));
 }
@@ -1072,7 +1077,7 @@ fn pem_reload_swaps_on_change_and_keeps_the_previous_certificate_on_failure() {
         SanSources::default(),
         t,
     );
-    let fp = |rt: &TlsRuntime| rt.admin_status().fingerprint.unwrap();
+    let fp = |rt: &TlsRuntime| lan_status(rt).fingerprint.unwrap();
     assert_eq!(fp(&rt), first.loaded.fingerprint());
 
     // A new certificate lands with a later mtime: reloaded.
@@ -1083,14 +1088,14 @@ fn pem_reload_swaps_on_change_and_keeps_the_previous_certificate_on_failure() {
     bump_mtime(&paths.key, 10);
     rt.maintenance_tick(t + Duration::seconds(60));
     assert_eq!(fp(&rt), second.loaded.fingerprint());
-    assert!(rt.admin_status().degraded_from.is_none());
+    assert!(lan_status(&rt).degraded_from.is_none());
 
     // A broken replacement keeps the previous good certificate and records the error.
     std::fs::write(&paths.cert, "garbage").unwrap();
     bump_mtime(&paths.cert, 20);
     rt.maintenance_tick(t + Duration::seconds(120));
     assert_eq!(fp(&rt), second.loaded.fingerprint());
-    assert!(rt.admin_status().last_error.is_some());
+    assert!(lan_status(&rt).last_error.is_some());
 }
 
 /// Sets `path`'s modification time `secs` seconds past the epoch-relative base, so a test never
@@ -1141,13 +1146,13 @@ fn daily_check_regenerates_a_near_expiry_self_signed_certificate_and_swaps_it() 
         SanSources::default(),
         t,
     );
-    let before = rt.admin_status().fallback_fingerprint.unwrap();
+    let before = lan_status(&rt).fallback_fingerprint.unwrap();
     // Within a day of the last check nothing runs, whatever the clock says.
     rt.maintenance_tick(t + Duration::hours(1));
-    assert_eq!(rt.admin_status().fallback_fingerprint.unwrap(), before);
+    assert_eq!(lan_status(&rt).fallback_fingerprint.unwrap(), before);
     // A day later, inside the renewal window: regenerated and hot-swapped.
     rt.maintenance_tick(t + Duration::days(370));
-    let after = rt.admin_status().fallback_fingerprint.unwrap();
+    let after = lan_status(&rt).fallback_fingerprint.unwrap();
     assert_ne!(before, after);
 }
 
@@ -1182,7 +1187,9 @@ fn status_reports_the_certificate_actually_served_once_the_operator_certificate_
     let live = rt.status_at(t);
     assert_eq!(live.source, Some(TlsSource::Operator));
     assert_eq!(
-        rt.admin_status_at(t).fingerprint.as_deref(),
+        rt.admin_status_for(PeerScope::Lan, t)
+            .fingerprint
+            .as_deref(),
         Some(g.loaded.fingerprint())
     );
     let later = OffsetDateTime::from_unix_timestamp(g.loaded.not_after() + 5).unwrap();
@@ -1194,7 +1201,7 @@ fn status_reports_the_certificate_actually_served_once_the_operator_certificate_
             .contains(&"https://game.example:31234".to_string()),
         "an expired certificate's names are no longer published"
     );
-    let admin = rt.admin_status_at(later);
+    let admin = rt.admin_status_for(PeerScope::Lan, later);
     assert_eq!(admin.fingerprint, admin.fallback_fingerprint);
     assert_ne!(admin.fingerprint.as_deref(), Some(g.loaded.fingerprint()));
 }
@@ -1304,13 +1311,13 @@ fn a_failed_persist_during_regeneration_is_recorded_as_the_last_error() {
         SanSources::default(),
         t,
     );
-    assert!(rt.admin_status().last_error.is_none());
-    let before = rt.admin_status().fallback_fingerprint.unwrap();
+    assert!(lan_status(&rt).last_error.is_none());
+    let before = lan_status(&rt).fallback_fingerprint.unwrap();
     // The directory becomes unusable: a regular file now occupies its path.
     std::fs::rename(&dir, base.path().join("tls-moved")).unwrap();
     std::fs::write(&dir, b"not a directory").unwrap();
     rt.maintenance_tick(t + Duration::days(370));
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert_ne!(
         admin.fallback_fingerprint.unwrap(),
         before,
@@ -1331,7 +1338,7 @@ fn start_logs_the_source_and_fallback_fingerprints_at_info() {
         runtime = Some(operator_runtime(dir.path(), &["game.example"], |_| {}, t));
     });
     let (rt, g) = runtime.unwrap();
-    let admin = rt.admin_status();
+    let admin = lan_status(&rt);
     assert!(log.contains("INFO"), "{log}");
     assert!(
         log.contains(g.loaded.fingerprint()),
@@ -1394,10 +1401,10 @@ fn a_self_signed_regeneration_logs_the_new_fingerprint() {
         SanSources::default(),
         t,
     );
-    let before = rt.admin_status().fallback_fingerprint.unwrap();
+    let before = lan_status(&rt).fallback_fingerprint.unwrap();
     let log =
         shadowcat_test_support::logs::capture_info(|| rt.maintenance_tick(t + Duration::days(370)));
-    let after = rt.admin_status().fallback_fingerprint.unwrap();
+    let after = lan_status(&rt).fallback_fingerprint.unwrap();
     assert_ne!(before, after);
     assert!(log.contains("regenerated") && log.contains(&after), "{log}");
 }

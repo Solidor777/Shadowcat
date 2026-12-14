@@ -61,7 +61,7 @@ visual: TokenVisual,
 size: Size, 
 /**
  * "square" | "circle"; a `String`, not a Rust enum. `shape_literal_set_deserializes` checks
- * that both literals pass `validate_engine`.
+ * that both literals pass `normalize_engine_opt`.
  */
 shape: string, 
 /**

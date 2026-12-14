@@ -204,37 +204,22 @@ pub fn is_engine_doc_type(doc_type: &str) -> bool {
 
 /// `Ok(())` iff `engine` is valid for `doc_type`: engine doc types must carry
 /// a body that deserializes into their struct (`deny_unknown_fields`); every
-/// other doc type must carry no `engine` at all.
-///
-/// # Examples
-///
-/// ```
-/// use shadowcat::data::engine::validate_engine;
-///
-/// let body = serde_json::json!({ "factions": {} });
-/// assert!(validate_engine("faction-registry", Some(&body)).is_ok());
-///
-/// // deny_unknown_fields: an unknown key is rejected, fail-closed.
-/// let smuggled = serde_json::json!({ "factions": {}, "extra": 1 });
-/// assert!(validate_engine("faction-registry", Some(&smuggled)).is_err());
-///
-/// // The gate cuts both ways: non-engine types must carry NO engine band...
-/// assert!(validate_engine("item", Some(&body)).is_err());
-/// // ...and engine types must carry one.
-/// assert!(validate_engine("faction-registry", None).is_err());
-/// ```
-pub fn validate_engine(
+/// other doc type must carry no `engine` at all. Test-only: production validates through
+/// `normalize_engine_opt`, which this discards the output of.
+#[cfg(test)]
+pub(crate) fn validate_engine(
     doc_type: &str,
     engine: Option<&serde_json::Value>,
 ) -> Result<(), DataError> {
     normalize_engine_opt(doc_type, engine).map(|_| ())
 }
 
-/// Validate `engine` for `doc_type` (same contract as `validate_engine`) and
+/// Validate `engine` for `doc_type` (`Ok` iff engine doc types carry a body that deserializes
+/// into their struct, and every other doc type carries none) and
 /// return the RE-SERIALIZED validated engine (`None` for non-engine doc
 /// types), rather than validating the raw input in place. Single source of
-/// truth for the doc_type -> struct dispatch table; `validate_engine` and
-/// `data::validation::validate_engine_tree` both build on this.
+/// truth for the doc_type -> struct dispatch table; `data::validation::validate_engine_tree`
+/// builds on this.
 ///
 /// # Examples
 ///

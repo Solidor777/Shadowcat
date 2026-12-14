@@ -3,7 +3,7 @@
 //! either side fails the other.
 
 use serde_json::{json, Value};
-use shadowcat::data::engine::{validate_engine, MAX_PROXIMITY_CELLS};
+use shadowcat::data::engine::{normalize_engine_opt, MAX_PROXIMITY_CELLS};
 
 /// The shared fixture the client test reads too.
 fn fixture() -> Value {
@@ -28,13 +28,13 @@ fn samples(entry: &Value, key: &str) -> Vec<f64> {
 fn assert_agrees(label: &str, doc_type: &str, entry: &Value, body: impl Fn(f64) -> Value) {
     for v in samples(entry, "accepted") {
         assert!(
-            validate_engine(doc_type, Some(&body(v))).is_ok(),
+            normalize_engine_opt(doc_type, Some(&body(v))).is_ok(),
             "{label} {v} must be accepted"
         );
     }
     for v in samples(entry, "rejected") {
         assert!(
-            validate_engine(doc_type, Some(&body(v))).is_err(),
+            normalize_engine_opt(doc_type, Some(&body(v))).is_err(),
             "{label} {v} must be refused"
         );
     }

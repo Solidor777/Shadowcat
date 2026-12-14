@@ -20,6 +20,7 @@ pub const MAX_AST_NODES: usize = 256;
 pub const MAX_PARSE_DEPTH: usize = 32;
 /// Maximum distinct keys visited during graph resolution, charged once per
 /// key at first discovery.
+#[cfg(test)]
 pub const MAX_GRAPH_VISITS: usize = 2048;
 
 /// Which failure category occurred. Serialized as the client's kebab-case

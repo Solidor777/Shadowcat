@@ -479,61 +479,9 @@ pub(crate) fn session_wait(
 }
 
 /// Serve `state`'s router over `source` until `shutdown_fut` resolves, then return — the
-/// testable core of the `shadowcat` binary's normal (non-backup/restore) startup path. Runs on
-/// [`conn_serve::ConnLimits::for_config`] of `state.config`, the same derivation the binary uses,
-/// so the configured `egress_window_secs` applies; [`serve_with`] takes the limits.
-///
-/// # Errors
-///
-/// Returns an error when the serve loop ended because `source` ended, not because `shutdown_fut`
-/// resolved: a server that can accept no more connections must exit non-zero so a supervisor
-/// restarts it.
-///
-/// # Examples
-///
-/// ```no_run
-/// # #[tokio::main] async fn main() {
-/// use std::sync::atomic::AtomicBool;
-/// use std::sync::Arc;
-/// use shadowcat::config::Config;
-/// use shadowcat::data::sqlite::SqliteRepository;
-/// use shadowcat::http::AppState;
-///
-/// let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
-/// let state = AppState {
-///     repo,
-///     config: Arc::new(Config::default()),
-///     setup_token: None,
-///     initialized: Arc::new(AtomicBool::new(false)),
-///     ws: shadowcat::ws::WsState::new(),
-///     upload_rate: Arc::new(shadowcat::http::assets::UploadRateLimiter::new()),
-///     uploads: Arc::new(shadowcat::http::assets::uploads::UploadSessions::new()),
-///     auth_throttle: Arc::new(shadowcat::http::throttle::AuthThrottle::new()),
-///     write_barrier: Arc::new(tokio::sync::RwLock::new(())),
-///     preview_fetch_locks: Arc::new(dashmap::DashMap::new()),
-///     file_permits: Arc::new(shadowcat::http::assets::permits::StreamedFilePermits::production()),
-///     tls: shadowcat::tls::TlsRuntime::disabled(),
-///     portmap: shadowcat::portmap::PortMapRuntime::disabled(),
-///     trash: std::sync::Arc::new(shadowcat::trash::Trash::new(std::env::temp_dir(), shadowcat::trash::TrashRetention::Disabled)),
-/// };
-/// let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-/// // A `shutdown_fut` that resolves immediately, for illustration only.
-/// shadowcat::http::serve(listener, state, async {}).await.unwrap();
-/// # }
-/// ```
-pub async fn serve<S>(
-    source: S,
-    state: AppState,
-    shutdown_fut: impl std::future::Future<Output = ()> + Send + 'static,
-) -> anyhow::Result<()>
-where
-    S: conn_serve::ConnSource,
-{
-    let limits = conn_serve::ConnLimits::for_config(&state.config);
-    serve_with(source, state, shutdown_fut, limits).await
-}
-
-/// [`serve`] with explicit connection `limits`.
+/// testable core of the `shadowcat` binary's normal (non-backup/restore) startup path, running on
+/// the explicit connection `limits` (the binary passes [`conn_serve::ConnLimits::for_config`] of
+/// `state.config`, so the configured `egress_window_secs` applies).
 ///
 /// The serve loop also stops when `WsState::trigger_shutdown` is called from inside the server
 /// (the admin restore route), exactly as when `shutdown_fut` resolves.

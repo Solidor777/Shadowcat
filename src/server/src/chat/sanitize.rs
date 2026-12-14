@@ -49,7 +49,7 @@ pub struct Sanitized {
 /// Enrich raw user input into a sanitized `Sanitized` under `policy`.
 /// INVARIANT: the ONLY producer of `Segment::Html`. `ammonia` is the single
 /// security boundary, crossed exactly once here. All-off => one `Text`
-/// segment (fail-closed baseline, identical to `plain_text_content`).
+/// segment (fail-closed baseline, identical to a single literal-text segment).
 pub fn sanitize(raw: &str, policy: &ChatContentPolicy) -> Sanitized {
     // `:shortcode:` -> unicode pre-pass, ahead of BOTH branches below, so
     // stored content is final and identical regardless of the markdown/html

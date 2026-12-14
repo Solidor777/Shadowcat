@@ -5,7 +5,7 @@
 //! and deletes it, and `WriteOrigin::AudioTransport` alone updates it. The guards live in
 //! `data::sqlite::authorize_create_intent`, `data::sqlite::authorize_update_access` and the delete
 //! arm of `SqliteRepository::apply_intent`, beside the `system-defaults`/`ConfigSeed` guards. They
-//! are not a `validate_engine`/`normalize_engine` rule, because those validators receive only the
+//! are not a `normalize_engine_opt`/`normalize_engine` rule, because those validators receive only the
 //! doc_type and the engine value, never the write origin.
 
 // Ratchet: every item in this module must carry a doc comment, enforced by

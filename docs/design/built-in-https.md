@@ -391,7 +391,7 @@ task paces its own accept errors.
     player), so 256 admits a large shared NAT while stopping one host from holding the server;
     neither is a configuration key.
   - Drain: a serve loop whose connection source ends (as opposed to a shutdown request) drains like
-    a shutdown and `http::serve` returns an error, so the process exits non-zero and a supervisor
+    a shutdown and `http::serve_with` returns an error, so the process exits non-zero and a supervisor
     restarts it. Both causes first run `serve_router`'s `on_drain` hook (`WsState::trigger_shutdown`,
     the single place sessions are told to close), because an HTTP/2 connection resolves only when its
     streams end and a WebSocket is one. The drain has ONE deadline, `ConnLimits::drain_timeout` (5 s,

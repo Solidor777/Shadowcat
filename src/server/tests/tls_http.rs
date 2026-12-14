@@ -611,7 +611,12 @@ async fn plain_http_health_and_login_survive_each_tls_degradation() {
     .await;
     assert_plain_http_serves(&h).await;
     assert_eq!(
-        h.tls.admin_status().degraded_from,
+        h.tls
+            .admin_status_for(
+                shadowcat::tls::resolver::PeerScope::Lan,
+                time::OffsetDateTime::now_utc(),
+            )
+            .degraded_from,
         Some(shadowcat::tls::TlsSource::Acme)
     );
 

@@ -2299,10 +2299,10 @@ fn a_hex_light_radius_is_measured_in_grid_steps() {
     // distances are the same 2.0 and 4.0 grid steps as the range fixture's; the divisor is the
     // only thing under test.
     //
-    // Discrimination: fails whenever `cell_illumination` receives the indexing scale, because
+    // Discrimination: fails whenever `cell_illumination_from` receives the indexing scale, because
     // 2 grid steps then read as 3.46 cells, which is inside neither radius by enough to clear
     // a normal token's floor, and the cell reports dark. Both masks are asserted because
-    // `cell_illumination` has two production callers — `player_lit_mask`'s per-cell closure
+    // `cell_illumination_from` has two production callers — `player_lit_mask`'s per-cell closure
     // and `point_qualifies` — and converting one without the other forks the gate from the
     // egress.
     let (ecs, user, scene) = hex_lit_scene();

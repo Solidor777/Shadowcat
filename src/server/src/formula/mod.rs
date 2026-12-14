@@ -1,7 +1,8 @@
 //! This module is the server side of the engine's formula language.
 //!
 //! It is an exact behavioural twin of the client's `@shadowcat/formula` package (lexer → parser →
-//! evaluator → dependency graph).
+//! evaluator → dependency graph). The dependency graph (`graph`) is compiled for the conformance
+//! and property tests only: no server code resolves a keyed graph of formulas.
 //!
 //! One conformance corpus, the `conformance` fixture of the client package, is read by both test
 //! suites, so a divergence fails on whichever side moved.
@@ -16,6 +17,7 @@
 
 pub(crate) mod chars;
 pub mod evaluate;
+#[cfg(test)]
 pub mod graph;
 pub mod lexer;
 pub mod parser;
@@ -29,11 +31,14 @@ mod proptests;
 mod tests;
 
 pub use evaluate::{evaluate, Resolve};
+#[cfg(test)]
 pub use graph::resolve_all;
 pub use parser::{parse, BinOp, Expr, FnName};
 pub use resolver::SystemLeafResolver;
 pub use template::resolve_notation_template;
+#[cfg(test)]
+pub use types::MAX_GRAPH_VISITS;
 pub use types::{
     FormulaError, FormulaErrorKind, FormulaValue, MAX_AST_NODES, MAX_FORMULA_LENGTH,
-    MAX_GRAPH_VISITS, MAX_PARSE_DEPTH,
+    MAX_PARSE_DEPTH,
 };

@@ -482,7 +482,7 @@ pub fn intent_msg(intent_n: u64, ops: serde_json::Value) -> Message {
 }
 
 /// A minimal valid `engine` body for `doc_type` (mirrors
-/// `data::engine::validate_engine`'s battery), `None` for a non-engine
+/// `data::engine::normalize_engine_opt`'s battery), `None` for a non-engine
 /// doc type. `system` above stays the opaque placeholder these fixtures
 /// pre-date the engine band with — the read-path re-root onto `engine` is
 /// later checkpoint work; this only satisfies the ingress gate.

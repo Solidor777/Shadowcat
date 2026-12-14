@@ -201,7 +201,7 @@ pub(crate) fn world_scoped_doc(world_id: Uuid, id: Uuid, doc_type: &str) -> Docu
 }
 
 /// A minimal valid `engine` body for `doc_type` (mirrors
-/// `data::engine::validate_engine`'s battery), `None` for a non-engine
+/// `data::engine::normalize_engine_opt`'s battery), `None` for a non-engine
 /// doc type. `system` bodies built by shared test helpers are opaque
 /// placeholders unrelated to `doc_type` (pre-dating the engine band) and
 /// stay untouched — the read-path re-root that consumes `engine` instead

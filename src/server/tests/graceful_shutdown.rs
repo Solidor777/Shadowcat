@@ -3,7 +3,7 @@
 //! `axum::serve(..) .with_graceful_shutdown(..)` resolves once ordinary HTTP connections drain, NOT
 //! once a live WebSocket connection's task has finished exiting -- `WebSocketUpgrade::on_upgrade`
 //! spawns that task detached from the hyper connection future that produced the 101 handshake. The
-//! test drives `shadowcat::http::serve` (the testable wrapper that adds a post-`axum::serve` drain
+//! test drives `shadowcat::http::serve_with` (the testable wrapper that adds a post-`axum::serve` drain
 //! of live WebSocket tasks) over a REAL `TcpListener` with a REAL `tokio_tungstenite` client, so
 //! this observes the actual wire behavior rather than an in-process mock.
 
@@ -63,12 +63,13 @@ async fn graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_ser
     let addr = listener.local_addr().unwrap();
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-    // The shutdown future only resolves: `http::serve` itself tells live WebSocket sessions to
+    // The shutdown future only resolves: `http::serve_with` itself tells live WebSocket sessions to
     // close (its drain hook) and waits for them, for a requested shutdown as for an ended source.
     let shutdown_fut = async move {
         let _ = shutdown_rx.await;
     };
-    let serve_task = tokio::spawn(http::serve(listener, state, shutdown_fut));
+    let limits = http::conn_serve::ConnLimits::for_config(&state.config);
+    let serve_task = tokio::spawn(http::serve_with(listener, state, shutdown_fut, limits));
 
     // Log in over HTTP, then open a real WS connection carrying that session.
     let client = reqwest::Client::builder()
@@ -119,23 +120,23 @@ async fn graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_ser
     // soon as ordinary HTTP connections drain, which races independently of (and, empirically,
     // resolves before) `handle_socket`'s spawned task noticing the shutdown signal and sending
     // its Close frame -- so `serve_task` returning is NOT evidence the close was ever sent. The
-    // fix's contract is that `serve()` itself does not return until that task has exited, which
+    // fix's contract is that `serve_with()` itself does not return until that task has exited, which
     // this checks by reading `live_connection_count()` in the same instant `serve_task`
     // resolves, with no delay in between that could let the race finish on its own.
     shutdown_tx.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(10), serve_task)
         .await
-        .expect("serve() did not return within the drain timeout")
+        .expect("serve_with() did not return within the drain timeout")
         .expect("serve task panicked")
-        .expect("serve() returned an error");
+        .expect("serve_with() returned an error");
 
     assert_eq!(
         ws_state.live_connection_count(),
         0,
-        "the websocket connection task must have exited (dropped its guard) by the time serve() returns"
+        "the websocket connection task must have exited (dropped its guard) by the time serve_with() returns"
     );
 
-    // Now that `serve()` has returned, the close frame must already be sitting in the client's
+    // Now that `serve_with()` has returned, the close frame must already be sitting in the client's
     // read buffer -- a short timeout here (rather than none at all) only absorbs the network
     // round trip of a frame that was sent before this point, not a wait for one sent after.
     let close_observed = tokio::time::timeout(Duration::from_millis(500), async {
@@ -148,7 +149,7 @@ async fn graceful_shutdown_delivers_a_close_frame_to_a_live_websocket_before_ser
         }
     })
     .await
-    .expect("close frame was not already available on the client after serve() returned");
+    .expect("close frame was not already available on the client after serve_with() returned");
     assert!(close_observed, "client did not observe a Close frame");
 }
 
@@ -183,7 +184,8 @@ async fn the_connection_guard_is_live_before_the_upgrade_response_completes() {
     let shutdown_fut = async move {
         let _ = shutdown_rx.await;
     };
-    let serve_task = tokio::spawn(http::serve(listener, state, shutdown_fut));
+    let limits = http::conn_serve::ConnLimits::for_config(&state.config);
+    let serve_task = tokio::spawn(http::serve_with(listener, state, shutdown_fut, limits));
 
     let client = reqwest::Client::builder()
         .cookie_store(true)
@@ -242,9 +244,10 @@ impl shadowcat::http::conn_serve::ConnSource for Exhausted {
 #[tokio::test]
 async fn serve_returns_an_error_when_its_source_ends_without_a_shutdown_request() {
     let (state, _, _) = seeded_state().await;
+    let limits = http::conn_serve::ConnLimits::for_config(&state.config);
     let result = tokio::time::timeout(
         Duration::from_secs(10),
-        http::serve(Exhausted, state, std::future::pending()),
+        http::serve_with(Exhausted, state, std::future::pending(), limits),
     )
     .await
     .expect("serve must return when its source ends");

@@ -907,17 +907,10 @@ fn push_draw_overrides(
 }
 
 /// The plain-text producer: wraps raw input as a single literal-text segment.
-/// A richer producer (markdown/HTML) feeds this same content model.
-///
-/// # Examples
-///
-/// ```
-/// use shadowcat::chat::{plain_text_content, Segment};
-///
-/// let segs = plain_text_content("hello <b>world</b>");
-/// assert!(matches!(&segs[..], [Segment::Text { text }] if text == "hello <b>world</b>"));
-/// ```
-pub fn plain_text_content(raw: &str) -> Vec<Segment> {
+/// A richer producer (markdown/HTML) feeds this same content model. Test-only: production
+/// composes message bodies through `body::compose_message`.
+#[cfg(test)]
+pub(crate) fn plain_text_content(raw: &str) -> Vec<Segment> {
     vec![Segment::Text {
         text: raw.to_string(),
     }]

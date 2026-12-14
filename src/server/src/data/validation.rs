@@ -200,7 +200,7 @@ pub fn validate_system_size(doc: &Document) -> Result<(), DataError> {
 }
 
 /// Validate the POST-IMAGE `engine` band against `doc.doc_type`'s typed
-/// struct (`engine::validate_engine`), recursing into embedded descendants,
+/// struct (`engine::normalize_engine_opt`), recursing into embedded descendants,
 /// and — on success — REPLACE `doc.engine` (and each descendant's) with the
 /// re-serialized validated struct rather than the raw submitted JSON. This
 /// is the single chokepoint every persistence path (Create; Update

@@ -459,28 +459,10 @@ fn env_lit(env_polys: &[Vec<P>], center: P) -> bool {
 /// `vision` payload is the only place this reaches, and it is display metadata, not a position
 /// or identity disclosure.
 ///
-/// # Examples
-///
-/// ```
-/// use shadowcat::scene::lighting::{cell_illumination, Falloff, Light};
-///
-/// let torch = Light {
-///     pos: (0.0, 0.0),
-///     elevation: 0.0,
-///     color: 0xff8800,
-///     intensity: 1.0,
-///     bright_radius: 1.0,
-///     dim_radius: 3.0,
-///     falloff: Falloff::Linear,
-///     enabled: true,
-///     active_below_env: None,
-///     angle: None,
-///     rotation: 0.0,
-/// };
-/// let lit = cell_illumination((0.0, 0.0), 0.0, 0, &[torch], &[], &[], 1.0);
-/// assert_eq!(lit.level, 1.0);
-/// ```
-pub fn cell_illumination(
+/// Test-only: production composes through `cell_illumination_from`, of which this is the
+/// index-aligned-slices spelling.
+#[cfg(test)]
+pub(crate) fn cell_illumination(
     center: P,
     env_intensity: f64,
     env_color: u32,
@@ -599,12 +581,12 @@ pub fn source_level(light: &Light, occluder: &[P], center: P, world_units_per_ce
     }
 }
 
-/// `cell_illumination` over an arbitrary `(light, occluder polygon)` source sequence — THE
-/// composition body; `cell_illumination` is its index-aligned-slices spelling. Exists so a
+/// Compose illumination over an arbitrary `(light, occluder polygon)` source sequence — THE
+/// composition body (the test-only `cell_illumination` is its index-aligned-slices spelling). Exists so a
 /// caller can append sources the scene's committed field does not hold (an in-flight carried
 /// light at its instant position, read by `SceneEcs::recipient_sight`) without restating the
 /// additive-with-saturation rule a second time. An empty occluder polygon means "no occluder
-/// computed" and never occludes (the same reading `cell_illumination` gives an absent entry).
+/// computed" and never occludes (the same reading the index-aligned spelling gives an absent entry).
 ///
 /// # Examples
 ///

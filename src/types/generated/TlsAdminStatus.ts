@@ -8,8 +8,11 @@ import type { TlsSource } from "./TlsSource";
  * # Examples
  *
  * ```
+ * use shadowcat::tls::resolver::PeerScope;
+ *
  * let rt = shadowcat::tls::TlsRuntime::disabled();
- * assert!(rt.admin_status().fingerprint.is_none());
+ * let admin = rt.admin_status_for(PeerScope::Lan, time::OffsetDateTime::now_utc());
+ * assert!(admin.fingerprint.is_none());
  * ```
  */
 export type TlsAdminStatus = { 

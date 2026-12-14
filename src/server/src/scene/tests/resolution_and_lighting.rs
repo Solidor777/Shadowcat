@@ -573,7 +573,7 @@ fn cell_visible_predicate_honors_floor_and_range() {
 /// Builds a SceneEcs whose light boundary crosses through cell (1,1), guaranteeing a
 /// lenient-only cell. Cell (1,1) has center at (150, 150), distance ≈ 141.4 from the light
 /// at (50, 50) — just beyond `dimRadius = 140` (1.4 cells × 100 units/cell), so
-/// `cell_illumination` returns 0 for the center and strict rejects it. Corner (100, 100) is
+/// `cell_illumination_from` returns 0 for the center and strict rejects it. Corner (100, 100) is
 /// at distance ≈ 70.7 < 140 → illuminated → lenient admits it. No sight walls + los_restriction
 /// defaults false → the bound-box polygon covers all cells, so the LOS test never rejects a
 /// corner. Returns `(ecs, user, scene_id)`.
@@ -1005,7 +1005,7 @@ fn env_light_open_scene_equals_global_illumination_no_holes() {
 fn strict_parity_holds_with_env_light_occlusion() {
     // Gate-vs-egress anti-drift with env occlusion active: the movement gate (visible_cells strict) must
     // still equal the egress secrecy mask (player_lit_mask cells) when a blocksLight-sealed
-    // interior narrows both. Both consume the SAME env_polys via the same cell_illumination.
+    // interior narrows both. Both consume the SAME env_polys via the same cell_illumination_from.
     let (ecs, user, scene) = env_lit_scene_with_room(true);
     assert_strict_parity(&ecs, user, scene);
 }
