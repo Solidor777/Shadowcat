@@ -222,13 +222,6 @@ impl Repository for StubRepo {
     async fn query_scene_entities(&self, _world: Uuid) -> Result<Vec<Document>, DataError> {
         unimplemented!()
     }
-    async fn documents_by_source(
-        &self,
-        _pack: Option<&str>,
-        _source_id: Uuid,
-    ) -> Result<Vec<Document>, DataError> {
-        unimplemented!()
-    }
     async fn instances_of(
         &self,
         _world_id: Uuid,

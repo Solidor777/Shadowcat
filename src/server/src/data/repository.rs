@@ -475,28 +475,6 @@ pub trait Repository: Send + Sync {
     /// ```
     async fn query_scene_entities(&self, world: Uuid) -> Result<Vec<Document>, DataError>;
 
-    /// Instances stamped from a given source (`source.id` + optional pack) —
-    /// the template push path's audience query.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # #[tokio::main]
-    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
-    /// use shadowcat::data::repository::Repository;
-    /// use shadowcat::data::sqlite::SqliteRepository;
-    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// let instances = repo.documents_by_source(None, uuid::Uuid::nil()).await?;
-    /// assert!(instances.is_empty());
-    /// # Ok(())
-    /// # }
-    /// ```
-    async fn documents_by_source(
-        &self,
-        pack: Option<&str>,
-        source_id: Uuid,
-    ) -> Result<Vec<Document>, DataError>;
-
     /// All instances OF A WORLD TEMPLATE in one world: documents in `world_id`
     /// whose `source` names `template_id` with no compendium pack. The
     /// `ClientMsg::MergePush` audience query — same-world and pack-less by design

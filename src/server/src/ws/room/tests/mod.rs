@@ -116,13 +116,6 @@ impl Repository for DeleteMidHydration<'_> {
     async fn query_scene_entities(&self, world: Uuid) -> Result<Vec<Document>, DataError> {
         self.inner.query_scene_entities(world).await
     }
-    async fn documents_by_source(
-        &self,
-        pack: Option<&str>,
-        source_id: Uuid,
-    ) -> Result<Vec<Document>, DataError> {
-        self.inner.documents_by_source(pack, source_id).await
-    }
     async fn instances_of(
         &self,
         world_id: Uuid,

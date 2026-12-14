@@ -526,7 +526,7 @@ async fn gm_only_channel_promotion_immediately_grants_backlog_access() {
     );
 
     h.repo
-        .set_role(h.world, co_gm_id, WorldRole::Gm)
+        .upsert_member(h.world, co_gm_id, WorldRole::Gm)
         .await
         .unwrap();
 
@@ -572,7 +572,7 @@ async fn gm_only_channel_demotion_immediately_revokes_backlog_access() {
     assert_eq!(before.len(), 1, "the co-GM reads it back while still GM");
 
     h.repo
-        .set_role(h.world, co_gm_id, WorldRole::Player)
+        .upsert_member(h.world, co_gm_id, WorldRole::Player)
         .await
         .unwrap();
 

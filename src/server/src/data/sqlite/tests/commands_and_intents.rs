@@ -824,39 +824,6 @@ async fn query_all_documents_spans_multiple_doc_types() {
 }
 
 #[tokio::test]
-async fn documents_by_source_finds_instances_for_push() {
-    let r = repo().await;
-    let w = r.create_world("W", 0).await.unwrap();
-    let author = r
-        .create_user("author", None, ServerRole::User, 0)
-        .await
-        .unwrap();
-    let src = crate::test_ids::test_uuid(77);
-    let mut doc = world_doc(1, w.id, serde_json::json!({}));
-    doc.source = Some(Source {
-        id: src,
-        pack: Some("dnd5e".into()),
-        version: 1,
-    });
-    r.apply_command(UnsequencedCommand {
-        world_id: w.id,
-        author,
-        ts: 1,
-        ops: vec![Operation::Create { doc }],
-    })
-    .await
-    .unwrap();
-
-    let found = r.documents_by_source(Some("dnd5e"), src).await.unwrap();
-    assert_eq!(found.len(), 1);
-    assert!(r
-        .documents_by_source(Some("dnd5e"), crate::test_ids::test_uuid(0))
-        .await
-        .unwrap()
-        .is_empty());
-}
-
-#[tokio::test]
 async fn events_since_returns_the_suffix() {
     let r = repo().await;
     let w = r.create_world("W", 0).await.unwrap();

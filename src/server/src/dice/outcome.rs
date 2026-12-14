@@ -1,7 +1,7 @@
 //! This module defines the serializable roll result types.
 //!
 //! They are `RawDie` and `RawRoll` (the natural faces and the records derived from them),
-//! `DieRecord` (one die's pipeline result), `RollOutcome` (the scored outcome) and `RollResult`.
+//! `DieRecord` (one die's pipeline result), and `RollOutcome` (the scored outcome).
 
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::dice::spec::{ConstTerm, DieId, DieKind, RollSpec, Symbol};
+use crate::dice::spec::{ConstTerm, DieId, DieKind, Symbol};
 
 /// A single die's natural (RNG) result.
 ///
@@ -307,34 +307,6 @@ impl RollOutcome {
         let sb = sum_of(b)?;
         Some(sa.cmp(&sb))
     }
-}
-
-/// A complete roll: what was asked, what the RNG produced, what it means.
-///
-/// # Examples
-///
-/// ```
-/// use shadowcat::dice::eval::{evaluate, roll};
-/// use shadowcat::dice::notation::{parse, ParseContext};
-/// use shadowcat::dice::outcome::RollResult;
-/// use shadowcat::dice::rng::NoiseRng;
-///
-/// let spec = parse("1d20", ParseContext::default()).unwrap();
-/// let mut rng = NoiseRng::from_seed(4);
-/// let raws = roll(&spec, &mut rng);
-/// let outcome = evaluate(&spec, &raws);
-/// let result = RollResult { spec, raws, outcome };
-/// assert_eq!(result.raws.records.len(), 1);
-/// assert_eq!(result.outcome.total, result.raws.records[0].value as i64);
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RollResult {
-    /// The canonical parameters the roll ran with.
-    pub spec: RollSpec,
-    /// The natural faces + per-die pipeline results.
-    pub raws: RawRoll,
-    /// The scored outcome.
-    pub outcome: RollOutcome,
 }
 
 #[cfg(test)]

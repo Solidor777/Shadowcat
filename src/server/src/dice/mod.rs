@@ -19,7 +19,7 @@ pub mod spec;
 
 pub use eval::{evaluate, roll};
 pub use notation::{parse, ModeKind, ParseContext};
-pub use outcome::{DieRecord, RawDie, RawRoll, RollOutcome, RollResult};
+pub use outcome::{DieRecord, RawDie, RawRoll, RollOutcome};
 pub use recalc::{recalculate, RecalcOp};
 pub use spec::{
     BinOp, Comparator, CritFail, CritSuccess, DiceGroup, DieId, DieKind, Direction, ExplodeKind,

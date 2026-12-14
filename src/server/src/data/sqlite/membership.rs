@@ -133,7 +133,7 @@ impl SqliteRepository {
     ///     .unwrap();
     /// let id = repo.create_user("mock_target", None, ServerRole::User, 0).await?;
     /// repo.delete_user(id).await?;
-    /// assert!(!repo.user_exists(id).await?);
+    /// assert!(repo.user_by_id(id).await?.is_none());
     /// # Ok(())
     /// # }
     /// ```
@@ -217,52 +217,6 @@ impl SqliteRepository {
         // rather than a second copy of it — in the SAME transaction as the password update
         // above.
         Self::purge_sessions_for(&mut tx, target).await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// Change an existing member's role; `NotFound` if they are not a member.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # #[tokio::main]
-    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
-    /// use shadowcat::auth::role::ServerRole;
-    /// use shadowcat::data::document::WorldRole;
-    /// use shadowcat::data::sqlite::SqliteRepository;
-    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
-    /// let world = repo.create_world_owned("MOCK_WORLD", gm, 0).await?;
-    /// let player = repo.create_user("mock_player", None, ServerRole::User, 0).await?;
-    /// repo.add_member(world.id, player, WorldRole::Player).await?;
-    /// repo.set_role(world.id, player, WorldRole::Spectator).await?;
-    /// assert_eq!(repo.member_role(world.id, player).await?, Some(WorldRole::Spectator));
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub async fn set_role(
-        &self,
-        world: Uuid,
-        user: Uuid,
-        role: WorldRole,
-    ) -> Result<(), DataError> {
-        let mut tx = self.pool.begin().await?;
-        if role != WorldRole::Gm && Self::is_last_gm(&mut tx, world, user).await? {
-            return Err(DataError::Conflict(
-                "cannot demote the world's only GM".into(),
-            ));
-        }
-        let res =
-            sqlx::query("UPDATE world_members SET role = ? WHERE world_id = ? AND user_id = ?")
-                .bind(serde_json::to_value(role)?.as_str().unwrap().to_string())
-                .bind(world.to_string())
-                .bind(user.to_string())
-                .execute(&mut *tx)
-                .await?;
-        if res.rows_affected() == 0 {
-            return Err(DataError::NotFound);
-        }
         tx.commit().await?;
         Ok(())
     }
@@ -669,29 +623,6 @@ impl SqliteRepository {
         Ok(row.map(|r| (r.get("avatar_bytes"), r.get("avatar_content_type"))))
     }
 
-    /// Whether a user row with this id exists. Used to reject a membership
-    /// write against an unknown user id with a client-actionable 404 instead of
-    /// letting the `world_members.user_id` foreign key surface as a 500.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # #[tokio::main]
-    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
-    /// use shadowcat::data::sqlite::SqliteRepository;
-    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// assert!(!repo.user_exists(uuid::Uuid::nil()).await?);
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub async fn user_exists(&self, id: Uuid) -> Result<bool, DataError> {
-        let row = sqlx::query("SELECT 1 FROM users WHERE id = ?")
-            .bind(id.to_string())
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(row.is_some())
-    }
-
     /// Insert a user only if no existing username matches case-insensitively,
     /// in a single guarded statement. Returns the new id, or `None` on a
     /// collision. Single-statement like `create_admin_if_none`, so the
@@ -885,8 +816,8 @@ impl SqliteRepository {
     }
 
     /// Add a member or change an existing member's role — resolve, guard, and
-    /// write in ONE transaction (a standalone user_exists → member_role →
-    /// set_role/add_member sequence is a TOCTOU: a user deleted between the
+    /// write in ONE transaction (a standalone user lookup → member_role →
+    /// add_member sequence is a TOCTOU: a user deleted between the
     /// check and the insert resurfaces the FK 500 the 404 contract exists to
     /// prevent). The guarded INSERT..SELECT proves user AND world existence
     /// atomically with the upsert: rows_affected == 0 ⇔ target user or world

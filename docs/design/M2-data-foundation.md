@@ -187,7 +187,6 @@ trait Repository {
 
     async fn get_document(&self, id: Uuid) -> Result<Option<Document>>;
     async fn query_documents(&self, world_id: Uuid, doc_type: &str) -> Result<Vec<Document>>;
-    async fn documents_by_source(&self, pack: Option<&str>, source_id: Uuid) -> Result<Vec<Document>>; // parent-push
 
     async fn apply_command(&self, world_id: Uuid, cmd: UnsequencedCommand) -> Result<Command>; // alloc seq + append + apply, ONE txn
     async fn events_since(&self, world_id: Uuid, seq: u64) -> Result<Vec<Command>>;
@@ -204,7 +203,6 @@ trait Repository {
 - `apply(cmd)` then `apply(cmd.invert())` returns the store to its prior state (round-trip), for create, delete, and update commands.
 - `apply_command` is atomic (a failing op rolls the whole command back) and seq is strictly monotonic per world and continuous across a simulated restart (re-init from the log).
 - `events_since` returns the correct suffix.
-- `documents_by_source` finds instances for parent-push.
 - `resolve_access` and `filter_properties` over owner / observer / none and a GM-only property.
 - Validation rejects oversized `system` and malformed field paths.
 - `migrate` returns a current-version document unchanged.

@@ -1064,7 +1064,9 @@ async fn set_remove_and_list_members() {
         .unwrap();
     let w = r.create_world_owned("W", gm, 0).await.unwrap();
     r.add_member(w.id, p, WorldRole::Player).await.unwrap();
-    r.set_role(w.id, p, WorldRole::Spectator).await.unwrap();
+    r.upsert_member(w.id, p, WorldRole::Spectator)
+        .await
+        .unwrap();
     assert_eq!(
         r.member_role(w.id, p).await.unwrap(),
         Some(WorldRole::Spectator)

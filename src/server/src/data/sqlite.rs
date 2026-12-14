@@ -2767,35 +2767,6 @@ impl Repository for SqliteRepository {
             .collect()
     }
 
-    async fn documents_by_source(
-        &self,
-        pack: Option<&str>,
-        source_id: Uuid,
-    ) -> Result<Vec<Document>, DataError> {
-        let rows = match pack {
-            Some(p) => {
-                sqlx::query(
-                    "SELECT json FROM documents WHERE source_pack = ? AND source_id = ? ORDER BY id",
-                )
-                .bind(p)
-                .bind(source_id.to_string())
-                .fetch_all(&self.pool)
-                .await?
-            }
-            None => {
-                sqlx::query(
-                    "SELECT json FROM documents WHERE source_pack IS NULL AND source_id = ? ORDER BY id",
-                )
-                .bind(source_id.to_string())
-                .fetch_all(&self.pool)
-                .await?
-            }
-        };
-        rows.into_iter()
-            .map(|r| Ok(serde_json::from_str(r.get::<String, _>("json").as_str())?))
-            .collect()
-    }
-
     async fn instances_of(
         &self,
         world_id: Uuid,

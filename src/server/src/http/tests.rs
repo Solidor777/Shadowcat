@@ -955,7 +955,7 @@ async fn user_delete_authz_and_guards() {
     root.delete(&format!("/api/users/{u}"))
         .await
         .assert_status(StatusCode::NO_CONTENT);
-    assert!(!state.repo.user_exists(u).await.unwrap());
+    assert!(state.repo.user_by_id(u).await.unwrap().is_none());
     // Admin deletes THEMSELVES → 409 with a client-actionable message.
     let res = root.delete(&format!("/api/users/{admin_id}")).await;
     res.assert_status(StatusCode::CONFLICT);

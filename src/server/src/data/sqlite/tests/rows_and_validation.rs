@@ -254,7 +254,10 @@ async fn cannot_demote_sole_gm() {
         .await
         .unwrap();
     let w = r.create_world_owned("W", gm, 0).await.unwrap();
-    let err = r.set_role(w.id, gm, WorldRole::Player).await.unwrap_err();
+    let err = r
+        .upsert_member(w.id, gm, WorldRole::Player)
+        .await
+        .unwrap_err();
     assert!(matches!(err, DataError::Conflict(_)));
 }
 
@@ -476,7 +479,7 @@ async fn delete_world_removes_every_keyed_row() {
         assert_eq!(count_where(&repo, "settings", "key", k2).await, 1);
     }
     // The deleted world's users survive (only membership rows cascade).
-    assert!(repo.user_exists(u1).await.unwrap());
+    assert!(repo.user_by_id(u1).await.unwrap().is_some());
 }
 
 /// Persist a REAL session record for `user` through the production store,
@@ -591,7 +594,7 @@ async fn delete_user_scrubs_everything() {
 
     repo.delete_user(u).await.expect("delete");
 
-    assert!(!repo.user_exists(u).await.unwrap());
+    assert!(repo.user_by_id(u).await.unwrap().is_none());
     assert_eq!(
         count_where(&repo, "world_members", "user_id", u.to_string()).await,
         0
