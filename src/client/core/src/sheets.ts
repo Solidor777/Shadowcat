@@ -184,26 +184,6 @@ export function pickSheetContribution(registry: ContributionRegistry, doc: WireD
   return candidates[0].contribution;
 }
 
-/** Resolve the sheet COMPONENT for a document: the `component` of `pickSheetContribution`'s winner.
- * @param registry The contribution registry to search for sheet providers.
- * @param doc The document to pick a sheet component for.
- * @returns The winning provider's opaque `component` handle, or `null` if no
- * provider (not even the fallback) is registered.
- * @example
- * ```ts
- * import { pickSheet, ContributionRegistry } from "@shadowcat/core";
- * import type { WireDocument } from "@shadowcat/core";
- *
- * const registry = new ContributionRegistry();
- * declare const doc: WireDocument;
- * const component = pickSheet(registry, doc);
- * ```
- */
-export function pickSheet(registry: ContributionRegistry, doc: WireDocument): unknown | null {
-  const provider = pickSheetContribution(registry, doc);
-  return provider ? provider.component : null;
-}
-
 /** Heuristic: does a string look like dice notation (`NdM`, optional `+K`/`-K`)? The
  * server owns real parsing; the client only decides whether to SHOW a roll affordance.
  * Trimmed, case-insensitive.

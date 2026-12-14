@@ -1,10 +1,9 @@
-// The module manifest: identity, semver, dependencies, declared capabilities,
-// declarative path->capability requirements, and declared hooks. Validated with
+// The module manifest: identity, semver, dependencies, and
+// declarative path->capability requirements. Validated with
 // Zod before a module is admitted to the registry. The `requirements` are the
 // data the GM publishes to the server's per-world capability_requirements record.
 import { z } from "zod";
 import type { SystemDefaultsEngine } from "@shadowcat/types";
-import type { HookKind } from "./hooks";
 import type { Cardinality } from "./contributions";
 
 /** One declarative path→capability requirement a module publishes; the GM's aggregate of these
@@ -21,17 +20,6 @@ export interface CapRequirement {
    * `min(1)`). */
   caps: string[];
 }
-/** A hook a module declares in its manifest (identity + kind), distinct from the runtime
- * `HookDefinition` passed to `ModuleContext.hooks.defineHook`. */
-export interface HookDecl {
-  /** The hook's name, as registered with `HookBus.defineHook`. */
-  name: string;
-  /** The hook's declared semver version. */
-  version: string;
-  /** The hook's dispatch kind (`"info" | "mutate" | "cancel"` — see `HookKind`). */
-  kind: HookKind;
-}
-
 /** A UI surface contract a module provides, with its cardinality. */
 export interface ContractProvide {
   /** The contract id, e.g. `"shadowcat.panel"` or `"shadowcat.sheet:actor"`. */
@@ -118,15 +106,9 @@ export interface ModuleManifest {
   /** Module-id → semver-range map; `ModuleRegistry.depsSatisfied` requires each entry's module
    * present, active, and satisfying the range before this module can activate. */
   dependencies: Record<string, string>;
-  /** Capability names this module claims to use; declarative metadata only — the registry does
-   * not gate activation on it (distinct from `requirements`, which the GM publishes to the
-   * server). */
-  capabilities?: string[];
   /** Path→capability requirements this module publishes toward the server's per-world
    * `capability_requirements` record; absent means none. See `CapRequirement`. */
   requirements?: CapRequirement[];
-  /** Hooks this module declares; absent means none. */
-  hooks?: HookDecl[];
   /** UI surface contracts this module provides; absent means none (`declarationOf` normalizes
    * to `[]`). */
   provides?: ContractProvide[];
@@ -162,8 +144,6 @@ export interface ModuleManifest {
   }[];
 }
 
-const HookKindSchema = z.enum(["info", "mutate", "cancel"]);
-
 const CapRequirementSchema = z.object({
   path_prefix: z.string().startsWith("/"),
   caps: z.array(z.string()).min(1),
@@ -178,11 +158,7 @@ export const ManifestSchema: z.ZodType<ModuleManifest> = z.object({
   version: z.string().min(1),
   name: z.string().optional(),
   dependencies: z.record(z.string()),
-  capabilities: z.array(z.string()).optional(),
   requirements: z.array(CapRequirementSchema).optional(),
-  hooks: z
-    .array(z.object({ name: z.string(), version: z.string(), kind: HookKindSchema }))
-    .optional(),
   provides: z
     .array(
       z.object({

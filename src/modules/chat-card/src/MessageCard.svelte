@@ -57,7 +57,7 @@
   });
 
   // Extensions render in descending `priority`; equal priorities fall back to the registering
-  // module id, then the contribution id — the `pickSheet` tie-break, so the order does not
+  // module id, then the contribution id — the `pickSheetContribution` tie-break, so the order does not
   // depend on module load order. A provider whose `match` returns false for this message's
   // `system` is skipped; a provider without `match` renders for every message.
   const extensions = $derived.by(() => {

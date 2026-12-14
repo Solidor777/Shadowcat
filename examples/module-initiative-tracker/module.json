@@ -4,7 +4,6 @@
   "engines": { "shadowcat": "^0.1.0" },
   "dependencies": {},
   "conflicts": [],
-  "capabilities": [],
   "requirements": [],
   "provides": [],
   "requires": ["shadowcat.panel"],

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DocumentStore } from "./store";
 import { ContributionRegistry } from "./contributions";
 import { envelope } from "./scene-docs";
-import { resolveDocRef, pickSheet, sheetContract, SHEET_FALLBACK_CONTRACT } from "./sheets";
+import { resolveDocRef, pickSheetContribution, sheetContract, SHEET_FALLBACK_CONTRACT } from "./sheets";
 import type { WireDocument } from "./wire";
 
 function store(docs: WireDocument[]): DocumentStore {
@@ -81,34 +81,34 @@ describe("resolveDocRef", () => {
   });
 });
 
-describe("pickSheet", () => {
+describe("pickSheetContribution", () => {
   const doc = envelope("w1", "actor", null, {}, "d1");
 
   it("picks the highest-priority matching provider for the doc_type", () => {
     const reg = new ContributionRegistry();
     reg.contribute({ id: "lo", contract: sheetContract("actor"), component: "LO", sheet: { priority: 1 } });
     reg.contribute({ id: "hi", contract: sheetContract("actor"), component: "HI", sheet: { priority: 10 } });
-    expect(pickSheet(reg, doc)).toBe("HI");
+    expect(pickSheetContribution(reg, doc)?.component ?? null).toBe("HI");
   });
 
   it("skips a provider whose match() rejects the doc", () => {
     const reg = new ContributionRegistry();
     reg.contribute({ id: "no", contract: sheetContract("actor"), component: "NO", sheet: { priority: 10, match: () => false } });
     reg.contribute({ id: "yes", contract: sheetContract("actor"), component: "YES", sheet: { priority: 1 } });
-    expect(pickSheet(reg, doc)).toBe("YES");
+    expect(pickSheetContribution(reg, doc)?.component ?? null).toBe("YES");
   });
 
   it("tie-breaks equal priority by lowest module id", () => {
     const reg = new ContributionRegistry();
     reg.contribute({ id: "x", contract: sheetContract("actor"), component: "B", sheet: { priority: 5 } }, { module: "mod-b" });
     reg.contribute({ id: "y", contract: sheetContract("actor"), component: "A", sheet: { priority: 5 } }, { module: "mod-a" });
-    expect(pickSheet(reg, doc)).toBe("A");
+    expect(pickSheetContribution(reg, doc)?.component ?? null).toBe("A");
   });
 
   it("falls back to the -Infinity generic provider when no doc_type provider matches", () => {
     const reg = new ContributionRegistry();
     reg.contribute({ id: "fb", contract: SHEET_FALLBACK_CONTRACT, component: "FB", sheet: { priority: -Infinity } });
-    expect(pickSheet(reg, envelope("w1", "widget", null, {}, "d9"))).toBe("FB");
+    expect(pickSheetContribution(reg, envelope("w1", "widget", null, {}, "d9"))?.component ?? null).toBe("FB");
   });
 
   it("tie-breaks two -Infinity fallbacks by module id despite NaN from subtraction", () => {
@@ -121,10 +121,10 @@ describe("pickSheet", () => {
       { id: "a", contract: SHEET_FALLBACK_CONTRACT, component: "A", sheet: { priority: -Infinity } },
       { module: "mod-a" },
     );
-    expect(pickSheet(reg, envelope("w1", "widget", null, {}, "d9"))).toBe("A");
+    expect(pickSheetContribution(reg, envelope("w1", "widget", null, {}, "d9"))?.component ?? null).toBe("A");
   });
 
   it("returns null when nothing (not even a fallback) is registered", () => {
-    expect(pickSheet(new ContributionRegistry(), doc)).toBeNull();
+    expect(pickSheetContribution(new ContributionRegistry(), doc)?.component ?? null).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import {
   type CapRequirement,
   type ContractDeclaration,
 } from "./manifest";
-import { ContributionRegistry, type Contribution, SYSTEM_CONTRACT } from "./contributions";
+import { ContributionRegistry, type Contribution } from "./contributions";
 import { satisfies } from "./semver";
 import type { WireOperation } from "./wire";
 import {
@@ -820,24 +820,6 @@ export class ModuleRegistry {
         subscribe: (listener) => keybindings.subscribe(listener),
       },
     };
-  }
-
-  /** The active module currently holding the `SYSTEM_CONTRACT` singleton (the active game
-   * system), or `undefined` if no active module provides it. Reads the same active/demoted
-   * bookkeeping `isSingletonProvider`/`activeProvidersOf` use, so a losing claimant is excluded
-   * exactly as it is everywhere else.
-   * @returns The winning module, or `undefined`.
-   * @example
-   * ```ts
-   * import { ModuleRegistry } from "@shadowcat/core";
-   *
-   * declare const registry: ModuleRegistry;
-   * const system = registry.systemModule();
-   * ```
-   */
-  systemModule(): Module | undefined {
-    const id = this.activeProvidersOf(SYSTEM_CONTRACT)[0];
-    return id ? this.records.get(id)?.module : undefined;
   }
 
   /** Active modules that provide `contract`. Not exported — folded into

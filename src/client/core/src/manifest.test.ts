@@ -87,7 +87,7 @@ test("valid manifest parses with defaults", () => {
   expect(m.dependencies).toEqual({});
 });
 
-test("requirements and hooks parse", () => {
+test("requirements parse and the removed capabilities and hooks keys are dropped", () => {
   const m = parseManifest({
     id: "vision",
     version: "0.1.0",
@@ -97,7 +97,8 @@ test("requirements and hooks parse", () => {
     hooks: [{ name: "dnd5e:preRollAttack", version: "1.0.0", kind: "cancel" }],
   });
   expect(m.requirements![0].path_prefix).toBe("/system/vision");
-  expect(m.hooks![0].kind).toBe("cancel");
+  expect(m).not.toHaveProperty("capabilities");
+  expect(m).not.toHaveProperty("hooks");
 });
 
 test("a validators declaration parses", () => {

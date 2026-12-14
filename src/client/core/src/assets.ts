@@ -46,9 +46,6 @@ export interface AssetChangedNotice {
  * starts here. */
 const INITIAL_ASSET_VERSION = 1;
 
-/** Callback for `AssetResolver.onListingInvalidated`. */
-export type ListingInvalidatedHandler = (uuid: string, op: AssetOp) => void;
-
 /**
  * Resolves asset UUIDs to serve URLs and reacts to out-of-band AssetChanged
  * notices. The server's ETag handles HTTP caching; the cache-bust key is the
@@ -65,8 +62,6 @@ export class AssetResolver {
   private revs = new Map<string, number>();
   /** Uuids known-deleted; `url()` resolves any member to `placeholder()`. */
   private deleted = new Set<string>();
-  /** Listeners told when a listing went stale (`created` / `moved` / `deleted`). */
-  private listingListeners = new Set<ListingInvalidatedHandler>();
 
   /** A neutral 1×1 transparent placeholder.
    * @returns A `data:` URI for a 1×1 transparent GIF.
@@ -135,28 +130,6 @@ export class AssetResolver {
     };
   }
 
-  /** Subscribe to listing-invalidating notices (`created`, `moved`, `deleted`): the
-   * assets a listing shows, or where it files them, changed — refetch the listing.
-   * `replaced` is not reported here; it changes bytes, not listings, and `url()`
-   * already reflects it.
-   * @param handler Called with the uuid and op of each such notice.
-   * @returns An unsubscribe function.
-   * @example
-   * ```ts
-   * import { AssetResolver } from "@shadowcat/core";
-   *
-   * const resolver = new AssetResolver();
-   * const stop = resolver.onListingInvalidated((uuid, op) => console.info(uuid, op));
-   * stop();
-   * ```
-   */
-  onListingInvalidated(handler: ListingInvalidatedHandler): () => void {
-    this.listingListeners.add(handler);
-    return () => {
-      this.listingListeners.delete(handler);
-    };
-  }
-
   /** Adopts an observed `version` for a uuid, gating both state changes a mutation notice can
    * carry — the cache-busting revision and the deleted marker — behind one comparison whose
    * strictness depends on `isDeleted`: a delete transition adopts at `version >= current`,
@@ -216,9 +189,6 @@ export class AssetResolver {
     // rev, and `created` clears a stale deleted marker only if the version
     // is genuinely newer — the same monotonic rule every adoption follows.
     this.adoptVersion(msg.uuid, msg.version, msg.op === "deleted");
-    if (msg.op !== "replaced") {
-      for (const listener of this.listingListeners) listener(msg.uuid, msg.op);
-    }
   }
 
   /** Reconciles `revs`/`deleted` against a listing's authoritative records — the self-healing

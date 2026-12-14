@@ -19,7 +19,7 @@ provider always wins — but every document, of any type, can still be opened.
 ## Contracts & seams
 
 - **Provides** the fallback sheet contract (multi). The sheet registry's
-  `pickSheet` resolves doc_type-specific `shadowcat.sheet:<doc_type>`
+  `pickSheetContribution` resolves doc_type-specific `shadowcat.sheet:<doc_type>`
   providers first and lands here only when none exists.
 - Replaceable: a game-system module can register its own fallback at higher
   priority.

@@ -125,8 +125,7 @@ export const PANEL_CONTRACT = "shadowcat.panel";
 
 /** Singleton contract id the active game system's module provides. The registry elects one
  * winner (`ModuleRegistry`'s existing singleton-contract election, `ContractProvide.cardinality:
- * "singleton"`) the same way it does for `PANEL_CONTRACT`; `ModuleRegistry.systemModule()`
- * returns that winner. */
+ * "singleton"`) the same way it does for `PANEL_CONTRACT`. */
 export const SYSTEM_CONTRACT = "shadowcat.system";
 
 /** Contract id overlay children contribute over the stage canvas (cardinality multi). An overlay
@@ -352,7 +351,7 @@ export interface Contribution {
    * `PanelsController` keys its persisted layout tree, `open(id)`/`close(id)`, and `metaMap` off
    * it, `PanelHost` keys its rendered
    * slots (`{#each ... (c.id)}`) and crash/reload testids off it, and
-   * `pickSheet`'s deterministic ordering falls back to `contribution.id` as the tie-break when
+   * `pickSheetContribution`'s deterministic ordering falls back to `contribution.id` as the tie-break when
    * `module` is absent (a host-registered contribution). */
   id: string;
   /** The surface contract this contribution targets (e.g. `"shadowcat.panel"`). */
@@ -415,7 +414,7 @@ export interface ContributeOptions {
 /** Registers contributions into named "surface" contracts (e.g. `shadowcat.panel`,
  * `shadowcat.sheet:<doc_type>`) and notifies subscribers on every add/remove.
  * Framework-neutral — `component` is an opaque handle a host renders (the Svelte
- * `<Surface>` adapter, `PanelHost`, `pickSheet`); this class has no rendering opinion. */
+ * `<Surface>` adapter, `PanelHost`, `pickSheetContribution`); this class has no rendering opinion. */
 export class ContributionRegistry {
   /** Every currently registered contribution. */
   private entries: Entry[] = [];

@@ -1,19 +1,3 @@
-import type { HealthStatus } from "@shadowcat/types";
-
-/** Returns true when the server reports itself healthy with a live database.
- * @param status The parsed `/health` response body.
- * @returns `true` when `status.status === "ok"` and the database is connected.
- * @example
- * ```ts
- * import { isHealthy } from "@shadowcat/core";
- *
- * isHealthy({ status: "ok", db_connected: true });
- * ```
- */
-export function isHealthy(status: HealthStatus): boolean {
-  return status.status === "ok" && status.db_connected;
-}
-
 export { silentLogger, consoleLogger } from "./logger";
 export type { Logger } from "./logger";
 export { HookBus, STOP } from "./hooks";
@@ -48,7 +32,6 @@ export type {
   ModuleManifest,
   ModuleEngines,
   CapRequirement,
-  HookDecl,
   ContractProvide,
   ContractDeclaration,
 } from "./manifest";
@@ -186,7 +169,6 @@ export type {
   AssetVariant,
   AudioUrls,
   AssetChangedNotice,
-  ListingInvalidatedHandler,
 } from "./assets";
 export {
   listAssets,
@@ -263,7 +245,7 @@ export {
 export type { CombatHookEvent, CombatTurnEvent } from "./combat-hooks";
 export { CHAT_COMPOSER_HOOK_VERSION, defineChatComposerHooks } from "./chat-hooks";
 export type { ChatComposerSendPayload } from "./chat-hooks";
-export { SHEET_CONTRACT_PREFIX, SHEET_FALLBACK_CONTRACT, sheetContract, resolveDocRef, pickSheet, pickSheetContribution, isDiceNotation } from "./sheets";
+export { SHEET_CONTRACT_PREFIX, SHEET_FALLBACK_CONTRACT, sheetContract, resolveDocRef, pickSheetContribution, isDiceNotation } from "./sheets";
 export type { SheetRef, SheetTarget } from "./sheets";
 export { MESSAGE_DOC_TYPE, CHANNEL_REGISTRY_DOC_TYPE, DICE_SETTINGS_DOC_TYPE, CHAT_SETTINGS_DOC_TYPE, MAX_MESSAGE_CHARS, MessageKindSchema, DieRecordSchema, RollOutcomeSchema, DocLinkTargetSchema, ChatSegmentSchema, SegmentListSchema, ChatMessageEngineSchema, WireDieKindSchema, WireRawRollSchema, RecalcHistoryEntrySchema, RollEmbedSegmentSchema, parseMessageEngine, isKnownSegment, baseRollDice, numericBounds, buildChannelRegistryDoc, buildDiceSettingsDoc, buildChatSettingsDoc, firstChannel } from "./chat-docs";
 export type { MessageKind, DieRecord, RollOutcome, DocLinkTarget, ChatSegment, UnknownSegment, ChatMessageEngine, ChannelRegistryEngine, ChatSettingsEngine, DiceSettingsEngine, ConstTerm, WireDieKind, WireRawRoll, RecalcHistoryEntry, RollEmbedSegment, TableDrawSegment, SecretSegment, DrawnRow } from "./chat-docs";

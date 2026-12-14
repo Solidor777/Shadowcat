@@ -16,7 +16,7 @@ use crate::data::document::CapabilityRequirement;
 
 /// Minimal fields the server reads from a community module manifest.
 /// `deny_unknown_fields` is NOT used: the manifest is community-authored and
-/// carries client-only fields (name, dependencies, capabilities, hooks,
+/// carries client-only fields (name, dependencies,
 /// provides, requires) the server never interprets — unknown keys are
 /// forward-compatible no-ops, mirroring the client Zod schema's tolerance.
 #[derive(Debug, Clone, Deserialize)]
