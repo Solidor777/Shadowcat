@@ -118,7 +118,7 @@ Every `ClientMsg` variant:
 | `hello` | Join a world with `last_seq` watermark (`null` = full sync) |
 | `intent` | Optimistic ops batch under an `intent_id` |
 | `resync_request` | Ask for replay from a sequence number |
-| `time_ping` | Clock-offset probe |
+| `time_ping` | Clock-offset probe, sent after each resync and each server `ping`; the client takes half the round trip off the offset and keeps the best round trip of the connection |
 | `pong` | Liveness answer |
 | `search` | Opens a live full-text search (`limit`); `doc_types` narrows to the listed types (≤16, refused above the cap) |
 | `unsubscribe` | End a live search |

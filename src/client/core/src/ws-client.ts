@@ -700,8 +700,12 @@ export class WsClient {
   /** Next seq to apply; the client-side ordering watermark. Persists across
    * reconnects so resync resumes from where application left off. */
   private nextExpected = 1;
-  /** Estimated server-clock offset from `this.now()`; refreshed on `welcome`/`time_pong`. */
+  /** Estimated server-clock offset from `this.now()`; set from `welcome`, then refined by each
+   * accepted `time_pong` sample. */
   private serverOffsetMs = 0;
+  /** Smallest round trip, ms, among this connection's accepted `time_pong` samples; `null` until
+   * the first sample. A sample slower than twice this carries queueing delay and is ignored. */
+  #bestRttMs: number | null = null;
   /** In-flight correlated requests (search, pathfind, moveRequest), keyed by request_id. */
   private pending = new Map<
     string,
@@ -1146,7 +1150,7 @@ export class WsClient {
 
   /** Estimated server clock.
    * @returns `this.now() + serverOffsetMs`, where `serverOffsetMs` is set from the `welcome`
-   * frame's `server_time` (and refreshed on every `time_pong`).
+   * frame's `server_time` (and refined by each accepted `time_pong` sample).
    * @example
    * ```ts
    * import { WsClient, webSocketConnect } from "@shadowcat/core";
@@ -1287,6 +1291,18 @@ export class WsClient {
     void this.sleep(delay).then(() => this.open());
   }
 
+  /** Sends a `time_ping` stamped with `this.now()`; the `time_pong` reply refines
+   * `serverOffsetMs`.
+   * @example
+   * ```
+   * // called after a resync completes and after each pong reply; not part of the public API
+   * this.sendTimePing();
+   * ```
+   */
+  private sendTimePing(): void {
+    this.send({ type: "time_ping", client_t0: this.now() });
+  }
+
   /** Parse (`parseServerMsg`, Zod-validated against `ServerMsgSchema` — malformed/unknown JSON
    * is silently dropped) and dispatch one inbound text frame by `msg.type`. `gen` is the
    * `connGeneration` this connection's `onMessage` closure was created with (stamped in
@@ -1324,6 +1340,7 @@ export class WsClient {
         // keeps backing off instead of retrying at the base delay forever.
         this.reconnectAttempt = 0;
         this.#hasEverWelcomed = true;
+        this.#bestRttMs = null;
         this.serverOffsetMs = msg.server_time - this.now();
         this.safeEmit(() => this.opts.handlers.onWelcome?.(msg));
         // Catch up anything applied-after our watermark (initial sync or a
@@ -1334,6 +1351,7 @@ export class WsClient {
         } else {
           // Already caught up: no replay will arrive, so signal completion now.
           this.safeEmit(() => this.opts.handlers.onResyncComplete?.());
+          this.sendTimePing();
         }
         break;
       case "event":
@@ -1356,12 +1374,20 @@ export class WsClient {
         if (gen !== this.connGeneration) break;
         this.nextExpected = Math.max(this.nextExpected, msg.current_seq + 1);
         this.safeEmit(() => this.opts.handlers.onResyncComplete?.());
+        this.sendTimePing();
         break;
-      case "time_pong":
-        this.serverOffsetMs = msg.server_t - this.now();
+      case "time_pong": {
+        // NTP-style estimate: the server stamped `server_t` about midway through the round trip.
+        const t1 = this.now();
+        const rtt = t1 - msg.client_t0;
+        if (this.#bestRttMs !== null && rtt > 2 * this.#bestRttMs) break;
+        this.#bestRttMs = this.#bestRttMs === null ? rtt : Math.min(this.#bestRttMs, rtt);
+        this.serverOffsetMs = msg.server_t - (msg.client_t0 + t1) / 2;
         break;
+      }
       case "ping":
         this.send({ type: "pong" });
+        this.sendTimePing();
         break;
       case "error":
         // A refused join is terminal, and only for the CURRENT connection before its own

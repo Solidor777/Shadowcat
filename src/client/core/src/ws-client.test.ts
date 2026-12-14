@@ -2367,3 +2367,85 @@ describe("WsClient shared-ruler frames", () => {
     }
   });
 });
+
+describe("WsClient clock alignment", () => {
+  /** Starts a client on a fake clock; `pump` delivers server frames, `pings` reads the sent `time_ping` frames. */
+  async function clockClient(clock: { t: number }): Promise<{
+    client: WsClient;
+    pump: (frame: ServerMsg) => void;
+    pings: () => Array<{ type: string; client_t0: number }>;
+    restart: () => Promise<void>;
+  }> {
+    const sent: string[] = [];
+    let onMessage: (d: string) => void = () => {};
+    const client = new WsClient({
+      world: "w1",
+      connect: (h) => {
+        onMessage = h.onMessage;
+        return Promise.resolve({ send: (d) => sent.push(d), close: () => {} });
+      },
+      handlers: noop,
+      now: () => clock.t,
+    });
+    await client.start();
+    return {
+      client,
+      pump: (frame) => onMessage(JSON.stringify(frame)),
+      pings: () => sent.map((s) => JSON.parse(s)).filter((f) => f.type === "time_ping"),
+      restart: async () => {
+        client.stop();
+        await client.start();
+      },
+    };
+  }
+
+  it("asks for the time when the resync completes and on each server ping", async () => {
+    const clock = { t: 1000 };
+    const { pump, pings } = await clockClient(clock);
+    pump(welcomeFrame());
+    expect(pings()).toEqual([{ type: "time_ping", client_t0: 1000 }]);
+    clock.t = 2000;
+    pump({ type: "ping" });
+    expect(pings().at(-1)).toEqual({ type: "time_ping", client_t0: 2000 });
+    clock.t = 3000;
+    pump({ type: "resync_end", current_seq: 0 });
+    expect(pings().at(-1)).toEqual({ type: "time_ping", client_t0: 3000 });
+    expect(pings()).toHaveLength(3);
+  });
+
+  it("takes half the round trip off the offset", async () => {
+    const clock = { t: 1000 };
+    const { client, pump } = await clockClient(clock);
+    pump(welcomeFrame());
+    clock.t = 1100;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 5050 });
+    expect(client.serverNow()).toBe(5100);
+  });
+
+  it("ignores a slow sample", async () => {
+    const clock = { t: 1000 };
+    const { client, pump } = await clockClient(clock);
+    pump(welcomeFrame());
+    clock.t = 1100;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 5050 });
+    clock.t = 1201;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 9000 });
+    expect(client.serverNow()).toBe(5201);
+    clock.t = 1200;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 9000 });
+    expect(client.serverNow()).toBe(9100);
+  });
+
+  it("accepts the first sample of a new connection whatever its delay", async () => {
+    const clock = { t: 1000 };
+    const { client, pump, restart } = await clockClient(clock);
+    pump(welcomeFrame());
+    clock.t = 1100;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 5050 });
+    await restart();
+    pump(welcomeFrame());
+    clock.t = 1900;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 9000 });
+    expect(client.serverNow()).toBe(9450);
+  });
+});
