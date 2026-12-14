@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAppContext } from "@shadowcat/ui-kit";
-  import { DiceEngine, dicePixelRatio, type DieThrowSpec } from "./DiceEngine";
+  import { DiceEngine, dicePixelRatio, type DiceMaterial, type DieThrowSpec } from "./DiceEngine";
   import { shapeFor, realFaceCountOf } from "./shapes";
   import { readDice3DSettings } from "./settings";
   import {
@@ -33,13 +33,15 @@
    * skip the overlay for the rest of the session, as when 3D dice are off. */
   let renderFailed = false;
 
-  /** This device's resolved die-body and label colors (a named interface rather than an
-   * inline object-literal type so both properties can be documented). */
+  /** This device's resolved die look: body and label colors and material (a named interface
+   * rather than an inline object-literal type so every property can be documented). */
   interface DeviceColors {
     /** The die-body color, a css color string. */
     color: string;
     /** The face-label glyph color, a css color string. */
     labelColor: string;
+    /** The surface material preset. */
+    material: DiceMaterial;
   }
 
   /** The face-shape subset `faceLabel` reads (mirrors one `WireDieKind.Faces.faces`
@@ -76,9 +78,9 @@
     return rgb || fallback;
   }
 
-  /** Resolves this device's die-body and label colors: a per-device override
-   * (`readDice3DSettings`) when set, else the active theme's accent/primary-text tokens.
-   * @returns The resolved body and label colors.
+  /** Resolves this device's die look: a per-device color override (`readDice3DSettings`) when
+   * set, else the active theme's accent/primary-text tokens, plus the device's material.
+   * @returns The resolved body color, label color and material.
    * @example
    * ```
    * // private helper; not part of the public API — invoked from `ensureEngine`
@@ -90,10 +92,12 @@
     return {
       color: device.color || readCssColor("--accent", "#2d6ee8"),
       labelColor: device.labelColor || readCssColor("--text-primary", "#ffffff"),
+      material: device.material,
     };
   }
 
-  /** Lazily constructs (or reuses) the engine, cancelling any pending idle-disposal timer.
+  /** Lazily constructs (or reuses) the engine, cancelling any pending idle-disposal timer, and
+   * hands it the device's current look so a change made since the last roll applies to this one.
    * @returns The live engine, initialized and ready to throw.
    * @example
    * ```
@@ -117,6 +121,7 @@
       // a new engine is sized here to apply the camera distance for the current height.
       engine.resize(host.clientWidth, host.clientHeight);
     }
+    engine.setAppearance(resolveDeviceColors());
     return engine;
   }
 

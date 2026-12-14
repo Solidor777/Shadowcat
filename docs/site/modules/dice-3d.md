@@ -13,11 +13,17 @@ device with 3D dice turned off.
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `dice3d:overlay` | `shadowcat.stage-overlay` | `DiceOverlay` | — |
+| `dice3d:appearance` | `shadowcat.settings-section` | `DiceAppearance` | category `appearance` |
 
 ## Components
 
 - `DiceOverlay.svelte` — the overlay canvas: mounts/resizes with the stage, subscribes to
   the document store directly for new rolls, and manages the tumble queue.
+- `DiceAppearance.svelte` — the "3D dice" section of the Appearance settings: a dice color and a
+  number color (each with a "Use theme" button that falls back to the theme's accent and text
+  colors) and a material (Plastic, Metal or Glass). The choice is stored on this device only
+  (`readDice3DSettings`/`writeDice3DSettings`) and applies to every user of the device. A roll
+  thrown after a change takes the new look; dice already on the table keep theirs.
 - `DiceEngine.ts` — the `three`/`rapier3d-compat` runtime: physics stepping, settle
   detection, and the label-texture remap that makes the up-face always show the server's
   result (`remapFaces.ts`).
@@ -27,6 +33,10 @@ device with 3D dice turned off.
 ## Contracts & seams
 
 - **Provides** `shadowcat.stage-overlay` (multi cardinality).
+- **Requires** `shadowcat.settings-section` for the appearance section.
+- `DiceEngine.setAppearance(look)` (also the `color`, `labelColor` and `material` constructor
+  options) sets the look of the dice thrown next. Plastic is the default look, metal is fully
+  metallic with roughness 0.35, and glass is translucent (opacity 0.55) with roughness 0.1.
 - Subscribes directly to `AppContext.documents` for `message` documents carrying
   `roll_embed`/`table_draw` segments; no dependency on `chat-card`.
 - `AppContext.dice3d.roll(outcome, rollId)`/`.clear()` — a late-binding bridge

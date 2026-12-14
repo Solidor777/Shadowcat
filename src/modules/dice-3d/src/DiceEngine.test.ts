@@ -4,7 +4,7 @@ const rigidBodies: unknown[] = [];
 /** Every scene the mocked renderer stack constructed, in construction order. */
 const scenes: Array<{ add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }> = [];
 /** Every mesh the mocked three constructed, with its geometry and per-face materials. */
-const meshes: Array<{ geometry: { dispose: ReturnType<typeof vi.fn> }; material: Array<{ dispose: ReturnType<typeof vi.fn> }> }> = [];
+const meshes: Array<{ geometry: { dispose: ReturnType<typeof vi.fn> }; material: Array<{ dispose: ReturnType<typeof vi.fn>; metalness?: number; roughness?: number; transparent?: boolean; opacity?: number }> }> = [];
 /** Every rigid body handle the mocked world was asked to remove. */
 const removedBodies: unknown[] = [];
 /** Every renderer the mocked three constructed. */
@@ -90,7 +90,7 @@ vi.mock("three", () => ({
     return mesh;
   }),
   MeshStandardMaterial: vi.fn().mockImplementation(function (opts: { map?: unknown }) {
-    return { map: opts.map, needsUpdate: false, dispose: vi.fn() };
+    return { ...opts, needsUpdate: false, dispose: vi.fn() };
   }),
   CanvasTexture: vi.fn().mockImplementation(function (canvas: unknown) {
     return { canvas, needsUpdate: false, dispose: vi.fn() };
@@ -133,6 +133,45 @@ describe("DiceEngine", () => {
     // pinned in geometry.test.ts) — deterministically, independent of physics.
     // `remapFaces` must then place the requested targetIndex (3) exactly there.
     expect(settled[0].labelOrder[2]).toBe(3);
+    engine.dispose();
+  });
+
+  /** Throws one d6 and resolves once it settles. */
+  async function throwOneD6(engine: DiceEngine, rollId: string): Promise<void> {
+    const settling = engine.throwDice(
+      [{ kind: { Numeric: { min: 1, max: 6 } }, labels: ["1", "2", "3", "4", "5", "6"], targetIndex: 3 }],
+      rollId,
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await settling;
+  }
+
+  it("setAppearance with metal gives the next die fully metallic faces", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
+    await throwOneD6(engine, "roll-metal");
+    expect(meshes[0].material.every((m) => m.metalness === 1 && m.roughness === 0.35)).toBe(true);
+    engine.dispose();
+  });
+
+  it("setAppearance with glass gives the next die translucent faces", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff" });
+    await engine.init();
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "glass" });
+    await throwOneD6(engine, "roll-glass");
+    expect(meshes[0].material.every((m) => m.metalness === 0 && m.roughness === 0.1 && m.transparent === true && m.opacity === 0.55)).toBe(true);
+    engine.dispose();
+  });
+
+  it("the material constructor option applies to the first die, and a die already thrown keeps its look", async () => {
+    const engine = new DiceEngine(document.createElement("canvas"), { antialias: true, pixelRatio: 2, color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
+    await engine.init();
+    await throwOneD6(engine, "roll-first");
+    engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "plastic" });
+    await throwOneD6(engine, "roll-second");
+    expect(meshes[0].material.every((m) => m.metalness === 1)).toBe(true);
+    expect(meshes[1].material.every((m) => m.metalness === undefined)).toBe(true);
     engine.dispose();
   });
 

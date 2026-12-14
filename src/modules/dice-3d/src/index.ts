@@ -1,20 +1,28 @@
-import { STAGE_OVERLAY_CONTRACT, type Module } from "@shadowcat/core";
+import { SETTINGS_SECTION_CONTRACT, STAGE_OVERLAY_CONTRACT, type Module } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
+import DiceAppearance from "./DiceAppearance.svelte";
 
 /** 3D dice overlay module: contributes the `<DiceOverlay>` component
- * into `STAGE_OVERLAY_CONTRACT`, rendered by `Stage.svelte`'s `<Surface>`. */
+ * into `STAGE_OVERLAY_CONTRACT`, rendered by `Stage.svelte`'s `<Surface>`, and a per-device
+ * appearance section (dice color, number color, material) into the settings "appearance" category. */
 export const dice3d: Module = {
   manifest: {
     id: "dice3d",
     version: "0.1.0",
     dependencies: {},
-    requires: [],
+    requires: [SETTINGS_SECTION_CONTRACT],
     provides: [{ contract: STAGE_OVERLAY_CONTRACT, cardinality: "multi" }],
   },
   register(ctx) {
     ctx.contributions.contribute(
       { id: "dice3d:overlay", contract: STAGE_OVERLAY_CONTRACT, component: DiceOverlay },
     );
+    ctx.contributions.contribute({
+      id: "dice3d:appearance",
+      contract: SETTINGS_SECTION_CONTRACT,
+      component: DiceAppearance,
+      settingsSection: { labelKey: "dice3d.sectionTitle", category: "appearance" },
+    });
   },
 };
 
@@ -41,4 +49,5 @@ export {
 } from "./trigger";
 export type { RollPlay, TriggerState, QueuedRoll, RollQueue, DequeueResult } from "./trigger";
 export { DiceEngine } from "./DiceEngine";
-export type { DieThrowSpec, SettledDie, DiceEngineOpts } from "./DiceEngine";
+export type { DieThrowSpec, SettledDie, DiceEngineOpts, DiceLook, DiceMaterial } from "./DiceEngine";
+export { default as DiceAppearance } from "./DiceAppearance.svelte";

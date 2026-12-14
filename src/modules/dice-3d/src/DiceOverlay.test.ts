@@ -5,6 +5,7 @@ import { Dice3DBridge } from "@shadowcat/ui-kit";
 import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import DiceOverlay from "./DiceOverlay.svelte";
 import { DiceEngine, dicePixelRatio } from "./DiceEngine";
+import { writeDice3DSettings } from "./settings";
 
 vi.mock("./DiceEngine", () => ({
   // `DiceOverlay.svelte` invokes this as `new DiceEngine(...)` — the mock implementation must
@@ -15,6 +16,7 @@ vi.mock("./DiceEngine", () => ({
       init: vi.fn().mockResolvedValue(undefined),
       throwDice: vi.fn().mockResolvedValue([]),
       resize: vi.fn(),
+      setAppearance: vi.fn(),
       clearDice: vi.fn(),
       dispose: vi.fn(),
     };
@@ -101,6 +103,7 @@ describe("DiceOverlay", () => {
     });
     afterEach(() => {
       vi.useRealTimers();
+      localStorage.clear();
     });
 
     /** Delivers one roll message to a store the mounted overlay is subscribed to. */
@@ -130,6 +133,7 @@ describe("DiceOverlay", () => {
           init: vi.fn().mockResolvedValue(undefined),
           throwDice: vi.fn().mockReturnValue(new Promise<unknown[]>((resolve) => { resolveThrow = () => resolve([]); })),
           resize: vi.fn(),
+          setAppearance: vi.fn(),
           clearDice: vi.fn(),
           dispose: vi.fn(),
         };
@@ -355,6 +359,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockRejectedValue(new Error("no webgl")),
         throwDice: vi.fn(),
         resize: vi.fn(),
+        setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
       };
@@ -380,6 +385,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockResolvedValue(undefined),
         throwDice: vi.fn().mockRejectedValue(new Error("context lost")),
         resize: vi.fn(),
+        setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
       };
@@ -405,6 +411,7 @@ describe("DiceOverlay", () => {
         init: vi.fn().mockReturnValue(new Promise<void>((resolve) => { finishInit = resolve; })),
         throwDice: vi.fn().mockResolvedValue([]),
         resize: vi.fn(),
+        setAppearance: vi.fn(),
         clearDice: vi.fn(),
         dispose: vi.fn(),
       };
@@ -425,6 +432,20 @@ describe("DiceOverlay", () => {
       expect(el.getAttribute("data-dice3d-state")).toBe("idle");
       await vi.advanceTimersByTimeAsync(60_000);
       expect(loading.dispose).toHaveBeenCalled();
+    });
+
+    it("a roll after a change of the device look gives the still-alive engine the new look", async () => {
+      const store = new DocumentStore();
+      render(DiceOverlay, { context: setAppContextForTest({ documents: store }) });
+      writeDice3DSettings({ color: "#112233", labelColor: "#ffffff", material: "plastic" });
+      deliver(store, 1, "r1");
+      await vi.advanceTimersByTimeAsync(10);
+      writeDice3DSettings({ color: "#112233", labelColor: "#ffffff", material: "metal" });
+      deliver(store, 2, "r2");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(vi.mocked(DiceEngine)).toHaveBeenCalledTimes(1);
+      const engine = vi.mocked(DiceEngine).mock.results[0].value as { setAppearance: ReturnType<typeof vi.fn> };
+      expect(engine.setAppearance).toHaveBeenLastCalledWith({ color: "#112233", labelColor: "#ffffff", material: "metal" });
     });
 
     it("keeps the dice while another roll is still active when the first hold ends", async () => {

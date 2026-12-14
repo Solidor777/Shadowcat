@@ -4,6 +4,19 @@ import { shapeGeometry, type ShapeGeometry } from "./geometry";
 import { mulberry32, seedFromRollId } from "./rng";
 import type { WireDieKind } from "@shadowcat/core";
 
+/** The surface material preset of a die. */
+export type DiceMaterial = "plastic" | "metal" | "glass";
+
+/** How a die looks: body color, label color and surface material. */
+export interface DiceLook {
+  /** Die-body color, a css color string. */
+  color: string;
+  /** Face-label glyph color, a css color string. */
+  labelColor: string;
+  /** Surface material preset. */
+  material: DiceMaterial;
+}
+
 /** Fixed physics substep, decoupled from render framerate: the world steps at a fixed
  * 60 Hz substep regardless of the render frame rate. */
 const FIXED_DT = 1 / 60;
@@ -23,6 +36,13 @@ const MAX_DIE_SCREEN_PX = 200;
 /** The share of the overlay height one die spans at the base camera distance; with
  * {@link MAX_DIE_SCREEN_PX} it sets the overlay height at which the camera starts moving back. */
 const DIE_HEIGHT_FRACTION = 0.5;
+/** Roughness of a metal die; with metalness 1 it gives a brushed-metal highlight. */
+const METAL_ROUGHNESS = 0.35;
+/** Roughness of a glass die; low, so the key light leaves a sharp highlight. */
+const GLASS_ROUGHNESS = 0.1;
+/** Opacity of a glass die. The label glyph and the body are blended at the same opacity, so their
+ * contrast is the same as on an opaque die and the numbers stay readable. */
+const GLASS_OPACITY = 0.55;
 /** The camera position at the base distance, before {@link cameraDistanceScale}. */
 const BASE_CAMERA_POSITION: readonly [number, number, number] = [0, 12, 6];
 
@@ -84,6 +104,8 @@ interface LiveDie {
   body: import("@dimforge/rapier3d-compat").RigidBody;
   /** The throw request this die was spawned from. */
   spec: DieThrowSpec;
+  /** The look the die was spawned with; a later {@link DiceEngine.setAppearance} never changes it. */
+  look: DiceLook;
   /** The resolved physical shape (face counts, sameLabel flag). */
   shape: ReturnType<typeof shapeFor>;
   /** The shape's convex geometry (vertex cloud + oriented faces). */
@@ -106,6 +128,8 @@ export interface DiceEngineOpts {
   color: string;
   /** Resolved label glyph color (device override or theme primary text). */
   labelColor: string;
+  /** Surface material preset; `"plastic"` when omitted. */
+  material?: DiceMaterial;
 }
 
 /**
@@ -122,13 +146,10 @@ export class DiceEngine {
   #antialias: boolean;
   /** The renderer pixel ratio applied right after the renderer is created. */
   #pixelRatio: number;
-  /** Die-body base color for the label texture's background; `readDice3DSettings().color ||
-   * deviceAccentColor` at construction time (empty override falls back to the theme accent —
-   * `DiceOverlay` resolves the theme token and passes it in, the `Stage.svelte` `readColor`
-   * precedent, since `DiceEngine` itself never touches the DOM's computed style). */
-  #deviceColor: string;
-  /** Label glyph color; `readDice3DSettings().labelColor || devicePrimaryTextColor`. */
-  #deviceLabelColor: string;
+  /** The look the next thrown die takes. `DiceOverlay` resolves the theme tokens and the device
+   * override and passes the result in (the `Stage.svelte` `readColor` precedent), since
+   * `DiceEngine` itself never touches the DOM's computed style. */
+  #look: DiceLook;
   /** The lazily-imported `three` module, `null` until {@link init} resolves. */
   #three: typeof import("three") | null = null;
   /** The lazily-imported rapier module, `null` until {@link init} resolves. */
@@ -164,8 +185,21 @@ export class DiceEngine {
     this.#canvas = canvas;
     this.#antialias = opts.antialias;
     this.#pixelRatio = opts.pixelRatio ?? 1;
-    this.#deviceColor = opts.color;
-    this.#deviceLabelColor = opts.labelColor;
+    this.#look = { color: opts.color, labelColor: opts.labelColor, material: opts.material ?? "plastic" };
+  }
+
+  /**
+   * Sets the look the dice thrown from now on take. Dice already on the table keep the look
+   * they were thrown with.
+   * @param look The body color, label color and material.
+   * @example
+   * ```ts
+   * declare const engine: DiceEngine;
+   * engine.setAppearance({ color: "#2d6ee8", labelColor: "#ffffff", material: "metal" });
+   * ```
+   */
+  setAppearance(look: DiceLook): void {
+    this.#look = { ...look };
   }
 
   /**
@@ -298,6 +332,7 @@ export class DiceEngine {
     const world = this.#world!;
     const scene = this.#scene!;
     const next = mulberry32(seedFromRollId(rollId));
+    const look = this.#look;
 
     const bodies: LiveDie[] = [];
     dice.forEach((spec, i) => {
@@ -318,12 +353,13 @@ export class DiceEngine {
       const geometry = meshGeometry(THREE, geom);
       const materials = Array.from({ length: shape.physicalFaceCount }, (_, faceIndex) =>
         new THREE.MeshStandardMaterial({
-          map: buildLabelTexture(THREE, spec.labels[faceIndex] ?? "", this.#deviceColor, this.#deviceLabelColor),
+          map: buildLabelTexture(THREE, spec.labels[faceIndex] ?? "", look.color, look.labelColor),
+          ...materialParams(look.material),
         }),
       );
       const mesh = new THREE.Mesh(geometry, materials);
       scene.add(mesh);
-      bodies.push({ body, spec, shape, geom, mesh, cleared: false });
+      bodies.push({ body, spec, look, shape, geom, mesh, cleared: false });
     });
     this.#live.push(...bodies);
 
@@ -388,7 +424,7 @@ export class DiceEngine {
               const mat = materials[faceIndex] as import("three").MeshStandardMaterial | undefined;
               if (!mat) return;
               mat.map?.dispose();
-              mat.map = buildLabelTexture(THREE, b.spec.labels[labelIndex] ?? "", this.#deviceColor, this.#deviceLabelColor);
+              mat.map = buildLabelTexture(THREE, b.spec.labels[labelIndex] ?? "", b.look.color, b.look.labelColor);
               mat.needsUpdate = true;
             });
             return { index: i, shape: b.shape.shape, labelOrder };
@@ -467,6 +503,32 @@ export class DiceEngine {
     this.#scene = null;
     this.#world = null;
   }
+}
+
+/** The `MeshStandardMaterial` parameters a material preset adds to the label texture map.
+ * Plastic adds none (three's defaults); metal is fully metallic; glass is translucent.
+ * @param material The preset.
+ * @returns The parameters to spread into the material options.
+ * @example
+ * ```ts
+ * materialParams("metal"); // { metalness: 1, roughness: 0.35 }
+ * ```
+ */
+export function materialParams(material: DiceMaterial): {
+  /** How metallic the surface is, 0 to 1. */
+  metalness?: number;
+  /** How rough the surface is, 0 to 1. */
+  roughness?: number;
+  /** Whether the surface blends with what is behind it. */
+  transparent?: boolean;
+  /** Surface opacity when `transparent`. */
+  opacity?: number;
+} {
+  if (material === "metal") return { metalness: 1, roughness: METAL_ROUGHNESS };
+  if (material === "glass") {
+    return { metalness: 0, roughness: GLASS_ROUGHNESS, transparent: true, opacity: GLASS_OPACITY };
+  }
+  return {};
 }
 
 /** Builds the visual mesh's geometry from a shape's {@link ShapeGeometry}: a
