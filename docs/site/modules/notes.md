@@ -5,7 +5,7 @@
 The note tree + search panel: every readable `note` document rendered as a
 parent/children tree (a child whose parent is unreadable is promoted to
 root), a live full-text search that replaces the tree with a flat hit list,
-Create, per-row Delete/Move-to, and expand/collapse.
+Create (a text, image, PDF or video note), per-row Delete/Move-to, and expand/collapse.
 
 ## Contributions
 
@@ -32,7 +32,10 @@ Create, per-row Delete/Move-to, and expand/collapse.
   `@shadowcat/core` — the same builder the asset folder tree uses.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: ["note"] })` —
   the one server-side filter, no client-side re-filter.
-- Create dispatches `buildNoteDoc(ctx.world, name, "", { owner: ctx.selfId })`
+- The create form's Kind control (Text, Image, PDF, Video) makes a media page: a non-text kind
+  first opens `ctx.pickAsset` (`image` for Image, `other` for PDF and Video); closing the
+  picker creates nothing and keeps the typed name.
+- Create dispatches `buildNoteDoc(ctx.world, name, "", { owner: ctx.selfId, sort, kind })`
   — private by default; the sheet's sharing control (the permissions editor) shares it.
 
 ## Pointers
