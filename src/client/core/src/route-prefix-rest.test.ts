@@ -36,7 +36,10 @@ import {
   listUsers,
   listWorldInvites,
   listWorldMembers,
+  removeWorldMember,
+  resetUserPassword,
   revokeWorldInvite,
+  setWorldMemberRole,
   updateProfile,
   uploadAvatar,
 } from "./user-rest";
@@ -133,6 +136,9 @@ describe("every same-origin REST wrapper applies the route prefix", () => {
     ["createWorldInvite", () => createWorldInvite(WORLD, "player")],
     ["listWorldInvites", () => listWorldInvites(WORLD)],
     ["revokeWorldInvite", () => revokeWorldInvite(WORLD, "c1")],
+    ["setWorldMemberRole", () => setWorldMemberRole(WORLD, "u1", "gm")],
+    ["removeWorldMember", () => removeWorldMember(WORLD, "u1")],
+    ["resetUserPassword", () => resetUserPassword("u1", "pw")],
     ["getUiState", () => getUiState()],
   ];
 

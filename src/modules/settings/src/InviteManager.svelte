@@ -1,12 +1,24 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { getAppContext, EmptyState, LiveRegion, Select, TextBox, copyText } from "@shadowcat/ui-kit";
+  import {
+    getAppContext,
+    confirmDialog,
+    EmptyState,
+    LiveRegion,
+    Select,
+    TextBox,
+    copyText,
+  } from "@shadowcat/ui-kit";
   import {
     createWorldInvite,
     listWorldInvites,
     revokeWorldInvite,
     listWorldMembers,
+    listUsers,
+    setWorldMemberRole,
+    removeWorldMember,
     type InviteEntry,
+    type ServerUser,
     type WorldMember,
   } from "@shadowcat/core";
 
@@ -15,10 +27,14 @@
   type WorldRole = "player" | "spectator" | "gm";
 
   // GM surface: mint a single-use invite, hand the code to the player out of
-  // band, revoke it if it goes astray. The GM never names an account — naming
+  // band, revoke it if it goes astray. A GM who is not a server admin never names
+  // an account — the server does not tell a GM which accounts exist, and naming
   // one would make the membership route a username-existence oracle — so the
-  // invited user redeems the code from their own session.
-  const { t, role, world, notify } = getAppContext();
+  // invited user redeems the code from their own session. A server admin already
+  // sees every account (`listUsers`), so only an admin is offered adding an
+  // existing account to the world directly. Any GM may change a member's role or
+  // remove a member; the server refuses to demote or remove the last GM.
+  const { t, role, serverRole, world, notify } = getAppContext();
 
   const ROLES: WorldRole[] = ["player", "spectator", "gm"];
 
@@ -27,6 +43,14 @@
   let error = $state<string | null>(null);
   let invites = $state<InviteEntry[]>([]);
   let members = $state<WorldMember[]>([]);
+  // Every server account, read only for a server admin; feeds the add-member picker.
+  let accounts = $state<ServerUser[]>([]);
+  let addUser = $state("");
+  let addRole = $state<WorldRole>("player");
+  // The accounts that are not yet members, in the order the server lists them.
+  const nonMembers = $derived(accounts.filter((u) => !members.some((m) => m.user === u.id)));
+  // The picked account, falling back to the first non-member while the pick is stale or unset.
+  const addTarget = $derived(nonMembers.some((u) => u.id === addUser) ? addUser : (nonMembers[0]?.id ?? ""));
   // The code is shown exactly once: the server stores only a hash of it, so it
   // is unrecoverable after this render.
   let minted = $state<string | null>(null);
@@ -101,6 +125,100 @@
     }
   }
   if (role === "gm") void refresh();
+
+  /**
+   * Reads every account for the add-member picker. A failure shows the error and leaves the picker empty.
+   * @returns Resolves once `accounts` reflects the outcome; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked at mount for a server admin
+   * await loadAccounts();
+   * ```
+   */
+  async function loadAccounts(): Promise<void> {
+    try {
+      accounts = await listUsers();
+    } catch (err) {
+      fail(err);
+    }
+  }
+  if (role === "gm" && serverRole === "admin") void loadAccounts();
+
+  /**
+   * Sets a member's world role, then re-reads the roster so a refused change leaves the true role
+   * on screen. A refusal (the last GM demoting themselves) shows the server's text.
+   * @param user The member's account id.
+   * @param next The role to set.
+   * @returns Resolves once the roster and `error` reflect the outcome; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each member row's role select
+   * await changeRole("u-2", "spectator");
+   * ```
+   */
+  async function changeRole(user: string, next: WorldRole): Promise<void> {
+    error = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
+    try {
+      await setWorldMemberRole(world, user, next);
+    } catch (err) {
+      fail(err);
+    }
+    await refresh();
+  }
+
+  /**
+   * Adds the picked account to this world at the picked role, then re-reads the roster.
+   * @returns Resolves once the roster and `error` reflect the outcome; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the Add member button
+   * await addMember();
+   * ```
+   */
+  async function addMember(): Promise<void> {
+    if (addTarget === "") return;
+    await changeRole(addTarget, addRole);
+  }
+
+  /**
+   * Removes a member after a confirm dialog, then re-reads the roster. A refusal (the last GM)
+   * shows the server's text and the row stays.
+   * @param member The roster row to remove; only `user`/`username` are read.
+   * @returns Resolves once the roster and `error` reflect the outcome; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each member row's Remove button
+   * declare const member: WorldMember;
+   * await removeMember(member);
+   * ```
+   */
+  async function removeMember(member: WorldMember): Promise<void> {
+    const confirmed = await confirmDialog(
+      { t },
+      {
+        titleKey: "settings.invites.removeTitle",
+        messageKey: "settings.invites.removeConfirm",
+        messageParams: { name: member.username },
+        confirmLabelKey: "settings.invites.remove",
+        cancelLabelKey: "settings.invites.cancel",
+        danger: true,
+      },
+    );
+    if (!confirmed) return;
+    error = null;
+    // Flush the cleared text first so a repeated failure re-announces.
+    announcement = "";
+    await tick();
+    try {
+      await removeWorldMember(world, member.user);
+    } catch (err) {
+      fail(err);
+    }
+    await refresh();
+  }
 
   /**
    * Mints a single-use invite for `worldRole`, then refreshes the invite
@@ -321,9 +439,40 @@
     }}>{t("settings.invites.refresh")}</button>
     <ul>
       {#each members as member (member.user)}
-        <li><span>{member.username} — {member.role}</span></li>
+        <li>
+          <span>{member.username}</span>
+          <Select
+            label={`${t("settings.invites.role")}: ${member.username}`}
+            options={ROLES.map((r) => ({ value: r, label: r }))}
+            value={member.role}
+            onchange={(next) => void changeRole(member.user, next as WorldRole)}
+          />
+          <button type="button" class="btn-danger" onclick={() => removeMember(member)}>
+            {t("settings.invites.remove")}
+          </button>
+        </li>
       {/each}
     </ul>
+    {#if serverRole === "admin"}
+      <h3 class="section-title">{t("settings.invites.addMember")}</h3>
+      <div class="add-member">
+        <Select
+          label={t("settings.invites.account")}
+          options={nonMembers.map((u) => ({ value: u.id, label: u.username }))}
+          value={addTarget}
+          onchange={(next) => (addUser = next)}
+        />
+        <Select
+          label={t("settings.invites.addRole")}
+          options={ROLES.map((r) => ({ value: r, label: r }))}
+          value={addRole}
+          onchange={(next) => (addRole = next as WorldRole)}
+        />
+        <button type="button" class="btn-primary" disabled={addTarget === ""} onclick={addMember}>
+          {t("settings.invites.addMember")}
+        </button>
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -358,6 +507,12 @@
   }
   .empty {
     justify-content: center;
+  }
+  .add-member {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-group);
+    align-items: center;
   }
   ul {
     list-style: none;
