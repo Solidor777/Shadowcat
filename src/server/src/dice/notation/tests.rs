@@ -68,3 +68,91 @@ fn real_parse_failures_render_without_debug_artifacts() {
         );
     }
 }
+
+/// A total-mode context: the default one.
+fn total_ctx() -> ParseContext {
+    ParseContext::default()
+}
+
+#[test]
+fn total_mode_reports_the_success_only_tokens_it_drops() {
+    assert_eq!(
+        ignored_in_total("4d6e2rs3", total_ctx()).unwrap(),
+        vec!["e", "rs"]
+    );
+    assert_eq!(
+        ignored_in_total("4d6xf1xs6e1rs2", total_ctx()).unwrap(),
+        vec!["e", "rs", "xs", "xf"]
+    );
+}
+
+#[test]
+fn a_success_counting_roll_ignores_nothing() {
+    assert!(ignored_in_total("4d6cs>=5e2", total_ctx())
+        .unwrap()
+        .is_empty());
+    let success_ctx = ParseContext {
+        mode: ModeKind::SuccessCount,
+        direction: total_ctx().direction,
+    };
+    assert!(ignored_in_total("4d6t5rs2", success_ctx)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn a_total_roll_without_those_tokens_ignores_nothing() {
+    assert!(ignored_in_total("4d6kh3", total_ctx()).unwrap().is_empty());
+}
+
+#[test]
+fn a_malformed_roll_reports_its_parse_error() {
+    assert_eq!(
+        ignored_in_total("4d", total_ctx()),
+        parse("4d", total_ctx()).map(|_| vec![])
+    );
+}
+
+/// Every example on the dice notation guide page, with the ambient mode it needs.
+const GUIDE_EXAMPLES: [&str; 27] = [
+    "3d8",
+    "(1d8+2)*2",
+    "4d6kh3",
+    "5d6dl1",
+    "4d6r<=1",
+    "4d6ro<=2",
+    "3d6!",
+    "3d6!!",
+    "3d10!p>=9",
+    "4d6mn2mx5",
+    "6d10cs>=7",
+    "6d10cf<=1",
+    "6d10cse",
+    "1d20t15",
+    "6d10cs>=7e2",
+    "6d10cs>=7rs3",
+    "6d10cs>=7xs10",
+    "6d10cs>=7xf1",
+    "1d20t15tr5[Great]",
+    "2d6[fire]+3[bonus]",
+    "floor(7/2)",
+    "max(1d6, 1d8)",
+    "best(1d20, 1d20)",
+    "2d6+3",
+    "4d6dh1",
+    "6d10cso",
+    "ceil(7/2)+round(7/2)+abs(1d6-1d8)+min(1d6, 1d8)",
+];
+
+#[test]
+fn every_guide_example_parses() {
+    for example in GUIDE_EXAMPLES {
+        parse(example, total_ctx()).unwrap_or_else(|e| panic!("{example:?}: {e}"));
+    }
+    // `t<N>` as a per-die target needs success counting.
+    let success_ctx = ParseContext {
+        mode: ModeKind::SuccessCount,
+        direction: total_ctx().direction,
+    };
+    parse("5d10t7", success_ctx).unwrap();
+}

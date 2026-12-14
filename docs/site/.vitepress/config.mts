@@ -31,6 +31,7 @@ export default defineConfig({
             { text: "Scenes and regions", link: "/guides/scenes" },
             { text: "Session pause", link: "/guides/session-pause" },
             { text: "Creating a validator", link: "/guides/creating-a-validator" },
+            { text: "Dice notation", link: "/guides/dice-notation" },
           ],
         },
       ],

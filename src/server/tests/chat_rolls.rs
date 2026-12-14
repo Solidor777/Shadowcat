@@ -508,3 +508,66 @@ async fn over_max_inline_rolls_authors_system_notice_not_a_message() {
         "one message per send attempt: {events:?}"
     );
 }
+
+/// The message documents the events after `before` created, oldest first.
+async fn messages_since(f: &Fixture, before: usize) -> Vec<Document> {
+    let events = f.repo.events_since(f.room.world_id, 0).await.unwrap();
+    let mut docs = Vec::new();
+    for stored in &events[before..] {
+        for op in &stored.command.ops {
+            if let Operation::Create { doc } = op {
+                docs.push(f.repo.get_document(doc.id).await.unwrap().unwrap());
+            }
+        }
+    }
+    docs
+}
+
+/// A roll that counts totals drops `e`, `rs`, `xs` and `xf`; the sender gets the roll plus ONE
+/// `System` message only they can read, whether the roll is a `/roll` command, sits in a
+/// sentence, or is one of several in the message. A roll that drops nothing gets no notice.
+#[tokio::test]
+async fn a_total_roll_with_ignored_tokens_also_sends_a_private_notice() {
+    let f = Fixture::new().await;
+    let count = || async { f.repo.events_since(f.room.world_id, 0).await.unwrap().len() };
+
+    for (content, names) in [
+        ("/roll 4d6e2", "e"),
+        ("I hit for [[4d6e2]] damage", "e"),
+        ("[[4d6e2]] then [[3d6xs6rs1e1]]", "e, rs, xs"),
+    ] {
+        let before = count().await;
+        f.send(content).await.unwrap();
+        let docs = messages_since(&f, before).await;
+        assert_eq!(docs.len(), 2, "the roll and one notice for {content:?}");
+        let roll: MessageEngine = serde_json::from_value(docs[0].engine.clone().unwrap()).unwrap();
+        assert_ne!(roll.kind, MessageKind::System);
+        let notice: MessageEngine =
+            serde_json::from_value(docs[1].engine.clone().unwrap()).unwrap();
+        assert_eq!(notice.kind, MessageKind::System);
+        match notice.content.as_slice() {
+            [Segment::Text { text }] => assert!(
+                text.contains(&format!("were ignored: {names}.")),
+                "unexpected notice {text:?} for {content:?}"
+            ),
+            other => panic!("expected one Text segment, got {other:?}"),
+        }
+        let alice = resolve_access(f.alice_id, WorldRole::Player, &docs[1], docs[1].owner);
+        assert!(alice.has(cap::READ), "the sender reads the notice");
+        let bob = resolve_access(f.bob_id, WorldRole::Player, &docs[1], docs[1].owner);
+        assert!(
+            !bob.has(cap::READ),
+            "a second player never receives the notice"
+        );
+        let bob_roll = resolve_access(f.bob_id, WorldRole::Player, &docs[0], docs[0].owner);
+        assert!(bob_roll.has(cap::READ), "a second player receives the roll");
+    }
+
+    let before = count().await;
+    f.send("/roll 4d6kh3").await.unwrap();
+    assert_eq!(
+        messages_since(&f, before).await.len(),
+        1,
+        "no notice without a dropped token"
+    );
+}

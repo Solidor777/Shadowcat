@@ -8,7 +8,7 @@
 pub mod lexer;
 pub mod parser;
 
-pub use parser::parse;
+pub use parser::{ignored_in_total, parse};
 
 /// Deepest nesting of parentheses, unary `-` and function-call arguments `parse` accepts.
 ///

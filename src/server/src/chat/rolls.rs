@@ -734,6 +734,33 @@ pub(crate) fn execute_roll_with_seed(
     Ok((formula.to_owned(), outcome, spec, raws))
 }
 
+/// The success-only notation tokens a Total-mode roll of `formula` drops (`e`, `rs`, `xs`,
+/// `xf`; see `notation::ignored_in_total`), resolved against `host` exactly as `execute_roll`
+/// resolves it. Called after `execute_roll` succeeded on the same arguments, so it does not
+/// fail in practice.
+pub(crate) fn ignored_tokens(
+    formula: &str,
+    ctx: ParseContext,
+    host: Option<&Document>,
+) -> Result<Vec<&'static str>, RollError> {
+    let notation = resolve_roll_notation(formula, host)?;
+    notation::ignored_in_total(&notation, ctx).map_err(RollError::Parse)
+}
+
+/// Adds `more` to `into` without repeats, keeping the order `notation::ignored_in_total`
+/// reports (`e`, `rs`, `xs`, `xf`), so one message holding several rolls names each ignored
+/// token once.
+pub(crate) fn merge_ignored(into: &mut Vec<&'static str>, more: Vec<&'static str>) {
+    /// The canonical report order.
+    const ORDER: [&str; 4] = ["e", "rs", "xs", "xf"];
+    for name in more {
+        if !into.contains(&name) {
+            into.push(name);
+        }
+    }
+    into.sort_by_key(|name| ORDER.iter().position(|o| o == name));
+}
+
 /// Resolve references -> parse -> cap-validate -> roll -> evaluate. The ONLY
 /// untrusted-notation
 /// execution path in chat. Seeds from `entropy_seed()` -- fresh OS entropy

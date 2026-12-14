@@ -94,6 +94,9 @@ struct Composer<'a, 'd> {
     /// charges its names here before its first lookup, so one send never runs more than
     /// `MAX_WHISPER_RECIPIENTS` member lookups however many spans it holds.
     recipients_left: usize,
+    /// The success-only notation tokens the executed inline rolls dropped, deduplicated across
+    /// every roll of the message (see `rolls::merge_ignored`).
+    ignored: Vec<&'static str>,
 }
 
 impl Composer<'_, '_> {
@@ -202,12 +205,13 @@ impl Composer<'_, '_> {
                                 .as_ref()
                                 .expect("roll host computed")
                                 .as_ref();
-                            let (formula, outcome, spec, raw) = rolls::execute_roll(
-                                formula,
-                                self.dice_ctx.expect("dice context computed"),
-                                host_ref,
-                            )
-                            .map_err(ComposeError::Roll)?;
+                            let dice_ctx = self.dice_ctx.expect("dice context computed");
+                            let (formula, outcome, spec, raw) =
+                                rolls::execute_roll(formula, dice_ctx, host_ref)
+                                    .map_err(ComposeError::Roll)?;
+                            let dropped = rolls::ignored_tokens(&formula, dice_ctx, host_ref)
+                                .map_err(ComposeError::Roll)?;
+                            rolls::merge_ignored(&mut self.ignored, dropped);
                             segments.push(Segment::RollEmbed {
                                 formula,
                                 outcome,
@@ -300,8 +304,10 @@ impl Composer<'_, '_> {
     }
 }
 
-/// Composes a message body into its segment list plus every inline image
-/// source `sanitize` collected across every `Text` chunk (see
+/// Composes a message body into its segment list, every inline image
+/// source `sanitize` collected across every `Text` chunk, and the success-only
+/// notation tokens its executed rolls dropped (see `rolls::ignored_tokens`; empty when none
+/// did). See
 /// `Sanitized.image_urls`'s doc -- the fast path's single whole-body sanitize
 /// call and the per-chunk loop's per-`Text`-chunk calls both contribute),
 /// per this module's doc comment. A `[[secret:...]]` span's inner body is composed
@@ -311,7 +317,7 @@ pub(crate) async fn compose_message(
     body: &str,
     deps: ComposeDeps<'_>,
     mode: ScanMode,
-) -> Result<(Vec<Segment>, Vec<sanitize::ImageSource>), ComposeError> {
+) -> Result<(Vec<Segment>, Vec<sanitize::ImageSource>, Vec<&'static str>), ComposeError> {
     let mut composer = Composer {
         deps: &deps,
         mode,
@@ -320,9 +326,10 @@ pub(crate) async fn compose_message(
         image_urls: Vec::new(),
         spans_left: rolls::MAX_INLINE_ROLLS,
         recipients_left: super::MAX_WHISPER_RECIPIENTS,
+        ignored: Vec::new(),
     };
     let segments = composer.compose_chunks(body, 0).await?;
-    Ok((segments, composer.image_urls))
+    Ok((segments, composer.image_urls, composer.ignored))
 }
 
 /// Composes a body into segments synchronously, with no repository or

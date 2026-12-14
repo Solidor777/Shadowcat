@@ -1267,6 +1267,23 @@ fn build_system_error_notice(
     )
 }
 
+/// Author the `MessageKind::System` notice that names the success-only notation tokens a
+/// Total-mode roll dropped (`names`, in the order `notation::ignored_in_total` reports),
+/// through the shared `build_system_error_notice`.
+fn build_ignored_tokens_notice(
+    world_id: Uuid,
+    sender: Uuid,
+    channel: String,
+    names: &[&str],
+    now: i64,
+) -> Document {
+    let text = format!(
+        "This roll adds up its dice, so these parts were ignored: {}. They only count when a roll counts successes.",
+        names.join(", ")
+    );
+    build_system_error_notice(world_id, sender, channel, &text, now)
+}
+
 /// Author a `MessageKind::System` error notice for a failed roll attempt, via
 /// the shared `build_system_error_notice` with the error's player-presentable
 /// `Display` text.
@@ -2001,7 +2018,7 @@ pub async fn handle_send_message(
     // sanitize call and the enrich gate, both of which run regardless of
     // whether this attempt turns out to be a roll.
     let policy = resolve_content_policy(repo, room.world_id).await;
-    let (mut content_segments, image_urls) = if parsed.kind == MessageKind::Roll {
+    let (mut content_segments, image_urls, ignored_tokens) = if parsed.kind == MessageKind::Roll {
         let dice_ctx = resolve_dice_context(repo, room.world_id, &channel).await;
         // The roll's actor binding: the send's validated `actor_owner` —
         // references resolve against that document's `system` band, or fail
@@ -2013,8 +2030,10 @@ pub async fn handle_send_message(
             None => None,
         };
         let (roll_body, flavor) = rolls::split_roll_flavor(&parsed.body);
-        match rolls::execute_roll(roll_body, dice_ctx, host.as_ref()) {
-            Ok((formula, outcome, spec, raw)) => (
+        match rolls::execute_roll(roll_body, dice_ctx, host.as_ref()).and_then(|rolled| {
+            rolls::ignored_tokens(roll_body, dice_ctx, host.as_ref()).map(|d| (rolled, d))
+        }) {
+            Ok(((formula, outcome, spec, raw), dropped)) => (
                 vec![Segment::RollEmbed {
                     formula,
                     outcome,
@@ -2025,6 +2044,7 @@ pub async fn handle_send_message(
                     flavor: flavor.map(str::to_string),
                 }],
                 Vec::new(),
+                dropped,
             ),
             Err(e) => {
                 let notice = build_roll_error_notice(room.world_id, ctx.user_id, channel, &e, now);
@@ -2056,7 +2076,7 @@ pub async fn handle_send_message(
             author: ctx.user_id,
         };
         match body::compose_message(&parsed.body, compose_deps, body::ScanMode::Execute).await {
-            Ok((segments, image_urls)) => (segments, image_urls),
+            Ok((segments, image_urls, dropped)) => (segments, image_urls, dropped),
             Err(body::ComposeError::Data(e)) => return Err(SendMessageError::Data(e)),
             Err(body::ComposeError::Inline) => {
                 unreachable!("ComposeError::Inline cannot occur under ScanMode::Execute")
@@ -2127,6 +2147,7 @@ pub async fn handle_send_message(
         &audience,
     )
     .await?;
+    let notice_channel = channel.clone();
     let doc = build_message_doc_with_readers(
         room.world_id,
         ctx.user_id,
@@ -2142,16 +2163,40 @@ pub async fn handle_send_message(
         &blind,
         now,
     );
-    room.publish(
-        repo,
-        ctx,
-        vec![Operation::Create { doc }],
-        now,
-        WriteOrigin::Client,
-    )
-    .await
-    .map(|cmd| Some((cmd, pending)))
-    .map_err(SendMessageError::Data)
+    let cmd = room
+        .publish(
+            repo,
+            ctx,
+            vec![Operation::Create { doc }],
+            now,
+            WriteOrigin::Client,
+        )
+        .await
+        .map_err(SendMessageError::Data)?;
+    // The roll is already published, so a notice that fails to publish is logged and the send
+    // still succeeds. `now + 1` sorts the notice after the roll it explains.
+    if !ignored_tokens.is_empty() {
+        let notice = build_ignored_tokens_notice(
+            room.world_id,
+            ctx.user_id,
+            notice_channel,
+            &ignored_tokens,
+            now + 1,
+        );
+        if let Err(e) = room
+            .publish(
+                repo,
+                ctx,
+                vec![Operation::Create { doc: notice }],
+                now + 1,
+                WriteOrigin::Client,
+            )
+            .await
+        {
+            tracing::warn!(?e, "ignored-notation notice publish failed");
+        }
+    }
+    Ok(Some((cmd, pending)))
 }
 
 /// Server-authoritative message edit: owner-or-GM only, and rewrites ONLY
@@ -2386,7 +2431,8 @@ pub async fn handle_edit_message(
     };
     let (mut segments, image_urls) =
         match body::compose_message(&body, compose_deps, body::ScanMode::NoExecute).await {
-            Ok((segments, image_urls)) => (segments, image_urls),
+            // A `NoExecute` compose runs no roll, so it has nothing to report as ignored.
+            Ok((segments, image_urls, _)) => (segments, image_urls),
             Err(body::ComposeError::Data(e)) => return Err(SendMessageError::Data(e)),
             Err(body::ComposeError::Inline) => return Err(SendMessageError::RollImmutable),
             // Edits never author a whispered System error notice the way

@@ -37,8 +37,8 @@ struct P {
     /// (`SuccessConfig.required_successes`, gating `evaluate_success`'s
     /// pass/margin/tier classification). Shared state, not per-`DiceGroup`; consumed
     /// only when the resolved mode is `SuccessCount`, mirroring `expertise`'s
-    /// silent-drop under `Total` — `TotalConfig` has no equivalent field, `t<N>`
-    /// already fills that role via `TotalConfig.difficulty`.
+    /// drop under `Total` (reported by `ignored_in_total`) — `TotalConfig` has no equivalent
+    /// field, `t<N>` already fills that role via `TotalConfig.difficulty`.
     required_successes: Option<i32>,
     /// Tier-ladder rungs accumulated from `tr<offset>[:<value>][<label>]` modifiers, in
     /// occurrence order. Threaded into whichever `TotalConfig.tiers`/`SuccessConfig.tiers` the
@@ -50,7 +50,7 @@ struct P {
     /// Crit-success trigger from an `xs<N>[:<extra>[:<counter>]]` modifier. Shared roll-level
     /// state (a second `xs` errors via `ParseError::DuplicateCritSuccess` rather than silently
     /// overwriting); consumed into `SuccessConfig.crit_success` only when the resolved mode is
-    /// `SuccessCount`, mirroring `expertise`'s silent-drop under `Total`.
+    /// `SuccessCount`, mirroring `expertise`'s drop under `Total` (reported by `ignored_in_total`).
     crit_success: Option<CritSuccess>,
     /// Crit-fail trigger from an `xf<N>[:<lost>[:<counter>]][!]`. Same sharing/mode-gating as
     /// `crit_success`.
@@ -81,6 +81,35 @@ struct P {
 /// assert!(parse("2d", ParseContext::default()).is_err());
 /// ```
 pub fn parse(input: &str, ctx: ParseContext) -> Result<RollSpec, ParseError> {
+    parse_noting_ignored(input, ctx).map(|(spec, _)| spec)
+}
+
+/// The roll-level tokens `input` carries that a total-mode roll drops: `e`, `rs`, `xs` and `xf`
+/// in that order, each at most once. They configure success counting only, so `parse` accepts
+/// them under Total and builds a spec without them. The result is empty when the roll counts
+/// successes (an explicit `cs`/`cf` or a success-counting `ctx`), because every token is then
+/// used. `RollSpec` carries no record of the dropped tokens, so a caller that wants to tell the
+/// roller asks here.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::dice::notation::{ignored_in_total, ParseContext};
+///
+/// let ctx = ParseContext::default();
+/// assert_eq!(ignored_in_total("4d6e2rs3", ctx).unwrap(), vec!["e", "rs"]);
+/// // `cs` makes the roll count successes, so nothing is dropped.
+/// assert!(ignored_in_total("4d6cs>=5e2", ctx).unwrap().is_empty());
+/// ```
+pub fn ignored_in_total(input: &str, ctx: ParseContext) -> Result<Vec<&'static str>, ParseError> {
+    parse_noting_ignored(input, ctx).map(|(_, ignored)| ignored)
+}
+
+/// `parse`'s body: the parsed roll plus the names `ignored_in_total` reports.
+fn parse_noting_ignored(
+    input: &str,
+    ctx: ParseContext,
+) -> Result<(RollSpec, Vec<&'static str>), ParseError> {
     let toks = lex(input)?;
     if toks.is_empty() {
         return Err(ParseError::Empty);
@@ -107,6 +136,7 @@ pub fn parse(input: &str, ctx: ParseContext) -> Result<RollSpec, ParseError> {
 
     // Explicit cs/cf forces SuccessCount; otherwise the ambient mode governs.
     let success_count = p.success.is_some() || ctx.mode == ModeKind::SuccessCount;
+    let mut ignored = Vec::new();
     let mode = if success_count {
         // Resolve the per-die success rule: cs/cf rule, else a t<N> target with a
         // direction-derived comparator. Both present => collision.
@@ -135,16 +165,30 @@ pub fn parse(input: &str, ctx: ParseContext) -> Result<RollSpec, ParseError> {
             expertise: p.expertise.unwrap_or(0),
         })
     } else {
+        // TotalConfig has no field for these; `t<N>` already fills the difficulty role.
+        for (name, present) in [
+            ("e", p.expertise.is_some()),
+            ("rs", p.required_successes.is_some()),
+            ("xs", p.crit_success.is_some()),
+            ("xf", p.crit_fail.is_some()),
+        ] {
+            if present {
+                ignored.push(name);
+            }
+        }
         Mode::Total(TotalConfig {
             difficulty: p.t_target,
             tiers: p.tiers,
         })
     };
-    Ok(RollSpec {
-        expr,
-        direction: ctx.direction,
-        mode,
-    })
+    Ok((
+        RollSpec {
+            expr,
+            direction: ctx.direction,
+            mode,
+        },
+        ignored,
+    ))
 }
 
 /// Whether `expr` serializes to at most `budget` JSON levels (object and array nesting, as

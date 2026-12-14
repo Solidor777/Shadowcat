@@ -67,7 +67,7 @@ async fn compose(body: &str) -> Result<Vec<Segment>, rolls::RollError> {
         author: gm,
     };
     match body::compose_message(body, deps, body::ScanMode::Execute).await {
-        Ok((segments, _)) => Ok(segments),
+        Ok((segments, _, _)) => Ok(segments),
         Err(body::ComposeError::Roll(e)) => Err(e),
         Err(other) => panic!("unexpected compose failure {other:?}"),
     }

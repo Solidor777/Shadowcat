@@ -19,7 +19,7 @@ claiming the same singleton contract.
 ## Components
 
 - `Composer.svelte` — input, send-as (actor attribution), audience selection,
-  command entry (`/roll ...`), document-link insertion (the Link button), and image
+  command entry (`/roll ...`, see [Dice notation](/guides/dice-notation)), document-link insertion (the Link button), and image
   insertion via the asset picker (`ctx.pickAsset({ kind: "image" })`, hidden
   when the world's `chat-settings.images` toggle is off).
 

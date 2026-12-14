@@ -50,7 +50,7 @@ async fn text_only_body_matches_sanitize_byte_identically() {
         policy: &policy,
         author: Uuid::nil(),
     };
-    let (got, _image_urls) = compose_message("hello world", deps, ScanMode::Execute)
+    let (got, _image_urls, _) = compose_message("hello world", deps, ScanMode::Execute)
         .await
         .unwrap();
     assert_eq!(got, sanitize::sanitize("hello world", &policy).segments);
@@ -68,7 +68,7 @@ async fn inline_roll_executes_under_execute_mode() {
         policy: &policy,
         author: Uuid::nil(),
     };
-    let (got, _image_urls) = compose_message("roll [[1d6]] now", deps, ScanMode::Execute)
+    let (got, _image_urls, _) = compose_message("roll [[1d6]] now", deps, ScanMode::Execute)
         .await
         .unwrap();
     assert!(
@@ -107,7 +107,7 @@ async fn button_span_validates_without_rolling() {
         policy: &policy,
         author: Uuid::nil(),
     };
-    let (got, _image_urls) = compose_message("[[roll:1d20|Attack]]", deps, ScanMode::NoExecute)
+    let (got, _image_urls, _) = compose_message("[[roll:1d20|Attack]]", deps, ScanMode::NoExecute)
         .await
         .unwrap();
     assert_eq!(
@@ -133,7 +133,7 @@ async fn doc_link_span_stores_target_and_label() {
         author: Uuid::nil(),
     };
     let id = "00000000-0000-0000-0000-000000000001";
-    let (got, _image_urls) =
+    let (got, _image_urls, _) =
         compose_message(&format!("[[doc:{id}|My Doc]]"), deps, ScanMode::NoExecute)
             .await
             .unwrap();
@@ -187,7 +187,7 @@ async fn asset_span_stores_an_image_segment_when_images_are_enabled() {
         policy: &policy,
         author: Uuid::nil(),
     };
-    let (got, _image_urls) = compose_message(
+    let (got, _image_urls, _) = compose_message(
         &format!("[[asset:{asset_id}|a map]]"),
         deps,
         ScanMode::NoExecute,
@@ -216,7 +216,7 @@ async fn asset_span_with_no_alt_stores_empty_alt() {
         policy: &policy,
         author: Uuid::nil(),
     };
-    let (got, _image_urls) =
+    let (got, _image_urls, _) =
         compose_message(&format!("[[asset:{asset_id}]]"), deps, ScanMode::NoExecute)
             .await
             .unwrap();
@@ -500,7 +500,7 @@ async fn markdown_image_urls_are_collected_from_a_text_chunk_alongside_a_doc_lin
         author: Uuid::nil(),
     };
     let id = "00000000-0000-0000-0000-000000000001";
-    let (_got, image_urls) = compose_message(
+    let (_got, image_urls, _) = compose_message(
         &format!("![a map](https://x.example/a.png) [[doc:{id}|My Doc]]"),
         deps,
         ScanMode::NoExecute,
