@@ -104,12 +104,12 @@ List item 24 (B5, E3, I6, J6, B8). Skill: `shadowcat-codebase:shadowcat-codebase
 - Modify: `src/server/src/ws/protocol.rs`, `src/server/src/ws/room.rs` (replay return type), `src/server/src/ws/conn.rs` (resync replay), `src/client/core/src/wire.ts`, `src/client/core/src/mock-server.ts`, `src/types/index.ts`, `src/types/generated/` (regenerated), `docs/site/protocol.md`
 - Test: `src/server/src/ws/protocol/protocol_tests.rs`, `src/server/src/ws/room/tests/mod.rs`, `src/client/core/src/wire.test.ts`
 
-- [ ] **Step 1: Re-check uses.** Search `src`, `examples`, `docs/site` and `src/client/shell/e2e` for `PublishFailed`, `publish_failed`, `ResyncSource`, `from_seq`, `to_seq`. Continue only if every hit is a definition, a test, a mock or a doc line.
-- [ ] **Step 2: Change the tests first.** In `protocol_tests.rs` the `resync_begin` case becomes `assert_eq!(serde_json::to_value(ServerMsg::ResyncBegin {}).unwrap(), json!({"type": "resync_begin"}))`. In `wire.test.ts` the frame `{ type: "resync_begin" }` must parse. Expected: FAIL.
-- [ ] **Step 3: Remove** `WsErrorCode::PublishFailed`, the three `ResyncBegin` fields, `ResyncSource` and its re-export. Keep the frame. The room's replay function returns only the events.
-- [ ] **Step 4: Regenerate.** Run `cargo test --all`. `ResyncSource.ts` is no longer produced: trash it. `docs/site/protocol.md` says of the frame: "Replay window opens."
+- [ ] **Step 1: Re-check uses.** `ResyncBegin.from_seq` stays: the client compares it with what it asked for, to notice a replay that starts too late. Search `src`, `examples`, `docs/site` and `src/client/shell/e2e` for `PublishFailed`, `publish_failed`, `ResyncSource` and the `resync_begin` fields `to_seq` and `source`. Continue only if every hit is a definition, a test, a mock, a log line or a doc line.
+- [ ] **Step 2: Change the tests first.** In `protocol_tests.rs` the `resync_begin` case becomes `assert_eq!(serde_json::to_value(ServerMsg::ResyncBegin { from_seq: 2 }).unwrap(), json!({"type": "resync_begin", "from_seq": 2}))`. In `wire.test.ts` the frame `{ type: "resync_begin", from_seq: 2 }` must parse. Expected: FAIL.
+- [ ] **Step 3: Remove** `WsErrorCode::PublishFailed`, the `to_seq` and `source` fields of `ResyncBegin`, `ResyncSource` and its re-export. Keep the frame. The room's replay function returns only the events.
+- [ ] **Step 4: Regenerate.** Run `cargo test --all`. `ResyncSource.ts` is no longer produced: trash it. `docs/site/protocol.md` keeps `from_seq` and drops the other two fields.
 - [ ] **Step 5: Run** `cargo test --all`, `pnpm -r test`, `pnpm -r typecheck`. Expected: PASS.
-- [ ] **Step 6: Commit** `refactor: drop the unused publish_failed code and resync_begin fields`.
+- [ ] **Step 6: Commit** `refactor: drop the unused publish_failed code and two resync_begin fields`.
 
 ### Task 3: Remove the one-shot paged search
 
