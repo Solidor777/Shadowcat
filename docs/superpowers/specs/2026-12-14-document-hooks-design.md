@@ -1,6 +1,6 @@
 # Document hooks: design
 
-Status: draft, waiting for the owner's approval. Nothing is built.
+Status: the owner answered the three questions below (2026-12-14). The document itself still waits for approval. Nothing is built.
 
 ## What and why
 
@@ -123,7 +123,7 @@ So the event carries only the change, the document is fetched on request, and on
 
 ## What this replaces
 
-- **Validators.** A "before" hook can refuse a change, sees more and needs no Rust. Recommended: remove the validator manifest field, the guide, the Rust example and the compiled-code path, and keep the sandbox's limits, opt-in, fault counter and refusal message, which hooks reuse.
+- **Validators.** A "before" hook can refuse a change, sees more and needs no Rust. Decided by the owner: they go. Remove the validator manifest field, the guide, the Rust example and the compiled-code path, and keep the sandbox's limits, opt-in, fault counter and refusal message, which hooks reuse.
 - **The `ctx.use` pipelines** in the browser and their documentation.
 
 ## Tests that prove it
@@ -138,11 +138,11 @@ So the event carries only the change, the document is fetched on request, and on
 - With two browsers open, an "after" hook's follow-up change happens once.
 - One TypeScript example module, built with the normal module build.
 
-## Questions for the owner
+## Decided by the owner, 2026-12-14 ("Yes to all")
 
-1. **Should validators go, replaced by "before" hooks?** Recommended: yes. It removes the only thing that makes authors write Rust.
-2. **When a hook crashes or takes too long, should the save go through without it, or be refused?** Recommended: go through, so a broken module cannot freeze the game. The cost: a rule that module enforces is skipped for that save.
-3. **Does a GM turn on a module's server code separately, as validators work now?** Recommended: keep the separate switch, off at first, labelled in plain words.
+1. **"Before" hooks replace validators.** It removes the only thing that makes authors write Rust.
+2. **When a hook crashes or takes too long, the save goes through without it,** so a broken module cannot freeze the game. The cost, accepted: a rule that module enforces is skipped for that save.
+3. **A GM turns on a module's server code with its own switch,** off at first, labelled in plain words.
 
 ## Left to the builder
 

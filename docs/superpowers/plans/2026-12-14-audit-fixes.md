@@ -323,7 +323,7 @@ List items 24 (H2, H3, H4) and 36 (F4). Skill: `shadowcat-codebase:shadowcat-cod
 Labels to remove: `assetBrowser.removeTagChip`, `assetBrowser.title`, `combatTracker.moveUp`, `combatTracker.moveDown`, `gameSettings.scene.bounds`, `gameSettings.dice.channelOverride`.
 
 - [ ] **Step 1: Re-check** each name and label, and labels built from parts (`t(` with a template string that could produce one).
-- [ ] **Step 2: Keep the parse test without the counter.** `ChatPanel.test.ts` wraps `parseMessageEngine` of `@shadowcat/core` with a `vi.mock` that counts and calls the real one. The assertions do not change: more than zero calls at mount, no further call after the edit. Run it. Expected: PASS before the counter goes. Then break the cache on purpose once, see the test fail, and restore the file.
+- [ ] **Step 2: Keep the parse test without the counter.** In `ChatPanel.test.ts`, a `vi.mock` counts the calls of `parseMessageEngine` of `@shadowcat/core` made while `deriveVisibleDocs` runs, and calls the real ones. The unread counter in `unread.ts` parses too and is not counted. The assertions do not change: more than zero calls at mount, no further call after the edit. Run it. Expected: PASS before the counter goes. Then break the cache on purpose once, see the test fail, and restore the file.
 - [ ] **Step 3: Remove** the rest. **Step 4: Run** `pnpm -r test` and `pnpm -r typecheck`. Commit `refactor: remove unused interface code and labels`.
 
 ### Task 15: Add the missing chat and movement switches
@@ -526,6 +526,48 @@ List item 34 (B2, client half). Skill: `shadowcat-codebase:shadowcat-codebase-cl
 - [ ] **Step 2: Implement** the handler; `App.svelte` pushes an information notice: "The GM reset the explored map." (`session.fogReset`).
 - [ ] **Step 3: Run** `pnpm --filter @shadowcat/shell test`, commit `feat: tell players when explored fog is reset`.
 
+### Task 28: Send offline edits first, and miss nothing while a world loads
+
+The user's answers 7 and 8. Skill: `shadowcat-codebase:shadowcat-codebase-realtime-sync`. High risk: ordering of a user's edits.
+
+Two faults. (a) Between the socket opening and the end of the resync, `dispatchIntent` in `worldSession.svelte.ts` sends a new edit at once while older edits still wait in `#offlineQueue`. The server then saves the older edit and refuses the newer one. (b) The server's `world_snapshot` handler reads the documents first and the sequence number last, so a change saved between the two is missing from the documents but counted as included.
+
+- [ ] **Step 1: Write the failing tests.** In `worldSession.test.ts`: an offline edit of a field, then a reconnect, then another edit of the same field before the resync ends; the server receives them in the order they were made. For the server: a snapshot's `seq` is never newer than its documents; if no existing test seam can stop between the two reads, prove the order by reading and say so in the report instead of adding a seam.
+- [ ] **Step 2: Implement.** A new edit joins the offline queue while that queue is not empty or the resync is not finished, and the queue is sent in order afterwards. The snapshot reads the sequence number before the documents; an event that is in both is applied again with the same values.
+- [ ] **Step 3: Reload loop.** In `#reloadWorldState`, a new gap that arrives during a load that then fails gets its own pass, as the method's doc says; a failed load alone does not repeat the loop. Correct any comment these changes make false.
+- [ ] **Step 4: Run** the shell and core tests and `cargo test -p shadowcat snapshot`. Commit `fix: keep the order of edits made around a reconnect`.
+
+### Task 29: Round in dice rolls, and say when a success roll ignores arithmetic
+
+The user's answers 9 and 10. Skills: `shadowcat-codebase:shadowcat-codebase-dice`, `shadowcat-codebase:shadowcat-codebase-chat`.
+
+Today `/` drops the remainder before `ceil`, `floor` or `round` sees the value, so these three do nothing. Rolls that count successes ignore arithmetic and functions without a word.
+
+- [ ] **Step 1: Re-check** every place that evaluates a roll or a recalculation and every client copy of the same arithmetic. All must agree after the change. Roll results already stored in messages do not change; if a later recalculation of an old message would now give another total, report it.
+- [ ] **Step 2: Write the failing tests.** `ceil(7/2)` is 4, `floor(7/2)` is 3, `round(7/2)` is 4, `floor(-7/2)` is -4, `ceil(1d1/2)+1` is 2, and `7/2` alone stays 3. `5d10cs>=7+3` gives the sender the roll and one private notice that names the ignored part; `5d10cs>=7` gives none.
+- [ ] **Step 3: Implement.** Inside `floor`, `ceil` and `round` division keeps its fraction, held exactly and not as a floating-point number; the function then rounds it. `round` takes halves away from zero. Division outside them still drops the remainder. The notice of `ignored_in_total` is extended to success rolls with its own sentence: "This roll counts successes, so these parts were ignored: {names}."
+- [ ] **Step 4: Docs.** Correct `docs/site/guides/dice-notation.md` and its test. The `tr` row also says that low wins turns the margin round.
+- [ ] **Step 5: Run** `cargo test -p shadowcat dice`, `cargo test -p shadowcat notation`, `cargo test --test chat_rolls`. Commit `feat: round inside ceil, floor and round, and name what a success roll ignores`.
+
+### Task 30: Apply a session pause to the HTTP document routes
+
+The user's answer 11. Skill: `shadowcat-codebase:shadowcat-codebase-realtime-sync`. Security-sensitive: the review uses the `-opus` twins.
+
+- [ ] **Step 1: Write the failing test.** While a session is paused, a player's HTTP write that moves a token or touches a combat document is refused with a 409 and a text that says the session is paused; the GM's goes through; a player's write that a pause allows over the socket also goes through here.
+- [ ] **Step 2: Implement** in `write_ops`, with the same rule as the socket. Split `session_pause::intent_refusal` so both callers read one decision; do not copy it.
+- [ ] **Step 3: Docs.** `docs/site/protocol.md` says the pause applies to these routes too, with the status code.
+- [ ] **Step 4: Run** the session pause and HTTP tests. Commit `fix: apply a session pause to the HTTP document routes`.
+
+### Task 31: Leftovers found in review
+
+- [ ] `engine.test.ts`: a test that the lighting the backend receives follows the viewed level; it fails if the engine passes `null` for the level.
+- [ ] `resync_hot_then_cold_tiers` asserts `resyncs_hot` and `resyncs_cold`, so it tells the two tiers apart again.
+- [ ] `search_and_worlds.rs` and `ws-client.ts`: comments that still mention paging, a cursor, or `search` as a one-shot request.
+- [ ] `time_pong` in `ws-client.ts`: a sample with a round trip of 20 ms or less is always accepted. The rule "ignore more than twice the best" otherwise ignores nearly every sample once the best is 0 or 1 ms, as on a local network. One test: best 0 ms, then a 5 ms sample changes the offset.
+- [ ] `docs/design/ARCHITECTURE.md`: the clock offset now has a consumer and is refreshed; ingress uses `normalize_engine_opt` and `validate_engine_tree`, not `validate_engine`.
+- [ ] `tls/listener.rs`: a comment cites `http::serve`; it is `http::serve_with`. `hosting.md`: one over-long line in the certificate paragraph.
+- [ ] Run the tests of the packages touched. Commit `test: restore two checks and correct stale comments`.
+
 ### Task 26: Move the config document builders to test code
 
 List item 32 (B6). Skill: `shadowcat-codebase:shadowcat-codebase-client-shell`. Runs after Tasks 9 to 25, because it edits test files that they also edit.
@@ -557,9 +599,9 @@ The server makes each of these documents itself and allows one per world, so a m
 
 ---
 
-## Waiting for the user
+## Answered by the user: keep all four
 
-Nothing below is built until you answer. Each line is separate.
+The user answered yes to keeping each of these (option A). Nothing here is built.
 
 1. **Server code that only tests use, but that cannot be hidden from the product.** Some tests run the server from the outside, the way a real program would, so the code they call must be in the product. It does no harm there: no player or module can reach it. The pieces: an "off" version of HTTPS and one of port forwarding, a way to read a certificate, a setting for a very small message buffer (two functions), and a counter of open connections.
    - A. Keep them, with your sign-off.
