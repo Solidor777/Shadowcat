@@ -152,8 +152,9 @@ loud.
 ## Templates: shipping content
 
 Any document can be a template — templating is provenance (`source`), not a doc
-type. A GM (or your system's compendium UI) **stamps** a template into an
-instance; later edits flow with field-level 3-way merge:
+type. Your module's own UI **stamps** a template into an instance with
+`stampInstance`; placing a token from a prototype actor does the same for the
+actor copy it carries. No built-in screen stamps any other document. Later edits flow with field-level 3-way merge:
 
 - **pull** — update an instance from its template (conflicts open a
   mine-vs-theirs modal),

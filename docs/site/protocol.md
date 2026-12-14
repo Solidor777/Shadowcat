@@ -52,8 +52,9 @@ Clients never mutate state — they send an `intent` carrying operations
 
 The server validates (permissions, OCC, schema), applies, and broadcasts a
 [`WireCommand`](/api/ts/types/_shadowcat_core.WireCommand.html) inside an
-`event` frame whose `intent_id` echoes yours — or answers `reject` with a
-reason. **Broadcasts are filtered per recipient before transmission**: fields a
+`event` frame, or answers `reject` with your `intent_id` and a reason. The
+`event` frame's own `intent_id` is always null: your commands come back in the
+order you sent them, with your user id as `author`. **Broadcasts are filtered per recipient before transmission**: fields a
 user may not see are stripped server-side and never cross the wire. Stripping is
 the default for game state, not an absolute: where fidelity needs it, game-state
 data is sent and hidden by the client's rendering (fog, redaction). Personal user
@@ -67,7 +68,7 @@ Every `ServerMsg` variant:
 | Frame | Purpose |
 |---|---|
 | `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, and `online_users` (the members with a live connection in the world, your own included) |
-| `event` | One sequenced, per-recipient-filtered command (ops batch), with correlating `intent_id` when it answers yours |
+| `event` | One sequenced, per-recipient-filtered command (ops batch). Its `intent_id` is always null; `author` says whose command it is |
 | `reject` | Your intent was refused; carries `intent_id` + reason — roll back the prediction |
 | `resync_begin` | Replay window opens (`from_seq`..`to_seq`, with source) |
 | `resync_end` | Replay window closed; `current_seq` is authoritative again |
