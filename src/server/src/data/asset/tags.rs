@@ -149,7 +149,8 @@ pub fn derive(input: DeriveInput<'_>) -> Vec<String> {
             }
         }
     }
-    // An audio upload whose transcode was skipped (over-cap or failed) is marked — the only
+    // Audio stored without its Opus derivatives, which only an imported or older file can be, is
+    // marked — the only
     // audio classification tag: pipeline outcome, never a content judgment (no
     // ambient/stinger-style tagging anywhere).
     if kind == "audio" && input.meta.conversion_note.is_some() {

@@ -26,9 +26,11 @@ const ROUTE_BUDGET: Duration = Duration::from_secs(10);
 
 /// A pass-through (non-image) payload large enough to span several reads.
 fn payload(seed: u8) -> Vec<u8> {
-    let mut bytes = b"%PDF-1.7 ".to_vec();
-    bytes.extend((0..200_000u32).map(|i| (i as u8).wrapping_add(seed)));
-    bytes
+    common::pdf_over(
+        (0..200_000u32)
+            .map(|i| (i as u8).wrapping_add(seed))
+            .collect(),
+    )
 }
 
 /// OS leg label for the record lines.
@@ -157,9 +159,11 @@ async fn delete_frees_the_name_while_a_reader_holds_the_canonical_open() {
 /// A payload several times larger than any loopback socket buffer pair, so a client that reads
 /// nothing leaves the server's body unfinished and its file open.
 fn large_payload(seed: u8) -> Vec<u8> {
-    let mut bytes = b"%PDF-1.7 ".to_vec();
-    bytes.extend((0..40 * 1024 * 1024u32).map(|i| (i as u8).wrapping_add(seed)));
-    bytes
+    common::pdf_over(
+        (0..40 * 1024 * 1024u32)
+            .map(|i| (i as u8).wrapping_add(seed))
+            .collect(),
+    )
 }
 
 /// The response-level form of the controls above: the open handle is a streaming response whose

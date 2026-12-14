@@ -159,6 +159,142 @@ async fn a_pass_upgrades_stale_assets_and_a_second_pass_rewrites_nothing() {
     );
 }
 
+/// Stores `bytes` as an audio asset that was not converted, with its tags, and returns its id.
+async fn seed_unconverted(repo: &SqliteRepository, world: Uuid, root: &Path, bytes: &[u8]) -> Uuid {
+    seed_unconverted_as(repo, world, root, bytes, "audio/wav").await
+}
+
+/// `seed_unconverted` with the content type the row stores.
+async fn seed_unconverted_as(
+    repo: &SqliteRepository,
+    world: Uuid,
+    root: &Path,
+    bytes: &[u8],
+    content_type: &str,
+) -> Uuid {
+    let id = Uuid::new_v4();
+    let mut meta = AssetMeta::unprocessed("audio/wav", bytes.len() as i64);
+    meta.conversion_note = Some("decode failed: unsupported codec".into());
+    repo.insert_asset(&Asset {
+        id,
+        world_id: world,
+        storage_key: format!("{world}/{id}"),
+        original_name: "seeded.wav".into(),
+        content_type: content_type.into(),
+        byte_size: bytes.len() as i64,
+        created_by: None,
+        modified_at: 0,
+        version: 7,
+        folder_id: None,
+        tags: vec![],
+        derived_tags: vec![],
+        meta,
+    })
+    .await
+    .unwrap();
+    repo.refresh_derived_tags(id).await.unwrap();
+    let dir = root.join(world.to_string());
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(id.to_string()), bytes).unwrap();
+    id
+}
+
+/// Stored audio without a conversion gets its siblings, length and tags; a file that cannot be
+/// converted keeps its bytes and its tag, and the next pass leaves the converted one alone.
+#[tokio::test]
+async fn a_pass_converts_unconverted_audio_and_keeps_a_file_it_cannot_convert() {
+    let untranscoded = "audio:untranscoded".to_string();
+    let (repo, world) = repo_with_world().await;
+    let root = tempfile::tempdir().unwrap();
+    let wav = crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 0.5);
+    let good = seed_unconverted(&repo, world, root.path(), &wav).await;
+    let bad = seed_unconverted(&repo, world, root.path(), b"not audio").await;
+    let before = repo.get_asset(good).await.unwrap().unwrap();
+    assert!(before.derived_tags.contains(&untranscoded));
+    let barrier = RwLock::new(());
+
+    let first = upgrade_audio_derivatives(&repo, root.path(), &barrier, &test_trash()).await;
+    assert_eq!((first.converted, first.failed), (1, 1));
+
+    let asset = repo.get_asset(good).await.unwrap().unwrap();
+    assert_eq!(asset.version, 7);
+    assert_eq!(asset.meta.conversion_note, None);
+    assert_eq!(asset.meta.duration_ms, Some(500));
+    assert_eq!(asset.meta.sample_rate, Some(48_000));
+    assert!(!asset.derived_tags.contains(&untranscoded));
+    assert!(ogg_of(root.path(), world, good).exists());
+    assert!(webm_of(root.path(), world, good).exists());
+
+    let kept = repo.get_asset(bad).await.unwrap().unwrap();
+    assert!(kept.derived_tags.contains(&untranscoded));
+    assert_eq!(
+        std::fs::read(root.path().join(&kept.storage_key)).unwrap(),
+        b"not audio"
+    );
+    assert!(!ogg_of(root.path(), world, bad).exists());
+
+    let second = upgrade_audio_derivatives(&repo, root.path(), &barrier, &test_trash()).await;
+    assert_eq!((second.converted, second.failed), (0, 1));
+}
+
+/// A browser names every `.webm` file a video. A stored one that holds only audio is converted and
+/// takes its real type; one that holds video is left alone.
+#[tokio::test]
+async fn a_pass_converts_audio_stored_under_a_video_type() {
+    let clip: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../client/shell/e2e-fixtures/media/note-clip.webm"
+    ));
+    let (repo, world) = repo_with_world().await;
+    let root = tempfile::tempdir().unwrap();
+    let wav = crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 0.5);
+    let wav_id = seed_unconverted(&repo, world, root.path(), &wav).await;
+    let barrier = RwLock::new(());
+    upgrade_audio_derivatives(&repo, root.path(), &barrier, &test_trash()).await;
+    let sound = std::fs::read(webm_of(root.path(), world, wav_id)).unwrap();
+
+    let audio = seed_unconverted_as(&repo, world, root.path(), &sound, "video/webm").await;
+    let video = seed_unconverted_as(&repo, world, root.path(), clip, "video/webm").await;
+    let pass = upgrade_audio_derivatives(&repo, root.path(), &barrier, &test_trash()).await;
+    assert_eq!((pass.converted, pass.failed), (1, 0));
+
+    let asset = repo.get_asset(audio).await.unwrap().unwrap();
+    assert_eq!(asset.content_type, "audio/webm");
+    // The WebM reader does not report the last frame's padding.
+    let length = asset.meta.duration_ms.unwrap();
+    assert!((500..=520).contains(&length), "{length}");
+    assert!(ogg_of(root.path(), world, audio).exists());
+    let asset = repo.get_asset(video).await.unwrap().unwrap();
+    assert_eq!(asset.content_type, "video/webm");
+    assert!(!ogg_of(root.path(), world, video).exists());
+}
+
+/// Bytes replaced while the conversion runs win: the conversion is dropped and no file moves.
+#[tokio::test]
+async fn a_conversion_is_dropped_when_the_asset_was_replaced_meanwhile() {
+    let (repo, world) = repo_with_world().await;
+    let root = tempfile::tempdir().unwrap();
+    let wav = crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 0.5);
+    let id = seed_unconverted(&repo, world, root.path(), &wav).await;
+    let canonical = root.path().join(world.to_string()).join(id.to_string());
+    let done = convert_one(
+        &repo,
+        id,
+        6,
+        canonical,
+        "audio/wav".into(),
+        &RwLock::new(()),
+        &test_trash(),
+    )
+    .await;
+    assert_eq!(done, Ok(Converted::Changed));
+    assert!(!ogg_of(root.path(), world, id).exists());
+    let files = std::fs::read_dir(root.path().join(world.to_string()))
+        .unwrap()
+        .count();
+    assert_eq!(files, 1, "no staged file is left");
+}
+
 /// A swap that fails is counted as skipped, leaves the asset's files untouched and is retried and
 /// completed by the next pass.
 #[tokio::test]

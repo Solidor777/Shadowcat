@@ -190,7 +190,7 @@ pub fn write_bundle<W: std::io::Write>(
         let mut file = std::fs::File::open(&src)?;
         builder.append_file(format!("assets/{}", asset.id), &mut file)?;
         // Siblings are optional per asset (a pass-through upload has no
-        // `.orig`; an undecodable one has no derivatives): only those present
+        // `.orig`; one over the decode bound has no derivatives): only those present
         // travel, under `assets/<id><suffix>`.
         for (suffix, path) in crate::data::asset::process::SIBLING_SUFFIXES
             .iter()

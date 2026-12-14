@@ -3,8 +3,7 @@ import { pickDropdown } from "./dropdown-support";
 
 // A 1×1 PNG, uploaded as an in-memory buffer.
 const PNG_1X1 = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgAB" +
-    "DQottAAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 );
 
@@ -65,6 +64,24 @@ test("the upload result row sits above the grid, beside the upload control", asy
   expect(row!.y - (control!.y + control!.height)).toBeLessThan(120);
 });
 
+test("a damaged or unknown file is refused, and the upload row says why", async ({ page, account }) => {
+  await login(page, account.username, account.password);
+  await page.getByLabel("New world name").fill("Refused World");
+  await page.getByRole("button", { name: "Create world" }).click();
+  await openPanel(page, "asset-browser:panel");
+  await page.getByTestId("asset-upload-input").setInputFiles([
+    { name: "cut.png", mimeType: "image/png", buffer: PNG_1X1.subarray(0, 40) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("plain text") },
+  ]);
+  const entries = page.getByTestId("upload-entry");
+  await expect(entries.filter({ hasText: "cut.png" })).toContainText("This image file is damaged");
+  await expect(entries.filter({ hasText: "notes.txt" })).toContainText("This file type is not supported");
+  // Both names stay readable beside their reasons in the narrow panel.
+  await expect(page.getByText("cut.png", { exact: true })).toBeVisible();
+  await expect(page.getByText("notes.txt", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("asset-tile")).toHaveCount(0);
+});
+
 test("a multi-chunk upload lands, takes a tag, and is found by the tag filter", async ({
   page,
   account,
@@ -79,10 +96,12 @@ test("a multi-chunk upload lands, takes a tag, and is found by the tag filter", 
   await expect(page.getByTestId("asset-browser")).toBeVisible();
 
   // >1 chunk: 9 MiB against the fixed 8 MiB chunk size.
-  const big = Buffer.alloc(9 * 1024 * 1024, 7);
+  const big = Buffer.alloc(9 * 1024 * 1024, " ");
+  big.write("[", 0);
+  big.write("]", big.length - 1);
   await page
     .getByTestId("asset-upload-input")
-    .setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: big });
+    .setInputFiles({ name: "big.json", mimeType: "application/json", buffer: big });
   // The queue shows progress, then the listing refreshes with the new tile.
   await expect(page.getByTestId("upload-queue")).toBeVisible();
   await expect(page.getByTestId("asset-tile")).toHaveCount(1, { timeout: 60_000 });

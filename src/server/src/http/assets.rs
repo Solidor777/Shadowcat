@@ -94,6 +94,12 @@ pub fn detect_audio_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE" {
         return Some("audio/wav");
     }
+    if bytes.len() >= 12
+        && &bytes[0..4] == b"FORM"
+        && (&bytes[8..12] == b"AIFF" || &bytes[8..12] == b"AIFC")
+    {
+        return Some("audio/aiff");
+    }
     if bytes.starts_with(b"fLaC") {
         return Some("audio/flac");
     }
@@ -351,7 +357,7 @@ async fn store_streamed(
 /// families: a mislabeled audio upload (`application/octet-stream` on a real WAV) is
 /// classified audio and reaches the transcode arm, and a declared `image/*` the bytes
 /// disproved stays `application/octet-stream` (a browser must never be told a non-image is
-/// an image).
+/// an image). `data::asset::process` then checks the file and stores the type its bytes prove.
 pub(super) fn label_content_type(
     sniffed_image: Option<&'static str>,
     sniffed_audio: Option<&'static str>,
@@ -387,8 +393,9 @@ fn parse_containers_field(value: Option<&str>) -> Result<AudioContainers, AppErr
 
 /// `POST /api/worlds/{world}/assets` — GM-gated single-shot multipart upload
 /// (`require_gm`; server admins resolve to GM). There is no owner exception.
-/// Images are converted through `data::asset::process`; anything else is
-/// stored pass-through under its declared type. Lands in the world root.
+/// Images and audio are converted through `data::asset::process`; SVG, PDF,
+/// video and JSON are stored as they arrive. A file that is damaged or of any
+/// other type answers 422 with the reason. Lands in the world root.
 ///
 /// # Examples
 ///
@@ -499,11 +506,7 @@ pub async fn upload(
             containers,
             &state.trash,
         )
-        .await
-        .map_err(|e| {
-            tracing::error!(?e, %id, "asset processing failed");
-            AppError::Internal
-        })?;
+        .await?;
         // Single-shot uploads land in the world root: no folder segments.
         let derived = derive(DeriveInput {
             content_type: &processed.content_type,
@@ -779,14 +782,14 @@ pub async fn serve(
                 crate::data::asset::process::WEBP_CONTENT_TYPE.to_string(),
             ),
             Err(e) => {
-                // Not decodable (pass-through non-image, corrupt file): the
-                // canonical stands in for its own preview.
+                // Nothing to derive from (a non-image, an image over the decode
+                // bound): the canonical stands in for its own preview.
                 tracing::debug!(?e, %id, "derivative unavailable; serving canonical");
                 (canonical, asset.content_type)
             }
         },
     };
-    // Pass-through stores a GM-declared type verbatim, and `serve` is
+    // An SVG or a PDF can carry script, and `serve` is
     // membership-gated, so the response never lets a browser render an
     // asset as a document: `nosniff` always, and `inline` only for the raster
     // types a browser cannot execute — everything else (SVG included, which
@@ -1040,11 +1043,7 @@ pub async fn replace(
             containers,
             &state.trash,
         )
-        .await
-        .map_err(|e| {
-            tracing::error!(?e, %id, "asset processing failed");
-            AppError::Internal
-        })?;
+        .await?;
         let replaced =
             commit_replacement(&state, &existing, &tmp_path, &final_path, processed).await?;
         // Only an upload or a file replace moves the date; `commit_replacement` is shared with

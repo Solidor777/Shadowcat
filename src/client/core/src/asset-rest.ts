@@ -6,15 +6,16 @@ import { apiPath } from "./base-path";
 // asset picker, so it lives in the framework-neutral core (not a single panel
 // module). Plain fetch — core stays framework-neutral, so no Svelte in its dependency closure.
 
-/** Upload an image to a world. GM-only (`require_gm`, `http::assets::upload`);
+/** Upload a file to a world. GM-only (`require_gm`, `http::assets::upload`);
  * a non-GM member or non-member both get a 403. Streamed multipart to
- * `POST /api/worlds/{world}/assets`; the server validates the leading bytes are
- * a supported image regardless of the file's declared content-type, and
- * enforces a per-user rate limit and a max-byte cap (config-tiered by world
- * role, but `require_gm` means only the GM tier is ever reached from this
- * function), surfacing as a client-actionable 429/413 respectively.
+ * `POST /api/worlds/{world}/assets`; the server checks the bytes whatever the
+ * file's declared content-type and refuses a damaged file or an unsupported
+ * type with a 422. It also enforces a per-user rate limit and a max-byte cap
+ * (config-tiered by world role, but `require_gm` means only the GM tier is ever
+ * reached from this function), surfacing as a client-actionable 429/413
+ * respectively. A refusal throws with the server's reason in the message.
  * @param world The world id to upload into.
- * @param file The image file to upload.
+ * @param file The file to upload.
  * @param audioContainers Which Opus derivative container(s) an audio upload emits; absent =
  * the server's default (`"both"`). Sent as the multipart `containers` field; ignored for a
  * non-audio upload.
@@ -36,7 +37,7 @@ export async function uploadAsset(
   form.append("file", file);
   if (audioContainers) form.append("containers", audioContainers);
   const res = await fetch(apiPath(`/api/worlds/${world}/assets`), { method: "POST", body: form });
-  if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+  if (!res.ok) throw new Error(`upload failed: ${await restErrorText(res)}`);
   return (await res.json()) as Asset;
 }
 
@@ -83,11 +84,11 @@ export async function getAssetMeta(id: string): Promise<Asset> {
  * reference to it survive; only `version`/`content_type`/`byte_size` change).
  * GM-only, scoped to the asset's OWN world (`require_gm`, `http::assets::replace`);
  * an unknown `uuid` is a 404, a known one outside the caller's GM world is a
- * 403. Shares `uploadAsset`'s per-user rate limit and max-byte cap (same
- * GM-only reachability caveat) and broadcasts an out-of-band `AssetChanged` to
+ * 403. Shares `uploadAsset`'s file check, per-user rate limit and max-byte cap
+ * (same GM-only reachability caveat; a refused file leaves the asset as it was) and broadcasts an out-of-band `AssetChanged` to
  * every connection in the asset's world on success.
  * @param uuid The asset's stable id.
- * @param file The replacement image file.
+ * @param file The replacement file.
  * @returns The updated asset record.
  * @example
  * ```ts
@@ -101,7 +102,7 @@ export async function replaceAsset(uuid: string, file: File): Promise<Asset> {
   const form = new FormData();
   form.append("file", file);
   const res = await fetch(apiPath(`/api/assets/${uuid}/replace`), { method: "POST", body: form });
-  if (!res.ok) throw new Error(`replace failed: ${res.status}`);
+  if (!res.ok) throw new Error(`replace failed: ${await restErrorText(res)}`);
   return (await res.json()) as Asset;
 }
 

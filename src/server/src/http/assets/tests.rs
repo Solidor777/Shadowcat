@@ -54,6 +54,10 @@ fn detects_audio_signatures_and_rejects_others() {
         Some("audio/mpeg")
     );
     assert_eq!(detect_audio_type(b"OggS\0"), Some("audio/ogg"));
+    assert_eq!(
+        detect_audio_type(b"FORM\0\0\0\0AIFFCOMM"),
+        Some("audio/aiff")
+    );
     assert_eq!(detect_audio_type(b"not audio"), None);
     // A JPEG's leading 0xFF must never read as MP3 frame sync (0xD8 & 0xE0 != 0xE0).
     assert_eq!(detect_audio_type(&[0xFF, 0xD8, 0xFF, 0x00]), None);

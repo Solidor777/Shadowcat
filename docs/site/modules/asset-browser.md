@@ -15,6 +15,10 @@ with the original retained (`retain_originals`) and thumb/preview derivatives
 generated — see the asset pipeline in `docs/design/ARCHITECTURE.md` §4 of the
 repository.
 
+An upload can be an image (PNG, JPEG, GIF, WebP, BMP, TIFF or SVG), audio, a video
+(MP4, QuickTime, WebM or Matroska), a PDF or a JSON file. A file that is damaged or
+of any other type is refused, and its row in the progress queue says why.
+
 ## Layout
 
 The browser draws one of two arrangements. Vertical stacks the controls row, a

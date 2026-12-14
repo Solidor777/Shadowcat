@@ -447,6 +447,13 @@ pub async fn import_world(
     };
 
     let summary = state.repo.import_world(import_data, &state.trash).await?;
+    // A bundle may hold audio that was stored without a conversion.
+    crate::data::asset::audio_upgrade::spawn_audio_upgrade(
+        state.repo.clone(),
+        state.config.assets_path(),
+        state.write_barrier.clone(),
+        state.trash.clone(),
+    );
     Ok(Json(summary))
 }
 

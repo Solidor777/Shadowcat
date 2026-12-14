@@ -2,9 +2,8 @@
 //!
 //! It covers upload, retrieval, replacement, deletion and listing, each asserted on BOTH the
 //! database record and the file on disk, plus the gates around them — size-cap rejection, the
-//! sniffed-vs-declared content-type labeling (a false image claim is stored as octet-stream, never
-//! rejected), the WebP conversion with retained originals and derivatives, world-membership
-//! authorization, `304` revalidation, per-user rate limiting, and the broadcasts that replacement
+//! sniffed-vs-declared content-type labeling, the refusal of damaged and unknown files,
+//! the WebP conversion with retained originals and derivatives, world-membership authorization, `304` revalidation, per-user rate limiting, and the broadcasts that replacement
 //! and deletion emit.
 //!
 //! The tests exercise the HTTP surface rather than `data::repository` directly, so a change that leaves the
@@ -35,24 +34,88 @@ async fn upload_persists_record_and_file() {
     assert!(h.repo.get_asset(id).await.unwrap().is_some());
 }
 
+/// A whole PDF of the smallest size the upload check accepts.
+const PDF: &[u8] = b"%PDF-1.7\nstartxref\n0\n%%EOF\n";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn upload_with_a_false_image_claim_is_stored_as_octet_stream() {
+async fn upload_with_a_false_image_claim_is_stored_as_what_it_is() {
     let h = spawn().await;
-    // Declared image/png, but the bytes are a PDF → the claim is disproved by
-    // the magic bytes, so the label falls to octet-stream; the upload is
-    // still accepted (pass-through), never rejected for conversion reasons.
-    let res = h
-        .upload("evil.png", "image/png", b"%PDF-1.7 not an image".to_vec())
-        .await;
+    let res = h.upload("evil.png", "image/png", PDF.to_vec()).await;
     assert_eq!(res.status(), 200);
     let asset: serde_json::Value = res.json().await.unwrap();
-    assert_eq!(asset["content_type"], "application/octet-stream");
+    assert_eq!(asset["content_type"], "application/pdf");
     assert_eq!(asset["conversion_note"], "not an image");
     assert!(asset["derived_tags"]
         .as_array()
         .unwrap()
         .iter()
         .any(|t| t == "other"));
+}
+
+/// A damaged or unknown file of any kind answers 422 with a reason, stores no row and no file, and
+/// gives its rate slot back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_damaged_or_unknown_upload_is_refused_and_leaves_nothing() {
+    let h = common::spawn_with(|c| {
+        c.upload_rate_per_min = 1;
+        c.upload_rate_per_min_gm = Some(1);
+    })
+    .await;
+    let wav = silent_wav();
+    let cases: [(&str, &[u8], &str); 8] = [
+        ("image/png", &PNG_1X1[..PNG_1X1.len() / 2], "image"),
+        ("image/svg+xml", b"<svg><g>", "SVG"),
+        ("audio/wav", &wav[..20], "audio"),
+        ("audio/mpeg", b"not audio", "audio"),
+        ("application/pdf", &PDF[..12], "PDF"),
+        ("application/json", b"{\"a\":", "JSON"),
+        ("application/octet-stream", &[0u8; 64], "not supported"),
+        ("text/html", b"<p>hello</p>", "not supported"),
+    ];
+    for (label, bytes, reason) in cases {
+        let res = h.upload("broken", label, bytes.to_vec()).await;
+        assert_eq!(res.status(), 422, "{label}");
+        let body: serde_json::Value = res.json().await.unwrap();
+        let message = body["error"].as_str().unwrap();
+        assert!(message.contains(reason), "{label}: {message}");
+    }
+    assert!(h
+        .repo
+        .list_assets_by_world(h.world)
+        .await
+        .unwrap()
+        .is_empty());
+    let files = std::fs::read_dir(h.assets_dir.join(h.world.to_string())).map_or(0, |d| d.count());
+    assert_eq!(files, 0);
+    let good = h.upload("ok.png", "image/png", PNG_1X1.to_vec()).await;
+    assert_eq!(good.status(), 200);
+}
+
+/// A refused replacement leaves the stored asset as it was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_damaged_replacement_is_refused_and_the_asset_stays() {
+    let h = spawn().await;
+    let asset: serde_json::Value = h
+        .upload("m.png", "image/png", PNG_1X1.to_vec())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let id = asset["id"].as_str().unwrap();
+    let canonical = h.assets_dir.join(h.world.to_string()).join(id);
+    let before = std::fs::read(&canonical).unwrap();
+    let res = h
+        .replace(id, "m.png", "image/png", PNG_1X1[..30].to_vec())
+        .await;
+    assert_eq!(res.status(), 422);
+    assert_eq!(std::fs::read(&canonical).unwrap(), before);
+    let stored = h
+        .repo
+        .get_asset(id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.version, 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -120,9 +183,7 @@ async fn upload_with_retain_false_has_no_orig() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upload_non_image_is_passthrough_other() {
     let h = spawn().await;
-    let res = h
-        .upload("notes.pdf", "application/pdf", b"%PDF-1.7 hello".to_vec())
-        .await;
+    let res = h.upload("notes.pdf", "application/pdf", PDF.to_vec()).await;
     assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
     let asset: serde_json::Value = res.json().await.unwrap();
     assert_eq!(asset["content_type"], "application/pdf");
@@ -135,7 +196,7 @@ async fn upload_non_image_is_passthrough_other() {
         .any(|t| t == "other"));
     let id = asset["id"].as_str().unwrap();
     let dir = h.assets_dir.join(h.world.to_string());
-    assert_eq!(std::fs::read(dir.join(id)).unwrap(), b"%PDF-1.7 hello");
+    assert_eq!(std::fs::read(dir.join(id)).unwrap(), PDF);
     assert!(!dir.join(format!("{id}.thumb.webp")).exists());
 }
 
@@ -229,16 +290,16 @@ async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
     let _ = ws.next().await; // Welcome
 
     let seq_before = h.repo.get_world(h.world).await.unwrap().unwrap().seq;
-    // Replace with a GIF — content_type changes, version bumps to 2.
+    // Replace with a PDF — content_type changes, version bumps to 2.
     let res = h
         .client
         .post(format!("http://{}/api/assets/{}/replace", h.addr, id))
         .multipart(
             reqwest::multipart::Form::new().part(
                 "file",
-                reqwest::multipart::Part::bytes(b"GIF89a\x01\x00\x01\x00\x00\x00\x00".to_vec())
-                    .file_name("m.gif")
-                    .mime_str("image/gif")
+                reqwest::multipart::Part::bytes(PDF.to_vec())
+                    .file_name("m.pdf")
+                    .mime_str("application/pdf")
                     .unwrap(),
             ),
         )
@@ -248,7 +309,7 @@ async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
     assert_eq!(res.status(), 200);
     let updated: serde_json::Value = res.json().await.unwrap();
     assert_eq!(updated["version"], 2);
-    assert_eq!(updated["content_type"], "image/gif");
+    assert_eq!(updated["content_type"], "application/pdf");
 
     // Out-of-band: no world seq was consumed.
     assert_eq!(
@@ -697,7 +758,7 @@ async fn serve_variant_thumb_is_webp_and_regenerates_when_missing() {
 
     // A pass-through non-image has no derivative: the canonical stands in.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", b"%PDF-1.7 x".to_vec())
+        .upload("n.pdf", "application/pdf", PDF.to_vec())
         .await
         .json()
         .await
@@ -749,7 +810,7 @@ async fn original_route_is_gm_only_and_404_when_not_retained() {
 
     // A pass-through upload retained nothing.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", b"%PDF-1.7 x".to_vec())
+        .upload("n.pdf", "application/pdf", PDF.to_vec())
         .await
         .json()
         .await
@@ -805,7 +866,7 @@ async fn reconvert_bumps_version_and_broadcasts_replaced() {
 
     // Not retained → nothing to reconvert from.
     let pdf: serde_json::Value = h
-        .upload("n.pdf", "application/pdf", b"%PDF-1.7 x".to_vec())
+        .upload("n.pdf", "application/pdf", PDF.to_vec())
         .await
         .json()
         .await
@@ -966,14 +1027,11 @@ async fn svg_bmp_and_tiff_uploads_keep_their_declared_types() {
         "BMP is lossless-converted"
     );
     assert_eq!(asset["width"], 2);
-    // A declared TIFF whose bytes are not a TIFF is still not trusted.
-    let asset: serde_json::Value = h
+    // A declared TIFF whose bytes are not a TIFF is refused.
+    let res = h
         .upload("fake.tiff", "image/tiff", b"not a tiff at all".to_vec())
-        .await
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(asset["content_type"], "application/octet-stream");
+        .await;
+    assert_eq!(res.status(), 422);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -998,35 +1056,29 @@ async fn serve_never_lets_a_browser_render_a_stored_type_as_a_document() {
     assert_eq!(res.headers()["content-disposition"], "inline");
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
 
-    // A GM-declared `text/html` pass-through is stored verbatim but served
-    // as a download, never inline.
-    let html: serde_json::Value = h
-        .upload(
-            "page.html",
-            "text/html",
-            b"<script>alert(1)</script>".to_vec(),
-        )
+    // A type outside the inline set is served as a download.
+    let pdf: serde_json::Value = h
+        .upload("page.pdf", "application/pdf", PDF.to_vec())
         .await
         .json()
         .await
         .unwrap();
-    assert_eq!(html["content_type"], "text/html");
     let res = h
         .client
         .get(format!(
             "http://{}/api/assets/{}",
             h.addr,
-            html["id"].as_str().unwrap()
+            pdf["id"].as_str().unwrap()
         ))
         .send()
         .await
         .unwrap();
-    assert_eq!(res.headers()["content-type"], "text/html");
+    assert_eq!(res.headers()["content-type"], "application/pdf");
     // `serve` now reuses `mutate::attachment_disposition` for its non-inline branch, so the
     // downloaded file names itself after the upload rather than a bare "attachment".
     assert_eq!(
         res.headers()["content-disposition"],
-        "attachment; filename=\"page.html\""
+        "attachment; filename=\"page.pdf\""
     );
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     // SVG can carry script when navigated to: attachment as well.

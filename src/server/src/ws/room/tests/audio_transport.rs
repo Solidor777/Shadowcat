@@ -407,7 +407,7 @@ async fn track_ended_reports_obey_the_pause_aware_elapsed_gate() {
 }
 
 /// An audio asset row whose duration was never probed (`meta.duration_ms == None`) — the
-/// reachable state after a transcode failure or an over-cap upload.
+/// reachable state of stored audio that is not converted.
 async fn insert_audio_asset_no_duration(repo: &SqliteRepository, world: Uuid, id: Uuid) {
     repo.insert_asset(&crate::data::asset::Asset {
         id,

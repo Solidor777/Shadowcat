@@ -12,8 +12,7 @@ import type { Page } from "@playwright/test";
 // UI made (the same document shape the server validates on ingress).
 
 const PNG_A = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgAB" +
-    "DQottAAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 );
 // A 2x2 red PNG: different bytes, so the second image is a distinct asset.
@@ -25,7 +24,7 @@ const PDF = Buffer.from(
   "%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n" +
     "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
     "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\n" +
-    "trailer<</Root 1 0 R/Size 4>>\n%%EOF\n",
+    "trailer<</Root 1 0 R/Size 4>>\nstartxref\n0\n%%EOF\n",
   "latin1",
 );
 const WEBM = readFileSync(fileURLToPath(new URL("../e2e-fixtures/media/note-clip.webm", import.meta.url)));

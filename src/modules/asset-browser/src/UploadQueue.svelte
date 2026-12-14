@@ -50,6 +50,7 @@
   }
   .entry {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-group);
     min-height: 1.75rem;
@@ -62,7 +63,11 @@
     progress {
       width: 6rem;
     }
+    // The reason takes its own line below the name and the button, so a long one never
+    // squeezes the file name out of a narrow panel.
     .error {
+      order: 1;
+      flex-basis: 100%;
       color: var(--danger);
     }
     .warn {

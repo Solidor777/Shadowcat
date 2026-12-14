@@ -100,6 +100,7 @@ impl From<crate::data::asset::AssetError> for AppError {
                 AppError::Internal
             }
             crate::data::asset::AssetError::Data(e) => e.into(),
+            crate::data::asset::AssetError::Rejected(message) => AppError::Unprocessable(message),
         }
     }
 }
