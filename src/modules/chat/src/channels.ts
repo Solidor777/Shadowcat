@@ -136,37 +136,6 @@ export function createChatDerivationCache(): ChatDerivationCache {
   return { order: [], refs: new Map(), members: new Map() };
 }
 
-// Counts every `parseMessageEngine` call `deriveVisibleDocs` makes below.
-// Always incremented in production — there is no test-only gate on the
-// counter itself. It is the two accessors below that are test-only: the
-// "editing a message outside the current render window does not re-parse
-// the full history" test is their sole caller in this package (verified: no
-// non-test import of either exists here).
-let parseCallCount = 0;
-/**
- * Test-only accessor over the always-live `parseCallCount` counter.
- * @returns The number of `parseMessageEngine` calls made so far.
- * @example
- * ```
- * // private module; not reachable as a workspace import — call shape:
- * getParseCallCount(); // → 0 before any deriveVisibleDocs call
- * ```
- */
-export function getParseCallCount(): number {
-  return parseCallCount;
-}
-/**
- * Test-only accessor: resets the always-live `parseCallCount` counter to 0.
- * @example
- * ```
- * // private module; not reachable as a workspace import — call shape:
- * resetParseCallCount();
- * ```
- */
-export function resetParseCallCount(): void {
-  parseCallCount = 0;
-}
-
 /**
  * Binary-searches `cache.order` (already sorted by `byCreation`) for the
  * insertion point of `doc`, reading each candidate's cached `refs`
@@ -224,7 +193,6 @@ export function deriveVisibleDocs(cache: ChatDerivationCache, allMessages: WireD
     cache.refs.set(doc.id, doc);
     let member = cache.members.get(doc.id);
     if (member === undefined) {
-      parseCallCount++;
       const sys = parseMessageEngine(doc);
       member = sys !== null && inView(view, sys);
       cache.members.set(doc.id, member);

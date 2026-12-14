@@ -4,12 +4,11 @@
 // lives in `@shadowcat/core`'s `buildMoveOp` — shared with every other
 // document tree that has a `parent_id` band.
 
-import type { SortSibling, WireDocument } from "@shadowcat/core";
+import type { WireDocument } from "@shadowcat/core";
 import {
   appendTypedFolderSortKey,
   buildTypedFolderDoc,
   typedFolderChildren,
-  typedFolderSiblings,
 } from "@shadowcat/ui-kit";
 
 export { isDescendantOrSelf } from "@shadowcat/ui-kit";
@@ -48,31 +47,6 @@ export function folderChildren(
   nameCompare: (a: string, b: string) => number = (a, b) => a.localeCompare(b),
 ): WireDocument[] {
   return typedFolderChildren(docs, ASSET_FOLDER_DOC_TYPE, parentId, nameCompare);
-}
-
-/**
- * The folders directly under `parentId` as id + `sort` pairs in display order — the sibling list
- * `buildReorderOps` reorders.
- * @param docs - Candidate documents (non-folders are ignored).
- * @param parentId - The parent folder id, or `null` for the root.
- * @param nameCompare - The name tie-break comparator, as `folderChildren`.
- * @returns The ordered siblings.
- * @example
- * ```ts
- * import { folderSiblings } from "@shadowcat/module-asset-browser";
- * import type { WireDocument } from "@shadowcat/core";
- *
- * declare const docs: WireDocument[];
- * const siblings = folderSiblings(docs, null);
- * void siblings;
- * ```
- */
-export function folderSiblings(
-  docs: WireDocument[],
-  parentId: string | null,
-  nameCompare?: (a: string, b: string) => number,
-): SortSibling[] {
-  return typedFolderSiblings(docs, ASSET_FOLDER_DOC_TYPE, parentId, nameCompare);
 }
 
 /**

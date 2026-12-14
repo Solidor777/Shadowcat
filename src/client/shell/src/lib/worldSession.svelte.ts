@@ -387,8 +387,8 @@ export class WorldSession {
    * no-op) and disposed in `leave()`. */
   #audioEngine: AudioEngine;
   /** The audio reactivity bridge, created on the first `audio` read (one per session):
-   * `AudioEngine.subscribe` behind a `createSubscriber`, the same bridge shape
-   * `makeReactiveStore` wraps a `DocumentStore` in — every `channels`/`duck` read through
+   * `AudioEngine.subscribe` behind a `createSubscriber`, a bridge from the
+   * engine's subscribe callback to Svelte reactivity — every `channels`/`duck` read through
    * `AppContext.audio` re-runs its caller's derivation on a device-state change. */
   #audioSubscribe: ReturnType<typeof createSubscriber> | null = null;
   /** The audio-state document-store subscription driving `#audioEngine.applyState`; dropped

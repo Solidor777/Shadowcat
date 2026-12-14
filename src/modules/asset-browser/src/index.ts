@@ -7,7 +7,6 @@ import { assetLayoutPreference } from "./layoutPreference.svelte";
 
 export {
   folderChildren,
-  folderSiblings,
   folderPathNames,
   isDescendantOrSelf,
   buildFolderDoc,
