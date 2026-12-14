@@ -31,7 +31,7 @@ bands:
 | Band | Owner | Validation |
 |---|---|---|
 | `name` (envelope) | Engine | Real — universal display name, redactable |
-| `engine` | Engine | **Real server-side ingress validation**, typed structs, unknown fields rejected — present only for the 23 engine-defined doc types (tokens, actors, scenes, walls, regions, lights, drawings, templates, messages, the config-docs, and the combat family: `combat`, `combatant`, `resource-registry`, `effect`, `combat-history`) |
+| `engine` | Engine | **Real server-side ingress validation**, typed structs, unknown fields rejected — present only for the engine-defined doc types (tokens, actors, scenes, walls, regions, lights, drawings, templates, messages, notes, tables and their folders, asset folders, playlists and the world's audio state, the config-docs and registries, and the combat family: `combat`, `combatant`, `combatant-group`, `effect`, `combat-history`) |
 | `system` | **You** (the game system) | **Structural only** for meaning — size, field-path shape, declared schemas. The server never decides what a `system` value *means*; it does evaluate the engine's formula grammar over numeric leaves your formulas name, so persist the derived values you want the engine to act on |
 
 Your system owns the `system` band outright: attributes, resources, class
