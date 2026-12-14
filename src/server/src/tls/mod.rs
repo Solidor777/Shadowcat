@@ -701,7 +701,8 @@ impl TlsRuntime {
 
     /// One maintenance pass at `now`: reload the operator PEM pair when its modification stamp
     /// changed (a failed reload keeps the previous good certificate and records the error), and
-    /// once a day re-check the self-signed certificate's expiry (regenerating and hot-swapping it
+    /// once a day warn again when the operator certificate is near expiry and re-check the
+    /// self-signed certificate's expiry (regenerating and hot-swapping it
     /// when [`selfsigned::regen_reason`] says so). Driven by [`TlsRuntime::spawn_maintenance`];
     /// public so a test can drive it with an injected clock.
     ///
@@ -757,11 +758,29 @@ impl TlsRuntime {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .last_selfsigned_check = now_unix;
+            self.warn_if_operator_expiring(resolver, now_unix);
             self.refresh_selfsigned(resolver, now);
         }
         self.refresh_public(resolver, now, due);
         if due {
             self.refresh_host(resolver, now);
+        }
+    }
+
+    /// Repeats the expiry warning for the installed operator certificate. A certificate the
+    /// server made itself renews on its own, so it never warns here.
+    fn warn_if_operator_expiring(&self, resolver: &CertResolver, now_unix: i64) {
+        let from_operator = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .primary_source
+            == Some(TlsSource::Operator);
+        if !from_operator {
+            return;
+        }
+        if let Some(cert) = resolver.snapshot().primary_at(now_unix) {
+            warn_if_expiring(cert, "operator certificate", now_unix);
         }
     }
 

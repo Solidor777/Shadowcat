@@ -220,7 +220,8 @@ tls_key = "/etc/shadowcat/privkey.pem"
 
 Both keys or neither. The chain and key are checked at start (the key must match the leaf); the
 files are re-read every 60 seconds so a renewed certificate takes effect without a restart, and a
-failed re-read keeps the previous good certificate. A connection that names a host the certificate
+failed re-read keeps the previous good certificate. When the certificate expires within 30 days, the
+server logs a warning at start and repeats it once a day until the certificate is renewed. A connection that names a host the certificate
 covers gets this certificate; a connection by IP address, with no name, or for a name the
 certificate does not cover gets the self-signed certificate that carries the addresses. If the
 files cannot be used at boot, the server falls back to the self-signed certificate, logs why, and

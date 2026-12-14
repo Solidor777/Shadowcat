@@ -55,7 +55,8 @@ pub enum MonitorError {
     /// socket). The string is the player-presentable reason surfaced on the `hello` frame.
     Unsupported(String),
     /// A backend call failed at runtime (device enumeration, OS API error). The string is a
-    /// diagnostic-only message (logged, never sent to a client).
+    /// diagnostic-only message. A failure while the backend is built is sent to the browser as the
+    /// `hello` frame's reason; a failure on a later poll is logged and never sent to a client.
     Backend(String),
 }
 

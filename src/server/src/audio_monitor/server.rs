@@ -204,8 +204,19 @@ pub(super) async fn run_with_monitor(
     if let Some(mut m) = monitor {
         let latest = latest.clone();
         std::thread::spawn(move || {
+            // The text of the failure last logged; a poll that works clears it, so a failure
+            // that comes back is logged again.
+            let mut logged: Option<String> = None;
             while !shutdown.load(Ordering::Relaxed) {
                 let result = m.poll();
+                logged = match (poll_failure_to_log(logged.as_deref(), &result), &result) {
+                    (Some(text), _) => {
+                        tracing::warn!(error = %text, "audio monitor poll failed");
+                        Some(text)
+                    }
+                    (None, Ok(_)) => None,
+                    (None, Err(_)) => logged,
+                };
                 *latest.lock().expect("audio-monitor poll state poisoned") = result;
                 std::thread::sleep(POLL_INTERVAL);
             }
@@ -237,6 +248,34 @@ pub(super) async fn run_with_monitor(
     );
     axum::serve(NodelayListener::new(listener), app).await?;
     Ok(())
+}
+
+/// The warning to log for one poll, or `None` when nothing is worth logging: the poll worked, or it
+/// failed with the same text as the previous poll (`previous`). The polling thread runs at
+/// `POLL_INTERVAL`, so a backend that keeps failing would otherwise log ten lines a second.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio_monitor::MonitorError;
+/// use shadowcat::audio_monitor::server::poll_failure_to_log;
+///
+/// let failed = Err(MonitorError::Backend("device gone".to_string()));
+/// assert!(poll_failure_to_log(None, &failed).is_some());
+/// assert!(poll_failure_to_log(Some("device gone"), &failed).is_none());
+/// ```
+pub fn poll_failure_to_log(
+    previous: Option<&str>,
+    result: &Result<Vec<SessionLevel>, MonitorError>,
+) -> Option<String> {
+    let text = match result {
+        Ok(_) => return None,
+        Err(MonitorError::Backend(text) | MonitorError::Unsupported(text)) => text,
+    };
+    if previous == Some(text.as_str()) {
+        return None;
+    }
+    Some(text.clone())
 }
 
 /// Origin-gated upgrade handler: refuses the upgrade outright (never reaching the `hello`

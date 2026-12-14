@@ -13,8 +13,8 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message as TMessage;
 
 use super::super::fake::FakeMonitor;
-use super::super::SessionLevel;
-use super::run_with_monitor;
+use super::super::{MonitorError, SessionLevel};
+use super::{poll_failure_to_log, run_with_monitor};
 use crate::config::AudioMonitorArgs;
 
 /// Binds an ephemeral port and releases it again so `run_with_monitor` can rebind the SAME
@@ -341,4 +341,16 @@ async fn the_default_allowlist_admits_all_four_default_origins() {
         "an unlisted origin must never receive a hello frame"
     );
     server.abort();
+}
+
+#[test]
+fn a_repeated_monitor_failure_is_logged_once() {
+    let failed = Err(MonitorError::Backend("device gone".to_string()));
+    let worked = Ok(Vec::new());
+    let first = poll_failure_to_log(None, &failed);
+    let text = first.expect("the first failure is logged");
+    assert!(text.contains("device gone"), "{text}");
+    assert_eq!(poll_failure_to_log(Some(&text), &failed), None);
+    assert_eq!(poll_failure_to_log(Some(&text), &worked), None);
+    assert_eq!(poll_failure_to_log(None, &failed), Some(text));
 }

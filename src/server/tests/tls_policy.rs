@@ -1408,3 +1408,41 @@ fn a_self_signed_regeneration_logs_the_new_fingerprint() {
     assert_ne!(before, after);
     assert!(log.contains("regenerated") && log.contains(&after), "{log}");
 }
+
+#[test]
+fn the_daily_check_warns_about_an_expiring_operator_certificate() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = now();
+    let (rt, g) = operator_runtime(dir.path(), &["game.example"], |_| {}, t);
+    let near =
+        OffsetDateTime::from_unix_timestamp(g.loaded.not_after()).unwrap() - Duration::days(10);
+    let start = near - Duration::days(1);
+    rt.maintenance_tick(start);
+    let count = |log: &str| log.matches("expires soon").count();
+    let first = shadowcat_test_support::logs::capture_info(|| rt.maintenance_tick(near));
+    assert_eq!(count(&first), 1, "the daily tick warns: {first}");
+    let between = shadowcat_test_support::logs::capture_info(|| {
+        rt.maintenance_tick(near + Duration::hours(1));
+        rt.maintenance_tick(near + Duration::hours(12));
+    });
+    assert_eq!(
+        count(&between),
+        0,
+        "no warning between daily ticks: {between}"
+    );
+    let next = shadowcat_test_support::logs::capture_info(|| {
+        rt.maintenance_tick(near + Duration::days(1))
+    });
+    assert_eq!(count(&next), 1, "a day later it warns again: {next}");
+}
+
+#[test]
+fn the_daily_check_does_not_warn_about_a_certificate_the_server_made() {
+    let t = now();
+    let rt = start(&memory_config());
+    let log = shadowcat_test_support::logs::capture_info(|| {
+        rt.maintenance_tick(t + Duration::days(1));
+        rt.maintenance_tick(t + Duration::days(2));
+    });
+    assert!(!log.contains("expires soon"), "{log}");
+}
