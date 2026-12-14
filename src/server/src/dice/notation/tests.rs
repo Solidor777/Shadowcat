@@ -113,40 +113,31 @@ fn a_malformed_roll_reports_its_parse_error() {
     );
 }
 
-/// Every example on the dice notation guide page, with the ambient mode it needs.
-const GUIDE_EXAMPLES: [&str; 27] = [
-    "3d8",
-    "(1d8+2)*2",
-    "4d6kh3",
-    "5d6dl1",
-    "4d6r<=1",
-    "4d6ro<=2",
-    "3d6!",
-    "3d6!!",
-    "3d10!p>=9",
-    "4d6mn2mx5",
-    "6d10cs>=7",
-    "6d10cf<=1",
-    "6d10cse",
-    "1d20t15",
-    "6d10cs>=7e2",
-    "6d10cs>=7rs3",
-    "6d10cs>=7xs10",
-    "6d10cs>=7xf1",
-    "1d20t15tr5[Great]",
-    "2d6[fire]+3[bonus]",
-    "floor(7/2)",
-    "max(1d6, 1d8)",
-    "best(1d20, 1d20)",
-    "2d6+3",
-    "4d6dh1",
-    "6d10cso",
-    "ceil(7/2)+round(7/2)+abs(1d6-1d8)+min(1d6, 1d8)",
-];
+/// The dice notation guide page, compiled in so its examples are the ones tested.
+const GUIDE_PAGE: &str = include_str!("../../../../../docs/site/guides/dice-notation.md");
+
+/// Every example in the last column of the guide's forms table.
+fn guide_examples() -> Vec<&'static str> {
+    GUIDE_PAGE
+        .lines()
+        .filter(|line| line.starts_with("| "))
+        .filter_map(|line| {
+            let cell = line
+                .trim_end()
+                .trim_end_matches('|')
+                .rsplit('|')
+                .next()?
+                .trim();
+            cell.strip_prefix('`')?.strip_suffix('`')
+        })
+        .collect()
+}
 
 #[test]
 fn every_guide_example_parses() {
-    for example in GUIDE_EXAMPLES {
+    let examples = guide_examples();
+    assert!(examples.len() > 20, "the table's examples were not found");
+    for example in examples {
         parse(example, total_ctx()).unwrap_or_else(|e| panic!("{example:?}: {e}"));
     }
     // `t<N>` as a per-die target needs success counting.
@@ -155,4 +146,39 @@ fn every_guide_example_parses() {
         direction: total_ctx().direction,
     };
     parse("5d10t7", success_ctx).unwrap();
+}
+
+/// Rolls and evaluates `input` on seed 1 under the total-mode context.
+fn evaluate_on_seed(input: &str, ctx: ParseContext) -> crate::dice::outcome::RollOutcome {
+    let spec = parse(input, ctx).unwrap();
+    let mut rng = crate::dice::rng::NoiseRng::from_seed(1);
+    let raws = crate::dice::eval::roll(&spec, &mut rng);
+    crate::dice::eval::evaluate(&spec, &raws)
+}
+
+#[test]
+fn the_guide_states_what_division_and_the_rounding_functions_do() {
+    assert!(guide_examples().contains(&"ceil(7/2)"));
+    // `/` truncates toward zero, so the rounding functions have nothing left to round.
+    for (input, total) in [
+        ("ceil(7/2)", 3),
+        ("floor(7/2)", 3),
+        ("round(7/2)", 3),
+        ("7/0", 0),
+    ] {
+        assert_eq!(evaluate_on_seed(input, total_ctx()).total, total, "{input}");
+    }
+}
+
+#[test]
+fn a_success_counting_roll_ignores_arithmetic_and_functions() {
+    let plain = evaluate_on_seed("6d10cs>=7", total_ctx()).successes;
+    assert!(plain.is_some());
+    for input in ["6d10cs>=7+3", "6d10cs>=7*0", "max(6d10cs>=7, 1d6)"] {
+        assert_eq!(
+            evaluate_on_seed(input, total_ctx()).successes,
+            plain,
+            "{input}"
+        );
+    }
 }

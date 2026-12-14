@@ -305,12 +305,11 @@ impl Composer<'_, '_> {
 }
 
 /// Composes a message body into its segment list, every inline image
-/// source `sanitize` collected across every `Text` chunk, and the success-only
-/// notation tokens its executed rolls dropped (see `rolls::ignored_tokens`; empty when none
-/// did). See
+/// source `sanitize` collected across every `Text` chunk (see
 /// `Sanitized.image_urls`'s doc -- the fast path's single whole-body sanitize
-/// call and the per-chunk loop's per-`Text`-chunk calls both contribute),
-/// per this module's doc comment. A `[[secret:...]]` span's inner body is composed
+/// call and the per-chunk loop's per-`Text`-chunk calls both contribute), and the
+/// success-only notation tokens its executed rolls dropped (see `rolls::ignored_tokens`;
+/// empty when none did), per this module's doc comment. A `[[secret:...]]` span's inner body is composed
 /// recursively under `rolls::MAX_SECRET_DEPTH`, sharing the one
 /// `rolls::MAX_INLINE_ROLLS` span budget with the outer body.
 pub(crate) async fn compose_message(

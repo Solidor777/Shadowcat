@@ -265,7 +265,7 @@ fn rs_token_sets_required_successes_under_successcount() {
 #[test]
 fn rs_token_is_discarded_under_total_ambient_without_error() {
     // A stray rs<N> where the mode can't use it must NOT fail the roll -- mirrors
-    // e<N>'s exact silent-drop-under-Total precedent.
+    // e<N>'s drop under Total (`ignored_in_total` reports it).
     let spec = parse("1d20t10rs2", ParseContext::default()).unwrap(); // ambient Total
     match spec.mode {
         Mode::Total(c) => assert_eq!(c.difficulty, Some(10)),
@@ -639,8 +639,8 @@ fn duplicate_xf_errors() {
 }
 
 #[test]
-fn xs_and_xf_under_total_ambient_are_silently_dropped() {
-    // Mirrors e<N>'s exact silent-drop-under-Total precedent: xs/xf set roll-level
+fn xs_and_xf_under_total_ambient_are_dropped_without_error() {
+    // Mirrors e<N>'s drop under Total (`ignored_in_total` reports it): xs/xf set roll-level
     // scratch fields that are only consumed when the resolved mode is SuccessCount.
     let spec = parse("1d20t10xs15xf1", ParseContext::default()).unwrap(); // ambient Total
     match spec.mode {
