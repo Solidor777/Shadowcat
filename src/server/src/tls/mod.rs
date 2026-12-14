@@ -701,9 +701,9 @@ impl TlsRuntime {
 
     /// One maintenance pass at `now`: reload the operator PEM pair when its modification stamp
     /// changed (a failed reload keeps the previous good certificate and records the error), and
-    /// once a day warn again when the operator certificate is near expiry and re-check the
-    /// self-signed certificate's expiry (regenerating and hot-swapping it
-    /// when [`selfsigned::regen_reason`] says so). Driven by [`TlsRuntime::spawn_maintenance`];
+    /// once a day warn again when the operator certificate is near expiry or expired and re-check
+    /// the self-signed certificate's expiry (regenerating and hot-swapping it when
+    /// [`selfsigned::regen_reason`] says so). Driven by [`TlsRuntime::spawn_maintenance`];
     /// public so a test can drive it with an injected clock.
     ///
     /// # Examples
@@ -767,8 +767,8 @@ impl TlsRuntime {
         }
     }
 
-    /// Repeats the expiry warning for the installed operator certificate. A certificate the
-    /// server made itself renews on its own, so it never warns here.
+    /// Repeats the expiry warning for the installed operator certificate, including after it has
+    /// expired. A certificate the server made itself renews on its own, so it never warns here.
     fn warn_if_operator_expiring(&self, resolver: &CertResolver, now_unix: i64) {
         let from_operator = self
             .state
@@ -779,7 +779,7 @@ impl TlsRuntime {
         if !from_operator {
             return;
         }
-        if let Some(cert) = resolver.snapshot().primary_at(now_unix) {
+        if let Some(cert) = resolver.snapshot().primary() {
             warn_if_expiring(cert, "operator certificate", now_unix);
         }
     }
@@ -1108,7 +1108,9 @@ fn log_operator_coverage(cert: &LoadedCert, what: &str) {
 /// Warns when `cert` expires within the renewal window.
 fn warn_if_expiring(cert: &LoadedCert, what: &str, now_unix: i64) {
     let left = cert.not_after() - now_unix;
-    if left <= selfsigned::RENEW_WITHIN_DAYS * 86_400 {
+    if left < 0 {
+        tracing::warn!("{what} has expired");
+    } else if left <= selfsigned::RENEW_WITHIN_DAYS * 86_400 {
         tracing::warn!(days_left = left / 86_400, "{what} expires soon");
     }
 }

@@ -1434,15 +1434,17 @@ fn the_daily_check_warns_about_an_expiring_operator_certificate() {
         rt.maintenance_tick(near + Duration::days(1))
     });
     assert_eq!(count(&next), 1, "a day later it warns again: {next}");
-}
-
-#[test]
-fn the_daily_check_does_not_warn_about_a_certificate_the_server_made() {
-    let t = now();
-    let rt = start(&memory_config());
-    let log = shadowcat_test_support::logs::capture_info(|| {
-        rt.maintenance_tick(t + Duration::days(1));
-        rt.maintenance_tick(t + Duration::days(2));
+    let expired = shadowcat_test_support::logs::capture_info(|| {
+        rt.maintenance_tick(near + Duration::days(11))
     });
-    assert!(!log.contains("expires soon"), "{log}");
+    assert_eq!(
+        expired.matches("has expired").count(),
+        1,
+        "the daily tick after expiry warns: {expired}"
+    );
+    assert_eq!(
+        count(&expired),
+        0,
+        "an expired certificate is not 'soon': {expired}"
+    );
 }
