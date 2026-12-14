@@ -418,7 +418,6 @@ async fn whisper_content_is_hidden_from_a_non_recipient_search() {
                 "request_id": request_id,
                 "query": "xylophone",
                 "limit": 10,
-                "cursor": null,
             })
             .to_string(),
         )
@@ -621,7 +620,6 @@ async fn gm_only_channel_content_is_hidden_from_a_regular_members_search() {
                 "request_id": request_id,
                 "query": "marmoset",
                 "limit": 10,
-                "cursor": null,
             })
             .to_string(),
         )

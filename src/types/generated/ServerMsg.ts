@@ -149,11 +149,7 @@ request_id: string,
 /**
  * Per-recipient-filtered hits, rank order.
  */
-hits: Array<SearchHit>, 
-/**
- * Opaque next-page token; `None` = exhausted.
- */
-next_cursor: string | null, } | { "type": "search_error", 
+hits: Array<SearchHit>, } | { "type": "search_error", 
 /**
  * The failed search's correlation token.
  */

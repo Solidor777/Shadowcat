@@ -50,26 +50,6 @@ pub struct SearchHit {
     pub snippet: String,
 }
 
-/// A page of search hits plus an opaque cursor (raw-rank offset) for the next
-/// page, or `None` when the ranked candidates are exhausted.
-///
-/// # Examples
-///
-/// ```
-/// use shadowcat::data::search::SearchPage;
-///
-/// let page = SearchPage { hits: Vec::new(), next_cursor: None };
-/// assert!(page.hits.is_empty());
-/// assert!(page.next_cursor.is_none()); // no further pages
-/// ```
-#[derive(Debug, Clone)]
-pub struct SearchPage {
-    /// The page's hits, rank order.
-    pub hits: Vec<SearchHit>,
-    /// Opaque raw-rank offset for the next page; `None` = exhausted.
-    pub next_cursor: Option<i64>,
-}
-
 /// Extract indexable text from a document: the envelope `name` (if
 /// present), the engine-aware reader-facing projection of the `engine` band
 /// (if present — see `data::engine::search_text`, which supplies the text a

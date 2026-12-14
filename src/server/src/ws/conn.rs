@@ -773,39 +773,19 @@ async fn handle_socket(
                                         break;
                                     }
                                 }
-                                Ok(ClientMsg::Search { request_id, query, limit, cursor, subscribe, doc_types }) => {
+                                Ok(ClientMsg::Search { request_id, query, limit, doc_types }) => {
                                     if doc_types.len() > crate::data::search::MAX_SEARCH_DOC_TYPES {
-                                        // Checked here, before the repository call, in both the
-                                        // one-shot and subscribe arms, reading the same constant —
-                                        // the repository's own refusal (data::sqlite::SqliteRepository::search)
+                                        // Checked here, before the repository call, reading the
+                                        // same constant as the repository's own refusal (data::sqlite::SqliteRepository::search)
                                         // stays as defense in depth rather than the only gate.
                                         let f = ServerMsg::SearchError { request_id, message: "too many doc types".into() };
                                         if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
                                             break;
                                         }
-                                    } else if subscribe {
+                                    } else {
                                         // Subscriptions are owned by the egress task (it has
                                         // the registry, the broadcast, and the sink).
                                         if etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await.is_err() {
-                                            break;
-                                        }
-                                    } else {
-                                        let from = cursor.as_deref().and_then(|c| c.parse::<i64>().ok());
-                                        let frame = match repo.search(&ctx, world_id, &query, limit, from, &doc_types).await {
-                                            Ok(page) => ServerMsg::SearchResult {
-                                                request_id,
-                                                hits: page.hits,
-                                                next_cursor: page.next_cursor.map(|n| n.to_string()),
-                                            },
-                                            Err(e) => {
-                                                tracing::debug!(world = %world_id, %request_id, error = %e, "search failed");
-                                                ServerMsg::SearchError {
-                                                    request_id,
-                                                    message: "search failed".into(),
-                                                }
-                                            }
-                                        };
-                                        if etx.send(Egress::Frame(Arc::new(frame))).await.is_err() {
                                             break;
                                         }
                                     }
@@ -2821,10 +2801,10 @@ async fn egress_loop<S>(
                         let f = ServerMsg::SearchError { request_id, message: "too many subscriptions".into() };
                         if sink.send(text(&f)).await.is_err() { break; }
                     } else {
-                        match repo.search(&ctx, world_id, &query, limit, None, &doc_types).await {
-                            Ok(page) => {
-                                let fp = search_fingerprint(&page.hits);
-                                let f = ServerMsg::SearchResult { request_id, hits: page.hits, next_cursor: None };
+                        match repo.search(&ctx, world_id, &query, limit, &doc_types).await {
+                            Ok(hits) => {
+                                let fp = search_fingerprint(&hits);
+                                let f = ServerMsg::SearchResult { request_id, hits };
                                 if sink.send(text(&f)).await.is_err() { break; }
                                 subs.insert(request_id, Sub { query, limit, doc_types, fingerprint: fp });
                             }
@@ -3137,14 +3117,14 @@ async fn egress_loop<S>(
                 let mut dead: Vec<Uuid> = Vec::new();
                 for (id, sub) in subs.iter_mut() {
                     match repo
-                        .search(&ctx, world_id, &sub.query, sub.limit, None, &sub.doc_types)
+                        .search(&ctx, world_id, &sub.query, sub.limit, &sub.doc_types)
                         .await
                     {
-                        Ok(page) => {
-                            let fp = search_fingerprint(&page.hits);
+                        Ok(hits) => {
+                            let fp = search_fingerprint(&hits);
                             if fp != sub.fingerprint {
                                 sub.fingerprint = fp;
-                                let f = ServerMsg::SearchUpdate { request_id: *id, hits: page.hits };
+                                let f = ServerMsg::SearchUpdate { request_id: *id, hits };
                                 // `return` (not `break`): a bare break would only
                                 // exit this inner for-loop, leaving the egress
                                 // loop running on a dead sink. Other arms `break`

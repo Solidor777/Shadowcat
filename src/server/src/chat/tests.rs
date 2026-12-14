@@ -2992,12 +2992,9 @@ async fn posted_message_is_searchable_by_members() {
     .await
     .unwrap();
 
-    let page = r
-        .search(&ot_ctx, w.id, "banshee", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(page.hits.len(), 1, "another member finds the message");
-    assert!(page.hits[0].snippet.to_lowercase().contains("banshee"));
+    let page = r.search(&ot_ctx, w.id, "banshee", 10, &[]).await.unwrap();
+    assert_eq!(page.len(), 1, "another member finds the message");
+    assert!(page[0].snippet.to_lowercase().contains("banshee"));
 }
 
 /// A minimal actor doc for the attribution-ownership gate tests, seeded

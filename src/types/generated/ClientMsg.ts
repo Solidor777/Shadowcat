@@ -57,17 +57,9 @@ request_id: string,
  */
 query: string, 
 /**
- * Maximum hits per page.
+ * Maximum hits.
  */
 limit: number, 
-/**
- * Opaque page token from a prior `SearchResult`; `None` = first page.
- */
-cursor: string | null, 
-/**
- * True = keep a live top-N subscription pushing `SearchUpdate`s.
- */
-subscribe: boolean, 
 /**
  * Narrows the ranked candidates to the listed doc_types; empty (the
  * default when a client omits the field) = every type. Refused with

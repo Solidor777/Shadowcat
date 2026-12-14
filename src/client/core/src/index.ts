@@ -110,7 +110,6 @@ export type {
   WsClientHandlers,
   WsTimeoutOptions,
   WireWelcome,
-  SearchPage,
   PathResult,
   MoveSample,
   MoveVisionSample,

@@ -128,7 +128,7 @@ async function lateCloseOfReplacedTransport() {
   const second = client.start();
   attempts[1].resolve();
   await second;
-  const pending = client.search("q", { timeoutMs: 60_000 }).then(
+  const pending = client.subscribeSearch("q", { timeoutMs: 60_000 }, () => {}).then(
     () => "resolved",
     (e: unknown) => (e instanceof NotConnectedError ? "failed" : "other"),
   );
@@ -172,7 +172,7 @@ describe("the current transport's close", () => {
     const started = client.start();
     attempts[0].resolve();
     await started;
-    const pending = client.search("q", { timeoutMs: 60_000 }).then(
+    const pending = client.subscribeSearch("q", { timeoutMs: 60_000 }, () => {}).then(
       () => "resolved",
       (e: unknown) => (e instanceof NotConnectedError ? "failed" : "other"),
     );

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import WebSocket from "ws";
 import { WsClient } from "../ws-client";
 import type { Transport, TransportHandlers } from "../transport";
-import type { ClientMsg } from "../wire";
+import type { ClientMsg, WireSearchHit } from "../wire";
 import { startTestServer, login, type TestServer } from "./server-process";
 
 let server: TestServer;
@@ -41,10 +41,11 @@ test("search excludes documents the player cannot read", async () => {
   await client.start();
   await sleep(400); // settle Welcome + initial resync
 
-  const page = await client.search("dragon", { limit: 20 });
+  let hits: WireSearchHit[] = [];
+  (await client.subscribeSearch("dragon", { limit: 20 }, (h) => { hits = h; })).unsubscribe();
   // The player-owned "Player Dragon" matches; the GM-only "Secret Dragon" must not.
-  expect(page.hits.length).toBeGreaterThanOrEqual(1);
-  const blob = JSON.stringify(page.hits);
+  expect(hits.length).toBeGreaterThanOrEqual(1);
+  const blob = JSON.stringify(hits);
   expect(blob.includes("Secret Dragon")).toBe(false);
   expect(blob.includes("Player Dragon")).toBe(true);
 
@@ -147,12 +148,14 @@ test("doc_types narrows a search to the listed types", async () => {
   gm.send(createNoteIntent(world, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", `A note about ${word}`));
   await sleep(400); // settle both creates
 
-  const notesOnly = await gm.search(word, { limit: 20, docTypes: ["note"] });
-  expect(notesOnly.hits.length).toBe(1);
-  expect(notesOnly.hits[0].document.doc_type).toBe("note");
+  let notesOnly: WireSearchHit[] = [];
+  (await gm.subscribeSearch(word, { limit: 20, docTypes: ["note"] }, (h) => { notesOnly = h; })).unsubscribe();
+  expect(notesOnly.length).toBe(1);
+  expect(notesOnly[0].document.doc_type).toBe("note");
 
-  const everyType = await gm.search(word, { limit: 20, docTypes: [] });
-  expect(everyType.hits.length).toBe(2);
+  let everyType: WireSearchHit[] = [];
+  (await gm.subscribeSearch(word, { limit: 20, docTypes: [] }, (h) => { everyType = h; })).unsubscribe();
+  expect(everyType.length).toBe(2);
 
   gm.stop();
 });

@@ -77,8 +77,8 @@ Every `ServerMsg` variant:
 | `time_pong` | Answer to `time_ping`: echoes `client_t0` with `server_t` for clock offset |
 | `ping` | Server liveness probe; answer with `pong` |
 | `error` | Protocol-level error with a machine code + message |
-| `search_result` | First page for a `search` request (`hits`, `next_cursor`) |
-| `search_update` | Live push of refreshed hits for a subscribed search |
+| `search_result` | First answer to a `search` request (`hits`) |
+| `search_update` | Later answers of a live search: refreshed hits whenever the result changes |
 | `search_error` | Search request failed |
 | `scene_derived` | One update on a subscribed scene channel (`channel`, `computed_at_seq`, opaque payload) |
 | `scene_error` | Scene subscription failed |
@@ -120,7 +120,7 @@ Every `ClientMsg` variant:
 | `resync_request` | Ask for replay from a sequence number |
 | `time_ping` | Clock-offset probe |
 | `pong` | Liveness answer |
-| `search` | Full-text query (`limit`, cursor, `subscribe` for live updates); `doc_types` narrows to the listed types (≤16, refused above the cap) |
+| `search` | Opens a live full-text search (`limit`); `doc_types` narrows to the listed types (≤16, refused above the cap) |
 | `unsubscribe` | End a live search |
 | `scene_subscribe` | Open a scene-derived channel (`request_id`, `channel`); `as_user` (GM only) views the channel as that user, and `level` scopes explored-fog accumulation for the `vision` channel |
 | `scene_unsubscribe` | Close it |
@@ -178,6 +178,11 @@ similarly becomes an oEmbed card (thumbnail + link, structured fields only,
 never the provider's own embed HTML) rather than a raw hotlink.
 
 ## Search
+
+A `search` frame opens a live search keyed by its `request_id`: `search_result` is
+the first answer, `search_update` carries each later answer (a full replacement of
+the top `limit` hits), and `unsubscribe` ends it. The server keeps reading ranked
+candidates until it has `limit` hits the recipient may read, within a bounded scan.
 
 Every document type shares one FTS5 backend (`data::search::index_content`):
 the envelope `name`, the engine-aware reader-facing projection of `engine`

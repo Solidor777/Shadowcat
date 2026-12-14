@@ -2950,15 +2950,14 @@ impl Repository for SqliteRepository {
         world_id: Uuid,
         query: &str,
         limit: u32,
-        cursor: Option<i64>,
         doc_types: &[String],
-    ) -> Result<crate::data::search::SearchPage, DataError> {
-        use crate::data::search::{build_match, SearchHit, SearchPage, MAX_SEARCH_DOC_TYPES};
+    ) -> Result<Vec<crate::data::search::SearchHit>, DataError> {
+        use crate::data::search::{build_match, SearchHit, MAX_SEARCH_DOC_TYPES};
 
         // Bound the candidates examined per request: a query matching many docs
         // the actor cannot read would otherwise page to exhaustion, one
         // get_document per candidate, on the single-writer pool. On hitting the
-        // budget before `limit`, return a partial page + cursor to resume.
+        // budget before `limit`, return the hits found so far.
         const MAX_SCAN: i64 = 500;
 
         if doc_types.len() > MAX_SEARCH_DOC_TYPES {
@@ -2967,10 +2966,7 @@ impl Repository for SqliteRepository {
 
         let limit = limit.clamp(1, 100) as usize;
         let Some(match_expr) = build_match(query) else {
-            return Ok(SearchPage {
-                hits: Vec::new(),
-                next_cursor: None,
-            });
+            return Ok(Vec::new());
         };
         let world_defaults = self.world_cap_defaults(world_id).await?;
 
@@ -3000,16 +2996,14 @@ impl Repository for SqliteRepository {
             "documents_fts_public"
         };
 
-        // Iterate the BM25-ranked candidates from `cursor`, reading each doc and
+        // Iterate the BM25-ranked candidates from the top, reading each doc and
         // keeping only those the actor may read, until `limit` readable hits are
         // collected, the candidates are exhausted, or the scan budget is spent.
         // Over-iteration here is what prevents redaction from producing a short
-        // page. A negative client cursor is clamped to the start.
-        let start: i64 = cursor.unwrap_or(0).max(0);
-        let mut offset: i64 = start;
+        // result.
+        let mut offset: i64 = 0;
         let mut hits: Vec<SearchHit> = Vec::with_capacity(limit);
         let batch: i64 = (limit as i64).clamp(16, MAX_SCAN);
-        let mut next_cursor: Option<i64> = None;
 
         'outer: loop {
             // A `sqlx::QueryBuilder`, not a numbered-placeholder `&'static str`:
@@ -3044,7 +3038,7 @@ impl Repository for SqliteRepository {
             let rows = qb.build().fetch_all(&self.pool).await?;
 
             if rows.is_empty() {
-                break; // exhausted; next_cursor stays None
+                break; // exhausted
             }
 
             for row in &rows {
@@ -3081,15 +3075,12 @@ impl Repository for SqliteRepository {
                     snippet: row.get("snippet"),
                 });
                 if hits.len() == limit {
-                    // More candidates may remain; hand back the rank offset.
-                    next_cursor = Some(offset);
                     break 'outer;
                 }
             }
 
-            if offset - start >= MAX_SCAN {
-                // Scan budget spent before `limit`; resume from here next page.
-                next_cursor = Some(offset);
+            if offset >= MAX_SCAN {
+                // Scan budget spent before `limit`.
                 break;
             }
             if (rows.len() as i64) < batch {
@@ -3097,7 +3088,7 @@ impl Repository for SqliteRepository {
             }
         }
 
-        Ok(SearchPage { hits, next_cursor })
+        Ok(hits)
     }
 
     async fn get_explored(

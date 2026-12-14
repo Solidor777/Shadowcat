@@ -664,7 +664,7 @@ describe("WsClient", () => {
     expect(c.serverNow()).toBe(5000);
   });
 
-  it("search resolves with the correlated result", async () => {
+  it("subscribeSearch sends the live search frame and resolves the first result to onUpdate", async () => {
     const sent: string[] = [];
     let onMessage: (d: string) => void = () => {};
     const client = new WsClient({
@@ -676,32 +676,13 @@ describe("WsClient", () => {
       handlers: noop,
     });
     await client.start();
-    const p = client.search("dragon", { limit: 5 });
+    const first: unknown[][] = [];
+    const p = client.subscribeSearch("dragon", { limit: 5 }, (hits) => first.push(hits));
     const req = JSON.parse(sent.find((s) => JSON.parse(s).type === "search")!);
-    expect(req.query).toBe("dragon");
-    expect(req.doc_types).toEqual([]); // default when docTypes is omitted
-    onMessage(
-      JSON.stringify({
-        type: "search_result",
-        request_id: req.request_id,
-        hits: [],
-        next_cursor: "7",
-      }),
-    );
-    await expect(p).resolves.toEqual({ hits: [], nextCursor: "7" });
-  });
-
-  it("search sends the given docTypes on the wire", async () => {
-    const sent: string[] = [];
-    const client = new WsClient({
-      world: "w1",
-      connect: () => Promise.resolve({ send: (d) => sent.push(d), close: () => {} }),
-      handlers: noop,
-    });
-    await client.start();
-    void client.search("dragon", { limit: 5, docTypes: ["note", "table"] });
-    const req = JSON.parse(sent.find((s) => JSON.parse(s).type === "search")!);
-    expect(req.doc_types).toEqual(["note", "table"]);
+    expect(req).toEqual({ type: "search", request_id: req.request_id, query: "dragon", limit: 5, doc_types: [] });
+    onMessage(JSON.stringify({ type: "search_result", request_id: req.request_id, hits: [] }));
+    await p;
+    expect(first).toEqual([[]]);
   });
 
   it("subscribeSearch sends the given docTypes on the wire", async () => {
@@ -717,7 +698,7 @@ describe("WsClient", () => {
     expect(req.doc_types).toEqual(["actor"]);
   });
 
-  it("search rejects on a search_error frame", async () => {
+  it("subscribeSearch rejects on a search_error frame", async () => {
     const sent: string[] = [];
     let onMessage: (d: string) => void = () => {};
     const client = new WsClient({
@@ -729,7 +710,7 @@ describe("WsClient", () => {
       handlers: noop,
     });
     await client.start();
-    const p = client.search("x");
+    const p = client.subscribeSearch("x", {}, () => {});
     const req = JSON.parse(sent.find((s) => JSON.parse(s).type === "search")!);
     onMessage(
       JSON.stringify({
@@ -741,14 +722,14 @@ describe("WsClient", () => {
     await expect(p).rejects.toThrow("boom");
   });
 
-  it("search rejects on timeout", async () => {
+  it("subscribeSearch rejects on timeout", async () => {
     const client = new WsClient({
       world: "w1",
       connect: () => Promise.resolve({ send: () => {}, close: () => {} }),
       handlers: noop,
     });
     await client.start();
-    await expect(client.search("x", { timeoutMs: 1 })).rejects.toThrow(/timeout/i);
+    await expect(client.subscribeSearch("x", { timeoutMs: 1 }, () => {})).rejects.toThrow(/timeout/i);
   });
 
   it("subscribeSearch fires onUpdate for initial + updates, and unsubscribe stops dispatch", async () => {
@@ -768,10 +749,9 @@ describe("WsClient", () => {
       calls += 1;
     });
     const req = JSON.parse(sent.find((s) => JSON.parse(s).type === "search")!);
-    expect(req.subscribe).toBe(true);
     expect(req.doc_types).toEqual([]); // default when docTypes is omitted
     onMessage(
-      JSON.stringify({ type: "search_result", request_id: req.request_id, hits: [], next_cursor: null }),
+      JSON.stringify({ type: "search_result", request_id: req.request_id, hits: [] }),
     );
     const handle = await p;
     expect(calls).toBe(1); // initial fired via onUpdate
@@ -792,21 +772,9 @@ describe("WsClient", () => {
       handlers: noop,
     });
     await client.start();
-    const p = client.search("x", { timeoutMs: 60_000 });
+    const p = client.subscribeSearch("x", { timeoutMs: 60_000 }, () => {});
     client.stop();
     await expect(p).rejects.toThrow(/stopped/i);
-  });
-
-  it("search rejects immediately when there is no live transport", async () => {
-    const client = new WsClient({
-      world: "w1",
-      connect: () => Promise.resolve({ send: () => {}, close: () => {} }),
-      handlers: noop,
-    });
-    // Not started → transport is null. A long timeout would otherwise hang.
-    await expect(
-      client.search("x", { timeoutMs: 60_000 }),
-    ).rejects.toThrow(/not connected/i);
   });
 
   it("subscribeSearch rejects immediately when there is no live transport", async () => {
@@ -842,7 +810,7 @@ describe("WsClient", () => {
     // Initial result fires onUpdate, which throws. The throw must not prevent the
     // subscription promise from resolving, and must be routed to onError.
     onMessage(
-      JSON.stringify({ type: "search_result", request_id: req.request_id, hits: [], next_cursor: null }),
+      JSON.stringify({ type: "search_result", request_id: req.request_id, hits: [] }),
     );
     const handle = await p;
     expect(calls).toBe(1);

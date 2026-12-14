@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import WebSocket from "ws";
 import { WsClient } from "../ws-client";
 import type { Transport, TransportHandlers } from "../transport";
-import type { ClientMsg, WireCommand } from "../wire";
+import type { ClientMsg, WireCommand, WireSearchHit } from "../wire";
 import { startTestServer, login, type TestServer } from "./server-process";
 
 let server: TestServer;
@@ -112,8 +112,9 @@ test("/name owner_or_gm override: owner+GM see the name, a non-owner player gets
   playerWatch.stop();
 
   // The GM (owner) still sees the name via search.
-  const gmHit = await gm.search("Nightingale", { limit: 20 });
-  expect(JSON.stringify(gmHit.hits).includes("Nightingale")).toBe(true);
+  let gmHit: WireSearchHit[] = [];
+  (await gm.subscribeSearch("Nightingale", { limit: 20 }, (h) => { gmHit = h; })).unsubscribe();
+  expect(JSON.stringify(gmHit).includes("Nightingale")).toBe(true);
   gm.stop();
 
   // The non-owner player cannot find it by the hidden name (the public FTS
@@ -125,7 +126,8 @@ test("/name owner_or_gm override: owner+GM see the name, a non-owner player gets
   });
   await plSearch.start();
   await sleep(300);
-  const plHit = await plSearch.search("Nightingale", { limit: 20 });
-  expect(JSON.stringify(plHit.hits).includes("Nightingale")).toBe(false);
+  let plHit: WireSearchHit[] = [];
+  (await plSearch.subscribeSearch("Nightingale", { limit: 20 }, (h) => { plHit = h; })).unsubscribe();
+  expect(JSON.stringify(plHit).includes("Nightingale")).toBe(false);
   plSearch.stop();
 });

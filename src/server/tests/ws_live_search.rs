@@ -230,7 +230,7 @@ async fn live_subscription_pushes_update_on_matching_create() {
         &mut sub,
         serde_json::json!({
             "type": "search", "request_id": Uuid::from_u128(1),
-            "query": "dragon", "limit": 20, "cursor": null, "subscribe": true
+            "query": "dragon", "limit": 20,
         }),
     )
     .await;
@@ -258,7 +258,7 @@ async fn duplicate_subscription_id_is_rejected() {
 
     let frame = serde_json::json!({
         "type": "search", "request_id": Uuid::from_u128(7),
-        "query": "dragon", "limit": 20, "cursor": null, "subscribe": true
+        "query": "dragon", "limit": 20,
     });
     send(&mut sub, frame.clone()).await;
     next_of(&mut sub, "search_result", Duration::from_secs(5))
@@ -284,7 +284,7 @@ async fn burst_of_events_coalesces_without_starving() {
         &mut sub,
         serde_json::json!({
             "type": "search", "request_id": Uuid::from_u128(8),
-            "query": "dragon", "limit": 20, "cursor": null, "subscribe": true
+            "query": "dragon", "limit": 20,
         }),
     )
     .await;
@@ -333,7 +333,7 @@ async fn live_subscription_never_pushes_unreadable_docs() {
         &mut sub,
         serde_json::json!({
             "type": "search", "request_id": Uuid::from_u128(2),
-            "query": "secret", "limit": 20, "cursor": null, "subscribe": true
+            "query": "secret", "limit": 20,
         }),
     )
     .await;
@@ -365,7 +365,7 @@ async fn live_subscription_with_doc_types_only_pushes_matching_types() {
         &mut sub,
         serde_json::json!({
             "type": "search", "request_id": Uuid::from_u128(9),
-            "query": "griffin", "limit": 20, "cursor": null, "subscribe": true,
+            "query": "griffin", "limit": 20,
             "doc_types": ["note"]
         }),
     )
@@ -412,7 +412,7 @@ async fn search_with_too_many_doc_types_is_refused() {
         &mut sub,
         serde_json::json!({
             "type": "search", "request_id": Uuid::from_u128(11),
-            "query": "griffin", "limit": 20, "cursor": null, "subscribe": true,
+            "query": "griffin", "limit": 20,
             "doc_types": too_many
         }),
     )

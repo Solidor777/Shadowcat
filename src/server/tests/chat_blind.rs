@@ -230,7 +230,6 @@ fn search_frame(query: &str) -> Message {
             "request_id": Uuid::new_v4(),
             "query": query,
             "limit": 10,
-            "cursor": null,
         })
         .to_string(),
     )

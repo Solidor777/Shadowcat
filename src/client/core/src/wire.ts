@@ -953,8 +953,6 @@ export type ServerMsg =
       request_id: string;
       /** Per-recipient-filtered hits, rank order. */
       hits: WireSearchHit[];
-      /** Opaque next-page token; `null` = exhausted. */
-      next_cursor: string | null;
     }
   | {
       /** The `search` with this `request_id` failed. */
@@ -1440,7 +1438,6 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     type: z.literal("search_result"),
     request_id: z.string(),
     hits: z.array(SearchHitSchema),
-    next_cursor: z.string().nullable(),
   }),
   z.object({
     type: z.literal("search_error"),
@@ -1870,19 +1867,15 @@ export type ClientMsg =
       type: "pong";
     }
   | {
-      /** A full-text search request, correlated by `request_id`. When `subscribe` is true, the
-       * initial `search_result` is followed by `search_update`s on change. */
+      /** A full-text search request, correlated by `request_id`. Opens a live search: the initial
+       * `search_result` is followed by `search_update`s on change until `unsubscribe`. */
       type: "search";
       /** Correlation token for the result/update/error frames. */
       request_id: string;
       /** Raw query text (sanitized server-side into an FTS MATCH). */
       query: string;
-      /** Maximum hits per page. */
+      /** Maximum hits. */
       limit: number;
-      /** Opaque page token from a prior `search_result`; absent = first page. */
-      cursor?: string;
-      /** True = keep a live top-N subscription pushing `search_update`s. */
-      subscribe: boolean;
       /** Narrows the ranked candidates to the listed doc_types; empty = every type. */
       doc_types: string[];
     }

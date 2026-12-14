@@ -10,7 +10,6 @@ type Call = (client: WsClient, opts: { timeoutMs: number }) => Promise<unknown>;
 
 /** Requests with a caller-supplied timeout: they have all three rejection classes. */
 const TIMED: [string, Call][] = [
-  ["search", (c, o) => c.search("x", o)],
   ["subscribeSearch", (c, o) => c.subscribeSearch("x", o, () => {})],
   ["subscribeScene", (c, o) => c.subscribeScene("identity", () => {}, o)],
   ["pathfind", (c, o) => c.pathfind("s1", [0, 0], [[1, 1]], 0.5, undefined, o)],

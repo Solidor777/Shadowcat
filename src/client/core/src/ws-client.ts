@@ -26,14 +26,6 @@ import { randomUuid } from "./uuid";
 // canonical declaration lives alongside `ServerMsg`'s other hand-written wire shapes.
 export type { WireWelcome };
 
-/** A resolved page of search results (Core.search). */
-export interface SearchPage {
-  /** The page's hits, in server-ranked order. */
-  hits: WireSearchHit[];
-  /** Opaque pagination token for the next page; absent when this is the last page. */
-  nextCursor?: string;
-}
-
 /** A resolved pathfind result (WsClient.pathfind). `arrested` is true when the route was cut
  * short by a visible arrest region; `truncated` when the mover's movement budget cut it. */
 export interface PathResult {
@@ -148,7 +140,7 @@ export interface MoveStream {
 }
 
 /** The union of results a correlated request in `pending` can resolve to. */
-export type PendingResult = SearchPage | PathResult | MoveStream;
+export type PendingResult = WireSearchHit[] | PathResult | MoveStream;
 
 /** Rejection of a request issued while no socket is open (never connected, closed, or awaiting a
  * reconnect) or that was in flight when the socket closed. A distinct type so a caller tells "the link is down" from a refusal by `instanceof`
@@ -468,22 +460,6 @@ export interface PresentNoteNotice {
 export interface WsTimeoutOptions {
   /** How long to wait for the correlated reply before rejecting. */
   timeoutMs?: number;
-}
-
-/** `WsClient.search` options. */
-export interface WsSearchOptions {
-  /** Max hits per page, sent on the wire as `limit: opts.limit ?? 20` (client-side default
-   * only — the server's `Search` frame field is mandatory, no server default;
-   * `ws::protocol::ClientMsg::Search.limit: u32`). */
-  limit?: number;
-  /** Opaque pagination cursor from a prior `SearchPage.nextCursor`. */
-  cursor?: string;
-  /** How long to wait for `search_result`/`search_error` before rejecting (default 10000). */
-  timeoutMs?: number;
-  /** Narrows the ranked candidates to the listed doc_types, sent on the wire as
-   * `doc_types: opts.docTypes ?? []` (empty = every type; refused above
-   * `data::search::MAX_SEARCH_DOC_TYPES`). */
-  docTypes?: string[];
 }
 
 /** `WsClient.subscribeSearch` options. */
@@ -1415,7 +1391,7 @@ export class WsClient {
         if (p) {
           clearTimeout(p.timer);
           this.pending.delete(msg.request_id);
-          (p.resolve as (r: SearchPage) => void)({ hits: msg.hits, nextCursor: msg.next_cursor ?? undefined });
+          (p.resolve as (r: WireSearchHit[]) => void)(msg.hits);
         }
         break;
       }
@@ -1721,50 +1697,6 @@ export class WsClient {
   }
 
   /**
-   * Core.search — issue a correlated full-text search request and resolve with
-   * the page when the matching reply arrives. Rejects on a `search_error` frame
-   * or after `timeoutMs`.
-   * @param query The full-text query string.
-   * @param opts Search options.
-   * @returns The resolved page of hits + an optional `nextCursor`.
-   * @example
-   * ```ts
-   * import { WsClient, webSocketConnect } from "@shadowcat/core";
-   *
-   * const client = new WsClient({
-   *   connect: webSocketConnect("wss://example.test/ws"),
-   *   world: "world-1",
-   *   handlers: { onCommand: () => {} },
-   * });
-   * const page = await client.search("goblin", { limit: 10 });
-   * ```
-   */
-  search(query: string, opts: WsSearchOptions = {}): Promise<SearchPage> {
-    const request_id = randomUuid();
-    const timeoutMs = opts.timeoutMs ?? 10_000;
-    return new Promise<SearchPage>((resolve, reject) => {
-      if (!this.transport) {
-        reject(new NotConnectedError());
-        return;
-      }
-      const timer = setTimeout(() => {
-        this.pending.delete(request_id);
-        reject(new RequestTimeoutError("search request timeout"));
-      }, timeoutMs);
-      this.pending.set(request_id, { resolve: resolve as (r: PendingResult) => void, reject, timer });
-      this.send({
-        type: "search",
-        request_id,
-        query,
-        limit: opts.limit ?? 20,
-        cursor: opts.cursor,
-        subscribe: false,
-        doc_types: opts.docTypes ?? [],
-      });
-    });
-  }
-
-  /**
    * Core.subscribeSearch — live top-N search. Resolves once the initial result
    * arrives (and fires `onUpdate` for it); subsequent server pushes fire
    * `onUpdate(hits)`. `unsubscribe()` stops updates and tells the server. On
@@ -1806,8 +1738,8 @@ export class WsClient {
         reject(new RequestTimeoutError("subscribe request timeout"));
       }, timeoutMs);
       this.pending.set(request_id, {
-        resolve: (page) => {
-          this.safeEmit(() => onUpdate((page as SearchPage).hits));
+        resolve: (hits) => {
+          this.safeEmit(() => onUpdate(hits as WireSearchHit[]));
           resolve({
             unsubscribe: () => {
               this.subscriptions.delete(request_id);
@@ -1823,8 +1755,6 @@ export class WsClient {
         request_id,
         query,
         limit: opts.limit ?? 20,
-        cursor: undefined,
-        subscribe: true,
         doc_types: opts.docTypes ?? [],
       });
     });

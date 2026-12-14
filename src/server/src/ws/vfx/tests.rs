@@ -308,9 +308,8 @@ impl Repository for StubRepo {
         _world_id: Uuid,
         _query: &str,
         _limit: u32,
-        _cursor: Option<i64>,
         _doc_types: &[String],
-    ) -> Result<crate::data::search::SearchPage, DataError> {
+    ) -> Result<Vec<crate::data::search::SearchHit>, DataError> {
         unimplemented!()
     }
     async fn get_explored(

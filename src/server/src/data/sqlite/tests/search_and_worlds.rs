@@ -173,20 +173,14 @@ async fn search_ranks_and_filters_by_read_access() {
     .unwrap();
 
     // GM sees both.
-    let gm_page = r
-        .search(&gm_ctx, w.id, "dragon", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(gm_page.hits.len(), 2);
+    let gm_page = r.search(&gm_ctx, w.id, "dragon", 10, &[]).await.unwrap();
+    assert_eq!(gm_page.len(), 2);
 
     // Player sees only the readable one — the GM-only doc is never leaked.
-    let pl_page = r
-        .search(&pl_ctx, w.id, "dragon", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(pl_page.hits.len(), 1);
-    assert_eq!(pl_page.hits[0].document.id, readable.id);
-    assert!(pl_page.hits[0].snippet.to_lowercase().contains("dragon"));
+    let pl_page = r.search(&pl_ctx, w.id, "dragon", 10, &[]).await.unwrap();
+    assert_eq!(pl_page.len(), 1);
+    assert_eq!(pl_page[0].document.id, readable.id);
+    assert!(pl_page[0].snippet.to_lowercase().contains("dragon"));
 
     // GM-only property is redacted from a readable hit for the player.
     let mut sheet = tests_doc(
@@ -210,36 +204,27 @@ async fn search_ranks_and_filters_by_read_access() {
     )
     .await
     .unwrap();
-    let knight = r
-        .search(&pl_ctx, w.id, "knight", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(knight.hits.len(), 1);
+    let knight = r.search(&pl_ctx, w.id, "knight", 10, &[]).await.unwrap();
+    assert_eq!(knight.len(), 1);
     assert!(
-        knight.hits[0].document.system.get("secret").is_none(),
+        knight[0].document.system.get("secret").is_none(),
         "GM-only field leaked in search document"
     );
     // The snippet must not quote GM-only text either.
     assert!(
-        !knight.hits[0].snippet.to_lowercase().contains("weakness"),
+        !knight[0].snippet.to_lowercase().contains("weakness"),
         "GM-only field leaked in search snippet"
     );
 
     // Oracle closed: a non-GM searching the GM-only term gets no hit (the
     // term is only in the GM-only `content_all` column).
-    let probe = r
-        .search(&pl_ctx, w.id, "weakness", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(probe.hits.len(), 0, "GM-only term matchable by non-GM");
+    let probe = r.search(&pl_ctx, w.id, "weakness", 10, &[]).await.unwrap();
+    assert_eq!(probe.len(), 0, "GM-only term matchable by non-GM");
 
     // A GM can still search their own GM-only field text.
-    let gm_probe = r
-        .search(&gm_ctx, w.id, "weakness", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(gm_probe.hits.len(), 1);
-    assert_eq!(gm_probe.hits[0].document.id, sheet.id);
+    let gm_probe = r.search(&gm_ctx, w.id, "weakness", 10, &[]).await.unwrap();
+    assert_eq!(gm_probe.len(), 1);
+    assert_eq!(gm_probe[0].document.id, sheet.id);
 }
 
 #[tokio::test]
@@ -307,23 +292,20 @@ async fn search_admits_the_inheriting_owner_of_a_default_none_linked_token() {
     .await
     .unwrap();
 
-    let owner_page = r
-        .search(&owner_ctx, w.id, "wizard", 10, None, &[])
-        .await
-        .unwrap();
+    let owner_page = r.search(&owner_ctx, w.id, "wizard", 10, &[]).await.unwrap();
     assert_eq!(
-        owner_page.hits.len(),
+        owner_page.len(),
         1,
         "inheriting owner must see the default-none linked token in search"
     );
-    assert_eq!(owner_page.hits[0].document.id, token.id);
+    assert_eq!(owner_page[0].document.id, token.id);
 
     let stranger_page = r
-        .search(&stranger_ctx, w.id, "wizard", 10, None, &[])
+        .search(&stranger_ctx, w.id, "wizard", 10, &[])
         .await
         .unwrap();
     assert_eq!(
-        stranger_page.hits.len(),
+        stranger_page.len(),
         0,
         "a non-owner must never see a default-none token in search"
     );
@@ -408,18 +390,13 @@ async fn search_score_unaffected_by_gm_only_match_non_gm() {
     .await
     .unwrap();
 
-    let page = r
-        .search(&pl_ctx, w.id, "wolf", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(page.hits.len(), 2);
+    let page = r.search(&pl_ctx, w.id, "wolf", 10, &[]).await.unwrap();
+    assert_eq!(page.len(), 2);
     let plain_hit = page
-        .hits
         .iter()
         .find(|h| h.document.id == plain.id)
         .expect("plain doc present");
     let hidden_hit = page
-        .hits
         .iter()
         .find(|h| h.document.id == hidden_extra.id)
         .expect("hidden_extra doc present");
@@ -483,21 +460,18 @@ async fn search_never_matches_recipients_tiered_text_for_anyone() {
     .unwrap();
 
     for (who, ctx) in [("alice", &alice_ctx), ("gm", &gm_ctx)] {
-        let page = r.search(ctx, w.id, "zzquux", 10, None, &[]).await.unwrap();
+        let page = r.search(ctx, w.id, "zzquux", 10, &[]).await.unwrap();
         assert!(
-            page.hits.is_empty(),
+            page.is_empty(),
             "{who} matched recipient-only text through search"
         );
     }
-    let control = r
-        .search(&alice_ctx, w.id, "wolf", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(control.hits.len(), 1, "the document itself must be found");
+    let control = r.search(&alice_ctx, w.id, "wolf", 10, &[]).await.unwrap();
+    assert_eq!(control.len(), 1, "the document itself must be found");
 }
 
 #[tokio::test]
-async fn search_paginates_without_underfill() {
+async fn search_limit_fills_with_readable_hits_despite_hidden_ranking_above() {
     use crate::auth::role::ServerRole;
     use crate::data::command::Operation;
     use crate::data::document::{DocRole, PermissionSet, Scope};
@@ -548,19 +522,12 @@ async fn search_paginates_without_underfill() {
         .unwrap();
     }
 
-    // Page size 2: first page returns 2 readable hits despite interleaved secrets.
-    let p1 = r
-        .search(&pl_ctx, w.id, "dragon", 2, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(p1.hits.len(), 2);
-    assert!(p1.next_cursor.is_some());
-    let p2 = r
-        .search(&pl_ctx, w.id, "dragon", 2, p1.next_cursor, &[])
-        .await
-        .unwrap();
-    assert_eq!(p2.hits.len(), 1); // only 3 readable total
-    assert!(p2.next_cursor.is_none());
+    // Limit 2: two readable hits come back despite interleaved secrets.
+    let hits = r.search(&pl_ctx, w.id, "dragon", 2, &[]).await.unwrap();
+    assert_eq!(hits.len(), 2);
+    assert!(hits
+        .iter()
+        .all(|h| h.document.permissions.default == DocRole::Observer));
 }
 
 /// A minimal valid `NoteEngine` body whose rendered `body` contains `text`.
@@ -644,11 +611,11 @@ async fn search_filters_by_doc_types() {
     }
 
     let notes_only = r
-        .search(&gm_ctx, w.id, "dragon", 10, None, &["note".to_string()])
+        .search(&gm_ctx, w.id, "dragon", 10, &["note".to_string()])
         .await
         .unwrap();
-    assert_eq!(notes_only.hits.len(), 1);
-    assert_eq!(notes_only.hits[0].document.id, note.id);
+    assert_eq!(notes_only.len(), 1);
+    assert_eq!(notes_only[0].document.id, note.id);
 
     let notes_and_tables = r
         .search(
@@ -656,18 +623,14 @@ async fn search_filters_by_doc_types() {
             w.id,
             "dragon",
             10,
-            None,
             &["note".to_string(), "table".to_string()],
         )
         .await
         .unwrap();
-    assert_eq!(notes_and_tables.hits.len(), 2);
+    assert_eq!(notes_and_tables.len(), 2);
 
-    let every_type = r
-        .search(&gm_ctx, w.id, "dragon", 10, None, &[])
-        .await
-        .unwrap();
-    assert_eq!(every_type.hits.len(), 3);
+    let every_type = r.search(&gm_ctx, w.id, "dragon", 10, &[]).await.unwrap();
+    assert_eq!(every_type.len(), 3);
 }
 
 #[tokio::test]
@@ -688,7 +651,7 @@ async fn search_doc_types_over_cap_is_refused() {
 
     let too_many: Vec<String> = (0..17).map(|i| format!("type{i}")).collect();
     let err = r
-        .search(&gm_ctx, w.id, "dragon", 10, None, &too_many)
+        .search(&gm_ctx, w.id, "dragon", 10, &too_many)
         .await
         .unwrap_err();
     assert!(matches!(err, DataError::OpFailed(_)));
@@ -740,24 +703,24 @@ async fn search_doc_types_composes_with_visibility() {
     .unwrap();
 
     let player_search = r
-        .search(&pl_ctx, w.id, "dragon", 10, None, &["note".to_string()])
+        .search(&pl_ctx, w.id, "dragon", 10, &["note".to_string()])
         .await
         .unwrap();
     assert_eq!(
-        player_search.hits.len(),
+        player_search.len(),
         0,
         "a default:none note leaked through a doc_types filter"
     );
 
     let gm_search = r
-        .search(&gm_ctx, w.id, "dragon", 10, None, &["note".to_string()])
+        .search(&gm_ctx, w.id, "dragon", 10, &["note".to_string()])
         .await
         .unwrap();
-    assert_eq!(gm_search.hits.len(), 1);
+    assert_eq!(gm_search.len(), 1);
 }
 
 #[tokio::test]
-async fn search_paginates_under_a_doc_types_filter() {
+async fn search_limit_holds_under_a_doc_types_filter() {
     use crate::auth::role::ServerRole;
     use crate::data::command::Operation;
     use crate::data::document::{DocRole, PermissionSet, Scope};
@@ -787,7 +750,7 @@ async fn search_paginates_under_a_doc_types_filter() {
     // skipping any (the cursor is a raw-rank offset into the FILTERED
     // SQL, not a post-filter Rust-side skip). An odd actor count means the
     // final page is genuinely exhausted (fewer rows than the fetch batch),
-    // the same shape `search_paginates_without_underfill` pins.
+    // the same shape `search_limit_fills_with_readable_hits_despite_hidden_ranking_above` pins.
     for i in 0..3 {
         let mut d = tests_doc(
             PermissionSet {
@@ -826,28 +789,12 @@ async fn search_paginates_under_a_doc_types_filter() {
         .unwrap();
     }
 
-    let p1 = r
-        .search(&pl_ctx, w.id, "griffin", 2, None, &["actor".to_string()])
+    let hits = r
+        .search(&pl_ctx, w.id, "griffin", 2, &["actor".to_string()])
         .await
         .unwrap();
-    assert_eq!(p1.hits.len(), 2);
-    assert!(p1.hits.iter().all(|h| h.document.doc_type == "actor"));
-    assert!(p1.next_cursor.is_some());
-
-    let p2 = r
-        .search(
-            &pl_ctx,
-            w.id,
-            "griffin",
-            2,
-            p1.next_cursor,
-            &["actor".to_string()],
-        )
-        .await
-        .unwrap();
-    assert_eq!(p2.hits.len(), 1); // only 3 actors total under the filter
-    assert!(p2.hits.iter().all(|h| h.document.doc_type == "actor"));
-    assert!(p2.next_cursor.is_none());
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().all(|h| h.document.doc_type == "actor"));
 }
 
 #[tokio::test]

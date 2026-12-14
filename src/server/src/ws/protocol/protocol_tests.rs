@@ -182,8 +182,6 @@ fn search_frames_round_trip() {
         request_id: Uuid::from_u128(1),
         query: "dragon".into(),
         limit: 20,
-        cursor: None,
-        subscribe: false,
         doc_types: Vec::new(),
     };
     let s = serde_json::to_string(&req).unwrap();
@@ -199,19 +197,14 @@ fn search_frames_round_trip() {
 }
 
 #[test]
-fn subscribe_defaults_false_and_live_frames_round_trip() {
-    // A one-shot Search frame (no `subscribe`) still deserializes (default false).
-    let oneshot: ClientMsg = serde_json::from_str(
-        r#"{"type":"search","request_id":"00000000-0000-0000-0000-000000000001","query":"x","limit":20,"cursor":null}"#,
+fn search_doc_types_default_empty_and_live_frames_round_trip() {
+    // A Search frame without `doc_types` deserializes to every type.
+    let bare: ClientMsg = serde_json::from_str(
+        r#"{"type":"search","request_id":"00000000-0000-0000-0000-000000000001","query":"x","limit":20}"#,
     )
     .unwrap();
-    match oneshot {
-        ClientMsg::Search {
-            subscribe,
-            doc_types,
-            ..
-        } => {
-            assert!(!subscribe);
+    match bare {
+        ClientMsg::Search { doc_types, .. } => {
             assert!(doc_types.is_empty());
         }
         _ => panic!("expected Search"),
@@ -234,7 +227,7 @@ fn subscribe_defaults_false_and_live_frames_round_trip() {
 #[test]
 fn search_frame_parses_with_doc_types() {
     let req: ClientMsg = serde_json::from_str(
-        r#"{"type":"search","request_id":"00000000-0000-0000-0000-000000000001","query":"x","limit":20,"cursor":null,"doc_types":["note","table"]}"#,
+        r#"{"type":"search","request_id":"00000000-0000-0000-0000-000000000001","query":"x","limit":20,"doc_types":["note","table"]}"#,
     )
     .unwrap();
     match req {

@@ -126,10 +126,9 @@ async fn reads(h: &Harness, who: &PermissionContext, id: Uuid) -> bool {
 
     let searched = h
         .repo
-        .search(who, h.room.world_id, "xylophone", 10, None, &[])
+        .search(who, h.room.world_id, "xylophone", 10, &[])
         .await
         .unwrap()
-        .hits
         .iter()
         .any(|hit| hit.document.id == id);
 

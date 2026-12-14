@@ -70,22 +70,16 @@ pub enum ClientMsg {
     },
     /// Heartbeat reply.
     Pong,
-    /// A full-text search request, correlated by `request_id`. `cursor` is the
-    /// opaque page token returned by a prior `SearchResult`. When `subscribe` is
-    /// true, the initial `SearchResult` is followed by `SearchUpdate`s on change
-    /// (a live top-N subscription keyed by `request_id`).
+    /// A full-text search request, correlated by `request_id`. Opens a live
+    /// top-N subscription keyed by `request_id`: the initial `SearchResult` is
+    /// followed by `SearchUpdate`s on change until `Unsubscribe`.
     Search {
         /// Correlation token for the result/update/error frames.
         request_id: Uuid,
         /// Raw query text (sanitized server-side into an FTS MATCH).
         query: String,
-        /// Maximum hits per page.
+        /// Maximum hits.
         limit: u32,
-        /// Opaque page token from a prior `SearchResult`; `None` = first page.
-        cursor: Option<String>,
-        /// True = keep a live top-N subscription pushing `SearchUpdate`s.
-        #[serde(default)]
-        subscribe: bool,
         /// Narrows the ranked candidates to the listed doc_types; empty (the
         /// default when a client omits the field) = every type. Refused with
         /// `SearchError` above `data::search::MAX_SEARCH_DOC_TYPES` entries.
@@ -1418,14 +1412,12 @@ pub enum ServerMsg {
         user: Option<Uuid>,
     },
     /// Results for the `Search` with this `request_id`. Documents are already
-    /// filtered for the recipient. `next_cursor` is `None` when exhausted.
+    /// filtered for the recipient.
     SearchResult {
         /// The originating search's correlation token.
         request_id: Uuid,
         /// Per-recipient-filtered hits, rank order.
         hits: Vec<SearchHit>,
-        /// Opaque next-page token; `None` = exhausted.
-        next_cursor: Option<String>,
     },
     /// The `Search` with this `request_id` failed.
     SearchError {

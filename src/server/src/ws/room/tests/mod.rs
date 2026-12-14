@@ -208,11 +208,10 @@ impl Repository for DeleteMidHydration<'_> {
         world_id: Uuid,
         query: &str,
         limit: u32,
-        cursor: Option<i64>,
         doc_types: &[String],
-    ) -> Result<crate::data::search::SearchPage, DataError> {
+    ) -> Result<Vec<crate::data::search::SearchHit>, DataError> {
         self.inner
-            .search(ctx, world_id, query, limit, cursor, doc_types)
+            .search(ctx, world_id, query, limit, doc_types)
             .await
     }
     async fn get_explored(

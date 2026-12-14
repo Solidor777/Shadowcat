@@ -327,8 +327,7 @@ describe("parseServerMsg", () => {
       JSON.stringify({
         type: "search_result",
         request_id: "r1",
-        hits: [],
-        next_cursor: null,
+        hits: []
       }),
     );
     expect(m?.type).toBe("search_result");
@@ -668,7 +667,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
     time_pong: { type: "time_pong", client_t0: 0, server_t: 0 },
     ping: { type: "ping" },
     error: { type: "error", code: "internal", message: "x" },
-    search_result: { type: "search_result", request_id: "r", hits: [], next_cursor: null },
+    search_result: { type: "search_result", request_id: "r", hits: [] },
     search_error: { type: "search_error", request_id: "r", message: "x" },
     search_update: { type: "search_update", request_id: "r", hits: [] },
     scene_derived: { type: "scene_derived", request_id: "r", channel: "c", computed_at_seq: 0 },
