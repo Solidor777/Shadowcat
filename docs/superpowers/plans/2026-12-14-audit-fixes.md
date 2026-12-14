@@ -10,7 +10,7 @@
 
 **Spec:** `~/.claude/projects/C--Dev-Shadowcat/campaign/unused-features-audit/corrected-list.md` (the accepted list). Evidence for each item is in the slice files beside it.
 
-**Execution method:** subagent-driven-development, one task at a time in number order. `shadowcat-codebase:shadowcat-coder` writes the code; `shadowcat-codebase:shadowcat-spec-reviewer` and `shadowcat-codebase:shadowcat-code-reviewer` review it. The `## Lanes` section says which tasks may overlap if the method is changed to parallel.
+**Execution method:** parallel-subagent-development from Task 15 on, by the user's instruction: builders run in batches, related tasks are reviewed as a group, and the full test suite runs once, after every fix is in. Until then a task runs only the tests related to its own change. `shadowcat-codebase:shadowcat-coder` writes the code; `shadowcat-codebase:shadowcat-spec-reviewer` and `shadowcat-codebase:shadowcat-code-reviewer` review it. The `## Lanes` section says which tasks may overlap if the method is changed to parallel.
 
 **Not in this plan:** middleware pipelines (part of item 24; they go with the document hooks), sandboxed validators and `examples/validator-rust`, items 19 to 23, 25, 26, 27 and 35, the caller-following check, and all document hook work.
 
@@ -587,6 +587,19 @@ The server makes each of these documents itself and allows one per world, so a m
 - [ ] **Step 5: Run** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint`, `pnpm lint:docs`, `pnpm docs:check-examples` and `pnpm build:all`. The number of tests is the same as before. Search the built client under `dist/` for `buildChatSettingsDoc`: no hit. Commit `refactor: move config document builders to test code`.
 
 ---
+
+### Task 32: Run the timing tests apart, when the PC is idle
+
+The user's request. After every fix has landed (26 included), before the one full run in Task 27. Server tests only.
+
+- Bucket, named timed_: every server test whose result depends on real elapsed time. That is (a) tests that measure or compare real time and (b), by the user's decision, tests that give up after a real-clock deadline (a timeout of about 5 seconds and the like), also when the deadline sits in a shared helper. Tests on tokio's paused clock stay out. Seed lists: the Instant/elapsed and timeout( survey of src/server; confirm each by reading.
+- A new test that uses a real-clock deadline without the mark must not slip through unnoticed: propose the simplest check, do not build a tool without saying so.
+- Everything else runs first, doc examples included, with test threads from cpuBudget() and no cap of 4. Check what .cargo/config.toml sets, since it also caps hand runs.
+- The bucket runs last and alone. It starts once the PC is at least 80% idle for 10 seconds. After 10 minutes without that it stops, says the tests did not run, and the push gate stays red. The bucket can be rerun by itself. CI: same split, no wait.
+- The gates that already run named timing tests (asset_open_handle, the egress_stall line, h2_send_buf_gate) join the bucket's place in the order; no test runs twice.
+- Every test is in exactly one of the two runs: prove it with --list counts against the whole.
+- Run the wide group several times; a test that fails only when crowded is fixed or marked.
+- gates.toml and ci.yml must agree (pnpm lint:gate-manifest). The project CLAUDE.md gate table names cargo test --all: update it.
 
 ### Task 27: Check the whole, then update the records
 
