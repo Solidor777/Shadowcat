@@ -16,7 +16,8 @@ import { parseRenderHint } from "./lighting";
  * @example
  * ```
  * // module-private helper; not exported from @shadowcat/render
- * parseLightingPayload({ mode: "all" }, "s1", null, new Grid({ kind: "square", size: 100 })); // null (not "masked")
+ * declare const grid: Grid;
+ * parseLightingPayload({ mode: "all" }, "s1", null, grid); // null (not "masked")
  * ```
  */
 export function parseLightingPayload(
@@ -26,7 +27,7 @@ export function parseLightingPayload(
   grid: Grid,
 ): LightingInput | null {
   const p = payload as {
-    /** `"masked"` required — anything else yields no overlay (see the method doc). */
+    /** `"masked"` required — anything else yields no overlay (the function returns `null`). */
     mode?: string;
     /** Gradation bands, brightest-first. */
     bands?: {
@@ -44,7 +45,7 @@ export function parseLightingPayload(
       /** The scene id this cell group belongs to. */
       scene?: string;
       /** The level id this cell group's source occupies (`""` = ground/a level-less scene) —
-       * filtered against {@link viewedLevel}, mirroring `toVisibility`'s `polygons` filter. */
+       * filtered against the `levelId` parameter, mirroring `toVisibility`'s `polygons` filter. */
       level?: string;
       /** World-unit length of one cell's edge. */
       cell?: number;
