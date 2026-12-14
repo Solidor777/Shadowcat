@@ -2,17 +2,18 @@ import { EMPTY_FOOTPRINTS, EMPTY_BARS, PRESETS, fpsCapToTickerValue, resolveView
 import type { ReadableDocuments, WireDocument, SceneEngine, AssetResolver, FootprintLookup, BarsLookup, PerformanceSettings, ResolvedVfxSource, VfxOneShotRequest } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
 import { wrapDirtyTracking } from "./dirty-backend";
-import type { GridPreview, CameraTransform, VisibilityInput, LightingInput, LitCell, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
+import type { GridPreview, CameraTransform, VisibilityInput, LightingInput, SceneTool, SceneToolHost, SnapMode, PanToOptions, Point, ShapeNodeSpec, Polygon, MoveVisionSample, MoveLightSample } from "./types";
 import type { EasingMode, TokenTweenConfig } from "./easing";
 import { computeFogBlendFactor, chooseVisionSample } from "./fog-blend";
 import { blendLightCells, lightSampleCells, lightSampleCellKeys } from "./light-sweep";
-import { holdLightingCells, parseRenderHint, unionLightingInputs, type VisionTreatments } from "./lighting";
+import { holdLightingCells, unionLightingInputs, type VisionTreatments } from "./lighting";
 import { Camera, type PanTarget } from "./camera";
 import type { FitRect } from "./fit";
 import { Compositor } from "./compositor";
 import { isTokenRevealed } from "./reveal";
 import { Grid, DEFAULT_GRID_OPACITY, type GridSpec } from "./grid";
 import { LayerRegistry } from "./layers";
+import { parseLightingPayload } from "./lighting-payload";
 import { Lighting, type LightingFrame, type LitDrawCell } from "./lighting";
 import { SceneReconciler } from "./reconciler";
 import { TokenView, type TokenOwnerRingHost } from "./token-view";
@@ -273,7 +274,7 @@ export class RenderEngine implements SceneToolHost {
   readonly compositor: Compositor;
   /** Resolves the `CORE_LAYERS` z-order the backend's containers are created in (`start`). */
   private readonly layers = new LayerRegistry();
-  /** Cosmetic band/tint overlay driven by `onSceneFrame`'s `toLighting` parse; independent of
+  /** Cosmetic band/tint overlay driven by `onSceneFrame`'s `parseLightingPayload` parse; independent of
    * the fog secrecy gate (`compositor`). */
   private readonly lighting: Lighting;
   /** Reassignable: the active scene's grid drives snapping + lines. */
@@ -446,7 +447,7 @@ export class RenderEngine implements SceneToolHost {
       endKeys: ReadonlySet<string>;
     }
   >();
-  /** The last parsed lighting input for the viewed scene (`toLighting`), always applied
+  /** The last parsed lighting input for the viewed scene (`parseLightingPayload`), always applied
    * through `applyCommittedLighting` (which holds a light sweep's end cells, never the whole
    * frame). `null` = no overlay (GM `mode:"all"`, or no frame yet); a light sweep has no
    * darkness model to lift then and paints nothing. */
@@ -834,7 +835,7 @@ export class RenderEngine implements SceneToolHost {
    * per-branch reasoning; this is the fog-secrecy watermark gate `flushPendingDerived` later
    * resolves.
    * @param frame The subscription frame.
-   * @param frame.payload The opaque `vision` payload — parsed by `toVisibility`/`toLighting`.
+   * @param frame.payload The opaque `vision` payload — parsed by `toVisibility`/`parseLightingPayload`.
    * @param frame.computedAtSeq The server document-seq this frame is valid as of; monotonic
    * per channel.
    * @example
@@ -846,7 +847,7 @@ export class RenderEngine implements SceneToolHost {
    * ```
    */
   private onSceneFrame(frame: {
-    /** The opaque `vision` payload — parsed by `toVisibility`/`toLighting`. */
+    /** The opaque `vision` payload — parsed by `toVisibility`/`parseLightingPayload`. */
     payload: unknown;
     /** The server document-seq this frame is valid as of; monotonic per channel. */
     computedAtSeq: number;
@@ -862,7 +863,7 @@ export class RenderEngine implements SceneToolHost {
     // guards above), NOT held behind the appliedSeq watermark that fog uses for document
     // consistency. Exactly one retarget per non-dropped frame (a light sweep's end cells are
     // held, never the frame — see `lightSweeps`).
-    this.retargetLighting(this.toLighting(frame.payload));
+    this.retargetLighting(parseLightingPayload(frame.payload, this.viewedScene(), this.viewedLevel(), this.grid));
     if (this.opts.store.appliedSeq >= frame.computedAtSeq) {
       // Immediate: filter against the CURRENT viewed scene now (toVisibility reads viewedScene()).
       this.applyDerived(this.toVisibility(frame.payload), frame.computedAtSeq);
@@ -1034,7 +1035,7 @@ export class RenderEngine implements SceneToolHost {
     // redraws its own.
     this.remoteRulers.clearAll();
     if (this.lastRawPayload !== undefined) {
-      this.retargetLighting(this.toLighting(this.lastRawPayload));
+      this.retargetLighting(parseLightingPayload(this.lastRawPayload, this.viewedScene(), this.viewedLevel(), this.grid));
       this.lastInput = this.toVisibility(this.lastRawPayload);
       this.perceived = new Set(this.lastInput.perceived);
     }
@@ -1237,97 +1238,6 @@ export class RenderEngine implements SceneToolHost {
     return { mode: "masked", visible, explored, perceived };
   }
 
-  /** Parse the `vision` payload's lighting dimension into a LightingInput for the ACTIVE scene, or
-   * null. Lighting is COSMETIC — fog (toVisibility) is the secrecy gate — so any non-masked,
-   * missing, or malformed input yields null (no overlay), never an over/under-reveal. Mirrors
-   * toVisibility's active-scene filter so a lit set for a token in another scene cannot tint
-   * this scene.
-   * @param payload The raw `vision` channel payload — the same untyped value `toVisibility` reads.
-   * @returns The active scene's `LightingInput`, or `null` when the payload is non-`masked`,
-   * missing a `lit` array, or has no group tagged for the active scene.
-   * @example
-   * ```
-   * // private method; not part of the public API — see toLightingForTest for the exposed seam
-   * const lighting = this.toLighting({ mode: "all" }); // null (not "masked")
-   * ```
-   */
-  private toLighting(payload: unknown): LightingInput | null {
-    const p = payload as {
-      /** `"masked"` required — anything else yields no overlay (see the method doc). */
-      mode?: string;
-      /** Gradation bands, brightest-first. */
-      bands?: {
-        /** Band name (e.g. `"bright"`, `"dim"`, `"dark"`). */
-        name?: string;
-        /** Band floor — the minimum [0,1] illumination value admitting this band; mirrors
-         * `scene::lighting::Band.min_illumination`, wire-keyed `min` by `compute_derived`. */
-        min?: number;
-      }[];
-      /** `renderHints` lookup table of tagged `RenderHint` objects; indexed by a cell's packed
-       * `hint` field. Each entry is narrowed by `parseRenderHint`. */
-      renderHints?: unknown[];
-      /** Per-token lit-cell groups. */
-      lit?: {
-        /** The scene id this cell group belongs to. */
-        scene?: string;
-        /** The level id this cell group's source occupies (`""` = ground/a level-less scene) —
-         * filtered against {@link viewedLevel}, mirroring `toVisibility`'s `polygons` filter. */
-        level?: string;
-        /** World-unit length of one cell's edge. */
-        cell?: number;
-        /** Flat `[i,j,band,tint,hint,…]` 5-int cell tuples — see `LitCell`. */
-        cells?: number[];
-      }[];
-    } | null | undefined;
-    if (p?.mode !== "masked" || !Array.isArray(p.lit)) return null;
-    const activeScene = this.viewedScene();
-    const activeLevel = this.viewedLevel() ?? "";
-    const group = p.lit.find(
-      (g): g is {
-        /** The scene id this cell group belongs to. */
-        scene?: string;
-        /** The level id this cell group's source occupies. */
-        level?: string;
-        /** World-unit length of one cell's edge. */
-        cell: number;
-        /** Flat `[i,j,band,tint,hint,…]` 5-int cell tuples. */
-        cells: number[];
-      } =>
-        !!g &&
-        g.scene === activeScene &&
-        (g.level ?? "") === activeLevel &&
-        typeof g.cell === "number" &&
-        g.cell > 0 &&
-        Array.isArray(g.cells),
-    );
-    if (!group) return null;
-    const cells: LitCell[] = [];
-    for (let k = 0; k + 4 < group.cells.length; k += 5) {
-      const i = group.cells[k], j = group.cells[k + 1];
-      cells.push({
-        i, j, band: group.cells[k + 2],
-        tint: group.cells[k + 3], hint: group.cells[k + 4],
-        // Resolved via the active grid, not `x=i*cell, y=j*cell`: on a hex scene the wire
-        // indices are axial, and a square rect there paints the wrong scene position.
-        corners: this.grid.cellVertices(i, j),
-      });
-    }
-    const bands = Array.isArray(p.bands)
-      ? p.bands
-          .filter(
-            (b): b is {
-              /** Band name. */
-              name: string;
-              /** Band floor. */
-              min: number;
-            } => !!b && typeof b.name === "string" && typeof b.min === "number",
-          )
-          .map((b) => ({ name: b.name, min: b.min }))
-      : [];
-    const hints = Array.isArray(p.renderHints) ? p.renderHints.map(parseRenderHint) : [];
-    return { cell: group.cell, bands, hints, cells };
-  }
-
   /** Records the viewed scene's parsed lighting and applies it through
    * `applyCommittedLighting`.
    * @param input The parsed lighting for the viewed scene, or `null` to clear the overlay.
@@ -1382,19 +1292,6 @@ export class RenderEngine implements SceneToolHost {
     for (const sweep of this.lightSweeps.values()) for (const k of sweep.endKeys) out.add(k);
     return out;
   }
-
-  /** Test seam: exposes toLighting for unit tests (cosmetic parse has no secrecy implication).
-   * @param p A raw `vision` channel payload, exactly as `toLighting` receives it.
-   * @returns The active scene's `LightingInput`, or `null` — see `toLighting`.
-   * @example
-   * ```ts
-   * import type { RenderEngine } from "@shadowcat/render";
-   *
-   * declare const engine: RenderEngine;
-   * engine.toLightingForTest({ mode: "all" }); // null
-   * ```
-   */
-  toLightingForTest(p: unknown): LightingInput | null { return this.toLighting(p); }
 
   /** The badge chips the token view last projected for `id` (delegates to
    * `TokenView.badgesForTest`), or `null` when the token is untracked. Read-only observability

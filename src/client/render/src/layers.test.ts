@@ -5,7 +5,7 @@ test("core layers are in the fixed z-order", () => {
   const r = new LayerRegistry();
   expect(r.orderedIds()).toEqual([...CORE_LAYERS]);
   expect(CORE_LAYERS).toEqual([
-    "background", "grid", "tiles", "regions", "drawings", "walls",
+    "background", "grid", "regions", "drawings", "walls",
     "tokens", "templates", "vfx", "lighting", "mask", "overlays",
   ]);
 });
@@ -13,7 +13,7 @@ test("core layers are in the fixed z-order", () => {
 test("vfx sits between templates and lighting, below the fog mask", () => {
   // Below `mask`: a VFX one-shot reaches every recipient over the wire, but the
   // fog mask still visually hides it at a point the recipient cannot see.
-  expect(CORE_LAYERS.indexOf("vfx")).toBe(8);
+  expect(CORE_LAYERS.indexOf("vfx")).toBe(7);
   expect(CORE_LAYERS.indexOf("vfx")).toBeLessThan(CORE_LAYERS.indexOf("lighting"));
   expect(CORE_LAYERS.indexOf("vfx")).toBeLessThan(CORE_LAYERS.indexOf("mask"));
   expect(CORE_LAYERS.indexOf("vfx")).toBeGreaterThan(CORE_LAYERS.indexOf("templates"));
@@ -21,7 +21,7 @@ test("vfx sits between templates and lighting, below the fog mask", () => {
 
 test("a module layer is spliced by ascending order; dispose removes it", () => {
   const r = new LayerRegistry();
-  const dispose = r.register("fx", 6.5); // between tokens(6) and templates(7); lighting(9), mask(10)
+  const dispose = r.register("fx", 5.5); // between tokens(5) and templates(6); lighting(8), mask(9)
   const ids = r.orderedIds();
   expect(ids.indexOf("fx")).toBeGreaterThan(ids.indexOf("tokens"));
   expect(ids.indexOf("fx")).toBeLessThan(ids.indexOf("mask"));

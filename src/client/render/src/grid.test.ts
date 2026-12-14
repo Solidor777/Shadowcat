@@ -265,7 +265,7 @@ test("square cellVertices' centroid equals cellCenter for every cell", () => {
 });
 
 // Hex cellCenter must equal the axial-to-pixel formula (the same math `snap`'s hex branch and
-// `hexLines` already use) — this is the ground truth `cellsToRects`/`toLighting` now paint
+// `hexLines` already use) — this is the ground truth `cellsToRects`/`parseLightingPayload` now paint
 // against instead of a square `i*size, j*size` position.
 test("hex cellCenter matches the axial-to-pixel formula", () => {
   const g = new Grid({ kind: "hex", size: 100 });

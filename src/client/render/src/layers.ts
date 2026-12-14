@@ -1,13 +1,13 @@
 /** The engine-owned canvas z-order. Module layers splice between these by
  * fractional `order`; core ids are reserved. Index = the core order key. */
 export type CoreLayerId =
-  | "background" | "grid" | "tiles" | "regions" | "drawings" | "walls"
+  | "background" | "grid" | "regions" | "drawings" | "walls"
   | "tokens" | "templates" | "vfx" | "lighting" | "mask" | "overlays";
 
 /** The fixed, ascending z-order of the engine-owned core layers — index into this array is the
  * core order key `orderedIds`/`register` resolve fractional module orders against. */
 export const CORE_LAYERS: readonly CoreLayerId[] = [
-  "background", "grid", "tiles", "regions", "drawings", "walls",
+  "background", "grid", "regions", "drawings", "walls",
   "tokens", "templates", "vfx", "lighting", "mask", "overlays",
 ] as const;
 
@@ -57,8 +57,8 @@ export class LayerRegistry {
     return all.map((l) => l.id);
   }
 
-  /** Register a module layer at a fractional `order` relative to the core indices (e.g. `6.5`
-   * splices between `tokens`(6) and `templates`(7)). Throws if `id` collides with a reserved
+  /** Register a module layer at a fractional `order` relative to the core indices (e.g. `5.5`
+   * splices between `tokens`(5) and `templates`(6)). Throws if `id` collides with a reserved
    * core layer id or an already-registered module layer id. **No production caller today:**
    * `RenderEngine` constructs a private `LayerRegistry` but never calls `register` on it — every
    * `start()` requests exactly {@link CORE_LAYERS} via `orderedIds()` — so no module can splice a
@@ -73,7 +73,7 @@ export class LayerRegistry {
    * import { LayerRegistry } from "@shadowcat/render";
    *
    * const registry = new LayerRegistry();
-   * const dispose = registry.register("fx", 6.5); // between tokens(6) and templates(7)
+   * const dispose = registry.register("fx", 5.5); // between tokens(5) and templates(6)
    * dispose(); // removes "fx"
    * ```
    */

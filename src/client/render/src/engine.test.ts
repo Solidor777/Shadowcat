@@ -1050,30 +1050,6 @@ test("applying a derived frame drives the lighting overlay; GM clears it", () =>
   expect(backend.lighting!.cells).toEqual([]); // GM → no overlay
 });
 
-test("toLighting narrows tagged renderHints entries and reads a bare string entry as no treatment", () => {
-  const store = new DocumentStore();
-  const engine = new RenderEngine({ store, assets: new AssetResolver(), backend: new MockBackend(), grid: { kind: "square", size: 100 } });
-  engine.start();
-  store.applyCommand({
-    seq: 1, world_id: "w1", author: "a", ts: 0,
-    ops: [{ op: "create", doc: {
-      id: "s1", scope: { kind: "world", world_id: "w1" }, doc_type: "scene", schema_version: 1, name: null,
-      source: null, owner: null,
-      permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
-      embedded: {}, parent_id: null, engine: { grid: { kind: "square", size: 100, distance: null }, background: null, bounds: null, snapToGrid: null, vision: null, lighting: null }, system: {}, created_at: 0, updated_at: 0,
-    } }],
-  });
-  const input = engine.toLightingForTest({
-    mode: "masked", bands: [], lit: [{ scene: "s1", cell: 100, cells: [] }],
-    renderHints: [{ kind: "colorWash", color: "#00aa00", opacity: 0.25 }, "desaturate", { kind: "custom", treatment: "t", params: { x: 1 } }],
-  });
-  expect(input!.hints).toEqual([
-    { kind: "colorWash", color: "#00aa00", opacity: 0.25 },
-    { kind: "none" },
-    { kind: "custom", treatment: "t", params: { x: 1 } },
-  ]);
-});
-
 test("lighting is applied eagerly on a deferred fog frame; fog flush does not restart the fade", () => {
   // Guards the eager-once design: lighting (cosmetic) must not wait behind the fog watermark.
   // When fog is deferred (computedAtSeq > store.appliedSeq), lighting must already be applied.
@@ -1411,41 +1387,7 @@ test("concurrent sweeps for different tokens do not clobber each other; each set
   expect(backend.visibility).toEqual({ mode: "masked", visible: [{ points: [0, 0, 10, 0, 10, 10] }], explored: [], perceived: [] });
 });
 
-test("toLighting parses lit cells for the active scene and fails safe", () => {
-  const { store, engine } = makeEngine();
-  engine.start();
-  // Seed an active scene "s1" (mirror the scene-create command in the fog tests).
-  store.applyCommand({
-    seq: 1, world_id: "w1", author: "a", ts: 0,
-    ops: [{ op: "create", doc: {
-      id: "s1", scope: { kind: "world", world_id: "w1" }, doc_type: "scene", schema_version: 1, name: null,
-      source: null, owner: null,
-      permissions: { default: "observer", users: {}, property_overrides: {}, capabilities: { by_role: {}, by_user: {} }, gm_role: null },
-      embedded: {}, parent_id: null, engine: { grid: { kind: "square", size: 100, distance: null }, background: null, bounds: null, snapToGrid: null, vision: null, lighting: null }, system: {}, created_at: 0, updated_at: 0,
-    } }],
-  });
-  const li = engine.toLightingForTest({
-    mode: "masked", bands: [{ name: "bright", min: 0.67 }, { name: "dim", min: 0.34 }, { name: "dark", min: 0 }],
-    renderHints: [{ kind: "desaturate" }],
-    lit: [
-      { scene: "s1", cell: 100, cells: [0, 0, 2, 0, 0] },      // active: dark band, hint "desaturate"
-      { scene: "other", cell: 100, cells: [9, 9, 0, 0, -1] },  // other scene: dropped
-    ],
-  });
-  expect(li).not.toBeNull();
-  expect(li!.cell).toBe(100);
-  expect(li!.cells).toEqual([
-    { i: 0, j: 0, band: 2, tint: 0, hint: 0, corners: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] },
-  ]);
-  expect(li!.hints).toEqual([{ kind: "desaturate" }]);
-  expect(li!.bands).toEqual([{ name: "bright", min: 0.67 }, { name: "dim", min: 0.34 }, { name: "dark", min: 0 }]);
-  // GM / garbled → null (cosmetic, no overlay).
-  expect(engine.toLightingForTest({ mode: "all" })).toBeNull();
-  expect(engine.toLightingForTest({ mode: "masked", lit: "garbage" })).toBeNull();
-  expect(engine.toLightingForTest(null)).toBeNull();
-});
-
-test("toVisibility/toLighting filter polygons/lit groups to the viewed level on the same scene", () => {
+test("toVisibility filters polygons to the viewed level on the same scene", () => {
   const store = new DocumentStore();
   const backend = new MockBackend();
   let onUpdate!: (f: { payload: unknown; computedAtSeq: number }) => void;
@@ -1475,28 +1417,13 @@ test("toVisibility/toLighting filter polygons/lit groups to the viewed level on 
   // Only the "l1"-tagged polygon reaches the fog mask; the "l2" source on the same scene is
   // excluded even though it shares that scene id.
   expect(backend.visibility).toEqual({ mode: "masked", visible: [{ points: [0, 0, 10, 0, 10, 10] }], explored: [], perceived: [] });
-
-  const li = engine.toLightingForTest({
-    mode: "masked",
-    bands: [],
-    renderHints: [],
-    lit: [
-      { scene: "s1", level: "l1", cell: 100, cells: [0, 0, 0, 0, -1] },
-      { scene: "s1", level: "l2", cell: 100, cells: [5, 5, 0, 0, -1] },
-    ],
-  });
-  expect(li).not.toBeNull();
-  // The "l2" group's cell (5,5) never reaches the lighting overlay; only "l1"'s (0,0) does.
-  expect(li!.cells).toEqual([
-    { i: 0, j: 0, band: 0, tint: 0, hint: -1, corners: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] },
-  ]);
 });
 
 // Regression: on a hex scene the lighting overlay's `lit` cells are also axial (q,r) — this
-// pins the axial rasterization at the RenderEngine wiring site (`toLighting` →
+// pins the axial rasterization at the RenderEngine wiring site (`parseLightingPayload` →
 // `Lighting.setTarget/apply` → `backend.setLighting`). It builds the engine with `MockBackend`,
 // which records the frame but never invokes `PixiBackend`'s paint math, so replacing
-// `this.grid.cellVertices(i, j)` in `toLighting` with square indexing fails this test, while
+// `grid.cellVertices(i, j)` in `parseLightingPayload` with square indexing fails this test, while
 // `PixiBackend.setLighting`'s own paint math is pinned separately by that class's own tests.
 test("a masked frame paints a hex scene's lit cell at its true axial position, not a square index", () => {
   const store = new DocumentStore();
