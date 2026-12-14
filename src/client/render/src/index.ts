@@ -30,5 +30,5 @@ export { PixiBackend, createPixiBackend, composeTokenFxMatrix } from "./pixi-bac
 export { dashPath } from "./dash";
 export { nameplateClearance } from "./nameplate";
 export { parseColor, rectPoints, ellipsePoints, circlePoints, conePoints, squarePoints, linePoints, DEFAULT_CONE_ANGLE_DEGREES } from "./geometry";
-export { sceneScopedDocs } from "./scene-scope";
+export { sceneScopedDocs, viewedBackground } from "./scene-scope";
 export { TextureCacheManager } from "./texture-cache";

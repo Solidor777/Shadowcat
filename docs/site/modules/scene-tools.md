@@ -34,6 +34,9 @@ internals (the contract-only element boundary).
   panel for the viewed scene: add/remove/edit a level's name, elevation band (`[bottom, top)`) and
   background. It commits the WHOLE `SceneEngine.levels` array on any edit, in one `/engine/levels`
   write. Another module turns the tool on with `ctx.scene.requestTool("levels")`.
+  The stage draws the viewed level's background picture. A level with no picture shows the scene's own
+  picture, and the scene's picture position and scale apply to a level picture too. A floor change
+  swaps the picture and does not move the camera.
 - `RegionTriggerTeleportEditor.svelte` — a region trigger row's `Teleport`
   effect editor: destination scene (live search; untouched = the region's own
   scene), x/y, pick-on-stage targeting, elevation, and a VFX asset picker.

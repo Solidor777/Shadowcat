@@ -1,6 +1,7 @@
 import { resolveViewedScene } from "@shadowcat/core";
 import type { ReadableDocuments, AssetResolver, WireDocument, SceneEngine } from "@shadowcat/core";
 import type { DisplayBackend } from "./backend";
+import { viewedBackground } from "./scene-scope";
 
 
 /** A background picture's placement: its offset from the scene origin and its scale. */
@@ -30,6 +31,8 @@ export class SceneReconciler {
    * scene's background. Falls back to the store's first `scene` doc (insertion order) when
    * it resolves to `null` (legacy single-scene case). Defaults to always-`null`
    * (legacy/test callers that never pass one).
+   * @param viewedLevel Resolves the currently-viewed level id; that level's picture, when it has
+   * one, replaces the scene's. Defaults to always-`null` (the scene's picture).
    * @example
    * ```ts
    * import { SceneReconciler, MockBackend } from "@shadowcat/render";
@@ -44,6 +47,7 @@ export class SceneReconciler {
     private readonly assets: AssetResolver,
     private readonly backend: DisplayBackend,
     private readonly viewedSceneId: () => string | null = () => null,
+    private readonly viewedLevel: () => string | null = () => null,
   ) {}
 
   /** The placement the background draws at instead of the scene's own, or `null` for the scene's. */
@@ -72,10 +76,10 @@ export class SceneReconciler {
   }
 
   /**
-   * Resolves the viewed scene's `engine.background` field and pushes it to the backend: a
-   * non-empty string resolves through `assets.url` and calls `backend.setBackground` with
-   * it; an absent, empty, or non-string value calls `backend.setBackground(null)` to clear
-   * the background layer. The scene's `backgroundOffset` and `backgroundScale` ride along as the
+   * Resolves the viewed picture (`viewedBackground`: the viewed level's, else the scene's
+   * `engine.background`) and pushes it to the backend: a non-empty string resolves through
+   * `assets.url` and calls `backend.setBackground` with it; an absent value calls
+   * `backend.setBackground(null)` to clear the background layer. The scene's `backgroundOffset` and `backgroundScale` ride along as the
    * picture's placement (omitted from the background request when absent). When the viewed scene id differs from the previous call's, the old
    * background is cleared first: a slow texture load for the new scene would otherwise leave the
    * previous scene's art showing under the new scene's tokens. A same-scene change (an asset
@@ -97,8 +101,8 @@ export class SceneReconciler {
     if (this.lastSceneId !== undefined && vsid !== this.lastSceneId) this.backend.setBackground(null);
     this.lastSceneId = vsid;
     const scene = (vsid ? this.store.get(vsid) : undefined) as WireDocument | undefined;
-    const bg = (scene?.engine as SceneEngine | undefined)?.background;
-    if (typeof bg === "string" && bg.length > 0) {
+    const bg = vsid ? viewedBackground(this.store, vsid, this.viewedLevel()) : null;
+    if (bg !== null) {
       const eng = scene?.engine as SceneEngine;
       const stored = {
         ...(eng.backgroundOffset ? { x: eng.backgroundOffset.x, y: eng.backgroundOffset.y } : {}),

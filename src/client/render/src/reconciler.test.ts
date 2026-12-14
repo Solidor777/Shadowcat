@@ -61,6 +61,63 @@ test("reconcile with no host resolver draws the OLDEST scene's background, whate
   expect(backend.background).toEqual({ url: assets.url("older-bg") });
 });
 
+function levelScene(id: string, background: string | null): WireDocument {
+  const doc = sceneDoc(background);
+  return {
+    ...doc,
+    id,
+    engine: {
+      ...(doc.engine as Record<string, unknown>),
+      levels: [
+        { id: "low", name: "Low", bottom: 0, top: 10, background: "low-bg" },
+        { id: "high", name: "High", bottom: 10, top: 20, background: null },
+      ],
+    },
+  };
+}
+
+test("the viewed level's picture is drawn; a level without one falls back to the scene's picture", () => {
+  const store = new DocumentStore();
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: levelScene("sA", "scene-bg") }] });
+  const assets = new AssetResolver();
+  const backend = new MockBackend();
+  let level: string | null = "low";
+  const reconciler = new SceneReconciler(store, assets, backend, () => "sA", () => level);
+  reconciler.reconcile();
+  expect(backend.background).toEqual({ url: assets.url("low-bg") });
+  level = "high";
+  reconciler.reconcile();
+  expect(backend.background).toEqual({ url: assets.url("scene-bg") });
+});
+
+test("a level picture draws at the scene picture's stored placement", () => {
+  const store = new DocumentStore();
+  const scene = levelScene("sA", "scene-bg");
+  scene.engine = { ...(scene.engine as Record<string, unknown>), backgroundOffset: { x: 5, y: 6 }, backgroundScale: 2 };
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: scene }] });
+  const assets = new AssetResolver();
+  const backend = new MockBackend();
+  new SceneReconciler(store, assets, backend, () => "sA", () => "low").reconcile();
+  expect(backend.background).toEqual({ url: assets.url("low-bg"), x: 5, y: 6, scale: 2 });
+});
+
+test("moving to a level of a scene with no picture at all clears the old picture", () => {
+  const store = new DocumentStore();
+  const bare = { ...sceneDoc(null), id: "sB" };
+  store.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc: levelScene("sA", null) }, { op: "create", doc: bare }] });
+  const assets = new AssetResolver();
+  const backend = new MockBackend();
+  let viewed = "sA";
+  let level: string | null = "low";
+  const reconciler = new SceneReconciler(store, assets, backend, () => viewed, () => level);
+  reconciler.reconcile();
+  expect(backend.background).toEqual({ url: assets.url("low-bg") });
+  viewed = "sB";
+  level = "none";
+  reconciler.reconcile();
+  expect(backend.background).toBeNull();
+});
+
 test("a viewed-scene change clears the old background before the new one is set; a same-scene change does not", () => {
   const store = new DocumentStore();
   store.applyCommand({

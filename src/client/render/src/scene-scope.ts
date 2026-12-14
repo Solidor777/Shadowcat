@@ -77,3 +77,29 @@ export function sceneScopedDocs(
     (d) => levelOf(levels, (d.engine as PointElevationEngine | undefined)?.elevation ?? 0)?.id === level,
   );
 }
+
+/**
+ * The background picture to draw for the viewed scene and level: the level's own `background`
+ * when it is set and not empty, else the scene's `engine.background`, else `null`. The one
+ * definition the render reconciler, the stage's empty-scene check and its `data-background`
+ * attribute share.
+ * @param store The document store to read the scene from.
+ * @param sceneId The viewed scene id.
+ * @param levelId The viewed level id, or `null` when no level is viewed.
+ * @returns The asset id of the picture to draw, or `null` for none.
+ * @example
+ * ```ts
+ * import { viewedBackground } from "@shadowcat/render";
+ * import type { ReadableDocuments } from "@shadowcat/core";
+ *
+ * declare const store: ReadableDocuments;
+ * viewedBackground(store, "scene-a", "ground"); // the ground level's picture, else the scene's
+ * ```
+ */
+export function viewedBackground(store: ReadableDocuments, sceneId: string, levelId: string | null): string | null {
+  const engine = store.get(sceneId)?.engine as SceneEngine | undefined;
+  const levelPicture = levelId === null ? null : (engine?.levels ?? []).find((l) => l.id === levelId)?.background;
+  if (typeof levelPicture === "string" && levelPicture !== "") return levelPicture;
+  const scenePicture = engine?.background;
+  return typeof scenePicture === "string" && scenePicture !== "" ? scenePicture : null;
+}

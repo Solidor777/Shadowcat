@@ -1675,6 +1675,30 @@ test("a viewed scene with no background and no token shows the empty-scene block
   expect(withBackground.queryByText("stage.emptyScene")).toBeNull();
 });
 
+test("a scene with only a level picture is not an empty scene, and data-background follows the viewed level", async () => {
+  const documents = sceneDocs({
+    grid: { kind: "square", size: 100 },
+    levels: [
+      { id: "l1", name: "Low", bottom: 0, top: 10, background: "low-bg" },
+      { id: "l2", name: "High", bottom: 10, top: 20, background: null },
+    ],
+  });
+  const view = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", viewedLevel: "l1", documents, subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(view.queryByText("stage.emptyScene")).toBeNull();
+  const host = view.container.querySelector(".stage-host") as HTMLElement;
+  await vi.waitFor(() => expect(host.dataset.background).toBe("low-bg"));
+  view.unmount();
+
+  const other = render(Stage, {
+    props: { createBackend: async () => fakeBackend() },
+    context: setAppContextForTest({ role: "gm", viewedSceneId: "s1", viewedLevel: "l2", documents, subscribeScene: () => ({ unsubscribe() {} }) }),
+  });
+  expect(other.getByText("stage.emptyScene")).not.toBeNull();
+});
+
 test("a viewed scene with a token on the viewed level and no background shows no empty-scene block", async () => {
   const scene = { id: "s1", doc_type: "scene", engine: { grid: { kind: "square", size: 100 } }, system: {}, created_at: 0 };
   const token = { id: "tok", doc_type: "token", parent_id: "s1", owner: null, engine: { x: 0, y: 0 }, system: {}, created_at: 0 };

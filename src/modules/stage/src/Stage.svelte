@@ -5,6 +5,7 @@
     RenderEngine,
     createPixiBackend,
     sceneScopedDocs,
+    viewedBackground,
     parseColor,
     type DisplayBackend,
     type Point,
@@ -80,8 +81,7 @@
     subscribe();
     const vsid = ctx.viewedSceneId;
     if (vsid === null) return false;
-    const background = (documents.get(vsid)?.engine as SceneEngine | undefined)?.background;
-    if (typeof background === "string" && background !== "") return false;
+    if (viewedBackground(documents, vsid, ctx.viewedLevel) !== null) return false;
     return sceneScopedDocs(documents, "token", () => vsid, () => ctx.viewedLevel).length === 0;
   });
 
@@ -282,6 +282,9 @@
           host.dataset.tokenCount = String(
             sceneScopedDocs(documents, "token", () => ctx.viewedSceneId, () => ctx.viewedLevel).length,
           );
+          // A level switch changes the drawn picture without a document commit.
+          const sceneId = ctx.viewedSceneId;
+          host.dataset.background = (sceneId ? viewedBackground(documents, sceneId, ctx.viewedLevel) : null) ?? "";
         },
         // Mirrors a scene tool's route-preview label (a combat movement-budget overage/stop
         // suffix, or a plain distance) — the label otherwise exists only as canvas-drawn
@@ -565,7 +568,7 @@
         // resolution (the viewed scene's `engine.background`) — "" when unset, so an
         // e2e assertion can confirm the authored background reached the render layer
         // without inspecting WebGL pixels directly.
-        host.dataset.background = (activeSceneDoc?.engine as SceneEngine | undefined)?.background ?? "";
+        host.dataset.background = (vsid ? viewedBackground(documents, vsid, ctx.viewedLevel) : null) ?? "";
         // See-as-player candidates: distinct effective token owners (the token's own override, else
         // its linked actor's owner), so a linked token without an override still lists its player.
         playerOptions = [...new Set(documents.query("token").map((t) => effectiveOwner(t, documents)).filter((o): o is string => !!o))];

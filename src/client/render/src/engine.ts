@@ -568,7 +568,7 @@ export class RenderEngine implements SceneToolHost {
     this.grid = new Grid(opts.grid);
     this.gridOpacity = opts.grid.opacity ?? DEFAULT_GRID_OPACITY;
     this.gridColor = opts.gridColor ?? 0x3a3a4a;
-    this.reconciler = new SceneReconciler(opts.store, opts.assets, this.backend, this.viewedScene);
+    this.reconciler = new SceneReconciler(opts.store, opts.assets, this.backend, this.viewedScene, this.viewedLevel);
     this.tokens = new TokenView(opts.store, opts.assets, this.backend, this.viewedScene, this.viewedLevel, () => opts.footprints?.() ?? EMPTY_FOOTPRINTS, () => this.perceived, opts.selectedTokens, () => opts.ghostOtherLevels?.() ?? false, () => this.perf().tokenFx, () => this.perf().reducedMotion, opts.facingWedgeVisible, {
       lookup: () => opts.bars?.() ?? EMPTY_BARS,
       enabled: () => this.perf().nameplatesAndBars,
@@ -803,6 +803,7 @@ export class RenderEngine implements SceneToolHost {
     this.lastAppliedSeq = -1;
     this.pendingDerived = null;
     this.subscribeVision();
+    this.reconciler.reconcile();
   }
 
   /** GM see-as-player: re-subscribe the vision channel viewing as `userId` (null = the GM's

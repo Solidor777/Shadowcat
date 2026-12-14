@@ -217,6 +217,15 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     // The GM's own viewed floor defaults to the FIRST authored level (Ground).
     await expect(gm.getByTestId(`level-${groundId}`)).toHaveAttribute("aria-pressed", "true");
 
+    // The stage draws the viewed floor's own picture: switching floors swaps data-background.
+    const groundPicture = await stageHost(gm).getAttribute("data-background");
+    expect(groundPicture, "the Ground floor's picture must reach the stage").toBeTruthy();
+    await gm.getByTestId(`level-${upperId}`).click();
+    await expect(stageHost(gm)).not.toHaveAttribute("data-background", groundPicture!, { timeout: 15_000 });
+    await expect(stageHost(gm)).not.toHaveAttribute("data-background", "");
+    await gm.getByTestId(`level-${groundId}`).click();
+    await expect(stageHost(gm)).toHaveAttribute("data-background", groundPicture!, { timeout: 15_000 });
+
     // --- Place the player's token on Ground: the place tool stamps the GM's currently-viewed
     // floor's bottom onto the new token's elevation. `AssetPicker` mounts as soon as the place
     // tool activates (not gated on a scene click), and `controller.selectedAsset` persists
