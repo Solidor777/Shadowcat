@@ -87,7 +87,7 @@ test("valid manifest parses with defaults", () => {
   expect(m.dependencies).toEqual({});
 });
 
-test("requirements parse and the removed capabilities and hooks keys are dropped", () => {
+test("requirements parse and capabilities and hooks keys, which the manifest does not define, are stripped", () => {
   const m = parseManifest({
     id: "vision",
     version: "0.1.0",

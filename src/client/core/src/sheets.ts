@@ -49,7 +49,7 @@ export type SheetRef =
 export interface SheetTarget {
   /** The panel id `SheetsController` registers/dedups the sheet contribution under. */
   panelId: string;
-  /** The document to read for display and for `pickSheet`'s doc_type lookup. */
+  /** The document to read for display and for `pickSheetContribution`'s doc_type lookup. */
   doc: WireDocument;
   /** The top-level document id every field-path Update from this sheet is addressed to. */
   writeDocId: string;

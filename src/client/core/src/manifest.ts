@@ -80,8 +80,8 @@ export interface ModuleEngines {
 }
 
 /**
- * The module manifest: identity, semver, dependencies, declared capabilities, declarative
- * path→capability requirements, and declared hooks. This interface — not `ManifestSchema` — is
+ * The module manifest: identity, semver, dependencies, declarative path→capability
+ * requirements, and the UI contracts and validators a module declares. This interface — not `ManifestSchema` — is
  * the statement of record for a manifest's shape; `ManifestSchema` is a runtime validator
  * annotated (`z.ZodType<ModuleManifest>`) to conform to it. That annotation's compile-time
  * guarantee is PARTIAL, verified by direct experiment (a scratch schema/interface pair compiled
