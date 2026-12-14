@@ -17,7 +17,7 @@ Installed-module enablement lives in the separate GM-only Modules panel.
 The built-in categories, listed under the "Core" heading: General (language,
 role, leave world, log out), Appearance (theme and custom themes), Performance,
 Account (profile, password), Shortcuts (keybindings), Invites (GM only) and
-Server (accounts, trash, backups, port forwarding; server admin only). A
+Server (accounts, trash, backups, world transfer, port forwarding; server admin only). A
 category with no section for the viewer is not listed. Sections contributed
 without a built-in `category` join one category per module under the "Modules"
 heading.
@@ -40,6 +40,7 @@ The transfer adapter is `createUserSettingsTransfer`, which implements `Settings
 | `settings:modules` | `shadowcat.panel` | `ModulesPanel` | order 8, group `settings`, icon `modules`, labelKey `settings.modulesTab`, **gmOnly**, launcher-closed |
 | `settings:keybindings` | `shadowcat.settings-section` | `KeybindingsSection` | labelKey `settings.keybindings.title`, category `keys` |
 | `settings:backups` | `shadowcat.settings-section` | `BackupManager` | labelKey `settings.backups.title`, `serverAdminOnly`, category `server` |
+| `settings:world-transfer` | `shadowcat.settings-section` | `WorldTransfer` | labelKey `settings.worldTransfer.title`, `serverAdminOnly`, category `server` |
 | `settings:port-forward` | `shadowcat.settings-section` | `PortForwardSection` | labelKey `settings.portForward.title`, `serverAdminOnly`, category `server` |
 | `settings:tour` | `shadowcat.tour` | none | tour `settings.intro`, manual (replay only; anchors `settings.panel`, `settings.language`) |
 
@@ -100,6 +101,10 @@ size, asset-file count and the server version that wrote it.
   immediately; it is disabled when no limit is set.
 
 Scheduled backups are not built; the manager only lists and labels them.
+
+## World transfer
+
+`WorldTransfer.svelte` is a server-admin-only section titled **World transfer**. **Export** downloads `world-<id>.tar` for the open world through a temporary link and releases the link's object URL after a minute. **Import** takes a world file; while one runs the file field is disabled, and on success the section says "World imported." and, when they are not zero, how many member and fog rows were skipped because the username has no account here. A failure (a file that is too large, not a world archive, a world that already exists, a signed-out session) shows the server's text and leaves the page open; the same file can be chosen again. A note beside Export says the file holds everything in the world, hidden notes and secrets included. See [Moving a world](/guides/hosting#moving-a-world).
 
 ## Port forwarding
 

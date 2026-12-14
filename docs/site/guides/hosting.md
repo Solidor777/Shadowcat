@@ -448,6 +448,12 @@ so the next start does not retry. In **Settings → Backups** a banner reports t
 failure until an admin presses **Dismiss**, which moves `restore-failed.json` to the
 trash (`DELETE /api/admin/backups/restore-failed`).
 
+### Moving a world
+
+A server admin can move one world between servers as a single `.tar` file under **Settings → Server → World transfer**. **Export** saves `world-<id>.tar` for the world that is open (`POST /api/worlds/{id}/export`). **Import** takes such a file (`POST /api/worlds/import`, multipart field `file`, at most 2 GiB) and answers the new world's id and how many member and fog rows were dropped because their usernames have no account on this server. Both are server-admin-only; a world's own GM cannot use them.
+
+The file holds everything in the world, including hidden notes and secrets, so keep it as private as a backup. An imported world keeps its id, so the server refuses a file whose world still exists here: delete that world first, or import on a server that does not have it. An export or import that fails shows the server's reason on the same screen and changes nothing.
+
 ### Trash
 
 Every file or folder the server deletes (a deleted asset or world, an upload that

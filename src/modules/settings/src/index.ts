@@ -4,6 +4,7 @@ import Settings from "./Settings.svelte";
 import ModulesPanel from "./ModulesPanel.svelte";
 import KeybindingsSection from "./KeybindingsSection.svelte";
 import BackupManager from "./BackupManager.svelte";
+import WorldTransfer from "./WorldTransfer.svelte";
 import PortForwardSection from "./PortForwardSection.svelte";
 
 export { registerSetting, type SettingField, type SettingSelectOption, type RegisterSettingOptions } from "./registerSetting";
@@ -16,7 +17,7 @@ export { default as SettingRow } from "./SettingRow.svelte";
  * default docked panel, launcher-closed by default. Also PROVIDES `shadowcat.settings-section` — the
  * extension seam the settings layout places into a category (any module may
  * `requires: [SETTINGS_SECTION_CONTRACT]` and contribute a labeled section). Contributes the
- * keybindings section and the server-admin-only backup manager and port-forwarding section through that same seam. */
+ * keybindings section and the server-admin-only backup manager, world transfer and port-forwarding section through that same seam. */
 export const settings: Module = {
   manifest: {
     id: "settings",
@@ -54,6 +55,12 @@ export const settings: Module = {
       contract: SETTINGS_SECTION_CONTRACT,
       component: BackupManager,
       settingsSection: { labelKey: "settings.backups.title", serverAdminOnly: true, category: "server" },
+    });
+    ctx.contributions.contribute({
+      id: "settings:world-transfer",
+      contract: SETTINGS_SECTION_CONTRACT,
+      component: WorldTransfer,
+      settingsSection: { labelKey: "settings.worldTransfer.title", serverAdminOnly: true, category: "server" },
     });
     ctx.contributions.contribute({
       id: "settings:port-forward",
