@@ -1314,7 +1314,7 @@ export class WsClient {
   /** Parse (`parseServerMsg`, Zod-validated against `ServerMsgSchema` — malformed/unknown JSON
    * is silently dropped) and dispatch one inbound text frame by `msg.type`. `gen` is the
    * `connGeneration` this connection's `onMessage` closure was created with (stamped in
-   * `open()` before the connect `await`); ONLY the `"welcome"`, `"resync_end"` and (for a
+   * `open()` before the connect `await`); ONLY the `"welcome"`, `"resync_begin"`, `"resync_end"` and (for a
    * join-refusing code) `"error"` cases compare `gen` against `this.connGeneration` — every
    * other frame type (`event`, `reject`,
    * `move_stream`, chat/search/pathfind replies, etc.) acts regardless of generation, because

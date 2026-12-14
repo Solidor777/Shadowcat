@@ -1069,7 +1069,8 @@ export class WorldSession {
    * newer than the snapshot are applied in order. Predictions of changes sent on the dropped
    * transport are dropped (the snapshot shows whatever the server kept) and reported through
    * `opts.onIntentsLost(true)`; offline-queued changes are then sent. When the snapshot cannot be
-   * loaded nothing is dropped or reported. A second gap that arrives during the load triggers
+   * loaded nothing is dropped or reported, and the gap mark and the sent-change set stay, so the
+   * next completed resync loads again. A second gap that arrives during the load triggers
    * another pass.
    * @example
    * ```
@@ -1080,6 +1081,7 @@ export class WorldSession {
   async #reloadWorldState(): Promise<void> {
     if (this.#heldEvents || this.world === null) return;
     let reloaded = false;
+    let failed = false;
     do {
       this.#replayGap = false;
       this.#heldEvents = [];
@@ -1088,6 +1090,7 @@ export class WorldSession {
         snapshot = await getWorldSnapshot(this.world);
       } catch (e) {
         this.#logger.warn("world snapshot reload failed; keeping the current view", e);
+        failed = true;
       }
       const held = this.#heldEvents;
       this.#heldEvents = null;
@@ -1107,7 +1110,9 @@ export class WorldSession {
         }
         this.#applyCommand(cmd, intentId);
       }
-    } while (this.#replayGap);
+    } while (this.#replayGap && !failed);
+    // Events were missed and the snapshot is not in hand: the next completed resync must reload.
+    if (failed) this.#replayGap = true;
     if (reloaded) {
       // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
       // event may have been skipped by the replay gap, so it can never be confirmed.
@@ -1120,7 +1125,7 @@ export class WorldSession {
       }
       if (dropped) this.opts.onIntentsLost?.(true);
     }
-    this.#sentWhenDropped.clear();
+    if (!failed) this.#sentWhenDropped.clear();
     this.#flushOfflineQueue();
   }
 

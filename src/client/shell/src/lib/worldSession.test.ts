@@ -904,7 +904,7 @@ test("a reload after a replay gap drops deleted documents, keeps events that arr
   expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-queued"))).toHaveLength(1);
 });
 
-test("when the snapshot cannot be loaded after a replay gap, nothing is undone or reported", async () => {
+test("when the snapshot cannot be loaded after a replay gap, nothing is undone or reported, and the next resync loads it", async () => {
   const h = await reconnectHarness();
   h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-unsure") }]);
 
@@ -916,6 +916,20 @@ test("when the snapshot cannot be loaded after a replay gap, nothing is undone o
   await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 1));
   await new Promise((r) => setTimeout(r, 20));
   expect(h.onIntentsLost).not.toHaveBeenCalled();
+  expect(h.client.get("tok-unsure")).toBeTruthy();
+
+  // A second drop and an ordinary replay: the missed events are still remembered, so the world
+  // loads again and the change the server saved is neither undone nor reported.
+  vi.mocked(getWorldSnapshot).mockResolvedValueOnce({ documents: [gapToken("tok-unsure")], seq: 1 });
+  const before = h.connectCount;
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(before + 1), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 2));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(h.onIntentsLost).not.toHaveBeenCalledWith(false);
   expect(h.client.get("tok-unsure")).toBeTruthy();
 });
 
