@@ -857,7 +857,7 @@ async function reconnectWithGap(h: Awaited<ReturnType<typeof reconnectHarness>>,
   h.handlers.onClose();
   await vi.waitFor(() => expect(h.connectCount).toBe(before + 1), { timeout: 2000 });
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: current }));
-  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: replayFrom, to_seq: current, source: "buffer" }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: replayFrom }));
 }
 
 test("a change the server saved stays on screen when the replay starts later than asked", async () => {
@@ -887,7 +887,7 @@ test("a reload after a replay gap drops deleted documents, keeps events that arr
   h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-queued") }]);
   await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 3 }));
-  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 4, to_seq: 3, source: "buffer" }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 4 }));
 
   let release!: (v: { documents: WireDocument[]; seq: number }) => void;
   vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((r) => (release = r)));

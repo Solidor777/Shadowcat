@@ -25,7 +25,7 @@ use crate::data::snapshot::StoredCommand;
 use crate::data::sqlite::SqliteRepository;
 use crate::data::DataError;
 use crate::scene::SceneEcs;
-use crate::ws::protocol::{ResyncSource, ServerMsg};
+use crate::ws::protocol::ServerMsg;
 use crate::ws::PingRateLimiter;
 
 mod placement;
@@ -3912,10 +3912,10 @@ impl Room {
         &self,
         repo: &dyn Repository,
         from_seq: i64,
-    ) -> Result<(Vec<RoomEvent>, ResyncSource), DataError> {
+    ) -> Result<Vec<RoomEvent>, DataError> {
         if let Some(hot) = self.ring.lock().await.range_from(from_seq) {
             self.stats.resyncs_hot.fetch_add(1, Ordering::Relaxed);
-            return Ok((hot, ResyncSource::Buffer));
+            return Ok(hot);
         }
         let cmds = repo.events_since(self.world_id, from_seq - 1).await?;
         self.stats.resyncs_cold.fetch_add(1, Ordering::Relaxed);
@@ -3923,7 +3923,7 @@ impl Room {
             .into_iter()
             .map(|stored| RoomEvent::Event(Arc::new(stored)))
             .collect();
-        Ok((frames, ResyncSource::Log))
+        Ok(frames)
     }
 
     /// Records `user_id`'s resync floor at this room's CURRENT `current_seq` — called on a

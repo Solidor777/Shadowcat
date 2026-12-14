@@ -12,4 +12,4 @@
  * assert_eq!(json, serde_json::json!("forbidden"));
  * ```
  */
-export type WsErrorCode = "world_not_found" | "bad_message" | "publish_failed" | "forbidden" | "internal";
+export type WsErrorCode = "world_not_found" | "bad_message" | "forbidden" | "internal";

@@ -3231,19 +3231,15 @@ async fn replay<S>(
 where
     S: Sink<Message> + Unpin,
 {
-    let (frames, source) = room.resync_range(repo, from_seq).await.map_err(|_| ())?;
+    let frames = room.resync_range(repo, from_seq).await.map_err(|_| ())?;
     let to_seq = frames
         .last()
         .and_then(|m| m.event_seq())
         .unwrap_or(from_seq - 1);
-    tracing::debug!(from_seq, to_seq, ?source, "resync served");
-    sink.send(text(&ServerMsg::ResyncBegin {
-        from_seq,
-        to_seq,
-        source,
-    }))
-    .await
-    .map_err(|_| ())?;
+    tracing::debug!(from_seq, to_seq, "resync served");
+    sink.send(text(&ServerMsg::ResyncBegin { from_seq }))
+        .await
+        .map_err(|_| ())?;
     // Replayed events are redacted per recipient, identically to live delivery.
     for f in &frames {
         send_room_event(sink, repo, room, ctx, world_defaults, f).await?;

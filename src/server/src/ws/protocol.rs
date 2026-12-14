@@ -814,26 +814,6 @@ pub enum ResourceOp {
     },
 }
 
-/// Which tier served a resync.
-///
-/// # Examples
-///
-/// ```
-/// use shadowcat::ws::protocol::ResyncSource;
-///
-/// let json = serde_json::to_value(ResyncSource::Buffer).unwrap();
-/// assert_eq!(json, serde_json::json!("buffer"));
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../types/generated/")]
-#[serde(rename_all = "snake_case")]
-pub enum ResyncSource {
-    /// Served from the room's in-memory ring buffer.
-    Buffer,
-    /// Served from the persisted `world_events` log.
-    Log,
-}
-
 /// Error categories surfaced over the socket.
 ///
 /// # Examples
@@ -852,8 +832,6 @@ pub enum WsErrorCode {
     WorldNotFound,
     /// The frame failed to parse/validate.
     BadMessage,
-    /// The write path failed to apply a publish.
-    PublishFailed,
     /// The caller lacks the required authority.
     Forbidden,
     /// Unexpected server-side failure (details logged, never echoed).
@@ -1407,10 +1385,6 @@ pub enum ServerMsg {
         /// resync floor, in which case the replay leaves a gap the client must
         /// close by reloading current state.
         from_seq: i64,
-        /// Last seq the replay will deliver.
-        to_seq: i64,
-        /// Which tier serves the replay.
-        source: ResyncSource,
     },
     /// Closes a resync replay range; live delivery resumes after this.
     ResyncEnd {

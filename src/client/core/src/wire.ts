@@ -60,11 +60,9 @@ export const RejectReasonSchema = z.enum([
 export const PathErrorReasonSchema = z.enum(["unreachable", "invalid", "exceeded"]);
 /** Why a pathfind failed, as the server reports it on a `path_error` frame. */
 export type WirePathErrorReason = z.infer<typeof PathErrorReasonSchema>;
-export const ResyncSourceSchema = z.enum(["buffer", "log"]);
 export const WsErrorCodeSchema = z.enum([
   "world_not_found",
   "bad_message",
-  "publish_failed",
   "forbidden",
   "internal",
 ]);
@@ -920,10 +918,6 @@ export type ServerMsg =
        * `from_seq`; higher when the server raised it to the user's resync floor, in which case the
        * replay leaves a gap the client must close by reloading current state. */
       from_seq: number;
-      /** Last seq the replay will deliver. */
-      to_seq: number;
-      /** Which tier serves the replay. */
-      source: z.infer<typeof ResyncSourceSchema>;
     }
   | {
       /** Closes a resync replay range; live delivery resumes after this. */
@@ -1429,8 +1423,6 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("resync_begin"),
     from_seq: int,
-    to_seq: int,
-    source: ResyncSourceSchema,
   }),
   z.object({ type: z.literal("resync_end"), current_seq: int }),
   z.object({

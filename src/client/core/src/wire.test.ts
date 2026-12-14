@@ -8,7 +8,6 @@ import {
   WorldRoleSchema,
   RejectReasonSchema,
   PathErrorReasonSchema,
-  ResyncSourceSchema,
   WsErrorCodeSchema,
   SendMessageSchema,
   PathfindSchema,
@@ -100,11 +99,6 @@ describe("wire drift guard — enums", () => {
     expectTypeOf<
       z.infer<typeof PathErrorReasonSchema>
     >().toEqualTypeOf<Ts.PathErrorReason>();
-  });
-  it("ResyncSource", () => {
-    expectTypeOf<
-      z.infer<typeof ResyncSourceSchema>
-    >().toEqualTypeOf<Ts.ResyncSource>();
   });
   it("WsErrorCode", () => {
     expectTypeOf<
@@ -669,7 +663,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       command: { seq: 1, world_id: "w", author: "a", ts: 0, ops: [] },
     },
     reject: { type: "reject", intent_id: "i1", reason: "forbidden", detail: null },
-    resync_begin: { type: "resync_begin", from_seq: 0, to_seq: 0, source: "buffer" },
+    resync_begin: { type: "resync_begin", from_seq: 0 },
     resync_end: { type: "resync_end", current_seq: 0 },
     time_pong: { type: "time_pong", client_t0: 0, server_t: 0 },
     ping: { type: "ping" },

@@ -144,15 +144,13 @@ fn client_hello_round_trips_and_is_tagged() {
 
 #[test]
 fn server_event_and_resync_round_trip() {
-    let begin = ServerMsg::ResyncBegin {
-        from_seq: 2,
-        to_seq: 5,
-        source: ResyncSource::Buffer,
-    };
-    let s = serde_json::to_string(&begin).unwrap();
-    assert!(s.contains("\"type\":\"resync_begin\""));
-    assert!(s.contains("\"source\":\"buffer\""));
-    let _back: ServerMsg = serde_json::from_str(&s).unwrap();
+    let begin = ServerMsg::ResyncBegin { from_seq: 2 };
+    assert_eq!(
+        serde_json::to_value(&begin).unwrap(),
+        serde_json::json!({"type": "resync_begin", "from_seq": 2})
+    );
+    let _back: ServerMsg =
+        serde_json::from_value(serde_json::json!({"type": "resync_begin", "from_seq": 2})).unwrap();
 }
 
 #[test]

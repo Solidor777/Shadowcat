@@ -91,7 +91,7 @@ async fn delivered(
 ) -> Vec<(i64, String, String)> {
     let reg = crate::ws::room::RoomRegistry::new();
     let room = reg.get_or_create(repo, world).await.unwrap().unwrap();
-    let (frames, _src) = room.resync_range(repo, from_seq).await.unwrap();
+    let frames = room.resync_range(repo, from_seq).await.unwrap();
     let defaults = WorldCapDefaults::default();
     let mut sink = CollectingSink(Vec::new());
     for f in &frames {

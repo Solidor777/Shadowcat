@@ -72,7 +72,7 @@ Every `ServerMsg` variant:
 | `welcome` | Session bootstrap: world, `current_seq`, versions, grants, role, `role_capabilities`, contract/schema declarations, and `online_users` (the members with a live connection in the world, your own included) |
 | `event` | One sequenced, per-recipient-filtered command (ops batch). `author` says whose command it is. Its `intent_id` is the causing intent's id for the author and null for everyone else |
 | `reject` | Your intent was refused; carries `intent_id` + reason — roll back the prediction |
-| `resync_begin` | Replay window opens (`from_seq`..`to_seq`, with source) |
+| `resync_begin` | Replay window opens; `from_seq` is the first seq replayed |
 | `resync_end` | Replay window closed; `current_seq` is authoritative again |
 | `time_pong` | Answer to `time_ping`: echoes `client_t0` with `server_t` for clock offset |
 | `ping` | Server liveness probe; answer with `pong` |

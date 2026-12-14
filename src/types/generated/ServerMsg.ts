@@ -11,7 +11,6 @@ import type { PathErrorReason } from "./PathErrorReason";
 import type { PortalOfferOption } from "./PortalOfferOption";
 import type { PosSample } from "./PosSample";
 import type { RejectReason } from "./RejectReason";
-import type { ResyncSource } from "./ResyncSource";
 import type { RoleCapabilities } from "./RoleCapabilities";
 import type { SchemaDeclaration } from "./SchemaDeclaration";
 import type { SearchHit } from "./SearchHit";
@@ -118,15 +117,7 @@ detail: string | null, } | { "type": "resync_begin",
  * resync floor, in which case the replay leaves a gap the client must
  * close by reloading current state.
  */
-from_seq: bigint, 
-/**
- * Last seq the replay will deliver.
- */
-to_seq: bigint, 
-/**
- * Which tier serves the replay.
- */
-source: ResyncSource, } | { "type": "resync_end", 
+from_seq: bigint, } | { "type": "resync_end", 
 /**
  * The authoritative seq after replay; live delivery resumes here.
  */

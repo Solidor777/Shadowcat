@@ -258,9 +258,7 @@ export class MockServer {
 
   /** Replays the resync log from `fromSeq` to `conn`: a `resync_begin` frame,
    * one `event` frame per logged command at or after `fromSeq`, then a
-   * `resync_end` frame carrying the server's current `seq`. When no logged
-   * command matches (`fromSeq` already caught up), `resync_begin.to_seq` is
-   * `fromSeq - 1` — an empty replay window, mirroring an up-to-date resync.
+   * `resync_end` frame carrying the server's current `seq`.
    * Not exported — folded into `onClientMessage`'s public surface.
    * @param conn The requesting connection.
    * @param fromSeq The first seq the client wants replayed.
@@ -273,12 +271,9 @@ export class MockServer {
    */
   private handleResync(conn: Conn, fromSeq: number): void {
     const events = this.log.filter((c) => c.seq >= fromSeq);
-    const toSeq = events.length ? events[events.length - 1].seq : fromSeq - 1;
     this.sendTo(conn, {
       type: "resync_begin",
       from_seq: fromSeq,
-      to_seq: toSeq,
-      source: "log",
     });
     for (const c of events) {
       this.sendTo(conn, this.eventFrame(conn, c));

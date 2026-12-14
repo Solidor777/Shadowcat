@@ -4521,7 +4521,7 @@ async fn e2e_replay_redacts_a_field_that_was_gm_only_at_commit_after_the_overrid
 
     let reg = crate::ws::room::RoomRegistry::new();
     let room = reg.get_or_create(&repo, w.id).await.unwrap().unwrap();
-    let (frames, _src) = room.resync_range(&repo, 1).await.unwrap();
+    let frames = room.resync_range(&repo, 1).await.unwrap();
     let player_ctx = PermissionContext {
         user_id: player,
         world_role: WorldRole::Player,

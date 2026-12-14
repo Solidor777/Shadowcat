@@ -1606,8 +1606,7 @@ async fn resync_hot_then_cold_tiers() {
     } // seq 1,2,3
 
     // hot: from_seq 2 resident in buffer
-    let (hot, src) = room.resync_range(&repo, 2).await.unwrap();
-    assert_eq!(src, ResyncSource::Buffer);
+    let hot = room.resync_range(&repo, 2).await.unwrap();
     assert_eq!(
         hot.iter()
             .map(|m| m.event_seq().unwrap())
