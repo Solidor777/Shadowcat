@@ -3,7 +3,7 @@
 ## Purpose
 
 The Audio panel: per-device channel gain/mute sliders, the GM-only "now playing" transport
-(pause/resume/stop/next/prev/seek, plus stop-all), and the playlists list with live search,
+(pause/resume/stop/next/prev/seek and a per-track volume slider, plus stop-all), and the playlists list with live search,
 per-row Play, Create/Delete, and open-sheet.
 
 ## Contributions
@@ -18,6 +18,8 @@ per-row Play, Create/Delete, and open-sheet.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
+- The per-track volume slider sends `set_gain` when released, like seek, and follows the stored
+  `PlayingTrack.gain` when another GM changes it; a player has no such slider.
 - Delete is gated by `ctx.canDelete(doc)`, Create by `ctx.canCreate(PLAYLIST_DOC_TYPE)` — never
   `doc.owner === ctx.selfId`.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: [PLAYLIST_DOC_TYPE] })` — the one

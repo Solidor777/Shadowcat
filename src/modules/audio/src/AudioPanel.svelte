@@ -326,6 +326,17 @@
             onchange={(e) =>
               playOp({ type: "seek", id: p.id, position_ms: Math.round(Number((e.currentTarget as HTMLInputElement).value) * 1000) })}
           />
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            data-testid="playing-gain"
+            aria-label={t("audio.trackGain")}
+            value={gainToSliderPosition(p.gain)}
+            onchange={(e) =>
+              playOp({ type: "set_gain", id: p.id, gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
+          />
         {/if}
       </li>
     {/each}

@@ -9,6 +9,7 @@ import {
   type WireDocument,
 } from "@shadowcat/core";
 import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { gainToSliderPosition, sliderPositionToGain } from "@shadowcat/audio";
 import AudioPanel from "./AudioPanel.svelte";
 
 /** The asset id the playing-track naming test plays. */
@@ -252,6 +253,28 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "seek", id: "e1", position_ms: 30_000 });
     await fireEvent.click(screen.getByTestId("stop-all"));
     expect(audio.transport).toHaveBeenCalledWith({ type: "stop_all" });
+  });
+
+  it("the volume slider of a playing track sends set_gain on release, for a GM only, and follows another GM's change", async () => {
+    const audio = audioFixture();
+    const documents = storeWith(audioStateDoc([track("t1", { gain: 0.5 })]));
+    const { unmount } = render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio }) });
+    const slider = screen.getByTestId("playing-gain") as HTMLInputElement;
+    expect(slider.getAttribute("aria-label")).toBe("audio.trackGain");
+    expect(Number(slider.value)).toBeCloseTo(gainToSliderPosition(0.5));
+    await fireEvent.change(slider, { target: { value: "0.5" } });
+    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
+    documents.applyCommand({
+      seq: 2,
+      world_id: "w1",
+      author: "u",
+      ts: 0,
+      ops: [{ op: "update", doc_id: "as1", changes: [{ path: "/engine/playing/0/gain", old: 0.5, new: 1 }] }],
+    });
+    await waitFor(() => expect(Number((screen.getByTestId("playing-gain") as HTMLInputElement).value)).toBeCloseTo(1));
+    unmount();
+    render(AudioPanel, { context: setAppContextForTest({ role: "player", documents, audio }) });
+    expect(screen.queryByTestId("playing-gain")).toBeNull();
   });
 
   it("live search sends docTypes: [playlist] and create dispatches a playlist document then opens its sheet", async () => {

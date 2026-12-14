@@ -51,6 +51,8 @@
   // Placeholder until the effect below reads the controller's monitor; `OsMonitorSource` starts in
   // "connecting" and the effect runs before the first paint.
   let osStatus = $state<OsMonitorStatus>("connecting");
+  /** The monitor's own sentence for why it is unsupported; `null` when it gave none. */
+  let osReason = $state<string | null>(null);
   let micDenial = $state<MicVadDenialReason | null>(null);
   let watchListText = $state(prefs.watchList.join(", "));
 
@@ -71,7 +73,11 @@
   $effect(() => {
     const monitor = controller.osMonitor;
     osStatus = monitor.getStatus();
-    return monitor.onStatusChange((s) => (osStatus = s));
+    osReason = monitor.reason;
+    return monitor.onStatusChange((s) => {
+      osStatus = s;
+      osReason = monitor.reason;
+    });
   });
 
   /**
@@ -217,6 +223,9 @@
       />
     </label>
     <p aria-live="polite">{t(`ducking.osSource.status.${osStatus}`)}</p>
+    {#if osStatus === "unsupported" && osReason}
+      <p class="hint" data-testid="os-monitor-reason">{osReason}</p>
+    {/if}
     {#if osStatus !== "connected" && osStatus !== "unsupported" && window.location.protocol === "https:"}
       <p class="hint">{t("ducking.osSource.httpsHint")}</p>
     {/if}

@@ -19,7 +19,7 @@ push-to-duck key. This milestone never touches gain nodes itself.
 
 - `DuckingSettings.svelte` — master enable, per-source enable + sensitivity/threshold, duck
   depth, the OS monitor's port + a copyable command line (including `--allow-origin` for the
-  page's own origin), live connection status, and the watched-process list editor (a LIVE
+  page's own origin), live connection status (with the monitor's own reason under it when the OS is unsupported, read from `OsMonitorSource.reason`), and the watched-process list editor (a LIVE
   editor: changes send the running monitor a `watch` frame without a restart).
 - `keySource.ts` (`KeySource`) — held-key push-to-duck, ignoring editable targets.
 - `micVad.ts` (`VadEngine`, `MicVadSource`) + `vad.worklet.ts` (`VadProcessor`) — an

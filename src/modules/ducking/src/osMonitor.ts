@@ -96,6 +96,9 @@ export class OsMonitorSource {
   private started = false;
   /** The current connection status (the value `getStatus()` returns). */
   private status: OsMonitorStatus = "connecting";
+  /** The `reason` of the last `hello` frame, or `null` when it carried none; cleared on every
+   * reconnect. The status listeners fire after it is set. */
+  reason: string | null = null;
   /** Subscribers registered via `onStatusChange`. */
   private readonly statusListeners = new Set<(status: OsMonitorStatus) => void>();
 
@@ -264,6 +267,7 @@ export class OsMonitorSource {
   private connect(): void {
     if (!this.started) return;
     const generation = ++this.connectionGeneration;
+    this.reason = null;
     const socket = this.createSocket(`ws://127.0.0.1:${this.port}/levels`);
     this.socket = socket;
     socket.onopen = () => {
@@ -307,6 +311,7 @@ export class OsMonitorSource {
       return;
     }
     if (isHelloFrame(parsed)) {
+      this.reason = parsed.reason ?? null;
       this.setStatus(parsed.supported ? "connected" : "unsupported");
       return;
     }

@@ -227,6 +227,18 @@ describe("DuckingSettings", () => {
     controller.dispose();
   });
 
+  it("shows the monitor's own reason under the status line when unsupported, and none when supported", async () => {
+    const controller = newController(DEFAULT_DUCKING_PREFERENCES);
+    const context = setAppContextForTest({ audio: audioFixture() });
+    render(DuckingSettings, { props: { controller }, context });
+    const monitor = controller.osMonitor as unknown as { handleMessage(raw: string): void };
+    monitor.handleMessage(JSON.stringify({ type: "hello", os: "linux", supported: false, reason: "needs PipeWire" }));
+    await waitFor(() => expect(screen.getByText("needs PipeWire")).toBeTruthy());
+    monitor.handleMessage(JSON.stringify({ type: "hello", os: "linux", supported: true }));
+    await waitFor(() => expect(screen.queryByText("needs PipeWire")).toBeNull());
+    controller.dispose();
+  });
+
   it("shows the loopback-ws hint on an https page while the OS monitor is not connected, never on http", async () => {
     const controller = newController(DEFAULT_DUCKING_PREFERENCES);
     const context = setAppContextForTest({ audio: audioFixture() });

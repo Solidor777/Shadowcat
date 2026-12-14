@@ -73,6 +73,36 @@ describe("OsMonitorSource", () => {
     source.stop();
   });
 
+  it("keeps the hello frame's reason before notifying, and clears it on reconnect", () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const source = new OsMonitorSource({
+      port: 31998,
+      watch: [],
+      logger,
+      createSocket: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s as unknown as WebSocket;
+      },
+    });
+    const seen: (string | null)[] = [];
+    source.onStatusChange(() => seen.push(source.reason));
+    expect(source.reason).toBeNull();
+    source.start();
+    sockets[0].open();
+    sockets[0].message({ type: "hello", os: "linux", supported: false, reason: "needs PipeWire" });
+    expect(source.reason).toBe("needs PipeWire");
+    expect(seen).toEqual(["needs PipeWire"]);
+    sockets[0].fireClose();
+    vi.advanceTimersByTime(500);
+    expect(source.reason).toBeNull();
+    sockets[1].open();
+    sockets[1].message({ type: "hello", os: "linux", supported: true });
+    expect(source.reason).toBeNull();
+    source.stop();
+  });
+
   it("sets demand 1 when a session's peak exceeds threshold, with hangover on drop", () => {
     vi.useFakeTimers();
     let socket!: FakeSocket;

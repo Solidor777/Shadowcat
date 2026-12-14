@@ -1455,6 +1455,7 @@ export const en: Messages = {
   "audio.next": "Next",
   "audio.prev": "Previous",
   "audio.seek": "Seek",
+  "audio.trackGain": "Volume",
   "audio.stopAll": "Stop all",
   "audio.playlists": "Playlists",
   "audio.search": "Search playlists",
