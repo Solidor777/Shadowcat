@@ -30,7 +30,7 @@ type Edits = Map<string, Edit[]>;
  * registry (`resource-registry`, `light-gradation`, `vision-modes`) or the per-scene overrides
  * (`scenes`). `resetSection` resets the keys of one page; export and import cover every key. */
 export const PAGE_KEYS: Readonly<Record<string, readonly string[]>> = {
-  movement: ["scene.movementRestriction", "scene.movementModel", "pathfinding.diagonalRule", "animation.speedCellsPerSec", "animation.easing"],
+  movement: ["scene.movementRestriction", "scene.movementModel", "scene.partialCellLeniency", "pathfinding.diagonalRule", "animation.speedCellsPerSec", "animation.easing"],
   tokens: [
     "scene.autoRotateTokens",
     "scene.facingVision",
@@ -72,7 +72,7 @@ const AUDIO_KEYS: readonly string[] = ["spatial", "occlusion", "throughWallGain"
 const CHAT_KEYS: readonly string[] = ["markdown", "html", "images", "hyperlinks", "emails", "link_previews", "blind_visible_to_players", "blind_visible_to_actor_owner"];
 
 /** The chat keys the chat page has a reset control for. */
-const CHAT_RESET_KEYS: readonly string[] = ["link_previews", "hyperlinks", "images", "blind_visible_to_players", "blind_visible_to_actor_owner"];
+const CHAT_RESET_KEYS: readonly string[] = ["markdown", "html", "emails", "link_previews", "hyperlinks", "images", "blind_visible_to_players", "blind_visible_to_actor_owner"];
 
 /** The `DiceSettingsEngine` keys. */
 const DICE_KEYS: readonly string[] = ["mode", "direction", "sound", "channel_overrides"];

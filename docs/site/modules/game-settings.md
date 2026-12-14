@@ -54,7 +54,10 @@ Server admin values (such as port forwarding) are not part of the file.
 - Reads/writes engine config-docs (world-settings, vision, lighting); the
   scene-browser's "Configure" deep-links into this panel's per-scene section
   via `ctx.sceneSelection`.
-- Also edits the world's `chat-settings` singleton: `hyperlinks`,
+- The Movement page has a "Partial cells" switch (`scene.partialCellLeniency`, on by
+  default): a token may enter a cell its player sees only in part.
+- Also edits the world's `chat-settings` singleton: `markdown`, `html`,
+  `hyperlinks`, `emails` ("Email links": allows `mailto:` links, needs Links),
   `link_previews`, and `images` ("Images: asset links and server-fetched
   copies of linked images; never hotlinked" — reflects that an image segment
   is always server-resolved, never a raw hotlinked external URL).

@@ -25,9 +25,15 @@ function renderCategory(over: Partial<ChatSettingsEngine> = {}) {
 }
 
 describe("ChatSettings", () => {
+  it.each([["markdown", "Markdown"], ["html", "HTML"], ["emails", "Email links"]])("the %s switch writes true at its engine field", async (field) => {
+    const set = renderCategory();
+    await fireEvent.click(screen.getByLabelText("gameSettings.chat." + field));
+    expect(set).toHaveBeenCalledWith("chat1", "/engine/" + field, null, true);
+  });
+
   it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(5);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(8);
     expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });
