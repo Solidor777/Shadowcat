@@ -66,6 +66,8 @@ const initiativeTracker: Module = {
   // #endregion manifest
   // #region register
   register(ctx) {
+    // The hook must be defined before it is emitted; an emit on an undefined hook is dropped.
+    ctx.hooks.defineHook("example-initiative-tracker:scene-click", { version: "1.0.0", kind: "info" });
     ctx.i18n.addMessages("en", {
       "example-initiative-tracker.panelLabel": "Initiative",
       "example-initiative-tracker.toolLabel": "Mark point",

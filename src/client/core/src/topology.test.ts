@@ -32,6 +32,12 @@ describe("reconcileTopology", () => {
     expect(l.warn).not.toHaveBeenCalled();
   });
 
+  it("an empty server list warns about nothing", () => {
+    const l = logger();
+    reconcileTopology([decl("a")], [], l);
+    expect(l.warn).not.toHaveBeenCalled();
+  });
+
   it("warns for a module loaded locally but absent from the world topology", () => {
     const l = logger();
     reconcileTopology([decl("a"), decl("x")], [decl("a")], l);

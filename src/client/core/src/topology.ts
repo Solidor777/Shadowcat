@@ -10,7 +10,8 @@ import type { WireContractDeclaration } from "./wire";
  * Reconciliation of the client's loaded module topology against the
  * server-broadcast world topology, keyed by `module_id`. Warn-only — the
  * client renders from its own resolution; the server copy is the consistency
- * authority. Presence mismatches are reported for modules on exactly one
+ * authority. An empty `remote` means the server publishes no topology and warns about nothing.
+ * Presence mismatches are reported for modules on exactly one
  * side; for a `module_id` present on both sides, `version`, `provides`
  * (contract id set AND per-contract `cardinality`), and `requires` (contract
  * id set) are each compared and any mismatch is warned individually.
@@ -29,6 +30,10 @@ export function reconcileTopology(
   remote: WireContractDeclaration[],
   logger: Logger,
 ): void {
+  // An empty server list means the server publishes no topology, not that every module is absent.
+  if (remote.length === 0) {
+    return;
+  }
   const localById = new Map(local.map((d) => [d.module_id, d]));
   const remoteById = new Map(remote.map((d) => [d.module_id, d]));
   for (const id of localById.keys()) {
