@@ -14,6 +14,7 @@ fn event(seq: i64, ts: i64) -> RoomEvent {
             per_op: vec![],
             world_gm_at_commit: std::collections::HashMap::new(),
         },
+        intent_id: None,
     }))
 }
 

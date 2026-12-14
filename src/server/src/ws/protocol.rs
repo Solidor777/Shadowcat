@@ -1377,14 +1377,14 @@ pub enum ServerMsg {
         online_users: Vec<Uuid>,
     },
     /// A sequenced broadcast carrying the authoritative command. `intent_id` is
-    /// the originator's correlation token; it is `None` on the shared broadcast
-    /// (an originator confirms its own write by receiving this echo of its
-    /// authored command), and `Some` when the write was made under an
-    /// intent id, correlating this Event back to that specific intent.
+    /// the id of the intent that caused the command, sent only to the command's
+    /// author (live and on replay) so the author's client confirms exactly that
+    /// prediction. It is `None` for every other recipient and for a write no
+    /// client intent caused (chat, moves, combat, audio).
     Event {
         /// The committed, per-recipient-filtered command.
         command: Command,
-        /// Originator's correlation token; `None` on the shared broadcast.
+        /// The causing intent's id for the command's author; `None` otherwise.
         intent_id: Option<Uuid>,
     },
     /// An `Intent` the write path refused, addressed to its originator only.

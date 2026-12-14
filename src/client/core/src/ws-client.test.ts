@@ -114,6 +114,51 @@ describe("WsClient", () => {
     expect(seen).toEqual([{ uuid: "a1", op: "replaced", version: 3 }]);
   });
 
+  it("passes an event's intent id to onCommand", async () => {
+    const seen: Array<string | null> = [];
+    let push!: (frame: ServerMsg) => void;
+    const connect: Connect = (handlers) => {
+      push = (frame) => handlers.onMessage(JSON.stringify(frame));
+      return Promise.resolve({ send: () => {}, close: () => {} });
+    };
+    const client = new WsClient({
+      world: "w1",
+      connect,
+      handlers: { onCommand: (_c, intentId) => seen.push(intentId) },
+    });
+    await client.start();
+    const command = (seq: number) => ({ seq, world_id: "w1", author: "u1", ts: 0, ops: [] });
+    push({ type: "event", command: command(1), intent_id: "i9" });
+    push({ type: "event", command: command(2), intent_id: null });
+    await flush();
+    expect(seen).toEqual(["i9", null]);
+  });
+
+  it("onDisconnected fires when the live transport closes and not for a replaced one", async () => {
+    const opened: Array<{ onClose: () => void }> = [];
+    const connect: Connect = (handlers) => {
+      opened.push(handlers);
+      return Promise.resolve({ send: () => {}, close: () => {} });
+    };
+    const onDisconnected = vi.fn();
+    const client = new WsClient({
+      world: "w1",
+      connect,
+      handlers: { onCommand: () => {}, onDisconnected },
+      sleep: () => Promise.resolve(),
+    });
+    await client.start();
+    opened[0].onClose();
+    expect(onDisconnected).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => opened.length === 2);
+    opened[0].onClose(); // the replaced transport's late close
+    expect(onDisconnected).toHaveBeenCalledTimes(1);
+    opened[1].onClose();
+    expect(onDisconnected).toHaveBeenCalledTimes(2);
+    client.stop();
+  });
+
   it("evicted frame stops the client (no reconnect) and fires onEvicted", async () => {
     let push!: (frame: ServerMsg) => void;
     let opens = 0;

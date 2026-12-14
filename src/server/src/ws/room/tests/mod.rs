@@ -61,16 +61,17 @@ impl Repository for DeleteMidHydration<'_> {
     ) -> Result<crate::data::snapshot::StoredCommand, DataError> {
         self.inner.apply_command(cmd).await
     }
-    async fn apply_intent(
+    async fn apply_correlated_intent(
         &self,
         ctx: &crate::data::membership::PermissionContext,
         world_id: Uuid,
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
+        intent_id: Option<Uuid>,
     ) -> Result<crate::data::snapshot::StoredCommand, DataError> {
         self.inner
-            .apply_intent(ctx, world_id, ops, ts, origin)
+            .apply_correlated_intent(ctx, world_id, ops, ts, origin, intent_id)
             .await
     }
     async fn get_document(&self, id: Uuid) -> Result<Option<Document>, DataError> {
@@ -1854,7 +1855,7 @@ async fn commit_ops_writes_and_broadcasts_without_gating() {
     // Invariant: commit_ops_locked MUST NOT re-acquire publish_guard (deadlock).
     let _guard = room.publish_guard.lock().await;
     let cmd = room
-        .commit_ops_locked(&repo, &ctx, vec![op], 10, WriteOrigin::Client)
+        .commit_ops_locked(&repo, &ctx, vec![op], 10, WriteOrigin::Client, None)
         .await
         .unwrap();
     drop(_guard);
@@ -3794,6 +3795,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
                 }],
                 1,
                 WriteOrigin::Client,
+                None,
             )
             .await
             .unwrap_err();
@@ -3828,6 +3830,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
                 }],
                 2,
                 WriteOrigin::Client,
+                None,
             )
             .await
             .unwrap_err();
@@ -3866,6 +3869,7 @@ async fn commit_ops_locked_auto_disables_exactly_at_the_fault_limit() {
             }],
             3,
             WriteOrigin::Client,
+            None,
         )
         .await
         .expect("a disabled validator no longer runs");

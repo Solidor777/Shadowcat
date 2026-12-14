@@ -5,9 +5,12 @@
 //   pending — intents applied locally but not yet confirmed/rejected.
 //   view    — base with all pending ops applied, in order (what callers read).
 //
-// applyIntent predicts locally (push pending, rebuild view). A command authored
-// by us confirms the oldest pending intent (FIFO) — its effect is now in base,
-// so it leaves pending. A reject simply drops the pending entry. Rollback is
+// applyIntent predicts locally (push pending, rebuild view). An event the server
+// sends back with the id of a pending intent (it carries the id only to the
+// author of the command) confirms exactly that intent — its effect is now in
+// base, so it leaves pending. An event with no id (another user's, or one no
+// intent of ours caused, such as a chat send or a token move) leaves every
+// pending intent alone. A reject simply drops the pending entry. Rollback is
 // therefore "recompute view from base + remaining pending"; no inverse ops are
 // needed on the client (a reversible operation representation backs server-side
 // rollback / undo, not this local prediction). The server stays authoritative:
@@ -16,7 +19,7 @@ import { applyOperation, type Listener, type ReadableDocuments } from "./store";
 import type { WireCommand, WireDocument, WireOperation } from "./wire";
 import { silentLogger, type Logger } from "./logger";
 
-/** One unconfirmed local prediction, queued FIFO awaiting its authored echo or a reject. */
+/** One unconfirmed local prediction, queued awaiting the event that carries its id, or a reject. */
 interface Pending {
   /** The id the matching Intent frame was sent under. */
   intentId: string;
@@ -36,7 +39,7 @@ interface Pending {
  * ```ts
  * import { OptimisticClient } from "@shadowcat/core";
  *
- * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+ * const client = new OptimisticClient();
  * client.query("actor"); // []
  * ```
  */
@@ -52,41 +55,40 @@ export class OptimisticClient implements ReadableDocuments {
   /** The highest confirmed-seq applied to `base`; never advanced by a pending prediction. */
   appliedSeq = 0;
 
-  /** `self` is the actor id used to recognize our own authored echoes.
-   * @param self The connection's own user/actor id — matched against `WireCommand.author`
-   * to recognize our own authored echoes and confirm the oldest pending intent.
+  /** Creates an empty client.
    * @param logger Diagnostic sink for a dropped optimistic intent; defaults to `silentLogger`.
    * @example
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * ```
    */
-  constructor(
-    private readonly self: string,
-    private readonly logger: Logger = silentLogger,
-  ) {}
+  constructor(private readonly logger: Logger = silentLogger) {}
 
   /** Apply an authoritative command (wire `WsClient.onCommand` to this).
    * @param cmd An authoritative, server-sequenced command.
+   * @param intentId The id of the pending intent that caused `cmd`, as the server sent it with the
+   * event; `null` when no intent of ours did. Removes only the pending entry with this id.
    * @example
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    * import type { WireCommand } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * declare const cmd: WireCommand;
-   * client.applyCommand(cmd);
+   * client.applyCommand(cmd, null);
    * ```
    */
-  applyCommand(cmd: WireCommand): void {
+  applyCommand(cmd: WireCommand, intentId: string | null): void {
     for (const op of cmd.ops) applyOperation(this.base, op);
     this.appliedSeq = cmd.seq;
-    // Our own authored echo confirms the oldest outstanding intent (FIFO):
-    // its effect is now in base, so drop the prediction.
-    if (cmd.author === this.self && this.pending.length > 0) {
-      this.pending.shift();
+    // The event names the intent that caused it, so confirm exactly that one: its effect is now
+    // in base, so drop the prediction. An id that is no longer pending (already rejected, or
+    // undone after a reconnect) matches nothing.
+    if (intentId !== null) {
+      const i = this.pending.findIndex((p) => p.intentId === intentId);
+      if (i >= 0) this.pending.splice(i, 1);
     }
     this.rebuildView();
   }
@@ -103,7 +105,7 @@ export class OptimisticClient implements ReadableDocuments {
    * import { OptimisticClient } from "@shadowcat/core";
    * import type { WireDocument } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * declare const documents: WireDocument[];
    * client.seedDocuments(documents);
    * ```
@@ -119,7 +121,7 @@ export class OptimisticClient implements ReadableDocuments {
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * client.reject("intent-1"); // no-op if intentId isn't (or is no longer) pending
    * ```
    */
@@ -141,7 +143,7 @@ export class OptimisticClient implements ReadableDocuments {
    * import { OptimisticClient } from "@shadowcat/core";
    * import type { WireOperation } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * declare const ops: WireOperation[];
    * client.applyIntent("intent-1", ops);
    * ```
@@ -152,12 +154,12 @@ export class OptimisticClient implements ReadableDocuments {
   }
 
   /** Outstanding (unconfirmed) intent ids, oldest first.
-   * @returns The pending intent ids in FIFO confirm/reject order.
+   * @returns The pending intent ids, oldest first.
    * @example
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * client.pendingIntents(); // []
    * ```
    */
@@ -172,7 +174,7 @@ export class OptimisticClient implements ReadableDocuments {
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * client.get("00000000-0000-0000-0000-000000000001"); // undefined until applyCommand/applyIntent creates it
    * ```
    */
@@ -187,7 +189,7 @@ export class OptimisticClient implements ReadableDocuments {
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * client.query("actor"); // []
    * ```
    */
@@ -201,7 +203,7 @@ export class OptimisticClient implements ReadableDocuments {
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * client.snapshot(); // []
    * ```
    */
@@ -216,7 +218,7 @@ export class OptimisticClient implements ReadableDocuments {
    * ```ts
    * import { OptimisticClient } from "@shadowcat/core";
    *
-   * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+   * const client = new OptimisticClient();
    * const unsubscribe = client.subscribe(() => console.log("view changed"));
    * unsubscribe();
    * ```

@@ -854,7 +854,7 @@ test("setDraggingToken makes a moved token snap instead of tween", () => {
 });
 
 test("renders documents from an optimistic source (predicted, unconfirmed)", () => {
-  const oc = new OptimisticClient("u1");
+  const oc = new OptimisticClient();
   const backend = new MockBackend();
   const engine = new RenderEngine({ store: oc, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100 } });
   engine.start();

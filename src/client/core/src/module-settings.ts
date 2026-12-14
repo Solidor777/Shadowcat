@@ -38,7 +38,7 @@ export function pointerToken(token: string): string {
  * ```ts
  * import { OptimisticClient, readWorldModuleSettings } from "@shadowcat/core";
  *
- * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+ * const client = new OptimisticClient();
  * readWorldModuleSettings(client, "example-module"); // {}
  * ```
  */
@@ -64,7 +64,7 @@ export function readWorldModuleSettings(
  * ```ts
  * import { OptimisticClient, buildWorldModuleSettingsUpdate } from "@shadowcat/core";
  *
- * const client = new OptimisticClient("00000000-0000-0000-0000-000000000001");
+ * const client = new OptimisticClient();
  * try {
  *   buildWorldModuleSettingsUpdate(client, "example-module", { volume: 3 });
  * } catch {

@@ -154,6 +154,10 @@ export interface WorldSessionOpts {
    * by the time this fires. The shell surfaces it as a toast; a headless caller (tests) may
    * leave it unset. */
   onReject?: (reason: RejectReason, detail: string | null) => void;
+  /** Called once after a resync that ended with changes the server never received: they were sent
+   * on a connection that closed before any reply, and the replay did not confirm them, so their
+   * predictions have been undone. The shell tells the user. */
+  onIntentsLost?: () => void;
   /** Called when an `audio_transport` op this connection sent was refused, with the server's
    * player-presentable reason (fire-and-forget frame — there is no correlated reply to
    * reject instead). The shell surfaces it as a toast. */
@@ -439,6 +443,10 @@ export class WorldSession {
     /** The operations predicted + queued as one intent. */
     ops: WireOperation[];
   }[] = [];
+  /** Ids of the intents that were pending and already sent when the transport last closed. The
+   * next resync either confirms them (their event names the id) or leaves them in the set, and
+   * `onResyncComplete` then undoes the ones still pending. */
+  #sentWhenDropped = new Set<string>();
   /** The optimistic (predicted) document view — the canvas render source, so a placed
    * or dragged document shows immediately. `store` stays the authoritative rollback base
    * (panels that want confirmed-only state read it).
@@ -847,7 +855,7 @@ export class WorldSession {
   constructor(private readonly opts: WorldSessionOpts) {
     this.shareRuler = new ShareRulerPreference(opts.selfId, typeof localStorage === "undefined" ? undefined : localStorage);
     this.#logger = opts.logger ?? consoleLogger();
-    this.#optimistic = new OptimisticClient(opts.selfId, this.#logger);
+    this.#optimistic = new OptimisticClient(this.#logger);
     this.#hooks = new HookBus(this.#logger);
     defineCombatHooks(this.#hooks);
     defineChatComposerHooks(this.#hooks);
@@ -946,13 +954,12 @@ export class WorldSession {
   }
 
   /** Predict `ops` optimistically and transmit them as one correlated Intent. The
-   * single `intent_id` ties the local prediction to the server echo/reject (FIFO
-   * confirm). ORDERING: `applyIntent` runs BEFORE `ws.send` on every path that
+   * single `intent_id` ties the local prediction to the server event that carries it, or to
+   * the reject. ORDERING: `applyIntent` runs BEFORE `ws.send` on every path that
    * predicts at all — the optimistic view is updated first, so a synchronous reader
    * observing the send has already seen the prediction, and a send that throws cannot
    * leave a transmitted-but-unpredicted op. While reconnecting (transport down but `running`), predict AND queue:
-   * every offline intent queues, so optimistic FIFO order equals the eventual send
-   * order and the confirm-correlation contract holds. A flush happens after resync
+   * every offline intent queues, so the eventual send order equals the prediction order. A flush happens after resync
    * (the optimistic view rebases onto authoritative state first). When stopped, drop
    * without an orphaned pending entry.
    * @param ops The operations to predict + transmit as one intent.
@@ -982,9 +989,31 @@ export class WorldSession {
       return true;
     }
     // Stopped (or no socket): no reconnect is coming, so drop without predicting —
-    // an orphaned pending entry would mis-correlate the next live echo.
+    // an orphaned pending entry would never be confirmed or rejected.
     this.#logger.warn("dropping intent: world session stopped");
     return false;
+  }
+
+  /** Undoes every intent that was sent on a transport that has since closed and is still
+   * pending after the resync (the replay did not confirm it), then reports it once through
+   * `opts.onIntentsLost`.
+   * @example
+   * ```
+   * // called from onResyncComplete; not part of the public API
+   * this.#undoLostIntents();
+   * ```
+   */
+  #undoLostIntents(): void {
+    if (this.#sentWhenDropped.size === 0) return;
+    const stillPending = new Set(this.#optimistic.pendingIntents());
+    let lost = false;
+    for (const id of this.#sentWhenDropped) {
+      if (!stillPending.has(id)) continue;
+      this.#optimistic.reject(id);
+      lost = true;
+    }
+    this.#sentWhenDropped.clear();
+    if (lost) this.opts.onIntentsLost?.();
   }
 
   /** Transmit intents queued while offline, in FIFO order. Called after a resync
@@ -1737,7 +1766,7 @@ export class WorldSession {
         // Feed both mirrors: the authoritative DocumentStore (exposed via
         // AppContext for document-reading panels) and the optimistic client
         // (base + pending view, given to modules as ctx.client).
-        onCommand: (cmd) => {
+        onCommand: (cmd, intentId) => {
           // Pre-scan cheaply: an ordinary token drag never touches a combat/combatant doc or
           // an embedded effect field, so it skips both the pre-image snapshot and the derive
           // call below entirely.
@@ -1750,7 +1779,7 @@ export class WorldSession {
             }
           }
           this.store.applyCommand(cmd);
-          this.#optimistic.applyCommand(cmd);
+          this.#optimistic.applyCommand(cmd, intentId);
           if (touches) {
             this.#combatEmitter.emit(deriveCombatHookEvents((id) => before.get(id), cmd, this.store));
           }
@@ -1765,7 +1794,19 @@ export class WorldSession {
         },
         // After resync, authoritative state is current and the optimistic view has
         // rebased; replay any intents queued while offline so they converge.
-        onResyncComplete: () => this.#flushOfflineQueue(),
+        onResyncComplete: () => {
+          this.#undoLostIntents();
+          this.#flushOfflineQueue();
+        },
+        // A change sent on the closed transport may never have reached the server. The ids
+        // are collected here, not at Welcome: a change sent between socket open and Welcome
+        // is on the new transport and still alive. Intents queued offline are not yet sent.
+        onDisconnected: () => {
+          const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+          for (const id of this.#optimistic.pendingIntents()) {
+            if (!queued.has(id)) this.#sentWhenDropped.add(id);
+          }
+        },
         onError: (e) => this.#logger.error("world session ws error", e),
         onEvicted: () => this.opts.onEvicted?.(),
         onJoinRefused: (code) => this.opts.onJoinRefused?.(code),

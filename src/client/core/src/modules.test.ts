@@ -21,7 +21,7 @@ function deps() {
     services: new ServiceRegistry(),
     middleware: new MiddlewareChain(),
     store: new DocumentStore(),
-    client: new OptimisticClient("self"),
+    client: new OptimisticClient(),
     logger: silentLogger,
     contributions: new ContributionRegistry(),
     i18n: new I18n("en", { en: {} }),

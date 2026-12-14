@@ -94,7 +94,7 @@ online_users: Array<string>, } | { "type": "event",
  */
 command: Command, 
 /**
- * Originator's correlation token; `None` on the shared broadcast.
+ * The causing intent's id for the command's author; `None` otherwise.
  */
 intent_id: string | null, } | { "type": "reject", 
 /**

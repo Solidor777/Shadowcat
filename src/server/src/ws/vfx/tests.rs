@@ -175,13 +175,14 @@ impl Repository for StubRepo {
     async fn apply_command(&self, _cmd: UnsequencedCommand) -> Result<StoredCommand, DataError> {
         unimplemented!()
     }
-    async fn apply_intent(
+    async fn apply_correlated_intent(
         &self,
         _ctx: &PermissionContext,
         _world_id: Uuid,
         _ops: Vec<Operation>,
         _ts: i64,
         _origin: WriteOrigin,
+        _intent_id: Option<Uuid>,
     ) -> Result<StoredCommand, DataError> {
         unimplemented!()
     }

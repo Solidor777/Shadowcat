@@ -1334,6 +1334,7 @@ export const en: Messages = {
   "intent.rejected.conflict": "That change conflicted with a more recent update and was not applied.",
   "intent.rejected.invalid": "That action wasn't valid and was not applied.",
   "intent.rejected.paused": "The game is paused.",
+  "intent.lost": "The connection dropped before your last change was saved, so it was undone.",
   "contextMenu.label": "Actions",
   "ui.more": "More",
   "ui.reset": "Reset",

@@ -1102,8 +1102,7 @@ impl Room {
     /// The one authoritative write path: authorize/validate/sequence `ops`
     /// through `apply_intent`, append to the ring, and broadcast — serialized
     /// per world by `publish_guard` so broadcast order equals seq order. The
-    /// broadcast `Event` carries `intent_id: None`; an originator confirms its
-    /// own write by receiving this echo. A rejected intent returns its
+    /// committed command carries no intent id (see `publish_intent` for one that does). A rejected intent returns its
     /// `DataError` without consuming a seq or broadcasting. `origin` is
     /// forwarded to `apply_intent` to gate the message-Update exemption; every
     /// caller other than the server's own edit/delete revision path passes
@@ -1169,6 +1168,88 @@ impl Room {
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
+    ) -> Result<Command, DataError> {
+        self.publish_correlated(repo, ctx, ops, ts, origin, None)
+            .await
+    }
+
+    /// `publish` for a client intent: the committed event reaches its author carrying
+    /// `intent_id`, so the author's client confirms exactly the prediction that caused it. Every
+    /// other behavior is `publish`'s.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::data::command::{Operation, WriteOrigin};
+    /// use shadowcat::data::document::{Document, PermissionSet, Scope, WorldRole};
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use uuid::Uuid;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let ctx = PermissionContext {
+    ///     user_id: gm,
+    ///     world_role: WorldRole::Gm,
+    /// };
+    /// let room = RoomRegistry::new()
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    /// let doc = Document {
+    ///     id: Uuid::new_v4(),
+    ///     scope: Scope::World { world_id: world.id },
+    ///     doc_type: "item".into(),
+    ///     schema_version: 1,
+    ///     name: Some("example".into()),
+    ///     source: None,
+    ///     base: None,
+    ///     owner: None,
+    ///     permissions: PermissionSet::default(),
+    ///     embedded: Default::default(),
+    ///     parent_id: None,
+    ///     engine: None,
+    ///     system: serde_json::json!({}),
+    ///     created_at: 0,
+    ///     updated_at: 0,
+    /// };
+    /// let cmd = room
+    ///     .publish_intent(&repo, &ctx, Uuid::new_v4(), vec![Operation::Create { doc }], 0, WriteOrigin::Client)
+    ///     .await
+    ///     .unwrap();
+    /// assert_eq!(cmd.seq, 1);
+    /// # }
+    /// ```
+    pub async fn publish_intent(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        intent_id: Uuid,
+        ops: Vec<Operation>,
+        ts: i64,
+        origin: WriteOrigin,
+    ) -> Result<Command, DataError> {
+        self.publish_correlated(repo, ctx, ops, ts, origin, Some(intent_id))
+            .await
+    }
+
+    /// The shared body of `publish` and `publish_intent`: the move gate, the guarded commit and
+    /// the post-commit hooks, with `intent_id` forwarded to `commit_ops_locked`.
+    async fn publish_correlated(
+        &self,
+        repo: &dyn Repository,
+        ctx: &PermissionContext,
+        ops: Vec<Operation>,
+        ts: i64,
+        origin: WriteOrigin,
+        intent_id: Option<Uuid>,
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
         // A non-GM may not CHANGE a token's position. Gated movement is request-only and
@@ -1455,7 +1536,9 @@ impl Room {
             None
         };
         let session_before = self.session_before_write(&ops).await;
-        let command = self.commit_ops_locked(repo, ctx, ops, ts, origin).await?;
+        let command = self
+            .commit_ops_locked(repo, ctx, ops, ts, origin, intent_id)
+            .await?;
         if let Some(before) = session_before {
             let after = self.session_state().await;
             crate::audio::transport::on_session_pause(
@@ -1518,8 +1601,12 @@ impl Room {
         ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
+        intent_id: Option<Uuid>,
     ) -> Result<Command, DataError> {
-        let stored = match repo.apply_intent(ctx, self.world_id, ops, ts, origin).await {
+        let stored = match repo
+            .apply_correlated_intent(ctx, self.world_id, ops, ts, origin, intent_id)
+            .await
+        {
             Ok(stored) => stored,
             Err(e) => {
                 // The ONE auto-disable funnel: every guarded write path reaches
@@ -1585,7 +1672,7 @@ impl Room {
         ts: i64,
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
-        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition)
+        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition, None)
             .await
     }
 
@@ -1615,7 +1702,7 @@ impl Room {
     ) -> Result<Command, DataError> {
         let _guard = self.publish_guard.lock().await;
         let cmd = self
-            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition)
+            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::CombatTransition, None)
             .await?;
         if tail.rewind {
             self.turn_round_dedup
@@ -1657,7 +1744,7 @@ impl Room {
         origin: WriteOrigin,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Command, DataError>> + Send + 'a>>
     {
-        Box::pin(self.commit_ops_locked(repo, ctx, ops, ts, origin))
+        Box::pin(self.commit_ops_locked(repo, ctx, ops, ts, origin, None))
     }
 
     /// The guard-held form of the validator auto-disable, called by
@@ -2253,7 +2340,7 @@ impl Room {
         // on the token-position write in the same batch, so any authenticated non-GM could move
         // any other player's token by naming their `token_id` once combat is active. Splitting
         // the commit is the fix: the position write's origin can never be anything but `Client`.
-        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client)
+        self.commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Client, None)
             .await?;
 
         // Combat resource decrement: a SEPARATE commit against a DIFFERENT document (the
@@ -2287,7 +2374,14 @@ impl Room {
                     }],
                 }];
                 if let Err(err) = self
-                    .commit_ops_locked(repo, ctx, decrement_ops, ts, WriteOrigin::CombatTransition)
+                    .commit_ops_locked(
+                        repo,
+                        ctx,
+                        decrement_ops,
+                        ts,
+                        WriteOrigin::CombatTransition,
+                        None,
+                    )
                     .await
                 {
                     tracing::debug!(
@@ -2591,6 +2685,7 @@ impl Room {
             }],
             ts,
             WriteOrigin::DoorToggle,
+            None,
         )
         .await?;
         Ok(())
@@ -3206,7 +3301,7 @@ impl Room {
             return;
         }
         match self
-            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Trigger)
+            .commit_ops_locked(repo, ctx, ops, ts, WriteOrigin::Trigger, None)
             .await
         {
             Err(err) => {

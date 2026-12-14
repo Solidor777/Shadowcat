@@ -67,13 +67,13 @@ function removeOp(id: string, prevHp: number): WireOperation {
 /** Wire an OptimisticClient to a WsClient against the server, return both plus
  * a helper to apply+send an intent. */
 async function connect(server: MockServer, author: string) {
-  const oc = new OptimisticClient(author);
+  const oc = new OptimisticClient();
   let n = 0;
   const ws = new WsClient({
     world: "w1",
     connect: server.connector(author),
     handlers: {
-      onCommand: (c) => oc.applyCommand(c),
+      onCommand: (c, intentId) => oc.applyCommand(c, intentId),
       onReject: (id) => oc.reject(id),
     },
     sleep: () => Promise.resolve(),
@@ -206,7 +206,7 @@ describe("OptimisticClient", () => {
   // the whole rebuild and re-throw on every subsequent applyIntent/applyCommand/reject.
   it("isolates a throwing optimistic intent so a later good intent's effect still lands (queue not wedged)", () => {
     const warn = vi.fn();
-    const oc = new OptimisticClient("u1", { debug() {}, warn, error() {} });
+    const oc = new OptimisticClient({ debug() {}, warn, error() {} });
     oc.applyIntent("i0", [createOp("d1", 10)]);
     expect(oc.pendingIntents()).toEqual(["i0"]);
 
@@ -234,8 +234,35 @@ describe("OptimisticClient", () => {
     expect(oc.pendingIntents()).toEqual(["i0", "bad", "good"]);
   });
 
+  it("an own event that carries no intent id leaves the pending prediction alone", () => {
+    const oc = new OptimisticClient();
+    oc.seedDocuments([doc("doc-1", 1)]);
+    oc.applyIntent("a", [{ op: "update", doc_id: "doc-1", changes: [{ path: "/name", old: null, new: "Predicted" }] }]);
+
+    const otherOwnCommand = {
+      seq: 1,
+      world_id: "test-world",
+      author: "u1",
+      ts: 0,
+      ops: [updateOp("doc-1", 2, 1)],
+    };
+    oc.applyCommand(otherOwnCommand, null);
+    expect(oc.pendingIntents()).toEqual(["a"]);
+    expect(oc.get("doc-1")?.name).toBe("Predicted");
+
+    const confirmation = {
+      seq: 2,
+      world_id: "test-world",
+      author: "u1",
+      ts: 0,
+      ops: [{ op: "update", doc_id: "doc-1", changes: [{ path: "/name", old: null, new: "Predicted" }] } satisfies WireOperation],
+    };
+    oc.applyCommand(confirmation, "a");
+    expect(oc.pendingIntents()).toEqual([]);
+  });
+
   it("a later applyCommand/reject still works after a bad intent is queued", () => {
-    const oc = new OptimisticClient("u1");
+    const oc = new OptimisticClient();
     oc.applyIntent("i0", [createOp("d1", 10)]);
     oc.applyIntent("bad", [
       {
@@ -253,7 +280,7 @@ describe("OptimisticClient", () => {
         author: "u1",
         ts: 0,
         ops: [createOp("d1", 10)],
-      }),
+      }, "i0"),
     ).not.toThrow();
     expect(oc.pendingIntents()).toEqual(["bad"]);
 
@@ -264,7 +291,7 @@ describe("OptimisticClient", () => {
 
   describe("seedDocuments", () => {
     it("populates get(id) for every seeded document", () => {
-      const oc = new OptimisticClient("u1");
+      const oc = new OptimisticClient();
       oc.seedDocuments([doc("d1", 10), doc("d2", 5)]);
       expect(oc.get("d1")).toBeDefined();
       expect(oc.get("d2")).toBeDefined();
@@ -272,7 +299,7 @@ describe("OptimisticClient", () => {
     });
 
     it("fires the subscribe listener exactly once for the whole batch", () => {
-      const oc = new OptimisticClient("u1");
+      const oc = new OptimisticClient();
       let calls = 0;
       oc.subscribe(() => calls++);
       oc.seedDocuments([doc("d1", 1), doc("d2", 2), doc("d3", 3)]);
@@ -280,7 +307,7 @@ describe("OptimisticClient", () => {
     });
 
     it("replaces prior state wholesale rather than merging", () => {
-      const oc = new OptimisticClient("u1");
+      const oc = new OptimisticClient();
       oc.seedDocuments([doc("d1", 1), doc("d2", 2)]);
       expect(oc.get("d1")).toBeDefined();
       // A naive "merge into existing base" implementation would still have d1

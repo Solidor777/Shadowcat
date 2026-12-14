@@ -126,7 +126,7 @@ function checkEngineCompat(manifest: ModuleManifest, shadowcatVersion: string): 
  *   services: new ServiceRegistry(),
  *   middleware: new MiddlewareChain(),
  *   store: new DocumentStore(),
- *   client: new OptimisticClient("00000000-0000-0000-0000-000000000001"),
+ *   client: new OptimisticClient(),
  *   logger: silentLogger,
  *   i18n: new I18n("en", { en: {} }),
  *   contributions: new ContributionRegistry(),

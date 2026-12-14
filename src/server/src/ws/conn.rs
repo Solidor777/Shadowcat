@@ -342,9 +342,13 @@ where
             |id| ecs.actor(id),
         )
     };
+    // The intent id is the author's correlation token and goes to the author only.
+    let intent_id = stored
+        .intent_id
+        .filter(|_| stored.command.author == ctx.user_id);
     let out = ServerMsg::Event {
         command: filtered,
-        intent_id: None,
+        intent_id,
     };
     sink.send(text(&out)).await.map_err(|_| ())
 }
@@ -740,7 +744,7 @@ async fn handle_socket(
                                     // acted on inside `Room::commit_ops_locked`'s error
                                     // arm (the one funnel every guarded write path
                                     // shares), never here.
-                                    match room.publish(repo.as_ref(), &ctx, ops, now_millis(), WriteOrigin::Client).await {
+                                    match room.publish_intent(repo.as_ref(), &ctx, intent_id, ops, now_millis(), WriteOrigin::Client).await {
                                         Ok(_cmd) => {}
                                         Err(e) => {
                                             let (reason, detail) = reject_reason(&e);

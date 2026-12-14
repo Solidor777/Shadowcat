@@ -54,6 +54,8 @@ export class MockServer {
   /** The full resync log, in `seq` order, replayed from an arbitrary `fromSeq` by `handleResync`.
    * Unlike a real server, this is an unbounded in-memory list with no persistence or truncation. */
   private log: WireCommand[] = [];
+  /** The intent id that caused each logged command, by `seq`; echoed only to the command's author. */
+  private intentIds = new Map<number, string>();
   /** Currently open connections, keyed by `Conn.id`. */
   private conns = new Map<number, Conn>();
   /** Next `Conn.id` to assign; monotonic, never reused even after a connection drops. */
@@ -217,13 +219,11 @@ export class MockServer {
    * reason, sends a `reject` frame naming it back to the sending connection
    * only. Otherwise assigns the next `seq`, appends the resulting `WireCommand`
    * to the resync log, and broadcasts it to every connection (including the
-   * sender) as an `event` frame with `intent_id: null` — echoes never carry the
-   * originating intent id; a `WsClient` recognizes its own echo by matching
-   * `command.author` against its own connection's author instead. Not exported —
+   * sender) as an `event` frame; the frame carries the intent id for the command's
+   * author and null for everyone else, as the real server does. Not exported —
    * folded into `onClientMessage`'s public surface.
    * @param conn The sending connection.
-   * @param intentId The client-generated intent id (used only for the reject
-   * frame, never echoed on acceptance).
+   * @param intentId The client-generated intent id (echoed to the author on acceptance).
    * @param ops The intent's operations.
    * @example
    * ```
@@ -252,7 +252,8 @@ export class MockServer {
       ops,
     };
     this.log.push(cmd);
-    this.broadcast({ type: "event", command: cmd, intent_id: null });
+    this.intentIds.set(cmd.seq, intentId);
+    for (const c of this.conns.values()) this.sendTo(c, this.eventFrame(c, cmd));
   }
 
   /** Replays the resync log from `fromSeq` to `conn`: a `resync_begin` frame,
@@ -280,24 +281,30 @@ export class MockServer {
       source: "log",
     });
     for (const c of events) {
-      this.sendTo(conn, { type: "event", command: c, intent_id: null });
+      this.sendTo(conn, this.eventFrame(conn, c));
     }
     this.sendTo(conn, { type: "resync_end", current_seq: this.seq });
   }
 
-  /** Sends `msg` to every currently open connection, including the one that
-   * caused it (e.g. the author of an accepted intent gets their own echo back).
-   * Not exported — folded into `handleIntent`'s public surface.
-   * @param msg The frame to broadcast.
+  /** Builds the `event` frame for `cmd` as `conn` receives it: `intent_id` is set only when
+   * `conn` belongs to the command's author. Not exported.
+   * @param conn The receiving connection.
+   * @param cmd The logged command.
+   * @returns The frame to send.
    * @example
    * ```
    * // internal helper; not part of the public API
-   * declare const command: WireCommand;
-   * this.broadcast({ type: "event", command, intent_id: null });
+   * declare const conn: Conn;
+   * declare const cmd: WireCommand;
+   * this.sendTo(conn, this.eventFrame(conn, cmd));
    * ```
    */
-  private broadcast(msg: ServerMsg): void {
-    for (const conn of this.conns.values()) this.sendTo(conn, msg);
+  private eventFrame(conn: Conn, cmd: WireCommand): ServerMsg {
+    return {
+      type: "event",
+      command: cmd,
+      intent_id: conn.author === cmd.author ? (this.intentIds.get(cmd.seq) ?? null) : null,
+    };
   }
 
   /** Delivers `msg` to `conn` on a macrotask (`setTimeout(..., 0)`), mirroring a

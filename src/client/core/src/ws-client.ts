@@ -553,8 +553,10 @@ export interface DrawTableOptions {
  * client invokes, never one it calls itself. */
 export interface WsClientHandlers {
   /** An in-order, sequence-guarded authoritative command (live or replayed).
-   * @param cmd The applied command (`seq`/`world_id`/`author`/`ts`/`ops`). */
-  onCommand(cmd: WireCommand): void;
+   * @param cmd The applied command (`seq`/`world_id`/`author`/`ts`/`ops`).
+   * @param intentId The id of the intent that caused the command. The server sends it only to the
+   *   command's author, so it is `null` for everyone else and for a write no intent caused. */
+  onCommand(cmd: WireCommand, intentId: string | null): void;
   /** An intent the server refused.
    * @param intentId The rejected intent's correlation id.
    * @param reason The server's rejection category.
@@ -564,6 +566,9 @@ export interface WsClientHandlers {
   /** The `welcome` frame following a (re)connect; carries capability/role/current-seq state.
    * @param welcome The parsed `welcome` frame. */
   onWelcome?(welcome: WireWelcome): void;
+  /** The live transport closed (a replaced transport's late close does not fire it). Every
+   * request already sent on it is gone: a change the server never received will not be answered. */
+  onDisconnected?(): void;
   /** Fires once per (re)connect after any resync replay is fully applied (or
    * immediately when no replay is needed). The seam for replaying actions queued
    * while offline, after the optimistic view has rebased onto authoritative state. */
@@ -1270,6 +1275,7 @@ export class WsClient {
     // In-flight requests were sent on the now-dead socket; a reconnect will not
     // replay them, so reject rather than leave them hanging until timeout.
     this.failPending("connection closed");
+    this.safeEmit(() => this.opts.handlers.onDisconnected?.());
     if (this.running_) this.scheduleReconnect();
   }
 
@@ -1351,7 +1357,7 @@ export class WsClient {
         }
         break;
       case "event":
-        this.applyEvent(msg.command);
+        this.applyEvent(msg.command, msg.intent_id);
         break;
       case "reject":
         this.safeEmit(() => this.opts.handlers.onReject?.(msg.intent_id, msg.reason, msg.detail ?? null));
@@ -2588,14 +2594,15 @@ export class WsClient {
    * via `onError`, never left to kill the socket loop) before `nextExpected` advances past it.
    * @param cmd The command to apply, from `ServerMsgSchema`'s `"event"` variant's `command`
    * field (`CommandSchema`: `seq`/`world_id`/`author`/`ts`/`ops`).
+   * @param intentId The frame's `intent_id`, passed through to `onCommand`.
    * @example
    * ```
    * // called from handleFrame's "event" case; not part of the public API
    * declare const cmd: WireCommand;
-   * this.applyEvent(cmd);
+   * this.applyEvent(cmd, null);
    * ```
    */
-  private applyEvent(cmd: WireCommand): void {
+  private applyEvent(cmd: WireCommand, intentId: string | null): void {
     if (cmd.seq < this.nextExpected) return; // duplicate / already applied
     if (cmd.seq > this.nextExpected) {
       // Gap: request the missing prefix; the replay delivers it in order.
@@ -2603,7 +2610,7 @@ export class WsClient {
       return;
     }
     try {
-      this.opts.handlers.onCommand(cmd);
+      this.opts.handlers.onCommand(cmd, intentId);
     } catch (err) {
       // A failed apply (e.g. schema drift, itself a build-time failure via the
       // ts-rs CI sync) must not kill the socket loop. Surface it; still advance

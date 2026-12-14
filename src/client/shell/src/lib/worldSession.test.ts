@@ -764,6 +764,85 @@ test("an intent dispatched while reconnecting is predicted, queued, and flushed 
   await vi.waitFor(() => expect(offSent()).toHaveLength(1));
 });
 
+/** A WorldSession over a hand-driven transport, for the reconnect tests below: `handlers` is
+ * the newest connection's, `sent` collects every frame sent, `client` is the optimistic view
+ * modules receive, and `lost` counts `onIntentsLost` calls. */
+async function reconnectHarness() {
+  let client!: { get(id: string): unknown };
+  const stub = {
+    manifest: { id: "core-ui", version: "0.1.0", dependencies: {}, provides: [{ contract: "shadowcat.surface:root", cardinality: "singleton" as const }] },
+    register: (ctx: { client: { get(id: string): unknown } }) => { client = ctx.client; },
+  };
+  const sent: Array<Record<string, unknown>> = [];
+  let handlers!: { onMessage: (d: string) => void; onClose: () => void };
+  let connectCount = 0;
+  const connect: Connect = (h) => {
+    connectCount++;
+    handlers = h;
+    return Promise.resolve({ send: (d) => sent.push(JSON.parse(d)), close: () => h.onClose() });
+  };
+  const onIntentsLost = vi.fn();
+  const session = new WorldSession({ selfId: "u1", connect, modules: [stub], logger: silentLogger, onIntentsLost });
+  await session.enter("w1");
+  handlers.onMessage(JSON.stringify(welcomeFrame));
+  await vi.waitFor(() => expect(client).toBeDefined());
+  return {
+    session,
+    sent,
+    onIntentsLost,
+    get client() { return client; },
+    get handlers() { return handlers; },
+    get connectCount() { return connectCount; },
+  };
+}
+
+test("a change lost with the connection is undone after the resync", async () => {
+  const h = await reconnectHarness();
+  const doc = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-lost");
+  h.session.dispatchIntent([{ op: "create", doc }]);
+  expect(h.client.get("tok-lost")).toBeTruthy();
+
+  // The transport closes before any reply; the server never saw the change.
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  expect(h.client.get("tok-lost")).toBeTruthy(); // still shown until the resync ends
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  await vi.waitFor(() => expect(h.client.get("tok-lost")).toBeUndefined());
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+});
+
+test("a change confirmed by the replay, and one queued offline, are kept", async () => {
+  const h = await reconnectHarness();
+  const confirmed = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-confirmed");
+  h.session.dispatchIntent([{ op: "create", doc: confirmed }]);
+  const intentId = h.sent.find((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-confirmed"))!.intent_id;
+
+  h.handlers.onClose();
+  const queued = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-queued");
+  h.session.dispatchIntent([{ op: "create", doc: queued }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  // The server did commit the first change; its replayed event names the intent.
+  h.handlers.onMessage(
+    JSON.stringify({
+      type: "event",
+      command: { seq: 1, world_id: "w1", author: "u1", ts: 0, ops: [{ op: "create", doc: confirmed }] },
+      intent_id: intentId,
+    }),
+  );
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  await vi.waitFor(() =>
+    expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-queued"))).toHaveLength(1),
+  );
+  expect(h.onIntentsLost).not.toHaveBeenCalled();
+  expect(h.client.get("tok-confirmed")).toBeTruthy();
+  expect(h.client.get("tok-queued")).toBeTruthy();
+});
+
 function actorWith(perms: Partial<WireDocument["permissions"]>): WireDocument {
   const d = buildActorDoc("w1", "G", { displayName: "G", visual: { kind: "image", asset: "a" }, size: { w: 1, h: 1 }, shape: "square", faction: null, conditions: [], prototype: false, vision: null, light: null, movement: [], aura: null, sound: null, vfx: null }, "act1");
   d.permissions = { ...d.permissions, ...perms };

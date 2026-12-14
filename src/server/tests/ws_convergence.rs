@@ -403,6 +403,56 @@ async fn all_clients_converge_after_reconnect() {
     assert_eq!(h.authoritative_seqs().await, vec![1, 2, 3, 4, 5, 6]);
 }
 
+/// The author's own event frame carries the id of the intent that caused it, on the live broadcast
+/// and on replay; every other recipient gets null.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_author_gets_its_intent_id_and_others_get_null() {
+    let h = spawn().await;
+    let other_cookie = h.add_member("g2", WorldRole::Gm).await;
+
+    // A cold-start Hello plus a time_ping barrier establishes the author's resync floor before
+    // anything is published, so the later reconnect may replay from seq 1.
+    let mut author = h.connect().await;
+    let _ = author.next().await; // Welcome
+    author.send(hello_cold_start(h.world)).await.unwrap();
+    author
+        .send(Message::Text(
+            serde_json::json!({ "type": "time_ping", "client_t0": 0 }).to_string(),
+        ))
+        .await
+        .unwrap();
+    let _ = drain_until_type(&mut author, "time_pong").await;
+
+    let mut other = h.connect_with(&other_cookie).await;
+    let _ = other.next().await; // Welcome
+
+    author.send(create_intent(h.world, 77)).await.unwrap();
+    let intent = Uuid::from_u128(77);
+
+    let mine = drain_frames(&mut author, 1).await;
+    assert_eq!(mine[0]["type"], "event");
+    assert_eq!(mine[0]["intent_id"], serde_json::json!(intent));
+    let seq = mine[0]["command"]["seq"].as_i64().unwrap();
+
+    let theirs = drain_frames(&mut other, 1).await;
+    assert_eq!(theirs[0]["type"], "event");
+    assert_eq!(theirs[0]["command"]["seq"].as_i64().unwrap(), seq);
+    assert!(theirs[0]["intent_id"].is_null());
+
+    // The author reconnects and replays from before the write: the id is replayed with it.
+    let mut again = h.connect().await;
+    let _ = again.next().await; // Welcome
+    again.send(resync_request(1)).await.unwrap();
+    let replayed = loop {
+        let frames = drain_frames(&mut again, 1).await;
+        assert!(!frames.is_empty(), "the replay never reached the event");
+        if frames[0]["type"] == "event" && frames[0]["command"]["seq"].as_i64() == Some(seq) {
+            break frames[0].clone();
+        }
+    };
+    assert_eq!(replayed["intent_id"], serde_json::json!(intent));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn slow_reader_recovers_via_resync() {
     // End-to-end convergence over a real WS against a small (8-slot) broadcast ring:

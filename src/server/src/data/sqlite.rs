@@ -1360,6 +1360,7 @@ impl Repository for SqliteRepository {
                 per_op,
                 world_gm_at_commit,
             },
+            intent_id: None,
         };
 
         // Append to the log.
@@ -1376,13 +1377,14 @@ impl Repository for SqliteRepository {
         Ok(stored)
     }
 
-    async fn apply_intent(
+    async fn apply_correlated_intent(
         &self,
         ctx: &crate::data::membership::PermissionContext,
         world_id: Uuid,
         mut ops: Vec<Operation>,
         ts: i64,
         origin: WriteOrigin,
+        intent_id: Option<Uuid>,
     ) -> Result<StoredCommand, DataError> {
         // Load world default grants before opening the transaction: the
         // single-writer pool holds one connection, so a settings query mid-tx
@@ -2637,6 +2639,7 @@ impl Repository for SqliteRepository {
                 per_op,
                 world_gm_at_commit,
             },
+            intent_id,
         };
 
         sqlx::query("INSERT INTO world_events (world_id, seq, author_id, ts, command_json) VALUES (?, ?, ?, ?, ?)")

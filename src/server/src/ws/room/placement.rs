@@ -242,6 +242,7 @@ impl Room {
             vec![Operation::Create { doc }],
             req.ts,
             WriteOrigin::ModulePlacement,
+            None,
         )
         .await?;
         Ok(())
@@ -336,7 +337,7 @@ impl Room {
             .into_iter()
             .map(|doc| Operation::Delete { doc })
             .collect();
-        self.commit_ops_locked(repo, &ctx, ops, now_ms, WriteOrigin::ModulePlacement)
+        self.commit_ops_locked(repo, &ctx, ops, now_ms, WriteOrigin::ModulePlacement, None)
             .await?;
         Ok(count)
     }

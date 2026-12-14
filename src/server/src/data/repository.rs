@@ -221,6 +221,72 @@ pub trait Repository: Send + Sync {
         ops: Vec<crate::data::command::Operation>,
         ts: i64,
         origin: crate::data::command::WriteOrigin,
+    ) -> Result<crate::data::snapshot::StoredCommand, DataError> {
+        self.apply_correlated_intent(ctx, world_id, ops, ts, origin, None)
+            .await
+    }
+
+    /// `apply_intent` that also records the client intent id that caused the write on the
+    /// returned `StoredCommand` (and in the event log row), so the author's own event frame can
+    /// echo it. `None` is a write no client intent caused. Every other behavior is
+    /// `apply_intent`'s; implementors implement this method and inherit `apply_intent`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::auth::role::ServerRole;
+    /// use shadowcat::data::command::{Operation, WriteOrigin};
+    /// use shadowcat::data::document::{Document, PermissionSet, Scope, WorldRole};
+    /// use shadowcat::data::membership::PermissionContext;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// let gm = repo.create_user("mock_gm", None, ServerRole::User, 0).await?;
+    /// let world = repo.create_world_owned("MOCK_WORLD", gm, 0).await?;
+    /// let doc = Document {
+    ///     id: uuid::Uuid::new_v4(),
+    ///     scope: Scope::World { world_id: world.id },
+    ///     doc_type: "item".into(),
+    ///     schema_version: 1,
+    ///     name: Some("MOCK_ITEM".into()),
+    ///     source: None,
+    ///     base: None,
+    ///     owner: Some(gm),
+    ///     permissions: PermissionSet::default(),
+    ///     embedded: Default::default(),
+    ///     parent_id: None,
+    ///     engine: None,
+    ///     system: serde_json::json!({}),
+    ///     created_at: 0,
+    ///     updated_at: 0,
+    /// };
+    /// let ctx = PermissionContext { user_id: gm, world_role: WorldRole::Gm };
+    /// let intent = uuid::Uuid::new_v4();
+    /// let stored = repo
+    ///     .apply_correlated_intent(
+    ///         &ctx,
+    ///         world.id,
+    ///         vec![Operation::Create { doc }],
+    ///         0,
+    ///         WriteOrigin::Client,
+    ///         Some(intent),
+    ///     )
+    ///     .await?;
+    /// assert_eq!(stored.intent_id, Some(intent));
+    /// # Ok(())
+    /// # }
+    /// ```
+    async fn apply_correlated_intent(
+        &self,
+        ctx: &crate::data::membership::PermissionContext,
+        world_id: Uuid,
+        ops: Vec<crate::data::command::Operation>,
+        ts: i64,
+        origin: crate::data::command::WriteOrigin,
+        intent_id: Option<Uuid>,
     ) -> Result<crate::data::snapshot::StoredCommand, DataError>;
 
     /// Fetch one document by id, or `None` if it does not exist. Unredacted —

@@ -158,6 +158,7 @@ pub struct CommandSnapshot {
 ///         per_op: vec![],
 ///         world_gm_at_commit: std::collections::HashMap::new(),
 ///     },
+///     intent_id: None,
 /// };
 /// assert_eq!(stored.command, command);
 /// ```
@@ -167,6 +168,10 @@ pub struct StoredCommand {
     pub command: Command,
     /// The commit-time redaction snapshot, index-aligned with `command.ops`.
     pub snapshot: CommandSnapshot,
+    /// The id of the client intent that caused this write; `None` for a write no client intent
+    /// caused. Sent only to the command's author. A stored row without the key loads as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent_id: Option<Uuid>,
 }
 
 impl StoredCommand {
@@ -200,6 +205,7 @@ impl StoredCommand {
                 per_op,
                 world_gm_at_commit: HashMap::new(),
             },
+            intent_id: None,
         })
     }
 }

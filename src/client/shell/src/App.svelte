@@ -226,6 +226,7 @@
           "warning",
           detail ? `${t(`intent.rejected.${reason}`)} ${detail}` : t(`intent.rejected.${reason}`),
         ),
+      onIntentsLost: () => notifications.push("warning", t("intent.lost")),
       // The audio refusal reason is already player-presentable free text produced server-side
       // (unlike `RejectReason`'s fixed key set) — pushed raw, never through `t()`.
       onAudioError: (reason) => notifications.push("warning", reason),

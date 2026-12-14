@@ -34,7 +34,7 @@ async function setup(opts: {
   user?: Record<string, Record<string, unknown>>;
 }) {
   const hooks = new HookBus(silentLogger);
-  const client = new OptimisticClient("self");
+  const client = new OptimisticClient();
   if (opts.withDoc !== false) client.seedDocuments([settingsDoc(opts.system ?? {})]);
   const dispatched: WireOperation[][] = [];
   const dispatchIntent = opts.dispatch ?? ((ops: WireOperation[]) => (dispatched.push(ops), true));
