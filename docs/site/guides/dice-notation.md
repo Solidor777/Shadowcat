@@ -12,14 +12,14 @@ successes are marked "success only". In total mode the chat accepts them but ign
 in a private message which parts it ignored.
 
 When a roll counts successes, the dice are pooled and the arithmetic and the functions (`min` and
-`max` included) have no effect on the result. The chat does not tell you about those.
+`max` included) have no effect on the result. The chat tells you in a private message which of those parts it ignored.
 
 ## Forms
 
 | Form | Meaning | Example |
 |---|---|---|
 | `NdS` | Roll N dice with S sides each. | `3d8` |
-| `+` `-` `*` `/` and `( )` | Arithmetic on dice groups and whole numbers. `*` and `/` bind tighter than `+` and `-`. A leading `-` negates. `/` drops the remainder (toward zero), and dividing by zero gives 0. Total mode only: a roll that counts successes ignores arithmetic. | `(1d8+2)*2` |
+| `+` `-` `*` `/` and `( )` | Arithmetic on dice groups and whole numbers. `*` and `/` bind tighter than `+` and `-`. A leading `-` negates. `/` drops the remainder (toward zero), except inside `floor`, `ceil` and `round`, which see the whole fraction. Dividing by zero gives 0. Total mode only: a roll that counts successes ignores arithmetic. | `(1d8+2)*2` |
 | `kh<N>` `kl<N>` | Keep the N highest or lowest dice. | `4d6kh3` |
 | `dh<N>` `dl<N>` | Drop the N highest or lowest dice. | `5d6dl1` |
 | `r<cmp><N>` | Reroll every die that matches, again and again until none does. `cmp` is `>=`, `<=`, `>`, `<` or `=`; with no `cmp` it is `>=`. | `4d6r<=1` |
@@ -36,9 +36,9 @@ When a roll counts successes, the dice are pooled and the arithmetic and the fun
 | `rs<N>` | Success only. The roll passes when it has at least N net successes. | `6d10cs>=7rs3` |
 | `xs<N>[:extra[:counter]]` | Success only. A die at or past N (at or below N when low wins) is a critical success: it adds `extra` successes (default 1) and `counter` to the positive tally (default 1). | `6d10cs>=7xs10` |
 | `xf<N>[:lost[:counter]][!]` | Success only. A die at or below N (at or above N when low wins) is a critical failure: it takes away `lost` successes (default 1) and adds `counter` to the negative tally (default 1). A trailing `!` lets the net count go below zero. | `6d10cs>=7xf1` |
-| `tr<N>[:value][label]` | Add a result tier that starts at margin N, with an optional value and label. Repeat it for more tiers. The margin is the total minus `t<N>` in total mode, and the net successes minus `rs<N>` in success mode. Without that number no tier shows. | `1d20t15tr5[Great]` |
+| `tr<N>[:value][label]` | Add a result tier that starts at margin N, with an optional value and label. Repeat it for more tiers. The margin is the total minus `t<N>` in total mode (turned round when low wins), and the net successes minus `rs<N>` in success mode. Without that number no tier shows. | `1d20t15tr5[Great]` |
 | `[label]` | Name a dice group or a whole number, so the result shows it as a labelled part. | `2d6[fire]+3[bonus]` |
-| `floor(x)` `ceil(x)` `round(x)` `abs(x)` | `floor`, `ceil` and `round` return their value unchanged, because `/` already drops the remainder, so `ceil(7/2)` is 3. `abs` drops the sign. Total mode only. | `ceil(7/2)` |
+| `floor(x)` `ceil(x)` `round(x)` `abs(x)` | `floor`, `ceil` and `round` make a whole number of their value, and `/` inside them keeps its fraction, so `ceil(7/2)` is 4, `floor(7/2)` is 3 and `round(7/2)` is 4. `round` takes a half away from zero, so `round(-7/2)` is -4. `abs` drops the sign. Total mode only. | `ceil(7/2)` |
 | `min(a, b, ...)` `max(a, b, ...)` | The smallest or largest of two or more values. Total mode only. | `max(1d6, 1d8)` |
 | `best(a, b, ...)` | Roll every branch and keep the best total for the channel's direction (highest when high wins). Total mode only. | `best(1d20, 1d20)` |
 
@@ -48,3 +48,7 @@ When a roll counts successes, the dice are pooled and the arithmetic and the fun
 still runs and still shows its total. The sender also gets a private system message such as
 "This roll adds up its dice, so these parts were ignored: e, rs. They only count when a roll counts
 successes." Other players do not see it. A message with several rolls gets one such message.
+
+A roll that counts successes ignores arithmetic and functions. The sender gets a private system message
+such as "This roll counts successes, so these parts were ignored: +." It names each operator or function
+the roll holds, once. A message that holds both kinds of roll gets one message with both sentences.

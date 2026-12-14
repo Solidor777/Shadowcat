@@ -84,12 +84,14 @@ pub fn parse(input: &str, ctx: ParseContext) -> Result<RollSpec, ParseError> {
     parse_noting_ignored(input, ctx).map(|(spec, _)| spec)
 }
 
-/// The roll-level tokens `input` carries that a total-mode roll drops: `e`, `rs`, `xs` and `xf`
-/// in that order, each at most once. They configure success counting only, so `parse` accepts
-/// them under Total and builds a spec without them. The result is empty when the roll counts
-/// successes (an explicit `cs`/`cf` or a success-counting `ctx`), because every token is then
-/// used. `RollSpec` carries no record of the dropped tokens, so a caller that wants to tell the
-/// roller asks here.
+/// The parts of `input` that the roll's mode drops. A total-mode roll drops the roll-level
+/// tokens `e`, `rs`, `xs` and `xf` (in that order, each at most once): they configure success
+/// counting only, so `parse` accepts them under Total and builds a spec without them. A roll
+/// that counts successes (an explicit `cs`/`cf` or a success-counting `ctx`) uses every token
+/// but pools its dice and ignores the arithmetic: the result then names each operator (`+`,
+/// `-`, `*`, `/`) and function (`min`, `max`, `best`, ...) the expression holds, once each, in
+/// the order they appear. `RollSpec` carries no record of the dropped parts, so a caller that
+/// wants to tell the roller asks here.
 ///
 /// # Examples
 ///
@@ -98,8 +100,10 @@ pub fn parse(input: &str, ctx: ParseContext) -> Result<RollSpec, ParseError> {
 ///
 /// let ctx = ParseContext::default();
 /// assert_eq!(ignored_in_total("4d6e2rs3", ctx).unwrap(), vec!["e", "rs"]);
-/// // `cs` makes the roll count successes, so nothing is dropped.
+/// // `cs` makes the roll count successes, so the tokens are used.
 /// assert!(ignored_in_total("4d6cs>=5e2", ctx).unwrap().is_empty());
+/// // A success roll ignores arithmetic.
+/// assert_eq!(ignored_in_total("4d6cs>=5+3", ctx).unwrap(), vec!["+"]);
 /// ```
 pub fn ignored_in_total(input: &str, ctx: ParseContext) -> Result<Vec<&'static str>, ParseError> {
     parse_noting_ignored(input, ctx).map(|(_, ignored)| ignored)
@@ -138,6 +142,7 @@ fn parse_noting_ignored(
     let success_count = p.success.is_some() || ctx.mode == ModeKind::SuccessCount;
     let mut ignored = Vec::new();
     let mode = if success_count {
+        ignored_arithmetic(&expr, &mut ignored);
         // Resolve the per-die success rule: cs/cf rule, else a t<N> target with a
         // direction-derived comparator. Both present => collision.
         let rule = match (p.success, p.t_target) {
@@ -189,6 +194,58 @@ fn parse_noting_ignored(
         },
         ignored,
     ))
+}
+
+/// Appends to `names` each operator and function `expr` holds that is not already there, in
+/// the order they appear. A success-counting roll pools its dice and drops all of them.
+fn ignored_arithmetic(expr: &Expr, names: &mut Vec<&'static str>) {
+    let note = |name: &'static str, names: &mut Vec<&'static str>| {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    };
+    match expr {
+        Expr::Dice(_) | Expr::Const(_) => {}
+        Expr::Neg(inner) => {
+            note("-", names);
+            ignored_arithmetic(inner, names);
+        }
+        Expr::Bin { op, lhs, rhs } => {
+            note(
+                match op {
+                    BinOp::Add => "+",
+                    BinOp::Sub => "-",
+                    BinOp::Mul => "*",
+                    BinOp::Div => "/",
+                },
+                names,
+            );
+            ignored_arithmetic(lhs, names);
+            ignored_arithmetic(rhs, names);
+        }
+        Expr::Call { name, args } => {
+            note(
+                match name {
+                    FnName::Floor => "floor",
+                    FnName::Ceil => "ceil",
+                    FnName::Round => "round",
+                    FnName::Abs => "abs",
+                    FnName::Min => "min",
+                    FnName::Max => "max",
+                },
+                names,
+            );
+            for arg in args {
+                ignored_arithmetic(arg, names);
+            }
+        }
+        Expr::BestOf(args) => {
+            note("best", names);
+            for arg in args {
+                ignored_arithmetic(arg, names);
+            }
+        }
+    }
 }
 
 /// Whether `expr` serializes to at most `budget` JSON levels (object and array nesting, as

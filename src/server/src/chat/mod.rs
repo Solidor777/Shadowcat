@@ -1267,9 +1267,11 @@ fn build_system_error_notice(
     )
 }
 
-/// Author the `MessageKind::System` notice that names the success-only notation tokens a
-/// Total-mode roll dropped (`names`, in the order `notation::ignored_in_total` reports),
-/// through the shared `build_system_error_notice`.
+/// Author the `MessageKind::System` notice that names the parts the rolls of a message dropped
+/// (`names`, as `rolls::merge_ignored` orders them), through the shared
+/// `build_system_error_notice`. The success-only tokens of a Total-mode roll
+/// (`rolls::IGNORED_TOKENS`) get one sentence and the arithmetic of a success roll another;
+/// a message holding both kinds of roll gets both sentences in the one notice.
 fn build_ignored_tokens_notice(
     world_id: Uuid,
     sender: Uuid,
@@ -1277,10 +1279,23 @@ fn build_ignored_tokens_notice(
     names: &[&str],
     now: i64,
 ) -> Document {
-    let text = format!(
-        "This roll adds up its dice, so these parts were ignored: {}. They only count when a roll counts successes.",
-        names.join(", ")
-    );
+    let (tokens, arithmetic): (Vec<&str>, Vec<&str>) = names
+        .iter()
+        .partition(|name| rolls::IGNORED_TOKENS.contains(name));
+    let mut sentences = Vec::new();
+    if !tokens.is_empty() {
+        sentences.push(format!(
+            "This roll adds up its dice, so these parts were ignored: {}. They only count when a roll counts successes.",
+            tokens.join(", ")
+        ));
+    }
+    if !arithmetic.is_empty() {
+        sentences.push(format!(
+            "This roll counts successes, so these parts were ignored: {}.",
+            arithmetic.join(", ")
+        ));
+    }
+    let text = sentences.join(" ");
     build_system_error_notice(world_id, sender, channel, &text, now)
 }
 
