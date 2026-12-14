@@ -127,8 +127,8 @@ export class OptimisticClient implements ReadableDocuments {
    */
   reject(intentId: string): void {
     const i = this.pending.findIndex((p) => p.intentId === intentId);
-    // No match means a correlation/reconnect mismatch (the echo already shifted
-    // it); nothing to roll back, and no view change to broadcast.
+    // No match means the intent is already confirmed, rejected or undone; nothing to roll
+    // back, and no view change to broadcast.
     if (i < 0) return;
     this.pending.splice(i, 1);
     this.rebuildView();

@@ -2737,11 +2737,8 @@ async fn egress_loop<S>(
         // `erx(reject_1) < erx(reject_2) < rx(event_3)` for a client's own back-to-back
         // intents. An unbiased `select!` picks among ready branches with no ordering
         // guarantee, so it can deliver `event_3` before `reject_1`/`reject_2` even though the
-        // server processed them strictly in order — `OptimisticClient.applyCommand`'s
-        // confirm-on-self-authored-echo is a byte-for-byte FIFO shift (see its own doc), and a
-        // single such inversion permanently misaligns every later self-authored confirm for
-        // the rest of the connection's lifetime, since the shift silently confirms whatever
-        // pending entry is oldest rather than the one the arriving command actually completes.
+        // server processed them strictly in order. The client would then apply a later
+        // intent's confirmed state before rolling back an earlier rejected prediction.
         tokio::select! {
             biased;
             // Graceful shutdown is checked FIRST, ahead of `erx`/`rx`/the search-reeval timer:

@@ -261,6 +261,35 @@ describe("OptimisticClient", () => {
     expect(oc.pendingIntents()).toEqual([]);
   });
 
+  it("an own event that carries another tab's intent id leaves the pending prediction alone", () => {
+    const oc = new OptimisticClient();
+    oc.seedDocuments([doc("doc-1", 1)]);
+    oc.applyIntent("a", [{ op: "update", doc_id: "doc-1", changes: [{ path: "/name", old: null, new: "Predicted" }] }]);
+
+    oc.applyCommand({ seq: 1, world_id: "test-world", author: "u1", ts: 0, ops: [updateOp("doc-1", 2, 1)] }, "from-other-tab");
+    expect(oc.pendingIntents()).toEqual(["a"]);
+    expect(oc.get("doc-1")?.name).toBe("Predicted");
+  });
+
+  it("confirming a newer pending intent leaves the older one pending", () => {
+    const oc = new OptimisticClient();
+    oc.seedDocuments([doc("doc-1", 1)]);
+    oc.applyIntent("a", [{ op: "update", doc_id: "doc-1", changes: [{ path: "/name", old: null, new: "A" }] }]);
+    oc.applyIntent("b", [{ op: "update", doc_id: "doc-1", changes: [{ path: "/system/hp", old: 1, new: 2 }] }]);
+
+    oc.applyCommand(
+      {
+        seq: 1,
+        world_id: "test-world",
+        author: "u1",
+        ts: 0,
+        ops: [{ op: "update", doc_id: "doc-1", changes: [{ path: "/system/hp", old: 1, new: 2 }] }],
+      },
+      "b",
+    );
+    expect(oc.pendingIntents()).toEqual(["a"]);
+  });
+
   it("a later applyCommand/reject still works after a bad intent is queued", () => {
     const oc = new OptimisticClient();
     oc.applyIntent("i0", [createOp("d1", 10)]);
@@ -272,7 +301,7 @@ describe("OptimisticClient", () => {
       },
     ]);
 
-    // A confirming command for i0 (FIFO) must not throw despite "bad" still pending.
+    // A confirming command for i0 must not throw despite "bad" still pending.
     expect(() =>
       oc.applyCommand({
         seq: 1,

@@ -50,6 +50,7 @@ import {
   type Module,
   type WireWelcome,
   type WireOperation,
+  type WireCommand,
   type WireDocument,
   type WireCapabilityRequirement,
   type ChatSendOptions,
@@ -99,6 +100,14 @@ import { SvelteMap, createSubscriber } from "svelte/reactivity";
 import { getWorldSnapshot, listWorlds } from "./api";
 import { getKeybindings, getSessionState, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
 import { readAudioMirror, writeAudioMirror } from "./sessionState.svelte";
+
+/** One authoritative event held back while a world-state reload loads its snapshot. */
+interface HeldEvent {
+  /** The command the event carried. */
+  cmd: WireCommand;
+  /** The id of the own intent that caused it, or `null`. */
+  intentId: string | null;
+}
 
 /** The WS connection lifecycle a `WorldSession` exposes as its reactive `state`. */
 export type ConnState = "connecting" | "open" | "closed";
@@ -154,10 +163,12 @@ export interface WorldSessionOpts {
    * by the time this fires. The shell surfaces it as a toast; a headless caller (tests) may
    * leave it unset. */
   onReject?: (reason: RejectReason, detail: string | null) => void;
-  /** Called once after a resync that ended with changes the server never received: they were sent
-   * on a connection that closed before any reply, and the replay did not confirm them, so their
-   * predictions have been undone. The shell tells the user. */
-  onIntentsLost?: () => void;
+  /** Called once after a resync that dropped the prediction of changes sent on a connection that
+   * closed before any reply. The shell tells the user.
+   * @param mayBeSaved `false` when the replay was complete and did not confirm them, so the server
+   * never received them. `true` when the replay began later than asked, so the server may have
+   * saved them; current state was reloaded and the user should check. */
+  onIntentsLost?: (mayBeSaved: boolean) => void;
   /** Called when an `audio_transport` op this connection sent was refused, with the server's
    * player-presentable reason (fire-and-forget frame — there is no correlated reply to
    * reject instead). The shell surfaces it as a toast. */
@@ -447,6 +458,13 @@ export class WorldSession {
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
   #sentWhenDropped = new Set<string>();
+  /** `true` once a resync replay began later than the watermark asked for: the events between
+   * were never delivered, so current state must be reloaded when that resync completes. */
+  #replayGap = false;
+  /** Own and other events that arrive while `#reloadWorldState` waits for the snapshot, in
+   * arrival order; `null` when no reload is in flight. Applied after the snapshot is seeded so a
+   * newer event is neither lost nor overwritten by the older snapshot. */
+  #heldEvents: HeldEvent[] | null = null;
   /** The optimistic (predicted) document view — the canvas render source, so a placed
    * or dragged document shows immediately. `store` stays the authoritative rollback base
    * (panels that want confirmed-only state read it).
@@ -959,7 +977,7 @@ export class WorldSession {
    * predicts at all — the optimistic view is updated first, so a synchronous reader
    * observing the send has already seen the prediction, and a send that throws cannot
    * leave a transmitted-but-unpredicted op. While reconnecting (transport down but `running`), predict AND queue:
-   * every offline intent queues, so the eventual send order equals the prediction order. A flush happens after resync
+   * every offline intent queues and is sent in queue order. A flush happens after resync
    * (the optimistic view rebases onto authoritative state first). When stopped, drop
    * without an orphaned pending entry.
    * @param ops The operations to predict + transmit as one intent.
@@ -994,6 +1012,36 @@ export class WorldSession {
     return false;
   }
 
+  /** Applies one authoritative command to the store and the optimistic view, and emits the combat
+   * hook events it causes.
+   * @param cmd The command to apply.
+   * @param intentId The id of the own intent that caused it, or `null`.
+   * @example
+   * ```
+   * // called from the onCommand handler and #reloadWorldState; not part of the public API
+   * declare const cmd: WireCommand;
+   * this.#applyCommand(cmd, null);
+   * ```
+   */
+  #applyCommand(cmd: WireCommand, intentId: string | null): void {
+    // Pre-scan cheaply: an ordinary token drag never touches a combat/combatant doc or
+    // an embedded effect field, so it skips both the pre-image snapshot and the derive
+    // call below entirely.
+    const touches = commandTouchesCombat(cmd, this.store);
+    const before = new Map<string, WireDocument | undefined>();
+    if (touches) {
+      for (const op of cmd.ops) {
+        const id = op.op === "update" || op.op === "move" ? op.doc_id : op.doc.id;
+        before.set(id, this.store.get(id));
+      }
+    }
+    this.store.applyCommand(cmd);
+    this.#optimistic.applyCommand(cmd, intentId);
+    if (touches) {
+      this.#combatEmitter.emit(deriveCombatHookEvents((id) => before.get(id), cmd, this.store));
+    }
+  }
+
   /** Undoes every intent that was sent on a transport that has since closed and is still
    * pending after the resync (the replay did not confirm it), then reports it once through
    * `opts.onIntentsLost`.
@@ -1013,7 +1061,67 @@ export class WorldSession {
       lost = true;
     }
     this.#sentWhenDropped.clear();
-    if (lost) this.opts.onIntentsLost?.();
+    if (lost) this.opts.onIntentsLost?.(false);
+  }
+
+  /** Replaces the screen's documents with the server's current state, after a resync whose replay
+   * began later than asked. Events that arrive while the snapshot loads are held, then the ones
+   * newer than the snapshot are applied in order. Predictions of changes sent on the dropped
+   * transport are dropped (the snapshot shows whatever the server kept) and reported through
+   * `opts.onIntentsLost(true)`; offline-queued changes are then sent. When the snapshot cannot be
+   * loaded nothing is dropped or reported. A second gap that arrives during the load triggers
+   * another pass.
+   * @example
+   * ```
+   * // called from onResyncComplete; not part of the public API
+   * void this.#reloadWorldState();
+   * ```
+   */
+  async #reloadWorldState(): Promise<void> {
+    if (this.#heldEvents || this.world === null) return;
+    let reloaded = false;
+    do {
+      this.#replayGap = false;
+      this.#heldEvents = [];
+      let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
+      try {
+        snapshot = await getWorldSnapshot(this.world);
+      } catch (e) {
+        this.#logger.warn("world snapshot reload failed; keeping the current view", e);
+      }
+      const held = this.#heldEvents;
+      this.#heldEvents = null;
+      if (this.#left) return;
+      if (snapshot) {
+        this.store.seedDocuments(snapshot.documents);
+        this.#optimistic.seedDocuments(snapshot.documents);
+        // Events up to the snapshot's seq are already in it; the watermark skips any still in flight.
+        this.#ws?.seedWatermark(snapshot.seq);
+        reloaded = true;
+      }
+      for (const { cmd, intentId } of held) {
+        if (snapshot && cmd.seq <= snapshot.seq) {
+          // Already in the snapshot: only its own intent's prediction is left to drop.
+          if (intentId !== null) this.#optimistic.reject(intentId);
+          continue;
+        }
+        this.#applyCommand(cmd, intentId);
+      }
+    } while (this.#replayGap);
+    if (reloaded) {
+      // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
+      // event may have been skipped by the replay gap, so it can never be confirmed.
+      const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+      let dropped = false;
+      for (const id of this.#optimistic.pendingIntents()) {
+        if (queued.has(id)) continue;
+        this.#optimistic.reject(id);
+        if (this.#sentWhenDropped.has(id)) dropped = true;
+      }
+      if (dropped) this.opts.onIntentsLost?.(true);
+    }
+    this.#sentWhenDropped.clear();
+    this.#flushOfflineQueue();
   }
 
   /** Transmit intents queued while offline, in FIFO order. Called after a resync
@@ -1767,22 +1875,11 @@ export class WorldSession {
         // AppContext for document-reading panels) and the optimistic client
         // (base + pending view, given to modules as ctx.client).
         onCommand: (cmd, intentId) => {
-          // Pre-scan cheaply: an ordinary token drag never touches a combat/combatant doc or
-          // an embedded effect field, so it skips both the pre-image snapshot and the derive
-          // call below entirely.
-          const touches = commandTouchesCombat(cmd, this.store);
-          const before = new Map<string, WireDocument | undefined>();
-          if (touches) {
-            for (const op of cmd.ops) {
-              const id = op.op === "update" || op.op === "move" ? op.doc_id : op.doc.id;
-              before.set(id, this.store.get(id));
-            }
-          }
-          this.store.applyCommand(cmd);
-          this.#optimistic.applyCommand(cmd, intentId);
-          if (touches) {
-            this.#combatEmitter.emit(deriveCombatHookEvents((id) => before.get(id), cmd, this.store));
-          }
+          if (this.#heldEvents) this.#heldEvents.push({ cmd, intentId });
+          else this.#applyCommand(cmd, intentId);
+        },
+        onReplayGap: () => {
+          this.#replayGap = true;
         },
         onReject: (id, reason, detail) => {
           this.#optimistic.reject(id);
@@ -1795,6 +1892,12 @@ export class WorldSession {
         // After resync, authoritative state is current and the optimistic view has
         // rebased; replay any intents queued while offline so they converge.
         onResyncComplete: () => {
+          // A replay gap (or a reload still in flight) means current state is reloaded instead;
+          // that pass decides what happened to the changes sent on the dropped transport.
+          if (this.#replayGap || this.#heldEvents) {
+            void this.#reloadWorldState();
+            return;
+          }
           this.#undoLostIntents();
           this.#flushOfflineQueue();
         },

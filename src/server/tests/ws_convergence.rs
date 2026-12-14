@@ -453,6 +453,42 @@ async fn the_author_gets_its_intent_id_and_others_get_null() {
     assert_eq!(replayed["intent_id"], serde_json::json!(intent));
 }
 
+/// A lone author whose only connection closes after the server saved its change, then reconnects
+/// and asks for a replay from that change's seq: the server starts the replay above it (the room
+/// and its resync floor went with the last connection), so `resync_begin.from_seq` is above the
+/// seq asked for and the author's event is not replayed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lone_authors_reconnect_replay_starts_above_the_seq_it_asked_for() {
+    let h = spawn().await;
+    let mut author = h.connect().await;
+    let _ = author.next().await; // Welcome
+    author.send(hello_cold_start(h.world)).await.unwrap();
+    author.send(create_intent(h.world, 78)).await.unwrap();
+    let mine = drain_frames(&mut author, 1).await;
+    let seq = mine[0]["command"]["seq"].as_i64().unwrap();
+    drop(author);
+
+    // The server notices the close and drops the empty room asynchronously; each attempt that
+    // still finds the room keeps it alive a little longer, so retry until it is gone.
+    let mut from_seq = seq;
+    for _ in 0..100 {
+        let mut again = h.connect().await;
+        let _ = again.next().await; // Welcome
+        again.send(resync_request(seq)).await.unwrap();
+        let begin = drain_until_type(&mut again, "resync_begin").await;
+        from_seq = begin["from_seq"].as_i64().unwrap();
+        drop(again);
+        if from_seq > seq {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        from_seq > seq,
+        "the replay started at {from_seq}, not above the asked seq {seq}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn slow_reader_recovers_via_resync() {
     // End-to-end convergence over a real WS against a small (8-slot) broadcast ring:

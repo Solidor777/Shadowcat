@@ -113,8 +113,10 @@ reason: RejectReason,
  */
 detail: string | null, } | { "type": "resync_begin", 
 /**
- * First seq delivered in the replay (inclusive; equals the client's
- * requested `from_seq`).
+ * First seq delivered in the replay (inclusive). At least the client's
+ * requested `from_seq`; higher when the server raised it to the user's
+ * resync floor, in which case the replay leaves a gap the client must
+ * close by reloading current state.
  */
 from_seq: bigint, 
 /**

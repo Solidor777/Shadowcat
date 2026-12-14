@@ -159,6 +159,22 @@ describe("WsClient", () => {
     client.stop();
   });
 
+  it("onReplayGap fires when the replay starts above the watermark and not when it starts at it", async () => {
+    let push!: (frame: ServerMsg) => void;
+    const connect: Connect = (handlers) => {
+      push = (frame) => handlers.onMessage(JSON.stringify(frame));
+      return Promise.resolve({ send: () => {}, close: () => {} });
+    };
+    const onReplayGap = vi.fn();
+    const client = new WsClient({ world: "w1", connect, handlers: { onCommand: () => {}, onReplayGap } });
+    await client.start();
+    push({ type: "resync_begin", from_seq: 1, to_seq: 4, source: "buffer" });
+    expect(onReplayGap).not.toHaveBeenCalled();
+    push({ type: "resync_begin", from_seq: 5, to_seq: 4, source: "buffer" });
+    expect(onReplayGap).toHaveBeenCalledTimes(1);
+    client.stop();
+  });
+
   it("evicted frame stops the client (no reconnect) and fires onEvicted", async () => {
     let push!: (frame: ServerMsg) => void;
     let opens = 0;

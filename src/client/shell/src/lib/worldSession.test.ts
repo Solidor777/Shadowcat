@@ -811,6 +811,7 @@ test("a change lost with the connection is undone after the resync", async () =>
 
   await vi.waitFor(() => expect(h.client.get("tok-lost")).toBeUndefined());
   expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(false);
 });
 
 test("a change confirmed by the replay, and one queued offline, are kept", async () => {
@@ -841,6 +842,81 @@ test("a change confirmed by the replay, and one queued offline, are kept", async
   expect(h.onIntentsLost).not.toHaveBeenCalled();
   expect(h.client.get("tok-confirmed")).toBeTruthy();
   expect(h.client.get("tok-queued")).toBeTruthy();
+});
+
+/** A token document with synthetic geometry, for the replay-gap tests. */
+function gapToken(id: string): WireDocument {
+  return buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, id);
+}
+
+/** Drops the harness connection, reconnects, and delivers a Welcome whose replay starts at
+ * `replayFrom` (above the watermark, as when the server raises it to the resync floor), then
+ * ends the resync at `current`. */
+async function reconnectWithGap(h: Awaited<ReturnType<typeof reconnectHarness>>, current: number, replayFrom: number) {
+  const before = h.connectCount;
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(before + 1), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: current }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: replayFrom, to_seq: current, source: "buffer" }));
+}
+
+test("a change the server saved stays on screen when the replay starts later than asked", async () => {
+  const h = await reconnectHarness();
+  const saved = gapToken("tok-saved");
+  h.session.dispatchIntent([{ op: "create", doc: saved }]);
+
+  // The server saved it as seq 1, then the connection closed before the event arrived; the new
+  // replay is empty because it starts at seq 2.
+  vi.mocked(getWorldSnapshot).mockResolvedValueOnce({ documents: [saved], seq: 1 });
+  await reconnectWithGap(h, 1, 2);
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  await vi.waitFor(() => expect(h.onIntentsLost).toHaveBeenCalledTimes(1));
+  expect(h.client.get("tok-saved")).toBeTruthy();
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
+});
+
+test("a reload after a replay gap drops deleted documents, keeps events that arrive during the load, and sends queued changes", async () => {
+  const h = await reconnectHarness();
+  const frame = (seq: number, doc: WireDocument) =>
+    JSON.stringify({ type: "event", command: { seq, world_id: "w1", author: "u2", ts: 0, ops: [{ op: "create", doc }] }, intent_id: null });
+  h.handlers.onMessage(frame(1, gapToken("tok-gone")));
+  expect(h.client.get("tok-gone")).toBeTruthy();
+
+  h.handlers.onClose();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-queued") }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 3 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 4, to_seq: 3, source: "buffer" }));
+
+  let release!: (v: { documents: WireDocument[]; seq: number }) => void;
+  vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((r) => (release = r)));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 3 }));
+  // Arrives while the snapshot loads; it is newer than the snapshot.
+  h.handlers.onMessage(frame(4, gapToken("tok-during")));
+  expect(h.client.get("tok-during")).toBeUndefined();
+  release({ documents: [gapToken("tok-kept")], seq: 3 });
+
+  await vi.waitFor(() => expect(h.client.get("tok-during")).toBeTruthy());
+  expect(h.client.get("tok-gone")).toBeUndefined();
+  expect(h.client.get("tok-kept")).toBeTruthy();
+  expect(h.client.get("tok-queued")).toBeTruthy();
+  expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-queued"))).toHaveLength(1);
+});
+
+test("when the snapshot cannot be loaded after a replay gap, nothing is undone or reported", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-unsure") }]);
+
+  vi.mocked(getWorldSnapshot).mockRejectedValueOnce(new Error("offline"));
+  const calls = vi.mocked(getWorldSnapshot).mock.calls.length;
+  await reconnectWithGap(h, 1, 2);
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 1));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(h.onIntentsLost).not.toHaveBeenCalled();
+  expect(h.client.get("tok-unsure")).toBeTruthy();
 });
 
 function actorWith(perms: Partial<WireDocument["permissions"]>): WireDocument {

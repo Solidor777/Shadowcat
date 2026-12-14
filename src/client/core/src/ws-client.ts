@@ -569,6 +569,10 @@ export interface WsClientHandlers {
   /** The live transport closed (a replaced transport's late close does not fire it). Every
    * request already sent on it is gone: a change the server never received will not be answered. */
   onDisconnected?(): void;
+  /** A resync replay began later than the client's watermark, so the events between are never
+   * delivered (the server raised the replay start to the user's resync floor). The client's
+   * state is missing them; the caller reloads current state when the resync completes. */
+  onReplayGap?(): void;
   /** Fires once per (re)connect after any resync replay is fully applied (or
    * immediately when no replay is needed). The seam for replaying actions queued
    * while offline, after the optimistic view has rebased onto authoritative state. */
@@ -1363,6 +1367,12 @@ export class WsClient {
         this.safeEmit(() => this.opts.handlers.onReject?.(msg.intent_id, msg.reason, msg.detail ?? null));
         break;
       case "resync_begin":
+        // Generation guard (mirrors "resync_end"): a superseded connection says nothing about
+        // the current one. `nextExpected` is what this client still lacks; a replay starting
+        // above it leaves a hole.
+        if (gen === this.connGeneration && msg.from_seq > this.nextExpected) {
+          this.safeEmit(() => this.opts.handlers.onReplayGap?.());
+        }
         break;
       case "resync_end":
         // Generation guard (mirrors "welcome"): a superseded connection's
