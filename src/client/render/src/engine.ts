@@ -783,7 +783,8 @@ export class RenderEngine implements SceneToolHost {
   }
 
   /** Re-establishes the `"vision"` subscription with the current {@link RenderEngineOpts.viewedLevel}
-   * — unlike a scene switch (`reapplyViewedScene`), a level change alters what the SERVER
+   * and redraws the background picture for that level (`viewedBackground`). Unlike a scene switch
+   * (`reapplyViewedScene`), a level change alters what the SERVER
    * computes for explored-fog accumulation/emission, so the wire subscription itself must
    * re-issue, not merely re-filter a cached payload. Resets the mask watermark first, mirroring
    * {@link setViewAsUser}: a level switch is a fresh stream whose first frame must apply even at

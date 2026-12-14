@@ -218,6 +218,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
     await expect(gm.getByTestId(`level-${groundId}`)).toHaveAttribute("aria-pressed", "true");
 
     // The stage draws the viewed floor's own picture: switching floors swaps data-background.
+    await expect(stageHost(gm)).not.toHaveAttribute("data-background", "");
     const groundPicture = await stageHost(gm).getAttribute("data-background");
     expect(groundPicture, "the Ground floor's picture must reach the stage").toBeTruthy();
     await gm.getByTestId(`level-${upperId}`).click();

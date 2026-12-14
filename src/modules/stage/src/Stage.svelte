@@ -564,10 +564,10 @@
           const eff = resolveTokenActor(t, documents);
           if (eff?.vfx?.enabled) void vfxAssetCache.warm(eff.vfx.asset).then(() => e.reapplyVfx());
         }
-        // Read-only observability signal mirroring the reconciler's own background
-        // resolution (the viewed scene's `engine.background`) — "" when unset, so an
-        // e2e assertion can confirm the authored background reached the render layer
-        // without inspecting WebGL pixels directly.
+        // Read-only observability signal holding the picture the reconciler resolves through
+        // `viewedBackground` (the viewed level's picture, else the scene's `engine.background`) —
+        // "" when neither is set, so an e2e assertion can confirm the authored background reached
+        // the render layer without inspecting WebGL pixels directly.
         host.dataset.background = (vsid ? viewedBackground(documents, vsid, ctx.viewedLevel) : null) ?? "";
         // See-as-player candidates: distinct effective token owners (the token's own override, else
         // its linked actor's owner), so a linked token without an override still lists its player.

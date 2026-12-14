@@ -79,8 +79,10 @@ export class SceneReconciler {
    * Resolves the viewed picture (`viewedBackground`: the viewed level's, else the scene's
    * `engine.background`) and pushes it to the backend: a non-empty string resolves through
    * `assets.url` and calls `backend.setBackground` with it; an absent value calls
-   * `backend.setBackground(null)` to clear the background layer. The scene's `backgroundOffset` and `backgroundScale` ride along as the
-   * picture's placement (omitted from the background request when absent). When the viewed scene id differs from the previous call's, the old
+   * `backend.setBackground(null)` to clear the background layer. The scene's `backgroundOffset`
+   * and `backgroundScale` ride along as the picture's placement (omitted from the background
+   * request when absent); they apply to a level's picture as well as the scene's. When the viewed
+   * scene id differs from the previous call's, the old
    * background is cleared first: a slow texture load for the new scene would otherwise leave the
    * previous scene's art showing under the new scene's tokens. A same-scene change (an asset
    * replacement) skips the clear, so the old art stays until the replacement loads.

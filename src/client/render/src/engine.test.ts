@@ -2005,11 +2005,11 @@ describe("carried-light sweep (moverLight)", () => {
 
 describe("grid opacity and map placement", () => {
   /** An engine over one scene authored with `engine`, started and viewing that scene. */
-  function sceneEngine(engine: Parameters<typeof buildSceneDoc>[1], gridOpacity?: number) {
+  function sceneEngine(engine: Parameters<typeof buildSceneDoc>[1], gridOpacity?: number, viewedLevel?: () => string | null) {
     const store = new DocumentStore();
     store.applyCommand({ seq: 1, world_id: "w1", author: "u", ts: 0, ops: [{ op: "create", doc: buildSceneDoc("w1", engine, "s1") }] });
     const backend = new MockBackend();
-    const render = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100, opacity: gridOpacity }, viewedSceneId: () => "s1" });
+    const render = new RenderEngine({ store, assets: new AssetResolver(), backend, grid: { kind: "square", size: 100, opacity: gridOpacity }, viewedSceneId: () => "s1", viewedLevel });
     render.setViewport(300, 200);
     render.start();
     return { backend, render };
@@ -2018,6 +2018,26 @@ describe("grid opacity and map placement", () => {
   it("pushes the scene's offset and scale with the background", () => {
     const { backend } = sceneEngine({ background: "bg", backgroundOffset: { x: 20, y: 10 }, backgroundScale: 1.1 });
     expect(backend.background).toMatchObject({ x: 20, y: 10, scale: 1.1 });
+  });
+
+  it("draws the viewed level's picture and follows the viewed level on reapplyViewedLevel", () => {
+    let level: string | null = "low";
+    const { backend, render } = sceneEngine(
+      {
+        background: "scene-bg",
+        levels: [
+          { id: "low", name: "Low", bottom: 0, top: 10, background: "low-bg" },
+          { id: "high", name: "High", bottom: 10, top: 20, background: "high-bg" },
+        ],
+      },
+      undefined,
+      () => level,
+    );
+    const assets = new AssetResolver();
+    expect(backend.background).toEqual({ url: assets.url("low-bg") });
+    level = "high";
+    render.reapplyViewedLevel();
+    expect(backend.background).toEqual({ url: assets.url("high-bg") });
   });
 
   it("pushes no placement for an unplaced background", () => {
