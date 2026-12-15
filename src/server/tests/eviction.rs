@@ -2,7 +2,7 @@
 use shadowcat_test_support as common;
 
 use common::drain_until_type;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use shadowcat::ws::protocol::ServerMsg;
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
@@ -268,4 +268,149 @@ async fn removing_a_member_closes_their_open_socket() {
 #[tokio::test]
 async fn changing_a_members_role_closes_their_open_socket() {
     assert_membership_change_closes_player_socket("role").await;
+}
+
+/// The second connected player's socket stays open, and receives no eviction, while another
+/// member of the same world is removed.
+#[tokio::test]
+async fn removing_a_member_leaves_other_members_of_the_world_connected() {
+    let h = common::spawn().await;
+    let (removed_id, removed_cookie) = h.add_player("MOCK_USER_A").await;
+    let (_kept_id, kept_cookie) = h.add_player("MOCK_USER_B").await;
+    let mut removed = h.connect_as(&removed_cookie).await;
+    drain_until_type(&mut removed, "welcome").await;
+    let mut kept = h.connect_as(&kept_cookie).await;
+    drain_until_type(&mut kept, "welcome").await;
+
+    let res = h
+        .client
+        .delete(format!(
+            "http://{}/api/worlds/{}/members/{removed_id}",
+            h.addr, h.world
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+    drain_until_type(&mut removed, "evicted").await;
+
+    assert_stays_open(&mut kept).await;
+}
+
+/// Waits briefly and fails if the socket closes or receives an `evicted` frame.
+async fn assert_stays_open<S>(ws: &mut S)
+where
+    S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(500);
+    loop {
+        match tokio::time::timeout_at(deadline, ws.next()).await {
+            Err(_) => return,
+            Ok(Some(Ok(Message::Text(t)))) => {
+                assert!(!t.contains("\"evicted\""), "unexpected eviction: {t}");
+            }
+            Ok(Some(Ok(_))) => {}
+            Ok(other) => panic!("socket closed: {other:?}"),
+        }
+    }
+}
+
+/// Saving the role a member already has leaves them connected.
+#[tokio::test]
+async fn saving_a_members_current_role_leaves_them_connected() {
+    let h = common::spawn().await;
+    let (player_id, player_cookie) = h.add_player("MOCK_USER_A").await;
+    let mut ws = h.connect_as(&player_cookie).await;
+    drain_until_type(&mut ws, "welcome").await;
+    let room = h.ws.rooms.get(h.world).expect("room exists after join");
+
+    let res = h
+        .client
+        .post(format!("http://{}/api/worlds/{}/members", h.addr, h.world))
+        .json(&serde_json::json!({ "user": player_id, "role": "player" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+
+    assert_eq!(room.eviction_epoch(player_id), 0);
+    assert_stays_open(&mut ws).await;
+}
+
+/// An intent creating one note, with intent id `n`.
+fn note_intent(world: Uuid, n: u128) -> String {
+    serde_json::json!({
+        "type": "intent",
+        "intent_id": Uuid::from_u128(n),
+        "ops": [{
+            "op": "create",
+            "doc": {
+                "id": Uuid::new_v4(),
+                "scope": { "kind": "world", "world_id": world },
+                "doc_type": "note",
+                "schema_version": 1,
+                "permissions": { "default": "none", "users": {}, "property_overrides": {},
+                                 "capabilities": { "by_role": {}, "by_user": {} } },
+                "engine": { "source": "x", "body": [ { "kind": "text", "text": "x" } ], "sort": 0 },
+                "system": {},
+                "created_at": 0,
+                "updated_at": 0,
+            }
+        }],
+    })
+    .to_string()
+}
+
+/// An eviction the connection's egress task has not read still stops the incoming half from
+/// applying the next write: it checks the room's eviction count itself.
+#[tokio::test]
+async fn an_unread_eviction_still_stops_the_next_write() {
+    let h = common::spawn().await;
+    let mut ws = h.connect().await;
+    drain_until_type(&mut ws, "welcome").await;
+    let room = h.ws.rooms.get(h.world).expect("room exists after join");
+
+    // Control: before any eviction this write is applied.
+    let before = room.current_seq();
+    ws.send(Message::text(note_intent(h.world, 1)))
+        .await
+        .unwrap();
+    loop {
+        let m = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+            .await
+            .expect("no reply to the control write")
+            .unwrap()
+            .unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(m.to_text().unwrap_or("")).unwrap_or_default();
+        assert_ne!(v["type"], "reject", "the control write was refused: {v}");
+        if v["type"] == "event" {
+            break;
+        }
+    }
+    assert_eq!(
+        room.current_seq(),
+        before + 1,
+        "the control write was not applied"
+    );
+
+    // The count rises without the `Evicted` frame, as when egress is stalled and has not read it.
+    room.bump_eviction_epoch(h.user);
+    ws.send(Message::text(note_intent(h.world, 2)))
+        .await
+        .unwrap();
+    loop {
+        let next = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+            .await
+            .expect("the connection stayed open after an eviction");
+        match next {
+            None | Some(Ok(Message::Close(_))) | Some(Err(_)) => break,
+            Some(Ok(_)) => {}
+        }
+    }
+    assert_eq!(
+        room.current_seq(),
+        before + 1,
+        "a write was applied after an eviction"
+    );
 }

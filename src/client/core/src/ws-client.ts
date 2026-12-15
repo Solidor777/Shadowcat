@@ -614,7 +614,8 @@ export interface WsClientHandlers {
    * (for example a self-signed certificate a browser refuses for `wss:`).
    * @param consecutive Failed attempts so far, starting at 1. */
   onConnectFailure?(consecutive: number): void;
-  /** Terminal eviction (world/account deleted). The client has already
+  /** Terminal eviction (world or account deleted, account signed out everywhere, or this
+   * world's membership or role changed). The client has already
    * stopped (no reconnect) when this fires; route the user out of the world. */
   onEvicted?: () => void;
   /** The server refused this connection's join before its `welcome`: the world does not exist,

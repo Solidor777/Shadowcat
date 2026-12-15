@@ -766,6 +766,12 @@ pub struct Room {
     /// `RoomStats::connections` without replacing it: `reap_if_empty` still reads that
     /// aggregate.
     presence: std::sync::Mutex<HashMap<Uuid, u32>>,
+    /// Per-user count of evictions (`revoke`) this room has issued. A connection reads its user's
+    /// count before it resolves its role and ends once the count differs, so an eviction takes
+    /// effect without the connection reading the `ServerMsg::Evicted` frame, which a stalled or
+    /// lagging egress task can miss and a connection that has not yet subscribed never receives.
+    /// A `std::sync::Mutex` because the guard is never held across an `.await`.
+    eviction_epochs: std::sync::Mutex<HashMap<Uuid, u64>>,
     /// Whether an explicit `ClientMsg::ResyncRequest` is clamped against `resync_floor`
     /// (`ws::conn`'s `Egress::Resync` handler reads this via `Room::resync_floor_enforced`
     /// — the internal `Lagged`-driven auto-resync deliberately does NOT consult it, since
@@ -981,6 +987,7 @@ impl Room {
             moving: Mutex::new(HashMap::new()),
             session_floors: Mutex::new(HashMap::new()),
             presence: std::sync::Mutex::new(HashMap::new()),
+            eviction_epochs: std::sync::Mutex::new(HashMap::new()),
             resync_floor_enforced_flag: resync_floor_enforced,
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),
@@ -4032,6 +4039,110 @@ impl Room {
         *count == 1
     }
 
+    /// The number of evictions this room has issued for `user`. A connection reads it before it
+    /// resolves its role and keeps it; a later difference means the role it holds is stale.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::auth::role::ServerRole;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let registry = RoomRegistry::new();
+    /// let room = registry
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    ///
+    /// let before = room.eviction_epoch(gm);
+    /// assert_eq!(before, 0);
+    /// # }
+    /// ```
+    pub fn eviction_epoch(&self, user: Uuid) -> u64 {
+        let epochs = self
+            .eviction_epochs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        epochs.get(&user).copied().unwrap_or(0)
+    }
+
+    /// Ends every connection of `user` to this room that read its role before now, and sends them
+    /// the targeted `ServerMsg::Evicted` frame so an idle connection closes at once. The count
+    /// alone ends a connection that never reads the frame. The one eviction decision behind
+    /// `RoomRegistry::evict_user` and `RoomRegistry::evict_member`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::auth::role::ServerRole;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let registry = RoomRegistry::new();
+    /// let room = registry
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    ///
+    /// room.revoke(gm);
+    /// assert_eq!(room.eviction_epoch(gm), 1);
+    /// # }
+    /// ```
+    pub fn revoke(&self, user: Uuid) {
+        self.bump_eviction_epoch(user);
+        self.broadcast_aux(ServerMsg::Evicted { user: Some(user) });
+    }
+
+    /// Raises `user`'s eviction count without sending a frame: the part of `revoke` a connection
+    /// reads for itself.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::auth::role::ServerRole;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let registry = RoomRegistry::new();
+    /// let room = registry
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    ///
+    /// room.bump_eviction_epoch(gm);
+    /// assert_eq!(room.eviction_epoch(gm), 1);
+    /// # }
+    /// ```
+    pub fn bump_eviction_epoch(&self, user: Uuid) {
+        let mut epochs = self
+            .eviction_epochs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *epochs.entry(user).or_insert(0) += 1;
+    }
+
     /// Drops one live connection for `user`; `true` iff the count reached zero (the 1->0
     /// transition). A user with no recorded connection is a no-op returning `false`; the count
     /// never underflows and a zero count leaves no map entry.
@@ -4706,9 +4817,7 @@ impl RoomRegistry {
     /// ```
     pub fn evict_user(&self, user: Uuid) {
         for entry in self.rooms.iter() {
-            entry
-                .value()
-                .broadcast_aux(ServerMsg::Evicted { user: Some(user) });
+            entry.value().revoke(user);
         }
     }
 
@@ -4744,7 +4853,7 @@ impl RoomRegistry {
     /// ```
     pub fn evict_member(&self, world: Uuid, user: Uuid) {
         if let Some(room) = self.get(world) {
-            room.broadcast_aux(ServerMsg::Evicted { user: Some(user) });
+            room.revoke(user);
         }
     }
 }

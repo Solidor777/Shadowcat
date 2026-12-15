@@ -1401,12 +1401,14 @@ pub enum ServerMsg {
         /// Player-presentable text (never internal details).
         message: String,
     },
-    /// Terminal eviction notice: the recipient's world or account is being
-    /// deleted. `user: None` addresses every connection in the room (world
-    /// deletion); `Some(id)` addresses only that user's connections (account
-    /// deletion — broadcast to every room, non-targets skip it silently). The
-    /// egress loop delivers this frame, sends a protocol Close, and terminates
-    /// the connection; the client must treat it as terminal (no reconnect).
+    /// Terminal eviction notice: the recipient's world is being deleted, their
+    /// account is being deleted or signed out everywhere, or their membership or
+    /// role in this world changed. `user: None` addresses every connection in the
+    /// room (world deletion); `Some(id)` addresses only that user's connections
+    /// (account eviction goes to every room, a membership or role change to that
+    /// world's room only; non-targets skip it silently). The egress loop delivers
+    /// this frame, sends a protocol Close, and terminates the connection; the
+    /// client must treat it as terminal (no reconnect).
     Evicted {
         /// `None` = every connection in the room; `Some(id)` = that user only.
         user: Option<Uuid>,

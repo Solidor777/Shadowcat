@@ -309,6 +309,38 @@ async fn evict_user_reaches_every_room() {
 }
 
 #[tokio::test]
+async fn evict_member_touches_only_its_world_and_user() {
+    let (repo, w1, _ctx) = repo_with_world().await;
+    let author2 = repo
+        .create_user("b", None, ServerRole::User, 0)
+        .await
+        .unwrap();
+    let w2 = repo.create_world_owned("W2", author2, 0).await.unwrap().id;
+
+    let reg = RoomRegistry::new();
+    let r1 = reg.get_or_create(&repo, w1).await.unwrap().unwrap();
+    let r2 = reg.get_or_create(&repo, w2).await.unwrap().unwrap();
+    let (mut rx1, _) = r1.subscribe();
+    let (mut rx2, _) = r2.subscribe();
+
+    let target = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    reg.evict_member(w1, target);
+
+    match rx1.recv().await.unwrap() {
+        RoomEvent::Other(msg) => match msg.as_ref() {
+            ServerMsg::Evicted { user } => assert_eq!(*user, Some(target)),
+            other => panic!("expected Evicted, got {other:?}"),
+        },
+        RoomEvent::Event(_) => panic!("expected a non-Event broadcast (Evicted)"),
+    }
+    assert!(rx2.try_recv().is_err(), "the other world was notified");
+    assert_eq!(r1.eviction_epoch(target), 1);
+    assert_eq!(r1.eviction_epoch(other), 0);
+    assert_eq!(r2.eviction_epoch(target), 0);
+}
+
+#[tokio::test]
 async fn publish_hydrates_scene_ecs() {
     let (repo, world_id, ctx) = repo_with_world().await;
     let reg = RoomRegistry::new();

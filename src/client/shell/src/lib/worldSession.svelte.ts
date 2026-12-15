@@ -151,7 +151,8 @@ export interface WorldSessionOpts {
   modules: Module[];
   /** Diagnostics sink; defaults to the leveled console logger. */
   logger?: Logger;
-  /** Terminal eviction (this world or this account was deleted). The WsClient
+  /** Terminal eviction (this world or this account was deleted, the account was signed out
+   * everywhere, or the membership or role in this world changed). The WsClient
    *  has already stopped — the shell routes the user out of the world. */
   onEvicted?: () => void;
   /** Terminal join refusal: the server refused this session's join before its first `welcome`
