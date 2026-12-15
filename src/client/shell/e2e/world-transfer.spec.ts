@@ -1,11 +1,18 @@
-import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
+import { test, expect, login, openPanel, openSettingsCategory, type WorkerAccount } from "./fixtures";
 
 // A world is exported from the settings, deleted, imported again from the file, and opened. The
 // delete comes first because an imported world keeps its id and the server refuses a file whose
 // world is still there. Import needs an open world to host the settings screen, so a second world
-// is created for it.
+// is created for it. The same file is then imported a second time, which the server refuses because
+// the world is back; that second attempt only happens when the file field accepts the same file again.
 
-/** Opens the settings panel and its Server page.
+// A 1×1 PNG used as the actor's art (same fixture the stage suite uses).
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
+
+/** Opens the settings panel and its Server page, in the wide or the narrow layout.
  * @param page The page to drive.
  * @example
  * ```
@@ -14,11 +21,24 @@ import { test, expect, login, openPanel, type WorkerAccount } from "./fixtures";
  * ```
  */
 async function openServerSettings(page: import("@playwright/test").Page): Promise<void> {
-  await page.getByTestId("topbar-settings").click();
-  await page
-    .getByTestId("settings-section-list")
-    .getByRole("button", { name: "Server", exact: true })
-    .click();
+  await openPanel(page, "settings:panel");
+  await openSettingsCategory(page, "settings:panel", "server");
+}
+
+/** Goes to the world list. A bare page load re-enters the last world, so the worlds route is set
+ * directly.
+ * @param page The page to drive, inside a world.
+ * @example
+ * ```
+ * declare const page: import("@playwright/test").Page;
+ * await showWorldList(page);
+ * ```
+ */
+async function showWorldList(page: import("@playwright/test").Page): Promise<void> {
+  await page.evaluate(() => {
+    location.hash = "#/worlds";
+  });
+  await expect(page.locator("li .row .enter").first()).toBeVisible({ timeout: 30_000 });
 }
 
 /** Creates a world from the world list, which opens it.
@@ -48,9 +68,19 @@ test("a world exported from the settings, deleted and imported again opens with 
 
   await login(page, account.username, account.password);
   await createWorld(page, worldName);
+  await openPanel(page, "asset-browser:panel");
+  await page.getByTestId("asset-upload-input").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: PNG_1X1 });
+  await expect(page.getByTestId("asset-tile")).toHaveCount(1);
   await openPanel(page, "actors:panel");
-  await page.locator(".actors").getByLabel("Name", { exact: true }).fill(actorName);
-  await page.locator(".actors").getByRole("button", { name: "Create actor" }).click();
+  const actors = page.locator(".actors");
+  await actors.getByLabel("Name", { exact: true }).fill(actorName);
+  await actors.getByTestId("visual-pick").click();
+  const dialog = page.getByTestId("asset-pick-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId("asset-tile").first().click();
+  await dialog.getByTestId("pick-confirm").click();
+  await expect(dialog).not.toBeVisible();
+  await actors.getByRole("button", { name: "Create actor" }).click();
   await expect(page.getByRole("button", { name: `Select ${actorName}` })).toBeVisible();
 
   await openServerSettings(page);
@@ -63,7 +93,7 @@ test("a world exported from the settings, deleted and imported again opens with 
   await download.saveAs(bundle);
 
   // Delete the exported world from the world list.
-  await page.goto("/");
+  await showWorldList(page);
   const row = page.getByRole("listitem").filter({ hasText: worldName });
   await row.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -77,8 +107,12 @@ test("a world exported from the settings, deleted and imported again opens with 
   await page.getByTestId("world-import-input").setInputFiles(bundle);
   await expect(page.getByText("World imported.").first()).toBeVisible({ timeout: 30_000 });
 
+  // The same file again: the world is back, so the server refuses it and the screen says so.
+  await page.getByTestId("world-import-input").setInputFiles(bundle);
+  await expect(page.getByText(/Could not import/).first()).toBeVisible({ timeout: 30_000 });
+
   // The imported world is back on the list and still holds the actor.
-  await page.goto("/");
+  await showWorldList(page);
   await page.getByRole("button", { name: new RegExp(worldName) }).click();
   await openPanel(page, "actors:panel");
   await expect(page.getByRole("button", { name: `Select ${actorName}` })).toBeVisible({ timeout: 30_000 });

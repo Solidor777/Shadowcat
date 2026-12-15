@@ -308,12 +308,12 @@ fn read_bundle_rejects_duplicate_asset_entry_and_cleans_up_staged_files() {
         "unexpected error: {err:?}"
     );
 
-    // The first entry's staged file must be cleaned up, not orphaned.
+    // The first entry's staged file must be cleaned up, not orphaned, and the folder this read
+    // created for a world that does not exist goes with it.
     let world_asset_dir = import_tmp.path().join(world.to_string());
-    let leftover: Vec<_> = std::fs::read_dir(&world_asset_dir).unwrap().collect();
     assert!(
-        leftover.is_empty(),
-        "duplicate-id rejection must remove any already-staged file"
+        !world_asset_dir.exists(),
+        "duplicate-id rejection must remove any already-staged file and the folder it made"
     );
 }
 
@@ -389,7 +389,10 @@ fn read_bundle_trashes_the_staged_files_of_a_rejected_bundle() {
     assert!(matches!(err, WorldBundleError::Malformed(_)), "{err:?}");
 
     let world_asset_dir = import_tmp.path().join(world.to_string());
-    assert_eq!(std::fs::read_dir(&world_asset_dir).unwrap().count(), 0);
+    assert!(
+        !world_asset_dir.exists(),
+        "the folder this read made is gone"
+    );
     let mut trashed: Vec<String> = trash
         .list()
         .unwrap()
@@ -404,7 +407,11 @@ fn read_bundle_trashes_the_staged_files_of_a_rejected_bundle() {
         })
         .collect();
     trashed.sort();
-    assert_eq!(trashed.len(), 2, "{trashed:?}");
+    assert_eq!(trashed.len(), 3, "{trashed:?}");
+    assert!(
+        trashed.contains(&world.to_string()),
+        "the folder this read made is trashed with its files: {trashed:?}"
+    );
     assert!(
         trashed
             .iter()

@@ -740,6 +740,132 @@ async fn import_world_round_trips_over_http() {
     assert_eq!(summary.world_id, world.id);
 }
 
+/// A bundle tar with a manifest for `world`, every rows file empty except `rows`'s omissions, and
+/// one asset entry. `with_rows` false leaves the rows files out, so reading the bundle fails.
+fn bundle_with_one_asset(world: Uuid, with_rows: bool) -> Vec<u8> {
+    let mut row_counts = std::collections::BTreeMap::new();
+    for table in [
+        "documents",
+        "world_events",
+        "world_members",
+        "world_invites",
+        "assets",
+        "explored_fog",
+        "settings",
+    ] {
+        row_counts.insert(table.to_string(), 0);
+    }
+    let manifest = crate::data::world_bundle::BundleManifest {
+        schema_version: crate::data::world_bundle::BUNDLE_SCHEMA_VERSION,
+        world_id: world,
+        world_name: "Refused".to_string(),
+        world_seq: 0,
+        world_created_at: 0,
+        world_updated_at: 0,
+        exported_at_unix_ms: 0,
+        row_counts,
+    };
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut entries: Vec<(String, Vec<u8>)> = vec![(
+        "manifest.json".to_string(),
+        serde_json::to_vec(&manifest).unwrap(),
+    )];
+    entries.push((format!("assets/{}", Uuid::new_v4()), b"ASSET".to_vec()));
+    if with_rows {
+        for table in [
+            "documents",
+            "world_events",
+            "world_members",
+            "world_invites",
+            "assets",
+            "explored_fog",
+            "settings",
+        ] {
+            entries.push((format!("rows/{table}.jsonl"), Vec::new()));
+        }
+    }
+    for (path, bytes) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, path, bytes.as_slice())
+            .unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+/// POSTs `bytes` to the import route as `admin`.
+async fn post_import(admin: &axum_test::TestServer, bytes: Vec<u8>) -> axum_test::TestResponse {
+    admin
+        .post("/api/worlds/import")
+        .multipart(axum_test::multipart::MultipartForm::new().add_part(
+            "file",
+            axum_test::multipart::Part::bytes(bytes).file_name("world.tar"),
+        ))
+        .await
+}
+
+/// A bundle refused because its world exists leaves none of its staged assets in the world's
+/// folder. Fails if `import_world` returns an error without trashing the staged files.
+#[tokio::test]
+async fn import_onto_an_existing_world_leaves_no_staged_asset_behind() {
+    let (state, tmp) = file_backed_state().await;
+    let admin_id = seed_admin(&state, "root").await;
+    let world = state
+        .repo
+        .create_world_owned("Existing", admin_id, 0)
+        .await
+        .unwrap()
+        .id;
+    let admin = login_server(&state, "root").await;
+
+    let res = post_import(&admin, bundle_with_one_asset(world, true)).await;
+    res.assert_status(StatusCode::CONFLICT);
+
+    let world_dir = tmp.path().join("assets").join(world.to_string());
+    let left = std::fs::read_dir(&world_dir)
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0, "no staged file stays in the live world's folder");
+}
+
+/// A bundle refused while being read leaves no staged asset and no folder for a world that does
+/// not exist. Fails if `read_bundle` returns after its entry loop without trashing the staged
+/// files and the folder it created.
+#[tokio::test]
+async fn import_refused_while_reading_leaves_no_asset_folder_behind() {
+    let (state, tmp) = file_backed_state().await;
+    seed_admin(&state, "root").await;
+    let admin = login_server(&state, "root").await;
+    let world = Uuid::new_v4();
+
+    let res = post_import(&admin, bundle_with_one_asset(world, false)).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+
+    assert!(!tmp.path().join("assets").join(world.to_string()).exists());
+}
+
+/// A file that is not a tar archive is the uploader's mistake: a 400 that says so, not a 500.
+#[tokio::test]
+async fn import_of_a_file_that_is_not_an_archive_is_a_plain_bad_request() {
+    let server = server_with_user("admin-junk", "pw-admin-junk", ServerRole::Admin).await;
+    server
+        .post("/api/login")
+        .json(&serde_json::json!({"username": "admin-junk", "password": "pw-admin-junk"}))
+        .await
+        .assert_status_success();
+
+    let res = post_import(&server, b"junk bytes, not a tar".repeat(100)).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+    assert!(
+        res.text().contains("not a world archive"),
+        "body: {}",
+        res.text()
+    );
+}
+
 /// Regression coverage for `export_world` actually acquiring
 /// `state.write_barrier`'s read side (not just holding SOME lock — a
 /// future edit that accidentally dropped the guard early would compile

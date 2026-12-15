@@ -244,12 +244,16 @@ pub fn read_bundle(
 ) -> Result<WorldImportData, WorldBundleError> {
     let file = std::fs::File::open(tar_path)?;
     let mut archive = tar::Archive::new(file);
-    let mut entries = archive.entries()?;
+    // The tar reader reports a file that is not a tar archive (bad header checksum, short read)
+    // as an I/O error; that is the uploader's mistake, not a server fault.
+    let not_an_archive =
+        |_: std::io::Error| WorldBundleError::Malformed("the file is not a world archive".into());
+    let mut entries = archive.entries().map_err(not_an_archive)?;
 
     let Some(first) = entries.next() else {
         return Err(WorldBundleError::Malformed("empty archive".into()));
     };
-    let mut first = first?;
+    let mut first = first.map_err(not_an_archive)?;
     let first_path = first.path()?.to_string_lossy().replace('\\', "/");
     if first_path != "manifest.json" {
         return Err(WorldBundleError::Malformed(
@@ -267,6 +271,9 @@ pub fn read_bundle(
     drop(first);
 
     let world_asset_dir = assets_dir.join(manifest.world_id.to_string());
+    // A directory this call creates belongs to no world until the import commits; a failed read
+    // trashes it again. A directory that already exists belongs to a live world and stays.
+    let created_asset_dir = !world_asset_dir.exists();
     std::fs::create_dir_all(&world_asset_dir)?;
 
     let mut rows: HashMap<&'static str, Vec<u8>> = HashMap::new();
@@ -357,13 +364,20 @@ pub fn read_bundle(
         }
         Ok(())
     })();
-    if let Err(e) = loop_result {
+    // Every failure from here to the end of the function leaves no staged file behind.
+    let discard_staged = |trash: &Trash| {
         for (_, staged) in &staged_assets {
             let _ = trash.discard_sync(staged);
         }
         for sibling in &staged_siblings {
             let _ = trash.discard_sync(&sibling.staged);
         }
+        if created_asset_dir {
+            let _ = trash.discard_sync(&world_asset_dir);
+        }
+    };
+    if let Err(e) = loop_result {
+        discard_staged(trash);
         return Err(e);
     }
 
@@ -386,47 +400,60 @@ pub fn read_bundle(
             .ok_or_else(|| WorldBundleError::Malformed(format!("missing rows/{table}.jsonl")))
     }
 
-    let documents: Vec<ExportedDocumentRow> = from_jsonl(take(&rows, "documents")?)?;
-    let events: Vec<ExportedEventRow> = from_jsonl(take(&rows, "world_events")?)?;
-    let members: Vec<ExportedMemberRow> = from_jsonl(take(&rows, "world_members")?)?;
-    let invites: Vec<ExportedInviteRow> = from_jsonl(take(&rows, "world_invites")?)?;
-    let assets: Vec<ExportedAssetRow> = from_jsonl(take(&rows, "assets")?)?;
-    let fog: Vec<ExportedFogRow> = from_jsonl(take(&rows, "explored_fog")?)?;
-    let settings: Vec<ExportedSettingRow> = from_jsonl(take(&rows, "settings")?)?;
+    let parsed = (|| -> Result<WorldImportData, WorldBundleError> {
+        let documents: Vec<ExportedDocumentRow> = from_jsonl(take(&rows, "documents")?)?;
+        let events: Vec<ExportedEventRow> = from_jsonl(take(&rows, "world_events")?)?;
+        let members: Vec<ExportedMemberRow> = from_jsonl(take(&rows, "world_members")?)?;
+        let invites: Vec<ExportedInviteRow> = from_jsonl(take(&rows, "world_invites")?)?;
+        let assets: Vec<ExportedAssetRow> = from_jsonl(take(&rows, "assets")?)?;
+        let fog: Vec<ExportedFogRow> = from_jsonl(take(&rows, "explored_fog")?)?;
+        let settings: Vec<ExportedSettingRow> = from_jsonl(take(&rows, "settings")?)?;
 
-    for (table, actual) in [
-        ("documents", documents.len()),
-        ("world_events", events.len()),
-        ("world_members", members.len()),
-        ("world_invites", invites.len()),
-        ("assets", assets.len()),
-        ("explored_fog", fog.len()),
-        ("settings", settings.len()),
-    ] {
-        let expected = *manifest.row_counts.get(table).ok_or_else(|| {
-            WorldBundleError::Malformed(format!("manifest missing row_counts['{table}']"))
-        })?;
-        if expected != actual {
-            return Err(WorldBundleError::RowCountMismatch {
-                table: table.to_string(),
-                expected,
-                actual,
-            });
+        for (table, actual) in [
+            ("documents", documents.len()),
+            ("world_events", events.len()),
+            ("world_members", members.len()),
+            ("world_invites", invites.len()),
+            ("assets", assets.len()),
+            ("explored_fog", fog.len()),
+            ("settings", settings.len()),
+        ] {
+            let expected = *manifest.row_counts.get(table).ok_or_else(|| {
+                WorldBundleError::Malformed(format!("manifest missing row_counts['{table}']"))
+            })?;
+            if expected != actual {
+                return Err(WorldBundleError::RowCountMismatch {
+                    table: table.to_string(),
+                    expected,
+                    actual,
+                });
+            }
+        }
+
+        Ok(WorldImportData {
+            manifest,
+            documents,
+            events,
+            members,
+            invites,
+            assets,
+            fog,
+            settings,
+            staged_assets: Vec::new(),
+            staged_siblings: Vec::new(),
+        })
+    })();
+    match parsed {
+        Ok(mut data) => {
+            data.staged_assets = staged_assets;
+            data.staged_siblings = staged_siblings;
+            Ok(data)
+        }
+        Err(e) => {
+            discard_staged(trash);
+            Err(e)
         }
     }
-
-    Ok(WorldImportData {
-        manifest,
-        documents,
-        events,
-        members,
-        invites,
-        assets,
-        fog,
-        settings,
-        staged_assets,
-        staged_siblings,
-    })
 }
 
 #[cfg(test)]

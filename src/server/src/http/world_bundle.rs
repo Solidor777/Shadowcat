@@ -31,6 +31,7 @@ use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::auth::session::AdminUser;
+use crate::data::repository::Repository;
 use crate::data::world_bundle::ImportSummary;
 use crate::http::error::AppError;
 use crate::http::AppState;
@@ -168,9 +169,12 @@ pub async fn export_world(
         }
     });
 
-    let body_stream = futures_util::stream::unfold(rx, |mut rx| async move {
-        rx.recv().await.map(|item| (item, rx))
-    });
+    // Fused: a response layer may poll the body again after its end, and a bare `unfold` panics
+    // when polled after it has finished.
+    let body_stream =
+        futures_util::StreamExt::fuse(futures_util::stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|item| (item, rx))
+        }));
 
     Ok((
         [
@@ -446,7 +450,20 @@ pub async fn import_world(
         }
     };
 
-    let summary = state.repo.import_world(import_data, &state.trash).await?;
+    let world_id = import_data.manifest.world_id;
+    let staged: Vec<std::path::PathBuf> = import_data
+        .staged_assets
+        .iter()
+        .map(|(_, path)| path.clone())
+        .chain(import_data.staged_siblings.iter().map(|s| s.staged.clone()))
+        .collect();
+    let summary = match state.repo.import_world(import_data, &state.trash).await {
+        Ok(summary) => summary,
+        Err(e) => {
+            discard_refused_import(&state, world_id, &staged).await;
+            return Err(e.into());
+        }
+    };
     // A bundle may hold audio that was stored without a conversion.
     crate::data::asset::audio_upgrade::spawn_audio_upgrade(
         state.repo.clone(),
@@ -455,6 +472,27 @@ pub async fn import_world(
         state.trash.clone(),
     );
     Ok(Json(summary))
+}
+
+/// Moves the files a refused import staged into the trash, then the world's asset folder when it
+/// is empty and no such world exists. A folder of an existing world is never touched.
+async fn discard_refused_import(state: &AppState, world_id: Uuid, staged: &[std::path::PathBuf]) {
+    for path in staged {
+        if let Err(e) = state.trash.discard(path).await {
+            tracing::warn!(error = %e, "a staged import file could not be moved to the trash");
+        }
+    }
+    let world_dir = state.config.assets_path().join(world_id.to_string());
+    let world_exists = !matches!(state.repo.get_world(world_id).await, Ok(None));
+    let dir_is_empty = match tokio::fs::read_dir(&world_dir).await {
+        Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
+        Err(_) => false,
+    };
+    if !world_exists && dir_is_empty {
+        if let Err(e) = state.trash.discard(&world_dir).await {
+            tracing::warn!(error = %e, "an empty import asset folder could not be moved to the trash");
+        }
+    }
 }
 
 #[cfg(test)]
