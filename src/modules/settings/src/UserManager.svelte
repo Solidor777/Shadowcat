@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { getAppContext, confirmDialog, LiveRegion, PasswordField } from "@shadowcat/ui-kit";
-  import { listUsers, createUser, deleteUser, type ServerUser } from "@shadowcat/core";
+  import { listUsers, createUser, deleteUser, resetUserPassword, type ServerUser } from "@shadowcat/core";
 
   // Server-administration surface: creating accounts and listing them are both
   // gated on ServerRole::Admin server-side. Rendering is gated on `serverRole`
@@ -19,6 +19,14 @@
   let error = $state<string | null>(null);
   let created = $state<string | null>(null);
   let deleteError = $state<string | null>(null);
+  // The account whose reset field is open, if any; one at a time.
+  let resetting = $state<ServerUser | null>(null);
+  let resetPassword = $state("");
+  let resetError = $state<string | null>(null);
+  // The username of the account whose password was just changed.
+  let resetDone = $state<string | null>(null);
+  // The floor shown beside the reset field; the server enforces the real one for the target's tier.
+  const resetMinLength = $derived(resetting?.server_role === "admin" ? 12 : 8);
   // The text the live region announces; written when a result arrives so assistive technology
   // reads it once (the visible status lines carry no live-region attributes).
   let announcement = $state("");
@@ -71,6 +79,60 @@
     } catch (e) {
       deleteError = e instanceof Error ? e.message : String(e);
       announcement = t("settings.users.deleteError", { message: deleteError });
+    } finally {
+      busy = false;
+    }
+  }
+
+  /**
+   * Opens the reset field for `u`, or closes it when it is already open for `u`. Switching rows
+   * drops the typed text and any earlier outcome.
+   * @param u The account row whose button was pressed.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to each row's Reset password button
+   * declare const user: ServerUser;
+   * toggleReset(user);
+   * ```
+   */
+  function toggleReset(u: ServerUser): void {
+    resetting = resetting?.id === u.id ? null : u;
+    resetPassword = "";
+    resetError = null;
+    resetDone = null;
+  }
+
+  /**
+   * Sets the open account's password. On refusal the server's rule text shows and the typed value
+   * stays; on success the field is emptied and the notice says the account must sign in again.
+   * The password is only ever held in `resetPassword` and sent once.
+   * @param e The form's submit event; only `preventDefault` is used.
+   * @returns Resolves once `resetError`/`resetDone` reflect the outcome; never rejects.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the reset form's onsubmit
+   * declare const submitEvent: SubmitEvent;
+   * await submitReset(submitEvent);
+   * ```
+   */
+  async function submitReset(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!resetting) return;
+    const target = resetting;
+    busy = true;
+    resetError = null;
+    resetDone = null;
+    // Flush the cleared text first so a repeated result re-announces.
+    announcement = "";
+    await tick();
+    try {
+      await resetUserPassword(target.id, resetPassword);
+      resetPassword = "";
+      resetDone = target.username;
+      announcement = t("settings.users.passwordChanged", { username: target.username });
+    } catch (err) {
+      resetError = err instanceof Error ? err.message : String(err);
+      announcement = t("settings.users.resetError", { message: resetError });
     } finally {
       busy = false;
     }
@@ -198,13 +260,37 @@
           <li>
             <span>{u.username} <span class="tier">{u.server_role}</span></span>
             {#if u.id !== selfId}
-              <button class="btn-danger" onclick={() => removeUser(u)} disabled={busy}>
-                {t("settings.users.delete")}
-              </button>
+              <span class="actions">
+                <button onclick={() => toggleReset(u)} disabled={busy}>
+                  {t("settings.users.resetPassword")}
+                </button>
+                <button class="btn-danger" onclick={() => removeUser(u)} disabled={busy}>
+                  {t("settings.users.delete")}
+                </button>
+              </span>
             {/if}
           </li>
         {/each}
       </ul>
+      {#if resetting}
+        <form onsubmit={submitReset}>
+          <PasswordField
+            bind:value={resetPassword}
+            label={t("settings.users.newPassword")}
+            autocomplete="new-password"
+            required
+            describedBy="user-manager-reset-rule"
+          />
+          <p class="rule" id="user-manager-reset-rule">{t("common.passwordRule", { min: resetMinLength })}</p>
+          <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.savePassword")}</button>
+        </form>
+      {/if}
+      {#if resetError}
+        <p class="error">{t("settings.users.resetError", { message: resetError })}</p>
+      {/if}
+      {#if resetDone}
+        <p class="ok">{t("settings.users.passwordChanged", { username: resetDone })}</p>
+      {/if}
     {/if}
   </section>
 {/if}
@@ -235,6 +321,10 @@
   }
   .tier {
     color: var(--text-muted);
+  }
+  .actions {
+    display: flex;
+    gap: var(--gap-group);
   }
   ul {
     list-style: none;

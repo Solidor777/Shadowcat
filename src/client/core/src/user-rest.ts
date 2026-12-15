@@ -225,6 +225,72 @@ export async function deleteUser(id: string): Promise<void> {
   if (!res.ok) throw new Error(await restError(res, "delete user failed"));
 }
 
+/** Set a world member's role, adding the account to the world when it is not a member yet. GM of
+ * that world only. The server refuses to demote the last GM with a client-actionable message,
+ * surfaced verbatim in the thrown error.
+ * @param world The world id.
+ * @param user The account id to seat or re-role.
+ * @param role The world role to set.
+ * @example
+ * ```ts
+ * import { setWorldMemberRole } from "@shadowcat/core";
+ *
+ * await setWorldMemberRole("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "spectator");
+ * ```
+ */
+export async function setWorldMemberRole(
+  world: string,
+  user: string,
+  role: "player" | "spectator" | "gm",
+): Promise<void> {
+  const res = await fetch(apiPath(`/api/worlds/${encodeURIComponent(world)}/members`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ user, role }),
+  });
+  if (!res.ok) throw new Error(await restError(res, "set member role failed"));
+}
+
+/** Remove a member from a world. GM of that world only. The server refuses to remove the last GM
+ * with a client-actionable message, surfaced verbatim in the thrown error.
+ * @param world The world id.
+ * @param user The member's account id.
+ * @example
+ * ```ts
+ * import { removeWorldMember } from "@shadowcat/core";
+ *
+ * await removeWorldMember("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002");
+ * ```
+ */
+export async function removeWorldMember(world: string, user: string): Promise<void> {
+  const res = await fetch(
+    apiPath(`/api/worlds/${encodeURIComponent(world)}/members/${encodeURIComponent(user)}`),
+    { method: "DELETE" },
+  );
+  if (!res.ok) throw new Error(await restError(res, "remove member failed"));
+}
+
+/** Set another account's password. Server-admin only. The server checks the password against its
+ * policy (a refusal carries the rule text) and signs the account out everywhere. The plaintext is
+ * sent once and never echoed back.
+ * @param user The account id.
+ * @param password The new plaintext password.
+ * @example
+ * ```ts
+ * import { resetUserPassword } from "@shadowcat/core";
+ *
+ * await resetUserPassword("00000000-0000-0000-0000-000000000001", "a-new-password");
+ * ```
+ */
+export async function resetUserPassword(user: string, password: string): Promise<void> {
+  const res = await fetch(apiPath(`/api/users/${encodeURIComponent(user)}/password`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) throw new Error(await restError(res, "reset password failed"));
+}
+
 /** The failure `changeOwnPassword` throws. Carries the HTTP status so a caller can tell a
  * refused credential (401) from a refused new password (422) without parsing the message. */
 export class ChangePasswordError extends Error {

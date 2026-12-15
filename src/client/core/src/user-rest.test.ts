@@ -13,6 +13,9 @@ import {
   createWorldInvite,
   listWorldInvites,
   revokeWorldInvite,
+  setWorldMemberRole,
+  removeWorldMember,
+  resetUserPassword,
 } from "./user-rest";
 
 afterEach(() => {
@@ -48,6 +51,56 @@ test("deleteUser issues DELETE and surfaces the server error body", async () => 
   await expect(deleteUser("u-2")).rejects.toThrow(
     "cannot delete the server's only administrator",
   );
+});
+
+test("setWorldMemberRole POSTs user and role and surfaces the server's refusal", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+  vi.stubGlobal("fetch", fetchMock);
+  await setWorldMemberRole("w-1", "u-2", "spectator");
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/worlds/w-1/members");
+  const init = fetchMock.mock.calls[0][1] as RequestInit;
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(init.body as string)).toEqual({ user: "u-2", role: "spectator" });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: "a world needs a GM" }) }),
+  );
+  await expect(setWorldMemberRole("w-1", "u-2", "player")).rejects.toThrow("a world needs a GM");
+});
+
+test("removeWorldMember issues DELETE and surfaces the server's refusal", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+  vi.stubGlobal("fetch", fetchMock);
+  await removeWorldMember("w-1", "u-2");
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/worlds/w-1/members/u-2");
+  expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: "a world needs a GM" }) }),
+  );
+  await expect(removeWorldMember("w-1", "u-2")).rejects.toThrow("a world needs a GM");
+});
+
+test("resetUserPassword POSTs the password and surfaces the server's rule text", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+  vi.stubGlobal("fetch", fetchMock);
+  await resetUserPassword("u-2", "pw-long-enough");
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/users/u-2/password");
+  const init = fetchMock.mock.calls[0][1] as RequestInit;
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(init.body as string)).toEqual({ password: "pw-long-enough" });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({ error: "password must be at least 8 characters" }),
+    }),
+  );
+  await expect(resetUserPassword("u-2", "short")).rejects.toThrow("password must be at least 8 characters");
 });
 
 test("changeOwnPassword POSTs both passwords and throws a status-carrying error on refusal", async () => {

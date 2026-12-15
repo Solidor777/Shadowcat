@@ -382,7 +382,13 @@ The flow for seating a table:
 2. **Create a world**; its creator (or assignee) is GM.
 3. **Invite**: the GM issues invite codes for the world; a logged-in player
    redeems a code and is seated with the `player` role. Invite acceptance is
-   rate-limited server-side.
+   rate-limited server-side. A server admin who is also the world's GM can instead add an
+   existing account from **Settings → Invites → Add member**
+   (`POST /api/worlds/{id}/members`). A GM can change a member's role or remove a member
+   (`DELETE /api/worlds/{id}/members/{user}`); the server refuses to demote or remove the last GM.
+4. **Reset a password**: an admin can set another account's password under **Settings →
+   Accounts → Reset password** (`POST /api/users/{id}/password`). The account is signed out
+   everywhere and signs in with the new password.
 
 ## Data on disk
 
@@ -447,6 +453,12 @@ reason, and serves the existing data. The pending marker is removed either way,
 so the next start does not retry. In **Settings → Backups** a banner reports the
 failure until an admin presses **Dismiss**, which moves `restore-failed.json` to the
 trash (`DELETE /api/admin/backups/restore-failed`).
+
+### Moving a world
+
+A server admin can move one world between servers as a single `.tar` file under **Settings → Server → World transfer**. **Export** saves `world-<id>.tar` for the world that is open (`POST /api/worlds/{id}/export`). **Import** takes such a file (`POST /api/worlds/import`, multipart field `file`, at most 2 GiB) and answers the new world's id and how many member and fog rows were dropped because their usernames have no account on this server. Both are server-admin-only; a world's own GM cannot use them.
+
+The file holds everything in the world, including hidden notes and secrets, so keep it as private as a backup. An imported world keeps its id, so the server refuses a file whose world still exists here: delete that world first, or import on a server that does not have it. An export or import that fails shows the server's reason on the same screen and changes nothing.
 
 ### Trash
 

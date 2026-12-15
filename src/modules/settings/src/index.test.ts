@@ -56,6 +56,19 @@ describe("settings module", () => {
     });
   });
 
+  it("contributes the world transfer as a server-admin-only settings section", () => {
+    const contributions = new ContributionRegistry();
+    settings.register({ contributions } as never);
+    const section = contributions
+      .contributionsFor(SETTINGS_SECTION_CONTRACT)
+      .find((c) => c.id === "settings:world-transfer");
+    expect(section?.settingsSection).toEqual({
+      labelKey: "settings.worldTransfer.title",
+      serverAdminOnly: true,
+      category: "server",
+    });
+  });
+
   it("provides shadowcat.settings-section for other modules to contribute into", () => {
     expect(settings.manifest.provides).toEqual([
       { contract: "shadowcat.settings-section", cardinality: "multi" },
