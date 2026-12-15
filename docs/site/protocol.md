@@ -199,9 +199,10 @@ document, so the caller never names it.
 
 A write goes through the same write path as an `intent`. It makes the same `event`, passes the
 same permission, OCC (pre-image) and schema checks, and is broadcast to the room like
-any other write. One check differs: the session pause refuses some intents sent over the
-socket (token moves, combat), but no HTTP write is checked against it, so a paused session
-does not stop these routes. The `event` that reaches the caller's socket has a null
+any other write. The session pause applies here too: while the session is paused, a write from a non-GM
+member that moves a token or touches a combat document is refused with `409` and the text
+"the game is paused", the same writes the socket refuses. A GM's write, and any write the
+pause allows over the socket, goes through. The `event` that reaches the caller's socket has a null
 `intent_id`, because no intent caused it. Reads omit what the caller may not see. A list
 leaves out a document the caller may not read, and a single document has the fields the
 caller may not see stripped. A write's `Command` comes back with the same per-recipient
@@ -217,7 +218,7 @@ Status codes:
 | `401` | There is no valid session. |
 | `403` | `GET` or `POST` on a world route by a user who is not a member of that world. A write the caller's role or capabilities do not allow, including `PATCH` or `DELETE` by a member who may read the document but not write it. A message document. |
 | `404` | On a by-id route: the document does not exist, is a compendium document, or the caller is not a member of its world; `GET` also answers it when a member may not read the document. In those cases a missing and a forbidden document look the same, so existence stays hidden. A member who may read but not write gets `403` on `PATCH` and `DELETE`, not `404`. `POST` answers `404` only for a server admin naming a world that does not exist or is being deleted; a non-member gets `403`. The admin's list `GET` for a world that does not exist answers `200` with an empty list. |
-| `409` | A `PATCH` whose `old` no longer matches the stored value. A `POST` whose `id` already exists. A write that breaks a uniqueness rule, such as a second singleton document in the world or a second active combat on a scene. A write that names a document or descendant that is missing. |
+| `409` | A `PATCH` whose `old` no longer matches the stored value. A `POST` whose `id` already exists. A write that breaks a uniqueness rule, such as a second singleton document in the world or a second active combat on a scene. A write that names a document or descendant that is missing. A write the session pause refuses a non-GM member: "the game is paused". |
 | `413` | A request body over the server's default body limit. |
 | `415` | A body that is not sent as `application/json`. |
 | `422` | The body is JSON but does not fit a document or a `changes` list, or the write is semantically refused: a bad field path, an oversize payload, an invalid `engine` body, or a `system` body that breaks the world's declared schema. |

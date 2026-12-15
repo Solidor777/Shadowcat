@@ -1234,6 +1234,10 @@ pub(crate) async fn write_ops(
         .get_or_create(state.repo.as_ref(), world)
         .await?
         .ok_or(AppError::NotFound)?;
+    // The session pause refuses these writes exactly as it refuses the same intent over the socket.
+    if crate::ws::session_pause::writes_refused(&room, state.repo.as_ref(), &ctx, &ops).await {
+        return Err(AppError::Conflict("the game is paused".into()));
+    }
     let cmd = room
         .publish(
             state.repo.as_ref(),
