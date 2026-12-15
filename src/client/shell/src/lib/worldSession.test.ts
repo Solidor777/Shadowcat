@@ -904,6 +904,48 @@ test("a reload after a replay gap drops deleted documents, keeps events that arr
   expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-queued"))).toHaveLength(1);
 });
 
+test("an edit made after the socket reopens, before the resync ends, is sent after the older queued edit", async () => {
+  const h = await reconnectHarness();
+  const sentFor = (id: string) => h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes(id));
+  const order = () => h.sent.filter((m) => m.type === "intent").map((m) => (JSON.stringify(m.ops).includes("tok-first") ? "first" : "second"));
+
+  h.handlers.onClose();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-first") }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+
+  // The socket is open but the resync has not ended: the newer edit waits behind the older one.
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-second") }]);
+  expect(sentFor("tok-second")).toHaveLength(0);
+  expect(h.client.get("tok-second")).toBeTruthy();
+
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await vi.waitFor(() => expect(sentFor("tok-second")).toHaveLength(1));
+  expect(order()).toEqual(["first", "second"]);
+
+  // After the flush, edits go out at once again.
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-third") }]);
+  expect(sentFor("tok-third")).toHaveLength(1);
+});
+
+test("a gap that arrives while a failing snapshot loads gets its own pass", async () => {
+  const h = await reconnectHarness();
+  let fail!: (e: Error) => void;
+  vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+  vi.mocked(getWorldSnapshot).mockResolvedValueOnce({ documents: [gapToken("tok-second-pass")], seq: 5 });
+  const calls = vi.mocked(getWorldSnapshot).mock.calls.length;
+  await reconnectWithGap(h, 3, 2);
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 3 }));
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 1));
+
+  // A new gap during the load, then the load fails.
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 9 }));
+  fail(new Error("offline"));
+
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 2));
+  await vi.waitFor(() => expect(h.client.get("tok-second-pass")).toBeTruthy());
+});
+
 test("when the snapshot cannot be loaded after a replay gap, nothing is undone or reported, and the next resync loads it", async () => {
   const h = await reconnectHarness();
   h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-unsure") }]);

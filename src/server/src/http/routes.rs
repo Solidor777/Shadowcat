@@ -2836,6 +2836,16 @@ pub async fn world_snapshot(
         .permission_context(world, user.id, user.role)
         .await?;
     let world_defaults = state.repo.world_cap_defaults(world).await?;
+    let room = state
+        .ws
+        .rooms
+        .get_or_create(state.repo.as_ref(), world)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // The seq is read BEFORE the documents: a change committed between the two reads is then in
+    // the documents but newer than `seq`, so the client applies it again with the same values.
+    // Reading the seq last would count that change as included while the documents lack it.
+    let seq = room.current_seq();
     let docs = state.repo.query_all_documents(world).await?;
     // `docs` already contains every type, including "actor", so the owner-join map is built
     // from the already-fetched result — no separate `query_documents(world, "actor")` call,
@@ -2874,16 +2884,7 @@ pub async fn world_snapshot(
             }
         })
         .collect();
-    let room = state
-        .ws
-        .rooms
-        .get_or_create(state.repo.as_ref(), world)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    Ok(Json(WorldSnapshot {
-        documents,
-        seq: room.current_seq(),
-    }))
+    Ok(Json(WorldSnapshot { documents, seq }))
 }
 
 /// On by-id document routes a non-member's `Forbidden` is remapped to `NotFound`:

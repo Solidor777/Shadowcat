@@ -454,6 +454,10 @@ export class WorldSession {
     /** The operations predicted + queued as one intent. */
     ops: WireOperation[];
   }[] = [];
+  /** `false` from the moment the transport closes until the resync that follows it has finished
+   * and `#flushOfflineQueue` has run. While it is `false`, a new intent joins `#offlineQueue`
+   * even on an open socket, so it cannot overtake an older queued intent. */
+  #synced = true;
   /** Ids of the intents that were pending and already sent when the transport last closed. The
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
@@ -978,7 +982,9 @@ export class WorldSession {
    * observing the send has already seen the prediction, and a send that throws cannot
    * leave a transmitted-but-unpredicted op. While reconnecting (transport down but `running`), predict AND queue:
    * every offline intent queues and is sent in queue order. A flush happens after resync
-   * (the optimistic view rebases onto authoritative state first). When stopped, drop
+   * (the optimistic view rebases onto authoritative state first). An intent made on the new
+   * socket before that flush ends queues too, behind the older ones, so the server receives
+   * edits in the order they were made. When stopped, drop
    * without an orphaned pending entry.
    * @param ops The operations to predict + transmit as one intent.
    * @returns `true` when `ops` were predicted and transmitted or queued; `false` when they were
@@ -995,13 +1001,13 @@ export class WorldSession {
    */
   dispatchIntent(ops: WireOperation[]): boolean {
     const intentId = randomUuid();
-    if (this.#ws?.connected) {
+    if (this.#ws?.connected && this.#synced && this.#offlineQueue.length === 0) {
       this.#optimistic.applyIntent(intentId, ops);
       this.#ws.send({ type: "intent", intent_id: intentId, ops });
       return true;
     }
     if (this.#ws?.running) {
-      // Reconnecting: predict now (immediate feedback) and queue for FIFO replay.
+      // Reconnecting or resyncing: predict now (immediate feedback) and queue for FIFO replay.
       this.#optimistic.applyIntent(intentId, ops);
       this.#offlineQueue.push({ intentId, ops });
       return true;
@@ -1070,8 +1076,8 @@ export class WorldSession {
    * transport are dropped (the snapshot shows whatever the server kept) and reported through
    * `opts.onIntentsLost(true)`; offline-queued changes are then sent. When the snapshot cannot be
    * loaded nothing is dropped or reported, and the gap mark and the sent-change set stay, so the
-   * next completed resync loads again. A second gap that arrives during the load triggers
-   * another pass.
+   * next completed resync loads again. A new gap that arrives during a load, whether or not that
+   * load fails, gets its own pass; a failed load alone does not repeat.
    * @example
    * ```
    * // called from onResyncComplete; not part of the public API
@@ -1083,6 +1089,7 @@ export class WorldSession {
     let reloaded = false;
     let failed = false;
     do {
+      failed = false;
       this.#replayGap = false;
       this.#heldEvents = [];
       let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
@@ -1110,7 +1117,7 @@ export class WorldSession {
         }
         this.#applyCommand(cmd, intentId);
       }
-    } while (this.#replayGap && !failed);
+    } while (this.#replayGap);
     // Events were missed and the snapshot is not in hand: the next completed resync must reload.
     if (failed) this.#replayGap = true;
     if (reloaded) {
@@ -1139,7 +1146,9 @@ export class WorldSession {
    * ```
    */
   #flushOfflineQueue(): void {
-    if (!this.#ws?.connected || this.#offlineQueue.length === 0) return;
+    if (!this.#ws?.connected) return;
+    this.#synced = true;
+    if (this.#offlineQueue.length === 0) return;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
     for (const { intentId, ops } of queued) {
@@ -1910,6 +1919,7 @@ export class WorldSession {
         // are collected here, not at Welcome: a change sent between socket open and Welcome
         // is on the new transport and still alive. Intents queued offline are not yet sent.
         onDisconnected: () => {
+          this.#synced = false;
           const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
           for (const id of this.#optimistic.pendingIntents()) {
             if (!queued.has(id)) this.#sentWhenDropped.add(id);
