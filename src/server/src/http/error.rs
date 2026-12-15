@@ -29,7 +29,8 @@ pub enum AppError {
     Forbidden,
     /// 404: absent — also used to HIDE existence where READ is refused.
     NotFound,
-    /// 409: OCC mismatch / duplicate singleton / last-GM removal.
+    /// 409: OCC mismatch / duplicate singleton / last-GM removal / a write refused while the session
+    /// is paused.
     Conflict(String),
     /// 400: malformed request.
     BadRequest(String),
