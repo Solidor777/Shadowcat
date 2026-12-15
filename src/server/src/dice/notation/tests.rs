@@ -164,6 +164,8 @@ fn the_guide_states_what_division_and_the_rounding_functions_do() {
         ("ceil(7/2)", 4),
         ("floor(7/2)", 3),
         ("round(7/2)", 4),
+        ("round(10/3)", 3),
+        ("floor(max(7/2,1))", 3),
         ("floor(-7/2)", -4),
         ("round(-7/2)", -4),
         ("ceil(1d1/2)+1", 2),

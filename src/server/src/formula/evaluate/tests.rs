@@ -98,13 +98,13 @@ fn min_max_are_n_ary() {
 }
 
 #[test]
-fn round_ties_toward_positive_infinity_like_js() {
-    assert_eq!(eval("round(-2.5)", &[]), Ok(-2.0));
+fn round_takes_a_half_away_from_zero() {
+    assert_eq!(eval("round(-2.5)", &[]), Ok(-3.0));
     assert_eq!(eval("round(2.5)", &[]), Ok(3.0));
-    assert_eq!(eval("round(-3.5)", &[]), Ok(-3.0));
-    assert_eq!(js_round(0.49999999999999994), 0.0);
-    // JS yields -0 for a negative input that rounds to zero; the sign survives.
-    assert!(js_round(-0.4).is_sign_negative());
+    assert_eq!(eval("round(-3.5)", &[]), Ok(-4.0));
+    assert_eq!(round_half_away(0.49999999999999994), 0.0);
+    // A negative input that rounds to zero keeps its sign.
+    assert!(round_half_away(-0.4).is_sign_negative());
 }
 
 #[test]

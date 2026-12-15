@@ -107,10 +107,7 @@ impl Q {
     pub(super) fn add(self, rhs: Q) -> Q {
         let (a, b) = (i128::from(self.n), i128::from(rhs.n));
         let (c, d) = (i128::from(self.d), i128::from(rhs.d));
-        match (a * d).checked_add(b * c) {
-            Some(n) => Q::reduced(n, c * d),
-            None => Q::int(if a < 0 { i64::MIN } else { i64::MAX }),
-        }
+        Q::reduced(a * d + b * c, c * d)
     }
 
     /// `self - rhs`.

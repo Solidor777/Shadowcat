@@ -1,8 +1,8 @@
 //! This module evaluates an `Expr` by structural recursion.
 //!
 //! It is the twin of the client package's `evaluate` module. Operands evaluate left-to-right and
-//! the FIRST error wins; `/` is float division, `%` is truncated remainder, and `round` ties toward
-//! +∞. Every numeric literal, arithmetic result and resolved reference passes `finite`, so no `Ok`
+//! the FIRST error wins; `/` is float division, `%` is truncated remainder, and `round` takes a half away
+//! from zero. Every numeric literal, arithmetic result and resolved reference passes `finite`, so no `Ok`
 //! is infinity or NaN. For an `Expr` that `parse` produced the recursion depth is bounded by
 //! `MAX_AST_NODES` (one frame per node on a left-deep chain), not `MAX_PARSE_DEPTH`.
 
@@ -55,16 +55,14 @@ impl<F: Fn(&[String]) -> FormulaValue> Resolve for F {
     }
 }
 
-/// JavaScript `Math.round`: nearest integer, ties toward +∞, and a negative
-/// input that rounds to zero keeps its sign (JS yields `-0`).
-pub(crate) fn js_round(x: f64) -> f64 {
-    let f = x.floor();
-    let r = if x - f >= 0.5 { f + 1.0 } else { f };
-    if r == 0.0 && x < 0.0 {
-        -0.0
-    } else {
-        r
-    }
+/// Nearest integer, a half going away from zero (`round(-3.5)` is -4), and a negative
+/// input that rounds to zero keeps its sign (`-0`). Rounds the magnitude, whose distance to
+/// its floor is exact in floating point, so the largest double below one half stays 0.
+pub(crate) fn round_half_away(x: f64) -> f64 {
+    let a = x.abs();
+    let f = a.floor();
+    let r = if a - f >= 0.5 { f + 1.0 } else { f };
+    r.copysign(x)
 }
 
 /// Evaluates `expr` against `resolve`. Never panics.
@@ -133,7 +131,7 @@ fn eval_call(func: FnName, vals: &[f64]) -> FormulaValue {
         FnName::Max => vals.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         FnName::Floor => first.floor(),
         FnName::Ceil => first.ceil(),
-        FnName::Round => js_round(first),
+        FnName::Round => round_half_away(first),
     })
 }
 

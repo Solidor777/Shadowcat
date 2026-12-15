@@ -68,7 +68,7 @@ pub enum FnName {
     Floor,
     /// Round toward +∞.
     Ceil,
-    /// Round to nearest, ties toward +∞ (JavaScript `Math.round`).
+    /// Round to nearest, a half going away from zero.
     Round,
 }
 

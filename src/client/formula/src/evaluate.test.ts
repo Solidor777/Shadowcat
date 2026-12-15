@@ -46,8 +46,9 @@ describe("evaluate", () => {
     });
     expect(evaluate({ kind: "num", value: NaN }, env({}))).toMatchObject({ error: "non-finite" });
   });
-  it("round ties toward +Infinity (JS-native Math.round behavior)", () => {
-    expect(evaluate(ast("round(-2.5)"), env({}))).toBe(-2);
+  it("round takes a half away from zero", () => {
+    expect(evaluate(ast("round(-2.5)"), env({}))).toBe(-3);
+    expect(evaluate(ast("round(-3.5)"), env({}))).toBe(-4);
   });
 
   it("both operands erroring short-circuits on the left, never evaluating the right", () => {

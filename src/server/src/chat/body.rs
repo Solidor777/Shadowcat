@@ -94,7 +94,8 @@ struct Composer<'a, 'd> {
     /// charges its names here before its first lookup, so one send never runs more than
     /// `MAX_WHISPER_RECIPIENTS` member lookups however many spans it holds.
     recipients_left: usize,
-    /// The success-only notation tokens the executed inline rolls dropped, deduplicated across
+    /// The parts the executed inline rolls dropped (success-only tokens of a total roll, operators
+    /// and functions of a success roll), deduplicated across
     /// every roll of the message (see `rolls::merge_ignored`).
     ignored: Vec<&'static str>,
 }
@@ -308,7 +309,7 @@ impl Composer<'_, '_> {
 /// source `sanitize` collected across every `Text` chunk (see
 /// `Sanitized.image_urls`'s doc -- the fast path's single whole-body sanitize
 /// call and the per-chunk loop's per-`Text`-chunk calls both contribute), and the
-/// success-only notation tokens its executed rolls dropped (see `rolls::ignored_tokens`;
+/// parts its executed rolls dropped (success-only tokens and the arithmetic of a success roll; see `rolls::ignored_tokens`;
 /// empty when none did), per this module's doc comment. A `[[secret:...]]` span's inner body is composed
 /// recursively under `rolls::MAX_SECRET_DEPTH`, sharing the one
 /// `rolls::MAX_INLINE_ROLLS` span budget with the outer body.

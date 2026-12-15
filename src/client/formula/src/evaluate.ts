@@ -109,6 +109,25 @@ function evalBin(
   return finite(result);
 }
 
+/**
+ * Rounds to the nearest whole number, a half going away from zero. Unlike `Math.round`, which
+ * ties toward +Infinity, `roundHalfAway(-2.5)` is -3. The magnitude's distance to its floor is
+ * exact in floating point, so the largest double below one half stays 0, and a negative input
+ * that rounds to zero keeps its sign (-0).
+ * @param x A finite or non-finite number; a non-finite one comes back unchanged or as NaN.
+ * @returns The nearest whole number to `x`.
+ * @example
+ * ```
+ * roundHalfAway(-3.5); // -4
+ * ```
+ */
+function roundHalfAway(x: number): number {
+  const magnitude = Math.abs(x);
+  const floor = Math.floor(magnitude);
+  const rounded = magnitude - floor >= 0.5 ? floor + 1 : floor;
+  return x < 0 || Object.is(x, -0) ? -rounded : rounded;
+}
+
 /** Arity is a caller obligation, not one enforced here: today only
  * `parseFormula`'s `checkArity` validates it, at parse time. `Expr` and
  * `evaluate` are public API, so a hand-constructed `Expr` (bypassing the
@@ -128,7 +147,7 @@ function evalBin(
  * ```
  * // not part of the public `@shadowcat/formula` surface (this module is not
  * // re-exported) — reachable only through `evaluate`'s "call" case.
- * evalCall("round", [{ kind: "num", value: -2.5 }], () => 0); // -2 (ties toward +Infinity)
+ * evalCall("round", [{ kind: "num", value: -2.5 }], () => 0); // -3 (a half goes away from zero)
  * ```
  */
 function evalCall(
@@ -157,9 +176,10 @@ function evalCall(
       result = Math.ceil(vals[0]);
       break;
     case "round":
-      // JS-native tie behavior: Math.round rounds ties toward +Infinity, not
-      // away from zero — Math.round(-2.5) === -2 (not -3).
-      result = Math.round(vals[0]);
+      // A half goes away from zero (round(-2.5) is -3), unlike Math.round, which ties toward
+      // +Infinity. The magnitude's distance to its floor is exact, so the largest double
+      // below one half stays 0; a negative input that rounds to zero keeps its sign (-0).
+      result = roundHalfAway(vals[0]);
       break;
   }
   return finite(result);

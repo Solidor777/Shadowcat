@@ -735,8 +735,8 @@ pub(crate) fn execute_roll_with_seed(
 }
 
 /// The parts of `formula` its roll's mode drops: the success-only tokens of a Total-mode roll
-/// (`e`, `rs`, `xs`, `xf`) or the arithmetic of a success roll (see `notation::ignored_in_total`), resolved against `host` exactly as `execute_roll`
-/// resolves it. Called after `execute_roll` succeeded on the same arguments, so it does not
+/// (`e`, `rs`, `xs`, `xf`) or the arithmetic of a success roll (see
+/// `notation::ignored_in_total`), resolved against `host` exactly as `execute_roll` resolves it. Called after `execute_roll` succeeded on the same arguments, so it does not
 /// fail in practice.
 pub(crate) fn ignored_tokens(
     formula: &str,
