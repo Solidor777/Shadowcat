@@ -3,23 +3,34 @@
 ## Purpose
 
 The Audio panel: per-device channel gain/mute sliders, the GM-only "now playing" transport
-(pause/resume/stop/next/prev/seek and a per-track volume slider, plus stop-all), and the playlists list with live search,
-per-row Play, Create/Delete, and open-sheet.
+(pause/resume/stop/next/prev/seek and two volume sliders, plus stop-all), every user's own volume and mute for each
+playing sound, a recently played list with replay, and the playlists list with live search, per-row Play,
+Create/Delete, and open-sheet.
 
 ## Contributions
 
 | Id | Contract | Component | Meta |
 |---|---|---|---|
 | `audio:panel` | `shadowcat.panel` | `AudioPanel` | order 4, launcher-closed, icon `audio` |
+| `audio:settings` | `shadowcat.settings-section` | `AudioSettings` | the size of the recently played list, 0 to 10 |
 
 ## Contracts & seams
 
-- **Requires** `shadowcat.panel` (`PANEL_CONTRACT`); depends on `core-ui`.
+- **Requires** `shadowcat.panel` (`PANEL_CONTRACT`) and the settings section contract; depends on `core-ui`.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
-- The per-track volume slider sends `set_gain` when released, like seek, and follows the stored
-  `PlayingTrack.gain` when another GM changes it; a player has no such slider.
+- The GM's "Now" slider sends `set_gain` when released, like seek, and follows the stored
+  `PlayingTrack.gain` when another GM changes it; it changes this playback only. The "Default" slider
+  (shown only for a sound that came from a playlist track) writes the volume to that
+  `PlaylistTrack.gain` and sends `set_gain` so the playing sound follows at once. A player has neither.
+- Every user's own volume and mute for a sound (`ctx.audio.setSound`, keyed by asset id) are device-local,
+  persist in the `shadowcat.audio` mirror and apply whenever the sound plays again. An own volume replaces
+  the GM's volume for that user; reset returns to it. Mute silences the sound and keeps its volume.
+- The recently played list (`ctx.audio.recent`, newest first, no duplicates) holds playlist tracks and
+  short effects that asked to be listed (`OneShotOptions.recent`, set by VFX and dice sounds); previews and
+  token or place sounds are not listed. Replay plays the sound on this device only. At size 0 the list is
+  hidden.
 - Delete is gated by `ctx.canDelete(doc)`, Create by `ctx.canCreate(PLAYLIST_DOC_TYPE)` — never
   `doc.owner === ctx.selfId`.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: [PLAYLIST_DOC_TYPE] })` — the one
