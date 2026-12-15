@@ -928,6 +928,40 @@ test("an edit made after the socket reopens, before the resync ends, is sent aft
   expect(sentFor("tok-third")).toHaveLength(1);
 });
 
+test("an edit made while the snapshot loads after a gap waits, though the queue is empty", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 3 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 4 }));
+  let release!: (v: { documents: WireDocument[]; seq: number }) => void;
+  vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((r) => (release = r)));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 3 }));
+
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-during-load") }]);
+  const sent = () => h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-during-load"));
+  expect(sent()).toHaveLength(0);
+
+  release({ documents: [], seq: 3 });
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+});
+
+test("a throw while a resync finishes does not leave later edits unsent", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent-before-drop") }]);
+  h.onIntentsLost.mockImplementation(() => {
+    throw new Error("callback failed");
+  });
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  expect(h.onIntentsLost).toHaveBeenCalled();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-after-throw") }]);
+  expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-after-throw"))).toHaveLength(1);
+});
+
 test("a gap that arrives while a failing snapshot loads gets its own pass", async () => {
   const h = await reconnectHarness();
   let fail!: (e: Error) => void;

@@ -2762,8 +2762,8 @@ pub async fn list_documents(
 }
 
 /// `GET /api/worlds/{id}/snapshot` response: every document the caller can currently see,
-/// per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` at read
-/// time — the client uses this to initialize its own sequence watermark
+/// per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` read
+/// just before the documents — the client uses this to initialize its own sequence watermark
 /// (`next_expected = seq + 1`) without replaying history it does not need.
 ///
 /// # Examples
@@ -2780,14 +2780,15 @@ pub async fn list_documents(
 pub struct WorldSnapshot {
     /// Every visible document, per-recipient filtered.
     pub documents: Vec<Document>,
-    /// The room's `current_seq` this snapshot was read as-of.
+    /// A floor: every event up to and including this seq is in `documents`; a later event may
+    /// also be reflected, and the client applies it again with the same values.
     pub seq: i64,
 }
 
 /// Every document the caller can currently see in `world`, per-recipient filtered exactly
 /// like `list_documents` (READ-gated per doc, properties redacted via `filter_properties`,
 /// tokens joined to their effective owner) but across EVERY `doc_type` in one call, plus the
-/// seq this snapshot was read as-of. This is the client's cold-start bootstrap source — it
+/// seq read just before the documents (a floor, see `WorldSnapshot::seq`). This is the client's cold-start bootstrap source — it
 /// replaces full event replay from seq 1 for a fresh session.
 ///
 /// # Examples

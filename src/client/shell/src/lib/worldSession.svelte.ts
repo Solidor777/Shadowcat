@@ -446,17 +446,20 @@ export class WorldSession {
   #left = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
-  /** Intents predicted while reconnecting (transport down but the client is still
-   * `running`), queued to flush in FIFO order after the next resync completes. */
+  /** Intents predicted from a transport close until the resync that follows it has finished
+   * (the transport down, or open but not yet synced; the client is still `running`). Sent in
+   * FIFO order by `#flushOfflineQueue`, which runs after that resync. */
   #offlineQueue: {
     /** The correlated intent id, matched against the server echo/reject. */
     intentId: string;
     /** The operations predicted + queued as one intent. */
     ops: WireOperation[];
   }[] = [];
-  /** `false` from the moment the transport closes until the resync that follows it has finished
-   * and `#flushOfflineQueue` has run. While it is `false`, a new intent joins `#offlineQueue`
-   * even on an open socket, so it cannot overtake an older queued intent. */
+  /** `false` from the moment the transport closes until `#flushOfflineQueue` runs after the
+   * resync that follows it. While it is `false`, a new intent joins `#offlineQueue` even on an
+   * open socket, so it cannot overtake an older queued intent. A world reload that began on an
+   * earlier connection can finish while a newer connection is still resyncing and set it early;
+   * edits then still go out in order, behind the queue. */
   #synced = true;
   /** Ids of the intents that were pending and already sent when the transport last closed. The
    * next resync either confirms them (their event names the id) or leaves them in the set, and
@@ -1086,57 +1089,62 @@ export class WorldSession {
    */
   async #reloadWorldState(): Promise<void> {
     if (this.#heldEvents || this.world === null) return;
-    let reloaded = false;
-    let failed = false;
-    do {
-      failed = false;
-      this.#replayGap = false;
-      this.#heldEvents = [];
-      let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
-      try {
-        snapshot = await getWorldSnapshot(this.world);
-      } catch (e) {
-        this.#logger.warn("world snapshot reload failed; keeping the current view", e);
-        failed = true;
-      }
-      const held = this.#heldEvents;
-      this.#heldEvents = null;
-      if (this.#left) return;
-      if (snapshot) {
-        this.store.seedDocuments(snapshot.documents);
-        this.#optimistic.seedDocuments(snapshot.documents);
-        // Events up to the snapshot's seq are already in it; the watermark skips any still in flight.
-        this.#ws?.seedWatermark(snapshot.seq);
-        reloaded = true;
-      }
-      for (const { cmd, intentId } of held) {
-        if (snapshot && cmd.seq <= snapshot.seq) {
-          // Already in the snapshot: only its own intent's prediction is left to drop.
-          if (intentId !== null) this.#optimistic.reject(intentId);
-          continue;
+    try {
+      let reloaded = false;
+      let failed = false;
+      do {
+        failed = false;
+        this.#replayGap = false;
+        this.#heldEvents = [];
+        let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
+        try {
+          snapshot = await getWorldSnapshot(this.world);
+        } catch (e) {
+          this.#logger.warn("world snapshot reload failed; keeping the current view", e);
+          failed = true;
         }
-        this.#applyCommand(cmd, intentId);
+        const held = this.#heldEvents;
+        this.#heldEvents = null;
+        if (this.#left) return;
+        if (snapshot) {
+          this.store.seedDocuments(snapshot.documents);
+          this.#optimistic.seedDocuments(snapshot.documents);
+          // Events up to the snapshot's seq are already in it; the watermark skips any still in flight.
+          this.#ws?.seedWatermark(snapshot.seq);
+          reloaded = true;
+        }
+        for (const { cmd, intentId } of held) {
+          if (snapshot && cmd.seq <= snapshot.seq) {
+            // Already in the snapshot: only its own intent's prediction is left to drop.
+            if (intentId !== null) this.#optimistic.reject(intentId);
+            continue;
+          }
+          this.#applyCommand(cmd, intentId);
+        }
+      } while (this.#replayGap);
+      // Events were missed and the snapshot is not in hand: the next completed resync must reload.
+      if (failed) this.#replayGap = true;
+      if (reloaded) {
+        // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
+        // event may have been skipped by the replay gap, so it can never be confirmed.
+        const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+        let dropped = false;
+        for (const id of this.#optimistic.pendingIntents()) {
+          if (queued.has(id)) continue;
+          this.#optimistic.reject(id);
+          if (this.#sentWhenDropped.has(id)) dropped = true;
+        }
+        if (dropped) this.opts.onIntentsLost?.(true);
       }
-    } while (this.#replayGap);
-    // Events were missed and the snapshot is not in hand: the next completed resync must reload.
-    if (failed) this.#replayGap = true;
-    if (reloaded) {
-      // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
-      // event may have been skipped by the replay gap, so it can never be confirmed.
-      const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
-      let dropped = false;
-      for (const id of this.#optimistic.pendingIntents()) {
-        if (queued.has(id)) continue;
-        this.#optimistic.reject(id);
-        if (this.#sentWhenDropped.has(id)) dropped = true;
-      }
-      if (dropped) this.opts.onIntentsLost?.(true);
+      if (!failed) this.#sentWhenDropped.clear();
+    } finally {
+      this.#flushOfflineQueue();
     }
-    if (!failed) this.#sentWhenDropped.clear();
-    this.#flushOfflineQueue();
   }
 
-  /** Transmit intents queued while offline, in FIFO order. Called after a resync
+  /** Marks the session synced (when the socket is open) and transmits the queued intents in FIFO
+   * order. `dispatchIntent` sends at once only while the session is synced, so every resync path
+   * ends here, in a `finally` where a step before it can throw. Called after a resync
    * completes (authoritative state is current and the optimistic view has rebased),
    * so the already-predicted intents converge as their echoes confirm them.
    * @example
@@ -1912,8 +1920,11 @@ export class WorldSession {
             void this.#reloadWorldState();
             return;
           }
-          this.#undoLostIntents();
-          this.#flushOfflineQueue();
+          try {
+            this.#undoLostIntents();
+          } finally {
+            this.#flushOfflineQueue();
+          }
         },
         // A change sent on the closed transport may never have reached the server. The ids
         // are collected here, not at Welcome: a change sent between socket open and Welcome
