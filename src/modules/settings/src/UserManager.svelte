@@ -75,6 +75,7 @@
     await tick();
     try {
       await deleteUser(u.id);
+      if (resetting?.id === u.id) toggleReset(u);
       await load();
     } catch (e) {
       deleteError = e instanceof Error ? e.message : String(e);
@@ -269,22 +270,22 @@
                 </button>
               </span>
             {/if}
+            {#if resetting?.id === u.id}
+              <form onsubmit={submitReset}>
+                <PasswordField
+                  bind:value={resetPassword}
+                  label={t("settings.users.newPasswordFor", { username: u.username })}
+                  autocomplete="new-password"
+                  required
+                  describedBy="user-manager-reset-rule"
+                />
+                <p class="rule" id="user-manager-reset-rule">{t("common.passwordRule", { min: resetMinLength })}</p>
+                <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.savePassword")}</button>
+              </form>
+            {/if}
           </li>
         {/each}
       </ul>
-      {#if resetting}
-        <form onsubmit={submitReset}>
-          <PasswordField
-            bind:value={resetPassword}
-            label={t("settings.users.newPassword")}
-            autocomplete="new-password"
-            required
-            describedBy="user-manager-reset-rule"
-          />
-          <p class="rule" id="user-manager-reset-rule">{t("common.passwordRule", { min: resetMinLength })}</p>
-          <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.savePassword")}</button>
-        </form>
-      {/if}
       {#if resetError}
         <p class="error">{t("settings.users.resetError", { message: resetError })}</p>
       {/if}
@@ -306,6 +307,9 @@
   form {
     display: grid;
     gap: var(--gap-row);
+  }
+  li form {
+    flex-basis: 100%;
   }
   .inline {
     display: flex;
@@ -335,6 +339,7 @@
   }
   li {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--gap-group);
     align-items: center;
     justify-content: space-between;

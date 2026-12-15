@@ -49,8 +49,12 @@
   let addRole = $state<WorldRole>("player");
   // The accounts that are not yet members, in the order the server lists them.
   const nonMembers = $derived(accounts.filter((u) => !members.some((m) => m.user === u.id)));
-  // The picked account, falling back to the first non-member while the pick is stale or unset.
-  const addTarget = $derived(nonMembers.some((u) => u.id === addUser) ? addUser : (nonMembers[0]?.id ?? ""));
+  // The account the admin picked; empty until they pick one and again once the pick is no longer a non-member.
+  const addTarget = $derived(nonMembers.some((u) => u.id === addUser) ? addUser : "");
+  // True while an add is in flight, so a repeated click cannot send a second request.
+  let adding = $state(false);
+  // The role choices as translated names, shared by every role field.
+  const roleOptions = $derived(ROLES.map((r) => ({ value: r, label: t(`role.${r}`) })));
   // The code is shown exactly once: the server stores only a hash of it, so it
   // is unrecoverable after this render.
   let minted = $state<string | null>(null);
@@ -179,8 +183,16 @@
    * ```
    */
   async function addMember(): Promise<void> {
-    if (addTarget === "") return;
-    await changeRole(addTarget, addRole);
+    if (addTarget === "" || adding) return;
+    adding = true;
+    const target = addTarget;
+    // The pick is spent: the picker holds no account until the admin chooses another.
+    addUser = "";
+    try {
+      await changeRole(target, addRole);
+    } finally {
+      adding = false;
+    }
   }
 
   /**
@@ -373,7 +385,7 @@
         {t("settings.invites.role")}
         <Select
           label={t("settings.invites.role")}
-          options={ROLES.map((r) => ({ value: r, label: r }))}
+          options={roleOptions}
           value={worldRole}
           onchange={(next) => (worldRole = next as WorldRole)}
         />
@@ -442,8 +454,8 @@
         <li>
           <span>{member.username}</span>
           <Select
-            label={`${t("settings.invites.role")}: ${member.username}`}
-            options={ROLES.map((r) => ({ value: r, label: r }))}
+            label={t("settings.invites.memberRole", { name: member.username })}
+            options={roleOptions}
             value={member.role}
             onchange={(next) => void changeRole(member.user, next as WorldRole)}
           />
@@ -464,11 +476,11 @@
         />
         <Select
           label={t("settings.invites.addRole")}
-          options={ROLES.map((r) => ({ value: r, label: r }))}
+          options={roleOptions}
           value={addRole}
           onchange={(next) => (addRole = next as WorldRole)}
         />
-        <button type="button" class="btn-primary" disabled={addTarget === ""} onclick={addMember}>
+        <button type="button" class="btn-primary" disabled={addTarget === "" || adding} onclick={addMember}>
           {t("settings.invites.addMember")}
         </button>
       </div>

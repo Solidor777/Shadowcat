@@ -2060,6 +2060,8 @@ pub async fn add_member(
         .repo
         .upsert_member(world, body.user, body.role)
         .await?;
+    // An open connection keeps the role it connected with, so a role change closes it.
+    state.ws.rooms.evict_member(world, body.user);
     // The seat is committed; a failed announcement must not report the seating as failed. The
     // member then appears for connected clients at their next `Welcome`.
     if let Err(e) = state
@@ -2582,6 +2584,7 @@ pub async fn remove_member(
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
     state.repo.remove_member(world, target).await?;
+    state.ws.rooms.evict_member(world, target);
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -4711,6 +4711,42 @@ impl RoomRegistry {
                 .broadcast_aux(ServerMsg::Evicted { user: Some(user) });
         }
     }
+
+    /// Closes `user`'s live connections to `world` only, with the same targeted `Evicted` frame
+    /// `evict_user` sends. Called when the user's membership or role in that world changes, so no
+    /// open connection keeps acting on the role it connected with; their connections to other
+    /// worlds are untouched. A world with no live room is a no-op.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::auth::role::ServerRole;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let registry = RoomRegistry::new();
+    /// let room = registry
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    ///
+    /// // Out-of-band, like `broadcast_aux`: never bumps `current_seq`.
+    /// registry.evict_member(world.id, gm);
+    /// assert_eq!(room.current_seq(), 0);
+    /// # }
+    /// ```
+    pub fn evict_member(&self, world: Uuid, user: Uuid) {
+        if let Some(room) = self.get(world) {
+            room.broadcast_aux(ServerMsg::Evicted { user: Some(user) });
+        }
+    }
 }
 
 impl Default for RoomRegistry {

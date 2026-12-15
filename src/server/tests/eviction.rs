@@ -220,3 +220,52 @@ async fn evicted_frame_targets_and_closes() {
         Some(Ok(other)) => panic!("expected close after evicted frame, got {other:?}"),
     }
 }
+
+/// Drives one GM-side membership change against a connected player and asserts the player's open
+/// socket receives a targeted eviction and closes, so it cannot keep acting on the old role.
+async fn assert_membership_change_closes_player_socket(change: &str) {
+    let h = common::spawn().await;
+    let (player_id, player_cookie) = h.add_player("MOCK_USER_A").await;
+    let mut ws = h.connect_as(&player_cookie).await;
+    drain_until_type(&mut ws, "welcome").await;
+
+    let members = format!("http://{}/api/worlds/{}/members", h.addr, h.world);
+    let res = if change == "remove" {
+        h.client
+            .delete(format!("{members}/{player_id}"))
+            .send()
+            .await
+            .unwrap()
+    } else {
+        h.client
+            .post(&members)
+            .json(&serde_json::json!({ "user": player_id, "role": "spectator" }))
+            .send()
+            .await
+            .unwrap()
+    };
+    assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+
+    let evicted = drain_until_type(&mut ws, "evicted").await;
+    assert_eq!(
+        evicted["user"].as_str(),
+        Some(player_id.to_string().as_str())
+    );
+    let next = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+        .await
+        .expect("socket should close promptly after the evicted frame");
+    match next {
+        None | Some(Ok(Message::Close(_))) | Some(Err(_)) => {}
+        Some(Ok(other)) => panic!("expected close after evicted frame, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn removing_a_member_closes_their_open_socket() {
+    assert_membership_change_closes_player_socket("remove").await;
+}
+
+#[tokio::test]
+async fn changing_a_members_role_closes_their_open_socket() {
+    assert_membership_change_closes_player_socket("role").await;
+}
