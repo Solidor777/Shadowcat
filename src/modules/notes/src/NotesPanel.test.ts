@@ -115,7 +115,7 @@ describe("NotesPanel create", () => {
     expect((created.doc.engine as { kind: unknown }).kind).toEqual({ kind: "image", asset_id: "a1" });
   });
 
-  it("PDF and Video kinds ask the picker for non-image assets", async () => {
+  it("PDF and Video kinds ask the picker for only PDFs and only videos", async () => {
     const picks: unknown[] = [];
     const r = mountForMedia((opts) => { picks.push(opts); return Promise.resolve("a2"); });
     await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Handout" } });
@@ -126,7 +126,7 @@ describe("NotesPanel create", () => {
     await fireEvent.input(r.getByTestId("notes-name"), { target: { value: "Clip" } });
     await fireEvent.click(r.getByTestId("notes-create"));
     await vi.waitFor(() => expect(r.calls).toHaveLength(2));
-    expect(picks).toEqual([{ kind: "other" }, { kind: "other" }]);
+    expect(picks).toEqual([{ kind: "pdf" }, { kind: "video" }]);
     const second = (r.calls[1] as [{ doc: WireDocument }])[0];
     expect((second.doc.engine as { kind: unknown }).kind).toEqual({ kind: "video", asset_id: "a2" });
   });

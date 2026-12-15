@@ -116,9 +116,9 @@
 
     <Select
       label={t("assetBrowser.filterKind")}
-      options={[{ value: "", label: t("assetBrowser.kindAll") }, { value: "image", label: t("assetBrowser.kindImage") }, { value: "audio", label: t("assetBrowser.kindAudio") }, { value: "other", label: t("assetBrowser.kindOther") }]}
+      options={[{ value: "", label: t("assetBrowser.kindAll") }, { value: "image", label: t("assetBrowser.kindImage") }, { value: "audio", label: t("assetBrowser.kindAudio") }, { value: "pdf", label: t("assetBrowser.kindPdf") }, { value: "video", label: t("assetBrowser.kindVideo") }, { value: "other", label: t("assetBrowser.kindOther") }]}
       value={filter.kind ?? ""}
-      onchange={(picked) => onChange({ ...filter, kind: picked === "" ? undefined : (picked as "image" | "other" | "audio") })}
+      onchange={(picked) => onChange({ ...filter, kind: picked === "" ? undefined : (picked as NonNullable<FilterState["kind"]>) })}
       testid="filter-kind"
     />
 

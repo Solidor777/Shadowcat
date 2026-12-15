@@ -54,8 +54,7 @@
   ]);
 
   /** Creates a private note owned by the caller and opens it. A media kind first asks the asset
-   * picker for the page's asset (an image page filters to images, a PDF or video page to other
-   * files); closing the picker without a choice creates nothing and keeps the typed name.
+   * picker for the page's asset (each media kind filters to its own files: images, PDFs or videos); closing the picker without a choice creates nothing and keeps the typed name.
    * @example
    * ```
    * // private function; wired to the create form's onsubmit
@@ -67,7 +66,7 @@
     if (!trimmed) return;
     let kind: NotePageKind = { kind: "text" };
     if (pageType !== "text") {
-      const picked = await ctx.pickAsset({ kind: pageType === "image" ? "image" : "other" });
+      const picked = await ctx.pickAsset({ kind: pageType });
       if (!picked) return;
       kind = { kind: pageType, asset_id: picked };
     }

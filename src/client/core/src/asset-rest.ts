@@ -138,7 +138,7 @@ export interface AssetQuery {
   /** Every listed tag must be present (explicit or derived). */
   tags?: string[];
   /** `"image"` (`content_type` starts with `image/`), `"audio"` (`audio/`), or `"other"`. */
-  kind?: "image" | "other" | "audio";
+  kind?: "image" | "other" | "audio" | "pdf" | "video";
   /** Full-text query over the display name and every tag (explicit and derived),
    * sanitized server-side. */
   q?: string;

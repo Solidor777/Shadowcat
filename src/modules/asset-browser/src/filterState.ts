@@ -13,7 +13,7 @@ export interface FilterState {
   /** Tag chips; every listed tag must match (explicit or derived). */
   tags: string[];
   /** Kind filter, or undefined = all kinds. */
-  kind?: "image" | "other" | "audio";
+  kind?: "image" | "other" | "audio" | "pdf" | "video";
   /** Sort key. */
   sort: "name" | "modified" | "size";
   /** Sort direction, sent as `dir`. Choosing a sort key resets it to `DEFAULT_SORT_DIRECTION`. */

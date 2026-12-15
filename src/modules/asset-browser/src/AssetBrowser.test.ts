@@ -340,6 +340,13 @@ test("pick mode draws neither the upload nor the new-folder button", async () =>
   expect(screen.queryByTestId("asset-new-folder")).toBeNull();
 });
 
+test("pick mode opened for PDFs queries only the pdf kind", async () => {
+  const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
+  render(AssetBrowser, { props: { mode: "pick", initialFilters: { kind: "pdf" } }, context: setAppContextForTest() });
+  await screen.findByTestId("asset-browser-empty");
+  expect(q.mock.calls[0][1]).toMatchObject({ kind: "pdf" });
+});
+
 test("changing kind inside the Filters popover filters the grid", async () => {
   const q = vi.spyOn(api, "queryAssets").mockResolvedValue({ items: [], next_cursor: null } as never);
   render(AssetBrowser, { props: { mode: "manage" }, context: setAppContextForTest() });

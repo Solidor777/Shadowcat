@@ -260,6 +260,8 @@ fn parse(q: AssetQuery) -> Result<Parsed, AppError> {
         None => None,
         Some("image") => Some(AssetKind::Image),
         Some("audio") => Some(AssetKind::Audio),
+        Some("pdf") => Some(AssetKind::Pdf),
+        Some("video") => Some(AssetKind::Video),
         Some("other") => Some(AssetKind::Other),
         Some(other) => {
             return Err(AppError::BadRequest(format!("unknown kind '{other}'")));

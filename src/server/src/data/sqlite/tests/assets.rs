@@ -522,6 +522,38 @@ async fn query_assets_kind_audio_filters_the_content_type_prefix() {
 }
 
 #[tokio::test]
+async fn query_assets_kind_pdf_and_video_match_only_their_content_types() {
+    let repo = repo().await;
+    let world = repo.create_world("w", 1).await.unwrap();
+    let mut pdf = sample(world.id);
+    pdf.content_type = "application/pdf".into();
+    let mut video = sample(world.id);
+    video.content_type = "video/mp4".into();
+    let mut text = sample(world.id);
+    text.content_type = "text/plain".into();
+    for a in [&pdf, &video, &text, &audio_sample(world.id)] {
+        repo.insert_asset(a).await.unwrap();
+    }
+    for (kind, want) in [(AssetKind::Pdf, pdf.id), (AssetKind::Video, video.id)] {
+        let page = repo
+            .query_assets(
+                world.id,
+                &AssetFilter {
+                    kind: Some(kind),
+                    ..Default::default()
+                },
+                Default::default(),
+                Default::default(),
+                None,
+                10,
+            )
+            .await
+            .unwrap();
+        assert_eq!(page.iter().map(|x| x.id).collect::<Vec<_>>(), vec![want]);
+    }
+}
+
+#[tokio::test]
 async fn asset_sheet_meta_round_trips_through_flat_columns() {
     use crate::data::asset::process::SheetMeta;
     let repo = repo().await;
