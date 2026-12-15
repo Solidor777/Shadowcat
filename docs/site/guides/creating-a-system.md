@@ -154,7 +154,8 @@ loud.
 Any document can be a template — templating is provenance (`source`), not a doc
 type. Your module's own UI **stamps** a template into an instance with
 `stampInstance`; placing a token from a prototype actor does the same for the
-actor copy it carries. No built-in screen stamps any other document. Later edits flow with field-level 3-way merge:
+actor copy it carries. An actor or item sheet also has a "New copy" button that stamps a linked copy of
+that document. Later edits flow with field-level 3-way merge:
 
 - **pull** — update an instance from its template (conflicts open a
   mine-vs-theirs modal),

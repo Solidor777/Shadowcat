@@ -22,7 +22,7 @@
 </script>
 
 <div class="sheet-host">
-  <TemplateControls {docId} />
+  <TemplateControls {docId} {systemPrefix} />
   <div class="sheet-body" use:scrollFade>
     <Inner {docId} {systemPrefix} {close} />
   </div>

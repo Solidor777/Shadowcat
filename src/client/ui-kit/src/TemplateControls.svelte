@@ -1,13 +1,17 @@
 <script lang="ts">
   // Host-rendered template chrome for any doc_type's sheet. Reads provenance/instances
   // from the templates seam; shows a source badge + pull/revert (stamped, authorized) and push
-  // (has instances, authorized). The module sheet body never opts in.
+  // (has instances, authorized), and a "New copy" button that stamps a linked copy of a top-level
+  // actor or item. The module sheet body never opts in.
   import { createSubscriber } from "svelte/reactivity";
   import { getAppContext } from "./appContext";
 
-  let { docId }: {
+  let { docId, systemPrefix }: {
     /** The sheet's write-target document id this chrome shows provenance/actions for. */
     docId: string;
+    /** The write root of the sheet's system body: `/system` for a top-level document, an
+     * `/embedded/<collection>/<index>/system` pointer for an embedded child. */
+    systemPrefix: string;
   } = $props();
   const ctx = getAppContext();
   const t = ctx.t;
@@ -39,9 +43,35 @@
     return ctx.templates.canPush(docId);
   });
   const hasSource = $derived(!!doc?.source && !!template);
+  // A copy is offered for a top-level actor or item the user may create; an embedded child is not
+  // a world document of its own.
+  const canCopy = $derived.by(() => {
+    subscribe();
+    return !!doc && systemPrefix === "/system" && (doc.doc_type === "actor" || doc.doc_type === "item") && ctx.canCreate(doc.doc_type);
+  });
+
+  /** Stamps a linked copy of the sheet's document (same parent and permissions, the user as
+   * owner), creates it and opens it.
+   * @example
+   * ```
+   * // private function; not part of the public API — wired to the New copy button
+   * copy();
+   * ```
+   */
+  function copy(): void {
+    if (!doc) return;
+    const stamped = ctx.templates.stampInstance(doc, {
+      worldId: ctx.world,
+      ownerId: ctx.selfId,
+      parentId: doc.parent_id,
+      permissions: doc.permissions,
+    });
+    ctx.dispatchIntent([{ op: "create", doc: stamped }]);
+    ctx.openDocument({ docId: stamped.id });
+  }
 </script>
 
-{#if hasSource || canPush}
+{#if hasSource || canPush || canCopy}
   <div class="template-controls">
     {#if hasSource}
       <span class="badge" class:changed={sync === "template_changed"}>
@@ -55,6 +85,9 @@
     {/if}
     {#if canPush}
       <button type="button" onclick={() => ctx.templates.push(docId)}>{t("templates.action.push")}</button>
+    {/if}
+    {#if canCopy}
+      <button type="button" onclick={copy}>{t("templates.action.copy")}</button>
     {/if}
   </div>
 {/if}

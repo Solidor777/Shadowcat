@@ -1248,6 +1248,7 @@ export const en: Messages = {
   "templates.badge.upToDate": "Up to date",
   "templates.badge.changed": "Template changed",
   "templates.badge.source": "From {name}",
+  "templates.action.copy": "New copy",
   "templates.action.pull": "Pull from template",
   "templates.action.push": "Push to instances",
   "templates.action.revert": "Revert to template",
