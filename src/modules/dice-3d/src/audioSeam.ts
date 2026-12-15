@@ -19,5 +19,5 @@ type AudioReader = Pick<AppContext, "audio">;
  */
 export function playThrowSound(ctx: AudioReader, sound: string | null): void {
   if (!sound) return;
-  ctx.audio.playOneShot(sound, { channel: "sfx" });
+  ctx.audio.playOneShot(sound, { channel: "sfx", recent: true });
 }

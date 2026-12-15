@@ -1330,7 +1330,7 @@ test("a relayed vfx notice plays a one-shot through the engine; data-vfx-count b
     scene: "s1", user: "u9", asset: "fx1", x: 1, y: 2,
     scale: null, rotation: null, durationMs: null, sound: "snd1", elevation: null, id: "two",
   });
-  await vi.waitFor(() => expect(playOneShot).toHaveBeenCalledWith("snd1", { channel: "sfx" }));
+  await vi.waitFor(() => expect(playOneShot).toHaveBeenCalledWith("snd1", { channel: "sfx", recent: true }));
   vi.unstubAllGlobals();
 });
 

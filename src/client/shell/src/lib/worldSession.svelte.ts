@@ -516,6 +516,21 @@ export class WorldSession {
     const subscribeAudio = (this.#audioSubscribe ??= createSubscriber((update) =>
       engine.subscribe(update),
     ));
+    /** Write every device-level audio setting to this device's mirror.
+     * @example
+     * ```
+     * // private helper; exercised through `worldSession.test.ts`'s audio mirror cases
+     * ```
+     */
+    const persistAudio = (): void => {
+      if (typeof localStorage === "undefined") return;
+      writeAudioMirror(localStorage, {
+        channels: engine.channels,
+        duckDepth: engine.duck.depth,
+        sounds: engine.sounds,
+        recentSize: engine.recentSize,
+      });
+    };
     return {
       get channels() {
         subscribeAudio();
@@ -523,9 +538,27 @@ export class WorldSession {
       },
       setChannel: (id, patch) => {
         engine.setChannel(id, patch);
-        if (typeof localStorage !== "undefined") {
-          writeAudioMirror(localStorage, { channels: engine.channels, duckDepth: engine.duck.depth });
-        }
+        persistAudio();
+      },
+      get sounds() {
+        subscribeAudio();
+        return engine.sounds;
+      },
+      setSound: (asset, patch) => {
+        engine.setSound(asset, patch);
+        persistAudio();
+      },
+      get recent() {
+        subscribeAudio();
+        return engine.recent;
+      },
+      get recentSize() {
+        subscribeAudio();
+        return engine.recentSize;
+      },
+      setRecentSize: (size) => {
+        engine.setRecentSize(size);
+        persistAudio();
       },
       unlock: () => engine.unlock(),
       get needsGesture() {
@@ -548,9 +581,7 @@ export class WorldSession {
           },
           setDepth: (depth: number) => {
             duck.setDepth(depth);
-            if (typeof localStorage !== "undefined") {
-              writeAudioMirror(localStorage, { channels: engine.channels, duckDepth: duck.depth });
-            }
+            persistAudio();
             engine.notifyAudioChanged();
           },
         };
@@ -943,6 +974,10 @@ export class WorldSession {
       for (const [id, state] of Object.entries(mirror.channels)) {
         this.#audioEngine.setChannel(id as AudioChannelId, state);
       }
+      for (const [asset, sound] of Object.entries(mirror.sounds ?? {})) {
+        this.#audioEngine.setSound(asset, sound);
+      }
+      if (mirror.recentSize !== undefined) this.#audioEngine.setRecentSize(mirror.recentSize);
     }
     this.#keybindings = new KeybindingsController(this.#hooks);
     this.#keybindings.loadOverrides(getKeybindings());

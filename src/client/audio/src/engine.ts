@@ -8,9 +8,13 @@ import type {
   DuckController,
   OneShotOptions,
   PlayingTrack,
+  RecentSound,
   SceneAudibility,
+  SoundPatch,
+  SoundPreference,
   WireAudioOp,
 } from "@shadowcat/core";
+import { DEFAULT_RECENT_SIZE, MAX_RECENT_SIZE } from "@shadowcat/core";
 import type { AudioContextLike, GainNodeLike, MediaElementLike, WasmOpusDecoderLike } from "./context";
 import { DEFAULT_DUCK_DEPTH, DuckControllerImpl } from "./duck-controller";
 import { EmitterPlayer } from "./emitter-player";
@@ -143,6 +147,12 @@ export class AudioEngine implements AudioApi {
   #channelNodes = new Map<AudioChannelId, GainNodeLike>();
   /** Every bus's device gain/mute state, by channel id. */
   #channelState: Record<AudioChannelId, AudioChannelState>;
+  /** This device's own per-sound volume and mute, by asset id; an entry with neither is absent. */
+  #sounds: Record<string, SoundPreference> = {};
+  /** The sounds this device played, newest first (at most `#recentSize`). */
+  #recent: RecentSound[] = [];
+  /** How many sounds `#recent` keeps. */
+  #recentSize = DEFAULT_RECENT_SIZE;
   /** The duck bus implementation. */
   #duckImpl: DuckControllerImpl;
   /** `subscribe` listeners, fired on every device-state mutation (`setChannel`, and paths
@@ -254,6 +264,106 @@ export class AudioEngine implements AudioApi {
     // real type the abstraction does not model; a test double is never routed through this
     // accessor by production code.
     return this.#context as unknown as AudioContext | null;
+  }
+
+  /** This device's own per-sound volume and mute.
+   * @returns The live record, keyed by asset id. */
+  get sounds(): Readonly<Record<string, SoundPreference>> {
+    return this.#sounds;
+  }
+
+  /** The sounds this device played last, newest first.
+   * @returns The list. */
+  get recent(): readonly RecentSound[] {
+    return this.#recent;
+  }
+
+  /** How many sounds `recent` keeps.
+   * @returns The size, `0..=MAX_RECENT_SIZE`. */
+  get recentSize(): number {
+    return this.#recentSize;
+  }
+
+  /** Change how many sounds `recent` keeps; the oldest beyond the new size are dropped.
+   * @param size The new size, clamped and rounded to `0..=MAX_RECENT_SIZE`.
+   * @example
+   * ```ts
+   * // implements `AudioApi.setRecentSize` — see that interface's own doc
+   * ```
+   */
+  setRecentSize(size: number): void {
+    this.#recentSize = Math.max(0, Math.min(MAX_RECENT_SIZE, Math.round(Number.isFinite(size) ? size : DEFAULT_RECENT_SIZE)));
+    this.#recent = this.#recent.slice(0, this.#recentSize);
+    this.notifyAudioChanged();
+  }
+
+  /** Change this device's own volume and/or mute for one sound, then re-apply the playing state
+   * so a playing track follows at once. A sound left with neither a volume nor a mute loses its
+   * entry.
+   * @param asset The asset id of the sound.
+   * @param patch The fields to change.
+   * @example
+   * ```ts
+   * // implements `AudioApi.setSound` — see that interface's own doc
+   * ```
+   */
+  setSound(asset: string, patch: SoundPatch): void {
+    const next: SoundPreference = { ...this.#sounds[asset] };
+    if (patch.gain === null) delete next.gain;
+    else if (patch.gain !== undefined) next.gain = Math.max(0, Math.min(1, patch.gain));
+    if (patch.muted !== undefined) {
+      if (patch.muted) next.muted = true;
+      else delete next.muted;
+    }
+    const sounds = { ...this.#sounds };
+    if (next.gain === undefined && next.muted === undefined) delete sounds[asset];
+    else sounds[asset] = next;
+    this.#sounds = sounds;
+    if (this.#latestState) this.applyState(this.#latestState);
+    this.notifyAudioChanged();
+  }
+
+  /** The volume a sound plays at on this device: silence when the user muted it, else the
+   * user's own volume when set, else the volume it arrived with.
+   * @param asset The asset id of the sound.
+   * @param arrived The volume the sound arrived with.
+   * @returns The volume to play at.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-sounds.test.ts`
+   * ```
+   */
+  #soundGain(asset: string, arrived: number): number {
+    const own = this.#sounds[asset];
+    if (own?.muted) return 0;
+    return own?.gain ?? arrived;
+  }
+
+  /** The entry as this device plays it: its gain replaced by `#soundGain`.
+   * @param entry The server-authoritative entry.
+   * @returns The entry itself when nothing changes, else a copy with the replaced gain.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-sounds.test.ts`
+   * ```
+   */
+  #heard(entry: PlayingTrack): PlayingTrack {
+    const gain = this.#soundGain(entry.asset, entry.gain);
+    return gain === entry.gain ? entry : { ...entry, gain };
+  }
+
+  /** Put a sound at the front of `recent`, dropping an older entry for the same asset and
+   * anything beyond `recentSize`.
+   * @param sound The sound that started playing.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-sounds.test.ts`
+   * ```
+   */
+  #remember(sound: RecentSound): void {
+    if (this.#recentSize === 0) return;
+    this.#recent = [sound, ...this.#recent.filter((r) => r.asset !== sound.asset)].slice(0, this.#recentSize);
+    this.notifyAudioChanged();
   }
 
   /** The shared ducking bus.
@@ -546,17 +656,21 @@ export class AudioEngine implements AudioApi {
    * ```
    */
   playOneShot(asset: string, opts?: OneShotOptions): void {
+    const channel = opts?.channel ?? "sfx";
+    const arrived = opts?.gain ?? 1;
+    if (opts?.recent) this.#remember({ asset, channel, gain: arrived });
+    const played = { ...opts, gain: this.#soundGain(asset, arrived) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
       // device (no graph, no LRU — nothing tracks the element after `play()`).
       const el = createMediaElement();
       el.src = pickStreamSrc(el, this.#opts.resolver.audioUrl(asset));
-      el.volume = this.#degradedVolume(opts?.channel ?? "sfx", opts?.gain ?? 1);
+      el.volume = this.#degradedVolume(channel, played.gain);
       this.#playGate.play(el);
       return;
     }
     if (!this.#oneShot) return; // not yet unlocked: one-shots are never queued
-    void this.#oneShot.play(asset, opts);
+    void this.#oneShot.play(asset, played);
   }
 
   /** Diff `state.playing` by id against the live `TrackPlayer` set: create players for new
@@ -582,21 +696,23 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const entry of state.playing) {
       seen.add(entry.id);
+      const heard = this.#heard(entry);
       const existing = this.#trackPlayers.get(entry.id);
       if (existing) {
-        existing.sync(entry, serverNow);
+        existing.sync(heard, serverNow);
       } else {
+        this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
         const dest = this.#channelNodes.get(channelIdOf(entry))!;
         const player = new TrackPlayer(
           this.#context,
           this.#opts.resolver,
           this.#oneShot!,
-          entry,
+          heard,
           dest,
           (id) => this.#opts.onTrackEnded?.(id),
           this.#playGate,
         );
-        player.sync(entry, serverNow);
+        player.sync(heard, serverNow);
         // Crossfade IN when this fresh entry replaces an outgoing one from the same playlist
         // (the server assigns a fresh id on advance — the pair is the playlist id).
         const outgoing = [...this.#trackPlayers.values()].find(
@@ -641,18 +757,20 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const entry of state.playing) {
       seen.add(entry.id);
+      const heard = this.#heard(entry);
       const existing = this.#fallbackPlayers.get(entry.id);
       if (existing) {
-        existing.sync(entry, serverNow);
+        existing.sync(heard, serverNow);
       } else {
+        this.#remember({ asset: entry.asset, channel: entry.channel, gain: entry.gain });
         const player = new FallbackTrackPlayer(
           this.#opts.resolver,
           (id) => this.#channelState[id],
-          entry,
+          heard,
           (id) => this.#opts.onTrackEnded?.(id),
           this.#playGate,
         );
-        player.sync(entry, serverNow);
+        player.sync(heard, serverNow);
         this.#fallbackPlayers.set(entry.id, player);
       }
     }

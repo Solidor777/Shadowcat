@@ -619,7 +619,7 @@
             elevation: m.elevation ?? undefined, id: m.id,
           });
         });
-        if (m.sound) audio.playOneShot(m.sound, { channel: "sfx" });
+        if (m.sound) audio.playOneShot(m.sound, { channel: "sfx", recent: true });
       });
       // The ONE consumer of the local player's own move outcomes: it mirrors the outcome onto the
       // host for observability and raises the player-visible notice for a rejection (a refused

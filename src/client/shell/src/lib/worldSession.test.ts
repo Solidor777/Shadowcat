@@ -2957,6 +2957,23 @@ describe("WorldSession.audio", () => {
     session.leave();
   });
 
+  test("a sound's own volume, its mute and the recent size persist to the mirror and seed the next session", () => {
+    const session = audioSession();
+    session.audio.setSound("MOCK_ASSET_A", { gain: 0.3, muted: true });
+    session.audio.setRecentSize(7);
+    const mirror = JSON.parse(localStorage.getItem("shadowcat.audio")!) as {
+      sounds: Record<string, { gain?: number; muted?: boolean }>;
+      recentSize: number;
+    };
+    expect(mirror.sounds).toEqual({ MOCK_ASSET_A: { gain: 0.3, muted: true } });
+    expect(mirror.recentSize).toBe(7);
+    session.leave();
+    const next = audioSession();
+    expect(next.audio.sounds.MOCK_ASSET_A).toEqual({ gain: 0.3, muted: true });
+    expect(next.audio.recentSize).toBe(7);
+    next.leave();
+  });
+
   test("audio.serverNow and audio.transport forward to the session's WsClient", async () => {
     const { WsClient } = await import("@shadowcat/core");
     const serverNow = vi.spyOn(WsClient.prototype, "serverNow").mockReturnValue(1234);

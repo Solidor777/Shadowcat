@@ -22,12 +22,50 @@ export interface AudioChannelPatch {
   muted?: boolean;
 }
 
+/** This device's own setting for one sound (an asset): it replaces the sound's playlist or
+ * caller volume and can silence it, and applies whenever the sound plays again. */
+export interface SoundPreference {
+  /** The user's own volume, `0..=1`; absent = follow the volume the sound arrives with. */
+  gain?: number;
+  /** Whether the user silenced this sound; the volume is kept. */
+  muted?: boolean;
+}
+
+/** The fields `AudioApi.setSound` changes; an omitted field is left as is. */
+export interface SoundPatch {
+  /** The new own volume, `0..=1`; `null` resets to the volume the sound arrives with;
+   * omitted = unchanged. */
+  gain?: number | null;
+  /** The new mute state; omitted = unchanged. */
+  muted?: boolean;
+}
+
+/** One entry of `AudioApi.recent`: a sound this device played, with the bus and the volume it
+ * arrived with, so a replay sounds as it did. */
+export interface RecentSound {
+  /** The asset id. */
+  asset: string;
+  /** The bus the sound played through. */
+  channel: AudioChannelId;
+  /** The volume the sound arrived with (the playlist track's gain, or the one-shot's gain),
+   * before the user's own volume replaces it. */
+  gain: number;
+}
+
+/** Default length of `AudioApi.recent`. */
+export const DEFAULT_RECENT_SIZE = 5;
+/** Largest length of `AudioApi.recent`. */
+export const MAX_RECENT_SIZE = 10;
+
 /** The per-call options of `AudioApi.playOneShot`. */
 export interface OneShotOptions {
   /** The bus to play through; default `"sfx"`. */
   channel?: AudioChannelId;
   /** Per-call gain multiplier against the channel's own gain; default `1`. */
   gain?: number;
+  /** Whether the sound joins `AudioApi.recent`; default `false` (a preview or a replay is
+   * not a played sound). */
+  recent?: boolean;
 }
 
 /** A registered ducking demand source (`DuckController.addSource`). Any number may be active;
@@ -84,6 +122,25 @@ export interface AudioApi {
    * @param id The channel to adjust.
    * @param patch The fields to change. */
   setChannel(id: AudioChannelId, patch: AudioChannelPatch): void;
+  /** This device's own per-sound volume and mute, keyed by asset id; a sound with neither has no
+   * entry. Reactive when read through the shell's context wrapper. */
+  readonly sounds: Readonly<Record<string, SoundPreference>>;
+  /** Change this device's own volume and/or mute for one sound; omitted fields are unchanged.
+   * A playing sound follows at once; the setting applies whenever the sound plays again.
+   * @param asset The asset id of the sound.
+   * @param patch The fields to change. */
+  setSound(asset: string, patch: SoundPatch): void;
+  /** The sounds this device played last, newest first, without duplicates and at most
+   * `recentSize` long: playlist tracks and one-shots that asked to be listed. Reactive when read
+   * through the shell's context wrapper. */
+  readonly recent: readonly RecentSound[];
+  /** How many sounds `recent` keeps, `0..=MAX_RECENT_SIZE`; `0` keeps none. Reactive when read
+   * through the shell's context wrapper. */
+  readonly recentSize: number;
+  /** Change how many sounds `recent` keeps; clamped and rounded to `0..=MAX_RECENT_SIZE`, and an
+   * older entry beyond the new size is dropped.
+   * @param size The new size. */
+  setRecentSize(size: number): void;
   /** Unlocks this device's `AudioContext` — Web Audio requires a user gesture before any sound
    * can play; the shell's `AudioUnlock` control calls this from a click handler. Idempotent:
    * calling it again after a successful unlock resolves immediately. Also the retry path after

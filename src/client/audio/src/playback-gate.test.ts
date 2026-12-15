@@ -87,6 +87,8 @@ describe("AudioEngine start-up through the gate", () => {
     const { engine, elements, timer, notified } = rig();
     await engine.unlock();
     engine.applyState(state(entry("e1")));
+    // The new entry joins the recent list and notifies once; only what follows concerns the gate.
+    notified.mockClear();
     const play = refusePlay(elements[0], notAllowed());
     // The element was already started by applyState; re-pause so the gate sees it paused.
     elements[0].paused = true;

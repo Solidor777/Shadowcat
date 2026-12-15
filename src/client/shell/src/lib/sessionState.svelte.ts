@@ -417,6 +417,16 @@ export interface PersistedAudioMirror {
   }>;
   /** Duck depth, `0..=1` (see `@shadowcat/audio`'s `DuckControllerImpl` constructor). */
   duckDepth: number;
+  /** This device's own per-sound volume and mute, keyed by asset id; absent in a mirror written
+   * before per-sound settings existed. */
+  sounds?: Record<string, {
+    /** The user's own volume, `0..=1`; absent = follow the sound's own volume. */
+    gain?: number;
+    /** Whether the sound is silenced. */
+    muted?: boolean;
+  }>;
+  /** How many recently played sounds the audio panel lists; absent = the default. */
+  recentSize?: number;
 }
 
 /** Reads the audio mirror, garbage-tolerantly — same posture as `readThemeMirror`.
