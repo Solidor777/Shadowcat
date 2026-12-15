@@ -6,6 +6,7 @@
 
   let {
     filter,
+    lockedKind,
     onChange,
     viewMode = "grid",
     onViewModeChange,
@@ -15,6 +16,8 @@
   }: {
     /** The current filter (owned by the browser). */
     filter: FilterState;
+    /** The kind a pick is fixed to; when set the Kind filter is not drawn and is not counted. */
+    lockedKind?: FilterState["kind"];
     /** Called with the full next filter on any control change. */
     onChange: (next: FilterState) => void;
     /** The active listing layout. */
@@ -36,7 +39,7 @@
   /** Whether the Filters popover is open. */
   let open = $state(false);
   /** How many filter groups differ from their defaults, shown as the button's badge. */
-  const activeCount = $derived(countActiveFilters(filter));
+  const activeCount = $derived(countActiveFilters(filter, lockedKind));
 
   /** Toggles a quick-filter tag chip on/off (the same state a hand-typed chip drives).
    * @param tag The tag to add when absent or remove when present.
@@ -114,6 +117,7 @@
       />
     </span>
 
+    {#if lockedKind === undefined}
     <Select
       label={t("assetBrowser.filterKind")}
       options={[{ value: "", label: t("assetBrowser.kindAll") }, { value: "image", label: t("assetBrowser.kindImage") }, { value: "audio", label: t("assetBrowser.kindAudio") }, { value: "pdf", label: t("assetBrowser.kindPdf") }, { value: "video", label: t("assetBrowser.kindVideo") }, { value: "other", label: t("assetBrowser.kindOther") }]}
@@ -121,6 +125,7 @@
       onchange={(picked) => onChange({ ...filter, kind: picked === "" ? undefined : (picked as NonNullable<FilterState["kind"]>) })}
       testid="filter-kind"
     />
+    {/if}
 
     <span class="sort">
       <Select

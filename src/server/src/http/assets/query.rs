@@ -65,7 +65,7 @@ pub struct AssetQuery {
     pub recursive: Option<bool>,
     /// Comma-separated tags; every one must be present.
     pub tags: Option<String>,
-    /// `image` | `audio` | `other`.
+    /// `image` | `audio` | `pdf` | `video` | `other`.
     pub kind: Option<String>,
     /// Full-text query over the display name and every tag (explicit and
     /// derived), sanitized by `data::search::build_match`.
