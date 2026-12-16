@@ -663,7 +663,7 @@ fn discard_import_staging_keeps_a_folder_that_is_no_longer_empty() {
         crate::trash::TrashRetention::default(),
     );
 
-    discard_import_staging(&trash, &[staged.clone()], &dir, true);
+    discard_import_staging(&trash, std::slice::from_ref(&staged), &dir, true);
 
     assert!(!staged.exists());
     assert!(dir.join("other-file").exists());

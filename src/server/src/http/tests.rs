@@ -1025,7 +1025,7 @@ async fn raw_request(addr: std::net::SocketAddr, request: &str) -> String {
 #[tokio::test]
 async fn a_chunk_cut_half_way_leaves_the_upload_session_usable() {
     use tokio::io::AsyncWriteExt;
-    let state = initialized_state().await;
+    let (state, _tmp) = file_backed_state().await;
     let gm = seed_admin(&state, "cut-chunk-admin").await;
     let world = state
         .repo
