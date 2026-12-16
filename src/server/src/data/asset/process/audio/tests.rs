@@ -467,3 +467,29 @@ fn an_mp3_with_large_cover_art_and_an_aiff_are_converted() {
         );
     }
 }
+
+/// Import measures the sound and stores the correction beside the asset: a full-scale sine is far
+/// louder than the shared target, so it is cut; a clip shorter than one gating block is stored as
+/// 0 dB. The staged file is left as uploaded.
+#[test]
+fn import_stores_the_loudness_correction_and_leaves_the_file_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("upload");
+    let wav = synth_wav_440hz(2.0);
+    std::fs::write(&staged, &wav).unwrap();
+    let processed =
+        process_staged_audio(&staged, "audio/wav", wav.len() as i64, AudioContainers::Ogg).unwrap();
+    let gain = processed.meta.loudness_gain_db.expect("measured on import");
+    assert!(
+        gain < -8.0 && gain > -16.0,
+        "full-scale sine cut by {gain} dB"
+    );
+    assert_eq!(std::fs::read(&staged).unwrap(), wav);
+
+    let short = dir.path().join("short");
+    let wav = synth_wav_440hz(0.2);
+    std::fs::write(&short, &wav).unwrap();
+    let processed =
+        process_staged_audio(&short, "audio/wav", wav.len() as i64, AudioContainers::Ogg).unwrap();
+    assert_eq!(processed.meta.loudness_gain_db, Some(0.0));
+}

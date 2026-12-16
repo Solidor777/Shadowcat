@@ -68,7 +68,7 @@ describe("EmissionEditor", () => {
       context: setAppContextForTest({}),
       props: { aura: null, sound, vfx: null, onAura: vi.fn(), onSound, onVfx: vi.fn() },
     });
-    await fireEvent.change(screen.getByLabelText("actors.emissionVolume"), { target: { value: "0.2" } });
+    await fireEvent.change(screen.getByLabelText("actors.emissionVolume"), { target: { value: "20" } });
     expect(onSound).toHaveBeenCalledWith({ ...sound, volume: 0.2 });
   });
 
@@ -102,7 +102,7 @@ describe("EmissionEditor", () => {
       created_by: null, modified_at: 0n, storage_key: `w1/${id}`, version: 1n, folder_id: null,
       tags, derived_tags: [], width: null, height: null, has_alpha: false, animated: true,
       original_content_type: "image/webp", original_byte_size: 1n, original_retained: false,
-      conversion_note: null, duration_ms: null, sample_rate: null, sheet: null,
+      conversion_note: null, duration_ms: null, sample_rate: null, loudness_gain_db: null, sheet: null,
     });
     vi.mocked(listAssets).mockResolvedValue([img("tagged", ["vfx"]), img("untagged", [])]);
     const vfx: VfxEmission = { asset: "", anchor: "token", loop: true, enabled: true };

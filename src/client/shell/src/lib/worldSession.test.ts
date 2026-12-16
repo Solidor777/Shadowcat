@@ -26,7 +26,7 @@ import { WorldSession } from "./worldSession.svelte";
 import { listWorldMembers, CombatClientError } from "@shadowcat/core";
 import { shareRulerStorageKey } from "@shadowcat/ui-kit";
 import { getWorldSnapshot, listWorlds } from "./api";
-import { getViewedLevel } from "./sessionState.svelte";
+import { getAudioChannels, getSessionState, getViewedLevel, resetSessionState, setAudioChannels } from "./sessionState.svelte";
 import { reactiveRead } from "./__testHelpers__/reactivityProbe.svelte";
 
 // The snapshot-bootstrap fetch hits the network on every enter(); stub it (safe default: no
@@ -2911,6 +2911,8 @@ test("a module that activates cleanly leaves no moduleStatus entry and never cal
 describe("WorldSession.audio", () => {
   beforeEach(() => {
     localStorage.clear();
+    resetSessionState();
+    delete getSessionState().global.audioChannels;
   });
 
   function audioSession(): WorldSession {
@@ -2922,38 +2924,70 @@ describe("WorldSession.audio", () => {
     });
   }
 
-  test("the audio getter's setChannel persists channels and duck depth to the mirror", async () => {
+  test("the audio getter's setChannel stores the channel in the account, not the device mirror", async () => {
     const session = audioSession();
     session.audio.setChannel("sfx", { gain: 0.5, muted: true });
-    const raw = localStorage.getItem("shadowcat.audio");
-    expect(raw).not.toBeNull();
-    const mirror = JSON.parse(raw!) as { channels: Record<string, { gain: number; muted: boolean }>; duckDepth: number };
-    expect(mirror.channels.sfx).toEqual({ gain: 0.5, muted: true });
-    expect(mirror.duckDepth).toBe(session.audio.duck.depth);
+    expect(getAudioChannels()?.sfx).toEqual({ gain: 0.5, muted: true });
+    expect(getAudioChannels()?.master).toEqual({ gain: 0.5, muted: false });
+    const mirror = JSON.parse(localStorage.getItem("shadowcat.audio") ?? "{}") as { channels?: unknown };
+    expect(mirror.channels).toBeUndefined();
     session.leave();
   });
 
-  test("duck.setDepth persists duckDepth to the SAME mirror without disturbing channels", async () => {
+  test("a user who never set a volume starts every channel at 50%", () => {
     const session = audioSession();
-    session.audio.setChannel("music", { gain: 0.4 });
-    session.audio.duck.setDepth(0.3);
-    const mirror = JSON.parse(localStorage.getItem("shadowcat.audio")!) as {
-      channels: Record<string, { gain: number; muted: boolean }>;
-      duckDepth: number;
-    };
-    expect(mirror.duckDepth).toBe(0.3);
-    expect(mirror.channels.music).toEqual({ gain: 0.4, muted: false });
+    for (const id of ["master", "music", "ambience", "sfx", "ui"] as const) {
+      expect(session.audio.channels[id]).toEqual({ gain: 0.5, muted: false });
+    }
+    expect(getAudioChannels()).toBeUndefined();
     session.leave();
   });
 
-  test("construction from a pre-seeded mirror reports the persisted duck depth", () => {
+  test("the account's channel volumes seed the engine on any device", () => {
+    setAudioChannels({ music: { gain: 0.9, muted: true } });
+    const session = audioSession();
+    expect(session.audio.channels.music).toEqual({ gain: 0.9, muted: true });
+    expect(session.audio.channels.sfx).toEqual({ gain: 0.5, muted: false });
+    session.leave();
+  });
+
+  test("a volume saved on the device is taken over into the account once and no longer mirrored", () => {
     localStorage.setItem(
       "shadowcat.audio",
       JSON.stringify({ channels: { sfx: { gain: 0.1, muted: true } }, duckDepth: 0.2 }),
     );
     const session = audioSession();
-    expect(session.audio.duck.depth).toBe(0.2);
     expect(session.audio.channels.sfx).toEqual({ gain: 0.1, muted: true });
+    expect(getAudioChannels()?.sfx).toEqual({ gain: 0.1, muted: true });
+    const mirror = JSON.parse(localStorage.getItem("shadowcat.audio")!) as { channels?: unknown; duckDepth: number };
+    expect(mirror.channels).toBeUndefined();
+    expect(mirror.duckDepth).toBe(0.2);
+    session.leave();
+  });
+
+  test("a device volume does not replace the account's", () => {
+    setAudioChannels({ sfx: { gain: 0.7, muted: false } });
+    localStorage.setItem(
+      "shadowcat.audio",
+      JSON.stringify({ channels: { sfx: { gain: 0.1, muted: true } }, duckDepth: 0.2 }),
+    );
+    const session = audioSession();
+    expect(session.audio.channels.sfx).toEqual({ gain: 0.7, muted: false });
+    session.leave();
+  });
+
+  test("duck.setDepth persists duckDepth to the mirror", async () => {
+    const session = audioSession();
+    session.audio.duck.setDepth(0.3);
+    const mirror = JSON.parse(localStorage.getItem("shadowcat.audio")!) as { duckDepth: number };
+    expect(mirror.duckDepth).toBe(0.3);
+    session.leave();
+  });
+
+  test("construction from a pre-seeded mirror reports the persisted duck depth", () => {
+    localStorage.setItem("shadowcat.audio", JSON.stringify({ duckDepth: 0.2 }));
+    const session = audioSession();
+    expect(session.audio.duck.depth).toBe(0.2);
     session.leave();
   });
 

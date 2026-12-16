@@ -90,6 +90,7 @@ import {
   type ModuleStatusEntry,
   type RulerNotice,
   UserModuleSettings,
+  AssetMetaCache,
   apiPath,
 } from "@shadowcat/core";
 import type { DoorState, WorldRole, InstalledModuleInfo, RegionShape, RejectReason } from "@shadowcat/types";
@@ -98,7 +99,7 @@ import type { HooksEmitApi, MemberProfile } from "@shadowcat/ui-kit";
 import { AudioEngine, DEFAULT_DUCK_DEPTH, setMediaElementFactory } from "@shadowcat/audio";
 import { SvelteMap, createSubscriber } from "svelte/reactivity";
 import { getWorldSnapshot, listWorlds } from "./api";
-import { getKeybindings, getSessionState, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
+import { getAudioChannels, getKeybindings, getSessionState, setAudioChannels, getViewedLevel, setKeybindings, setViewedLevel as persistViewedLevel } from "./sessionState.svelte";
 import { readAudioMirror, writeAudioMirror } from "./sessionState.svelte";
 
 /** One authoritative event held back while a world-state reload loads its snapshot. */
@@ -386,6 +387,8 @@ export class WorldSession {
    * once here (its wire-facing closures read `#ws` lazily, so a pre-`enter()` read is a safe
    * no-op) and disposed in `leave()`. */
   #audioEngine: AudioEngine;
+  /** The asset metadata the engine reads each sound's loudness correction from. */
+  #assetMeta = new AssetMetaCache();
   /** The audio reactivity bridge, created on the first `audio` read (one per session):
    * `AudioEngine.subscribe` behind a `createSubscriber`, the same bridge shape
    * `makeReactiveStore` wraps a `DocumentStore` in — every `channels`/`duck` read through
@@ -525,7 +528,6 @@ export class WorldSession {
     const persistAudio = (): void => {
       if (typeof localStorage === "undefined") return;
       writeAudioMirror(localStorage, {
-        channels: engine.channels,
         duckDepth: engine.duck.depth,
         sounds: engine.sounds,
         recentSize: engine.recentSize,
@@ -538,7 +540,7 @@ export class WorldSession {
       },
       setChannel: (id, patch) => {
         engine.setChannel(id, patch);
-        persistAudio();
+        setAudioChannels(engine.channels);
       },
       get sounds() {
         subscribeAudio();
@@ -951,6 +953,7 @@ export class WorldSession {
         } | undefined;
         return engine?.fadeMs ?? 0;
       },
+      loudness: this.#assetMeta,
       duckDepth: mirror?.duckDepth ?? DEFAULT_DUCK_DEPTH,
       raf: (cb) => requestAnimationFrame(cb),
       caf: (handle) => cancelAnimationFrame(handle),
@@ -970,9 +973,23 @@ export class WorldSession {
       spatial: () => performanceController.current.spatialAudio,
     });
     setMediaElementFactory(() => document.createElement("audio"));
+    // The account's channel volumes win; a device that still holds them in its mirror hands them
+    // to the account once and stops mirroring them.
+    const account = getAudioChannels();
+    const takenOver = account ? undefined : mirror?.channels;
+    for (const [id, state] of Object.entries(account ?? takenOver ?? {})) {
+      this.#audioEngine.setChannel(id as AudioChannelId, state);
+    }
+    if (takenOver && Object.keys(takenOver).length > 0) {
+      setAudioChannels(this.#audioEngine.channels);
+    }
     if (mirror) {
-      for (const [id, state] of Object.entries(mirror.channels)) {
-        this.#audioEngine.setChannel(id as AudioChannelId, state);
+      if (mirror.channels && typeof localStorage !== "undefined") {
+        writeAudioMirror(localStorage, {
+          duckDepth: mirror.duckDepth,
+          sounds: mirror.sounds,
+          recentSize: mirror.recentSize,
+        });
       }
       for (const [asset, sound] of Object.entries(mirror.sounds ?? {})) {
         this.#audioEngine.setSound(asset, sound);

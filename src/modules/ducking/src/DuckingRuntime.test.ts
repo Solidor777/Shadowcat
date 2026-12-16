@@ -39,6 +39,11 @@ function audioFixture() {
     transport: () => {},
     listenAs: () => {},
     preload: () => {},
+    sounds: {},
+    setSound: () => {},
+    recent: [],
+    recentSize: 0,
+    setRecentSize: () => {},
   };
   return { audio, addSource, removeSource };
 }

@@ -787,9 +787,9 @@ impl SqliteRepository {
                  (id, world_id, storage_key, original_name, content_type, byte_size, created_by, \
                   modified_at, version, folder_id, width, height, has_alpha, animated, \
                   original_content_type, original_byte_size, original_retained, conversion_note, \
-                  duration_ms, sample_rate, \
+                  duration_ms, sample_rate, loudness_gain_db, \
                   sheet_rows, sheet_cols, sheet_count, sheet_frame_ms, sheet_width, sheet_height) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(row.id.to_string())
             .bind(world.to_string())
@@ -811,6 +811,7 @@ impl SqliteRepository {
             .bind(&meta.conversion_note)
             .bind(meta.duration_ms)
             .bind(meta.sample_rate)
+            .bind(meta.loudness_gain_db)
             .bind(meta.sheet.as_ref().map(|s| i64::from(s.rows)))
             .bind(meta.sheet.as_ref().map(|s| i64::from(s.cols)))
             .bind(meta.sheet.as_ref().map(|s| i64::from(s.count)))

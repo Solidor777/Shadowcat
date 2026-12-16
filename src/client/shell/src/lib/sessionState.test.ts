@@ -12,6 +12,8 @@ import {
   getSheetSizes,
   setSheetSize,
   getNamedLayouts,
+  getAudioChannels,
+  setAudioChannels,
   setNamedLayouts,
   setKeybindings,
   getChatRead,
@@ -650,4 +652,21 @@ test("saving named layouts persists ONLY global.panelLayouts, replacing the whol
   setNamedLayouts({});
   await flushSessionState();
   expect(put.mock.calls.at(-1)?.[0].global).toEqual({ panelLayouts: {} });
+});
+
+test("channel volumes persist ONLY global.audioChannels, are read back after a load, and an unchanged write sends nothing", async () => {
+  const saved = { sfx: { gain: 0.25, muted: true } };
+  vi.spyOn(api, "getUiState").mockResolvedValue({ modules: {}, global: { locale: "en", lastWorld: "w1", audioChannels: saved }, worlds: {} });
+  const put = vi.spyOn(api, "putUiState").mockResolvedValue();
+  await loadSessionState();
+  expect(getAudioChannels()).toEqual(saved);
+  setAudioChannels({ ...saved, music: { gain: 0.8, muted: false } });
+  await flushSessionState();
+  expect(put.mock.calls.at(-1)?.[0].global).toEqual({
+    audioChannels: { sfx: { gain: 0.25, muted: true }, music: { gain: 0.8, muted: false } },
+  });
+  const calls = put.mock.calls.length;
+  setAudioChannels({ ...saved, music: { gain: 0.8, muted: false } });
+  await flushSessionState();
+  expect(put.mock.calls.length).toBe(calls);
 });

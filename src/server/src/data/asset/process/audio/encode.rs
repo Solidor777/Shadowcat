@@ -73,6 +73,7 @@ impl Encoder {
             channels,
             source_rate: self.source_rate,
             duration_secs: self.earlier_secs + self.rate_frames as f64 / self.rate as f64,
+            loudness_gain_db: 0.0,
         })
     }
 

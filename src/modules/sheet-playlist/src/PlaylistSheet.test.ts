@@ -3,6 +3,7 @@ import { render, fireEvent } from "@testing-library/svelte";
 import {
   DocumentStore,
   buildPlaylistDoc,
+  buildWorldSettingsDoc,
   type AudioApi,
   type PlaylistEngine,
   type WireDocument,
@@ -233,6 +234,36 @@ describe("PlaylistSheet", () => {
             path: "/engine/tracks",
             old: [TRACK_A],
             new: [{ ...TRACK_A, asset: "picked-asset" }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("a track added to a channel starts at that channel's starting volume; existing tracks keep theirs", async () => {
+    const calls: unknown[] = [];
+    const pickAsset = vi.fn().mockResolvedValue("picked-asset");
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A]));
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: 0.1 } }, "ws1");
+    const documents = storeWith(doc, ws);
+    const context = setAppContextForTest({
+      documents,
+      dispatchIntent: confirmingDispatch(documents, calls),
+      canEdit: () => true,
+      pickAsset: pickAsset as never,
+    });
+    const { getByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    await fireEvent.click(getByTestId("playlist-add-track"));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual([
+      {
+        op: "update",
+        doc_id: doc.id,
+        changes: [
+          {
+            path: "/engine/tracks",
+            old: [TRACK_A],
+            new: [TRACK_A, { asset: "picked-asset", name: null, gain: 0.4, loop: false }],
           },
         ],
       },

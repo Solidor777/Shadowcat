@@ -29,4 +29,17 @@ occlusion: Occlusion | null,
  * still learns something is behind the door; absent = `0.25`. A sound-blocking region
  * (`RegionEngine::occludes`) is stricter: an emitter across its edge has gain `0`.
  */
-throughWallGain: number | null, };
+throughWallGain: number | null, 
+/**
+ * Gain, 0..=1, a track added to a music playlist starts at; absent = `1` (100 %). Read once
+ * when the track is added: later changes leave existing tracks as they are.
+ */
+musicStartGain: number | null, 
+/**
+ * Gain, 0..=1, a track added to an ambience playlist starts at; absent = `1` (100 %).
+ */
+ambienceStartGain: number | null, 
+/**
+ * Gain, 0..=1, a track added to an effects playlist starts at; absent = `1` (100 %).
+ */
+sfxStartGain: number | null, };

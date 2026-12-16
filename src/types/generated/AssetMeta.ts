@@ -66,6 +66,13 @@ duration_ms: bigint | null,
  */
 sample_rate: bigint | null, 
 /**
+ * Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128
+ * integrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the
+ * sound's peak); the file itself is never changed. `None` for a non-audio asset or audio not
+ * measured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).
+ */
+loudness_gain_db: number | null, 
+/**
  * Server-derived grid-sheet geometry/timing for an animated source, or `None` for a
  * non-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded
  * frames, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`

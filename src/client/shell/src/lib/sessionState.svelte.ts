@@ -25,7 +25,7 @@ let persistInFlight: Promise<void> | null = null;
 let persistQueued: Promise<void> | null = null;
 
 /** A dirty-trackable key of `UiState.global` (`"locale"`, `"lastWorld"`, `"theme"`,
- * `"keybindings"`, `"sheetSizes"` or `"panelLayouts"`). */
+ * `"keybindings"`, `"sheetSizes"`, `"panelLayouts"` or `"audioChannels"`). */
 type GlobalField = keyof UiState["global"];
 /** A dirty-trackable key of one `UiState.worlds[id]` entry (`"panelLayout"`, `"chatRead"`,
  * `"chatHistory"`, `"viewedLevel"` or `"defaultActor"`). */
@@ -161,6 +161,9 @@ function copyGlobalField(
       return;
     case "panelLayouts":
       patch.panelLayouts = g.panelLayouts;
+      return;
+    case "audioChannels":
+      patch.audioChannels = g.audioChannels;
       return;
     default:
       field satisfies never;
@@ -402,14 +405,16 @@ export function writeThemeMirror(storage: Pick<Storage, "setItem">, value: Persi
   }
 }
 
-/** The single localStorage key holding the per-device audio mirror: channel gains/mutes and
- * duck depth. Per-device by design: a phone and a desktop want different volumes. */
+/** The single localStorage key holding the per-device audio mirror: duck depth, per-sound
+ * settings and the recent-list size. Channel volumes live in the account (`getAudioChannels`); a
+ * mirror written before that holds them here until they are taken over once. */
 export const AUDIO_MIRROR_STORAGE_KEY = "shadowcat.audio";
 
 /** The persisted shape `readAudioMirror`/`writeAudioMirror` round-trip. */
 export interface PersistedAudioMirror {
-  /** Per-channel gain/mute, keyed by `AudioChannelId`. */
-  channels: Record<string, {
+  /** Per-channel gain/mute, keyed by `AudioChannelId`; only a mirror from before channel volumes
+   * moved to the account carries it. */
+  channels?: Record<string, {
     /** Device gain multiplier, `0..=1`. */
     gain: number;
     /** Whether the channel is muted. */
@@ -455,7 +460,7 @@ export function readAudioMirror(storage: Pick<Storage, "getItem">): PersistedAud
  * @param value The mirror to persist.
  * @example
  * ```ts
- * writeAudioMirror(localStorage, { channels: {}, duckDepth: 0.7 });
+ * writeAudioMirror(localStorage, { duckDepth: 0.7 });
  * ```
  */
 export function writeAudioMirror(storage: Pick<Storage, "setItem">, value: PersistedAudioMirror): void {
@@ -641,6 +646,32 @@ export function setSheetSize(key: string, size: PanelSize): void {
   if (prev && prev.w === size.w && prev.h === size.h) return;
   state.global.sheetSizes = { ...getSheetSizes(), [key]: size };
   dirty.global.add("sheetSizes");
+  schedulePersist();
+}
+
+/** Reads the account's channel volumes and mutes.
+ * @returns The channels keyed by `AudioChannelId`, or `undefined` until the user first set one.
+ * @example
+ * ```
+ * const channels = getAudioChannels();
+ * ```
+ */
+export function getAudioChannels(): NonNullable<UiState["global"]["audioChannels"]> | undefined {
+  return state.global.audioChannels;
+}
+
+/** Stores the account's channel volumes and mutes, replacing the whole record, marks it dirty, and
+ * schedules a persist. A no-op when the stored record already equals `channels`.
+ * @param channels - Every channel's state, keyed by `AudioChannelId`.
+ * @example
+ * ```
+ * setAudioChannels({ master: { gain: 0.5, muted: false } });
+ * ```
+ */
+export function setAudioChannels(channels: NonNullable<UiState["global"]["audioChannels"]>): void {
+  if (JSON.stringify(state.global.audioChannels) === JSON.stringify(channels)) return;
+  state.global.audioChannels = structuredClone(channels);
+  dirty.global.add("audioChannels");
   schedulePersist();
 }
 

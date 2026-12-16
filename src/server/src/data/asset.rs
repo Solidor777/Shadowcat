@@ -58,6 +58,11 @@ pub struct AssetMeta {
     /// Decoded audio sample rate, Hz (the SOURCE rate, before the pipeline's 48 kHz Opus
     /// resample); `None` for a non-audio asset or stored audio that is not converted.
     pub sample_rate: Option<i64>,
+    /// Gain in decibels that brings an audio asset to the shared playback loudness (EBU R128
+    /// integrated loudness against `process::audio::loudness::TARGET_LUFS`, a boost capped by the
+    /// sound's peak); the file itself is never changed. `None` for a non-audio asset or audio not
+    /// measured yet; `Some(0.0)` for audio that cannot be measured (silence, shorter than 400 ms).
+    pub loudness_gain_db: Option<f64>,
     /// Server-derived grid-sheet geometry/timing for an animated source, or `None` for a
     /// non-animated asset or one whose sheet generation produced nothing (fewer than 2 decoded
     /// frames, or a write failure) — a `None` here is not itself an error; `VfxEmission`/`PlayVfx`
@@ -92,6 +97,7 @@ impl AssetMeta {
             conversion_note: None,
             duration_ms: None,
             sample_rate: None,
+            loudness_gain_db: None,
             sheet: None,
         }
     }

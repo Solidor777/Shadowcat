@@ -398,3 +398,54 @@ fn test_trash() -> crate::trash::Trash {
         crate::trash::TrashRetention::Disabled,
     )
 }
+
+/// The pass stores a loudness correction for transcoded audio that has none, and a second pass has
+/// nothing left to measure. A file shorter than one gating block is stored as 0 dB so it is not
+/// measured again.
+#[tokio::test]
+async fn a_pass_measures_audio_that_has_no_loudness_correction() {
+    let (repo, world) = repo_with_world().await;
+    let root = tempfile::tempdir().unwrap();
+    let long = seed(&repo, world, root.path(), 648, true, (false, false, false)).await;
+    let short = seed(&repo, world, root.path(), 648, true, (false, false, false)).await;
+    let dir = root.path().join(world.to_string());
+    std::fs::write(
+        dir.join(long.to_string()),
+        crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 3.0),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(short.to_string()),
+        crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 0.2),
+    )
+    .unwrap();
+    assert_eq!(repo.list_unmeasured_audio_assets().await.unwrap().len(), 2);
+    let barrier = RwLock::new(());
+
+    upgrade_audio_derivatives(&repo, root.path(), &barrier, &test_trash()).await;
+
+    let long_gain = repo
+        .get_asset(long)
+        .await
+        .unwrap()
+        .unwrap()
+        .meta
+        .loudness_gain_db;
+    let short_gain = repo
+        .get_asset(short)
+        .await
+        .unwrap()
+        .unwrap()
+        .meta
+        .loudness_gain_db;
+    assert!(
+        long_gain.is_some_and(|g| g.is_finite() && g != 0.0),
+        "{long_gain:?}"
+    );
+    assert_eq!(short_gain, Some(0.0));
+    assert!(repo
+        .list_unmeasured_audio_assets()
+        .await
+        .unwrap()
+        .is_empty());
+}

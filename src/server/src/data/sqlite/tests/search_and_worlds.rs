@@ -1890,6 +1890,7 @@ async fn import_keeps_folder_tags_and_meta_but_clears_original_retained_without_
             conversion_note: None,
             duration_ms: None,
             sample_rate: None,
+            loudness_gain_db: None,
             sheet: Some(crate::data::asset::process::SheetMeta {
                 rows: 2,
                 cols: 2,

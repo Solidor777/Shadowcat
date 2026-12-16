@@ -116,6 +116,9 @@ CREATE TABLE assets (
   conversion_note       TEXT,
   duration_ms           INTEGER,
   sample_rate           INTEGER,
+  -- Decibels of gain that bring the audio to the shared playback loudness; NULL until the audio
+  -- is measured, 0 when it cannot be measured.
+  loudness_gain_db      REAL,
   -- Flat columns for the server-derived grid sheet (animated sources only);
   -- sheet_rows NULL <=> AssetMeta.sheet == None. sheet_frame_ms is a JSON
   -- array of per-frame durations.

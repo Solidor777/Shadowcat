@@ -790,14 +790,31 @@ pub struct AudioOverlay {
     /// (`RegionEngine::occludes`) is stricter: an emitter across its edge has gain `0`.
     #[serde(rename = "throughWallGain")]
     pub through_wall_gain: Option<f64>,
+    /// Gain, 0..=1, a track added to a music playlist starts at; absent = `1` (100 %). Read once
+    /// when the track is added: later changes leave existing tracks as they are.
+    pub music_start_gain: Option<f64>,
+    /// Gain, 0..=1, a track added to an ambience playlist starts at; absent = `1` (100 %).
+    pub ambience_start_gain: Option<f64>,
+    /// Gain, 0..=1, a track added to an effects playlist starts at; absent = `1` (100 %).
+    pub sfx_start_gain: Option<f64>,
 }
 
 impl AudioOverlay {
-    /// Ingress validation beyond serde shape: `throughWallGain`, when present, is finite.
+    /// Ingress validation beyond serde shape: `throughWallGain`, when present, is finite, and
+    /// each starting gain, when present, is within 0..=1.
     pub(crate) fn validate(&self) -> Result<(), String> {
         if let Some(g) = self.through_wall_gain {
             if !g.is_finite() {
                 return Err("throughWallGain must be finite".to_string());
+            }
+        }
+        for (name, gain) in [
+            ("musicStartGain", self.music_start_gain),
+            ("ambienceStartGain", self.ambience_start_gain),
+            ("sfxStartGain", self.sfx_start_gain),
+        ] {
+            if gain.is_some_and(|g| !(0.0..=1.0).contains(&g)) {
+                return Err(format!("{name} must be within 0 to 1"));
             }
         }
         Ok(())

@@ -65,6 +65,11 @@ function audioFixture(depth = 0.7, setDepth = vi.fn()) {
     transport: () => {},
     listenAs: () => {},
     preload: () => {},
+    sounds: {},
+    setSound: () => {},
+    recent: [],
+    recentSize: 0,
+    setRecentSize: () => {},
   };
 }
 

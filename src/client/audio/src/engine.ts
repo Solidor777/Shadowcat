@@ -81,11 +81,35 @@ export interface VisibilitySource {
 /** Channels every `AudioEngine` mixer graph carries (server-known three plus the two
  * client-only buses `AudioApi.channels` exposes device volume/mute for). */
 const ALL_CHANNELS: AudioChannelId[] = ["master", "music", "ambience", "sfx", "ui"];
+/** The volume every channel starts at for a user who never set one. */
+export const DEFAULT_CHANNEL_GAIN = 0.5;
 /** Channels the duck bus attenuates by default. */
 const DEFAULT_DUCKABLE: AudioChannelId[] = ["music", "ambience"];
 
+/** The part of an asset's metadata the engine reads. */
+export interface LoudnessMeta {
+  /** The stored correction in decibels; `null` when none is stored. */
+  loudness_gain_db: number | null;
+}
+
+/** Where the engine reads each sound's loudness correction: the asset metadata the server stores
+ * (`AssetMetaCache` satisfies it). */
+export interface LoudnessSource {
+  /** The cached metadata of an asset, or `null` while it is not loaded.
+   * @param id The asset id.
+   * @returns The asset's stored loudness correction in decibels (`null` when none is stored), or
+   * `null` for the whole result while the asset is not loaded. */
+  get(id: string): LoudnessMeta | null;
+  /** Loads an asset's metadata into the cache.
+   * @param id The asset id.
+   * @returns Resolves once the load finished, whether it succeeded or not. */
+  warm(id: string): Promise<unknown>;
+}
+
 /** Constructor options for `AudioEngine`. */
 export interface AudioEngineOpts {
+  /** The source of each sound's loudness correction. Without it every sound plays uncorrected. */
+  loudness?: LoudnessSource;
   /** Resolves asset ids to serve URLs (the shell's shared `AssetResolver`). */
   resolver: AssetResolver;
   /** The calibrated server clock (`WsClient.serverNow()`), never `Date.now()` directly. */
@@ -153,6 +177,12 @@ export class AudioEngine implements AudioApi {
   #recent: RecentSound[] = [];
   /** How many sounds `#recent` keeps. */
   #recentSize = DEFAULT_RECENT_SIZE;
+  /** The metadata load of each asset this engine asked for. */
+  #loudnessLoads = new Map<string, Promise<void>>();
+  /** Assets whose metadata load ended. */
+  #loudnessSettled = new Set<string>();
+  /** The latest audibility slice, re-applied when a loudness correction arrives. */
+  #latestAudibility: SceneAudibility | null = null;
   /** The duck bus implementation. */
   #duckImpl: DuckControllerImpl;
   /** `subscribe` listeners, fired on every device-state mutation (`setChannel`, and paths
@@ -218,7 +248,7 @@ export class AudioEngine implements AudioApi {
     this.#opts = opts;
     this.#duckImpl = new DuckControllerImpl(opts.duckDepth ?? DEFAULT_DUCK_DEPTH);
     this.#channelState = Object.fromEntries(
-      ALL_CHANNELS.map((c) => [c, { gain: 1, muted: false }]),
+      ALL_CHANNELS.map((c) => [c, { gain: DEFAULT_CHANNEL_GAIN, muted: false }]),
     ) as Record<AudioChannelId, AudioChannelState>;
   }
 
@@ -323,8 +353,53 @@ export class AudioEngine implements AudioApi {
     this.notifyAudioChanged();
   }
 
+  /** The linear multiplier that brings a sound to the shared playback loudness: the correction
+   * the server stored with the asset, or `1` when none is stored. `null` while the asset's
+   * metadata is not loaded; the first call for an asset starts the load, and the latest state is
+   * re-applied once it lands.
+   * @param asset The asset id of the sound.
+   * @returns The multiplier, or `null` while it is not known yet.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`
+   * ```
+   */
+  #correction(asset: string): number | null {
+    const source = this.#opts.loudness;
+    if (!source) return 1;
+    const meta = source.get(asset);
+    if (meta) return 10 ** ((meta.loudness_gain_db ?? 0) / 20);
+    // A load that ended without metadata (network error, 404) leaves the sound uncorrected.
+    if (this.#loudnessSettled.has(asset)) return 1;
+    void this.#loadCorrection(asset);
+    return null;
+  }
+
+  /** Loads an asset's metadata once and re-applies the latest state and audibility when it lands.
+   * @param asset The asset id of the sound.
+   * @returns Resolves once the load ended and the re-apply ran.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`
+   * ```
+   */
+  #loadCorrection(asset: string): Promise<void> {
+    const pending = this.#loudnessLoads.get(asset);
+    if (pending) return pending;
+    const disposals = this.#disposals;
+    const load = this.#opts.loudness!.warm(asset).then(() => {
+      this.#loudnessSettled.add(asset);
+      if (disposals !== this.#disposals) return;
+      if (this.#latestState) this.applyState(this.#latestState);
+      if (this.#latestAudibility) this.applyAudibility(this.#latestAudibility);
+    });
+    this.#loudnessLoads.set(asset, load);
+    return load;
+  }
+
   /** The volume a sound plays at on this device: silence when the user muted it, else the
-   * user's own volume when set, else the volume it arrived with.
+   * user's own volume when set, else the volume it arrived with, times the loudness correction
+   * (applied before every slider so sounds of different source loudness play equally loud).
    * @param asset The asset id of the sound.
    * @param arrived The volume the sound arrived with.
    * @returns The volume to play at.
@@ -336,7 +411,7 @@ export class AudioEngine implements AudioApi {
   #soundGain(asset: string, arrived: number): number {
     const own = this.#sounds[asset];
     if (own?.muted) return 0;
-    return own?.gain ?? arrived;
+    return (own?.gain ?? arrived) * (this.#correction(asset) ?? 1);
   }
 
   /** The entry as this device plays it: its gain replaced by `#soundGain`.
@@ -659,6 +734,11 @@ export class AudioEngine implements AudioApi {
     const channel = opts?.channel ?? "sfx";
     const arrived = opts?.gain ?? 1;
     if (opts?.recent) this.#remember({ asset, channel, gain: arrived });
+    // A one-shot cannot be corrected after it started, so it waits for the asset's metadata.
+    if (this.#correction(asset) === null) {
+      void this.#loadCorrection(asset).then(() => this.playOneShot(asset, { ...opts, recent: false }));
+      return;
+    }
     const played = { ...opts, gain: this.#soundGain(asset, arrived) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
@@ -799,6 +879,7 @@ export class AudioEngine implements AudioApi {
    * ```
    */
   applyAudibility(payload: SceneAudibility): void {
+    this.#latestAudibility = payload;
     if (this.#noWebAudio) {
       this.#applyAudibilityFallback(payload);
       return;
@@ -816,7 +897,10 @@ export class AudioEngine implements AudioApi {
         player = new EmitterPlayer(this.#context, this.#oneShot!, this.#channelNodes.get("sfx")!);
         this.#emitterPlayers.set(emitter.token, player);
       }
-      void player.sync(emitter, spatialOverride);
+      void player.sync(
+        { ...emitter, gain: emitter.gain * (this.#correction(emitter.asset) ?? 1) },
+        spatialOverride,
+      );
     }
     for (const [token, player] of this.#emitterPlayers) {
       if (!seen.has(token)) {
@@ -852,8 +936,8 @@ export class AudioEngine implements AudioApi {
         entry.el.loop = emitter.loop;
         entry.asset = emitter.asset;
       }
-      entry.gain = emitter.gain;
-      entry.el.volume = this.#degradedVolume("sfx", emitter.gain);
+      entry.gain = emitter.gain * (this.#correction(emitter.asset) ?? 1);
+      entry.el.volume = this.#degradedVolume("sfx", entry.gain);
       this.#playGate.play(entry.el);
     }
     for (const [token, entry] of this.#fallbackEmitters) {

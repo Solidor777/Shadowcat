@@ -10,6 +10,12 @@ describe("trackOps", () => {
     expect(defaultTrack("a1")).toEqual({ asset: "a1", name: null, gain: 1, loop: false });
   });
 
+  it("a new track takes the given starting gain and existing tracks keep theirs", () => {
+    const next = addTrack([t("a")], "b", 0.4);
+    expect(next.map((x) => x.gain)).toEqual([1, 0.4]);
+    expect(defaultTrack("c", 0.25).gain).toBe(0.25);
+  });
+
   it("addTrack appends without mutating the stored array", () => {
     const stored = [t("a")];
     const next = addTrack(stored, "b");

@@ -228,6 +228,7 @@ export class AssetResolver {
    *     conversion_note: null,
    *     duration_ms: null,
    *     sample_rate: null,
+   *     loudness_gain_db: null,
    *     sheet: null,
    *   },
    * ]);

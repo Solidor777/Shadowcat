@@ -12,6 +12,7 @@ fn meta(width: Option<u32>, height: Option<u32>, has_alpha: bool, animated: bool
         conversion_note: None,
         duration_ms: None,
         sample_rate: None,
+        loudness_gain_db: None,
         sheet: None,
     }
 }

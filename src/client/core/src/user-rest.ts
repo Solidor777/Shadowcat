@@ -408,6 +408,15 @@ export interface UiState {
     /** The account's saved named panel layouts: name to the panel manager's opaque layout blob.
      * Optional: blobs written before the field existed omit it. The server stores it opaquely. */
     panelLayouts?: Record<string, unknown>;
+    /** The account's channel volumes and mutes (master, music, ambience, effects, interface), keyed
+     * by `AudioChannelId`; they apply on every device. Optional: absent until the user first sets
+     * one (the audio engine then starts every channel at half volume). */
+    audioChannels?: Record<string, {
+      /** Channel volume, `0..=1`. */
+      gain: number;
+      /** Whether the channel is muted. */
+      muted: boolean;
+    }>;
   };
   /** Per-world settings, keyed by world id. */
   worlds: Record<

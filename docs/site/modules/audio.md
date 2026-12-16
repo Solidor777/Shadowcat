@@ -27,6 +27,16 @@ Create/Delete, and open-sheet.
 - Every user's own volume and mute for a sound (`ctx.audio.setSound`, keyed by asset id) are device-local,
   persist in the `shadowcat.audio` mirror and apply whenever the sound plays again. An own volume replaces
   the GM's volume for that user; reset returns to it. Mute silences the sound and keeps its volume.
+- Channel volumes and mutes (master, music, ambience, effects, interface) are stored with the user's account in
+  `ui_state.global.audioChannels` and apply on every device. A user who never set them starts at 50% on each
+  channel. A volume already saved on the device is taken into the account once, then dropped from the mirror.
+- Every sound plays at an even loudness. Import measures its integrated loudness (ITU-R BS.1770-4 / EBU R128)
+  and stores a correction in `AssetMeta.loudness_gain_db` (target -16 LUFS, a boost stops 1 dB below full scale);
+  the file is not changed. The audio upgrade pass measures sounds uploaded earlier. A sound that cannot be
+  measured (silence, under 400 ms) plays with no correction. The correction is applied before any slider.
+- The GM sets, per channel (music, ambience, effects), the volume a newly added playlist track starts at, in
+  percent (default 100%), under Game settings, Audio. Changing it later does not change existing tracks.
+  All volumes are shown in percent.
 - The recently played list (`ctx.audio.recent`, newest first, no duplicates) holds playlist tracks and
   short effects that asked to be listed (`OneShotOptions.recent`, set by VFX and dice sounds); previews and
   token or place sounds are not listed. Replay plays the sound on this device only. At size 0 the list is

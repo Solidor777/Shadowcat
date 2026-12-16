@@ -23,7 +23,7 @@ function gmStoreWith(...docs: WireDocument[]) {
 describe("world audio overlay editor", () => {
   it("spatial/occlusion/throughWallGain each dispatch a whole /engine/audio object with the real pre-image", async () => {
     const dispatchIntent = vi.fn();
-    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null } }, "ws1");
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
     await pickOption(screen.getByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/), { value: "false" });
@@ -34,8 +34,8 @@ describe("world audio overlay editor", () => {
         changes: [
           {
             path: "/engine/audio",
-            old: { spatial: true, occlusion: null, throughWallGain: null },
-            new: { spatial: false, occlusion: null, throughWallGain: null },
+            old: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+            new: { spatial: false, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
           },
         ],
       },
@@ -49,14 +49,14 @@ describe("world audio overlay editor", () => {
         changes: [
           {
             path: "/engine/audio",
-            old: { spatial: true, occlusion: null, throughWallGain: null },
-            new: { spatial: true, occlusion: "none", throughWallGain: null },
+            old: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+            new: { spatial: true, occlusion: "none", throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
           },
         ],
       },
     ]);
 
-    await fireEvent.change(screen.getByLabelText("gameSettings.audio.throughWallGain"), { target: { value: "0.5" } });
+    await fireEvent.change(screen.getByLabelText("gameSettings.audio.throughWallGain"), { target: { value: "50" } });
     expect(dispatchIntent).toHaveBeenCalledWith([
       {
         op: "update",
@@ -64,8 +64,29 @@ describe("world audio overlay editor", () => {
         changes: [
           {
             path: "/engine/audio",
-            old: { spatial: true, occlusion: null, throughWallGain: null },
-            new: { spatial: true, occlusion: null, throughWallGain: 0.5 },
+            old: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+            new: { spatial: true, occlusion: null, throughWallGain: 0.5, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("a channel starting volume is typed as a percent, stored as 0 to 1, and cleared by reset", async () => {
+    const dispatchIntent = vi.fn();
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
+
+    await fireEvent.change(screen.getByLabelText("gameSettings.audio.musicStart"), { target: { value: "40" } });
+    expect(dispatchIntent).toHaveBeenCalledWith([
+      {
+        op: "update",
+        doc_id: "ws1",
+        changes: [
+          {
+            path: "/engine/audio",
+            old: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+            new: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: 0.4, ambienceStartGain: null, sfxStartGain: null },
           },
         ],
       },
@@ -74,7 +95,7 @@ describe("world audio overlay editor", () => {
 
   it("the default option round-trips to null, clearing the leaf", async () => {
     const dispatchIntent = vi.fn();
-    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: false, occlusion: null, throughWallGain: 0.5 } }, "ws1");
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: false, occlusion: null, throughWallGain: 0.5, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } }, "ws1");
     render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws), dispatchIntent }) });
 
     await pickOption(screen.getByLabelText(/^gameSettings\.audio\.spatial(: .*)?$/), { value: "" });
@@ -85,8 +106,8 @@ describe("world audio overlay editor", () => {
         changes: [
           {
             path: "/engine/audio",
-            old: { spatial: false, occlusion: null, throughWallGain: 0.5 },
-            new: { spatial: null, occlusion: null, throughWallGain: 0.5 },
+            old: { spatial: false, occlusion: null, throughWallGain: 0.5, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+            new: { spatial: null, occlusion: null, throughWallGain: 0.5, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
           },
         ],
       },

@@ -422,6 +422,7 @@
                 value={gainToSliderPosition(source.track.gain)}
                 onchange={(e) => setDefaultGain(p, sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)))}
               />
+              <output data-testid="playing-default-gain-value">{duckPercent(source.track.gain)}%</output>
             </label>
           {/if}
           <label class="gain-field">
@@ -436,6 +437,7 @@
               onchange={(e) =>
                 playOp({ type: "set_gain", id: p.id, gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
             />
+            <output data-testid="playing-gain-value">{duckPercent(p.gain)}%</output>
           </label>
         {/if}
       </li>

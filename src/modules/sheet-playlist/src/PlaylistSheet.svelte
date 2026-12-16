@@ -2,7 +2,7 @@
   import { getAppContext, setField, Icon, ICONS, Select } from "@shadowcat/ui-kit";
   import { createSubscriber } from "svelte/reactivity";
   import { getPointer, consoleLogger } from "@shadowcat/core";
-  import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel } from "@shadowcat/core";
+  import type { PlaylistEngine, PlaylistMode, PlaylistTrack, AudioChannel, WorldSettingsEngine } from "@shadowcat/core";
   import { addTrack, removeTrack, moveTrack, setTrack } from "./trackOps";
 
   const log = consoleLogger();
@@ -118,6 +118,21 @@
     ctx.audio.transport({ type: "play", playlist: docId, asset: null, track_index: i, channel: null, gain: null, loop: null });
   }
 
+  /** The world's starting gain (0 to 1) for a track added to this playlist's channel; 1 when the
+   * world sets none. Read when a track is added, so changing it never touches existing tracks.
+   * @returns The starting gain.
+   * @example
+   * ```
+   * // private helper; exercised through `PlaylistSheet.test.ts`'s starting-volume case
+   * ```
+   */
+  function startGain(): number {
+    if (!engine) return 1;
+    const audio = (ctx.documents.query("world-settings")[0]?.engine as WorldSettingsEngine | undefined)?.audio;
+    const leaf = { music: audio?.musicStartGain, ambience: audio?.ambienceStartGain, sfx: audio?.sfxStartGain }[engine.channel];
+    return leaf ?? 1;
+  }
+
   /** Open the asset picker and append a track for the pick. Pick-first because
    * `PlaylistEngine::validate` rejects a track with an empty asset id, so the sheet can never
    * stage an unassigned row — a cancelled pick simply adds nothing.
@@ -129,7 +144,7 @@
   async function addTrackPicked(): Promise<void> {
     const picked = await ctx.pickAsset({ kind: "audio" });
     if (typeof picked !== "string" || !engine) return;
-    setField(ctx, docId, tracksPath, engine.tracks, addTrack(engine.tracks, picked));
+    setField(ctx, docId, tracksPath, engine.tracks, addTrack(engine.tracks, picked, startGain()));
   }
 </script>
 
@@ -223,13 +238,13 @@
         <input
           type="number"
           min="0"
-          max="1"
-          step="0.05"
+          max="100"
+          step="5"
           data-testid="track-gain"
           aria-label={t("sheetPlaylist.trackGain", { n: i + 1 })}
           disabled={readOnly}
-          value={track.gain}
-          onchange={(e) => patchTrack(i, { gain: Number((e.currentTarget as HTMLInputElement).value) })}
+          value={Math.round(track.gain * 100)}
+          onchange={(e) => patchTrack(i, { gain: Math.min(1, Math.max(0, Number((e.currentTarget as HTMLInputElement).value) / 100)) })}
         />
         <input
           type="checkbox"

@@ -5,23 +5,26 @@ import type { PlaylistTrack } from "@shadowcat/core";
 // `set_pointer` cannot grow/shrink arrays: the sheet's every track edit is a whole-array
 // replace, the same invariant `sheet-table`'s `rowOps` enforces over `TableEngine.rows`.
 
-/** A fresh track's defaults: unity gain, no loop (the playlist's own `mode` governs advancing
- * between tracks; `loop` matters only for `PlaylistMode::Single` or a direct play).
+/** A fresh track's defaults: the given starting gain (full volume unless the world sets a
+ * starting volume for the playlist's channel), no loop (the playlist's own `mode` governs
+ * advancing between tracks; `loop` matters only for `PlaylistMode::Single` or a direct play).
  * @param asset The asset id to play.
+ * @param gain The starting gain from 0 to 1; 1 when omitted.
  * @returns The new track.
  * @example
  * ```ts
  * import { defaultTrack } from "@shadowcat/module-sheet-playlist";
- * defaultTrack("a1"); // { asset: "a1", name: null, gain: 1, loop: false }
+ * defaultTrack("a1", 0.4); // { asset: "a1", name: null, gain: 0.4, loop: false }
  * ```
  */
-export function defaultTrack(asset: string): PlaylistTrack {
-  return { asset, name: null, gain: 1, loop: false };
+export function defaultTrack(asset: string, gain = 1): PlaylistTrack {
+  return { asset, name: null, gain, loop: false };
 }
 
 /** Append a default track for `asset` to a copy of `tracks`.
  * @param tracks The stored array (never mutated).
  * @param asset The asset id for the new track.
+ * @param gain The new track's starting gain from 0 to 1; 1 when omitted.
  * @returns The new array with the track appended.
  * @example
  * ```ts
@@ -29,8 +32,8 @@ export function defaultTrack(asset: string): PlaylistTrack {
  * addTrack([], "a1").length; // 1
  * ```
  */
-export function addTrack(tracks: PlaylistTrack[], asset: string): PlaylistTrack[] {
-  return [...structuredClone(tracks), defaultTrack(asset)];
+export function addTrack(tracks: PlaylistTrack[], asset: string, gain = 1): PlaylistTrack[] {
+  return [...structuredClone(tracks), defaultTrack(asset, gain)];
 }
 
 /** Remove the track at index `i` from a copy of `tracks`.

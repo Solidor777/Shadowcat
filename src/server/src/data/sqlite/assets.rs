@@ -540,9 +540,9 @@ impl SqliteRepository {
              (id, world_id, storage_key, original_name, content_type, byte_size, created_by, \
               modified_at, version, folder_id, width, height, has_alpha, animated, \
               original_content_type, original_byte_size, original_retained, conversion_note, \
-              duration_ms, sample_rate, \
+              duration_ms, sample_rate, loudness_gain_db, \
               sheet_rows, sheet_cols, sheet_count, sheet_frame_ms, sheet_width, sheet_height) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(a.id.to_string())
         .bind(a.world_id.to_string())
@@ -564,6 +564,7 @@ impl SqliteRepository {
         .bind(&a.meta.conversion_note)
         .bind(a.meta.duration_ms)
         .bind(a.meta.sample_rate)
+        .bind(a.meta.loudness_gain_db)
         .bind(a.meta.sheet.as_ref().map(|s| i64::from(s.rows)))
         .bind(a.meta.sheet.as_ref().map(|s| i64::from(s.cols)))
         .bind(a.meta.sheet.as_ref().map(|s| i64::from(s.count)))
@@ -622,6 +623,7 @@ impl SqliteRepository {
                 conversion_note: row.get("conversion_note"),
                 duration_ms: row.get("duration_ms"),
                 sample_rate: row.get("sample_rate"),
+                loudness_gain_db: row.get("loudness_gain_db"),
                 sheet: {
                     let dim32 = |v: Option<i64>| v.and_then(|n| u32::try_from(n).ok());
                     dim32(row.get::<Option<i64>, _>("sheet_rows")).map(|rows| {
@@ -775,7 +777,7 @@ impl SqliteRepository {
             "UPDATE assets SET storage_key = ?, content_type = ?, byte_size = ?, \
              width = ?, height = ?, has_alpha = ?, animated = ?, original_content_type = ?, \
              original_byte_size = ?, original_retained = ?, conversion_note = ?, \
-             duration_ms = ?, sample_rate = ?, \
+             duration_ms = ?, sample_rate = ?, loudness_gain_db = ?, \
              sheet_rows = ?, sheet_cols = ?, sheet_count = ?, sheet_frame_ms = ?, \
              sheet_width = ?, sheet_height = ?, \
              version = version + 1 \
@@ -794,6 +796,7 @@ impl SqliteRepository {
         .bind(&meta.conversion_note)
         .bind(meta.duration_ms)
         .bind(meta.sample_rate)
+        .bind(meta.loudness_gain_db)
         .bind(meta.sheet.as_ref().map(|s| i64::from(s.rows)))
         .bind(meta.sheet.as_ref().map(|s| i64::from(s.cols)))
         .bind(meta.sheet.as_ref().map(|s| i64::from(s.count)))
@@ -1319,6 +1322,61 @@ impl SqliteRepository {
         .await?;
         Self::refresh_derived_tags_tx(&mut tx, id).await?;
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Every audio asset with a recorded duration and no measured loudness correction
+    /// (`loudness_gain_db` NULL), as `(id, storage_key)` in creation order: the set the loudness
+    /// pass of the upgrade sweep measures.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main] async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// assert!(repo.list_unmeasured_audio_assets().await?.is_empty());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn list_unmeasured_audio_assets(&self) -> Result<Vec<(Uuid, String)>, DataError> {
+        let rows = sqlx::query_as::<_, (String, String)>(
+            "SELECT id, storage_key FROM assets WHERE duration_ms IS NOT NULL \
+             AND conversion_note IS NULL AND loudness_gain_db IS NULL ORDER BY modified_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(id, key)| {
+                Uuid::parse_str(&id)
+                    .map(|id| (id, key))
+                    .map_err(|e| DataError::OpFailed(e.to_string()))
+            })
+            .collect()
+    }
+
+    /// Records the loudness correction of audio asset `id`, in decibels. The version stays,
+    /// because the canonical bytes do not change. An asset deleted meanwhile is not an error.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main] async fn main() -> Result<(), shadowcat::data::DataError> {
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use uuid::Uuid;
+    ///
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
+    /// repo.set_audio_loudness(Uuid::new_v4(), 3.5).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn set_audio_loudness(&self, id: Uuid, gain_db: f64) -> Result<(), DataError> {
+        sqlx::query("UPDATE assets SET loudness_gain_db = ? WHERE id = ?")
+            .bind(gain_db)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 }

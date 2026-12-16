@@ -46,6 +46,7 @@ const OPUS_FRAME_SAMPLES: u64 = OPUS_TARGET_SAMPLE_RATE as u64 * OPUS_FRAME_MS a
 pub(crate) const OPUS_VENDOR_MARKER: &str = "shadowcat-opus/2";
 
 mod encode;
+mod loudness;
 mod pcm;
 pub(super) mod webm;
 
@@ -242,6 +243,9 @@ struct Transcoded {
     source_rate: u32,
     /// Duration of the decoded source, seconds.
     duration_secs: f64,
+    /// The gain in decibels that brings the source to the shared playback loudness
+    /// (`loudness::TARGET_LUFS`); `0.0` when the source cannot be measured.
+    loudness_gain_db: f64,
 }
 
 impl Transcoded {
@@ -256,16 +260,32 @@ impl Transcoded {
 /// run, so a re-transcode of a stored original produces the encoding an import would.
 fn transcode(staged: &Path) -> Result<Transcoded, String> {
     let mut encoder: Option<encode::Encoder> = None;
+    let mut meter = loudness::LoudnessMeter::new();
     pcm::read_pcm(staged, &mut |block| {
+        meter.push(&block);
         let encoder = match &mut encoder {
             Some(e) => e,
             None => encoder.insert(encode::Encoder::new(&block)?),
         };
         encoder.push(&block)
     })?;
-    encoder
+    let mut transcoded = encoder
         .ok_or_else(|| "no decodable audio samples".to_string())?
-        .finish()
+        .finish()?;
+    transcoded.loudness_gain_db = meter.correction_db().unwrap_or(0.0);
+    Ok(transcoded)
+}
+
+/// Measures the loudness correction of the audio file at `path` (BLOCKING): the gain in decibels
+/// that brings it to the shared playback loudness, or `0.0` when the file cannot be measured
+/// (silence, shorter than 400 ms). The `Err` says why the file cannot be read.
+pub(crate) fn measure_loudness_gain_db(path: &Path) -> Result<f64, String> {
+    let mut meter = loudness::LoudnessMeter::new();
+    pcm::read_pcm(path, &mut |block| {
+        meter.push(&block);
+        Ok(())
+    })?;
+    Ok(meter.correction_db().unwrap_or(0.0))
 }
 
 /// Muxes `transcoded` into the container of the derivative named by `suffix`.
@@ -355,6 +375,7 @@ pub fn process_staged_audio(
         meta: AssetMeta {
             duration_ms: Some(transcoded.duration_ms()),
             sample_rate: Some(transcoded.source_rate as i64),
+            loudness_gain_db: Some(transcoded.loudness_gain_db),
             ..AssetMeta::unprocessed(original_content_type, original_byte_size)
         },
         converted: false, // the CANONICAL is untouched; only sibling derivatives were added

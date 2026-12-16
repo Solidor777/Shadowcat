@@ -166,4 +166,49 @@ fn audio_overlay_default_is_all_absent() {
     assert!(overlay.spatial.is_none());
     assert!(overlay.occlusion.is_none());
     assert!(overlay.through_wall_gain.is_none());
+    assert!(overlay.music_start_gain.is_none());
+    assert!(overlay.ambience_start_gain.is_none());
+    assert!(overlay.sfx_start_gain.is_none());
+}
+
+#[test]
+fn world_settings_accepts_starting_gains_within_zero_to_one() {
+    for gain in [0.0, 0.4, 1.0] {
+        let settings = WorldSettingsEngine {
+            audio: Some(AudioOverlay {
+                music_start_gain: Some(gain),
+                ambience_start_gain: Some(gain),
+                sfx_start_gain: Some(gain),
+                ..AudioOverlay::default()
+            }),
+            ..WorldSettingsEngine::default()
+        };
+        assert!(settings.validate().is_ok(), "{gain}");
+    }
+}
+
+#[test]
+fn world_settings_rejects_a_starting_gain_outside_zero_to_one() {
+    for gain in [-0.1, 1.01, f64::NAN, f64::INFINITY] {
+        for overlay in [
+            AudioOverlay {
+                music_start_gain: Some(gain),
+                ..AudioOverlay::default()
+            },
+            AudioOverlay {
+                ambience_start_gain: Some(gain),
+                ..AudioOverlay::default()
+            },
+            AudioOverlay {
+                sfx_start_gain: Some(gain),
+                ..AudioOverlay::default()
+            },
+        ] {
+            let settings = WorldSettingsEngine {
+                audio: Some(overlay),
+                ..WorldSettingsEngine::default()
+            };
+            assert!(settings.validate().is_err(), "{gain}");
+        }
+    }
 }

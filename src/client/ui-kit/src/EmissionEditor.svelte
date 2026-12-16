@@ -162,7 +162,7 @@
         <input type="number" min="0" step="0.5" aria-label={t("actors.soundRadius")} value={sound.radius} {disabled} onchange={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} oninput={(e) => onSound({ ...sound, radius: Number(e.currentTarget.value) })} />
       </label>
       <label>{t("actors.emissionVolume")}
-        <input type="number" min="0" max="1" step="0.05" aria-label={t("actors.emissionVolume")} value={sound.volume} {disabled} onchange={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) })} oninput={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) })} />
+        <input type="number" min="0" max="100" step="5" aria-label={t("actors.emissionVolume")} value={Math.round(sound.volume * 100)} {disabled} onchange={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} oninput={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} />
       </label>
       <label><input type="checkbox" aria-label={t("actors.animLoop")} checked={sound.loop} {disabled} onchange={(e) => onSound({ ...sound, loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
       <label><input type="checkbox" aria-label={t("actors.soundEnabled")} checked={sound.enabled} {disabled} onchange={(e) => onSound({ ...sound, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>

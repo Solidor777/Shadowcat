@@ -203,6 +203,8 @@ export interface EngineRig {
  * source, with `fetch` answering every request and every created media element recorded. The
  * caller restores mocks (`vi.restoreAllMocks`) after each case.
  * @param over Engine options to replace.
+ * @param unityBuses Whether every bus is set to unity gain (the default); `false` keeps the
+ * engine's own starting volumes.
  * @returns The engine and the controls a case drives it by.
  * @example
  * ```ts
@@ -210,7 +212,7 @@ export interface EngineRig {
  * rig().timer.periodMs(); // null
  * ```
  */
-export function rig(over: Partial<AudioEngineOpts> = {}): EngineRig {
+export function rig(over: Partial<AudioEngineOpts> = {}, unityBuses = true): EngineRig {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
   const ctx = stubAudioContext();
   ctx.decodeAudioData = async () => stubBuffer(100);
@@ -238,6 +240,11 @@ export function rig(over: Partial<AudioEngineOpts> = {}): EngineRig {
     visibility,
     ...over,
   });
+  // Cases measure per-source gain, so every bus starts at unity; the engine's own default is
+  // covered by `engine-loudness.test.ts`.
+  for (const id of unityBuses ? (["master", "music", "ambience", "sfx", "ui"] as const) : []) {
+    engine.setChannel(id, { gain: 1 });
+  }
   const notified = vi.fn();
   engine.subscribe(notified);
   return { engine, ctx, clock, timer, visibility, elements, notified };

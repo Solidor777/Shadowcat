@@ -168,7 +168,39 @@ pub(crate) async fn upgrade_with(
         }
         Err(e) => tracing::warn!(error = %e, "audio conversion: listing assets failed"),
     }
+    measure_loudness(repo, assets_dir).await;
     report
+}
+
+/// Measures the loudness correction of every audio asset that has none and stores it. Runs last, so
+/// audio converted earlier in the pass is measured too. Audio that cannot be decoded keeps no
+/// correction and is tried again by the next pass.
+async fn measure_loudness(repo: &SqliteRepository, assets_dir: &Path) {
+    let assets = match repo.list_unmeasured_audio_assets().await {
+        Ok(a) => a,
+        Err(e) => {
+            tracing::warn!(error = %e, "audio loudness: listing assets failed");
+            return;
+        }
+    };
+    for (id, storage_key) in assets {
+        let canonical = assets_dir.join(storage_key);
+        let measured = tokio::task::spawn_blocking(move || {
+            super::process::audio::measure_loudness_gain_db(&canonical)
+        })
+        .await;
+        match measured {
+            Ok(Ok(gain_db)) => {
+                if let Err(error) = repo.set_audio_loudness(id, gain_db).await {
+                    tracing::warn!(%id, %error, "audio loudness: storing the correction failed");
+                }
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(%id, %error, "audio loudness: the audio cannot be measured");
+            }
+            Err(error) => tracing::warn!(%id, %error, "audio loudness: measuring task failed"),
+        }
+    }
 }
 
 /// What `convert_one` did.

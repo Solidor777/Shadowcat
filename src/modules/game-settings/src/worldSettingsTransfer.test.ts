@@ -80,7 +80,7 @@ function setup() {
       animation: { easing: "linear" },
       ownerTokenControls: { vision: true },
       combat: { effectCleanup: true },
-      audio: { spatial: true, occlusion: "walls", throughWallGain: 0.4 },
+      audio: { spatial: true, occlusion: "walls", throughWallGain: 0.4, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
       session: { paused: true, message: "Back soon", pauseAudio: true },
       activeScene: "s1",
     },
@@ -171,7 +171,7 @@ describe("world settings export", () => {
     expect(file.core["animation.easing"]).toBe("linear");
     expect(file.core["ownerTokenControls.vision"]).toBe(true);
     expect(file.core.combat).toEqual({ effectCleanup: true });
-    expect(file.core.audio).toEqual({ spatial: true, occlusion: "walls", throughWallGain: 0.4 });
+    expect(file.core.audio).toEqual({ spatial: true, occlusion: "walls", throughWallGain: 0.4, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null });
     expect(file.core["session.pauseAudio"]).toBe(true);
     expect(file.core["dice-settings"]).toEqual(docs.dice.engine);
     expect(file.core["chat-settings"]).toEqual(chatEngine());
@@ -252,7 +252,7 @@ describe("world settings import", () => {
         "scene.movementRestriction": "visible",
         "ownerTokenControls.vision": false,
         combat: { effectCleanup: false },
-        audio: { spatial: false, occlusion: "none", throughWallGain: 0.1 },
+        audio: { spatial: false, occlusion: "none", throughWallGain: 0.1, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
       }),
     );
     const changes = changesTo(dispatchIntent, "ws1");
@@ -261,7 +261,7 @@ describe("world settings import", () => {
         { path: "/engine/scene/movementRestriction", old: "revealed", new: "visible" },
         { path: "/engine/ownerTokenControls/vision", old: true, new: false },
         { path: "/engine/combat", old: { effectCleanup: true }, new: { effectCleanup: false } },
-        { path: "/engine/audio", old: { spatial: true, occlusion: "walls", throughWallGain: 0.4 }, new: { spatial: false, occlusion: "none", throughWallGain: 0.1 } },
+        { path: "/engine/audio", old: { spatial: true, occlusion: "walls", throughWallGain: 0.4, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null }, new: { spatial: false, occlusion: "none", throughWallGain: 0.1, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } },
       ]),
     );
   });
@@ -331,8 +331,8 @@ describe("world settings reset", () => {
         { path: "/engine/combat", old: { effectCleanup: true }, new: null },
         {
           path: "/engine/audio",
-          old: { spatial: true, occlusion: "walls", throughWallGain: 0.4 },
-          new: { spatial: null, occlusion: null, throughWallGain: null },
+          old: { spatial: true, occlusion: "walls", throughWallGain: 0.4, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
+          new: { spatial: null, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null },
         },
         {
           path: "/engine/session",

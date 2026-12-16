@@ -13,6 +13,42 @@
   }
   const { wsys, setAudio, setPauseAudio }: Props = $props();
   const ctx = getAppContext();
+
+  /** The channel starting-volume leaves, each shown as a percentage of full volume. */
+  const START_GAINS: {
+    /** The `AudioOverlay` leaf holding the 0 to 1 starting gain. */
+    key: "musicStartGain" | "ambienceStartGain" | "sfxStartGain";
+    /** The i18n key of the row label. */
+    label: string;
+  }[] = [
+    { key: "musicStartGain", label: "gameSettings.audio.musicStart" },
+    { key: "ambienceStartGain", label: "gameSettings.audio.ambienceStart" },
+    { key: "sfxStartGain", label: "gameSettings.audio.sfxStart" },
+  ];
+
+  /** Turns a 0 to 1 gain into the whole percentage a field shows.
+   * @param gain The stored gain, or null/undefined when unset.
+   * @returns The percentage, or an empty string when unset.
+   * @example
+   * ```ts
+   * percentOf(0.5); // 50
+   * ```
+   */
+  function percentOf(gain: number | null | undefined): number | "" {
+    return gain == null ? "" : Math.round(gain * 100);
+  }
+
+  /** Turns a field's percentage text into a 0 to 1 gain, clamped; empty means unset.
+   * @param raw The field's text.
+   * @returns The gain, or null when the field is empty.
+   * @example
+   * ```ts
+   * gainOf("50"); // 0.5
+   * ```
+   */
+  function gainOf(raw: string): number | null {
+    return raw === "" ? null : Math.min(1, Math.max(0, Number(raw) / 100));
+  }
 </script>
 
 <SettingsRow
@@ -47,15 +83,27 @@
   onreset={() => setAudio({ throughWallGain: null })}
 >
   <input
-    type="number" min="0" max="1" step="0.05"
+    type="number" min="0" max="100" step="5"
     aria-label={ctx.t("gameSettings.audio.throughWallGain")}
-    value={wsys.audio?.throughWallGain ?? ""}
-    onchange={(e) => {
-      const raw = (e.currentTarget as HTMLInputElement).value;
-      setAudio({ throughWallGain: raw === "" ? null : Number(raw) });
-    }}
+    value={percentOf(wsys.audio?.throughWallGain)}
+    onchange={(e) => setAudio({ throughWallGain: gainOf((e.currentTarget as HTMLInputElement).value) })}
   />
 </SettingsRow>
+
+{#each START_GAINS as field (field.key)}
+  <SettingsRow
+    label={ctx.t(field.label)}
+    changed={wsys.audio?.[field.key] != null}
+    onreset={() => setAudio({ [field.key]: null })}
+  >
+    <input
+      type="number" min="0" max="100" step="5"
+      aria-label={ctx.t(field.label)}
+      value={percentOf(wsys.audio?.[field.key])}
+      onchange={(e) => setAudio({ [field.key]: gainOf((e.currentTarget as HTMLInputElement).value) })}
+    />
+  </SettingsRow>
+{/each}
 
 <SettingsRow
   label={ctx.t("gameSettings.audio.pause")}

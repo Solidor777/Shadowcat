@@ -448,6 +448,7 @@
         value={ambience.gain}
         onchange={(e) => setAmbience({ playlist: ambience.playlist, gain: Number((e.currentTarget as HTMLInputElement).value) })}
       />
+      <output>{Math.round(ambience.gain * 100)}%</output>
     </SettingsRow>
     <button type="button" onclick={() => setAmbience(null)}>{ctx.t("gameSettings.scene.ambienceClear")}</button>
   {:else}

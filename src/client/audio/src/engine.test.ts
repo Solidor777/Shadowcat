@@ -349,6 +349,8 @@ describe("AudioEngine", () => {
       }),
     );
     await engine.unlock();
+    engine.setChannel("master", { gain: 1 });
+    engine.setChannel("sfx", { gain: 1 });
     engine.applyState(state(entry("e1", { gain: 0.5 })));
     expect(created[0].volume).toBeCloseTo(0.5);
     engine.setChannel("sfx", { gain: 0.4 });
@@ -372,6 +374,8 @@ describe("AudioEngine", () => {
       }),
     );
     await engine.unlock();
+    engine.setChannel("master", { gain: 1 });
+    engine.setChannel("sfx", { gain: 1 });
     engine.playOneShot("a1", { gain: 0.5 });
     expect(created).toHaveLength(1);
     expect(created[0].src).toContain("variant=opus");
@@ -441,6 +445,8 @@ describe("AudioEngine", () => {
       }),
     );
     await engine.unlock();
+    engine.setChannel("master", { gain: 1 });
+    engine.setChannel("sfx", { gain: 1 });
     engine.applyAudibility({
       scene: "s1",
       listener: "tok-listener",
@@ -478,6 +484,8 @@ describe("AudioEngine", () => {
       }),
     );
     await engine.unlock();
+    engine.setChannel("master", { gain: 1 });
+    engine.setChannel("sfx", { gain: 1 });
     engine.applyAudibility({
       scene: "s1",
       listener: "tok-listener",

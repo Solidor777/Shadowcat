@@ -760,6 +760,7 @@ pub fn process_staged(
             conversion_note: None,
             duration_ms: None,
             sample_rate: None,
+            loudness_gain_db: None,
             sheet: None,
         },
         converted: true,

@@ -22,13 +22,13 @@ function renderCategory(engine: Partial<WorldSettingsEngine> = {}) {
 describe("AudioSettings", () => {
   it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(4);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(7);
     expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });
 
   it("shows a reset arrow for a set value, and the arrow clears just that leaf", async () => {
-    const setAudio = renderCategory({ audio: { spatial: true, occlusion: null, throughWallGain: null } });
+    const setAudio = renderCategory({ audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } });
     expect(document.querySelectorAll(".sc-settings-row-reset")).toHaveLength(1);
     await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.audio.spatial" }));
     expect(setAudio).toHaveBeenCalledWith({ spatial: null });
