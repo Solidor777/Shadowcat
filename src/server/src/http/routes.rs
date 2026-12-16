@@ -2066,8 +2066,15 @@ pub async fn add_member(
         .upsert_member(world, body.user, body.role)
         .await?;
     // An open connection keeps the role it connected with, so a changed role closes it; saving
-    // the role a member already has changes nothing and leaves them connected.
-    if before != Some(body.role) {
+    // the role a member already has changes nothing and leaves them connected. A server admin
+    // acts as GM in every world whatever their member row says (`permission_context`), so editing
+    // the row changes nothing for them and leaves them connected too.
+    let acts_as_admin = state
+        .repo
+        .user_by_id(body.user)
+        .await?
+        .is_some_and(|u| u.server_role == ServerRole::Admin);
+    if !acts_as_admin && before != Some(body.role) {
         state
             .ws
             .rooms

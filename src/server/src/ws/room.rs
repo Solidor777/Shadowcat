@@ -4074,6 +4074,23 @@ impl Room {
         epochs.get(&user).copied().unwrap_or(0)
     }
 
+    /// Raises `user`'s eviction count by one and sends no frame: every connection of the user that
+    /// read its role earlier ends at its next count check. `revoke` is this plus the frame.
+    ///
+    /// # Examples
+    ///
+    /// ```text
+    /// room.raise_eviction_epoch(user);
+    /// assert_eq!(room.eviction_epoch(user), 1);
+    /// ```
+    pub(crate) fn raise_eviction_epoch(&self, user: Uuid) {
+        let mut epochs = self
+            .eviction_epochs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *epochs.entry(user).or_insert(0) += 1;
+    }
+
     /// Ends every connection of `user` to this room that read its role before now, and sends them
     /// the targeted `ServerMsg::Evicted` frame (carrying `reason`) so an idle connection closes at
     /// once. The count alone ends a connection that never reads the frame. The one eviction
@@ -4104,13 +4121,7 @@ impl Room {
     /// # }
     /// ```
     pub fn revoke(&self, user: Uuid, reason: Option<EvictionReason>) {
-        {
-            let mut epochs = self
-                .eviction_epochs
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            *epochs.entry(user).or_insert(0) += 1;
-        }
+        self.raise_eviction_epoch(user);
         self.broadcast_aux(ServerMsg::Evicted {
             user: Some(user),
             reason,

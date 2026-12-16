@@ -13,6 +13,7 @@ mod client_frame;
 mod combat_intents;
 mod door_toggle;
 mod eviction_bound;
+mod ingress_eviction;
 mod join_refusal;
 mod mover_light;
 mod place_effect;

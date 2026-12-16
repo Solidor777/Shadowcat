@@ -315,6 +315,8 @@ test.each([
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
   expect(location.hash).toBe("#/worlds");
   expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  // The world list draws the message.
+  expect(await screen.findByText(text)).toBeTruthy();
 });
 
 test("an eviction returns to the worlds list and leaves the session", async () => {
@@ -333,36 +335,37 @@ test("an eviction returns to the worlds list and leaves the session", async () =
   expect(push).not.toHaveBeenCalled();
 });
 
-test("a removal names the reason and returns to the worlds list", async () => {
+test("a removal returns to the worlds list and the list shows why", async () => {
   await bootToEntry(async () => SELF_SIGNED);
   const first = await enter("w1");
   await vi.waitFor(() => expect(first.ctx()).toBeDefined());
   const session = hoisted.sessions.at(-1) as WorldSession;
   const leave = vi.spyOn(session, "leave");
-  const push = vi.spyOn(notifications, "push");
 
   hoisted.options.at(-1)!.onEvicted!("removed");
 
-  expect(push).toHaveBeenCalledWith("warning", "You were removed from this world.");
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
   expect(location.hash).toBe("#/worlds");
   expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  expect(await screen.findByText("You were removed from this world.")).toBeTruthy();
 });
 
-test("a role change shows its message and opens a new session for the same world", async () => {
+test("a role change opens a new session for the same world and shows its message once that session is up", async () => {
   await bootToEntry(async () => SELF_SIGNED);
   const first = await enter("w1");
   await vi.waitFor(() => expect(first.ctx()).toBeDefined());
   const old = hoisted.sessions.at(-1) as WorldSession;
   const leave = vi.spyOn(old, "leave");
-  const push = vi.spyOn(notifications, "push");
   const opened = hoisted.sessions.length;
 
   hoisted.options.at(-1)!.onEvicted!("role_changed");
 
-  expect(push).toHaveBeenCalledWith("info", "Your role changed.");
+  // The message waits for the new session's Welcome: a message shown now would run its short
+  // timer while the new session is still loading.
+  expect(screen.queryByText("Your role changed.")).toBeNull();
   await vi.waitFor(() => expect(hoisted.sessions.length).toBe(opened + 1));
   expect(leave).toHaveBeenCalled();
   expect(hoisted.sessions.at(-1)).not.toBe(old);
   expect(location.hash).toBe("#/world/w1");
+  expect(await screen.findByText("Your role changed.")).toBeTruthy();
 });

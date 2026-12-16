@@ -2,7 +2,7 @@
   import { apiPath, webSocketConnect, wsUrl } from "@shadowcat/core";
   import { plainHttpHint } from "./lib/plainHttpHint";
   import { TlsStatusLoader } from "./lib/tlsStatusLoader.svelte";
-  import { notifications, t } from "@shadowcat/ui-kit";
+  import { NotificationHost, notifications, t } from "@shadowcat/ui-kit";
   import { Entry } from "@shadowcat/module-entry";
   import { getMe, getTlsStatus, listWorlds, withRetry, type Me } from "./lib/api";
   import {
@@ -214,11 +214,11 @@
       selfId,
       connect: webSocketConnect(`${wsUrl()}?world=${worldId}`),
       modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
-      // A changed role reconnects at once, so the new Welcome seats the user with the new role;
-      // a removal and every other cause leave the world.
+      // A changed role opens a new session at once, so its Welcome seats the user with the new
+      // role; the message waits for that Welcome. A removal and every other cause leave the world.
       onEvicted: (reason) => {
         if (reason === "role_changed") {
-          notifications.push("info", t("session.roleChanged"));
+          roleNoticeWorld = worldId;
           reconnectCount += 1;
           return;
         }
@@ -261,7 +261,13 @@
       // `wss:`; the same server answers plain HTTP on the same port, so name that address.
       onConnectFailure: (n) => void hintPlainHttpIfWssRefused(n),
       // A welcome (first connect or reconnect) re-reads the TLS status when every earlier read failed.
-      onWelcome: () => void tls.ensure(),
+      onWelcome: () => {
+        void tls.ensure();
+        if (roleNoticeWorld === worldId) {
+          roleNoticeWorld = null;
+          notifications.push("info", t("session.roleChanged"));
+        }
+      },
     });
     void s.enter(worldId);
     return s;
@@ -289,9 +295,13 @@
     navigate({ name: "worlds" });
   }
 
-  /** Raised once per role-change eviction so the session effect below opens a fresh session for
-   * the same world. */
+  /** Raised once per role change so the session effect below opens a fresh session for the same
+   * world. */
   let reconnectCount = $state(0);
+  /** The world whose new session owes the user the "role changed" message once its Welcome
+   * arrives; `null` when none does. Not reactive: only session callbacks and the session effect
+   * read it. */
+  let roleNoticeWorld: string | null = null;
 
   const route = $derived(currentRoute());
   /** The world the route names, `null` for every other route. A string, so the session effect
@@ -305,15 +315,18 @@
   // edited URL, boot's resolved world) reaches the same owner here, so no path can leave a
   // session running for a route that no longer names its world. The effect depends on the world
   // id only (and on `booted`/`me`), never on the session it creates; its cleanup tears the
-  // session down and clears `lastWorld`, and the next run sets it again for the new world.
+  // session down and clears `lastWorld`, and the next run sets it again for the new world. The one
+  // other dependency is `reconnectCount`: a role change raises it, so the cleanup closes the old
+  // session and a new one opens for the same world.
   $effect(() => {
     const worldId = routeWorldId;
-    // A role-change eviction bumps the count, which re-runs this effect: the cleanup closes the
-    // old session and a new one opens for the same world.
     void reconnectCount;
+    // A pending role message belongs to the world whose session replaces the old one; leaving
+    // that world drops it.
+    if (roleNoticeWorld !== worldId) roleNoticeWorld = null;
     if (!booted || !me || worldId === null) return;
     const selfId = me.id;
-    // Everything below reads or writes reactive state other than the three dependencies above
+    // Everything below reads or writes reactive state other than the dependencies above
     // (`session`, the persisted UI state); none of it may re-run this effect.
     const s = untrack(() => {
       const opened = openSession(worldId, selfId);
@@ -340,6 +353,10 @@
 {:else}
   <Entry {onAuthenticated} onEnterWorld={enterWorld} />
 {/if}
+<!-- Outside every branch above, so a message pushed while leaving a world (a removal, a refused
+     join) shows on the screens outside a world, and one pushed while a session is replaced stays
+     up across the swap. -->
+<NotificationHost />
 
 <style>
   /* The boot and connect messages sit flush at the top: a default paragraph margin would push the
