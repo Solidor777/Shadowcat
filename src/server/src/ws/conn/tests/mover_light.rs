@@ -413,6 +413,7 @@ async fn egress_reemit_re_admits_the_concurrent_streams_light_timeline() {
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx: obs_ctx,
@@ -582,6 +583,7 @@ async fn egress_reemit_yields_a_glow_only_frame_when_only_the_glow_reaches() {
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx: obs_ctx,

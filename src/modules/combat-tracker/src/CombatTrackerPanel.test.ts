@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
-import { confirmDialog } from "@shadowcat/ui-kit";
-import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, newCombatEngine, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
+import { confirmDialog, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
+import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
+import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type WireDocument, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
@@ -682,5 +682,149 @@ describe("CombatTrackerPanel row list arrow keys", () => {
     names[0]!.focus();
     await fireEvent.keyDown(names[0]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(names[1]);
+  });
+});
+
+describe("CombatTrackerPanel groups", () => {
+  /** One combatant `a` (optionally hidden), plus the group `g1` when `withGroup`. */
+  function grouped(opts: { withGroup?: boolean; hidden?: boolean } = {}): DocumentStore {
+    const store = new DocumentStore();
+    const c = combatOn("scene-1", { id: "c1", active: true });
+    const engine: CombatantEngine = { kind: { type: "actor", token_id: null, actor_id: null }, initiative: null, tiebreak: 0, defeated: false, group: opts.withGroup ? "g1" : null, resources: {} };
+    (c.engine as { order: string[] }).order = ["a"];
+    const ops: { op: "create"; doc: WireDocument }[] = [
+      { op: "create", doc: c },
+      { op: "create", doc: buildCombatantDoc("w1", "c1", engine, { id: "a", name: "a", hidden: opts.hidden }) },
+    ];
+    if (opts.withGroup) ops.push({ op: "create", doc: buildCombatantGroupDoc("w1", "c1", "Wolves", undefined, "g1") });
+    store.applyCommand({ seq: 1, world_id: "w1", author: "x", ts: 0, ops });
+    return store;
+  }
+
+  function mount(store: DocumentStore, role: "gm" | "player" = "gm", t?: (key: string, params?: Record<string, unknown>) => string) {
+    const combat = fakeCombatApi(store, { role });
+    const view = render(CombatTrackerPanel, {
+      props: { badge: new TurnBadge() },
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role, ...(t ? { t } : {}) }),
+    });
+    return { ...view, combat };
+  }
+
+  it("the row menu's Group entry opens a picker, and choosing No group calls setGroup with null", async () => {
+    const { getByLabelText, getByTestId, queryByTestId, combat } = mount(grouped({ withGroup: true }));
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await pickOption(getByTestId("combat-tracker:group-select-a"), { value: "" });
+    expect(combat.calls.setGroup).toEqual([["a", null]]);
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+  });
+
+  it("the row menu has no Group entry while the combat has no group", async () => {
+    const { getByLabelText, queryByTestId } = mount(grouped());
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    expect(queryByTestId("context-menu-item-group")).toBeNull();
+  });
+
+  it("a declined confirmation deletes no group; an accepted one deletes it", async () => {
+    const { getByTestId, combat } = mount(grouped({ withGroup: true }));
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    await fireEvent.click(getByTestId("combat-tracker:group-delete-g1"));
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(combat.calls.deleteGroup).toBeUndefined();
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    await fireEvent.click(getByTestId("combat-tracker:group-delete-g1"));
+    await vi.waitFor(() => expect(combat.calls.deleteGroup).toEqual([["g1"]]));
+  });
+
+  it("renames a group on change and restores the old name when the field is emptied", async () => {
+    const { getByTestId, combat } = mount(grouped({ withGroup: true }));
+    const input = getByTestId("combat-tracker:group-g1").querySelector("input") as HTMLInputElement;
+    await fireEvent.change(input, { target: { value: "Pack" } });
+    expect(combat.calls.renameGroup).toEqual([["g1", "Pack"]]);
+    await fireEvent.change(input, { target: { value: "  " } });
+    expect(combat.calls.renameGroup).toHaveLength(1);
+    expect(input.value).toBe("Wolves");
+  });
+
+  it("the group picker closes on Escape, on a press outside, and when the last group is deleted", async () => {
+    const store = grouped({ withGroup: true });
+    const { getByLabelText, getByTestId, queryByTestId } = mount(store);
+    const open = async () => {
+      await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+      await fireEvent.click(getByTestId("context-menu-item-group"));
+      expect(getByTestId("combat-tracker:group-select-a")).toBeTruthy();
+    };
+    await open();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await open();
+    await fireEvent.pointerDown(document.body);
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await open();
+    const group = store.get("g1") as WireDocument;
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "delete", doc: group }] });
+    await vi.waitFor(() => expect(queryByTestId("combat-tracker:group-select-a")).toBeNull());
+  });
+
+  it("Escape closes only the group picker, not a floating panel's handler", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    const panelEscape = vi.fn(() => true);
+    const dispose = escapeCoordinator.register(ESCAPE_PRIORITY.FLOATING_PANEL, panelEscape);
+    try {
+      await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+      await fireEvent.click(getByTestId("context-menu-item-group"));
+      await fireEvent.keyDown(window, { key: "Escape" });
+      expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+      expect(panelEscape).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
+  it("opening the group picker focuses its control, and Escape returns focus to the row menu button", async () => {
+    const { getByLabelText, getByTestId } = mount(grouped({ withGroup: true }));
+    const menuButton = getByLabelText("combatTracker.rowActions");
+    await fireEvent.click(menuButton);
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(getByTestId("combat-tracker:group-select-a")));
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(menuButton);
+  });
+
+  it("a press elsewhere in the row closes the group picker", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await fireEvent.pointerDown(getByTestId("combat-tracker:row-a"));
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+  });
+
+  it("the group picker closes when focus leaves it", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    await fireEvent.focusOut(getByTestId("combat-tracker:group-select-a"), { relatedTarget: outside });
+    outside.remove();
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+  });
+
+  it("each group's name field and Delete button name their group", () => {
+    const store = grouped({ withGroup: true });
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: buildCombatantGroupDoc("w1", "c1", "Rats", undefined, "g2") }] });
+    const { getByTestId } = mount(store, "gm", (key, params) => (params ? key + ":" + String(params.name) : key));
+    const names = ["g1", "g2"].map((id) => getByTestId("combat-tracker:group-" + id).querySelector("input")?.getAttribute("aria-label"));
+    const deletes = ["g1", "g2"].map((id) => getByTestId("combat-tracker:group-delete-" + id).getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(2);
+    expect(new Set(deletes).size).toBe(2);
+    expect(names[0]).toContain("Wolves");
+    expect(deletes[1]).toContain("Rats");
+  });
+
+  it("shows no group list to a player who may not edit the combat", () => {
+    const { queryByTestId } = mount(grouped({ withGroup: true }), "player");
+    expect(queryByTestId("combat-tracker:groups")).toBeNull();
   });
 });

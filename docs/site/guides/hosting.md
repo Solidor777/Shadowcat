@@ -383,9 +383,9 @@ The flow for seating a table:
 2. **Create a world**; its creator (or assignee) is GM.
 3. **Invite**: the GM issues invite codes for the world; a logged-in player
    redeems a code and is seated with the `player` role. Invite acceptance is
-   rate-limited server-side. A server admin who is also the world's GM can instead add an
+   rate-limited server-side. A server admin can instead add an
    existing account from **Settings → Invites → Add member**
-   (`POST /api/worlds/{id}/members`). A GM can change a member's role or remove a member
+   (`POST /api/worlds/{id}/members`, which any GM may call). A GM can change a member's role or remove a member
    (`DELETE /api/worlds/{id}/members/{user}`); the server refuses to demote or remove the last GM.
 4. **Reset a password**: an admin can set another account's password under **Settings →
    Accounts → Reset password** (`POST /api/users/{id}/password`). The account is signed out

@@ -11,6 +11,8 @@ export interface CombatRowActions {
   reroll(): void;
   /** Removes the combatant from the combat, after a confirmation. */
   remove(): void;
+  /** Opens the group picker under the row. */
+  group(): void;
 }
 
 /** What the viewer may do and where the row stands. */
@@ -21,10 +23,12 @@ export interface CombatMenuAccess {
   owner: boolean;
   /** The row holds the current turn. */
   isTurn: boolean;
+  /** The combat holds at least one group. */
+  hasGroups: boolean;
 }
 
 /**
- * Builds the context-menu entries for one combatant row. A GM gets every entry; an owner gets
+ * Builds the context-menu entries for one combatant row. A GM gets every entry (Group only while the combat has a group); an owner gets
  * Update and Re-roll; anyone else gets none, so the row shows no menu button. An event row has no
  * sheet and no initiative, so a GM gets only Remove for it. Remove is inert on the current turn:
  * the server refuses to remove the combatant taking its turn.
@@ -37,7 +41,7 @@ export interface CombatMenuAccess {
  * import type { Row } from "./model";
  *
  * declare const row: Row;
- * combatMenuItems(row, { gm: true, owner: true, isTurn: false }, { update() {}, clear() {}, reroll() {}, remove() {} });
+ * combatMenuItems(row, { gm: true, owner: true, isTurn: false, hasGroups: true }, { update() {}, clear() {}, reroll() {}, remove() {}, group() {} });
  * ```
  */
 export function combatMenuItems(row: Row, can: CombatMenuAccess, act: CombatRowActions): ContextMenuItem[] {
@@ -47,6 +51,7 @@ export function combatMenuItems(row: Row, can: CombatMenuAccess, act: CombatRowA
   if (can.gm || can.owner) items.push({ id: "update", labelKey: "combatTracker.menuUpdate", icon: "pencil", action: act.update });
   if (can.gm) items.push({ id: "clear", labelKey: "combatTracker.menuClear", icon: "eraser", action: act.clear });
   if (can.gm || can.owner) items.push({ id: "reroll", labelKey: "combatTracker.menuReroll", icon: "dice", action: act.reroll });
+  if (can.gm && can.hasGroups) items.push({ id: "group", labelKey: "combatTracker.group", icon: "usersThree", action: act.group });
   if (can.gm) items.push(remove);
   return items;
 }

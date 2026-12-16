@@ -1,6 +1,6 @@
 <script lang="ts">
   // Renders every dialog opened through `confirmDialog` / `promptDialog`. Mounted once by the
-  // shell beside `NotificationHost`, outside any surface, so no docked panel can clip a dialog.
+  // shell's `Table`, outside any surface, so no docked panel can clip a dialog.
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import PromptDialog from "./PromptDialog.svelte";
   import SummaryDialog from "./SummaryDialog.svelte";

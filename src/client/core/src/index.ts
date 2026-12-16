@@ -162,6 +162,7 @@ export type {
   WirePushInstanceOutcome,
   WireMergeOutcome,
   WireMergeErrorKind,
+  WireEvictionReason,
 } from "./wire";
 export { AssetResolver } from "./assets";
 export type {

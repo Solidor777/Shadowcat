@@ -2,7 +2,7 @@
   import { apiPath, webSocketConnect, wsUrl } from "@shadowcat/core";
   import { plainHttpHint } from "./lib/plainHttpHint";
   import { TlsStatusLoader } from "./lib/tlsStatusLoader.svelte";
-  import { notifications, t } from "@shadowcat/ui-kit";
+  import { NotificationHost, notifications, t } from "@shadowcat/ui-kit";
   import { Entry } from "@shadowcat/module-entry";
   import { getMe, getTlsStatus, listWorlds, withRetry, type Me } from "./lib/api";
   import {
@@ -214,11 +214,21 @@
       selfId,
       connect: webSocketConnect(`${wsUrl()}?world=${worldId}`),
       modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
-      onEvicted: () => navigate({ name: "worlds" }),
+      // A changed role opens a new session at once, so its Welcome seats the user with the new
+      // role; the message waits for that Welcome. A removal and every other cause leave the world.
+      onEvicted: (reason) => {
+        if (reason === "role_changed") {
+          roleNoticeWorld = worldId;
+          reconnectCount += 1;
+          return;
+        }
+        if (reason === "removed") pushEntryNotice(t("session.removed"));
+        navigate({ name: "worlds" });
+      },
       // A refused join (the world is gone, or this user is not a member) is terminal: say why,
       // then leave the world route so the session effect tears the session down.
       onJoinRefused: (code) => {
-        notifications.push("warning", t(`session.joinRefused.${code}`));
+        pushEntryNotice(t(`session.joinRefused.${code}`));
         navigate({ name: "worlds" });
       },
       onReject: (reason, detail) =>
@@ -252,7 +262,13 @@
       // `wss:`; the same server answers plain HTTP on the same port, so name that address.
       onConnectFailure: (n) => void hintPlainHttpIfWssRefused(n),
       // A welcome (first connect or reconnect) re-reads the TLS status when every earlier read failed.
-      onWelcome: () => void tls.ensure(),
+      onWelcome: () => {
+        void tls.ensure();
+        if (roleNoticeWorld === worldId) {
+          roleNoticeWorld = null;
+          notifications.push("info", t("session.roleChanged"));
+        }
+      },
     });
     void s.enter(worldId);
     return s;
@@ -280,11 +296,53 @@
     navigate({ name: "worlds" });
   }
 
+  /** The ids of the notices that explain why the user was sent back to the world list (a removal,
+   * a refused join). Not reactive: only session callbacks and the session effect read it. */
+  let entryNoticeIds: string[] = [];
+
+  /** Shows a warning that explains why the user is on the world list; it stays until the user
+   * enters a world.
+   * @param message - The translated text.
+   * @example
+   * ```
+   * pushEntryNotice("You were removed from this world.");
+   * ```
+   */
+  function pushEntryNotice(message: string): void {
+    entryNoticeIds.push(notifications.push("warning", message));
+  }
+
+  /** Dismisses every visible notice that carries a button. Such a button acts on the
+   * world session, for example its panels or its scenes, so the notice cannot outlive it.
+   * @example
+   * ```
+   * dismissNoticesWithButtons();
+   * ```
+   */
+  function dismissNoticesWithButtons(): void {
+    for (let n = notifications.items.find((i) => i.action); n; n = notifications.items.find((i) => i.action)) {
+      notifications.dismiss(n.id);
+    }
+  }
+
+  /** Raised once per role change so the session effect below opens a fresh session for the same
+   * world. */
+  let reconnectCount = $state(0);
+  /** The world whose new session owes the user the "role changed" message once its Welcome
+   * arrives; `null` when none does. Not reactive: only session callbacks and the session effect
+   * read it. */
+  let roleNoticeWorld: string | null = null;
+
   const route = $derived(currentRoute());
   /** The world the route names, `null` for every other route. A string, so the session effect
    * below re-runs only when the world changes: `navigate` and the `hashchange` it triggers each
    * assign an equal-but-distinct route object. */
   const routeWorldId = $derived(route.name === "world" ? route.id : null);
+
+  // A notice from one account must not greet the next user of the sign-in screen.
+  $effect(() => {
+    if (route.name === "login") notifications.clear();
+  });
 
   // The route is the single source of truth for the session: a session exists exactly while the
   // route names a world, the app has booted and an identity is known, and it is the session OF
@@ -292,14 +350,22 @@
   // edited URL, boot's resolved world) reaches the same owner here, so no path can leave a
   // session running for a route that no longer names its world. The effect depends on the world
   // id only (and on `booted`/`me`), never on the session it creates; its cleanup tears the
-  // session down and clears `lastWorld`, and the next run sets it again for the new world.
+  // session down and clears `lastWorld`, and the next run sets it again for the new world. The one
+  // other dependency is `reconnectCount`: a role change raises it, so the cleanup closes the old
+  // session and a new one opens for the same world.
   $effect(() => {
     const worldId = routeWorldId;
+    void reconnectCount;
+    // A pending role message belongs to the world whose session replaces the old one; leaving
+    // that world drops it.
+    if (roleNoticeWorld !== worldId) roleNoticeWorld = null;
     if (!booted || !me || worldId === null) return;
     const selfId = me.id;
-    // Everything below reads or writes reactive state other than the three dependencies above
+    // Everything below reads or writes reactive state other than the dependencies above
     // (`session`, the persisted UI state); none of it may re-run this effect.
     const s = untrack(() => {
+      for (const id of entryNoticeIds) notifications.dismiss(id);
+      entryNoticeIds = [];
       const opened = openSession(worldId, selfId);
       session = opened;
       setLastWorld(worldId);
@@ -309,6 +375,7 @@
       s.leave();
       if (session === s) session = null;
       setLastWorld(null);
+      dismissNoticesWithButtons();
     };
   });
 </script>
@@ -324,6 +391,11 @@
 {:else}
   <Entry {onAuthenticated} onEnterWorld={enterWorld} />
 {/if}
+<!-- Outside every branch above, so a message pushed while leaving a world (a removal, a refused
+     join) shows on the screens outside a world, and one pushed while a session is replaced stays
+     up across the swap. App clears the ones that no longer apply: the entry notices when a world
+     is entered, notices with buttons when a session ends, every notice at sign-in. -->
+<NotificationHost />
 
 <style>
   /* The boot and connect messages sit flush at the top: a default paragraph margin would push the

@@ -17,6 +17,7 @@ import {
   type WireMergeOutcome,
   type WireMergeErrorKind,
   type WirePathErrorReason,
+  type WireEvictionReason,
 } from "./wire";
 import type { AssetChangedNotice } from "./assets";
 import type { VfxPlayRequest } from "./vfx";
@@ -614,9 +615,12 @@ export interface WsClientHandlers {
    * (for example a self-signed certificate a browser refuses for `wss:`).
    * @param consecutive Failed attempts so far, starting at 1. */
   onConnectFailure?(consecutive: number): void;
-  /** Terminal eviction (world/account deleted). The client has already
-   * stopped (no reconnect) when this fires; route the user out of the world. */
-  onEvicted?: () => void;
+  /** Eviction (world or account deleted, account signed out everywhere, or this world's
+   * membership or role changed). The client has already stopped (it does not reconnect this
+   * connection) when this fires. The owner leaves the world, or, for `role_changed`, opens a new
+   * session so the server seats the user with the new role.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** The server refused this connection's join before its `welcome`: the world does not exist,
    * or the user is not a member. Terminal: the client has already stopped (no reconnect) when
    * this fires. A refusal of any other kind (`internal`) is transient and is not reported here.
@@ -1412,11 +1416,12 @@ export class WsClient {
         }
         break;
       case "evicted":
-        // Terminal: the server is deleting this world or account. Stop first
-        // (running=false → the onClose path will not schedule a reconnect),
-        // then let the shell route away.
+        // The server ended this connection on purpose (a deleted world or account, a sign-out
+        // everywhere, or a membership or role change). Stop first (running=false → the onClose
+        // path will not schedule a reconnect), then let the owner decide: leave the world, or
+        // open a new session after a role change.
         this.stop();
-        this.safeEmit(() => this.opts.handlers.onEvicted?.());
+        this.safeEmit(() => this.opts.handlers.onEvicted?.(msg.reason));
         break;
       case "search_result": {
         const p = this.pending.get(msg.request_id);

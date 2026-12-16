@@ -254,6 +254,27 @@ test("evicted frame surfaces through onEvicted", async () => {
   await session.enter("w1");
   push({ type: "evicted", user: null });
   await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledOnce());
+  expect(onEvicted).toHaveBeenCalledWith(undefined);
+});
+
+test("an evicted frame's reason reaches onEvicted", async () => {
+  let push!: (frame: unknown) => void;
+  const connect: Connect = (handlers) => {
+    push = (frame) => handlers.onMessage(JSON.stringify(frame));
+    queueMicrotask(() => handlers.onMessage(JSON.stringify(welcomeFrame)));
+    return Promise.resolve({ send: () => {}, close: () => handlers.onClose() });
+  };
+  const onEvicted = vi.fn();
+  const session = new WorldSession({
+    selfId: "u1",
+    connect,
+    modules: [coreUiStub],
+    logger: silentLogger,
+    onEvicted,
+  });
+  await session.enter("w1");
+  push({ type: "evicted", user: "u1", reason: "role_changed" });
+  await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledWith("role_changed"));
 });
 
 test("a reject frame calls onReject with the reason AND rolls back the optimistic prediction", async () => {
@@ -782,7 +803,8 @@ async function reconnectHarness() {
     return Promise.resolve({ send: (d) => sent.push(JSON.parse(d)), close: () => h.onClose() });
   };
   const onIntentsLost = vi.fn();
-  const session = new WorldSession({ selfId: "u1", connect, modules: [stub], logger: silentLogger, onIntentsLost });
+  const onEvicted = vi.fn();
+  const session = new WorldSession({ selfId: "u1", connect, modules: [stub], logger: silentLogger, onIntentsLost, onEvicted });
   await session.enter("w1");
   handlers.onMessage(JSON.stringify(welcomeFrame));
   await vi.waitFor(() => expect(client).toBeDefined());
@@ -790,6 +812,7 @@ async function reconnectHarness() {
     session,
     sent,
     onIntentsLost,
+    onEvicted,
     get client() { return client; },
     get handlers() { return handlers; },
     get connectCount() { return connectCount; },
@@ -908,6 +931,80 @@ test("a change confirmed by the replay, and one queued offline, are kept", async
   expect(h.onIntentsLost).not.toHaveBeenCalled();
   expect(h.client.get("tok-confirmed")).toBeTruthy();
   expect(h.client.get("tok-queued")).toBeTruthy();
+});
+
+test("a reconnect Welcome that seats the session with another role reports a role change", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  // The session that held the old role is not re-seated: a new session takes the new role.
+  expect(h.session.role).toBe("player");
+});
+
+test("a reconnect Welcome with the same role reports nothing", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify(welcomeFrame));
+  await new Promise((r) => setTimeout(r, 20));
+
+  expect(h.onEvicted).not.toHaveBeenCalled();
+});
+
+test("a role change evicts a session whose sent change is unconfirmed and says it may be saved", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent") }]);
+
+  h.handlers.onMessage(JSON.stringify({ type: "evicted", user: "u1", reason: "role_changed" }));
+
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
+  expect(h.onEvicted).toHaveBeenCalledWith("role_changed");
+});
+
+test("a role change Welcome says a change still queued offline was not saved", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-queued-offline") }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  const framesBefore = h.sent.length;
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(false);
+  // The change is reported as not saved, so it must not be sent afterwards.
+  expect(h.sent.slice(framesBefore).filter((m) => m.type === "intent")).toEqual([]);
+});
+
+test("a role change Welcome reports a change sent before the drop once, as maybe saved", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent-before-drop") }]);
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
+});
+
+test("a removal reports no lost changes", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-removed") }]);
+
+  h.handlers.onMessage(JSON.stringify({ type: "evicted", user: "u1", reason: "removed" }));
+
+  expect(h.onEvicted).toHaveBeenCalledWith("removed");
+  expect(h.onIntentsLost).not.toHaveBeenCalled();
 });
 
 /** A token document with synthetic geometry, for the replay-gap tests. */
@@ -1970,7 +2067,7 @@ test("sendPing targets the viewed scene", async () => {
   expect(ping.scene).toBe("sB");
 });
 
-test("role demotion mid-session excludes a stale gmViewedScene the instant role flips", async () => {
+test("a viewed scene read excludes a stale gmViewedScene the instant the role is no longer gm", async () => {
   const sent: Array<Record<string, unknown>> = [];
   const { connect, push } = pushConnect(sent);
   const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
@@ -1982,9 +2079,9 @@ test("role demotion mid-session excludes a stale gmViewedScene the instant role 
   session.setGmViewedScene("sB");
   expect(session.viewedSceneId).toBe("sB"); // roaming as GM
 
-  // A second Welcome demotes the caller to player (e.g. GM role revoked mid-session).
-  push({ ...welcomeFrame, user_role: "player" });
-  await vi.waitFor(() => expect(session.role).toBe("player"));
+  // The role field flips to player. A Welcome with another role replaces the session instead of
+  // flipping the field, so the field is set directly.
+  session.role = "player";
   // The stale roam value must be excluded the instant role flips — no activeScene is set,
   // so the player follows the first scene, not the GM's abandoned roam target.
   expect(session.viewedSceneId).toBe(first);

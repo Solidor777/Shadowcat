@@ -9,6 +9,7 @@
   import CombatBottomBar from "./CombatBottomBar.svelte";
   import CombatantRow from "./CombatantRow.svelte";
   import AddCombatants from "./AddCombatants.svelte";
+  import GroupList from "./GroupList.svelte";
 
   /** CombatTrackerPanel props. */
   interface Props {
@@ -414,6 +415,9 @@
       </div>
       {#if rowMenu}
         <ContextMenu items={rowMenu.items} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+      {/if}
+      {#if can.edit}
+        <GroupList {groups} {frozen} />
       {/if}
       <AddCombatants combatId={selectedCombat.id} {rows} {groups} {frozen} />
     </div>

@@ -12,6 +12,8 @@ use crate::ws::test_support::{token_engine, ws_engine};
 mod client_frame;
 mod combat_intents;
 mod door_toggle;
+mod eviction_bound;
+mod ingress_eviction;
 mod join_refusal;
 mod mover_light;
 mod place_effect;
@@ -146,6 +148,7 @@ async fn egress_lag_triggers_resync_and_converges() {
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx,
@@ -263,6 +266,7 @@ async fn egress_lag_resends_the_presence_changes_it_dropped() {
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx,
@@ -372,6 +376,7 @@ async fn egress_loop_exits_on_shutdown_signal() {
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx,
@@ -502,6 +507,7 @@ async fn heartbeat_test_harness_with_credits(credits: usize) -> (HeartbeatHarnes
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx,
@@ -3203,6 +3209,7 @@ async fn egress_reemits_concurrent_streams_when_the_recipients_own_move_starts()
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx: obs_ctx,
@@ -3292,6 +3299,7 @@ async fn egress_reemits_concurrent_streams_when_the_recipients_own_move_starts()
         a_rx,
         a_erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx: a_ctx,

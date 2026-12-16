@@ -2,6 +2,7 @@ use super::*;
 use std::sync::atomic::AtomicBool;
 
 mod account_profile;
+mod member_eviction;
 mod port_forward;
 
 pub(crate) async fn test_state() -> AppState {

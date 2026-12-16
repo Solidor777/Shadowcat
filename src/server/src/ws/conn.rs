@@ -571,6 +571,9 @@ async fn handle_socket(
     // Membership gate: a non-member non-admin cannot build a PermissionContext,
     // so cannot join. The context, resolved once here, authorizes writes and
     // filters every outgoing frame for the rest of the connection.
+    // Read before the role so an eviction that commits after the role read is seen as a count
+    // change, and one that committed earlier makes the role read below fail or return the new role.
+    let joined_epoch = room.eviction_epoch(user_id);
     let ctx = match repo.permission_context(world_id, user_id, user_role).await {
         Ok(c) => c,
         Err(e) => {
@@ -621,6 +624,7 @@ async fn handle_socket(
             room: egress_room,
             repo: egress_repo,
             ctx,
+            joined_epoch,
             current_seq,
             modules_dir,
             module_scan_cache,
@@ -656,6 +660,11 @@ async fn handle_socket(
                     _ = &mut egress => break,
                     frame = stream.next() => {
                         let Some(Ok(frame)) = frame else { break };
+                        // A revoked role applies no further frame, whether or not egress has
+                        // read the `Evicted` frame yet.
+                        if room.eviction_epoch(user_id) != joined_epoch {
+                            break;
+                        }
                         // Liveness stamp: ANY inbound frame counts, not only a recognized
                         // `ClientMsg::Pong` -- a client that is merely quiet on the heartbeat
                         // reply but actively sending other traffic (intents, search, etc.) is
@@ -2573,6 +2582,10 @@ struct EgressConnState {
     /// The caller's authenticated identity and world role, resolved once at
     /// connect time and reused for every outgoing frame's per-recipient filter.
     ctx: PermissionContext,
+    /// The user's `Room::eviction_epoch`, read before `ctx` was resolved. Both halves of the
+    /// connection end once the room's count differs, so a role revoked after `ctx` was read is
+    /// never used again whether or not the `ServerMsg::Evicted` frame arrives.
+    joined_epoch: u64,
     /// The resync watermark `egress_loop` starts delivering from.
     current_seq: i64,
     /// The installed-modules directory scanned for the Welcome frame's
@@ -2622,6 +2635,7 @@ async fn egress_loop<S>(
         room,
         repo,
         ctx,
+        joined_epoch,
         current_seq,
         modules_dir,
         module_scan_cache,
@@ -2708,6 +2722,13 @@ async fn egress_loop<S>(
     ping_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ping_timer.tick().await;
     loop {
+        // An eviction ends the connection here, before anything more is read or sent with the
+        // role it held, even when the `Evicted` frame was dropped by a lag or sent before this
+        // connection subscribed.
+        if room.eviction_epoch(ctx.user_id) != joined_epoch {
+            let _ = send_close(&mut sink).await;
+            break;
+        }
         // `biased` — `erx` (this connection's own direct replies, incl. `Reject`) MUST be
         // drained ahead of `rx` (the room broadcast, incl. this same connection's own
         // self-authored `Event` echoes) whenever both are ready. `Room::publish` serializes
@@ -3044,7 +3065,7 @@ async fn egress_loop<S>(
                                     false
                                 }
                             }
-                            ServerMsg::Evicted { user } => {
+                            ServerMsg::Evicted { user, .. } => {
                                 // Targeted eviction. Delivery of the frame is
                                 // best-effort; the Close and the `break` are the
                                 // point — the ingress loop tears the connection

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
-  import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
+  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type CombatantGroupEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
   import { combatMenuItems } from "./combatMenu";
 
@@ -94,6 +95,59 @@
     return visual?.kind === "image" ? visual.asset : null;
   });
 
+  // The combat's groups, for the group picker and the menu's Group entry.
+  const groupDocs = $derived.by(() => {
+    subscribeDocs();
+    return ctx.combat.groups(combatId);
+  });
+  /** Whether the group picker shows under the row. */
+  let groupOpen = $state(false);
+  /** The row element, searched for its menu button. */
+  let rowEl = $state<HTMLElement | null>(null);
+  /** The element the group picker's popover anchors to: the row's menu button, else the row. A press on it never closes the picker and Escape returns focus to it. */
+  let groupAnchor = $state<HTMLElement | null>(null);
+
+  // The picker closes when the combat's last group is deleted; Escape, an outside press and Tab out
+  // close it through the shared Popover.
+  $effect(() => {
+    if (groupOpen && groupDocs.length === 0) groupOpen = false;
+  });
+
+  // Opening the picker moves focus onto its choice control, so a keyboard user reaches it.
+  $effect(() => {
+    if (!groupOpen) return;
+    void tick().then(() => document.querySelector<HTMLElement>('[data-testid="combat-tracker:group-select-' + row.doc.id + '"]')?.focus());
+  });
+
+  /**
+   * Opens the group picker anchored to the row's menu button.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the row menu's Group entry
+   * openGroupPicker();
+   * ```
+   */
+  function openGroupPicker(): void {
+    groupAnchor = rowEl?.querySelector<HTMLElement>(".sc-row-menu-button") ?? rowEl;
+    groupOpen = true;
+  }
+
+  /**
+   * Moves this row's combatant into the chosen group, or out of every group for the empty value,
+   * and closes the picker.
+   * @param picked The chosen group document id, or `""` for no group.
+   * @example
+   * ```
+   * // private function; not part of the public API — invoked from the group picker
+   * pickGroup("group-1");
+   * ```
+   */
+  function pickGroup(picked: string): void {
+    ctx.combat.setGroup(row.doc.id, picked === "" ? null : picked);
+    groupOpen = false;
+    groupAnchor?.focus();
+  }
+
   const isHidden = $derived(row.doc.permissions.default === "none");
 
   // Every entry but Update writes to the combat, so the panel's busy flag (which includes the
@@ -101,8 +155,8 @@
   const menuItems = $derived(
     combatMenuItems(
       row,
-      { gm: can.edit, owner: mayRoll, isTurn },
-      { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove() },
+      { gm: can.edit, owner: mayRoll, isTurn, hasGroups: groupDocs.length > 0 },
+      { update: openSheet, clear: clearInitiative, reroll: rollOne, remove: () => void remove(), group: openGroupPicker },
     ).map((item): ContextMenuItem => {
       if (item.id === "update") return item;
       // The turn-holder's Remove explains itself; every other busy-disabled entry has no reason to give.
@@ -322,7 +376,7 @@
   }
 </script>
 
-<div class="row" class:turn={isTurn} class:defeated={engine.defeated} class:greyed={isHidden} class:compact class:grouped={row.group !== null} style:--group-color={row.group?.color ?? undefined} title={row.group?.name} aria-current={isTurn ? "true" : undefined} data-testid={"combat-tracker:row-" + row.doc.id} {...rowHandlers}>
+<div class="row" bind:this={rowEl} class:turn={isTurn} class:defeated={engine.defeated} class:greyed={isHidden} class:compact class:grouped={row.group !== null} style:--group-color={row.group?.color ?? undefined} title={row.group?.name} aria-current={isTurn ? "true" : undefined} data-testid={"combat-tracker:row-" + row.doc.id} {...rowHandlers}>
   {#if can.edit}
     <button type="button" class="drag-handle" disabled={frozen} aria-label={ctx.t("combatTracker.dragHandle")} onpointerdown={(e) => onDragStart(index, e)}><Icon svg={ICONS.grip} /></button>
   {/if}
@@ -400,6 +454,17 @@
   {#if menuItems.length > 0}
     <RowMenuButton getItems={() => menuItems} label={ctx.t("combatTracker.rowActions")} onOpen={(request) => onMenu(request)} />
   {/if}
+
+  <Popover anchor={groupAnchor} open={groupOpen && can.edit} onClose={() => (groupOpen = false)} label={ctx.t("combatTracker.group")}>
+    <Select
+      label={ctx.t("combatTracker.group")}
+      options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groupDocs.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name }))]}
+      value={engine.group ?? ""}
+      onchange={pickGroup}
+      testid={"combat-tracker:group-select-" + row.doc.id}
+    />
+  </Popover>
+
 </div>
 
 <style lang="scss">

@@ -8,6 +8,7 @@ import {
   ContributionRegistry,
   AssetResolver,
   type AssetChangedNotice,
+  type WireEvictionReason,
   ModuleRegistry,
   HookBus,
   KeybindingsController,
@@ -151,9 +152,14 @@ export interface WorldSessionOpts {
   modules: Module[];
   /** Diagnostics sink; defaults to the leveled console logger. */
   logger?: Logger;
-  /** Terminal eviction (this world or this account was deleted). The WsClient
-   *  has already stopped — the shell routes the user out of the world. */
-  onEvicted?: () => void;
+  /** Eviction (this world or this account was deleted, the account was signed out everywhere,
+   * or the membership or role in this world changed), or a `welcome` that seats this session
+   * with another role than it held (`reason` is then `role_changed`). The shell routes the
+   * user out of the world, or opens a new session when the role changed. For
+   * `role_changed`, `onIntentsLost` has already reported changes this session cannot carry
+   * over.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** Terminal join refusal: the server refused this session's join before its first `welcome`
    * (the world does not exist, or this user is not a member). The WsClient has already stopped
    * — the shell tells the user and routes them out of the world. */
@@ -448,6 +454,10 @@ export class WorldSession {
    * `enter()` that is still awaiting when `leave()` runs, or that starts afterwards, builds no
    * socket, subscription or store seed. */
   #left = false;
+  /** Set once a role change has been reported (by the `evicted` frame or by a Welcome with another
+   * role) and never cleared: this session is about to be replaced, so it sends no more saved-up
+   * changes, reports nothing further about them and ignores later Welcomes. */
+  #retired = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
   /** Edits and token moves waiting to be sent. An edit waits whenever the session is not synced:
@@ -1080,7 +1090,7 @@ export class WorldSession {
    * ```
    */
   #undoLostIntents(): void {
-    if (this.#sentWhenDropped.size === 0) return;
+    if (this.#retired || this.#sentWhenDropped.size === 0) return;
     const stillPending = new Set(this.#optimistic.pendingIntents());
     let lost = false;
     for (const id of this.#sentWhenDropped) {
@@ -1090,6 +1100,24 @@ export class WorldSession {
     }
     this.#sentWhenDropped.clear();
     if (lost) this.opts.onIntentsLost?.(false);
+  }
+
+  /** Reports the changes a replacement session cannot carry over, through `opts.onIntentsLost`:
+   * `false` for changes still waiting in the offline queue (never sent, so not saved), `true` for
+   * changes sent and not yet confirmed (the server may have saved them). Says nothing when there are none.
+   * Retires the session: it sends nothing more and reports nothing further about its changes.
+   * @example
+   * ```
+   * // called when this session is about to be replaced after a role change
+   * this.#reportUnsavedIntents();
+   * ```
+   */
+  #reportUnsavedIntents(): void {
+    this.#retired = true;
+    const queued = this.#queuedIntentIds();
+    const pending = this.#optimistic.pendingIntents();
+    if (pending.some((id) => queued.has(id))) this.opts.onIntentsLost?.(false);
+    if (pending.some((id) => !queued.has(id))) this.opts.onIntentsLost?.(true);
   }
 
   /** Replaces the screen's documents with the server's current state, after a resync whose replay
@@ -1124,7 +1152,7 @@ export class WorldSession {
         }
         const held = this.#heldEvents;
         this.#heldEvents = null;
-        if (this.#left) return;
+        if (this.#left || this.#retired) return;
         if (snapshot) {
           this.store.seedDocuments(snapshot.documents);
           this.#optimistic.seedDocuments(snapshot.documents);
@@ -1189,7 +1217,7 @@ export class WorldSession {
    * ```
    */
   #flushOfflineQueue(): void {
-    if (!this.#ws?.connected) return;
+    if (this.#retired || !this.#ws?.connected) return;
     this.#synced = true;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
@@ -1992,7 +2020,10 @@ export class WorldSession {
           }
         },
         onError: (e) => this.#logger.error("world session ws error", e),
-        onEvicted: () => this.opts.onEvicted?.(),
+        onEvicted: (reason) => {
+          if (reason === "role_changed") this.#reportUnsavedIntents();
+          this.opts.onEvicted?.(reason);
+        },
         onJoinRefused: (code) => this.opts.onJoinRefused?.(code),
         onAssetChanged: (msg) => {
           // Bump the resolver first so a notified panel re-resolves the new URL.
@@ -2198,6 +2229,15 @@ export class WorldSession {
    */
   async #onWelcome(w: WireWelcome): Promise<void> {
     try {
+      // A Welcome that seats this session with another role than it held (the role changed while
+      // the connection was down, or the `evicted` frame never arrived) is a role change: the
+      // screens, the modules and the documents this role may see belong to a new session.
+      if (this.#retired) return;
+      if (this.role !== null && this.role !== w.user_role) {
+        this.#reportUnsavedIntents();
+        this.opts.onEvicted?.("role_changed");
+        return;
+      }
       this.role = w.user_role;
       this.#worldGrants = w.world_default_grants;
       this.#requirements = w.capability_requirements;
