@@ -1,6 +1,6 @@
 //! These tests cover search, worlds and accounts in the SQLite repository.
 //!
-//! They check FTS index sync and search-result redaction/pagination, world capability requirements
+//! They check FTS index sync and search-result ranking, redaction, limits and doc-type filters, world capability requirements
 //! and enabled-module sets, admin/user-account setup, world creation/membership/permission-context
 //! resolution, and world export/import, including a round trip through a tar bundle.
 
