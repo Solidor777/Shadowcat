@@ -32,11 +32,12 @@ playing sound, a recently played list with replay, and the playlists list with l
   keep playing. A single sound always loops; a playlist follows its own mode, and its volume applies on top of
   each track's own volume for every track it plays. When another scene becomes active, every item on its list that is not
   playing starts, and an item that is playing keeps playing without starting over and takes the next scene's
-  volume. A change to the active scene's list is heard right away (an added item starts, a removed one
+  volume; one the GM paused resumes from where it stopped. A change to the active scene's list is heard right away (an added item starts, a removed one
   stops, a changed volume applies to that item only, so a live volume set with the Now slider on another item
   stays), also after an undo, an import or a module's write. While the session is paused together with its audio, a background that starts
   waits for the resume, and sounds the GM started or resumed by hand keep playing. A world plays at most 16 sounds at once and background sounds count: the ones that do
-  not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.- Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
+  not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.
+- Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
 - The GM's "Now" slider sends `set_gain` when released, like seek, and follows the stored

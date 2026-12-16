@@ -207,3 +207,30 @@ fn an_edit_keeps_the_live_volume_of_an_item_whose_volume_did_not_change() {
         "a scene switch takes the list volume"
     );
 }
+
+#[test]
+fn a_scene_switch_resumes_a_shared_item_the_gm_paused_and_an_edit_does_not() {
+    let list = [snd_item(9, 0.5)];
+    let mut state = sync(
+        &AudioStateEngine::default(),
+        &[],
+        &list,
+        &HashMap::new(),
+        0.0,
+        true,
+    )
+    .state;
+    state.playing[0].paused_at = Some(2.0);
+    let edited = sync(&state, &list, &list, &HashMap::new(), 5.0, false).state;
+    assert_eq!(
+        edited.playing[0].paused_at,
+        Some(2.0),
+        "an edit leaves it paused"
+    );
+    let switched = sync(&state, &list, &list, &HashMap::new(), 5.0, true).state;
+    assert_eq!(switched.playing[0].paused_at, None);
+    assert_eq!(
+        switched.playing[0].started_at, 3.0,
+        "it continues from where it stopped"
+    );
+}

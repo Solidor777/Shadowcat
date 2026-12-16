@@ -572,9 +572,10 @@ pub fn pause_all(state: &AudioStateEngine, now: f64) -> AudioStateEngine {
     next
 }
 
-/// `state` with every playing track that `previous` does not hold (by entry id) paused at `now`
-/// and marked `session_paused`, as `pause_all` does. Entries `previous` already holds are left as
-/// they are, so a sound the GM started or resumed by hand during the pause keeps playing.
+/// `state` with every playing track that `previous` does not play (by entry id) paused at `now`
+/// and marked `session_paused`, as `pause_all` does. Entries `previous` already plays are left as
+/// they are, so a sound the GM started or resumed by hand during the pause keeps playing; an entry
+/// `previous` holds paused but `state` plays is paused again.
 ///
 /// # Examples
 ///
@@ -592,7 +593,11 @@ pub fn pause_added(
 ) -> AudioStateEngine {
     let mut next = state.clone();
     for t in &mut next.playing {
-        if !previous.playing.iter().any(|p| p.id == t.id) {
+        if !previous
+            .playing
+            .iter()
+            .any(|p| p.id == t.id && p.paused_at.is_none())
+        {
             hold(t, now);
         }
     }

@@ -223,13 +223,20 @@
 
   // Sound names come from the world's asset list, fetched again when the list changes so a freshly
   // picked sound is named too.
-  // `assetNames` is `null` until a load succeeds; a failed load leaves it as it was, so a sound is
-  // never reported missing from a list that did not arrive.
+  // `assetNames` is `null` until a load succeeds. `askedFor` holds the sounds that were on the list
+  // when the load behind `assetNames` started: only those can be reported missing, so a sound added
+  // since (its load still running or failed) is never reported missing from a list that did not
+  // include it.
   let assetNames = $state<Record<string, string> | null>(null);
+  let askedFor = $state<ReadonlySet<string>>(new Set());
   $effect(() => {
     void backgroundAudio.length;
+    const asked = new Set(backgroundAudio.flatMap((i) => (i.kind === "sound" ? [i.asset] : [])));
     void listAssets(ctx.world).then(
-      (all) => (assetNames = Object.fromEntries(all.map((a) => [a.id, a.original_name]))),
+      (all) => {
+        assetNames = Object.fromEntries(all.map((a) => [a.id, a.original_name]));
+        askedFor = asked;
+      },
       () => undefined,
     );
   });
@@ -237,7 +244,7 @@
   /**
    * The name shown for a list item: the sound's file name or the playlist's name, or the translated
    * "missing" text when the asset or playlist no longer exists. A sound's name is empty until the
-   * asset list has loaded.
+   * asset list that includes it has loaded.
    * @param item The list item.
    * @returns The display name.
    * @example
@@ -248,8 +255,8 @@
    */
   function itemName(item: BackgroundAudioItem): string {
     subscribe();
-    if (item.kind === "sound" && assetNames === null) return "";
     const name = item.kind === "sound" ? assetNames?.[item.asset] : ctx.documents.get(item.playlist)?.name;
+    if (name === undefined && item.kind === "sound" && !askedFor.has(item.asset)) return "";
     return name ?? ctx.t("gameSettings.scene.backgroundAudioMissing");
   }
 

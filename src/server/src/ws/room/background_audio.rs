@@ -77,7 +77,6 @@ impl Room {
             repo,
             ctx,
             self,
-            self.world_id,
             &before.list,
             &list,
             active != before.active,

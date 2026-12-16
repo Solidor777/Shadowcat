@@ -774,3 +774,29 @@ fn the_cap_error_names_the_limit() {
         .to_string()
         .contains(&MAX_PLAYING_TRACKS.to_string()));
 }
+
+#[test]
+fn pause_added_holds_an_entry_that_plays_now_but_was_paused_before() {
+    let track = PlayingTrack {
+        id: Uuid::new_v4(),
+        playlist: None,
+        track_index: 0,
+        asset: Uuid::new_v4().to_string(),
+        channel: AudioChannel::Ambience,
+        gain: 1.0,
+        loop_: true,
+        started_at: 0.0,
+        paused_at: Some(2.0),
+        session_paused: false,
+        background_gain: Some(1.0),
+    };
+    let previous = AudioStateEngine {
+        playing: vec![track.clone()],
+        shuffle_seed: 0,
+    };
+    let mut resumed = previous.clone();
+    resumed.playing[0].paused_at = None;
+    let held = pause_added(&resumed, &previous, 5.0);
+    assert_eq!(held.playing[0].paused_at, Some(5.0));
+    assert!(held.playing[0].session_paused);
+}

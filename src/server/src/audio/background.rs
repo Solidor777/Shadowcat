@@ -7,7 +7,7 @@
 //! those entries: sounds and playlists the GM started by hand never carry it and keep playing.
 //! `sync` is the pure rule that turns the list before a change into the list after it: items
 //! that left the list stop; when the scene changed, every item with no entry starts and every item on
-//! both lists takes the new volume; when only the active scene's list was edited, items that joined
+//! both lists takes the new volume and resumes if the GM paused it; when only the active scene's list was edited, items that joined
 //! it start, items whose volume changed take it, and every other item is left as it is, so a live
 //! volume the GM set stays and an item that ended or was stopped by hand does not restart.
 //! `on_background_change` runs it when the active scene or the active scene's
@@ -73,7 +73,7 @@ pub struct Synced {
 /// removed. `scene_changed` says `after` is another scene's list. An item on `after` that has
 /// entries keeps them and takes the new volume (the item's volume times the track's own gain, for
 /// a playlist the track found by `source_track`) when `scene_changed` or when its volume differs
-/// from the one on `before`. An item on `after` that has no entries starts, in list order, when
+/// from the one on `before`; when `scene_changed` its paused entries resume. An item on `after` that has no entries starts, in list order, when
 /// `scene_changed` or when it was not on `before`: a single sound loops; a playlist starts as
 /// `AudioOp::Play` starts it, so a soundboard plays all its sounds, the ones that fit; every entry
 /// is on the ambience channel. `playlists` holds the playlists of
@@ -119,6 +119,9 @@ pub fn sync(
             if scene_changed || was.get(&key) != Some(&item.gain()) {
                 set_volume(&mut next, key, item.gain(), playlists);
             }
+            if scene_changed {
+                resume_item(&mut next, key, now);
+            }
         } else if scene_changed || !was.contains_key(&key) {
             skipped += start_item(&mut next, item, playlists, now);
         }
@@ -126,6 +129,21 @@ pub fn sync(
     Synced {
         state: next,
         skipped,
+    }
+}
+
+/// Resume every paused entry of the item `key` at `now`, shifting `started_at` forward by the time it
+/// was paused so it continues where it stopped (the `AudioOp::Resume` rule).
+fn resume_item(state: &mut AudioStateEngine, key: ItemKey, now: f64) {
+    for entry in state
+        .playing
+        .iter_mut()
+        .filter(|t| entry_key(t) == Some(key))
+    {
+        if let Some(paused_at) = entry.paused_at.take() {
+            entry.started_at += now - paused_at;
+            entry.session_paused = false;
+        }
     }
 }
 
@@ -276,8 +294,8 @@ async fn read_playlists(
 
 /// Commit `state` (the `audio-state` document's current body `current` replaced), pausing the
 /// entries `synced` added while the session is paused together with its audio so a background
-/// that starts is heard when the session resumes (entries already playing, sounds the GM started
-/// or resumed by hand among them, are left as they are), then tell the GMs when sounds were left out.
+/// that starts, or resumes on a scene switch, is heard when the session resumes (entries already
+/// playing, sounds the GM started or resumed by hand among them, are left as they are), then tell the GMs when sounds were left out.
 async fn commit_synced(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -310,12 +328,12 @@ pub(crate) async fn on_background_change(
     repo: &dyn Repository,
     ctx: &PermissionContext,
     room: &Room,
-    world_id: Uuid,
     before: &[BackgroundAudioItem],
     after: &[BackgroundAudioItem],
     scene_changed: bool,
     now: i64,
 ) {
+    let world_id = room.world_id;
     let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
         return;
     };

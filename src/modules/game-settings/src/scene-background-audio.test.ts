@@ -175,6 +175,39 @@ describe("scene background audio item names", () => {
   });
 });
 
+describe("scene background audio item names after an upload", () => {
+  const addSoundWhileTheListReloads = async (reload: () => Promise<never>) => {
+    const listing = vi.mocked(listAssets);
+    const first = [{ id: "snd1", original_name: "rain.ogg", content_type: "audio/ogg" }];
+    let reloading = false;
+    listing.mockImplementation(() => (reloading ? reload() : Promise.resolve(first as never)));
+    const scene = buildSceneDoc("w1", { backgroundAudio: [{ kind: "sound", asset: "snd1", gain: 1 }] }, "scene1");
+    const ws = buildWorldSettingsDoc("w1", { activeScene: "scene1" }, "ws1");
+    const documents = gmStoreWith(scene, ws);
+    const pickAsset = vi.fn().mockResolvedValue(["snd2"]);
+    render(GameSettingsPanel, {
+      context: setAppContextForTest({ role: "gm", world: "w1", documents, dispatchIntent: applying(documents), pickAsset: pickAsset as never }),
+    });
+    expect(await screen.findByText("rain.ogg")).toBeTruthy();
+    const loads = listing.mock.calls.length;
+    reloading = true;
+    await fireEvent.click(screen.getByRole("button", { name: "gameSettings.scene.backgroundAudioAddSound" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "gameSettings.scene.backgroundAudioRemove" })).toHaveLength(2));
+    await waitFor(() => expect(listing.mock.calls.length).toBeGreaterThan(loads));
+    listing.mockResolvedValue([{ id: "snd1", original_name: "rain.ogg", content_type: "audio/ogg" }] as never);
+  };
+
+  it("a sound just added does not read missing while the asset list is fetched again", async () => {
+    await addSoundWhileTheListReloads(() => new Promise(() => undefined));
+    expect(screen.queryByText("gameSettings.scene.backgroundAudioMissing")).toBeNull();
+  });
+
+  it("a sound just added does not read missing after that fetch failed", async () => {
+    await addSoundWhileTheListReloads(() => Promise.reject(new Error("offline")));
+    expect(screen.queryByText("gameSettings.scene.backgroundAudioMissing")).toBeNull();
+  });
+});
+
 describe("scene background audio heading", () => {
   it("the title is a level-4 heading, one level below the page's level-3 title", () => {
     const scene = buildSceneDoc("w1", {}, "scene1");
