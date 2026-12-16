@@ -169,6 +169,10 @@ export interface WorldSessionOpts {
    * never received them. `true` when the replay began later than asked, so the server may have
    * saved them; current state was reloaded and the user should check. */
   onIntentsLost?: (mayBeSaved: boolean) => void;
+  /** Called when a GM reset explored fog this player can see: the reset covers every user or this
+   * user, and the scene is in this player's store. Never fires for a GM. The shell tells the
+   * player; a headless caller may leave it unset. */
+  onExploredFogReset?: () => void;
   /** Called when an `audio_transport` op this connection sent was refused, with the server's
    * player-presentable reason (fire-and-forget frame — there is no correlated reply to
    * reject instead). The shell surfaces it as a toast. */
@@ -2002,6 +2006,14 @@ export class WorldSession {
           } else {
             this.memberProfiles.delete(p.user);
           }
+        },
+        onExploredFogReset: (msg) => {
+          // The broadcast reaches every connection; only a player whose own memory was cleared
+          // (the reset names no user, or names this user) and who can read the scene is told.
+          if (this.role !== "player") return;
+          if (msg.user !== null && msg.user !== this.opts.selfId) return;
+          if (!this.#optimistic.query("scene").some((s) => s.id === msg.scene)) return;
+          this.opts.onExploredFogReset?.();
         },
         onAudioError: (reason) => this.opts.onAudioError?.(reason),
         onConnectFailure: (n) => this.opts.onConnectFailure?.(n),

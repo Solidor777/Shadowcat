@@ -100,7 +100,7 @@ Every `ServerMsg` variant:
 | `presence` | Out-of-band: a member's live-connection count crossed zero (`user`, `online`); transitions only, the starting snapshot is `welcome.online_users` |
 | `member_profile` | Out-of-band: a member's roster row (`user`, `username`, `colour`, `pronouns`, `has_avatar`), sent when they change their colour, pronouns or avatar (to every world they are seated in) and when they are seated in a world (to that world's live connections). A client adds a member it has not listed and updates one it has; avatar bytes come from the avatar route |
 | `modules_changed` | Out-of-band, no payload: a GM changed the world's enabled-module set; every connection re-fetches the set and reconciles its loaded modules |
-| `explored_fog_reset` | Out-of-band: a GM reset explored fog (`scene`, optional `user`, optional `level`); the receiving connection re-evaluates its `"vision"` channel |
+| `explored_fog_reset` | Out-of-band: a GM reset explored fog (`scene`, optional `user`, optional `level`); the receiving connection re-evaluates its `"vision"` channel; a player whose own memory was cleared (no `user`, or their own) and who can read the scene is also shown a notice |
 | `scrolling_text` | Out-of-band: a region-triggered floating text over a token (`scene`, `token`, `text`, `gm_only`); a `gm_only` frame reaches GM connections only |
 | `door_toggle_error` | A `toggle_door` request was refused; carries `request_id` and a `message` that is one uniform wording for a non-GM caller |
 | `place_effect_error` | A `place_effect` request was refused; carries `request_id` and a `message` that is one uniform wording for a non-GM caller |

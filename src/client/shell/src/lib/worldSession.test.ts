@@ -3390,3 +3390,48 @@ test("connection failures before the first Welcome are forwarded with their runn
   await vi.waitFor(() => expect(counts.slice(0, 2)).toEqual([1, 2]), { timeout: 5000 });
   session.leave();
 });
+
+describe("onExploredFogReset", () => {
+  /** Enters a world as `role`, seeds scene "s0" into the optimistic view, and returns the session, the frame pusher and the callback spy. */
+  async function fogHarness(role: "gm" | "player") {
+    const { connect, push } = pushConnect([]);
+    const onExploredFogReset = vi.fn();
+    const session = new WorldSession({ selfId: "MOCK_USER_A", connect, modules: [coreUiStub], logger: silentLogger, onExploredFogReset });
+    await session.enter("w1");
+    push({ ...welcomeFrame, user_role: role });
+    await vi.waitFor(() => expect(session.role).toBe(role));
+    session.dispatchIntent([{ op: "create", doc: buildSceneDoc("w1", {}, "s0") }]);
+    const frame = (scene: string, user: string | null) =>
+      push({ type: "explored_fog_reset", scene, user, level: null });
+    return { frame, onExploredFogReset };
+  }
+
+  test("a player is told when the reset covers everyone or themselves", async () => {
+    const h = await fogHarness("player");
+    h.frame("s0", null);
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+    h.frame("s0", "MOCK_USER_A");
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(2));
+  });
+
+  test("a player is not told about another user's reset", async () => {
+    const h = await fogHarness("player");
+    h.frame("s0", "MOCK_USER_B");
+    h.frame("s0", null); // sentinel: processed after the ignored frame
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+  });
+
+  test("a player is not told about a scene they cannot read", async () => {
+    const h = await fogHarness("player");
+    h.frame("unknown-scene", null);
+    h.frame("s0", null); // sentinel
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+  });
+
+  test("a GM is not told", async () => {
+    const h = await fogHarness("gm");
+    h.frame("s0", null);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.onExploredFogReset).not.toHaveBeenCalled();
+  });
+});
