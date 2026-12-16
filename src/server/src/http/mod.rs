@@ -8,6 +8,7 @@ pub mod assets;
 pub mod backups;
 pub mod compression;
 pub mod conn_serve;
+pub mod detach;
 pub mod embed;
 pub mod error;
 pub mod module_routes;
@@ -426,6 +427,10 @@ pub async fn router(state: AppState) -> Router {
         .layer(CompressionLayer::new().compress_when(compression::AssetAndWsSafePredicate::new()))
         .layer(security_headers)
         .layer(hsts_header)
+        // Outside the session layer: the session is saved as part of the detached request.
+        .layer(axum::middleware::from_fn(
+            detach::run_mutations_to_completion,
+        ))
         .layer(
             // Last layer = outermost. Request id is stamped first, the trace span
             // wraps everything (including sessions and the gate), then the id is

@@ -460,6 +460,8 @@ A server admin can move one world between servers as a single `.tar` file under 
 
 The file holds everything in the world, including hidden notes and secrets, so keep it as private as a backup. An imported world keeps its id, so the server refuses a file whose world still exists here: delete that world first, or import on a server that does not have it. An export or import that fails shows the server's reason on the same screen and changes nothing: no world is created, no staged asset file stays, and no asset folder is left for a world that does not exist. The server keeps the uploaded file in its trash until the retention time passes (see Trash below), so the trash holds a copy of everything in it.
 
+Work the server starts from a request, such as a world import or a backup, goes on to its end when the browser page is closed once the server has received the whole request; a failure after that is written to the server log.
+
 ### Trash
 
 Every file or folder the server deletes (a deleted asset or world, an upload that
