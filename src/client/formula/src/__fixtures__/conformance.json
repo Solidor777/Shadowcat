@@ -76,6 +76,21 @@
       "expect": -3
     },
     {
+      "name": "round tie one half",
+      "source": "round(0.5)",
+      "expect": 1
+    },
+    {
+      "name": "round tie negative one half",
+      "source": "round(-0.5)",
+      "expect": -1
+    },
+    {
+      "name": "round tie -1.5",
+      "source": "round(-1.5)",
+      "expect": -2
+    },
+    {
       "name": "round tie positive",
       "source": "round(2.5)",
       "expect": 3

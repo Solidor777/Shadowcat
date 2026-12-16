@@ -376,9 +376,8 @@ pub enum FnName {
     /// Round toward positive infinity.
     Ceil,
     /// Round to nearest, a half going away from zero. `/` keeps its fraction inside
-    /// `floor`/`ceil`/`round` (and is exact, not a float); the tie rule differs from
-    /// `crate::formula`, which rounds ties toward +∞ like JavaScript, and the two
-    /// implementations share no code.
+    /// `floor`/`ceil`/`round` (and is exact, not a float). `crate::formula` takes a half
+    /// away from zero too; the two implementations share no code.
     Round,
     /// Absolute value.
     Abs,

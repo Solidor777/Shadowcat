@@ -1,10 +1,11 @@
 //! This module evaluates an `Expr` by structural recursion.
 //!
-//! It is the twin of the client package's `evaluate` module. Operands evaluate left-to-right and
-//! the FIRST error wins; `/` is float division, `%` is truncated remainder, and `round` takes a half away
-//! from zero. Every numeric literal, arithmetic result and resolved reference passes `finite`, so no `Ok`
-//! is infinity or NaN. For an `Expr` that `parse` produced the recursion depth is bounded by
-//! `MAX_AST_NODES` (one frame per node on a left-deep chain), not `MAX_PARSE_DEPTH`.
+//! It is the twin of the client package's `evaluate` module. Operands evaluate left-to-right
+//! and the FIRST error wins; `/` is float division, `%` is truncated remainder, and `round`
+//! takes a half away from zero. Every numeric literal, arithmetic result and resolved
+//! reference passes `finite`, so no `Ok` is infinity or NaN. For an `Expr` that `parse`
+//! produced the recursion depth is bounded by `MAX_AST_NODES` (one frame per node on a
+//! left-deep chain), not `MAX_PARSE_DEPTH`.
 
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
