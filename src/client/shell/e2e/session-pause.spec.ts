@@ -2,7 +2,7 @@ import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickScene, dragScene } from "./stage-gestures";
 import { latchTextSeen } from "./transient-latch";
-import { pickDropdown } from "./dropdown-support";
+import { pickDropdown, pickInviteRole } from "./dropdown-support";
 
 /**
  * Close the floating actor sheet `sheet` through its group's Close action.
@@ -68,7 +68,7 @@ test("a paused session freezes a player's token and combat controls, keeps chat,
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -247,7 +247,7 @@ test("at 768 by 1024 the banner shows the whole note inside the viewport, over a
   await expect(stageHost(gm)).toHaveAttribute("data-render-ready", "true", { timeout: 30_000 });
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

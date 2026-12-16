@@ -1,7 +1,7 @@
 import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
 import { buildSilentWav } from "../e2e-support/wav";
 import { latchAttributeMax } from "./attribute-latch";
-import { pickDropdown } from "./dropdown-support";
+import { pickDropdown, pickInviteRole } from "./dropdown-support";
 
 /** The short silent WAV the upload tests use: PCM16, mono, 8kHz, about 0.2s — small enough to keep
  * the upload fast, long enough for `symphonia`'s WAV decoder to report a non-zero `duration_ms`, which
@@ -31,7 +31,7 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

@@ -2,7 +2,7 @@ import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
-import { pickDropdown, expectDropdownValue } from "./dropdown-support";
+import { pickDropdown, expectDropdownValue, pickInviteRole } from "./dropdown-support";
 
 // Multi-level authoring, viewing and teleport e2e: a GM authors two floors on the world's
 // single (default, unnamed) scene via LevelsEditor, places a player-owned token on the lower
@@ -165,7 +165,7 @@ test("levels: two floors, per-floor token scoping, and a Teleport region trigger
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

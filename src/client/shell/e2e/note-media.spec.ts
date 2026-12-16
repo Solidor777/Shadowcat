@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { randomUuid } from "@shadowcat/core";
 import { fileURLToPath } from "node:url";
-import { test, expect, login, openPanel } from "./fixtures";
+import { test, expect, closeSheet, login, openPanel } from "./fixtures";
 import { pickDropdown } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 
@@ -233,6 +233,9 @@ test("note media: image, PDF and video pages render, a deleted asset shows the p
     asset_id: idOf("second.png"),
   });
   await expect(poster.getByTestId("note-media").locator("img")).toHaveAttribute("src", new RegExp(idOf("second.png")));
+  // The sheet floats over the create form's Kind control and its resize edge crosses the control's centre;
+  // closing it, as a user would, clears the control.
+  await closeSheet(poster);
 
   // The create form makes an image page: the Image kind opens the picker and the choice is stored.
   await pickDropdown(page.getByTestId("notes-kind"), "image");

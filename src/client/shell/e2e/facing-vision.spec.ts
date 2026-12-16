@@ -1,5 +1,5 @@
 import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
-import { pickDropdown } from "./dropdown-support";
+import { pickDropdown, pickInviteRole } from "./dropdown-support";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, frameStage } from "./stage-gestures";
 
@@ -72,7 +72,7 @@ test("a player turning a facing-limited token moves the lit region to the side i
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

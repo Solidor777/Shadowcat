@@ -1,4 +1,4 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Whether a dropdown trigger is the native `<select>` the app dropdown falls back to for long lists.
@@ -45,6 +45,24 @@ export async function pickDropdown(trigger: Locator, choice: string | DropdownLa
       ? trigger.page().locator(`[role="listbox"] [role="option"][data-value="${choice}"]`)
       : options.filter({ hasText: choice.label });
   await option.first().click();
+}
+
+/**
+ * Picks the world role for the next invite in the invite form. The members list and the add-member
+ * form carry role dropdowns of their own, so the lookup is limited to the form with the
+ * "Create invite" button.
+ * @param scope - The page or panel showing the invite form.
+ * @param role - The visible text of the role option, such as "player".
+ * @example
+ * ```
+ * import type { Page } from "@playwright/test";
+ * declare const page: Page;
+ * await pickInviteRole(page, "player");
+ * ```
+ */
+export async function pickInviteRole(scope: Page | Locator, role: string): Promise<void> {
+  const form = scope.locator("form", { has: scope.getByRole("button", { name: "Create invite" }) });
+  await pickDropdown(form.getByLabel(/^Role(: .*)?$/), { label: role });
 }
 
 /**

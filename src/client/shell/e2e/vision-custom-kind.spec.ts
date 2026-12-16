@@ -1,7 +1,7 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext, openPanel } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { clickScene } from "./stage-gestures";
-import { pickDropdown, countDropdownOption } from "./dropdown-support";
+import { pickDropdown, countDropdownOption, pickInviteRole } from "./dropdown-support";
 
 /**
  * Close the floating actor sheet `sheet` through its group's Close action.
@@ -80,7 +80,7 @@ test("a module-registered custom vision kind paints the player's lighting frame 
 
   await togglePanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

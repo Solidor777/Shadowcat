@@ -2,7 +2,7 @@ import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
 import type { ScenePoint as Point } from "./stage-gestures";
-import { pickDropdown } from "./dropdown-support";
+import { pickDropdown, pickInviteRole } from "./dropdown-support";
 
 // Multi-destination portal e2e: a GM authors a `portal_choice` region with two same-scene
 // destinations, hands a token to a player, and the player walks it into the region. The
@@ -78,7 +78,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
@@ -86,7 +86,7 @@ test("portal choice: the owner picks a destination, a decline stays put, and the
   // A second player who does not own the token: the chooser must never reach this account.
   const bystanderName = `bystander-${test.info().workerIndex}-${Date.now().toString(36)}`;
   await createAccount(gm, bystanderName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const bystanderCode = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(bystanderCode.length).toBeGreaterThan(0);

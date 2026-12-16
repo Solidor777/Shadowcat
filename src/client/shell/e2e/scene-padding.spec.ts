@@ -1,7 +1,7 @@
 import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
 import type { Page, Locator } from "@playwright/test";
 import { activateTool, clickAt, dragAt, frameStage } from "./stage-gestures";
-import { pickDropdown } from "./dropdown-support";
+import { pickDropdown, pickInviteRole } from "./dropdown-support";
 
 // A 1×1 PNG used as token art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -88,7 +88,7 @@ test("a player's routed move can leave a token placed at negative coordinates in
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

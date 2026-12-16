@@ -1,5 +1,5 @@
 import { test, expect, mainButton, login, createAccount, openPanel, DUAL_SESSION_TIMEOUT_MS, newE2EContext } from "./fixtures";
-import { pickDropdown } from "./dropdown-support";
+import { pickInviteRole } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 
 function stageHost(page: Page) {
@@ -34,7 +34,7 @@ test("profile: a player's pronouns and avatar show live on the GM's roster", asy
 
   await openPanel(gm, "settings:panel");
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

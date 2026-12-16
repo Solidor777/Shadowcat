@@ -1,5 +1,5 @@
 import { test, expect, login, openPanel, createAccount, newE2EContext, DUAL_SESSION_TIMEOUT_MS, type WorkerAccount } from "./fixtures";
-import { pickDropdown } from "./dropdown-support";
+import { pickInviteRole } from "./dropdown-support";
 import type { Page } from "@playwright/test";
 import { walkProfile } from "../e2e-support/ux-walk/profiles";
 
@@ -281,7 +281,7 @@ test("a player's first layout shows chat with no Options or Inspector tab, and t
   await enterFreshWorld(page, "Options Layout Player World", account);
   await openPanel(page, "settings:panel");
   await createAccount(page, playerName, playerPassword);
-  await pickDropdown(page.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(page, "player");
   await page.getByRole("button", { name: "Create invite" }).first().click();
   const code = await page.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

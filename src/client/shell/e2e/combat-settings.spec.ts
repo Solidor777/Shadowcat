@@ -2,7 +2,7 @@ import { test, expect, mainButton, login, createAccount, DUAL_SESSION_TIMEOUT_MS
 import type { Page } from "@playwright/test";
 import { canvasPoint, clickAt, dblclickAt, dragAt, sceneOrigin, frameStage } from "./stage-gestures";
 import type { ScenePoint } from "./stage-gestures";
-import { pickDropdown, expectDropdownValue } from "./dropdown-support";
+import { pickDropdown, expectDropdownValue, pickInviteRole } from "./dropdown-support";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -157,7 +157,7 @@ test("the resource registry and combat chain editors drive a real movement-budge
   await gm.getByTestId("launcher-trigger").click();
   await gm.getByTestId("launcher-item-settings:panel").click();
   await createAccount(gm, playerName, playerPassword);
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);

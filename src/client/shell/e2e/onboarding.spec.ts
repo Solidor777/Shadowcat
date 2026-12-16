@@ -1,5 +1,5 @@
 import { test, expect, mainButton, login, createAccount, openPanel, newE2EContext, DUAL_SESSION_TIMEOUT_MS } from "./fixtures";
-import { pickDropdown } from "./dropdown-support";
+import { pickInviteRole } from "./dropdown-support";
 import type { Browser, Page } from "@playwright/test";
 import { COVER_PROFILES, CARDS, profileOptions, addTwoFloors, withHeldNotice, coveredControls, tourStepCover } from "./cover-support";
 
@@ -335,7 +335,7 @@ test("an invited player is offered a tour and replays the chat tour from setting
   await login(gm, gmName, MEMBER_PASSWORD);
   await createAndEnterWorld(gm, worldName);
   await openPanel(gm, "settings:panel");
-  await pickDropdown(gm.getByLabel(/^Role(: .*)?$/), { label: "player" });
+  await pickInviteRole(gm, "player");
   await mainButton(gm, "Create invite").click();
   const code = await gm.getByLabel("Code", { exact: true }).inputValue();
   expect(code.length).toBeGreaterThan(0);
