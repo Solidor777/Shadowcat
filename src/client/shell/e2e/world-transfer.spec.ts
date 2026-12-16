@@ -4,7 +4,8 @@ import { test, expect, login, openPanel, openSettingsCategory, type WorkerAccoun
 // delete comes first because an imported world keeps its id and the server refuses a file whose
 // world is still there. Import needs an open world to host the settings screen, so a second world
 // is created for it. The same file is then imported a second time, which the server refuses because
-// the world is back; that second attempt only happens when the file field accepts the same file again.
+// the world is back. The file field must be empty after an import: only then does a browser fire a
+// change event when the same file is chosen again.
 
 // A 1×1 PNG used as the actor's art (same fixture the stage suite uses).
 const PNG_1X1 = Buffer.from(
@@ -106,6 +107,7 @@ test("a world exported from the settings, deleted and imported again opens with 
   await openServerSettings(page);
   await page.getByTestId("world-import-input").setInputFiles(bundle);
   await expect(page.getByText("World imported.").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("world-import-input")).toHaveValue("");
 
   // The same file again: the world is back, so the server refuses it and the screen says so.
   await page.getByTestId("world-import-input").setInputFiles(bundle);

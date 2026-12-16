@@ -473,6 +473,7 @@ pub struct WorldExportData {
 ///     settings: Vec::new(),
 ///     staged_assets: Vec::new(),
 ///     staged_siblings: Vec::new(),
+///     created_asset_dir: false,
 /// };
 /// assert!(data.staged_assets.is_empty());
 /// ```
@@ -511,6 +512,9 @@ pub struct WorldImportData {
     /// canonical. A missing `.orig` for a row that claims
     /// `original_retained` clears that flag at import.
     pub staged_siblings: Vec<StagedSibling>,
+    /// True when extraction created the world's asset folder (it did not exist before), so a
+    /// refused import may remove it again once it is empty.
+    pub created_asset_dir: bool,
 }
 
 /// The outcome of a successful `SqliteRepository::import_world` call. Rows

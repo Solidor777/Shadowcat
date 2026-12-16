@@ -1387,6 +1387,7 @@ async fn import_world_nulls_owner_when_username_unresolvable() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let summary = target
         .import_world(import_data, &test_trash())
@@ -1433,6 +1434,7 @@ async fn import_world_rejects_world_id_collision_before_writing_any_row() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = r
@@ -1502,6 +1504,7 @@ async fn import_world_rejects_duplicate_singleton_document_before_writing_any_ro
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -1559,6 +1562,7 @@ async fn import_world_drops_fog_row_when_username_unresolvable() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let summary = target
         .import_world(import_data, &test_trash())
@@ -1655,6 +1659,7 @@ async fn import_world_inserts_world_invites_row() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     target
         .import_world(import_data, &test_trash())
@@ -1729,6 +1734,7 @@ async fn import_world_rejects_document_with_unclassifiable_property_override() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -1808,6 +1814,7 @@ async fn import_world_rejects_a_document_with_a_non_v4_v7_id() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -2043,6 +2050,7 @@ fn placement_import_data(
         settings: vec![],
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     }
 }
 
@@ -2444,6 +2452,7 @@ fn import_data_with_settings(
         settings,
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     }
 }
 
@@ -2836,6 +2845,7 @@ async fn import_world_trashes_finalized_and_staged_files_when_a_rename_fails() {
             (last_id, last_staged.clone()),
         ],
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let trash_dir = tempfile::tempdir().unwrap();
     let trash = crate::trash::Trash::new(

@@ -110,6 +110,7 @@ async fn bundle_export_import_carries_playlists_and_the_audio_state_singleton() 
         settings: export.settings,
         staged_assets: vec![],
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     target
         .import_world(import_data, &test_trash())

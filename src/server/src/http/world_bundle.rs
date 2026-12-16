@@ -31,11 +31,10 @@ use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::auth::session::AdminUser;
-use crate::data::repository::Repository;
 use crate::data::world_bundle::ImportSummary;
 use crate::http::error::AppError;
 use crate::http::AppState;
-use crate::world_bundle::{read_bundle, write_bundle, WorldBundleError};
+use crate::world_bundle::{discard_import_staging, read_bundle, write_bundle, WorldBundleError};
 
 /// Bounds the export channel's in-flight chunk count — memory usage during
 /// export is this times `write_bundle`'s internal write-call size (a few
@@ -450,7 +449,11 @@ pub async fn import_world(
         }
     };
 
-    let world_id = import_data.manifest.world_id;
+    let world_dir = state
+        .config
+        .assets_path()
+        .join(import_data.manifest.world_id.to_string());
+    let created_asset_dir = import_data.created_asset_dir;
     let staged: Vec<std::path::PathBuf> = import_data
         .staged_assets
         .iter()
@@ -460,7 +463,13 @@ pub async fn import_world(
     let summary = match state.repo.import_world(import_data, &state.trash).await {
         Ok(summary) => summary,
         Err(e) => {
-            discard_refused_import(&state, world_id, &staged).await;
+            // The same rule as a refused read: staged files go, the folder only if this import
+            // made it and it is empty. Run on the blocking pool: a trash move may copy a file.
+            let trash = state.trash.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                discard_import_staging(&trash, &staged, &world_dir, created_asset_dir)
+            })
+            .await;
             return Err(e.into());
         }
     };
@@ -472,27 +481,6 @@ pub async fn import_world(
         state.trash.clone(),
     );
     Ok(Json(summary))
-}
-
-/// Moves the files a refused import staged into the trash, then the world's asset folder when it
-/// is empty and no such world exists. A folder of an existing world is never touched.
-async fn discard_refused_import(state: &AppState, world_id: Uuid, staged: &[std::path::PathBuf]) {
-    for path in staged {
-        if let Err(e) = state.trash.discard(path).await {
-            tracing::warn!(error = %e, "a staged import file could not be moved to the trash");
-        }
-    }
-    let world_dir = state.config.assets_path().join(world_id.to_string());
-    let world_exists = !matches!(state.repo.get_world(world_id).await, Ok(None));
-    let dir_is_empty = match tokio::fs::read_dir(&world_dir).await {
-        Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
-        Err(_) => false,
-    };
-    if !world_exists && dir_is_empty {
-        if let Err(e) = state.trash.discard(&world_dir).await {
-            tracing::warn!(error = %e, "an empty import asset folder could not be moved to the trash");
-        }
-    }
 }
 
 #[cfg(test)]

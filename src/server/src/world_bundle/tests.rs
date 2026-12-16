@@ -591,3 +591,107 @@ fn test_trash() -> crate::trash::Trash {
         crate::trash::TrashRetention::Disabled,
     )
 }
+
+/// A bundle cut short part way through an asset leaves nothing behind in a world folder that
+/// already existed: no partly written staged file, and a file another user put there stays.
+#[test]
+fn read_bundle_of_a_cut_short_bundle_leaves_only_the_files_that_were_there() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = crate::test_ids::test_uuid(91);
+    let asset_id = crate::test_ids::test_uuid(891);
+    let mut row_counts = std::collections::BTreeMap::new();
+    row_counts.insert("documents".to_string(), 0);
+    let manifest = crate::data::world_bundle::BundleManifest {
+        schema_version: BUNDLE_SCHEMA_VERSION,
+        world_id: world,
+        world_name: "Cut".to_string(),
+        world_seq: 0,
+        world_created_at: 0,
+        world_updated_at: 0,
+        exported_at_unix_ms: 0,
+        row_counts,
+    };
+    let mut builder = tar::Builder::new(Vec::new());
+    append_bytes(
+        &mut builder,
+        "manifest.json",
+        &serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    append_bytes(&mut builder, &format!("assets/{asset_id}"), &[7u8; 2000]).unwrap();
+    let mut bytes = builder.into_inner().unwrap();
+    // The manifest entry takes 1024 bytes; the cut lands inside the asset body.
+    bytes.truncate(1024 + 512 + 100);
+    let tar_path = tmp.path().join("cut.tar");
+    std::fs::write(&tar_path, bytes).unwrap();
+
+    let assets = tempfile::tempdir().unwrap();
+    let world_dir = assets.path().join(world.to_string());
+    std::fs::create_dir_all(&world_dir).unwrap();
+    std::fs::write(world_dir.join("other-file"), b"KEEP").unwrap();
+    let trash_dir = tempfile::tempdir().unwrap();
+    let trash = crate::trash::Trash::new(
+        trash_dir.path().join("trash"),
+        crate::trash::TrashRetention::default(),
+    );
+
+    let err = read_bundle(&tar_path, assets.path(), &trash).unwrap_err();
+    assert!(
+        matches!(&err, WorldBundleError::Malformed(m) if m.contains("damaged or cut short")),
+        "{err:?}"
+    );
+    let left: Vec<String> = std::fs::read_dir(&world_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, vec!["other-file".to_string()]);
+}
+
+/// The folder an import made is trashed only when it is empty: a file another user put there
+/// since stays, and so does the folder.
+#[test]
+fn discard_import_staging_keeps_a_folder_that_is_no_longer_empty() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("world");
+    std::fs::create_dir_all(&dir).unwrap();
+    let staged = dir.join("a.import-tmp");
+    std::fs::write(&staged, b"STAGED").unwrap();
+    std::fs::write(dir.join("other-file"), b"KEEP").unwrap();
+    let trash_dir = tempfile::tempdir().unwrap();
+    let trash = crate::trash::Trash::new(
+        trash_dir.path().join("trash"),
+        crate::trash::TrashRetention::default(),
+    );
+
+    discard_import_staging(&trash, &[staged.clone()], &dir, true);
+
+    assert!(!staged.exists());
+    assert!(dir.join("other-file").exists());
+}
+
+/// A read that fails part way through an entry is the archive's fault, and the partly written
+/// staged file is already on the cleanup list.
+#[test]
+fn stage_entry_lists_a_partly_written_file_and_blames_a_failed_read_on_the_archive() {
+    /// Yields a few bytes, then fails like a damaged archive.
+    struct Failing(bool);
+    impl Read for Failing {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 {
+                return Err(std::io::Error::other("damaged"));
+            }
+            self.0 = true;
+            buf[..4].copy_from_slice(b"PART");
+            Ok(4)
+        }
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let staged = tmp.path().join("a.import-tmp");
+    let mut staged_files = Vec::new();
+
+    let err = stage_entry(&mut Failing(false), &staged, &mut staged_files).unwrap_err();
+
+    assert!(matches!(err, WorldBundleError::Malformed(_)), "{err:?}");
+    assert_eq!(std::fs::read(&staged).unwrap(), b"PART");
+    assert_eq!(staged_files, vec![staged]);
+}

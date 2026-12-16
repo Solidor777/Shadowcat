@@ -866,6 +866,30 @@ async fn import_of_a_file_that_is_not_an_archive_is_a_plain_bad_request() {
     );
 }
 
+/// A world file cut short after its first entry is the uploader's mistake: a 400 that says the
+/// file is damaged, not a 500.
+#[tokio::test]
+async fn import_of_a_cut_short_archive_is_a_plain_bad_request() {
+    let server = server_with_user("admin-cut", "pw-admin-cut", ServerRole::Admin).await;
+    server
+        .post("/api/login")
+        .json(&serde_json::json!({"username": "admin-cut", "password": "pw-admin-cut"}))
+        .await
+        .assert_status_success();
+
+    // The manifest entry takes 1024 bytes (header and padded body); the cut lands inside the
+    // asset entry's body.
+    let mut bytes = bundle_with_one_asset(Uuid::new_v4(), true);
+    bytes.truncate(1024 + 512 + 2);
+    let res = post_import(&server, bytes).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+    assert!(
+        res.text().contains("damaged or cut short"),
+        "body: {}",
+        res.text()
+    );
+}
+
 /// Regression coverage for `export_world` actually acquiring
 /// `state.write_barrier`'s read side (not just holding SOME lock — a
 /// future edit that accidentally dropped the guard early would compile
