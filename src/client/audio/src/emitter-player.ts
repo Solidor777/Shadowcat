@@ -125,9 +125,9 @@ export class EmitterPlayer {
       this.#muffled = emitter.muffled;
     }
     const now = this.#context.currentTime;
-    // Clamped: the server validates only finiteness (`0..=1` is a convention, not enforced),
-    // and a negative value THROWS against a real `AudioParam`.
-    const gain = Math.max(0, Math.min(1, emitter.gain));
+    // Held at 0 or above: a negative value THROWS against a real `AudioParam`. The engine has
+    // already held the volume to 0..1 and applied the loudness correction on top.
+    const gain = Math.max(0, emitter.gain);
     this.#gain.gain.setTargetAtTime(gain, now, AUDIBILITY_RAMP_TAU_SECS);
     this.#panner.pan.setTargetAtTime(spatialOverride ? emitter.pan : 0, now, AUDIBILITY_RAMP_TAU_SECS);
   }

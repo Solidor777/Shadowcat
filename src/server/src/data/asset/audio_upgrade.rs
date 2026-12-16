@@ -13,9 +13,11 @@
 //! the asset's row, after the files are in place, so one that stops half way runs again. An asset
 //! that cannot be converted keeps its files and is logged.
 //!
-//! The sweep bumps no asset version and broadcasts nothing: the derivative's `ETag` is derived from the served file's length,
+//! The sweep bumps no asset version: the derivative's `ETag` is derived from the served file's length,
 //! modification time and head bytes, so a rewritten sibling is a new validator for every cache
-//! without a version change.
+//! without a version change. The one thing it announces is a stored loudness correction, through the
+//! `LoudnessNotice` its caller passes, so connected clients drop the metadata they cached before the
+//! measurement.
 
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
@@ -29,6 +31,10 @@ use uuid::Uuid;
 use super::process::audio::upgrade::{self, Applied, Kind, Plan, Rename};
 use crate::data::sqlite::SqliteRepository;
 use crate::trash::Trash;
+
+/// Called with `(world id, asset id, asset version)` each time the sweep stores an asset's loudness
+/// correction, so the server can tell the world's connected clients.
+pub type LoudnessNotice = Arc<dyn Fn(Uuid, Uuid, i64) + Send + Sync>;
 
 /// What one pass of the sweep did.
 ///
@@ -115,7 +121,7 @@ pub async fn upgrade_audio_derivatives(
     barrier: &RwLock<()>,
     trash: &Trash,
 ) -> UpgradeReport {
-    upgrade_with(repo, assets_dir, barrier, upgrade::rename_file, trash).await
+    upgrade_with(repo, assets_dir, barrier, upgrade::rename_file, trash, None).await
 }
 
 /// `upgrade_audio_derivatives` with the rename each swap performs, so a test can fail one.
@@ -125,6 +131,7 @@ pub(crate) async fn upgrade_with(
     barrier: &RwLock<()>,
     rename: Rename,
     trash: &Trash,
+    notice: Option<&LoudnessNotice>,
 ) -> UpgradeReport {
     let mut report = UpgradeReport::default();
     let assets = match repo.list_transcoded_audio_assets().await {
@@ -168,14 +175,24 @@ pub(crate) async fn upgrade_with(
         }
         Err(e) => tracing::warn!(error = %e, "audio conversion: listing assets failed"),
     }
-    measure_loudness(repo, assets_dir).await;
+    measure_loudness(repo, assets_dir, barrier, notice).await;
     report
 }
 
 /// Measures the loudness correction of every audio asset that has none and stores it. Runs last, so
 /// audio converted earlier in the pass is measured too. Audio that cannot be decoded keeps no
 /// correction and is tried again by the next pass.
-async fn measure_loudness(repo: &SqliteRepository, assets_dir: &Path) {
+///
+/// The version read under the write barrier names the bytes that are measured: no replace is half
+/// done while the barrier's write side is held. The correction is stored only while the asset is
+/// still at that version, so a replace that landed during the measurement keeps its own (not yet
+/// measured) state, and `notice` is called for each correction stored.
+async fn measure_loudness(
+    repo: &SqliteRepository,
+    assets_dir: &Path,
+    barrier: &RwLock<()>,
+    notice: Option<&LoudnessNotice>,
+) {
     let assets = match repo.list_unmeasured_audio_assets().await {
         Ok(a) => a,
         Err(e) => {
@@ -184,17 +201,34 @@ async fn measure_loudness(repo: &SqliteRepository, assets_dir: &Path) {
         }
     };
     for (id, storage_key) in assets {
+        let (world, version) = {
+            let _file_ops = barrier.write().await;
+            match repo.get_asset(id).await {
+                Ok(Some(asset)) => (asset.world_id, asset.version),
+                Ok(None) => continue,
+                Err(error) => {
+                    tracing::warn!(%id, %error, "audio loudness: reading the asset failed");
+                    continue;
+                }
+            }
+        };
         let canonical = assets_dir.join(storage_key);
         let measured = tokio::task::spawn_blocking(move || {
             super::process::audio::measure_loudness_gain_db(&canonical)
         })
         .await;
         match measured {
-            Ok(Ok(gain_db)) => {
-                if let Err(error) = repo.set_audio_loudness(id, gain_db).await {
+            Ok(Ok(gain_db)) => match repo.set_audio_loudness(id, version, gain_db).await {
+                Ok(true) => {
+                    if let Some(notice) = notice {
+                        notice(world, id, version);
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => {
                     tracing::warn!(%id, %error, "audio loudness: storing the correction failed");
                 }
-            }
+            },
             Ok(Err(error)) => {
                 tracing::warn!(%id, %error, "audio loudness: the audio cannot be measured");
             }
@@ -337,7 +371,8 @@ async fn upgrade_one(
 }
 
 /// Starts `upgrade_audio_derivatives` as a detached task, for the server to call once its
-/// listener is bound. The task ends when the pass does.
+/// listener is bound. The task ends when the pass does. `notice` is called for each loudness
+/// correction the pass stores.
 ///
 /// # Examples
 ///
@@ -351,7 +386,8 @@ async fn upgrade_one(
 /// let repo = Arc::new(SqliteRepository::connect("sqlite::memory:").await.unwrap());
 /// let barrier = Arc::new(tokio::sync::RwLock::new(()));
 /// let trash = Arc::new(Trash::new(std::env::temp_dir().join("trash"), TrashRetention::Disabled));
-/// let report = spawn_audio_upgrade(repo, std::env::temp_dir(), barrier, trash).await.unwrap();
+/// let notice: shadowcat::data::asset::audio_upgrade::LoudnessNotice = Arc::new(|_world, _asset, _version| {});
+/// let report = spawn_audio_upgrade(repo, std::env::temp_dir(), barrier, trash, notice).await.unwrap();
 /// assert_eq!(report.examined, 0);
 /// # }
 /// ```
@@ -360,10 +396,19 @@ pub fn spawn_audio_upgrade(
     assets_dir: PathBuf,
     barrier: Arc<RwLock<()>>,
     trash: Arc<Trash>,
+    notice: LoudnessNotice,
 ) -> tokio::task::JoinHandle<UpgradeReport> {
-    tokio::spawn(
-        async move { upgrade_audio_derivatives(&repo, &assets_dir, &barrier, &trash).await },
-    )
+    tokio::spawn(async move {
+        upgrade_with(
+            &repo,
+            &assets_dir,
+            &barrier,
+            upgrade::rename_file,
+            &trash,
+            Some(&notice),
+        )
+        .await
+    })
 }
 
 #[cfg(test)]

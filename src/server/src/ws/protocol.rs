@@ -958,8 +958,8 @@ pub enum AssetOp {
     Created,
     /// The asset's bytes were replaced (version bumped; re-fetch).
     Replaced,
-    /// Name, folder or tags changed (version unchanged); listings are stale,
-    /// no URL changes.
+    /// Name, folder or tags changed, or the sound's loudness correction was stored (version
+    /// unchanged); listings are stale, no URL changes, and cached metadata is stale.
     Moved,
     /// The asset row was removed.
     Deleted,

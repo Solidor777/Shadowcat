@@ -309,7 +309,7 @@ async fn a_failed_swap_is_skipped_and_completed_by_the_next_pass() {
     let old_ogg = std::fs::read(ogg_of(root.path(), world, id)).unwrap();
     let barrier = RwLock::new(());
 
-    let first = upgrade_with(&repo, root.path(), &barrier, refuse, &test_trash()).await;
+    let first = upgrade_with(&repo, root.path(), &barrier, refuse, &test_trash(), None).await;
     assert_eq!(first.skipped, 1);
     assert_eq!(first.written(), 0);
     assert_eq!(
@@ -448,4 +448,36 @@ async fn a_pass_measures_audio_that_has_no_loudness_correction() {
         .await
         .unwrap()
         .is_empty());
+}
+
+/// The pass tells the caller of each correction it stores, with the asset's world and version, so
+/// clients that cached the asset's metadata before the measurement can read the new correction.
+#[tokio::test]
+async fn a_pass_announces_each_loudness_correction_it_stores() {
+    let (repo, world) = repo_with_world().await;
+    let root = tempfile::tempdir().unwrap();
+    let id = seed(&repo, world, root.path(), 648, true, (false, false, false)).await;
+    std::fs::write(
+        root.path().join(world.to_string()).join(id.to_string()),
+        crate::data::asset::process::audio::tests::synth_wav_440hz_at(48_000, 3.0),
+    )
+    .unwrap();
+    let barrier = RwLock::new(());
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let notice: LoudnessNotice = {
+        let heard = heard.clone();
+        Arc::new(move |world, id, version| heard.lock().unwrap().push((world, id, version)))
+    };
+
+    upgrade_with(
+        &repo,
+        root.path(),
+        &barrier,
+        upgrade::rename_file,
+        &test_trash(),
+        Some(&notice),
+    )
+    .await;
+
+    assert_eq!(*heard.lock().unwrap(), vec![(world, id, 7)]);
 }

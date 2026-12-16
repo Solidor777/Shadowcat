@@ -39,24 +39,79 @@ describe("AudioEngine loudness correction", () => {
     expect(elements[0].volume).toBeCloseTo(0.25, 3);
   });
 
-  it("boosts a quiet sound and leaves a sound with no stored correction unchanged", async () => {
+  it("without Web Audio a boost does nothing, since an element cannot play above full volume", async () => {
     const { engine, elements } = await degradedRig({
       loudness: source({ a1: 6.0206, a2: null }),
     });
     engine.applyState(state(entry("e1", { gain: 0.25 }), entry("e2", { asset: "a2", gain: 0.25 })));
-    expect(elements[0].volume).toBeCloseTo(0.5, 3);
+    expect(elements[0].volume).toBeCloseTo(0.25, 3);
     expect(elements[1].volume).toBeCloseTo(0.25, 3);
   });
 
-  it("applies the correction once the metadata arrives for a track that was already playing", async () => {
+  it("a track at full volume plays above 1 by its boost through Web Audio", async () => {
+    const { engine, ctx } = rig({ loudness: source({ a1: 6.0206 }) });
+    await engine.unlock();
+    engine.applyState(state(entry("e1", { gain: 1 })));
+    expect(ctx.gains.at(-1)!.gain.value).toBeCloseTo(2, 3);
+    engine.applyState(state(entry("e1", { gain: 1.5 })));
+    expect(ctx.gains.at(-1)!.gain.value, "the volume people set is held to 1 first").toBeCloseTo(2, 3);
+  });
+
+  it("a placed sound at full volume plays above 1 by its boost through Web Audio", async () => {
+    const { engine, ctx } = rig({ loudness: source({ a1: 6.0206 }) });
+    await engine.unlock();
+    engine.applyAudibility({
+      scene: "s1",
+      listener: "tok-listener",
+      spatial: true,
+      emitters: [{ token: "tok-1", asset: "a1", gain: 1, pan: 0, muffled: false, loop: true }],
+    });
+    await settle();
+    expect(ctx.gains.at(-1)!.gain.value).toBeCloseTo(2, 3);
+  });
+
+  it("a short effect at full volume plays above 1 by its boost through Web Audio", async () => {
+    const { engine, ctx } = rig({ loudness: source({ fx1: 6.0206 }) });
+    await engine.unlock();
+    engine.playOneShot("fx1");
+    await settle();
+    expect(ctx.gains.at(-1)!.gain.value).toBeCloseTo(2, 3);
+  });
+
+  it("a track whose correction is not known yet starts only once it is, at the corrected volume", async () => {
     const loudness = source({}, { a1: -6.0206 });
     const { engine, elements } = await degradedRig({ loudness });
     engine.applyState(state(entry("e1", { gain: 1 })));
-    expect(elements[0].volume).toBeCloseTo(1, 3);
+    expect(elements).toHaveLength(0);
     await settle();
+    expect(elements).toHaveLength(1);
     expect(elements[0].volume).toBeCloseTo(0.5, 3);
     engine.applyState(state(entry("e1", { gain: 1 })));
     expect(loudness.warm).toHaveBeenCalledTimes(1);
+  });
+
+  it("a placed sound whose correction is not known yet starts only once it is", async () => {
+    const { engine, ctx } = rig({ loudness: source({}, { a1: -6.0206 }) });
+    await engine.unlock();
+    const gainsBefore = ctx.gains.length;
+    engine.applyAudibility({
+      scene: "s1",
+      listener: "tok-listener",
+      spatial: true,
+      emitters: [{ token: "tok-1", asset: "a1", gain: 1, pan: 0, muffled: false, loop: true }],
+    });
+    expect(ctx.gains).toHaveLength(gainsBefore);
+    await settle();
+    expect(ctx.gains.at(-1)!.gain.value).toBeCloseTo(0.5, 2);
+  });
+
+  it("a track whose correction cannot be loaded still plays, uncorrected", async () => {
+    const { engine, elements } = await degradedRig({ loudness: source({}) });
+    engine.applyState(state(entry("e1", { gain: 1 })));
+    expect(elements).toHaveLength(0);
+    await settle();
+    expect(elements).toHaveLength(1);
+    expect(elements[0].volume).toBeCloseTo(1, 3);
   });
 
   it("holds a one-shot until its metadata is known, then plays it corrected", async () => {

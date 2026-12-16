@@ -104,6 +104,18 @@ fn a_boost_never_pushes_the_peak_past_the_ceiling() {
 }
 
 #[test]
+fn a_mono_file_reads_as_loud_as_the_same_samples_on_two_equal_channels() {
+    let mono = sine(997.0, 10f64.powf(-23.0 / 20.0), 48_000, 1, 3.0);
+    let stereo = sine(997.0, 10f64.powf(-23.0 / 20.0), 48_000, 2, 3.0);
+    let mono_lufs = measure(&mono, 48_000, 1).integrated_lufs().unwrap();
+    let stereo_lufs = measure(&stereo, 48_000, 2).integrated_lufs().unwrap();
+    assert!(
+        (mono_lufs - stereo_lufs).abs() < 1e-6,
+        "mono {mono_lufs} vs stereo {stereo_lufs}"
+    );
+}
+
+#[test]
 fn a_cut_is_not_limited_by_the_peak() {
     assert_eq!(correction_for(-6.0, 1.0), TARGET_LUFS + 6.0);
 }

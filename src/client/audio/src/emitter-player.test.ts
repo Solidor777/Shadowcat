@@ -193,10 +193,10 @@ describe("EmitterPlayer", () => {
     expect(ctx.filters[0].disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it("clamps a gain above 1 to 1 before writing to the AudioParam", async () => {
+  it("writes a gain above 1 as given, since the engine's loudness boost can exceed 1", async () => {
     const ctx = stubAudioContext();
     const player = new EmitterPlayer(ctx, oneShotFor(ctx), dest());
     await player.sync(emitter({ gain: 1.7 }), true);
-    expect(ctx.gains[0].gain.value).toBe(1);
+    expect(ctx.gains[0].gain.value).toBe(1.7);
   });
 });

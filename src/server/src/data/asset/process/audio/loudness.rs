@@ -128,7 +128,8 @@ pub(super) struct LoudnessMeter {
     sub_len: usize,
     /// Samples per channel taken into the open sub-block.
     sub_fill: usize,
-    /// Sum of squared K-weighted samples of the open sub-block, over all channels.
+    /// Sum of squared K-weighted samples of the open sub-block, over all channels; a mono file's sum
+    /// is counted twice when the sub-block closes (see `push`).
     sub_energy: f64,
     /// The mean-square power of each closed sub-block, summed over channels.
     sub_power: Vec<f64>,
@@ -151,7 +152,9 @@ impl LoudnessMeter {
     }
 
     /// Adds one decoded block. Channels are weighted 1.0 each, which is the recommendation's
-    /// weighting for mono and stereo.
+    /// weighting for left and right. A mono file is reproduced on both speakers, so it is measured
+    /// as two equal channels: its energy is counted twice, which reads 3 dB louder than counting it
+    /// once. Source: ITU-R BS.1770-4 sums the weighted mean squares of the left and right channels.
     pub(super) fn push(&mut self, block: &Block) {
         if self.format.is_none() {
             self.format = Some((block.rate, block.channels));
@@ -179,7 +182,9 @@ impl LoudnessMeter {
             }
             self.sub_fill += 1;
             if self.sub_fill == self.sub_len {
-                self.sub_power.push(self.sub_energy / self.sub_len as f64);
+                let speakers = if channels == 1 { 2.0 } else { 1.0 };
+                self.sub_power
+                    .push(speakers * self.sub_energy / self.sub_len as f64);
                 self.sub_fill = 0;
                 self.sub_energy = 0.0;
             }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Audio panel: per-device channel gain/mute sliders, the GM-only "now playing" transport
+The Audio panel: channel gain/mute sliders (kept with the user's account), the GM-only "now playing" transport
 (pause/resume/stop/next/prev/seek and two volume sliders, plus stop-all), every user's own volume and mute for each
 playing sound, a recently played list with replay, and the playlists list with live search, per-row Play,
 Create/Delete, and open-sheet.
@@ -33,7 +33,12 @@ Create/Delete, and open-sheet.
 - Every sound plays at an even loudness. Import measures its integrated loudness (ITU-R BS.1770-4 / EBU R128)
   and stores a correction in `AssetMeta.loudness_gain_db` (target -16 LUFS, a boost stops 1 dB below full scale);
   the file is not changed. The audio upgrade pass measures sounds uploaded earlier. A sound that cannot be
-  measured (silence, under 400 ms) plays with no correction. The correction is applied before any slider.
+  measured (silence, under 400 ms) plays with no correction. A mono file is measured as two equal channels, as it
+  plays on both speakers. The volumes people set stay between 0 and 100%; the correction is applied on top of
+  them, so a boosted sound plays above its slider's full position (tracks, placed sounds, short effects,
+  previews and replays alike). Without Web Audio a browser element cannot play above full volume, so only cuts
+  apply there. A sound starts once its correction is known, and plays uncorrected when it cannot be loaded. When
+  the upgrade pass stores a correction, connected clients read it from the next play.
 - The GM sets, per channel (music, ambience, effects), the volume a newly added playlist track starts at, in
   percent (default 100%), under Game settings, Audio. Changing it later does not change existing tracks.
   All volumes are shown in percent.
@@ -45,8 +50,8 @@ Create/Delete, and open-sheet.
   `doc.owner === ctx.selfId`.
 - Search sends `ctx.searchDocuments(q, { limit: 20, docTypes: [PLAYLIST_DOC_TYPE] })` — the one
   server-side filter, no client-side re-filter.
-- Channel sliders/mutes call `ctx.audio.setChannel` directly — device-local state, never sent
-  to the server.
+- Channel sliders/mutes call `ctx.audio.setChannel` directly; the shell saves the change to the user's
+  account (`ui_state.global.audioChannels`), so it follows the user to every device.
 - The GM "listen as" picker calls `ctx.audio.listenAs(tokenId | null)` — a fire-and-forget
   spatial-audio preview seam, independent of any token this connection owns.
 

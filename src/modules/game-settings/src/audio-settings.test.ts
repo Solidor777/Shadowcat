@@ -72,6 +72,16 @@ describe("world audio overlay editor", () => {
     ]);
   });
 
+  it("an unset starting volume shows 100 and every volume field shows its percent sign", async () => {
+    const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: 0.4, sfxStartGain: null } }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(ws) }) });
+
+    expect((screen.getByLabelText("gameSettings.audio.musicStart") as HTMLInputElement).value).toBe("100");
+    expect((screen.getByLabelText("gameSettings.audio.ambienceStart") as HTMLInputElement).value).toBe("40");
+    expect(screen.getByTestId("through-wall-gain-unit").textContent).toBe("%");
+    expect(screen.getByTestId("musicStartGain-unit").textContent).toBe("%");
+  });
+
   it("a channel starting volume is typed as a percent, stored as 0 to 1, and cleared by reset", async () => {
     const dispatchIntent = vi.fn();
     const ws = buildWorldSettingsDoc("w1", { audio: { spatial: true, occlusion: null, throughWallGain: null, musicStartGain: null, ambienceStartGain: null, sfxStartGain: null } }, "ws1");

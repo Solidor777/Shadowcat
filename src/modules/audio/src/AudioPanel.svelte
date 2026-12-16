@@ -327,6 +327,7 @@
         value={gainToSliderPosition(own?.gain ?? arrived)}
         onchange={(e) => ctx.audio.setSound(asset, { gain: sliderPositionToGain(Number((e.currentTarget as HTMLInputElement).value)) })}
       />
+      <output data-testid={`${prefix}-own-gain-value`}>{duckPercent(own?.gain ?? arrived)}%</output>
     </label>
     <button type="button" data-testid={`${prefix}-own-reset`} disabled={own?.gain === undefined} onclick={() => ctx.audio.setSound(asset, { gain: null })}
       >{t("audio.reset")}</button

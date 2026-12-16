@@ -187,6 +187,7 @@ async fn main() -> anyhow::Result<()> {
         config.assets_path(),
         state.write_barrier.clone(),
         state.trash.clone(),
+        http::assets::loudness_notice(&state),
     );
     // `http::serve_with` runs `http::conn_serve::serve_router` (per-connection `ConnMeta` connect-info,
     // so `throttle::ClientIp` and the scheme decider see a real peer; header-read, HTTP/2 idle,

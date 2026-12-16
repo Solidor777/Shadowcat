@@ -267,8 +267,10 @@ describe("DuckingSettings", () => {
     render(DuckingSettings, { props: { controller }, context });
     const slider = screen.getByLabelText("ducking.depth") as HTMLInputElement;
     expect(slider.value).toBe("0.5");
+    expect(screen.getByTestId("ducking-depth-value").textContent).toBe("50%");
     await fireEvent.input(slider, { target: { value: "0.3" } });
     expect(setDepth).toHaveBeenCalledWith(0.3);
+    expect(screen.getByTestId("ducking-depth-value").textContent).toBe("30%");
     expect(localStorage.getItem(DUCKING_MIRROR_STORAGE_KEY) ?? "").not.toContain("depth");
     controller.dispose();
   });

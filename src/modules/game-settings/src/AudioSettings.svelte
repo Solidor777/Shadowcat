@@ -28,14 +28,16 @@
 
   /** Turns a 0 to 1 gain into the whole percentage a field shows.
    * @param gain The stored gain, or null/undefined when unset.
-   * @returns The percentage, or an empty string when unset.
+   * @param unset The percentage shown while the gain is unset; an empty string by default.
+   * @returns The percentage, or `unset` when unset.
    * @example
    * ```ts
    * percentOf(0.5); // 50
+   * percentOf(null, 100); // 100
    * ```
    */
-  function percentOf(gain: number | null | undefined): number | "" {
-    return gain == null ? "" : Math.round(gain * 100);
+  function percentOf(gain: number | null | undefined, unset: number | "" = ""): number | "" {
+    return gain == null ? unset : Math.round(gain * 100);
   }
 
   /** Turns a field's percentage text into a 0 to 1 gain, clamped; empty means unset.
@@ -88,6 +90,7 @@
     value={percentOf(wsys.audio?.throughWallGain)}
     onchange={(e) => setAudio({ throughWallGain: gainOf((e.currentTarget as HTMLInputElement).value) })}
   />
+  <output data-testid="through-wall-gain-unit">%</output>
 </SettingsRow>
 
 {#each START_GAINS as field (field.key)}
@@ -99,9 +102,10 @@
     <input
       type="number" min="0" max="100" step="5"
       aria-label={ctx.t(field.label)}
-      value={percentOf(wsys.audio?.[field.key])}
+      value={percentOf(wsys.audio?.[field.key], 100)}
       onchange={(e) => setAudio({ [field.key]: gainOf((e.currentTarget as HTMLInputElement).value) })}
     />
+    <output data-testid={`${field.key}-unit`}>%</output>
   </SettingsRow>
 {/each}
 

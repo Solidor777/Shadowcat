@@ -371,7 +371,8 @@ export class AudioEngine implements AudioApi {
   /** The linear multiplier that brings a sound to the shared playback loudness: the correction
    * the server stored with the asset, or `1` when none is stored. `null` while the asset's
    * metadata is not loaded; the first call for an asset starts the load, and the latest state is
-   * re-applied once it lands.
+   * re-applied once it lands. Without Web Audio a bare element cannot play above full volume, so
+   * the multiplier is capped at `1` there and only cuts apply.
    * @param asset The asset id of the sound.
    * @returns The multiplier, or `null` while it is not known yet.
    * @example
@@ -383,7 +384,10 @@ export class AudioEngine implements AudioApi {
     const source = this.#opts.loudness;
     if (!source) return 1;
     const meta = source.get(asset);
-    if (meta) return 10 ** ((meta.loudness_gain_db ?? 0) / 20);
+    if (meta) {
+      const boost = 10 ** ((meta.loudness_gain_db ?? 0) / 20);
+      return this.#noWebAudio ? Math.min(1, boost) : boost;
+    }
     // A load that ended without metadata (network error, 404) leaves the sound uncorrected.
     if (this.#loudnessSettled.has(asset)) return 1;
     void this.#loadCorrection(asset);
@@ -413,8 +417,9 @@ export class AudioEngine implements AudioApi {
   }
 
   /** The volume a sound plays at on this device: silence when the user muted it, else the
-   * user's own volume when set, else the volume it arrived with, times the loudness correction
-   * (applied before every slider so sounds of different source loudness play equally loud).
+   * user's own volume when set, else the volume it arrived with (held to 0..1), times the loudness
+   * correction. The correction comes after the 0..1 hold, so a boosted sound can play above 1
+   * and sounds of different source loudness play equally loud at the same slider position.
    * @param asset The asset id of the sound.
    * @param arrived The volume the sound arrived with.
    * @param ignoreMute Whether the user's own mute is skipped (a preview).
@@ -427,7 +432,20 @@ export class AudioEngine implements AudioApi {
   #soundGain(asset: string, arrived: number, ignoreMute = false): number {
     const own = this.#sounds[asset];
     if (own?.muted && !ignoreMute) return 0;
-    return (own?.gain ?? arrived) * (this.#correction(asset) ?? 1);
+    return this.#corrected(asset, own?.gain ?? arrived);
+  }
+
+  /** A volume held to 0..1 and then multiplied by the asset's loudness correction.
+   * @param asset The asset id of the sound.
+   * @param volume The volume to correct.
+   * @returns The corrected volume.
+   * @example
+   * ```
+   * // private helper; exercised through `engine-loudness.test.ts`
+   * ```
+   */
+  #corrected(asset: string, volume: number): number {
+    return Math.max(0, Math.min(1, volume)) * (this.#correction(asset) ?? 1);
   }
 
   /** The entry as this device plays it: its gain replaced by `#soundGain`.
@@ -792,6 +810,8 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const entry of state.playing) {
       seen.add(entry.id);
+      // A track starts only once its correction is known, so it never starts at the wrong volume.
+      if (this.#correction(entry.asset) === null) continue;
       const heard = this.#heard(entry);
       const existing = this.#trackPlayers.get(entry.id);
       if (existing) {
@@ -853,6 +873,7 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const entry of state.playing) {
       seen.add(entry.id);
+      if (this.#correction(entry.asset) === null) continue;
       const heard = this.#heard(entry);
       const existing = this.#fallbackPlayers.get(entry.id);
       if (existing) {
@@ -908,13 +929,15 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const emitter of payload.emitters) {
       seen.add(emitter.token);
+      // An emitter starts only once its correction is known.
+      if (this.#correction(emitter.asset) === null) continue;
       let player = this.#emitterPlayers.get(emitter.token);
       if (!player) {
         player = new EmitterPlayer(this.#context, this.#oneShot!, this.#channelNodes.get("sfx")!);
         this.#emitterPlayers.set(emitter.token, player);
       }
       void player.sync(
-        { ...emitter, gain: emitter.gain * (this.#correction(emitter.asset) ?? 1) },
+        { ...emitter, gain: this.#corrected(emitter.asset, emitter.gain) },
         spatialOverride,
       );
     }
@@ -940,6 +963,7 @@ export class AudioEngine implements AudioApi {
     const seen = new Set<string>();
     for (const emitter of payload.emitters) {
       seen.add(emitter.token);
+      if (this.#correction(emitter.asset) === null) continue;
       let entry = this.#fallbackEmitters.get(emitter.token);
       if (!entry) {
         const el = createMediaElement();
@@ -952,7 +976,7 @@ export class AudioEngine implements AudioApi {
         entry.el.loop = emitter.loop;
         entry.asset = emitter.asset;
       }
-      entry.gain = emitter.gain * (this.#correction(emitter.asset) ?? 1);
+      entry.gain = this.#corrected(emitter.asset, emitter.gain);
       entry.el.volume = this.#degradedVolume("sfx", entry.gain);
       this.#playGate.play(entry.el);
     }

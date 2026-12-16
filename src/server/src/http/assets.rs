@@ -241,6 +241,30 @@ use tokio::io::AsyncWriteExt;
 
 use crate::trash::Trash;
 
+/// The notice the audio upgrade sweep calls when it stores a sound's loudness correction: an
+/// `AssetChanged` with `AssetOp::Moved` to the asset's world (no URL changes, listings refresh), on
+/// which every client drops the metadata it cached for the asset and reads the correction on the
+/// next play.
+///
+/// # Examples
+///
+/// ```text
+/// // Passed to `spawn_audio_upgrade` by `main` and by the world import handler; needs a live
+/// // `AppState`, so it is not callable in a doctest.
+/// ```
+pub fn loudness_notice(state: &AppState) -> crate::data::asset::audio_upgrade::LoudnessNotice {
+    let rooms = state.ws.rooms.clone();
+    std::sync::Arc::new(move |world, uuid, version| {
+        if let Some(room) = rooms.get(world) {
+            room.broadcast_aux(ServerMsg::AssetChanged {
+                uuid,
+                op: AssetOp::Moved,
+                version,
+            });
+        }
+    })
+}
+
 /// Stream a multipart "file" field to `dest`, enforcing `max_bytes` as bytes
 /// arrive (never buffering the whole body). Returns
 /// `(content_type, byte_size, original_name, containers)`, where `content_type` is the

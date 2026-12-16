@@ -678,8 +678,29 @@ async fn the_loudness_correction_round_trips_and_set_audio_loudness_updates_it()
     let read = repo.get_asset(audio.id).await.unwrap().unwrap();
     assert_eq!(read.meta.loudness_gain_db, Some(-6.5));
 
-    repo.set_audio_loudness(audio.id, 2.25).await.unwrap();
+    assert!(repo
+        .set_audio_loudness(audio.id, audio.version, 2.25)
+        .await
+        .unwrap());
     let read = repo.get_asset(audio.id).await.unwrap().unwrap();
     assert_eq!(read.meta.loudness_gain_db, Some(2.25));
     assert_eq!(read.version, audio.version);
+}
+
+#[tokio::test]
+async fn a_loudness_correction_measured_for_older_bytes_is_not_stored() {
+    let repo = repo().await;
+    let world = repo.create_world("w", 1).await.unwrap();
+    let mut audio = audio_sample(world.id);
+    audio.meta.loudness_gain_db = None;
+    repo.insert_asset(&audio).await.unwrap();
+
+    let stored = repo
+        .set_audio_loudness(audio.id, audio.version - 1, 2.25)
+        .await
+        .unwrap();
+
+    assert!(!stored);
+    let read = repo.get_asset(audio.id).await.unwrap().unwrap();
+    assert_eq!(read.meta.loudness_gain_db, None);
 }

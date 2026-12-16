@@ -1356,8 +1356,10 @@ impl SqliteRepository {
             .collect()
     }
 
-    /// Records the loudness correction of audio asset `id`, in decibels. The version stays,
-    /// because the canonical bytes do not change. An asset deleted meanwhile is not an error.
+    /// Records the loudness correction of audio asset `id`, in decibels, only while the asset is
+    /// still at `version`, the version whose bytes were measured. The version stays, because the
+    /// canonical bytes do not change. Returns `false` when the asset was replaced or deleted
+    /// meanwhile and nothing was stored.
     ///
     /// # Examples
     ///
@@ -1367,16 +1369,23 @@ impl SqliteRepository {
     /// use uuid::Uuid;
     ///
     /// let repo = SqliteRepository::connect("sqlite::memory:").await?;
-    /// repo.set_audio_loudness(Uuid::new_v4(), 3.5).await?;
+    /// assert!(!repo.set_audio_loudness(Uuid::new_v4(), 1, 3.5).await?);
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn set_audio_loudness(&self, id: Uuid, gain_db: f64) -> Result<(), DataError> {
-        sqlx::query("UPDATE assets SET loudness_gain_db = ? WHERE id = ?")
-            .bind(gain_db)
-            .bind(id.to_string())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    pub async fn set_audio_loudness(
+        &self,
+        id: Uuid,
+        version: i64,
+        gain_db: f64,
+    ) -> Result<bool, DataError> {
+        let stored =
+            sqlx::query("UPDATE assets SET loudness_gain_db = ? WHERE id = ? AND version = ?")
+                .bind(gain_db)
+                .bind(id.to_string())
+                .bind(version)
+                .execute(&self.pool)
+                .await?;
+        Ok(stored.rows_affected() > 0)
     }
 }

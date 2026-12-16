@@ -328,8 +328,9 @@ export class TrackPlayer {
     this.#playlist = entry.playlist;
     this.#endReporter = new TrackEndReporter(() => onTrackEnded(entry.id));
     this.#gain = context.createGain();
-    // Clamped: the server validates only finiteness (`0..=1` is a convention, not enforced).
-    const gain = Math.max(0, Math.min(1, entry.gain));
+    // Held at 0 or above; the engine has already held the volume to 0..1 and applied the loudness
+    // correction, which can take the product above 1 (a gain node amplifies).
+    const gain = Math.max(0, entry.gain);
     this.#targetGain = gain;
     this.#gain.gain.value = gain;
     this.#gain.connect(dest);
@@ -415,9 +416,9 @@ export class TrackPlayer {
    * ```
    */
   sync(entry: PlayingTrack, serverNow: number): void {
-    // Clamped: the server validates only finiteness (`0..=1` is a convention, not enforced),
-    // and a negative value must never reach a real `AudioParam`.
-    const gain = Math.max(0, Math.min(1, entry.gain));
+    // Held at 0 or above: a negative value must never reach a real `AudioParam`. The engine has
+    // already held the volume to 0..1 and applied the loudness correction on top.
+    const gain = Math.max(0, entry.gain);
     this.#targetGain = gain;
     const now = this.#context.currentTime;
     if (this.#fadeUntil !== null && now < this.#fadeUntil) {

@@ -242,6 +242,7 @@
       value={depth}
       oninput={(e) => { depth = Number(e.currentTarget.value); audio.duck.setDepth(depth); }}
     />
+    <output data-testid="ducking-depth-value">{Math.round(depth * 100)}%</output>
   </label>
 </div>
 

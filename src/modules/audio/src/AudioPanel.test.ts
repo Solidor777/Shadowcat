@@ -345,6 +345,7 @@ describe("AudioPanel", () => {
     render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(audioStateDoc([track("t1", { gain: 0.8 })])), audio }) });
     const own = screen.getByTestId("playing-own-gain") as HTMLInputElement;
     expect(Number(own.value)).toBeCloseTo(gainToSliderPosition(0.3));
+    expect(screen.getByTestId("playing-own-gain-value").textContent).toBe("30%");
     await fireEvent.change(own, { target: { value: "0.5" } });
     expect(audio.setSound).toHaveBeenCalledWith("asset-1", { gain: sliderPositionToGain(0.5) });
     await fireEvent.click(screen.getByTestId("playing-own-mute"));
@@ -359,6 +360,7 @@ describe("AudioPanel", () => {
     const audio = audioFixture({ sounds: { "asset-1": { muted: true } } });
     render(AudioPanel, { context: setAppContextForTest({ role: "player", documents: storeWith(audioStateDoc([track("t1", { gain: 0.8 })])), audio }) });
     expect(Number((screen.getByTestId("playing-own-gain") as HTMLInputElement).value)).toBeCloseTo(gainToSliderPosition(0.8));
+    expect(screen.getByTestId("playing-own-gain-value").textContent).toBe("80%");
     expect((screen.getByTestId("playing-own-reset") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("playing-own-mute").getAttribute("aria-label")).toBe("audio.unmuteSound");
     await fireEvent.click(screen.getByTestId("playing-own-mute"));
