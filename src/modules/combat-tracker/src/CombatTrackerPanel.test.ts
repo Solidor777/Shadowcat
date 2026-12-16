@@ -782,6 +782,24 @@ describe("CombatTrackerPanel groups", () => {
     }
   });
 
+  it("opening the group picker focuses its control, and Escape returns focus to the row menu button", async () => {
+    const { getByLabelText, getByTestId } = mount(grouped({ withGroup: true }));
+    const menuButton = getByLabelText("combatTracker.rowActions");
+    await fireEvent.click(menuButton);
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(getByTestId("combat-tracker:group-select-a")));
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(menuButton);
+  });
+
+  it("a press elsewhere in the row closes the group picker", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    await fireEvent.pointerDown(getByTestId("combat-tracker:row-a"));
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+  });
+
   it("the group picker closes when focus leaves it", async () => {
     const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
     await fireEvent.click(getByLabelText("combatTracker.rowActions"));
