@@ -450,10 +450,12 @@ export class WorldSession {
   #left = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
-  /** Intents predicted and token moves requested while the transport is not synced: before the first socket opens, while
-   * the first connection attempts fail, and from a transport close until the resync that follows
-   * it has finished (the transport down, or open but not yet synced; the client is still
-   * `running`). Sent in FIFO order by `#flushOfflineQueue`, which runs after that resync. */
+  /** Edits and token moves waiting to be sent. An edit waits whenever the session is not synced:
+   * before the first socket opens, while the first connection attempts fail, and from a transport
+   * close until the resync that follows it has finished. A token move waits only while the socket
+   * is open and that resync is unfinished: with no connection it is refused at once, and a
+   * transport close refuses the moves already waiting. Sent in FIFO order by
+   * `#flushOfflineQueue`, which runs after that resync. */
   #offlineQueue: (
     | {
         /** Marks an edit. */
@@ -1175,8 +1177,9 @@ export class WorldSession {
 
   /** Marks the session synced (when the socket is open) and sends everything in `#offlineQueue` in
    * the order it was made: each queued edit goes out as an intent frame, each queued token move
-   * as a move request. A move's reply time limit starts when it is sent here. `dispatchIntent` sends at once only while the session is synced, so every resync path
-   * ends here, in a `finally` where a step before it can throw. Called after a resync
+   * as a move request. A move's reply time limit starts when it is sent here. `dispatchIntent`
+   * sends at once only while the session is synced, so every resync path ends here, in a
+   * `finally` where a step before it can throw. Called after a resync
    * completes (authoritative state is current and the optimistic view has rebased),
    * so the already-predicted intents converge as their echoes confirm them.
    * @example
