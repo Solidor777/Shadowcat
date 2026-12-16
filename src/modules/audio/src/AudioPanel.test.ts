@@ -303,6 +303,26 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
   });
 
+  it("the Default slider disappears when the playlist was reordered so the track at the index holds another sound", () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      {
+        tracks: [
+          { asset: "asset-2", name: "Wind", gain: 0.4, loop: false },
+          { asset: "asset-1", name: "Rain", gain: 0.6, loop: false },
+        ],
+        mode: "sequential",
+        channel: "music",
+        fadeMs: 0,
+      },
+      { id: "pl1" },
+    );
+    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));
+    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio: audioFixture() }) });
+    expect(screen.queryByTestId("playing-default-gain")).toBeNull();
+  });
+
   it("the Now slider changes only the playback: it sends set_gain and never edits the playlist", async () => {
     const playlist = buildPlaylistDoc(
       "w1",

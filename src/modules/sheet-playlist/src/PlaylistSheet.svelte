@@ -216,7 +216,7 @@
           type="button"
           data-testid="track-preview"
           aria-label={t("sheetPlaylist.trackPreview", { n: i + 1 })}
-          onclick={() => ctx.audio.playOneShot(track.asset)}
+          onclick={() => ctx.audio.playOneShot(track.asset, { preview: true })}
         ><Icon svg={ICONS.play} /></button>
         {#if engine.mode === "soundboard"}
           <button

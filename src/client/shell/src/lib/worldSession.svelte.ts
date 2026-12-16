@@ -1973,6 +1973,9 @@ export class WorldSession {
         onAssetChanged: (msg) => {
           // Bump the resolver first so a notified panel re-resolves the new URL.
           this.assets.onAssetChanged(msg);
+          // A replaced or reconverted sound has a new loudness correction.
+          this.#assetMeta.invalidate(msg.uuid);
+          this.#audioEngine.forgetLoudness(msg.uuid);
           for (const cb of this.#assetListeners) cb(msg);
         },
         onScenePing: (msg) => {

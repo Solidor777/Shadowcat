@@ -353,6 +353,21 @@ export class AudioEngine implements AudioApi {
     this.notifyAudioChanged();
   }
 
+  /** Drops what the engine knows about a sound's loudness correction, so the next play reads the
+   * asset's current metadata; the latest state and audibility are re-applied once it loads. Called
+   * when the asset was replaced or reconverted.
+   * @param asset The asset id of the sound.
+   * @example
+   * ```ts
+   * // implements the loudness half of an asset-changed notice; exercised through `engine-loudness.test.ts`
+   * ```
+   */
+  forgetLoudness(asset: string): void {
+    this.#loudnessLoads.delete(asset);
+    this.#loudnessSettled.delete(asset);
+    if (this.#latestState) this.applyState(this.#latestState);
+  }
+
   /** The linear multiplier that brings a sound to the shared playback loudness: the correction
    * the server stored with the asset, or `1` when none is stored. `null` while the asset's
    * metadata is not loaded; the first call for an asset starts the load, and the latest state is
@@ -402,15 +417,16 @@ export class AudioEngine implements AudioApi {
    * (applied before every slider so sounds of different source loudness play equally loud).
    * @param asset The asset id of the sound.
    * @param arrived The volume the sound arrived with.
+   * @param ignoreMute Whether the user's own mute is skipped (a preview).
    * @returns The volume to play at.
    * @example
    * ```
    * // private helper; exercised through `engine-sounds.test.ts`
    * ```
    */
-  #soundGain(asset: string, arrived: number): number {
+  #soundGain(asset: string, arrived: number, ignoreMute = false): number {
     const own = this.#sounds[asset];
-    if (own?.muted) return 0;
+    if (own?.muted && !ignoreMute) return 0;
     return (own?.gain ?? arrived) * (this.#correction(asset) ?? 1);
   }
 
@@ -739,7 +755,7 @@ export class AudioEngine implements AudioApi {
       void this.#loadCorrection(asset).then(() => this.playOneShot(asset, { ...opts, recent: false }));
       return;
     }
-    const played = { ...opts, gain: this.#soundGain(asset, arrived) };
+    const played = { ...opts, gain: this.#soundGain(asset, arrived, opts?.preview) };
     if (this.#noWebAudio) {
       // Degraded mode: a detached fire-and-forget element plays the cue straight to the
       // device (no graph, no LRU — nothing tracks the element after `play()`).

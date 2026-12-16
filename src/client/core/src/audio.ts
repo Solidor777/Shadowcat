@@ -66,6 +66,9 @@ export interface OneShotOptions {
   /** Whether the sound joins `AudioApi.recent`; default `false` (a preview or a replay is
    * not a played sound). */
   recent?: boolean;
+  /** Whether the call is a preview button: the user's own mute for the sound is ignored (their
+   * own volume, a muted channel and a muted master still apply); default `false`. */
+  preview?: boolean;
 }
 
 /** A registered ducking demand source (`DuckController.addSource`). Any number may be active;

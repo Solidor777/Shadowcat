@@ -80,6 +80,25 @@ describe("AudioEngine loudness correction", () => {
     expect(loudness.warm).toHaveBeenCalledTimes(1);
   });
 
+  it("after the asset's loudness changes, the next play of the sound uses the new correction", async () => {
+    const stored = new Map<string, { loudness_gain_db: number | null }>([["fx1", { loudness_gain_db: 0 }]]);
+    const loudness = {
+      get: (id: string) => stored.get(id) ?? null,
+      warm: vi.fn(async (id: string) => {
+        stored.set(id, { loudness_gain_db: -12.0412 });
+      }),
+    };
+    const { engine, elements } = await degradedRig({ loudness });
+    engine.playOneShot("fx1");
+    expect(elements[0].volume).toBeCloseTo(1, 3);
+    // The asset cache drops the entry on a replace; the engine drops its own record too.
+    stored.delete("fx1");
+    engine.forgetLoudness("fx1");
+    engine.playOneShot("fx1");
+    await settle();
+    expect(elements[1].volume).toBeCloseTo(0.25, 3);
+  });
+
   it("a one-shot with recent set is remembered once", async () => {
     const { engine } = await degradedRig({ loudness: source({}, { fx1: 0 }) });
     engine.playOneShot("fx1", { recent: true });

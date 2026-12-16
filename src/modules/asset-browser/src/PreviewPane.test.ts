@@ -229,7 +229,7 @@ test("an audio asset renders the inline play button and duration; an image rende
   expect(screen.getByText("2.5s")).toBeTruthy();
   expect(screen.getByTestId("preview-audio-play").getAttribute("aria-label")).toBeTruthy();
   await fireEvent.click(screen.getByTestId("preview-audio-play"));
-  expect(playOneShot).toHaveBeenCalledWith("a9");
+  expect(playOneShot).toHaveBeenCalledWith("a9", { preview: true });
   first.unmount();
 
   const { unmount } = render(PreviewPane, {

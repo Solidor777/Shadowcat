@@ -56,6 +56,17 @@ describe("AudioEngine per-sound volume and mute", () => {
   });
 });
 
+describe("AudioEngine preview of a muted sound", () => {
+  it("a preview is heard at the user's own volume while an ordinary effect stays silent", async () => {
+    const { engine, elements } = await degradedRig();
+    engine.setSound("fx1", { gain: 0.3, muted: true });
+    engine.playOneShot("fx1");
+    expect(elements[0].volume).toBe(0);
+    engine.playOneShot("fx1", { preview: true });
+    expect(elements[1].volume).toBeCloseTo(0.3);
+  });
+});
+
 describe("AudioEngine recent sounds", () => {
   it("lists playlist tracks and opted-in effects newest first without duplicates, and skips the rest", async () => {
     const { engine } = await degradedRig();

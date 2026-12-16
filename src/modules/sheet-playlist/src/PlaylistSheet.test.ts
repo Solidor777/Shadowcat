@@ -163,7 +163,7 @@ describe("PlaylistSheet", () => {
       context,
     });
     await fireEvent.click(getByTestId("track-preview"));
-    expect(playOneShot).toHaveBeenCalledWith("a1");
+    expect(playOneShot).toHaveBeenCalledWith("a1", { preview: true });
   });
 
   it("a soundboard track's trigger sends the transport play op and never the local one-shot", async () => {

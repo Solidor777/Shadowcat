@@ -208,7 +208,8 @@
 
   /** The playlist track a playing entry came from, with its document.
    * @param p The playing entry.
-   * @returns The document and track, or `undefined` for a direct play or a deleted playlist.
+   * @returns The document and track, or `undefined` for a direct play, a deleted playlist, or a
+   *   playlist whose track at that index no longer holds the playing asset.
    * @example
    * ```
    * // private helper; rendered as the Default slider's presence and value
@@ -219,7 +220,7 @@
     if (p.playlist == null) return undefined;
     const doc = ctx.documents.get(p.playlist);
     const track = (doc?.engine as PlaylistEngine | undefined)?.tracks?.[p.trackIndex ?? -1];
-    return doc && track ? { doc, track } : undefined;
+    return doc && track && track.asset === p.asset ? { doc, track } : undefined;
   }
 
   /** Save a volume to the playlist track a playing sound came from, and move the playing sound to
@@ -556,6 +557,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--gap-group);
+  }
+  .audio-panel .sound-controls {
+    flex-wrap: wrap;
   }
   @media (pointer: coarse) {
     .audio-panel .sound-controls button,

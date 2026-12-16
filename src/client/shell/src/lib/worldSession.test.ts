@@ -236,6 +236,22 @@ test("applies asset_changed to the resolver and notifies subscribers", async () 
   expect(got).toEqual([{ uuid: "a1", op: "replaced", version: 2 }]);
 });
 
+test("asset_changed makes the audio engine forget the asset's loudness correction", async () => {
+  const { AudioEngine } = await import("@shadowcat/audio");
+  const forget = vi.spyOn(AudioEngine.prototype, "forgetLoudness");
+  let push!: (frame: unknown) => void;
+  const connect: Connect = (handlers) => {
+    push = (frame) => handlers.onMessage(JSON.stringify(frame));
+    queueMicrotask(() => handlers.onMessage(JSON.stringify(welcomeFrame)));
+    return Promise.resolve({ send: () => {}, close: () => handlers.onClose() });
+  };
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  await session.enter("w1");
+  push({ type: "asset_changed", uuid: "a1", op: "replaced", version: 2 });
+  await vi.waitFor(() => expect(forget).toHaveBeenCalledWith("a1"));
+  forget.mockRestore();
+});
+
 test("evicted frame surfaces through onEvicted", async () => {
   let push!: (frame: unknown) => void;
   const connect: Connect = (handlers) => {

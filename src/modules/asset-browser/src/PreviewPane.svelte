@@ -155,7 +155,7 @@
         type="button"
         data-testid="preview-audio-play"
         aria-label={t("assetBrowser.previewAudioPlay")}
-        onclick={() => ctx.audio.playOneShot(asset.id)}
+        onclick={() => ctx.audio.playOneShot(asset.id, { preview: true })}
       ><Icon svg={ICONS.play} /></button>
       {#if asset.duration_ms != null}
         <!-- i64-sourced wire values normalize through Number(), the same way `fmtBytes`'s own
