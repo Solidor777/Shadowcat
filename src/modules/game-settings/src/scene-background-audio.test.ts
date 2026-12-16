@@ -9,6 +9,7 @@ import {
   type WireOperation,
   type WireSearchHit,
 } from "@shadowcat/core";
+import { listAssets } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 
 // Suppress listAssets fetch: GameSettingsPanel's dice-sound-picker $effect calls listAssets
@@ -140,6 +141,37 @@ describe("scene background audio list", () => {
 
     await fireEvent.click(screen.getAllByRole("button", { name: "gameSettings.scene.backgroundAudioRemove" })[0]);
     expect(dispatchIntent).toHaveBeenCalledWith(listUpdate(louder, [list[1]]));
+  });
+});
+
+describe("scene background audio item names", () => {
+  const renderOneSound = () => {
+    const scene = buildSceneDoc("w1", { backgroundAudio: [{ kind: "sound", asset: "snd1", gain: 1 }] }, "scene1");
+    const ws = buildWorldSettingsDoc("w1", { activeScene: "scene1" }, "ws1");
+    render(GameSettingsPanel, { context: setAppContextForTest({ role: "gm", world: "w1", documents: gmStoreWith(scene, ws) }) });
+  };
+
+  it("a sound is not called missing while the asset list has not loaded", async () => {
+    const listing = vi.mocked(listAssets);
+    listing.mockReturnValue(new Promise(() => undefined));
+    try {
+      renderOneSound();
+      await waitFor(() => expect(listing).toHaveBeenCalled());
+      expect(screen.queryByText("gameSettings.scene.backgroundAudioMissing")).toBeNull();
+    } finally {
+      listing.mockResolvedValue([{ id: "snd1", original_name: "rain.ogg", content_type: "audio/ogg" }] as never);
+    }
+  });
+
+  it("a sound reads missing once the asset list has loaded without it", async () => {
+    const listing = vi.mocked(listAssets);
+    listing.mockResolvedValue([] as never);
+    try {
+      renderOneSound();
+      expect(await screen.findByText("gameSettings.scene.backgroundAudioMissing")).toBeTruthy();
+    } finally {
+      listing.mockResolvedValue([{ id: "snd1", original_name: "rain.ogg", content_type: "audio/ogg" }] as never);
+    }
   });
 });
 

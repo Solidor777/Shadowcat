@@ -223,7 +223,9 @@
 
   // Sound names come from the world's asset list, fetched again when the list changes so a freshly
   // picked sound is named too.
-  let assetNames = $state<Record<string, string>>({});
+  // `assetNames` is `null` until a load succeeds; a failed load leaves it as it was, so a sound is
+  // never reported missing from a list that did not arrive.
+  let assetNames = $state<Record<string, string> | null>(null);
   $effect(() => {
     void backgroundAudio.length;
     void listAssets(ctx.world).then(
@@ -234,7 +236,8 @@
 
   /**
    * The name shown for a list item: the sound's file name or the playlist's name, or the translated
-   * "missing" text when the asset or playlist no longer exists.
+   * "missing" text when the asset or playlist no longer exists. A sound's name is empty until the
+   * asset list has loaded.
    * @param item The list item.
    * @returns The display name.
    * @example
@@ -245,7 +248,8 @@
    */
   function itemName(item: BackgroundAudioItem): string {
     subscribe();
-    const name = item.kind === "sound" ? assetNames[item.asset] : ctx.documents.get(item.playlist)?.name;
+    if (item.kind === "sound" && assetNames === null) return "";
+    const name = item.kind === "sound" ? assetNames?.[item.asset] : ctx.documents.get(item.playlist)?.name;
     return name ?? ctx.t("gameSettings.scene.backgroundAudioMissing");
   }
 

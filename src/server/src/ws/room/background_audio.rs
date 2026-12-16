@@ -4,7 +4,7 @@
 
 use super::Room;
 use crate::data::command::Operation;
-use crate::data::engine::{engine_of, BackgroundAudioItem, WorldSettingsEngine};
+use crate::data::engine::BackgroundAudioItem;
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
 use uuid::Uuid;
@@ -18,15 +18,6 @@ pub(super) struct BackgroundBefore {
 }
 
 impl Room {
-    /// The world's active scene id, from the world-settings document in the scene ECS.
-    async fn active_scene_id(&self) -> Option<Uuid> {
-        self.scene
-            .read()
-            .await
-            .world_settings_doc()
-            .and_then(|d| engine_of::<WorldSettingsEngine>(d).active_scene)
-    }
-
     /// Reads the active scene and its list when `ops` could change either: an update of the
     /// world-settings `/engine` or `/engine/activeScene`, or of the active scene's `/engine` or
     /// `/engine/backgroundAudio` (a whole-engine write covers undo, an import and a module).
@@ -37,7 +28,7 @@ impl Room {
         ops: &[Operation],
     ) -> Option<BackgroundBefore> {
         let ws_doc_id = self.scene.read().await.world_settings_doc().map(|d| d.id);
-        let active = self.active_scene_id().await;
+        let active = self.active_scene().await;
         let touched = ops.iter().any(|op| match op {
             Operation::Update { doc_id, changes } => {
                 (Some(*doc_id) == ws_doc_id
@@ -72,7 +63,7 @@ impl Room {
         before: BackgroundBefore,
         ts: i64,
     ) {
-        let active = self.active_scene_id().await;
+        let active = self.active_scene().await;
         let list = match active {
             Some(scene) => {
                 crate::audio::background::scene_background(repo, self.world_id, scene).await
@@ -89,6 +80,7 @@ impl Room {
             self.world_id,
             &before.list,
             &list,
+            active != before.active,
             ts,
         )
         .await;

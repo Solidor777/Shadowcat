@@ -189,6 +189,13 @@ describe("world settings export", () => {
     });
   });
 
+  it("exports a scene's background audio list", async () => {
+    const { transfer } = setup();
+    const file = await transfer.exportFile();
+    const scenes = file.core.scenes as Record<string, { backgroundAudio?: unknown }>;
+    expect(scenes.s1.backgroundAudio).toEqual([{ kind: "sound", asset: "snd1", gain: 0.5 }]);
+  });
+
   it("leaves out a leaf that is not stored", async () => {
     const { transfer } = setup();
     const file = await transfer.exportFile();
@@ -289,6 +296,15 @@ describe("world settings import", () => {
       ]),
     );
     expect(changesTo(dispatchIntent, "s2")).toEqual([]);
+  });
+
+  it("writes a scene's background audio list from the file", async () => {
+    const { transfer, dispatchIntent } = setup();
+    const list = [{ kind: "playlist", playlist: "pl1", gain: 0.3 }];
+    await transfer.importFile(fileOf({ scenes: { s1: { backgroundAudio: list } } }));
+    expect(changesTo(dispatchIntent, "s1")).toEqual([
+      { path: "/engine/backgroundAudio", old: [{ kind: "sound", asset: "snd1", gain: 0.5 }], new: list },
+    ]);
   });
 
   it("lists a scene this world lacks as unused with reason not-present and writes nothing for it", async () => {

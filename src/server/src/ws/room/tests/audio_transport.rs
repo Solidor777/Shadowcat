@@ -238,7 +238,7 @@ async fn activating_a_scene_starts_its_background_and_leaving_it_stops() {
     assert_eq!(entry.background_gain, Some(0.6));
     assert!((entry.gain - 0.48).abs() < 1e-9);
 
-    // Deactivate: the ambience entry stops (matched by playlist id).
+    // Deactivate: the entry the list started stops (it carries the background mark).
     let deactivate = FieldChange {
         path: "/engine/activeScene".into(),
         old: serde_json::Value::String(scene_id.to_string()),
@@ -1323,6 +1323,206 @@ async fn the_background_enters_paused_while_the_session_is_paused_with_its_audio
     let resumed = audio_state(&repo, world).await.playing.remove(0);
     assert_eq!(resumed.paused_at, None);
     assert_eq!(resumed.started_at, 12_000.0);
+}
+
+/// The id of the first scene document of the world.
+async fn first_scene(repo: &SqliteRepository, world: Uuid) -> Uuid {
+    repo.query_documents(world, "scene")
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap()
+        .id
+}
+
+/// Holds the session together with its audio (`pauseAudio`), as a GM pausing for a break does.
+async fn hold_session(repo: &SqliteRepository, ctx: &PermissionContext, room: &Room, world: Uuid) {
+    let settings = repo
+        .query_documents(world, WORLD_SETTINGS_DOC_TYPE)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap()
+        .id;
+    room.publish(
+        repo,
+        ctx,
+        vec![Operation::Update {
+            doc_id: settings,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/engine/session".into(),
+                old: serde_json::json!(null),
+                new: serde_json::json!({ "paused": true, "pauseAudio": true }),
+            }],
+        }],
+        4_000,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+}
+
+/// The GM starts a looping sound by hand at `now` and returns its asset id.
+async fn gm_starts_a_sound(
+    repo: &SqliteRepository,
+    ctx: &PermissionContext,
+    room: &Room,
+    now: i64,
+) -> Uuid {
+    let asset = Uuid::new_v4();
+    handle_transport(
+        repo,
+        ctx,
+        room,
+        AudioOp::Play {
+            playlist: None,
+            asset: Some(asset.to_string()),
+            track_index: None,
+            channel: Some(AudioChannel::Sfx),
+            gain: None,
+            loop_: Some(true),
+        },
+        now,
+    )
+    .await
+    .unwrap();
+    asset
+}
+
+#[tokio::test]
+async fn an_edit_of_the_active_list_during_a_held_pause_holds_only_what_it_starts() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let playlist = activate_background(&repo, world, &ctx, &room, playlist_doc(world)).await;
+    let scene = first_scene(&repo, world).await;
+    hold_session(&repo, &ctx, &room, world).await;
+    let by_hand = gm_starts_a_sound(&repo, &ctx, &room, 5_000).await;
+    let before = audio_state(&repo, world).await;
+    assert!(before
+        .playing
+        .iter()
+        .any(|t| t.asset == by_hand.to_string() && t.paused_at.is_none()));
+
+    let sound = Uuid::new_v4();
+    let item = |playlist: Uuid| serde_json::json!({ "kind": "playlist", "playlist": playlist, "gain": 0.6 });
+    room.publish(
+        &repo,
+        &ctx,
+        vec![Operation::Update {
+            doc_id: scene,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/engine/backgroundAudio".into(),
+                old: serde_json::json!([item(playlist)]),
+                new: serde_json::json!([item(playlist), { "kind": "sound", "asset": sound, "gain": 0.4 }]),
+            }],
+        }],
+        6_000,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+
+    let after = audio_state(&repo, world).await;
+    let entry = |asset: Uuid| {
+        after
+            .playing
+            .iter()
+            .find(|t| t.asset == asset.to_string())
+            .unwrap()
+    };
+    let added = entry(sound);
+    assert_eq!(
+        (added.paused_at, added.session_paused),
+        (Some(6_000.0), true),
+        "the new sound waits"
+    );
+    assert_eq!(
+        entry(by_hand).paused_at,
+        None,
+        "the sound started by hand keeps playing"
+    );
+    assert_eq!(after.playing.len(), 3);
+}
+
+#[tokio::test]
+async fn a_scene_switch_during_a_held_pause_holds_only_the_new_background() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    activate_background(&repo, world, &ctx, &room, playlist_doc(world)).await;
+    let sound = Uuid::new_v4();
+    let other = scene_doc(
+        world,
+        vec![BackgroundAudioItem::Sound {
+            asset: sound,
+            gain: 0.4,
+        }],
+    );
+    let other_id = other.id;
+    repo.apply_intent(
+        &ctx,
+        world,
+        vec![Operation::Create { doc: other }],
+        3,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+    let current = repo
+        .query_documents(world, WORLD_SETTINGS_DOC_TYPE)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let settings = current.id;
+    let first =
+        crate::data::engine::engine_of::<crate::data::engine::WorldSettingsEngine>(&current)
+            .active_scene
+            .unwrap();
+    hold_session(&repo, &ctx, &room, world).await;
+    let by_hand = gm_starts_a_sound(&repo, &ctx, &room, 5_000).await;
+
+    room.publish(
+        &repo,
+        &ctx,
+        vec![Operation::Update {
+            doc_id: settings,
+            changes: vec![FieldChange {
+                remove: false,
+                path: "/engine/activeScene".into(),
+                old: serde_json::json!(first),
+                new: serde_json::json!(other_id),
+            }],
+        }],
+        6_000,
+        WriteOrigin::Client,
+    )
+    .await
+    .unwrap();
+
+    let after = audio_state(&repo, world).await;
+    let entry = |asset: Uuid| {
+        after
+            .playing
+            .iter()
+            .find(|t| t.asset == asset.to_string())
+            .unwrap()
+    };
+    assert_eq!(
+        entry(sound).paused_at,
+        Some(6_000.0),
+        "the new background waits"
+    );
+    assert_eq!(
+        entry(by_hand).paused_at,
+        None,
+        "the sound started by hand keeps playing"
+    );
+    assert_eq!(after.playing.len(), 2, "the old background stopped");
 }
 
 #[tokio::test]

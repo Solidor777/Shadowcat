@@ -30,20 +30,20 @@ playing sound, a recently played list with replay, and the playlists list with l
   its own volume, set in the world settings under Scene. The whole list plays on the ambience channel while
   the scene is the active scene and stops when the scene is left; sounds and playlists the GM started by hand
   keep playing. A single sound always loops; a playlist follows its own mode, and its volume applies on top of
-  each track's own volume for every track it plays. An item that is also on the next scene's list keeps playing
-  without starting over and takes the next scene's volume. A change to the active scene's list is heard
-  right away (an added item starts, a removed one stops, a changed volume applies), also after an undo, an
-  import or a module's write. While the session is paused together with its audio, a background that starts
-  waits for the resume. A world plays at most 16 sounds at once and background sounds count: the ones that do
-  not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.
-  A scene saved with the earlier single `ambience` setting does not load; set its list again.
-- Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
+  each track's own volume for every track it plays. When another scene becomes active, every item on its list that is not
+  playing starts, and an item that is playing keeps playing without starting over and takes the next scene's
+  volume. A change to the active scene's list is heard right away (an added item starts, a removed one
+  stops, a changed volume applies to that item only, so a live volume set with the Now slider on another item
+  stays), also after an undo, an import or a module's write. While the session is paused together with its audio, a background that starts
+  waits for the resume, and sounds the GM started or resumed by hand keep playing. A world plays at most 16 sounds at once and background sounds count: the ones that do
+  not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.- Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.
 - The GM's "Now" slider sends `set_gain` when released, like seek, and follows the stored
   `PlayingTrack.gain` when another GM changes it; it changes this playback only. The "Default" slider
   (shown only for a sound that came from a playlist track) writes the volume to that
-  `PlaylistTrack.gain` and sends `set_gain` so the playing sound follows at once. A player has neither.
+  `PlaylistTrack.gain` and sends `set_gain` so the playing sound follows at once, keeping the volume of its
+  list item when it is a scene background. A player has neither.
 - Every user's own volume and mute for a sound (`ctx.audio.setSound`, keyed by asset id) are device-local,
   persist in the `shadowcat.audio` mirror and apply whenever the sound plays again. An own volume replaces
   the GM's volume for that user; reset returns to it. Mute silences the sound and keeps its volume.

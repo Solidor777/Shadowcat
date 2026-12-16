@@ -113,7 +113,7 @@ impl Room {
     }
 
     /// The world's active scene, from the world-settings document.
-    async fn active_scene(&self) -> Option<Uuid> {
+    pub(super) async fn active_scene(&self) -> Option<Uuid> {
         self.scene
             .read()
             .await

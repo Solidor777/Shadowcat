@@ -321,6 +321,20 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
   });
 
+  it("the Default slider keeps a background item's volume: the playing sound moves to the track's volume times the item's", async () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      { tracks: [{ asset: "asset-1", name: "Rain", gain: 0.6, loop: false }], mode: "sequential", channel: "ambience", fadeMs: 0 },
+      { id: "pl1" },
+    );
+    const audio = audioFixture();
+    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.3, backgroundGain: 0.5, channel: "ambience" })]));
+    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio, dispatchIntent: () => undefined }) });
+    await fireEvent.change(screen.getByTestId("playing-default-gain"), { target: { value: "0.5" } });
+    expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) * 0.5 });
+  });
+
   it("the Default slider stays on the playing sound when its track moved within the playlist, and acts on it at its new place", async () => {
     const playlist = buildPlaylistDoc(
       "w1",

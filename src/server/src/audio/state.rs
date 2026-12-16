@@ -164,7 +164,7 @@ fn resolve_track_index(
 /// Apply one `AudioOp` to `state`, returning the fresh post-image or a refusal. Pure and
 /// I/O-free: `playlist_lookup` resolves a playlist id to its already-fetched engine body. The
 /// caller reads the playlist before calling this: `transport::handle_transport_locked` through
-/// `transport::prefetch_playlist`, and `transport::start_scene_ambience` for a scene's background.
+/// `transport::prefetch_playlist`, and `background::start_item` for a scene's background.
 ///
 /// # Examples
 ///
@@ -567,12 +567,45 @@ pub fn due_ids(
 pub fn pause_all(state: &AudioStateEngine, now: f64) -> AudioStateEngine {
     let mut next = state.clone();
     for t in &mut next.playing {
-        if t.paused_at.is_none() {
-            t.paused_at = Some(now);
-            t.session_paused = true;
+        hold(t, now);
+    }
+    next
+}
+
+/// `state` with every playing track that `previous` does not hold (by entry id) paused at `now`
+/// and marked `session_paused`, as `pause_all` does. Entries `previous` already holds are left as
+/// they are, so a sound the GM started or resumed by hand during the pause keeps playing.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::pause_added;
+/// use shadowcat::data::engine::AudioStateEngine;
+///
+/// let state = AudioStateEngine::default();
+/// assert!(pause_added(&state, &state, 10.0).playing.is_empty());
+/// ```
+pub fn pause_added(
+    state: &AudioStateEngine,
+    previous: &AudioStateEngine,
+    now: f64,
+) -> AudioStateEngine {
+    let mut next = state.clone();
+    for t in &mut next.playing {
+        if !previous.playing.iter().any(|p| p.id == t.id) {
+            hold(t, now);
         }
     }
     next
+}
+
+/// Pause `track` at `now` for the session pause and mark it `session_paused`; a track already
+/// paused (by hand) is left as it is.
+fn hold(track: &mut PlayingTrack, now: f64) {
+    if track.paused_at.is_none() {
+        track.paused_at = Some(now);
+        track.session_paused = true;
+    }
 }
 
 /// `state` with every `session_paused` track resumed at `now`, each track's `started_at` shifted

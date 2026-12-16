@@ -52,7 +52,7 @@ fn scene_engine_round_trips_a_background_audio_list() {
 }
 
 #[test]
-fn a_scene_with_the_old_single_ambience_object_no_longer_parses() {
+fn a_scene_body_with_an_ambience_field_does_not_parse() {
     let mut v = serde_json::to_value(bare_scene()).unwrap();
     v["ambience"] = serde_json::json!({ "playlist": uuid::Uuid::new_v4(), "gain": 0.5 });
     assert!(serde_json::from_value::<SceneEngine>(v).is_err());

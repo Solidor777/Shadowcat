@@ -6,9 +6,11 @@
 //! playlist's advance keeps the volume and the ambience channel and leaving the scene stops only
 //! those entries: sounds and playlists the GM started by hand never carry it and keep playing.
 //! `sync` is the pure rule that turns the list before a change into the list after it: items
-//! that left the list stop, items that joined it start, items on both lists keep playing with the
-//! new volume, and an item whose entries ended or were stopped by hand does not restart while it
-//! stays on the list. `on_background_change` runs it when the active scene or the active scene's
+//! that left the list stop; when the scene changed, every item with no entry starts and every item on
+//! both lists takes the new volume; when only the active scene's list was edited, items that joined
+//! it start, items whose volume changed take it, and every other item is left as it is, so a live
+//! volume the GM set stays and an item that ended or was stopped by hand does not restart.
+//! `on_background_change` runs it when the active scene or the active scene's
 //! list changes, and `on_world_entered` when somebody enters a world whose sounds were stopped.
 //! Sounds that do not fit under `MAX_PLAYING_TRACKS` do not start, and every GM is told.
 
@@ -68,11 +70,13 @@ pub struct Synced {
 /// The audio state for a background list that goes from `before` to `after`.
 ///
 /// Entries the list started (`PlayingTrack.background_gain` set) whose item is not on `after` are
-/// removed. An item on `after` that has entries keeps them and takes the new volume: the item's
-/// volume times the track's own gain, for a playlist the track found by `source_track`. An item on
-/// `after` that has no entries and was not on `before` starts, in list order: a single sound
-/// loops; a playlist starts as `AudioOp::Play` starts it, so a soundboard plays all its sounds, the
-/// ones that fit; every entry is on the ambience channel. `playlists` holds the playlists of
+/// removed. `scene_changed` says `after` is another scene's list. An item on `after` that has
+/// entries keeps them and takes the new volume (the item's volume times the track's own gain, for
+/// a playlist the track found by `source_track`) when `scene_changed` or when its volume differs
+/// from the one on `before`. An item on `after` that has no entries starts, in list order, when
+/// `scene_changed` or when it was not on `before`: a single sound loops; a playlist starts as
+/// `AudioOp::Play` starts it, so a soundboard plays all its sounds, the ones that fit; every entry
+/// is on the ambience channel. `playlists` holds the playlists of
 /// `after`'s playlist items; an item whose playlist is missing or empty does not start. Pure: no I/O.
 ///
 /// # Examples
@@ -83,7 +87,7 @@ pub struct Synced {
 /// use shadowcat::data::engine::{AudioStateEngine, BackgroundAudioItem};
 ///
 /// let sound = BackgroundAudioItem::Sound { asset: uuid::Uuid::new_v4(), gain: 0.5 };
-/// let synced = sync(&AudioStateEngine::default(), &[], &[sound], &HashMap::new(), 0.0);
+/// let synced = sync(&AudioStateEngine::default(), &[], &[sound], &HashMap::new(), 0.0, true);
 /// assert_eq!(synced.state.playing.len(), 1);
 /// assert_eq!(synced.state.playing[0].background_gain, Some(0.5));
 /// assert!(synced.state.playing[0].loop_);
@@ -94,12 +98,16 @@ pub fn sync(
     after: &[BackgroundAudioItem],
     playlists: &HashMap<Uuid, PlaylistEngine>,
     now: f64,
+    scene_changed: bool,
 ) -> Synced {
     let mut next = state.clone();
     let keep: HashSet<ItemKey> = after.iter().map(item_key).collect();
     next.playing
         .retain(|t| entry_key(t).is_none_or(|k| keep.contains(&k)));
-    let was: HashSet<ItemKey> = before.iter().map(item_key).collect();
+    let mut was: HashMap<ItemKey, f64> = HashMap::new();
+    for item in before {
+        was.entry(item_key(item)).or_insert(item.gain());
+    }
     let mut handled = HashSet::new();
     let mut skipped = 0;
     for item in after {
@@ -108,8 +116,10 @@ pub fn sync(
             continue;
         }
         if next.playing.iter().any(|t| entry_key(t) == Some(key)) {
-            set_volume(&mut next, key, item.gain(), playlists);
-        } else if !was.contains(&key) {
+            if scene_changed || was.get(&key) != Some(&item.gain()) {
+                set_volume(&mut next, key, item.gain(), playlists);
+            }
+        } else if scene_changed || !was.contains_key(&key) {
             skipped += start_item(&mut next, item, playlists, now);
         }
     }
@@ -264,9 +274,10 @@ async fn read_playlists(
     found
 }
 
-/// Commit `state` (the `audio-state` document's current body `current` replaced), pausing every
-/// entry first while the session is paused together with its audio so a background that starts
-/// is heard when the session resumes, then tell the GMs when sounds were left out.
+/// Commit `state` (the `audio-state` document's current body `current` replaced), pausing the
+/// entries `synced` added while the session is paused together with its audio so a background
+/// that starts is heard when the session resumes (entries already playing, sounds the GM started
+/// or resumed by hand among them, are left as they are), then tell the GMs when sounds were left out.
 async fn commit_synced(
     repo: &dyn Repository,
     ctx: &PermissionContext,
@@ -279,7 +290,7 @@ async fn commit_synced(
     let mut next = synced.state;
     let session = room.session_state().await;
     if session.paused && session.pause_audio {
-        next = crate::audio::state::pause_all(&next, now as f64);
+        next = crate::audio::state::pause_added(&next, current, now as f64);
     }
     let _ = commit_audio_state(repo, ctx, room, doc, current, &next, now).await;
     if synced.skipped > 0 {
@@ -291,8 +302,8 @@ async fn commit_synced(
 
 /// Server rule: a write moved the world's active scene or edited the active scene's background
 /// audio list. `before` is the list the write found and `after` the list it left (equal when only
-/// the scene switched to one with the same list): stop, start and re-volume the entries as `sync`
-/// says. Called from
+/// the scene switched to one with the same list); `scene_changed` says the active scene differs:
+/// stop, start and re-volume the entries as `sync` says. Called from
 /// `Room::publish` with `publish_guard` held, and best-effort: the write itself has committed
 /// already, so any read, parse or commit failure leaves the audio as it was.
 pub(crate) async fn on_background_change(
@@ -302,6 +313,7 @@ pub(crate) async fn on_background_change(
     world_id: Uuid,
     before: &[BackgroundAudioItem],
     after: &[BackgroundAudioItem],
+    scene_changed: bool,
     now: i64,
 ) {
     let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
@@ -312,7 +324,7 @@ pub(crate) async fn on_background_change(
     };
     let state: AudioStateEngine = eng::engine_of(&doc);
     let playlists = read_playlists(repo, world_id, after).await;
-    let synced = sync(&state, before, after, &playlists, now as f64);
+    let synced = sync(&state, before, after, &playlists, now as f64, scene_changed);
     commit_synced(repo, ctx, room, &doc, &state, synced, now).await;
 }
 
@@ -342,7 +354,7 @@ pub(crate) async fn on_world_entered(
         None => Vec::new(),
     };
     let playlists = read_playlists(repo, world_id, &list).await;
-    let synced = sync(&stopped, &[], &list, &playlists, now as f64);
+    let synced = sync(&stopped, &[], &list, &playlists, now as f64, true);
     commit_synced(repo, ctx, room, &doc, &state, synced, now).await;
 }
 

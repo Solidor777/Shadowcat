@@ -232,7 +232,9 @@
   }
 
   /** Save a volume to the playlist track a playing sound came from, and move the playing sound to
-   * it at once (the playlist edit alone only affects the next play of the track).
+   * it at once (the playlist edit alone only affects the next play of the track). A background entry
+   * plays at the track's volume times its list item's volume (`backgroundGain`), so the moved
+   * volume keeps that factor.
    * @param p The playing entry.
    * @param gain The new default volume, `0..=1`.
    * @example
@@ -244,7 +246,7 @@
     const source = sourceTrack(p);
     if (!source) return;
     setField(ctx, source.doc.id, `/engine/tracks/${source.index}/gain`, source.track.gain, gain);
-    playOp({ type: "set_gain", id: p.id, gain });
+    playOp({ type: "set_gain", id: p.id, gain: gain * (p.backgroundGain ?? 1) });
   }
 
   /** The display name of a recently played sound: its asset's original file name.
