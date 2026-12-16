@@ -424,13 +424,14 @@ pub async fn router(state: AppState) -> Router {
     };
     mounted
         .layer(sessions)
-        .layer(CompressionLayer::new().compress_when(compression::AssetAndWsSafePredicate::new()))
-        .layer(security_headers)
-        .layer(hsts_header)
-        // Outside the session layer: the session is saved as part of the detached request.
+        // Outside the session layer (the session is saved as part of the detached request) and
+        // inside the compression layer (a failure after the client left is logged readable).
         .layer(axum::middleware::from_fn(
             detach::run_mutations_to_completion,
         ))
+        .layer(CompressionLayer::new().compress_when(compression::AssetAndWsSafePredicate::new()))
+        .layer(security_headers)
+        .layer(hsts_header)
         .layer(
             // Last layer = outermost. Request id is stamped first, the trace span
             // wraps everything (including sessions and the gate), then the id is

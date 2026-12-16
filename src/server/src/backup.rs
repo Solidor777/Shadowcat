@@ -658,4 +658,4 @@ pub async fn apply_pending_restore(
 pub mod catalog;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

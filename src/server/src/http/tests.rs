@@ -1090,6 +1090,150 @@ async fn a_chunk_cut_half_way_leaves_the_upload_session_usable() {
     assert!(retry.starts_with("HTTP/1.1 204"), "retry answer: {retry}");
 }
 
+/// Logs in over a raw connection and returns the `name=value` session cookie.
+async fn raw_login_cookie(addr: std::net::SocketAddr, username: &str) -> String {
+    let login_body = format!(r#"{{"username":"{username}","password":"pw"}}"#);
+    let login = raw_request(
+        addr,
+        &format!(
+            "POST /api/login HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{login_body}",
+            login_body.len()
+        ),
+    )
+    .await;
+    login
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+        .and_then(|l| l.split_once(':'))
+        .and_then(|(_, v)| v.trim().split(';').next())
+        .unwrap()
+        .to_string()
+}
+
+/// A multipart body with one `file` part, as bytes. `closed` ends the form; otherwise the body
+/// stops right after the part's closing boundary line.
+fn file_form(filename: &str, content: &[u8], closed: bool) -> Vec<u8> {
+    let mut body = format!(
+        "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(content);
+    body.extend_from_slice(if closed {
+        b"\r\n--B--\r\n"
+    } else {
+        b"\r\n--B\r\n"
+    });
+    body
+}
+
+/// An operation that fails after its browser went away logs a reason an operator can read, even
+/// when the browser asked for a compressed answer. Fails if the detaching layer sits outside the
+/// compression layer: the logged reason is then compressed bytes.
+#[tokio::test]
+async fn a_failure_after_the_browser_left_is_logged_readable() {
+    use tokio::io::AsyncWriteExt;
+    let sink = crate::backup::tests::LogSink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let (state, _tmp) = file_backed_state().await;
+    let admin = seed_admin(&state, "gone-log-admin").await;
+    let world = state
+        .repo
+        .create_world_owned("GoneLog", admin, 0)
+        .await
+        .unwrap()
+        .id;
+    // The world still exists, so importing its own export is refused after the barrier opens.
+    let exported = login_server(&state, "gone-log-admin")
+        .await
+        .post(&format!("/api/worlds/{world}/export"))
+        .await
+        .into_bytes();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).await;
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let cookie = raw_login_cookie(addr, "gone-log-admin").await;
+
+    let body = file_form("world.tar", &exported, true);
+    let quiesce = state.write_barrier.write().await;
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(
+        format!(
+            "POST /api/worlds/import HTTP/1.1\r\nHost: x\r\nCookie: {cookie}\r\nAccept-Encoding: gzip\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .as_bytes(),
+    )
+    .await
+    .unwrap();
+    conn.write_all(&body).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    drop(conn);
+    drop(quiesce);
+
+    for _ in 0..100 {
+        let log = String::from_utf8_lossy(&sink.0.lock().unwrap()).into_owned();
+        if log.contains("a request failed after its client went away") {
+            assert!(log.contains("already exists"), "log was: {log}");
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the failure was never logged");
+}
+
+/// An upload whose body breaks off after the file part is refused and stores nothing. Fails if
+/// the form reader treats the broken body as the end of the form.
+#[tokio::test]
+async fn an_upload_cut_after_its_file_part_stores_nothing() {
+    use tokio::io::AsyncWriteExt;
+    let (state, _tmp) = file_backed_state().await;
+    let gm = seed_admin(&state, "cut-form-admin").await;
+    let world = state
+        .repo
+        .create_world_owned("CutForm", gm, 0)
+        .await
+        .unwrap()
+        .id;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).await;
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let cookie = raw_login_cookie(addr, "cut-form-admin").await;
+
+    // The form promises more bytes than arrive: the connection closes after the file part.
+    let body = file_form(
+        "dot.svg",
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#,
+        false,
+    );
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(
+        format!(
+            "POST /api/worlds/{world}/assets HTTP/1.1\r\nHost: x\r\nCookie: {cookie}\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {}\r\n\r\n",
+            body.len() + 200
+        )
+        .as_bytes(),
+    )
+    .await
+    .unwrap();
+    conn.write_all(&body).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    drop(conn);
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+
+    assert!(state
+        .repo
+        .asset_id_by_name(world, "dot.svg")
+        .await
+        .unwrap()
+        .is_none());
+}
+
 /// Regression coverage for `export_world` actually acquiring
 /// `state.write_barrier`'s read side (not just holding SOME lock — a
 /// future edit that accidentally dropped the guard early would compile
