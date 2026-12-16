@@ -3555,6 +3555,7 @@ async fn resync_floors_are_independent_per_user() {
 
 mod audio_transport;
 mod auto_rotate;
+mod background_audio;
 mod door_toggle;
 mod movement_budget;
 

@@ -1,16 +1,14 @@
-//! This module handles `AudioTransport` frames and the active-scene ambience swap.
+//! This module handles `AudioTransport` frames and the server's own audio commits.
 //!
 //! Handling authorizes (every op is GM-only except the `TrackEnded` report, which only moves a
 //! track of unknown length on), resolves the one
 //! playlist an op could need, applies the pure `state::apply`, and commits the `audio-state` Update
-//! under `WriteOrigin::AudioTransport`. The module also holds `on_active_scene`, the server rule
-//! that swaps a scene's ambience playlist when `world-settings.activeScene` commits, and
-//! `on_session_pause`, which pauses or resumes every playing track when the session pause flips.
-//! `ws::room::Room::publish`'s own hooks call both; neither is a client-driven path. The server
-//! also moves ended tracks on by itself (`plan_advance`, `advance_ended`), stops every sound
-//! (`stop_all`) once a world has sat empty, and restarts the active scene's background
-//! (`on_world_entered`) when somebody enters a world whose sounds were stopped; `ws::room`'s
-//! audio sweep and the connection handler drive those.
+//! under `WriteOrigin::AudioTransport`. The module also holds `on_session_pause`, which pauses or
+//! resumes every playing track when the session pause flips; `ws::room::Room::publish`'s own hook
+//! calls it, and it is not a client-driven path. The server also moves ended tracks on by itself
+//! (`plan_advance`, `advance_ended`) and stops every sound (`stop_all`) once a world has sat
+//! empty; `ws::room`'s audio sweep and the connection handler drive those. The active scene's
+//! background audio list lives in `audio::background`.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -20,8 +18,8 @@ use uuid::Uuid;
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::document::{Scope, WorldRole};
 use crate::data::engine::{
-    self as eng, AudioChannel, AudioStateEngine, PlaylistEngine, SessionState,
-    AUDIO_STATE_DOC_TYPE, PLAYLIST_DOC_TYPE,
+    self as eng, AudioStateEngine, PlaylistEngine, SessionState, AUDIO_STATE_DOC_TYPE,
+    PLAYLIST_DOC_TYPE,
 };
 use crate::data::membership::PermissionContext;
 use crate::data::repository::Repository;
@@ -54,6 +52,30 @@ impl fmt::Display for TransportError {
     }
 }
 
+/// The playlist document `pid` of this world, parsed; `None` when it is absent, belongs to another
+/// world, is not a playlist or does not parse. A failed read is an error, never an absent
+/// playlist: an absent one stops an ended track.
+pub(super) async fn read_playlist(
+    repo: &dyn Repository,
+    world_id: Uuid,
+    pid: Uuid,
+) -> Result<Option<PlaylistEngine>, TransportError> {
+    let found = repo
+        .get_document(pid)
+        .await
+        .map_err(|_| TransportError::Internal)?;
+    let Some(doc) = found else {
+        return Ok(None);
+    };
+    let in_world = matches!(doc.scope, Scope::World { world_id: w } if w == world_id);
+    if !in_world || doc.doc_type != PLAYLIST_DOC_TYPE {
+        return Ok(None);
+    }
+    Ok(doc
+        .engine
+        .and_then(|v| serde_json::from_value::<PlaylistEngine>(v).ok()))
+}
+
 /// The one playlist `op` could need, pre-fetched here (async) so the pure `state::apply` stays
 /// I/O-free: `Play` names it directly; `Next`/`Prev`/`TrackEnded` need the advancing entry's
 /// OWN `playlist` field, read from `state` before the fetch. A playlist document from ANOTHER
@@ -79,20 +101,8 @@ async fn prefetch_playlist(
     };
     let mut cache = HashMap::new();
     if let Some(pid) = needed {
-        // A failed read is an error, never an absent playlist: an absent one stops an ended track.
-        let found = repo
-            .get_document(pid)
-            .await
-            .map_err(|_| TransportError::Internal)?;
-        if let Some(doc) = found {
-            let in_world = matches!(doc.scope, Scope::World { world_id: w } if w == world_id);
-            if in_world && doc.doc_type == PLAYLIST_DOC_TYPE {
-                if let Some(v) = &doc.engine {
-                    if let Ok(pl) = serde_json::from_value::<PlaylistEngine>(v.clone()) {
-                        cache.insert(pid, pl);
-                    }
-                }
-            }
+        if let Some(pl) = read_playlist(repo, world_id, pid).await? {
+            cache.insert(pid, pl);
         }
     }
     Ok(cache)
@@ -212,13 +222,32 @@ pub(crate) async fn handle_transport_locked(
     let lookup = |id: Uuid| cache.get(&id).cloned();
     let next =
         crate::audio::state::apply(&state, &op, now_f, &lookup).map_err(TransportError::Op)?;
-    commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await
+    // A soundboard Play all starts what fits under the cap; the shortfall is committed and then
+    // reported to the GM who asked.
+    let wanted = match &op {
+        AudioOp::Play {
+            playlist: Some(pid),
+            track_index: None,
+            ..
+        } => cache
+            .get(pid)
+            .filter(|pl| pl.mode == eng::PlaylistMode::Soundboard)
+            .map_or(1, |pl| pl.tracks.len()),
+        _ => 1,
+    };
+    let short =
+        matches!(op, AudioOp::Play { .. }) && next.playing.len() - state.playing.len() < wanted;
+    commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await?;
+    if short {
+        return Err(TransportError::Op(crate::audio::state::AudioError::Cap));
+    }
+    Ok(())
 }
 
 /// Shared commit tail: writes `next` over `current` at `/engine` on `doc`, under
-/// `WriteOrigin::AudioTransport`, IFF the two differ (an unchanged state — e.g. `on_active_scene`
+/// `WriteOrigin::AudioTransport`, IFF the two differ (an unchanged state — e.g. `on_session_pause`
 /// finding nothing to swap — commits nothing).
-async fn commit_audio_state(
+pub(super) async fn commit_audio_state(
     repo: &dyn Repository,
     ctx: &PermissionContext,
     room: &Room,
@@ -252,45 +281,6 @@ async fn commit_audio_state(
     Ok(())
 }
 
-/// Server rule: when the world's active scene changes (`world-settings.activeScene` commits,
-/// detected by `Room::publish`'s own hook — see that function's own doc), stop the PREVIOUS
-/// scene's ambience entries (matched by playlist id) and start the NEW scene's ambience
-/// playlist, if it declares one and it is not already playing. Best-effort: any read/parse
-/// failure along the way silently skips that half (never blocks the activeScene write itself,
-/// which has already committed by the time this runs). Called from `publish` with
-/// `publish_guard` already held — it must NOT re-acquire it (tokio Mutex is non-reentrant),
-/// which is why it never routes through `Room::commit_audio_transport`.
-pub(crate) async fn on_active_scene(
-    repo: &dyn Repository,
-    ctx: &PermissionContext,
-    room: &Room,
-    world_id: Uuid,
-    old_active: Option<Uuid>,
-    new_active: Option<Uuid>,
-    now: i64,
-) {
-    let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
-        return;
-    };
-    let Some(doc) = docs.into_iter().next() else {
-        return;
-    };
-    let state: AudioStateEngine = eng::engine_of(&doc);
-    let mut next = state.clone();
-
-    if let Some(old_id) = old_active {
-        if let Some(ambience) = scene_ambience(repo, world_id, old_id).await {
-            next.playing
-                .retain(|t| t.playlist != Some(ambience.playlist));
-        }
-    }
-    if let Some(new_id) = new_active {
-        start_scene_ambience(repo, world_id, &mut next, new_id, now).await;
-    }
-
-    let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
-}
-
 /// Server rule: when the session pause flips, pause or resume the world's playing audio. A pause
 /// (`before.paused` false, `after.paused` true) pauses every track when `after.pause_audio` is
 /// set, marking each track it paused `session_paused`; a resume (true to false) resumes only the
@@ -298,7 +288,7 @@ pub(crate) async fn on_active_scene(
 /// before and after the write, so flipping the audio switch during a pause pauses or resumes the
 /// flagged tracks at once and no `session_paused` marker outlives the pause. A hand-paused track
 /// stays paused, and a world whose GM left audio alone is never touched. Called from
-/// `Room::publish` with `publish_guard` held, and best-effort like `on_active_scene`: the pause
+/// `Room::publish` with `publish_guard` held, and best-effort: the pause
 /// write itself has committed already, so a failed audio commit never undoes it.
 pub(crate) async fn on_session_pause(
     repo: &dyn Repository,
@@ -330,53 +320,6 @@ pub(crate) async fn on_session_pause(
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
 }
 
-/// Start `scene`'s ambience playlist in `next`, unless it declares none or already plays. A
-/// soundboard playlist starts every sound at once (`AudioOp::Play` naming no track). Best-effort:
-/// a read, parse or cap failure leaves `next` unchanged.
-async fn start_scene_ambience(
-    repo: &dyn Repository,
-    world_id: Uuid,
-    next: &mut AudioStateEngine,
-    scene: Uuid,
-    now: i64,
-) {
-    let Some(ambience) = scene_ambience(repo, world_id, scene).await else {
-        return;
-    };
-    if next
-        .playing
-        .iter()
-        .any(|t| t.playlist == Some(ambience.playlist))
-    {
-        return;
-    }
-    let Ok(Some(pl_doc)) = repo.get_document(ambience.playlist).await else {
-        return;
-    };
-    let in_world = matches!(pl_doc.scope, Scope::World { world_id: w } if w == world_id);
-    if !in_world || pl_doc.doc_type != PLAYLIST_DOC_TYPE {
-        return;
-    }
-    let Some(pl) = pl_doc
-        .engine
-        .and_then(|v| serde_json::from_value::<PlaylistEngine>(v).ok())
-    else {
-        return;
-    };
-    let op = AudioOp::Play {
-        playlist: Some(ambience.playlist),
-        asset: None,
-        track_index: None,
-        channel: Some(AudioChannel::Ambience),
-        gain: Some(ambience.gain),
-        loop_: None,
-    };
-    let lookup = |id: Uuid| (id == ambience.playlist).then(|| pl.clone());
-    if let Ok(applied) = crate::audio::state::apply(next, &op, now as f64, &lookup) {
-        *next = applied;
-    }
-}
-
 /// Server rule: stop every active sound, as one commit. Called with `publish_guard` held, by the
 /// sweep that finds a world empty for `AUDIO_EMPTY_GRACE_MS`.
 pub(crate) async fn stop_all(
@@ -395,40 +338,6 @@ pub(crate) async fn stop_all(
     let state: AudioStateEngine = eng::engine_of(&doc);
     let mut next = state.clone();
     next.playing.clear();
-    let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
-}
-
-/// Server rule: when somebody enters a world whose sounds were stopped (the world sat empty past
-/// the grace period, or the server restarted), stop whatever the stored state still lists as
-/// playing and start the active scene's ambience playlist, the scene's background. Everything
-/// else stays stopped. While the session is paused with its audio, the background starts paused
-/// and resumes with the session. Called with `publish_guard` held and best-effort like
-/// `on_active_scene`.
-pub(crate) async fn on_world_entered(
-    repo: &dyn Repository,
-    ctx: &PermissionContext,
-    room: &Room,
-    world_id: Uuid,
-    active_scene: Option<Uuid>,
-    now: i64,
-) {
-    let Ok(docs) = repo.query_documents(world_id, AUDIO_STATE_DOC_TYPE).await else {
-        return;
-    };
-    let Some(doc) = docs.into_iter().next() else {
-        return;
-    };
-    let state: AudioStateEngine = eng::engine_of(&doc);
-    let mut next = state.clone();
-    next.playing.clear();
-    if let Some(scene) = active_scene {
-        start_scene_ambience(repo, world_id, &mut next, scene, now).await;
-    }
-    // A session paused together with its audio holds the background until the resume.
-    let session = room.session_state().await;
-    if session.paused && session.pause_audio {
-        next = crate::audio::state::pause_all(&next, now as f64);
-    }
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
 }
 
@@ -584,7 +493,7 @@ pub(crate) fn playlist_track_writes(ops: &[Operation]) -> Vec<Uuid> {
 /// Server rule: when a playlist's track list was written, copy each track's Loop setting to the
 /// entry that is playing it (`state::sync_loops`), so the setting applies to the track that is
 /// playing for everyone listening and for the server's decision to move on. Called from
-/// `Room::publish` with `publish_guard` held, and best-effort like `on_active_scene`: the write
+/// `Room::publish` with `publish_guard` held, and best-effort like `on_session_pause`: the write
 /// itself has committed already. A document that is not a playlist of this world changes nothing.
 pub(crate) async fn on_playlist_tracks(
     repo: &dyn Repository,
@@ -638,20 +547,4 @@ pub(crate) async fn on_playlist_tracks(
         lengths.get(a).copied()
     });
     let _ = commit_audio_state(repo, ctx, room, &doc, &state, &next, now).await;
-}
-
-/// `scene`'s `SceneEngine.ambience`, or `None` on any read/parse failure, absence, or the
-/// document not belonging to `world_id` (fail-closed, same shape `prefetch_playlist`'s own
-/// scope check takes).
-async fn scene_ambience(
-    repo: &dyn Repository,
-    world_id: Uuid,
-    scene: Uuid,
-) -> Option<eng::scene::SceneAmbience> {
-    let doc = repo.get_document(scene).await.ok().flatten()?;
-    if !matches!(doc.scope, Scope::World { world_id: w } if w == world_id) {
-        return None;
-    }
-    let v = doc.engine?;
-    serde_json::from_value::<eng::SceneEngine>(v).ok()?.ambience
 }

@@ -83,6 +83,7 @@ fn audio_state_engine_rejects_over_cap_playing() {
             started_at: 0.0,
             paused_at: None,
             session_paused: false,
+            background_gain: None,
         })
         .collect();
     let state = AudioStateEngine {

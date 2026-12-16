@@ -92,6 +92,7 @@ function setup() {
       grid: { kind: "hex", size: 80, distance: null },
       padding: 1,
       wallsVisible: false,
+      backgroundAudio: [{ kind: "sound", asset: "snd1", gain: 0.5 }],
       vision: { losRestriction: null, fog: true, observerVision: null, movementRestriction: null, movementModel: null, fogPooling: null },
     },
     "s1",
@@ -378,6 +379,15 @@ describe("world settings reset", () => {
     for (const path of ["/engine/direction", "/engine/grid", "/engine/grid/kind", "/engine/grid/size"]) {
       expect(paths).not.toContain(path);
     }
+  });
+
+  it("resets a scene's background audio list to the empty list, never null", async () => {
+    const { transfer, dispatchIntent } = setup();
+    await transfer.resetAll();
+    expect(changesTo(dispatchIntent, "s1")).toEqual(
+      expect.arrayContaining([{ path: "/engine/backgroundAudio", old: [{ kind: "sound", asset: "snd1", gain: 0.5 }], new: [] }]),
+    );
+    expect(changesTo(dispatchIntent, "s2").map((c) => c.path)).not.toContain("/engine/backgroundAudio");
   });
 
   it("resetSection resets only that page's settings", async () => {

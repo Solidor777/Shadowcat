@@ -29,6 +29,7 @@ use crate::ws::protocol::ServerMsg;
 use crate::ws::PingRateLimiter;
 
 mod audio_idle;
+mod background_audio;
 pub(crate) use audio_idle::AudioIdle;
 pub use audio_idle::{spawn_audio_sweep, AUDIO_SWEEP_PERIOD};
 mod placement;
@@ -1512,36 +1513,7 @@ impl Room {
                 }
             }
         }
-        // Active-scene change detector: a `world-settings` Update touching
-        // `/engine/activeScene` swaps the world's ambience playlist server-side
-        // (`audio::transport::on_active_scene`). Same shape as `placement_tokens`: detect
-        // BEFORE commit from the ops/pre-image, act AFTER commit from the now-updated ECS.
-        let active_scene_write: Option<uuid::Uuid> = {
-            let scene = self.scene.read().await;
-            let ws_doc_id = scene.world_settings_doc().map(|d| d.id);
-            ops.iter().find_map(|op| match op {
-                Operation::Update { doc_id, changes }
-                    if Some(*doc_id) == ws_doc_id
-                        && changes.iter().any(|c| c.path == "/engine/activeScene") =>
-                {
-                    Some(*doc_id)
-                }
-                _ => None,
-            })
-        };
-        let old_active_scene = if active_scene_write.is_some() {
-            self.scene
-                .read()
-                .await
-                .world_settings_doc()
-                .map(|d| {
-                    crate::data::engine::engine_of::<crate::data::engine::WorldSettingsEngine>(d)
-                        .active_scene
-                })
-                .unwrap_or(None)
-        } else {
-            None
-        };
+        let background_before = self.background_before(repo, &ops).await;
         let session_before = self.session_before_write(&ops).await;
         let playlist_writes = crate::audio::transport::playlist_track_writes(&ops);
         let command = self
@@ -1560,30 +1532,8 @@ impl Room {
             )
             .await;
         }
-        if let Some(ws_doc_id) = active_scene_write {
-            let new_active_scene = self
-                .scene
-                .read()
-                .await
-                .world_settings_doc()
-                .filter(|d| d.id == ws_doc_id)
-                .map(|d| {
-                    crate::data::engine::engine_of::<crate::data::engine::WorldSettingsEngine>(d)
-                        .active_scene
-                })
-                .unwrap_or(None);
-            if new_active_scene != old_active_scene {
-                crate::audio::transport::on_active_scene(
-                    repo,
-                    ctx,
-                    self,
-                    self.world_id,
-                    old_active_scene,
-                    new_active_scene,
-                    ts,
-                )
-                .await;
-            }
+        if let Some(before) = background_before {
+            self.background_after(repo, ctx, before, ts).await;
         }
         for playlist in playlist_writes {
             crate::audio::transport::on_playlist_tracks(
@@ -1737,7 +1687,7 @@ impl Room {
     /// The audio-transport counterpart of `commit_combat`'s guard discipline: the
     /// read→apply→commit section (`audio::transport::handle_transport_locked`) runs INSIDE a
     /// freshly-acquired `publish_guard`, so two transports can never interleave a stale
-    /// `audio-state` read with the other's commit. `on_active_scene` must NOT route through
+    /// `audio-state` read with the other's commit. `audio::background::on_background_change` must NOT route through
     /// here: `publish` already holds the guard and a tokio Mutex is non-reentrant.
     pub(crate) async fn commit_audio_transport(
         &self,

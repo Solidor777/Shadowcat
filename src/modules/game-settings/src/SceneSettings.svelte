@@ -4,7 +4,7 @@
   import { getAppContext, confirmDialog, sceneDisplayName, Select, SettingsRow, SETTINGS_SAVED_KEY, type SelectOption, type SettingsSaved } from "@shadowcat/ui-kit";
   import {
     DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, PLAYLIST_DOC_TYPE, buildUpdate, drawnPictureBounds, listAssets, resolveSettingProvenance,
-    type FieldEdit, type SettingPath, type SceneAmbience, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
+    type FieldEdit, type SettingPath, type BackgroundAudioItem, type SceneEngine, type SubscriptionHandle, type WireDocument, type WireSearchHit,
   } from "@shadowcat/core";
   import CombatSceneOverrides from "./CombatSceneOverrides.svelte";
   import {
@@ -145,17 +145,108 @@
     setScene("/engine/backgroundOffset", ssys.backgroundOffset ?? null, { ...cur, [axis]: value });
   }
 
+  /** The scene's background audio list, empty while none is set. */
+  const backgroundAudio = $derived<BackgroundAudioItem[]>(ssys.backgroundAudio ?? []);
+
   /**
-   * Whole-object write to the scene's ambience override; `null` clears it.
-   * @param next The new ambience override, or `null`.
+   * Whole-list write to the scene's background audio list: the server decides from the saved scene
+   * what starts, stops or changes volume, so every edit is one write of the full list.
+   * @param next The new list.
    * @example
    * ```
    * // private function; not part of the public API
-   * setAmbience({ playlist: "pl1", gain: 0.6 });
+   * setBackgroundAudio([{ kind: "playlist", playlist: "pl1", gain: 0.6 }]);
    * ```
    */
-  function setAmbience(next: SceneAmbience | null): void {
-    setScene("/engine/ambience", ssys.ambience ?? null, next);
+  function setBackgroundAudio(next: BackgroundAudioItem[]): void {
+    setScene("/engine/backgroundAudio", ssys.backgroundAudio ?? null, next);
+  }
+
+  /**
+   * Asks the asset browser for audio files and appends each one not already on the list as a single
+   * sound at full volume.
+   * @returns Resolves once the picked sounds are written, or at once when the pick is cancelled.
+   * @example
+   * ```
+   * // private function; wired to the add-sound button
+   * void addSounds();
+   * ```
+   */
+  async function addSounds(): Promise<void> {
+    const picked = await ctx.pickAsset({ kind: "audio", multiple: true });
+    if (!picked) return;
+    const fresh = picked.filter((id) => !backgroundAudio.some((i) => i.kind === "sound" && i.asset === id));
+    if (fresh.length === 0) return;
+    setBackgroundAudio([...backgroundAudio, ...fresh.map((asset): BackgroundAudioItem => ({ kind: "sound", asset, gain: 1 }))]);
+  }
+
+  /**
+   * Appends a playlist at full volume unless it is on the list already.
+   * @param playlist The playlist document id.
+   * @example
+   * ```
+   * // private function; wired to a playlist search hit
+   * addPlaylist("pl1");
+   * ```
+   */
+  function addPlaylist(playlist: string): void {
+    if (backgroundAudio.some((i) => i.kind === "playlist" && i.playlist === playlist)) return;
+    setBackgroundAudio([...backgroundAudio, { kind: "playlist", playlist, gain: 1 }]);
+  }
+
+  /**
+   * Sets one item's volume.
+   * @param index The item's position on the list.
+   * @param gain The new volume, `0..=1`.
+   * @example
+   * ```
+   * // private function; wired to an item's volume slider
+   * setItemGain(0, 0.4);
+   * ```
+   */
+  function setItemGain(index: number, gain: number): void {
+    setBackgroundAudio(backgroundAudio.map((item, i) => (i === index ? { ...item, gain } : item)));
+  }
+
+  /**
+   * Removes one item from the list.
+   * @param index The item's position on the list.
+   * @example
+   * ```
+   * // private function; wired to an item's remove button
+   * removeItem(0);
+   * ```
+   */
+  function removeItem(index: number): void {
+    setBackgroundAudio(backgroundAudio.filter((_, i) => i !== index));
+  }
+
+  // Sound names come from the world's asset list, fetched again when the list changes so a freshly
+  // picked sound is named too.
+  let assetNames = $state<Record<string, string>>({});
+  $effect(() => {
+    void backgroundAudio.length;
+    void listAssets(ctx.world).then(
+      (all) => (assetNames = Object.fromEntries(all.map((a) => [a.id, a.original_name]))),
+      () => undefined,
+    );
+  });
+
+  /**
+   * The name shown for a list item: the sound's file name or the playlist's name, or the translated
+   * "missing" text when the asset or playlist no longer exists.
+   * @param item The list item.
+   * @returns The display name.
+   * @example
+   * ```
+   * // private function; not part of the public API
+   * itemName({ kind: "playlist", playlist: "pl1", gain: 1 }); // "Tavern Loop"
+   * ```
+   */
+  function itemName(item: BackgroundAudioItem): string {
+    subscribe();
+    const name = item.kind === "sound" ? assetNames[item.asset] : ctx.documents.get(item.playlist)?.name;
+    return name ?? ctx.t("gameSettings.scene.backgroundAudioMissing");
   }
 
   /**
@@ -179,13 +270,13 @@
     if (confirmed) ctx.resetExploredFog(scene.id);
   }
 
-  // Ambience playlist search: a live search scoped to the playlist doc type.
-  let ambienceQuery = $state("");
-  let ambienceHits = $state<WireDocument[]>([]);
+  // Background playlist search: a live search scoped to the playlist doc type.
+  let playlistQuery = $state("");
+  let playlistHits = $state<WireDocument[]>([]);
   $effect(() => {
-    const q = ambienceQuery.trim();
+    const q = playlistQuery.trim();
     if (!q) {
-      ambienceHits = [];
+      playlistHits = [];
       return;
     }
     let handle: SubscriptionHandle | null = null;
@@ -193,7 +284,7 @@
     void ctx
       .searchDocuments(q, { limit: 10, docTypes: [PLAYLIST_DOC_TYPE] }, (hits: WireSearchHit[]) => {
         if (cancelled) return;
-        ambienceHits = hits.map((h) => h.document);
+        playlistHits = hits.map((h) => h.document);
       })
       .then((h) => {
         if (cancelled) h.unsubscribe();
@@ -434,40 +525,43 @@
   />
 </SettingsRow>
 
-<div class="ambience">
-  <h4 class="group-title">{ctx.t("gameSettings.scene.ambienceTitle")}</h4>
-  {#if ssys.ambience}
-    {@const ambience = ssys.ambience}
-    <SettingsRow label={ctx.t("gameSettings.scene.ambiencePlaylist")} changed={true} onreset={() => setAmbience(null)}>
-      <span>{ambience.playlist}</span>
-    </SettingsRow>
-    <SettingsRow label={ctx.t("gameSettings.scene.ambienceGain")}>
-      <input
-        type="range" min="0" max="1" step="0.05"
-        aria-label={ctx.t("gameSettings.scene.ambienceGain")}
-        value={ambience.gain}
-        onchange={(e) => setAmbience({ playlist: ambience.playlist, gain: Number((e.currentTarget as HTMLInputElement).value) })}
-      />
-      <output>{Math.round(ambience.gain * 100)}%</output>
-    </SettingsRow>
-    <button type="button" onclick={() => setAmbience(null)}>{ctx.t("gameSettings.scene.ambienceClear")}</button>
-  {:else}
-    <input
-      type="search"
-      aria-label={ctx.t("gameSettings.scene.ambienceSearch")}
-      placeholder={ctx.t("gameSettings.scene.ambienceSearch")}
-      bind:value={ambienceQuery}
-    />
-    <ul>
-      {#each ambienceHits as hit (hit.id)}
-        <li>
-          <button type="button" onclick={() => { setAmbience({ playlist: hit.id, gain: 1 }); ambienceQuery = ""; }}>
-            {hit.name ?? hit.id}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+<div class="background-audio">
+  <h4 class="group-title">{ctx.t("gameSettings.scene.backgroundAudioTitle")}</h4>
+  <ul class="items">
+    {#each backgroundAudio as item, index (item.kind === "sound" ? "s" + item.asset : "p" + item.playlist)}
+      {@const name = itemName(item)}
+      <li class="item">
+        <span class="kind">{ctx.t(item.kind === "sound" ? "gameSettings.scene.backgroundAudioSound" : "gameSettings.scene.backgroundAudioPlaylist")}</span>
+        <span class="name" title={name}>{name}</span>
+        <input
+          type="range" min="0" max="1" step="0.05"
+          aria-label={ctx.t("gameSettings.scene.backgroundAudioGain", { name })}
+          value={item.gain}
+          onchange={(e) => setItemGain(index, Number((e.currentTarget as HTMLInputElement).value))}
+        />
+        <output>{Math.round(item.gain * 100)}%</output>
+        <button type="button" aria-label={ctx.t("gameSettings.scene.backgroundAudioRemove", { name })} onclick={() => removeItem(index)}>
+          {ctx.t("gameSettings.scene.backgroundAudioRemoveShort")}
+        </button>
+      </li>
+    {/each}
+  </ul>
+  <button type="button" onclick={() => void addSounds()}>{ctx.t("gameSettings.scene.backgroundAudioAddSound")}</button>
+  <input
+    type="search"
+    aria-label={ctx.t("gameSettings.scene.backgroundAudioSearch")}
+    placeholder={ctx.t("gameSettings.scene.backgroundAudioSearch")}
+    bind:value={playlistQuery}
+  />
+  <ul>
+    {#each playlistHits as hit (hit.id)}
+      <li>
+        <button type="button" onclick={() => { addPlaylist(hit.id); playlistQuery = ""; }}>
+          {hit.name ?? hit.id}
+        </button>
+      </li>
+    {/each}
+  </ul>
 </div>
 
 <style lang="scss">
@@ -477,17 +571,44 @@
       min-height: var(--input-height-coarse);
     }
   }
-  .ambience {
+  .background-audio {
     display: grid;
     gap: var(--gap-row);
     justify-items: start;
   }
-  .ambience :where(h4, ul) {
+  .background-audio :where(h4, ul) {
     margin: 0;
   }
   ul {
     padding: 0;
     list-style: none;
+  }
+  .items {
+    display: grid;
+    gap: var(--gap-row);
+    width: 100%;
+  }
+  // Each item wraps onto a second line on a narrow panel: the name takes a full line, the volume
+  // and the remove button share the next.
+  .item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-group);
+  }
+  .kind {
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+  }
+  .name {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item input[type="range"] {
+    flex: 1 1 8rem;
   }
   .group-title {
     color: var(--text-muted);

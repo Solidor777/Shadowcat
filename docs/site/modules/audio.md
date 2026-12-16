@@ -25,7 +25,18 @@ playing sound, a recently played list with replay, and the playlists list with l
   sound a person triggers once, and its Play all button starts every sound at once, each with its own loop
   setting. Thirty seconds after the last person leaves, every active sound stops; coming back sooner keeps
   them. When somebody enters a world whose sounds were stopped (also after a server restart), the active
-  scene's background playlist starts again and everything else stays stopped.
+  scene's background audio starts again and everything else stays stopped.
+- A scene's background audio is a list (`SceneEngine.backgroundAudio`) of single sounds and playlists, each with
+  its own volume, set in the world settings under Scene. The whole list plays on the ambience channel while
+  the scene is the active scene and stops when the scene is left; sounds and playlists the GM started by hand
+  keep playing. A single sound always loops; a playlist follows its own mode, and its volume applies on top of
+  each track's own volume for every track it plays. An item that is also on the next scene's list keeps playing
+  without starting over and takes the next scene's volume. A change to the active scene's list is heard
+  right away (an added item starts, a removed one stops, a changed volume applies), also after an undo, an
+  import or a module's write. While the session is paused together with its audio, a background that starts
+  waits for the resume. A world plays at most 16 sounds at once and background sounds count: the ones that do
+  not fit do not start and the GM sees a notice, and a soundboard's Play all starts as many as fit and says so.
+  A scene saved with the earlier single `ambience` setting does not load; set its list again.
 - Transport controls render only for `ctx.role === "gm"`; a player sees the now-playing list
   read-only. `ctx.audio.transport` is fire-and-forget — a refusal surfaces as a
   shell-wide toast via `onAudioError`, never a rejected promise.

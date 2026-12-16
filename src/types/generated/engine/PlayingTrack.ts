@@ -21,6 +21,7 @@ import type { AudioChannel } from "./AudioChannel";
  *     started_at: 0.0,
  *     paused_at: None,
  *     session_paused: false,
+ *     background_gain: None,
  * };
  * assert!(entry.paused_at.is_none());
  * ```
@@ -76,4 +77,12 @@ pausedAt: number | null,
  * the session resume resumes only entries carrying it, so a track the GM paused by hand stays
  * paused. Cleared by every `AudioOp::Resume` and by the session resume.
  */
-sessionPaused: boolean, };
+sessionPaused: boolean, 
+/**
+ * `Some(volume)` when this entry plays for the active scene's background audio list
+ * (`SceneEngine.background_audio`): the list item's volume, which multiplies the gain of
+ * every track the item plays, so an advance to the playlist's next track keeps it. Such an
+ * entry stays on its channel through an advance and is the only kind the scene's list starts
+ * and stops; an entry started by hand carries `None`.
+ */
+backgroundGain?: number | null, };

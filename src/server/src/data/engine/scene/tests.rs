@@ -16,7 +16,7 @@ fn bare_scene() -> SceneEngine {
         lighting: None,
         combat: None,
         levels: Vec::new(),
-        ambience: None,
+        background_audio: Vec::new(),
         walls_visible: None,
         background_offset: None,
         background_scale: None,
@@ -24,7 +24,7 @@ fn bare_scene() -> SceneEngine {
 }
 
 #[test]
-fn scene_engine_round_trips_with_no_ambience() {
+fn scene_engine_round_trips_with_no_background_audio() {
     let scene = bare_scene();
     let v = serde_json::to_value(&scene).unwrap();
     let back: SceneEngine = serde_json::from_value(v).unwrap();
@@ -32,24 +32,45 @@ fn scene_engine_round_trips_with_no_ambience() {
 }
 
 #[test]
-fn scene_engine_round_trips_with_an_ambience_override() {
+fn scene_engine_round_trips_a_background_audio_list() {
     let mut scene = bare_scene();
-    scene.ambience = Some(SceneAmbience {
-        playlist: uuid::Uuid::new_v4(),
-        gain: 0.6,
-    });
+    scene.background_audio = vec![
+        BackgroundAudioItem::Sound {
+            asset: uuid::Uuid::new_v4(),
+            gain: 0.4,
+        },
+        BackgroundAudioItem::Playlist {
+            playlist: uuid::Uuid::new_v4(),
+            gain: 0.6,
+        },
+    ];
     let v = serde_json::to_value(&scene).unwrap();
+    assert_eq!(v["backgroundAudio"][0]["kind"], "sound");
+    assert_eq!(v["backgroundAudio"][1]["kind"], "playlist");
     let back: SceneEngine = serde_json::from_value(v).unwrap();
     assert_eq!(back, scene);
 }
 
 #[test]
-fn scene_engine_rejects_nonfinite_ambience_gain() {
+fn a_scene_with_the_old_single_ambience_object_no_longer_parses() {
+    let mut v = serde_json::to_value(bare_scene()).unwrap();
+    v["ambience"] = serde_json::json!({ "playlist": uuid::Uuid::new_v4(), "gain": 0.5 });
+    assert!(serde_json::from_value::<SceneEngine>(v).is_err());
+}
+
+#[test]
+fn scene_engine_rejects_a_nonfinite_background_audio_gain() {
     let mut scene = bare_scene();
-    scene.ambience = Some(SceneAmbience {
-        playlist: uuid::Uuid::new_v4(),
-        gain: f64::NAN,
-    });
+    scene.background_audio = vec![
+        BackgroundAudioItem::Sound {
+            asset: uuid::Uuid::new_v4(),
+            gain: 0.5,
+        },
+        BackgroundAudioItem::Playlist {
+            playlist: uuid::Uuid::new_v4(),
+            gain: f64::NAN,
+        },
+    ];
     assert!(scene.validate().is_err());
 }
 

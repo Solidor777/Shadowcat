@@ -52,13 +52,13 @@ pub use registries::{
     FactionRegistryEngine, FactionStance, ModuleSettingsEngine,
 };
 pub use scene::{
-    AnimationSettings, AudioOverlay, DiagonalRule, EasingMode, EnvironmentLight, FacingTurnRule,
-    Falloff, FalloffCurve, FogPooling, Grid, GridDistance, LightEmission, LightEngine,
-    LightGradationEngine, LightMode, MovementModel, MovementRestriction, Occlusion,
-    OwnerTokenControls, Pathfinding, Perception, RenderHint, SceneDimensions, SceneEngine,
-    SceneLevel, SceneLightingOverrides, SceneVisionOverrides, SessionState, VisionMode,
-    VisionModesEngine, WorldSceneDefaults, WorldSettingsEngine, MAX_LEVEL_ID_CHARS,
-    MAX_RENDER_TREATMENT_CHARS, MAX_SCENE_LEVELS, MAX_SCENE_PADDING_CELLS,
+    AnimationSettings, AudioOverlay, BackgroundAudioItem, DiagonalRule, EasingMode,
+    EnvironmentLight, FacingTurnRule, Falloff, FalloffCurve, FogPooling, Grid, GridDistance,
+    LightEmission, LightEngine, LightGradationEngine, LightMode, MovementModel,
+    MovementRestriction, Occlusion, OwnerTokenControls, Pathfinding, Perception, RenderHint,
+    SceneDimensions, SceneEngine, SceneLevel, SceneLightingOverrides, SceneVisionOverrides,
+    SessionState, VisionMode, VisionModesEngine, WorldSceneDefaults, WorldSettingsEngine,
+    MAX_LEVEL_ID_CHARS, MAX_RENDER_TREATMENT_CHARS, MAX_SCENE_LEVELS, MAX_SCENE_PADDING_CELLS,
     MAX_SESSION_MESSAGE_CHARS,
 };
 pub use system_defaults::{

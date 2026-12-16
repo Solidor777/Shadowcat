@@ -129,7 +129,7 @@ export type { GridDistance } from "./generated/engine/GridDistance";
 export type { SceneDimensions } from "./generated/engine/SceneDimensions";
 export type { SceneVisionOverrides } from "./generated/engine/SceneVisionOverrides";
 export type { SceneLightingOverrides } from "./generated/engine/SceneLightingOverrides";
-export type { SceneAmbience } from "./generated/engine/SceneAmbience";
+export type { BackgroundAudioItem } from "./generated/engine/BackgroundAudioItem";
 export type { EnvironmentLight } from "./generated/engine/EnvironmentLight";
 export type { MovementModel } from "./generated/engine/MovementModel";
 export type { MovementRestriction } from "./generated/engine/MovementRestriction";

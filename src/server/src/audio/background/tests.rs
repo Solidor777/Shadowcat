@@ -1,0 +1,144 @@
+use super::*;
+use crate::data::engine::{PlayingTrack, PlaylistTrack};
+
+/// A playlist of `n` tracks in `mode` whose track `i` plays the asset `Uuid::from_u128(i + 1)`
+/// at gain 0.5.
+fn playlist(mode: PlaylistMode, n: u128) -> PlaylistEngine {
+    PlaylistEngine {
+        tracks: (1..=n)
+            .map(|i| PlaylistTrack {
+                asset: Uuid::from_u128(i).to_string(),
+                name: None,
+                gain: 0.5,
+                loop_: false,
+            })
+            .collect(),
+        mode,
+        channel: AudioChannel::Music,
+        fade_ms: 0,
+    }
+}
+
+/// A playlist item.
+fn pl_item(playlist: Uuid, gain: f64) -> BackgroundAudioItem {
+    BackgroundAudioItem::Playlist { playlist, gain }
+}
+
+/// A single-sound item.
+fn snd_item(n: u128, gain: f64) -> BackgroundAudioItem {
+    BackgroundAudioItem::Sound {
+        asset: Uuid::from_u128(n),
+        gain,
+    }
+}
+
+#[test]
+fn a_new_item_starts_on_the_ambience_channel_and_a_sound_loops() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Sequential, 2))]);
+    let after = [snd_item(9, 0.7), pl_item(pid, 0.6)];
+    let out = sync(&AudioStateEngine::default(), &[], &after, &lists, 5.0);
+    assert_eq!(out.skipped, 0);
+    let [sound, track] = &out.state.playing[..] else {
+        panic!("two entries expected");
+    };
+    assert!(sound.loop_ && sound.playlist.is_none());
+    assert_eq!(sound.channel, AudioChannel::Ambience);
+    assert_eq!((sound.gain, sound.background_gain), (0.7, Some(0.7)));
+    assert_eq!(track.channel, AudioChannel::Ambience);
+    assert!((track.gain - 0.3).abs() < 1e-9);
+    assert_eq!(track.background_gain, Some(0.6));
+}
+
+#[test]
+fn a_soundboard_item_starts_every_sound_and_reports_the_ones_that_do_not_fit() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Soundboard, 18))]);
+    let out = sync(
+        &AudioStateEngine::default(),
+        &[],
+        &[pl_item(pid, 1.0)],
+        &lists,
+        0.0,
+    );
+    assert_eq!(out.state.playing.len(), MAX_PLAYING_TRACKS);
+    assert_eq!(out.skipped, 2);
+}
+
+#[test]
+fn an_item_on_both_lists_keeps_its_entries_and_takes_the_new_volume() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Sequential, 2))]);
+    let before = [pl_item(pid, 0.6), snd_item(9, 0.5)];
+    let first = sync(&AudioStateEngine::default(), &[], &before, &lists, 0.0).state;
+    let after = [pl_item(pid, 0.2), snd_item(9, 0.5)];
+    let out = sync(&first, &before, &after, &lists, 1.0);
+    assert_eq!(
+        out.state.playing.iter().map(|t| t.id).collect::<Vec<_>>(),
+        first.playing.iter().map(|t| t.id).collect::<Vec<_>>()
+    );
+    assert!((out.state.playing[0].gain - 0.1).abs() < 1e-9);
+    assert_eq!(out.state.playing[0].background_gain, Some(0.2));
+}
+
+#[test]
+fn an_item_that_ended_or_was_stopped_by_hand_does_not_restart_while_it_stays() {
+    let list = [snd_item(9, 0.5)];
+    let first = sync(
+        &AudioStateEngine::default(),
+        &[],
+        &list,
+        &HashMap::new(),
+        0.0,
+    )
+    .state;
+    let mut stopped = first.clone();
+    stopped.playing.clear();
+    let out = sync(&stopped, &list, &list, &HashMap::new(), 1.0);
+    assert!(out.state.playing.is_empty());
+}
+
+#[test]
+fn only_entries_the_list_started_stop_when_their_item_leaves() {
+    let pid = Uuid::new_v4();
+    let lists = HashMap::from([(pid, playlist(PlaylistMode::Sequential, 1))]);
+    let by_hand = PlayingTrack {
+        id: Uuid::new_v4(),
+        playlist: Some(pid),
+        track_index: 0,
+        asset: Uuid::from_u128(1).to_string(),
+        channel: AudioChannel::Music,
+        gain: 0.5,
+        loop_: false,
+        started_at: 0.0,
+        paused_at: None,
+        session_paused: false,
+        background_gain: None,
+    };
+    let state = AudioStateEngine {
+        playing: vec![by_hand.clone()],
+        shuffle_seed: 0,
+    };
+    let list = [pl_item(pid, 0.6)];
+    let started = sync(&state, &[], &list, &lists, 0.0).state;
+    assert_eq!(
+        started.playing.len(),
+        2,
+        "the hand-started entry does not count as the item's"
+    );
+    let left = sync(&started, &list, &[], &lists, 1.0).state;
+    assert_eq!(left.playing, vec![by_hand]);
+}
+
+#[test]
+fn an_item_whose_playlist_is_missing_is_skipped_without_a_notice() {
+    let out = sync(
+        &AudioStateEngine::default(),
+        &[],
+        &[pl_item(Uuid::new_v4(), 1.0)],
+        &HashMap::new(),
+        0.0,
+    );
+    assert!(out.state.playing.is_empty());
+    assert_eq!(out.skipped, 0);
+}

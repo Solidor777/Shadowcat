@@ -2492,7 +2492,7 @@ fn scene_with_levels(levels: Vec<SceneLevel>) -> SceneEngine {
         lighting: None,
         combat: None,
         levels,
-        ambience: None,
+        background_audio: Vec::new(),
         walls_visible: None,
         background_offset: None,
         background_scale: None,

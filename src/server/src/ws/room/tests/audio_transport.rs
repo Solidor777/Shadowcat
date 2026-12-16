@@ -1,4 +1,4 @@
-//! These tests cover GM audio-transport handling and the activeScene ambience swap.
+//! These tests cover GM audio-transport handling and the active scene's background audio list.
 //!
 //! They also cover the track-ended report gate and the refusal of a playlist from another world.
 
@@ -6,15 +6,15 @@ use super::*;
 use crate::audio::transport::{handle_transport, TransportError};
 use crate::data::command::{FieldChange, Operation, WriteOrigin};
 use crate::data::engine::{
-    AudioChannel, AudioStateEngine, Grid, PlaylistEngine, PlaylistMode, PlaylistTrack, SceneEngine,
-    AUDIO_STATE_DOC_TYPE, PLAYLIST_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE,
+    AudioChannel, AudioStateEngine, BackgroundAudioItem, Grid, PlaylistEngine, PlaylistMode,
+    PlaylistTrack, SceneEngine, AUDIO_STATE_DOC_TYPE, PLAYLIST_DOC_TYPE, WORLD_SETTINGS_DOC_TYPE,
 };
 use crate::data::world_seed::missing_config_ops;
 use crate::ws::protocol::AudioOp;
 
 /// Seeds the world's config singletons (including `audio-state`) through the
 /// ordinary config-seed path, then opens the world's room.
-async fn seeded_room(
+pub(super) async fn seeded_room(
     repo: &SqliteRepository,
     world: Uuid,
     ctx: &PermissionContext,
@@ -28,7 +28,7 @@ async fn seeded_room(
 }
 
 /// A one-track playlist document (Sequential, Music channel).
-fn playlist_doc(world: Uuid) -> crate::data::document::Document {
+pub(super) fn playlist_doc(world: Uuid) -> crate::data::document::Document {
     let engine = PlaylistEngine {
         tracks: vec![PlaylistTrack {
             asset: "11111111-1111-1111-1111-111111111111".into(),
@@ -59,8 +59,11 @@ fn playlist_doc(world: Uuid) -> crate::data::document::Document {
     }
 }
 
-/// A scene document whose `SceneEngine.ambience` names `playlist` at `gain`.
-fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::Document {
+/// A scene document whose `SceneEngine.background_audio` is `list`.
+pub(super) fn scene_doc(
+    world: Uuid,
+    list: Vec<BackgroundAudioItem>,
+) -> crate::data::document::Document {
     let engine = SceneEngine {
         grid: Grid {
             kind: "square".into(),
@@ -76,7 +79,7 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
         lighting: None,
         combat: None,
         levels: Vec::new(),
-        ambience: Some(crate::data::engine::scene::SceneAmbience { playlist, gain }),
+        background_audio: list,
         walls_visible: None,
         background_offset: None,
         background_scale: None,
@@ -102,7 +105,7 @@ fn scene_doc(world: Uuid, playlist: Uuid, gain: f64) -> crate::data::document::D
 
 /// The world's current `AudioStateEngine` (post-image of every committed
 /// transport write).
-async fn audio_state(repo: &SqliteRepository, world: Uuid) -> AudioStateEngine {
+pub(super) async fn audio_state(repo: &SqliteRepository, world: Uuid) -> AudioStateEngine {
     let doc = repo
         .query_documents(world, AUDIO_STATE_DOC_TYPE)
         .await
@@ -174,12 +177,18 @@ async fn a_player_transport_op_is_forbidden_and_commits_nothing() {
 }
 
 #[tokio::test]
-async fn activating_a_scene_starts_its_ambience_and_leaving_it_stops() {
+async fn activating_a_scene_starts_its_background_and_leaving_it_stops() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let playlist = playlist_doc(world);
     let playlist_id = playlist.id;
-    let scene = scene_doc(world, playlist_id, 0.6);
+    let scene = scene_doc(
+        world,
+        vec![BackgroundAudioItem::Playlist {
+            playlist: playlist_id,
+            gain: 0.6,
+        }],
+    );
     let scene_id = scene.id;
     repo.apply_intent(
         &ctx,
@@ -226,7 +235,8 @@ async fn activating_a_scene_starts_its_ambience_and_leaving_it_stops() {
     let entry = &state.playing[0];
     assert_eq!(entry.playlist, Some(playlist_id));
     assert_eq!(entry.channel, AudioChannel::Ambience);
-    assert_eq!(entry.gain, 0.6);
+    assert_eq!(entry.background_gain, Some(0.6));
+    assert!((entry.gain - 0.48).abs() < 1e-9);
 
     // Deactivate: the ambience entry stops (matched by playlist id).
     let deactivate = FieldChange {
@@ -493,7 +503,13 @@ async fn activate_background(
     playlist: crate::data::document::Document,
 ) -> Uuid {
     let playlist_id = playlist.id;
-    let scene = scene_doc(world, playlist_id, 0.6);
+    let scene = scene_doc(
+        world,
+        vec![BackgroundAudioItem::Playlist {
+            playlist: playlist_id,
+            gain: 0.6,
+        }],
+    );
     let scene_id = scene.id;
     repo.apply_intent(
         ctx,
@@ -1066,7 +1082,7 @@ async fn ticking_pause_audio_mid_pause_pauses_every_track() {
 }
 
 /// A playlist document with `tracks` in `mode` on the Music channel with a `fade_ms` crossfade.
-fn playlist_of(
+pub(super) fn playlist_of(
     world: Uuid,
     tracks: Vec<PlaylistTrack>,
     mode: PlaylistMode,
@@ -1086,7 +1102,7 @@ fn playlist_of(
 }
 
 /// A track of the given asset id string, not looping.
-fn track_of(asset: Uuid) -> PlaylistTrack {
+pub(super) fn track_of(asset: Uuid) -> PlaylistTrack {
     PlaylistTrack {
         asset: asset.to_string(),
         name: None,

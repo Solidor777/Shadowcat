@@ -68,6 +68,7 @@ fn play_over_cap_is_rejected() {
             started_at: 0.0,
             paused_at: None,
             session_paused: false,
+            background_gain: None,
         });
     }
     let op = AudioOp::Play {
@@ -133,6 +134,7 @@ fn pause_then_resume_shifts_started_at_by_paused_duration() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let paused = apply(&state, &AudioOp::Pause { id }, 1_000.0, &|_| None).unwrap();
     assert_eq!(paused.playing[0].paused_at, Some(1_000.0));
@@ -173,6 +175,7 @@ fn stop_all_clears_every_entry() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let next = apply(&state, &AudioOp::StopAll, 0.0, &|_| None).unwrap();
     assert!(next.playing.is_empty());
@@ -193,6 +196,7 @@ fn seek_rewrites_started_at_from_position() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let next = apply(
         &state,
@@ -224,6 +228,7 @@ fn next_sequential_advances_then_starts_over_after_the_last() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let lookup = |q: uuid::Uuid| (q == pid).then(|| pl.clone());
     let advanced = apply(&state, &AudioOp::Next { id }, 1.0, &lookup).unwrap();
@@ -256,6 +261,7 @@ fn next_direct_entry_with_no_playlist_just_stops() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let next = apply(&state, &AudioOp::Next { id }, 1.0, &|_| None).unwrap();
     assert!(next.playing.is_empty());
@@ -299,6 +305,7 @@ fn set_gain_updates_in_place() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let next = apply(&state, &AudioOp::SetGain { id, gain: 0.3 }, 0.0, &|_| None).unwrap();
     assert_eq!(next.playing[0].gain, 0.3);
@@ -319,6 +326,7 @@ fn set_gain_nonfinite_is_rejected() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     assert_eq!(
         apply(
@@ -370,6 +378,7 @@ fn prev_from_the_first_track_wraps_to_the_last() {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     });
     let next = apply(&state, &AudioOp::Prev { id }, 1.0, &|q| {
         (q == pid).then(|| pl.clone())
@@ -490,6 +499,7 @@ fn filler_entry(i: usize) -> PlayingTrack {
         started_at: 0.0,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     }
 }
 
@@ -518,20 +528,20 @@ fn soundboard_play_all_starts_every_track_in_sync() {
 }
 
 #[test]
-fn soundboard_play_all_over_cap_is_refused_whole() {
+fn soundboard_play_all_with_too_few_free_slots_starts_the_first_that_fit() {
     let pl = playlist(PlaylistMode::Soundboard, 4);
     let pid = uuid::Uuid::new_v4();
     let mut state = AudioStateEngine::default();
     for i in 0..MAX_PLAYING_TRACKS - 2 {
         state.playing.push(filler_entry(i));
     }
-    // Two free slots, four layers: refused with no partial result (`apply` returns Err, not a
-    // truncated state).
-    let err = apply(&state, &play_playlist(pid, None), 0.0, &|id| {
+    // Two free slots, four layers: the first two start, the rest do not.
+    let next = apply(&state, &play_playlist(pid, None), 0.0, &|id| {
         (id == pid).then(|| pl.clone())
     })
-    .unwrap_err();
-    assert_eq!(err, AudioError::Cap);
+    .unwrap();
+    assert_eq!(next.playing.len(), MAX_PLAYING_TRACKS);
+    assert_eq!(next.playing[MAX_PLAYING_TRACKS - 1].asset, "a1");
 }
 
 #[test]
@@ -588,6 +598,7 @@ fn playlist_entry(pid: uuid::Uuid, track_index: u32, started_at: f64) -> Playing
         started_at,
         paused_at: None,
         session_paused: false,
+        background_gain: None,
     }
 }
 
@@ -695,4 +706,71 @@ fn due_ids_starts_a_crossfade_early_but_never_before_half_the_track() {
         due_ids(&state, 2_500.0, &|_| Some(5_000), &|_| 10_000),
         vec![id]
     );
+}
+
+#[test]
+fn a_background_entry_keeps_its_channel_and_item_volume_through_an_advance() {
+    let mut pl = playlist(PlaylistMode::Sequential, 2);
+    pl.tracks[1].gain = 0.5;
+    let pid = uuid::Uuid::new_v4();
+    let id = uuid::Uuid::new_v4();
+    let mut state = AudioStateEngine::default();
+    state.playing.push(PlayingTrack {
+        id,
+        playlist: Some(pid),
+        track_index: 0,
+        asset: "a0".into(),
+        channel: AudioChannel::Ambience,
+        gain: 0.4,
+        loop_: false,
+        started_at: 0.0,
+        paused_at: None,
+        session_paused: false,
+        background_gain: Some(0.4),
+    });
+    let lookup = |q: uuid::Uuid| (q == pid).then(|| pl.clone());
+    for op in [AudioOp::Next { id }, AudioOp::TrackEnded { id }] {
+        let advanced = apply(&state, &op, 1.0, &lookup).unwrap();
+        let entry = &advanced.playing[0];
+        assert_eq!(entry.track_index, 1);
+        assert_eq!(
+            entry.channel,
+            AudioChannel::Ambience,
+            "the ambience channel holds"
+        );
+        assert_eq!(entry.background_gain, Some(0.4));
+        assert!(
+            (entry.gain - 0.2).abs() < 1e-9,
+            "item volume times the new track's gain"
+        );
+    }
+}
+
+#[test]
+fn soundboard_play_all_starts_what_fits_under_the_cap() {
+    let pl = playlist(PlaylistMode::Soundboard, MAX_PLAYING_TRACKS + 2);
+    let pid = uuid::Uuid::new_v4();
+    let op = AudioOp::Play {
+        playlist: Some(pid),
+        asset: None,
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: None,
+    };
+    let lookup = |q: uuid::Uuid| (q == pid).then(|| pl.clone());
+    let next = apply(&AudioStateEngine::default(), &op, 0.0, &lookup).unwrap();
+    assert_eq!(next.playing.len(), MAX_PLAYING_TRACKS);
+    assert_eq!(next.playing[0].asset, "a0", "tracks start in order");
+    assert!(
+        matches!(apply(&next, &op, 1.0, &lookup), Err(AudioError::Cap)),
+        "a full world refuses the play"
+    );
+}
+
+#[test]
+fn the_cap_error_names_the_limit() {
+    assert!(AudioError::Cap
+        .to_string()
+        .contains(&MAX_PLAYING_TRACKS.to_string()));
 }

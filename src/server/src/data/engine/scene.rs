@@ -471,7 +471,7 @@ pub const MAX_SCENE_PADDING_CELLS: f64 = 100.0;
 ///     lighting: None,
 ///     combat: None,
 ///     levels: Vec::new(),
-///     ambience: None,
+///     background_audio: Vec::new(),
 ///     walls_visible: None,
 ///     background_offset: None,
 ///     background_scale: None,
@@ -524,10 +524,10 @@ pub struct SceneEngine {
     /// separate scene documents.
     #[serde(default)]
     pub levels: Vec<SceneLevel>,
-    /// This scene's ambient playlist override; `None` = no ambience plays when this scene
-    /// becomes active. See `SceneAmbience`.
+    /// The sounds and playlists that play while this scene is the active scene, in list order;
+    /// empty = nothing plays for this scene. See `BackgroundAudioItem`.
     #[serde(default)]
-    pub ambience: Option<SceneAmbience>,
+    pub background_audio: Vec<BackgroundAudioItem>,
     /// Whether this scene's walls are drawn for players. Absent and `false` are the same (off):
     /// a player's canvas draws no wall line, and a GM's canvas draws them only while the wall
     /// tool is active. `true` draws them for everyone. While it is not `true` the scene's wall
@@ -602,29 +602,58 @@ pub struct WorldSceneDefaults {
     pub facing_turn_rule: FacingTurnRule,
 }
 
-/// A scene's ambient playlist override: when this scene becomes the world's active scene
-/// (`world-settings.activeScene` commits), `audio::transport::on_active_scene` stops the
-/// previous scene's ambience entries and starts this one — one server rule, no client
-/// involvement. A soundboard playlist plays all its sounds together. The same background
-/// restarts when somebody enters a world whose sounds were stopped
-/// (`audio::transport::on_world_entered`).
+/// One entry of a scene's background audio list. While the scene is the world's active scene the
+/// server (`audio::background`) keeps every item playing on the ambience channel: a single sound
+/// loops; a playlist follows its own mode (sequential and shuffle move through their tracks and
+/// start over, a soundboard plays all its sounds together, each with its own loop setting). The
+/// item's `gain` multiplies each track's own gain and holds for every track the item plays.
 ///
 /// # Examples
 ///
 /// ```
-/// use shadowcat::data::engine::scene::SceneAmbience;
+/// use shadowcat::data::engine::scene::BackgroundAudioItem;
 ///
-/// let ambience = SceneAmbience { playlist: uuid::Uuid::new_v4(), gain: 0.6 };
-/// assert_eq!(ambience.gain, 0.6);
+/// let item = BackgroundAudioItem::Playlist { playlist: uuid::Uuid::new_v4(), gain: 0.6 };
+/// assert_eq!(item.gain(), 0.6);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../types/generated/engine/")]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct SceneAmbience {
-    /// The playlist document to play as this scene's ambience.
-    pub playlist: Uuid,
-    /// Ambience gain multiplier, `0..=1` (presentation range; ingress validates finiteness).
-    pub gain: f64,
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum BackgroundAudioItem {
+    /// One audio asset, played on a loop.
+    Sound {
+        /// The audio asset id.
+        asset: Uuid,
+        /// Volume multiplier, `0..=1` (presentation range; ingress validates finiteness).
+        gain: f64,
+    },
+    /// A playlist document, played the way its mode says.
+    Playlist {
+        /// The playlist document id.
+        playlist: Uuid,
+        /// Volume multiplier on top of each track's own gain, `0..=1` (presentation range;
+        /// ingress validates finiteness).
+        gain: f64,
+    },
+}
+
+impl BackgroundAudioItem {
+    /// The item's volume multiplier.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::data::engine::scene::BackgroundAudioItem;
+    ///
+    /// let item = BackgroundAudioItem::Sound { asset: uuid::Uuid::new_v4(), gain: 0.5 };
+    /// assert_eq!(item.gain(), 0.5);
+    /// ```
+    pub fn gain(&self) -> f64 {
+        match self {
+            BackgroundAudioItem::Sound { gain, .. }
+            | BackgroundAudioItem::Playlist { gain, .. } => *gain,
+        }
+    }
 }
 
 /// World pathfinding settings.
@@ -666,8 +695,8 @@ pub struct AnimationSettings {
 }
 
 impl SceneEngine {
-    /// Every combat lifecycle formula present parses, the ambience override's gain is
-    /// finite when present, a present `background` is a valid asset ref, and `levels` is
+    /// Every combat lifecycle formula present parses, every background audio item's gain is
+    /// finite, a present `background` is a valid asset ref, and `levels` is
     /// well-formed (see `validate_levels`).
     pub(crate) fn validate(&self) -> Result<(), String> {
         if let Some(bg) = &self.background {
@@ -701,10 +730,8 @@ impl SceneEngine {
         if let Some(c) = &self.combat {
             c.validate("combat")?;
         }
-        if let Some(a) = &self.ambience {
-            if !a.gain.is_finite() {
-                return Err("ambience gain must be finite".to_string());
-            }
+        if self.background_audio.iter().any(|i| !i.gain().is_finite()) {
+            return Err("backgroundAudio gain must be finite".to_string());
         }
         if let Some(env) = self.lighting.as_ref().and_then(|l| l.environment.as_ref()) {
             env.validate()

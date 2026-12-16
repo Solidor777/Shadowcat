@@ -10,7 +10,8 @@ use std::fmt;
 use uuid::Uuid;
 
 use crate::data::engine::{
-    AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, MAX_PLAYING_TRACKS,
+    AudioChannel, AudioStateEngine, PlayingTrack, PlaylistEngine, PlaylistMode, PlaylistTrack,
+    MAX_PLAYING_TRACKS,
 };
 use crate::ws::protocol::AudioOp;
 
@@ -44,7 +45,12 @@ impl fmt::Display for AudioError {
             AudioError::UnknownId => "no such playing track",
             AudioError::UnknownPlaylist => "no such playlist",
             AudioError::EmptyPlaylist => "that playlist has no tracks",
-            AudioError::Cap => "too many tracks are already playing",
+            AudioError::Cap => {
+                return write!(
+                    f,
+                    "a world plays at most {MAX_PLAYING_TRACKS} sounds at once"
+                )
+            }
             AudioError::InvalidGain => "gain must be a finite number",
         })
     }
@@ -208,16 +214,14 @@ pub fn apply(
                 }
                 None => None,
             };
-            // A Soundboard play naming no track starts every track as its own entry. The cap is
-            // checked for the whole set before any entry is pushed: a play either starts every
-            // sound or is refused, never leaving some silently missing. The `asset` override is
-            // ignored because each sound plays its own track's asset.
+            // A Soundboard play naming no track starts every track as its own entry, as many as
+            // fit under `MAX_PLAYING_TRACKS`, in track order: the ones that do not fit do not
+            // start (the caller compares the entry counts to tell the GM). The `asset` override
+            // is ignored because each sound plays its own track's asset.
             if let (Some(pid), Some(pl)) = (playlist, &resolved_playlist) {
                 if pl.mode == PlaylistMode::Soundboard && track_index.is_none() {
-                    if next.playing.len() + pl.tracks.len() > MAX_PLAYING_TRACKS {
-                        return Err(AudioError::Cap);
-                    }
-                    for (idx, track) in pl.tracks.iter().enumerate() {
+                    let room = MAX_PLAYING_TRACKS - next.playing.len();
+                    for (idx, track) in pl.tracks.iter().enumerate().take(room) {
                         let gain = gain.unwrap_or(track.gain);
                         if !gain.is_finite() {
                             return Err(AudioError::InvalidGain);
@@ -233,6 +237,7 @@ pub fn apply(
                             started_at: now,
                             paused_at: None,
                             session_paused: false,
+                            background_gain: None,
                         });
                     }
                     return Ok(next);
@@ -287,6 +292,7 @@ pub fn apply(
                 started_at: now,
                 paused_at: None,
                 session_paused: false,
+                background_gain: None,
             });
         }
         AudioOp::Pause { id } => {
@@ -372,17 +378,25 @@ pub fn apply(
                 }
                 Some(idx) => {
                     let track = &pl.tracks[idx as usize];
+                    // A track of the scene's background audio stays on its channel and keeps the
+                    // list item's volume on top of the new track's own.
+                    let scale = current.background_gain;
                     next.playing[pos] = PlayingTrack {
                         id: Uuid::new_v4(),
                         playlist: Some(pid),
                         track_index: idx,
                         asset: track.asset.clone(),
-                        channel: pl.channel,
-                        gain: track.gain,
+                        channel: if scale.is_some() {
+                            current.channel
+                        } else {
+                            pl.channel
+                        },
+                        gain: track.gain * scale.unwrap_or(1.0),
                         loop_: track.loop_,
                         started_at: now,
                         paused_at: None,
                         session_paused: false,
+                        background_gain: scale,
                     };
                 }
             }
@@ -400,6 +414,48 @@ pub fn apply(
         }
     }
     Ok(next)
+}
+
+/// The track of `pl` that `entry` plays: the one holding the entry's asset, the nearest to the
+/// index the entry remembers when several tracks share the asset (the audio panel's `sourceTrack`
+/// rule), so a track moved, added or removed since the entry started is still found. `None` when
+/// no track holds the asset.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::audio::state::source_track;
+/// use shadowcat::data::engine::{AudioChannel, PlayingTrack, PlaylistEngine, PlaylistMode};
+/// use uuid::Uuid;
+///
+/// let pl = PlaylistEngine {
+///     tracks: vec![],
+///     mode: PlaylistMode::Sequential,
+///     channel: AudioChannel::Music,
+///     fade_ms: 0,
+/// };
+/// let entry = PlayingTrack {
+///     id: Uuid::nil(),
+///     playlist: None,
+///     track_index: 0,
+///     asset: "a".into(),
+///     channel: AudioChannel::Music,
+///     gain: 1.0,
+///     loop_: false,
+///     started_at: 0.0,
+///     paused_at: None,
+///     session_paused: false,
+///     background_gain: None,
+/// };
+/// assert!(source_track(&pl, &entry).is_none());
+/// ```
+pub fn source_track<'a>(pl: &'a PlaylistEngine, entry: &PlayingTrack) -> Option<&'a PlaylistTrack> {
+    pl.tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, track)| track.asset == entry.asset)
+        .min_by_key(|(i, _)| i.abs_diff(entry.track_index as usize))
+        .map(|(_, track)| track)
 }
 
 /// `state` after copying the loop flag of each playing entry of `playlist` from the playlist's
@@ -439,14 +495,7 @@ pub fn sync_loops(
         if t.playlist != Some(playlist) {
             continue;
         }
-        let Some(track) = pl
-            .tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| track.asset == t.asset)
-            .min_by_key(|(i, _)| i.abs_diff(t.track_index as usize))
-            .map(|(_, track)| track)
-        else {
+        let Some(track) = source_track(pl, t) else {
             continue;
         };
         if track.loop_ == t.loop_ {

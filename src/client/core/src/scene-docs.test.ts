@@ -306,7 +306,7 @@ test("buildSceneDoc makes a top-level world scene with a default square grid", (
     lighting: null,
     combat: null,
     levels: [],
-    ambience: null,
+    backgroundAudio: [],
   });
   expect(typeof doc.id).toBe("string");
   expect(doc.id.length).toBeGreaterThan(0);

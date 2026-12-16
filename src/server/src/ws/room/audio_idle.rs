@@ -3,7 +3,7 @@
 //!
 //! A world with nobody in it plays nothing: `Room::audio_note_empty` starts a grace period when the
 //! last person leaves, the sweep stops every active sound when the period runs out, and the next
-//! person to enter restarts the active scene's background (`audio::transport::on_world_entered`).
+//! person to enter restarts the active scene's background (`audio::background::on_world_entered`).
 //! Someone back inside the grace period keeps the music going. A room created after a server
 //! restart starts in the stopped state, so sounds the stored state still lists do not start again
 //! when the first person arrives.
@@ -108,7 +108,7 @@ impl Room {
             return;
         };
         let active = self.active_scene().await;
-        crate::audio::transport::on_world_entered(repo, &ctx, self, self.world_id, active, now)
+        crate::audio::background::on_world_entered(repo, &ctx, self, self.world_id, active, now)
             .await;
     }
 

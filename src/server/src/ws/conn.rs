@@ -3050,6 +3050,17 @@ async fn egress_loop<S>(
                                     false
                                 }
                             }
+                            ServerMsg::AudioError { .. } => {
+                                // A broadcast `AudioError` is the server's own notice (background
+                                // sounds that did not fit under the cap); only a GM connection
+                                // receives it. A refused transport op never takes this path: it is
+                                // sent to its own connection as an `Egress::Frame`.
+                                if ctx.world_role == crate::data::document::WorldRole::Gm {
+                                    send_plain(&mut sink, inner.as_ref()).await.is_err()
+                                } else {
+                                    false
+                                }
+                            }
                             ServerMsg::Evicted { user } => {
                                 // Targeted eviction. Delivery of the frame is
                                 // best-effort; the Close and the `break` are the

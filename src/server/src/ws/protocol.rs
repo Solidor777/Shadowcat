@@ -1814,7 +1814,8 @@ pub enum ServerMsg {
         reason: MergeErrorKind,
     },
     /// An `AudioTransport` op was refused (not GM, unknown id, over cap, invalid gain, etc.).
-    /// Addressed to the originating connection only; never broadcast. Carries no `request_id`
+    /// Addressed to the originating connection only, except the server's own notice that
+    /// background sounds did not fit under the cap, which every GM connection receives. Carries no `request_id`
     /// — `ClientMsg::AudioTransport` itself carries none, since transport ops are
     /// fire-and-forget on the wire (success is the broadcast `Event` echo).
     AudioError {

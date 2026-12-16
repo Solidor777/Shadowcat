@@ -96,12 +96,13 @@ const SCENE_KEYS: readonly string[] = [
   "backgroundScale",
   "padding",
   "wallsVisible",
-  "ambience",
+  "backgroundAudio",
   "combat",
 ];
 
 /** The scene leaves the Scene page has a reset control for, as `/`-joined paths below `/engine`; each
- * reset writes `null`. `backgroundOffset` resets to zero and is handled apart. */
+ * reset writes `null`. `backgroundOffset` resets to zero and `backgroundAudio` to the empty list; both
+ * are handled apart. */
 const SCENE_RESET_PATHS: readonly string[] = [
   "vision/movementRestriction",
   "vision/movementModel",
@@ -118,7 +119,6 @@ const SCENE_RESET_PATHS: readonly string[] = [
   "backgroundScale",
   "grid/opacity",
   "grid/distance",
-  "ambience",
   "combat",
 ];
 
@@ -487,6 +487,10 @@ export function createWorldSettingsTransfer(ctx: AppContext, shownSceneId?: () =
     for (const path of SCENE_RESET_PATHS) {
       const stored = valueAt(engine, path);
       if (stored != null) addEdit(edits, scene.id, { path: "/engine/" + path, old: stored, value: null });
+    }
+    const audio = engine.backgroundAudio;
+    if (Array.isArray(audio) && audio.length > 0) {
+      addEdit(edits, scene.id, { path: "/engine/backgroundAudio", old: audio, value: [] });
     }
     const offset = engine.backgroundOffset;
     if (isRecord(offset) && (offset.x !== 0 || offset.y !== 0)) {
