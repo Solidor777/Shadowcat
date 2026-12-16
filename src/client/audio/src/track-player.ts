@@ -222,10 +222,27 @@ export function pickStreamSrc(el: MediaElementLike, urls: AudioUrls): string {
   return urls.fallback;
 }
 
-/** How close to the element's own end the server-derived position must be for a removed entry
- * to be let play out instead of cut, seconds. A removal earlier than this (a GM Stop, Next or
- * Stop all) is a deliberate cut. */
-export const NATURAL_END_SLACK_SECS = 0.3;
+/** How close to the element's own end the server-derived position of an entry's removal must be
+ * for the removal to count as the sound ending by itself, seconds. The server removes a sound
+ * that plays once when its length has passed, so a removal at or after the end (less this
+ * allowance for the clock calibration) is a natural end; an earlier one is a Stop, Stop all, Next
+ * or scene change, which cut at once. */
+export const NATURAL_END_SLACK_SECS = 0.1;
+
+/** The length up to which a streaming sound is heard whole from the position its first sync gave
+ * it, whatever its element's load delay, seconds. Position corrections would otherwise pull a
+ * late-loading short sound forward past its opening; a longer track is pulled to the shared
+ * position. */
+export const SHORT_SOUND_SECS = 5;
+
+/** How close to a track's length, seconds, the element's `currentTime` must be to count as played out. */
+const RELEASE_END_EPSILON_SECS = 0.05;
+
+/** How often, ms, a released element is checked for having played out. */
+const RELEASE_POLL_MS = 50;
+
+/** How long past a released track's length, seconds, a file that never loads is waited for. */
+const RELEASE_GIVE_UP_SECS = 10;
 
 /** Position anchor for the buffered mode: the unwrapped buffer position at the moment the
  * context clock read `ctxTime`, plus the rate it is advancing at. `#positionAt` is arithmetic
@@ -278,17 +295,13 @@ export class TrackPlayer {
   /** Reports this entry's natural end until the server advances it (streaming mode). The entry id
    * is stable: an advance assigns a fresh id, which creates a NEW player. */
   #endReporter: TrackEndReporter;
-  /** The server-elapsed seconds the streaming element's start is delayed by when this player is
-   * created after the track's end by the server clock (a browser that loaded late), so the sound
-   * still plays from its beginning; `0` for an entry created inside its track; `null` until the
-   * element's length is known. */
-  #lateShift: number | null = null;
-  /** The server-elapsed seconds of the latest streaming `sync` before any late shift. */
-  #lastElapsed = 0;
   /** The latest entry's `startedAt`, ms, for `release`. */
   #startedAt = 0;
   /** Whether the latest entry was paused, for `release`. */
   #paused = false;
+  /** The track's length the server stored, seconds, or `null` when unknown; the element's own
+   * `duration` can exceed it for a short sound. */
+  #lengthSecs: number | null;
   /** The one place the streaming element is started (`play()` only while paused). */
   #gate: PlaybackGate;
   /** Set on `dispose()`; async continuations (decode) check it before touching the graph. */
@@ -322,6 +335,7 @@ export class TrackPlayer {
    * element end; the server decides the advance).
    * @param gate The engine's playback gate: starts the streaming element and reports an
    * autoplay refusal.
+   * @param lengthSecs The track's length the server stored, seconds, or `null` when unknown.
    * @example
    * ```
    * // constructed by `AudioEngine.applyState` — exercised through this package's tests
@@ -335,8 +349,10 @@ export class TrackPlayer {
     dest: GainNodeLike,
     onTrackEnded: (id: string) => void,
     gate: PlaybackGate,
+    lengthSecs: number | null = null,
   ) {
     this.#gate = gate;
+    this.#lengthSecs = lengthSecs;
     this.#context = context;
     this.#oneShot = oneShot;
     this.#asset = entry.asset;
@@ -359,14 +375,7 @@ export class TrackPlayer {
       // entry's id (the server acts on it only for a track of unknown length).
       // A looping entry never reaches here — buffered mode has no natural end.
       this.#el.onended = () => {
-        if (this.#disposed) return;
-        // An element that was sought past its end before its length was known ends at once;
-        // that is a late start, not the track's end.
-        if (this.#lateShift === null && Number.isFinite(this.#el?.duration)) {
-          this.#measureLateShift();
-          if (this.#lateShift! > 0) return;
-        }
-        this.#endReporter.ended();
+        if (!this.#disposed) this.#endReporter.ended();
       };
       this.#source = context.createMediaElementSource(this.#el);
       this.#source.connect(this.#gain);
@@ -509,38 +518,33 @@ export class TrackPlayer {
     if (!el) return;
     this.#startedAt = entry.startedAt;
     this.#paused = entry.pausedAt != null;
-    this.#lastElapsed = targetSecs;
-    if (this.#lateShift === null && Number.isFinite(el.duration)) this.#measureLateShift();
-    const position = Math.max(0, targetSecs - (this.#lateShift ?? 0));
     if (entry.pausedAt != null) {
       el.pause();
-    } else if (this.#endReporter.holds(position, el.duration)) {
+    } else if (this.#endReporter.holds(targetSecs, el.duration)) {
       return;
     }
-    syncElementPosition(el, position);
+    if (Number.isFinite(el.duration) && el.duration <= SHORT_SOUND_SECS) {
+      // A short sound plays on from where it started, however late it loaded.
+      if (el.playbackRate !== 1) el.playbackRate = 1;
+    } else {
+      syncElementPosition(el, targetSecs);
+    }
     if (entry.pausedAt == null) this.#gate.play(el);
   }
 
-  /** Fix the late-start shift from the element's now-known length: a streaming entry first
-   * synced past the track's end plays from its beginning instead of from the end.
-   * @example
-   * ```
-   * // private helper; exercised through the late-start cases of `track-player.test.ts`
-   * ```
-   */
-  #measureLateShift(): void {
-    const duration = this.#el?.duration ?? 0;
-    this.#lateShift = this.#lastElapsed >= duration ? this.#lastElapsed : 0;
-  }
-
-  /** Let a streaming track finish instead of cutting it, when the server removed its entry in
-   * the last moments of the track by the server clock: a browser a little behind the server
-   * clock would otherwise lose the tail. The player disposes itself when the element ends (or a
-   * little after the expected end, should it never fire). A removal earlier in the track, a
-   * looping or paused entry, or an element that has already ended is not released.
+  /** Handle the removal of this streaming entry: a removal at or after the track's own end by the
+   * server clock (`NATURAL_END_SLACK_SECS`) is the sound ending by itself, so a browser that
+   * loaded it late plays it out instead of cutting it (a sound that has not played yet plays from
+   * its start); a removal before the end is a Stop, Stop all, Next or scene change and cuts at
+   * once. The track's length is the server's stored one when given, else the element's `duration`
+   * (the element's own figure can exceed the stored one for a short sound); while neither is known
+   * the element is paused and the decision waits for its metadata. The player disposes itself once
+   * the element has played that length, or ended, or after `RELEASE_GIVE_UP_SECS` more than the length
+   * should the file never load. A looping or paused entry, or an element that has already played
+   * out, is not released.
    * @param serverNow The calibrated server-clock ms.
    * @param done Called once the player has disposed itself.
-   * @returns `true` when the player keeps playing and disposes itself; `false` when the caller must dispose it.
+   * @returns `true` when the player keeps itself and disposes itself later; `false` when the caller must dispose it.
    * @example
    * ```
    * // exercised through `track-player.test.ts`'s natural-end release cases
@@ -549,20 +553,45 @@ export class TrackPlayer {
   release(serverNow: number, done: () => void): boolean {
     const el = this.#el;
     if (!el || this.#paused || this.#disposed) return false;
-    const duration = el.duration;
-    if (!Number.isFinite(duration) || el.currentTime >= duration - 0.05) return false;
-    const position = (serverNow - this.#startedAt) / 1000 - (this.#lateShift ?? 0);
-    if (position < duration - NATURAL_END_SLACK_SECS) return false;
-    let finished = false;
+    const removedAt = (serverNow - this.#startedAt) / 1000;
     const finish = (): void => {
-      if (finished) return;
-      finished = true;
+      if (this.#disposed) return;
+      clearInterval(poll);
+      clearTimeout(giveUp);
       this.dispose();
       done();
     };
-    el.onended = finish;
-    setTimeout(finish, (duration - el.currentTime) * 1000 + 1000);
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const keep = (): boolean => {
+      const length = this.#lengthSecs ?? el.duration;
+      if (removedAt < length - NATURAL_END_SLACK_SECS || el.currentTime >= length - RELEASE_END_EPSILON_SECS) return false;
+      el.onended = finish;
+      poll = setInterval(() => {
+        if (el.currentTime >= length - RELEASE_END_EPSILON_SECS) finish();
+      }, RELEASE_POLL_MS);
+      giveUp = setTimeout(finish, (length + RELEASE_GIVE_UP_SECS) * 1000);
+      this.#gate.play(el);
+      return true;
+    };
+    if (this.#lengthSecs !== null || Number.isFinite(el.duration)) return keep();
+    el.pause();
+    el.onloadedmetadata = () => {
+      el.onloadedmetadata = null;
+      if (!keep()) finish();
+    };
     return true;
+  }
+
+  /** Whether the buffered loop is decoded and playing.
+   * @returns `true` once a looping player has started its source.
+   * @example
+   * ```
+   * // exercised through `engine.test.ts`'s loop-flag change case
+   * ```
+   */
+  get ready(): boolean {
+    return this.#bufferSource !== null;
   }
 
   /** Whether this player plays its entry as a buffered gapless loop.
@@ -630,7 +659,10 @@ export class TrackPlayer {
     this.#disposed = true;
     this.#pending = null;
     this.#el?.pause();
-    if (this.#el) this.#el.onended = null;
+    if (this.#el) {
+      this.#el.onended = null;
+      this.#el.onloadedmetadata = null;
+    }
     this.#source?.disconnect();
     this.#bufferSource?.stop();
     this.#gain.disconnect();

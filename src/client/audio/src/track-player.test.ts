@@ -356,43 +356,36 @@ describe("TrackPlayer — audio-clock position", () => {
   });
 });
 
-describe("TrackPlayer — late start and natural-end release", () => {
-  function started(durationSecs: number) {
+describe("TrackPlayer — short sounds and removal", () => {
+  function started(durationSecs: number, lengthSecs: number | null = null) {
     const ctx = stubAudioContext();
     const el = stubMediaElement();
     el.duration = durationSecs;
     setMediaElementFactory(() => el);
-    const ended = vi.fn();
-    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), ended, quietGate());
-    return { el, player, ended };
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), entry(), dest(), () => {}, quietGate(), lengthSecs);
+    return { el, player };
   }
 
-  it("plays a sound from its start when it first syncs after the sound's end by the server clock", () => {
-    const { el, player } = started(2);
-    player.sync(entry(), 5_000);
-    expect(el.currentTime).toBe(0);
-    player.sync(entry(), 5_500);
-    expect(el.currentTime).toBeCloseTo(0.5, 5);
+  it("does not pull a short sound forward when its element loaded late", () => {
+    const { el, player } = started(0.8);
+    el.currentTime = 0.1;
+    player.sync(entry(), 600);
+    expect(el.currentTime).toBe(0.1);
   });
 
-  it("treats the end of an element sought past its end before its length was known as a late start", () => {
-    const { el, player, ended } = started(Number.NaN);
-    player.sync(entry(), 5_000);
-    expect(el.currentTime).toBeCloseTo(5, 5);
-    el.duration = 2;
-    el.onended?.(new Event("ended"));
-    expect(ended).not.toHaveBeenCalled();
-    player.sync(entry(), 5_100);
-    expect(el.currentTime).toBeCloseTo(0.1, 5);
+  it("still pulls a long track to the shared position", () => {
+    const { el, player } = started(120);
+    player.sync(entry(), 30_000);
+    expect(el.currentTime).toBeCloseTo(30, 5);
   });
 
-  it("lets a track removed at its end finish, but cuts one removed earlier", () => {
+  it("lets a sound removed at its end finish, but cuts one removed earlier", () => {
     vi.useFakeTimers();
     const { el, player } = started(2);
     player.sync(entry(), 1_000);
     expect(player.release(500, () => {})).toBe(false);
     const done = vi.fn();
-    expect(player.release(1_900, done)).toBe(true);
+    expect(player.release(1_950, done)).toBe(true);
     expect(el.paused).toBe(false);
     el.onended?.(new Event("ended"));
     expect(done).toHaveBeenCalledTimes(1);
@@ -400,12 +393,53 @@ describe("TrackPlayer — late start and natural-end release", () => {
     vi.useRealTimers();
   });
 
-  it("does not release a looping, paused or already ended player", () => {
+  it("goes by the length the server stored when the element's own duration is longer", () => {
+    vi.useFakeTimers();
+    const cut = started(1.006, 0.3);
+    cut.player.sync(entry(), 0);
+    expect(cut.player.release(100, () => {})).toBe(false);
+
+    const { el, player } = started(1.006, 0.3);
+    player.sync(entry(), 0);
+    const done = vi.fn();
+    expect(player.release(300, done)).toBe(true);
+    el.currentTime = 0.2;
+    vi.advanceTimersByTime(100);
+    expect(done).not.toHaveBeenCalled();
+    el.currentTime = 0.3;
+    vi.advanceTimersByTime(100);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(el.paused).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("decides on the removal once the length of a sound still loading is known", () => {
+    const natural = started(Number.NaN);
+    natural.player.sync(entry(), 0);
+    const done = vi.fn();
+    expect(natural.player.release(1_000, done)).toBe(true);
+    expect(natural.el.paused).toBe(true);
+    natural.el.duration = 0.8;
+    natural.el.onloadedmetadata?.(new Event("loadedmetadata"));
+    expect(natural.el.paused).toBe(false);
+    expect(done).not.toHaveBeenCalled();
+
+    const stopped = started(Number.NaN);
+    stopped.player.sync(entry(), 0);
+    const stoppedDone = vi.fn();
+    expect(stopped.player.release(100, stoppedDone)).toBe(true);
+    stopped.el.duration = 0.8;
+    stopped.el.onloadedmetadata?.(new Event("loadedmetadata"));
+    expect(stopped.el.paused).toBe(true);
+    expect(stoppedDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not release a paused or already ended player", () => {
     const { el, player } = started(2);
     player.sync(entry({ pausedAt: 1_900 }), 1_900);
-    expect(player.release(1_900, () => {})).toBe(false);
+    expect(player.release(1_950, () => {})).toBe(false);
     player.sync(entry(), 1_900);
     el.currentTime = 2;
-    expect(player.release(1_900, () => {})).toBe(false);
+    expect(player.release(1_950, () => {})).toBe(false);
   });
 });

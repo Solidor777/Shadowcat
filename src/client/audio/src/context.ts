@@ -163,6 +163,9 @@ export interface MediaElementLike {
    * stub closure assign).
    * @param ev The DOM `Event` (unused by every current handler). */
   onended: ((ev: Event) => void) | null;
+  /** Metadata-loaded callback (the resource's `duration` is known from then on).
+   * @param ev The DOM `Event` (unused by every current handler). */
+  onloadedmetadata: ((ev: Event) => void) | null;
   /** The device's own support answer for a MIME string.
    * @param type The MIME string to test.
    * @returns `""`, `"maybe"`, or `"probably"`. */

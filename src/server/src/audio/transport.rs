@@ -437,10 +437,9 @@ pub(crate) async fn on_world_entered(
 /// `advance_ended` commits it, and the sweep calls this without the guard to skip an idle world
 /// cheaply. A due entry takes the same step a GM's Next takes (`AudioOp::TrackEnded`): the next
 /// track of a sequential or shuffle playlist, or removal for a soundboard sound and a lone sound.
-/// An entry of a crossfading playlist is due its `fade_ms` early, and a sound that plays once
-/// stays `PLAY_ONCE_HOLD_MS` past its end (see `state::due_ids`). An entry whose asset was deleted
-/// is due at once; the playlist then moves on to a track whose asset exists, and stops when none
-/// does.
+/// An entry of a crossfading playlist is due its `fade_ms` early (see `state::due_ids`). An entry
+/// whose asset was deleted is due at once, looping or not; the playlist then moves on to a track
+/// whose asset exists, and stops when none does.
 pub(crate) async fn plan_advance(
     repo: &dyn Repository,
     world_id: Uuid,
@@ -462,21 +461,13 @@ pub(crate) async fn plan_advance(
         .next()
         .ok_or(TransportError::NoAudioState)?;
     let state: AudioStateEngine = eng::engine_of(&doc);
-    // Nothing that can end by itself: skip the asset and playlist reads.
-    if !state
-        .playing
-        .iter()
-        .any(|t| t.paused_at.is_none() && !t.loop_)
-    {
+    // Nothing playing: skip the asset and playlist reads.
+    if !state.playing.iter().any(|t| t.paused_at.is_none()) {
         return Ok(None);
     }
     let mut lengths: HashMap<String, AssetLength> = HashMap::new();
     let mut playlists: HashMap<Uuid, PlaylistEngine> = HashMap::new();
-    for t in state
-        .playing
-        .iter()
-        .filter(|t| t.paused_at.is_none() && !t.loop_)
-    {
+    for t in state.playing.iter().filter(|t| t.paused_at.is_none()) {
         if !lengths.contains_key(&t.asset) {
             lengths.insert(t.asset.clone(), asset_length(repo, &t.asset).await?);
         }
@@ -492,18 +483,18 @@ pub(crate) async fn plan_advance(
         &state,
         now as f64,
         &|t| lengths.get(&t.asset).and_then(|l| l.known()),
-        &|t| match t.playlist.and_then(|pid| playlists.get(&pid)) {
-            Some(pl) if pl.mode != eng::PlaylistMode::Soundboard => i64::from(pl.fade_ms),
-            Some(_) => -crate::audio::state::PLAY_ONCE_HOLD_MS,
-            None if t.playlist.is_none() => -crate::audio::state::PLAY_ONCE_HOLD_MS,
-            None => 0,
+        &|t| {
+            t.playlist
+                .and_then(|pid| playlists.get(&pid))
+                .filter(|pl| pl.mode != eng::PlaylistMode::Soundboard)
+                .map_or(0, |pl| pl.fade_ms)
         },
     );
     due.extend(
         state
             .playing
             .iter()
-            .filter(|t| t.paused_at.is_none() && !t.loop_)
+            .filter(|t| t.paused_at.is_none())
             .filter(|t| lengths.get(&t.asset) == Some(&AssetLength::Missing))
             .map(|t| t.id),
     );

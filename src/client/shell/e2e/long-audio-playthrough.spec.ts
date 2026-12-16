@@ -19,7 +19,7 @@ import {
   type TrafficEvent,
 } from "./long-audio-support";
 
-// One 20-minute track plays from its start to the element's natural end in real time over the
+// One 20-minute track plays from its start to the track's end in real time over the
 // project's protocol (plain HTTP/1.1 or HTTPS/h2), with no seek, no rate change and no manual
 // `currentTime`. The server runs a 3 second egress window, shorter than the idle gap the media
 // element leaves between its read-ahead bursts, so a response left open across a real gap is cut
@@ -34,7 +34,7 @@ import {
 // h2 it cannot see a cut. Chromium reports a cut stream as `net::ERR_ABORTED`, which the whitelist
 // accepts as the element's own cancel, and Firefox raises no failure at all. An h2 cut is caught
 // only through the other checks: the element's `errorCode` and `errorEvents`, the position-code
-// readings, the natural end and the server's stopped entry, and through the server's own `warn`
+// readings, the server's start over of the playlist, and through the server's own `warn`
 // line (`connection cut: ...` or `response stream cut: ...`), which the Playwright configuration
 // pipes into the test output. The slice bound and the failed-request check run after every slot,
 // not only at the end.
@@ -144,13 +144,16 @@ test("a 20-minute track plays from its start to its natural end in real time wit
     };
     await sampleSlots(slots, readSlot, () => assertTrafficContract(log, "opus", network?.rawExchanges() ?? null));
 
-    // The natural end: the element ends with no error and the server stops the sequential entry.
+    // The end: the server starts the sequential playlist over by its own clock, a new playing entry
+    // for the same track, without waiting for the browser's report of the end.
     await expect
-      .poll(async () => (await elementState(page, track.assetId))?.ended ?? 0, { intervals: [500], timeout: 60_000 })
-      .toBeGreaterThanOrEqual(1);
-    expect((await elementState(page, track.assetId))!.errorEvents, "no media error up to the end").toBe(0);
-    await expect(page.getByTestId("audio-panel")).toHaveAttribute("data-audio-playing", "0", { timeout: 30_000 });
-    expect(await playingEntries(page.request, world.id), "the server stopped the entry at the end").toHaveLength(0);
+      .poll(async () => (await playingEntries(page.request, world.id)).find((e) => e.id !== entry.id)?.trackIndex ?? -1, {
+        intervals: [500],
+        timeout: 60_000,
+        message: "the server starts the playlist over after the track's end",
+      })
+      .toBe(0);
+    expect((await elementState(page, track.assetId))?.errorEvents ?? 0, "no media error up to the end").toBe(0);
 
     const gaps = gapsWithoutReading(log.events, readings.map((r) => r.at));
     expect(gaps, "every gap of at least the egress window between asset requests holds a reading").toEqual([]);

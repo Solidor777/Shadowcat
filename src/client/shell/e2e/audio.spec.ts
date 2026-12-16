@@ -119,9 +119,9 @@ test("audio: GM uploads a track, creates a playlist, plays it, and a player sees
 
 // A soundboard playlist: its Play all button starts every sound at once, and a single sound plays
 // once then leaves. The silent track
-// lasts about 0.2s and is not looped, so each entry leaves `audio-state` on its own a few seconds
-// after its end (the server keeps a play-once sound listed that long): the live count is latched (`latchAttributeMax`) rather than polled, since a poll can straddle the
-// whole window and read 0 both times.
+// lasts about 0.2s and is not looped, so each entry leaves `audio-state` on its own the moment it
+// ends: the live count is latched (`latchAttributeMax`) rather than polled, since a poll can straddle
+// the whole window and read 0 both times.
 test("audio: a soundboard starts every sound at once with Play all and a single sound plays once then leaves", async ({
   page,
   account,

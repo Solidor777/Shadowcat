@@ -497,7 +497,32 @@ describe("AudioEngine", () => {
     expect(created[0].volume).toBe(0);
   });
 
-  it("rebuilds a playing entry's player when its loop flag changes", async () => {
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  }
+
+  it("keeps the streaming player playing until the loop player plays, when Loop is ticked", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
+    const els: ReturnType<typeof stubMediaElement>[] = [];
+    setMediaElementFactory(() => {
+      const el = stubMediaElement();
+      els.push(el);
+      return el;
+    });
+    const engine = new AudioEngine(makeOpts());
+    await engine.unlock();
+    engine.applyState(state(entry("e1")));
+    expect(els[0].paused).toBe(false);
+    engine.applyState(state(entry("e1", { loop: true })));
+    // The loop's file is still decoding: the music goes on.
+    expect(els[0].paused).toBe(false);
+    await flush();
+    engine.applyState(state(entry("e1", { loop: true })));
+    expect(els[0].paused).toBe(true);
+    expect(els).toHaveLength(1);
+  });
+
+  it("keeps the loop player when Loop is cleared, for the server to move the entry on", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     let elements = 0;
     setMediaElementFactory(() => {
@@ -506,15 +531,13 @@ describe("AudioEngine", () => {
     });
     const engine = new AudioEngine(makeOpts());
     await engine.unlock();
-    engine.applyState(state(entry("e1")));
-    expect(elements).toBe(1);
     engine.applyState(state(entry("e1", { loop: true })));
-    // The streaming element is gone and a buffered loop took its place.
+    await flush();
     engine.applyState(state(entry("e1", { loop: false })));
-    expect(elements).toBe(2);
+    expect(elements).toBe(0);
   });
 
-  it("lets a track removed at its end finish and cuts one removed earlier", async () => {
+  it("lets a sound removed at its end finish and cuts one removed earlier", async () => {
     const els: ReturnType<typeof stubMediaElement>[] = [];
     setMediaElementFactory(() => {
       const el = stubMediaElement();
@@ -529,10 +552,32 @@ describe("AudioEngine", () => {
     now = 500;
     engine.applyState(state(entry("a")));
     expect(els[1].paused).toBe(true);
-    now = 1_900;
+    now = 1_950;
     engine.applyState(state());
     expect(els[0].paused).toBe(false);
     engine.dispose();
     expect(els[0].paused).toBe(true);
+  });
+
+  it("reports a track's end only for a sound whose length the server does not know", async () => {
+    const els: ReturnType<typeof stubMediaElement>[] = [];
+    setMediaElementFactory(() => {
+      const el = stubMediaElement();
+      els.push(el);
+      return el;
+    });
+    const meta = { loudness_gain_db: 0, duration_ms: 1_000 };
+    const loudness = {
+      get: (id: string) => (id === "known" ? meta : { ...meta, duration_ms: null }),
+      warm: async () => {},
+    };
+    const onTrackEnded = vi.fn();
+    const engine = new AudioEngine(makeOpts({ loudness, onTrackEnded }));
+    await engine.unlock();
+    engine.applyState(state(entry("e1", { asset: "known" }), entry("e2", { asset: "unknown" })));
+    els[0].onended?.(new Event("ended"));
+    expect(onTrackEnded).not.toHaveBeenCalled();
+    els[1].onended?.(new Event("ended"));
+    expect(onTrackEnded).toHaveBeenCalledWith("e2");
   });
 });

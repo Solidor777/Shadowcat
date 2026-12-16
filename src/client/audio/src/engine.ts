@@ -90,6 +90,9 @@ const DEFAULT_DUCKABLE: AudioChannelId[] = ["music", "ambience"];
 export interface LoudnessMeta {
   /** The stored correction in decibels; `null` when none is stored. */
   loudness_gain_db: number | null;
+  /** The stored length in ms; `null` or absent when the server recorded none. The server moves a
+   * sound of known length on by itself, so the engine reports a track's end only without it. */
+  duration_ms?: number | bigint | null;
 }
 
 /** Where the engine reads each sound's loudness correction: the asset metadata the server stores
@@ -192,9 +195,12 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
-  /** Players whose entry was removed in the last moments of their track: they finish by
-   * themselves and leave this set when done; `dispose()` stops them. */
+  /** Players whose entry was removed as their sound ended by itself: they play out the rest of
+   * the sound and leave this set when done; `dispose()` stops them. */
   #finishing = new Set<TrackPlayer>();
+  /** Loop players being prepared, by `PlayingTrack.id`, for an entry whose Loop was ticked: the
+   * streaming player keeps playing until its replacement is decoded and playing. */
+  #loopReplacements = new Map<string, TrackPlayer>();
   /** Live carried-emitter players, by emitter token id (`applyAudibility`'s diff key). */
   #emitterPlayers = new Map<string, EmitterPlayer>();
   /** Pending audibility slice to apply once `unlock()` completes — same rationale as
@@ -825,14 +831,8 @@ export class AudioEngine implements AudioApi {
       if (this.#correction(entry.asset) === null) continue;
       const heard = this.#heard(entry);
       let existing = this.#trackPlayers.get(entry.id);
-      // A loop flag changed under a playing entry: the mode is fixed at construction, so the
-      // player is rebuilt from the same position.
-      const reloaded = existing !== undefined && existing.loops !== heard.loop;
-      if (existing && reloaded) {
-        existing.dispose();
-        this.#trackPlayers.delete(entry.id);
-        existing = undefined;
-      }
+      if (existing && heard.loop && !existing.loops) existing = this.#swapToLoop(existing, heard, serverNow);
+      else this.#dropLoopReplacement(entry.id);
       if (existing) {
         existing.sync(heard, serverNow);
       } else {
@@ -844,8 +844,9 @@ export class AudioEngine implements AudioApi {
           this.#oneShot!,
           heard,
           dest,
-          (id) => this.#opts.onTrackEnded?.(id),
+          this.#endReport(entry.asset),
           this.#playGate,
+          this.#knownLengthSecs(entry.asset),
         );
         player.sync(heard, serverNow);
         // Crossfade IN when this fresh entry replaces an outgoing one from the same playlist
@@ -853,7 +854,7 @@ export class AudioEngine implements AudioApi {
         const outgoing = [...this.#trackPlayers.values()].find(
           (p) => p.playlistId !== null && p.playlistId === entry.playlist,
         );
-        if (outgoing && !reloaded) {
+        if (outgoing) {
           const fadeMs = this.#opts.fadeMsFor?.(entry.playlist) ?? 0;
           if (fadeMs > 0) player.fadeIn(fadeMs);
         }
@@ -881,9 +882,87 @@ export class AudioEngine implements AudioApi {
         } else {
           this.#finishing.add(player);
         }
+        this.#dropLoopReplacement(id);
         this.#trackPlayers.delete(id);
       }
     }
+  }
+
+  /** The length the server stored for an asset, seconds.
+   * @param asset The asset id.
+   * @returns The length, or `null` when the metadata is not at hand or holds none.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s end-report cases
+   * ```
+   */
+  #knownLengthSecs(asset: string): number | null {
+    const ms = this.#opts.loudness?.get(asset)?.duration_ms;
+    return ms == null ? null : Number(ms) / 1000;
+  }
+
+  /** The end reporter of an entry's player: a track's end is reported only for a sound whose
+   * length the server does not know, because the server moves any other on by itself and ignores
+   * the report, which would still spend the sender's audio commands.
+   * @param asset The asset id of the sound.
+   * @returns The callback the player calls with its entry id when its element ends.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s track-end report cases
+   * ```
+   */
+  #endReport(asset: string): (id: string) => void {
+    return (id) => {
+      if (this.#knownLengthSecs(asset) === null) this.#opts.onTrackEnded?.(id);
+    };
+  }
+
+  /** Prepare the buffered loop player of an entry whose Loop was ticked while a streaming player
+   * plays it. The streaming player keeps playing, so the music never drops out while the whole
+   * file decodes; the loop player runs muted until it plays and then takes over.
+   * @param old The entry's streaming player.
+   * @param heard The entry as heard (its loop flag set).
+   * @param serverNow The calibrated server-clock ms.
+   * @returns The player that now plays the entry: the loop player once it plays, else `old`.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
+   * ```
+   */
+  #swapToLoop(old: TrackPlayer, heard: PlayingTrack, serverNow: number): TrackPlayer {
+    const muted = { ...heard, gain: 0 };
+    let next = this.#loopReplacements.get(heard.id);
+    if (!next) {
+      const dest = this.#channelNodes.get(channelIdOf(heard))!;
+      next = new TrackPlayer(
+        this.#context!,
+        this.#opts.resolver,
+        this.#oneShot!,
+        muted,
+        dest,
+        this.#endReport(heard.asset),
+        this.#playGate,
+      );
+      this.#loopReplacements.set(heard.id, next);
+    }
+    next.sync(muted, serverNow);
+    if (!next.ready) return old;
+    old.dispose();
+    this.#loopReplacements.delete(heard.id);
+    this.#trackPlayers.set(heard.id, next);
+    return next;
+  }
+
+  /** Discard the loop player being prepared for an entry, when the entry no longer wants one.
+   * @param id The `PlayingTrack.id`.
+   * @example
+   * ```
+   * // private helper; exercised through `engine.test.ts`'s loop-flag change cases
+   * ```
+   */
+  #dropLoopReplacement(id: string): void {
+    this.#loopReplacements.get(id)?.dispose();
+    this.#loopReplacements.delete(id);
   }
 
   /** The degraded-mode `applyState` arm: the same create/sync/dispose id-diff the graph mode
@@ -911,7 +990,7 @@ export class AudioEngine implements AudioApi {
           this.#opts.resolver,
           (id) => this.#channelState[id],
           heard,
-          (id) => this.#opts.onTrackEnded?.(id),
+          this.#endReport(entry.asset),
           this.#playGate,
         );
         player.sync(heard, serverNow);
@@ -1100,6 +1179,8 @@ export class AudioEngine implements AudioApi {
     this.#trackPlayers.clear();
     for (const player of this.#finishing) player.dispose();
     this.#finishing.clear();
+    for (const player of this.#loopReplacements.values()) player.dispose();
+    this.#loopReplacements.clear();
     for (const player of this.#emitterPlayers.values()) player.dispose();
     this.#emitterPlayers.clear();
     for (const player of this.#fallbackPlayers.values()) player.dispose();

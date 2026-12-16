@@ -1184,7 +1184,7 @@ async fn clearing_loop_on_a_looping_track_lets_it_finish_its_pass_and_move_on() 
 }
 
 #[tokio::test]
-async fn a_lone_sound_stays_listed_for_a_late_browser_then_is_removed() {
+async fn a_lone_and_a_soundboard_sound_are_removed_when_they_end() {
     let (repo, world, ctx) = repo_with_world().await;
     let room = seeded_room(&repo, world, &ctx).await;
     let asset = Uuid::new_v4();
@@ -1200,29 +1200,33 @@ async fn a_lone_sound_stays_listed_for_a_late_browser_then_is_removed() {
     handle_transport(&repo, &ctx, &room, op, 1_000)
         .await
         .unwrap();
-    occupy(&room, &ctx, 1_000);
-
-    room.sweep_audio(&repo, 8_999).await.unwrap();
-    assert_eq!(audio_state(&repo, world).await.playing.len(), 1);
-    room.sweep_audio(&repo, 9_000).await.unwrap();
-    assert!(audio_state(&repo, world).await.playing.is_empty());
-}
-
-#[tokio::test]
-async fn a_soundboard_sound_stays_listed_for_a_late_browser_then_is_removed() {
-    let (repo, world, ctx) = repo_with_world().await;
-    let room = seeded_room(&repo, world, &ctx).await;
-    let asset = Uuid::new_v4();
-    insert_audio_asset(&repo, world, asset, 5_000).await;
     let board = playlist_of(world, vec![track_of(asset)], PlaylistMode::Soundboard, 0);
     let board = create_playlist(&repo, world, &ctx, board).await;
     gm_play(&repo, &ctx, &room, board, 1_000).await;
     occupy(&room, &ctx, 1_000);
 
-    room.sweep_audio(&repo, 8_999).await.unwrap();
-    assert_eq!(audio_state(&repo, world).await.playing.len(), 1);
-    room.sweep_audio(&repo, 9_000).await.unwrap();
+    room.sweep_audio(&repo, 5_999).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing.len(), 2);
+    room.sweep_audio(&repo, 6_000).await.unwrap();
     assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+#[tokio::test]
+async fn ticking_loop_reaches_a_track_that_moved_in_the_playlist() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let first = playing_five_second_track(&repo, world, &ctx, &room, false).await;
+    occupy(&room, &ctx, 1_000);
+    let entry = audio_state(&repo, world).await.playing.remove(0);
+    // One edit adds a track before the playing one and ticks Loop on the playing one.
+    let mut moved = track_of(entry.asset.parse().unwrap());
+    moved.loop_ = true;
+    let tracks = vec![track_of(Uuid::new_v4()), moved];
+    write_tracks(&repo, &ctx, &room, entry.playlist.unwrap(), tracks, 2_000).await;
+
+    assert!(audio_state(&repo, world).await.playing[0].loop_);
+    room.sweep_audio(&repo, 99_000).await.unwrap();
+    assert_eq!(audio_state(&repo, world).await.playing[0].id, first);
 }
 
 #[tokio::test]
@@ -1369,4 +1373,39 @@ async fn a_lone_and_a_soundboard_sound_whose_file_was_deleted_are_removed() {
 
     room.sweep_audio(&repo, 1_000).await.unwrap();
     assert!(audio_state(&repo, world).await.playing.is_empty());
+}
+
+#[tokio::test]
+async fn a_looping_sound_whose_file_was_deleted_is_removed_and_a_playlist_moves_past_it() {
+    let (repo, world, ctx) = repo_with_world().await;
+    let room = seeded_room(&repo, world, &ctx).await;
+    let (gone, kept) = (Uuid::new_v4(), Uuid::new_v4());
+    insert_audio_asset(&repo, world, kept, 5_000).await;
+    let op = AudioOp::Play {
+        playlist: None,
+        asset: Some(gone.to_string()),
+        track_index: None,
+        channel: None,
+        gain: None,
+        loop_: Some(true),
+    };
+    handle_transport(&repo, &ctx, &room, op, 1_000)
+        .await
+        .unwrap();
+    let mut looping_gone = track_of(gone);
+    looping_gone.loop_ = true;
+    let list = playlist_of(
+        world,
+        vec![looping_gone, track_of(kept)],
+        PlaylistMode::Sequential,
+        0,
+    );
+    let list = create_playlist(&repo, world, &ctx, list).await;
+    gm_play(&repo, &ctx, &room, list, 1_000).await;
+    occupy(&room, &ctx, 1_000);
+
+    room.sweep_audio(&repo, 1_000).await.unwrap();
+    let state = audio_state(&repo, world).await;
+    assert_eq!(state.playing.len(), 1, "the lone looping sound is gone");
+    assert_eq!(state.playing[0].track_index, 1);
 }

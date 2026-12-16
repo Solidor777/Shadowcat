@@ -266,6 +266,7 @@ export function stubMediaElement(): StubMediaElement {
     },
     load: () => {},
     onended: null,
+    onloadedmetadata: null,
     canPlayType: () => "probably",
   };
   return el;

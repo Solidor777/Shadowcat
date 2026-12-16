@@ -402,14 +402,11 @@ pub fn apply(
     Ok(next)
 }
 
-/// How long a sound that plays once (a lone sound, or a soundboard sound) stays in `playing` after
-/// its length has passed, in ms. A browser that needed a moment to load it still finds the entry
-/// and plays the sound from its start; the others have finished it and ignore the entry.
-pub const PLAY_ONCE_HOLD_MS: i64 = 3_000;
-
 /// `state` after copying the loop flag of each playing entry of `playlist` from the playlist's
-/// track it plays (the track at the entry's index, when it still names the entry's asset), so
-/// ticking or clearing Loop on a track reaches the track that is playing. An entry whose loop is
+/// track it plays, so ticking or clearing Loop on a track reaches the track that is playing. The
+/// entry remembers the index its track had when it started; a track moved, added or removed since
+/// is found again by its asset, the nearest one to the remembered index when several tracks share
+/// it (the audio panel's `sourceTrack` rule). An entry whose asset no track holds is left alone. An entry whose loop is
 /// cleared is moved to the start of the pass it is in (`duration_ms` gives its asset's length), so
 /// it plays that pass to its end and then moves on instead of being due at once; with no known
 /// length its start time is kept.
@@ -442,10 +439,17 @@ pub fn sync_loops(
         if t.playlist != Some(playlist) {
             continue;
         }
-        let Some(track) = pl.tracks.get(t.track_index as usize) else {
+        let Some(track) = pl
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| track.asset == t.asset)
+            .min_by_key(|(i, _)| i.abs_diff(t.track_index as usize))
+            .map(|(_, track)| track)
+        else {
             continue;
         };
-        if track.asset != t.asset || track.loop_ == t.loop_ {
+        if track.loop_ == t.loop_ {
             continue;
         }
         if t.loop_ {
@@ -466,8 +470,7 @@ pub fn sync_loops(
 /// entry of unknown length is moved on only by a GM's report. The entry is due `lead_ms(entry)`
 /// before the end, so a playlist with a crossfade starts its next track while the old one still
 /// has its fade-out left to play; the lead is capped at half the track so a fade longer than the
-/// track cannot make a track due the moment it starts. A negative lead holds the entry past its
-/// end (`PLAY_ONCE_HOLD_MS`).
+/// track cannot make a track due the moment it starts.
 ///
 /// # Examples
 ///
@@ -482,7 +485,7 @@ pub fn due_ids(
     state: &AudioStateEngine,
     now: f64,
     duration_ms: &dyn Fn(&PlayingTrack) -> Option<i64>,
-    lead_ms: &dyn Fn(&PlayingTrack) -> i64,
+    lead_ms: &dyn Fn(&PlayingTrack) -> u32,
 ) -> Vec<Uuid> {
     state
         .playing
