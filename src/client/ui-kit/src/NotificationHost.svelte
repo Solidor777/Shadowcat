@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Global toast/banner host — mounted once alongside `TemplateModalHost`, not scoped to any
+  // Global toast/banner host — mounted once by the shell outside every screen, not scoped to any
   // particular surface. Renders `activeNotifications()`, the UI-visible counterpart to `Logger`
   // (see `AppContext.notify`). `info`-level notifications auto-dismiss UNLESS they carry an
   // action (a call-to-action stays up until pressed or dismissed, except a keyed offer, which closes

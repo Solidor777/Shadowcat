@@ -194,6 +194,19 @@ test("tables: create, add rows, draw, and the panel's quick-draw both post cards
     await openPanel(gm, "chat:panel");
     await expect(drawCards(gm)).toHaveCount(2, { timeout: 15_000 });
     await expect(drawCards(player)).toHaveCount(2, { timeout: 15_000 });
+
+    // A GM-only draw from the sheet reaches the GM's chat and never the player's. The GM's card
+    // lands after the server has already filtered the player's broadcast, so the player's count
+    // is checked once the GM's has risen.
+    await openPanel(gm, "tables:panel");
+    await gm.getByTestId("table-open").first().click();
+    const gmOnlySheet = gm.getByRole("dialog", { name: "Sheet", exact: true }).filter({ hasText: "Loot" });
+    await expect(gmOnlySheet).toBeVisible({ timeout: 15_000 });
+    await pickDropdown(gmOnlySheet.getByTestId("table-audience"), { label: "GM only" });
+    await gmOnlySheet.getByTestId("table-draw").click();
+    await openPanel(gm, "chat:panel");
+    await expect(drawCards(gm)).toHaveCount(3, { timeout: 15_000 });
+    await expect(drawCards(player)).toHaveCount(2);
   } finally {
     await playerCtx.close();
   }

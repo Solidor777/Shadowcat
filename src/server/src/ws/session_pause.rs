@@ -4,10 +4,11 @@
 //! allowed, and a GM is never refused.
 //!
 //! Every refusal path reads this module's one rule, so the paths cannot disagree: the
-//! `ClientMsg::Intent` arm asks `intent_refusal` (token position writes and combat-family
-//! documents, classified by `class_of`), and the typed requests (`MoveRequest`, an accepting
-//! `ChoosePortal` and the ten combat intents) ask `msg_refusal` (classified by `blocks_msg`). A new engine document
-//! type must be added to `DOC_TYPE_CLASSES`; a test fails until it is.
+//! `ClientMsg::Intent` arm asks `intent_refusal` and the HTTP document routes ask
+//! `writes_refused` (token position writes and combat-family documents, classified by
+//! `class_of`), and the typed requests (`MoveRequest`, an accepting `ChoosePortal` and the ten
+//! combat intents) ask `msg_refusal` (classified by `blocks_msg`). A new engine document type
+//! must be added to `DOC_TYPE_CLASSES`; a test fails until it is.
 //!
 //! Server-authored writes (`WriteOrigin::CombatTransition`, region triggers) are never routed
 //! through these checks: they only follow a GM action.
@@ -173,19 +174,20 @@ impl Room {
     }
 }
 
-/// The `Reject` frame for an `Intent` a paused session refuses `ctx`, or `None` when the intent
-/// may proceed. An op is refused when `blocks_intent_op` says so for its document type: a token
-/// `Update` is a position write when its post-image position differs from the committed one
-/// (`SceneEcs::token_move`, the same comparison `Room::publish`'s position gate makes).
-pub(crate) async fn intent_refusal(
+/// Whether a paused session refuses the write `ops` for `ctx`. The one decision behind both the
+/// socket's `Intent` refusal (`intent_refusal`) and the HTTP document routes' refusal
+/// (`http::routes::write_ops`). An op is refused when `blocks_intent_op` says so for its document
+/// type: a token `Update` is a position write when its post-image position differs from the
+/// committed one (`SceneEcs::token_move`, the same comparison `Room::publish`'s position gate
+/// makes).
+pub(crate) async fn writes_refused(
     room: &Room,
     repo: &dyn Repository,
     ctx: &PermissionContext,
-    intent_id: Uuid,
     ops: &[Operation],
-) -> Option<Arc<ServerMsg>> {
+) -> bool {
     if !room.session_refuses(ctx).await {
-        return None;
+        return false;
     }
     for op in ops {
         let blocked = match op {
@@ -213,14 +215,28 @@ pub(crate) async fn intent_refusal(
             }
         };
         if blocked {
-            return Some(Arc::new(ServerMsg::Reject {
-                intent_id,
-                reason: RejectReason::Paused,
-                detail: None,
-            }));
+            return true;
         }
     }
-    None
+    false
+}
+
+/// The `Reject` frame for an `Intent` a paused session refuses `ctx` (`writes_refused`), or
+/// `None` when the intent may proceed.
+pub(crate) async fn intent_refusal(
+    room: &Room,
+    repo: &dyn Repository,
+    ctx: &PermissionContext,
+    intent_id: Uuid,
+    ops: &[Operation],
+) -> Option<Arc<ServerMsg>> {
+    writes_refused(room, repo, ctx, ops).await.then(|| {
+        Arc::new(ServerMsg::Reject {
+            intent_id,
+            reason: RejectReason::Paused,
+            detail: None,
+        })
+    })
 }
 
 /// The refusal frame for a typed request a paused session refuses `ctx`, or `None` when the

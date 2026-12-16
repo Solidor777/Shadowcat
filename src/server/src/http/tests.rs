@@ -2,6 +2,7 @@ use super::*;
 use std::sync::atomic::AtomicBool;
 
 mod account_profile;
+mod member_eviction;
 mod port_forward;
 
 pub(crate) async fn test_state() -> AppState {
@@ -738,6 +739,517 @@ async fn import_world_round_trips_over_http() {
     import_resp.assert_status_ok();
     let summary: crate::data::world_bundle::ImportSummary = import_resp.json();
     assert_eq!(summary.world_id, world.id);
+}
+
+/// A bundle tar with a manifest for `world`, every rows file empty except `rows`'s omissions, and
+/// one asset entry. `with_rows` false leaves the rows files out, so reading the bundle fails.
+fn bundle_with_one_asset(world: Uuid, with_rows: bool) -> Vec<u8> {
+    let mut row_counts = std::collections::BTreeMap::new();
+    for table in [
+        "documents",
+        "world_events",
+        "world_members",
+        "world_invites",
+        "assets",
+        "explored_fog",
+        "settings",
+    ] {
+        row_counts.insert(table.to_string(), 0);
+    }
+    let manifest = crate::data::world_bundle::BundleManifest {
+        schema_version: crate::data::world_bundle::BUNDLE_SCHEMA_VERSION,
+        world_id: world,
+        world_name: "Refused".to_string(),
+        world_seq: 0,
+        world_created_at: 0,
+        world_updated_at: 0,
+        exported_at_unix_ms: 0,
+        row_counts,
+    };
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut entries: Vec<(String, Vec<u8>)> = vec![(
+        "manifest.json".to_string(),
+        serde_json::to_vec(&manifest).unwrap(),
+    )];
+    entries.push((format!("assets/{}", Uuid::new_v4()), b"ASSET".to_vec()));
+    if with_rows {
+        for table in [
+            "documents",
+            "world_events",
+            "world_members",
+            "world_invites",
+            "assets",
+            "explored_fog",
+            "settings",
+        ] {
+            entries.push((format!("rows/{table}.jsonl"), Vec::new()));
+        }
+    }
+    for (path, bytes) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, path, bytes.as_slice())
+            .unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+/// POSTs `bytes` to the import route as `admin`.
+async fn post_import(admin: &axum_test::TestServer, bytes: Vec<u8>) -> axum_test::TestResponse {
+    admin
+        .post("/api/worlds/import")
+        .multipart(axum_test::multipart::MultipartForm::new().add_part(
+            "file",
+            axum_test::multipart::Part::bytes(bytes).file_name("world.tar"),
+        ))
+        .await
+}
+
+/// A bundle refused because its world exists leaves none of its staged assets and not the folder
+/// this import made. Fails if `import_world` returns an error without trashing the staged files
+/// and that folder, or if `created_asset_dir` is not carried into the import data.
+#[tokio::test]
+async fn import_onto_an_existing_world_leaves_no_staged_asset_behind() {
+    let (state, tmp) = file_backed_state().await;
+    let admin_id = seed_admin(&state, "root").await;
+    let world = state
+        .repo
+        .create_world_owned("Existing", admin_id, 0)
+        .await
+        .unwrap()
+        .id;
+    let admin = login_server(&state, "root").await;
+
+    let res = post_import(&admin, bundle_with_one_asset(world, true)).await;
+    res.assert_status(StatusCode::CONFLICT);
+
+    let world_dir = tmp.path().join("assets").join(world.to_string());
+    assert!(
+        !world_dir.exists(),
+        "neither a staged file nor the folder this import made stays behind"
+    );
+}
+
+/// A bundle refused while being read leaves no staged asset and no folder for a world that does
+/// not exist. Fails if `read_bundle` returns after its entry loop without trashing the staged
+/// files and the folder it created.
+#[tokio::test]
+async fn import_refused_while_reading_leaves_no_asset_folder_behind() {
+    let (state, tmp) = file_backed_state().await;
+    seed_admin(&state, "root").await;
+    let admin = login_server(&state, "root").await;
+    let world = Uuid::new_v4();
+
+    let res = post_import(&admin, bundle_with_one_asset(world, false)).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+
+    assert!(!tmp.path().join("assets").join(world.to_string()).exists());
+}
+
+/// A file that is not a tar archive is the uploader's mistake: a 400 that says so, not a 500.
+#[tokio::test]
+async fn import_of_a_file_that_is_not_an_archive_is_a_plain_bad_request() {
+    let server = server_with_user("admin-junk", "pw-admin-junk", ServerRole::Admin).await;
+    server
+        .post("/api/login")
+        .json(&serde_json::json!({"username": "admin-junk", "password": "pw-admin-junk"}))
+        .await
+        .assert_status_success();
+
+    let res = post_import(&server, b"junk bytes, not a tar".repeat(100)).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+    assert!(
+        res.text().contains("not a world archive"),
+        "body: {}",
+        res.text()
+    );
+}
+
+/// A world file cut short after its first entry is the uploader's mistake: a 400 that says the
+/// file is damaged, not a 500.
+#[tokio::test]
+async fn import_of_a_cut_short_archive_is_a_plain_bad_request() {
+    let server = server_with_user("admin-cut", "pw-admin-cut", ServerRole::Admin).await;
+    server
+        .post("/api/login")
+        .json(&serde_json::json!({"username": "admin-cut", "password": "pw-admin-cut"}))
+        .await
+        .assert_status_success();
+
+    // The manifest entry takes 1024 bytes (header and padded body); the cut lands inside the
+    // asset entry's body.
+    let mut bytes = bundle_with_one_asset(Uuid::new_v4(), true);
+    bytes.truncate(1024 + 512 + 2);
+    let res = post_import(&server, bytes).await;
+    res.assert_status(StatusCode::BAD_REQUEST);
+    assert!(
+        res.text().contains("damaged or cut short"),
+        "body: {}",
+        res.text()
+    );
+}
+
+/// A browser that goes away while an import is waiting does not cancel it. The write barrier is
+/// held so the import is still waiting when the request is dropped (what hyper does when the
+/// connection closes); once the barrier is released the world must exist. Fails if the import
+/// runs inside the request's own future.
+#[tokio::test]
+async fn import_finishes_when_the_browser_goes_away() {
+    use crate::data::repository::Repository;
+    let local = tokio::task::LocalSet::new();
+    local
+        .run_until(async {
+            let state = initialized_state().await;
+            let admin = seed_admin(&state, "gone-import-admin").await;
+            let world_id = state
+                .repo
+                .create_world_owned("GoneImport", admin, 0)
+                .await
+                .unwrap()
+                .id;
+            let admin_server = login_server(&state, "gone-import-admin").await;
+            let export_resp = admin_server
+                .post(&format!("/api/worlds/{world_id}/export"))
+                .await;
+            export_resp.assert_status_ok();
+            let bundle_bytes = export_resp.into_bytes();
+            admin_server
+                .delete(&format!("/api/worlds/{world_id}"))
+                .await
+                .assert_status_success();
+
+            let quiesce = state.write_barrier.write().await;
+            let attempt = tokio::task::spawn_local(async move {
+                post_import(&admin_server, bundle_bytes.to_vec()).await;
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            assert!(!attempt.is_finished(), "the held barrier stalls the import");
+            attempt.abort();
+            let _ = attempt.await;
+            drop(quiesce);
+
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while state.repo.get_world(world_id).await.unwrap().is_none() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the world was never imported after the browser went away"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+}
+
+/// A document write whose browser goes away after the save still reaches the room: the save is
+/// committed, then the room's scene is updated and the event is broadcast. A read guard on the
+/// room's scene holds that update back, so the request is dropped between the save and the
+/// broadcast. Fails if the write runs inside the request's own future: the event is then never
+/// broadcast.
+#[tokio::test]
+async fn a_document_write_whose_browser_goes_away_is_still_shown_to_the_room() {
+    use crate::ws::room::RoomEvent;
+    let local = tokio::task::LocalSet::new();
+    local
+        .run_until(async {
+            let state = initialized_state().await;
+            seed_admin(&state, "gone-doc-admin").await;
+            let admin = login_server(&state, "gone-doc-admin").await;
+            let world: serde_json::Value = admin
+                .post("/api/worlds")
+                .json(&serde_json::json!({ "name": "GoneDoc" }))
+                .await
+                .json();
+            let world_id = world["id"].as_str().unwrap().to_string();
+            let room = state
+                .ws
+                .rooms
+                .get_or_create(&*state.repo, world_id.parse().unwrap())
+                .await
+                .unwrap()
+                .unwrap();
+            let (mut seen_by_other_client, _) = room.subscribe();
+
+            let doc_id = crate::test_ids::test_uuid(9100);
+            let doc = doc_json(
+                doc_id,
+                &world_id,
+                serde_json::json!({ "hp": 1 }),
+                gm_only_perms(),
+            );
+            let path = format!("/api/worlds/{world_id}/documents");
+            let holding_back = room.scene().read().await;
+            let attempt = tokio::task::spawn_local(async move {
+                admin.post(&path).json(&doc).await;
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            assert!(
+                !attempt.is_finished(),
+                "the held scene guard stalls the broadcast"
+            );
+            attempt.abort();
+            let _ = attempt.await;
+            drop(holding_back);
+
+            let event = tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                seen_by_other_client.recv(),
+            )
+            .await
+            .expect("the saved document was never shown to the room")
+            .unwrap();
+            let RoomEvent::Event(stored) = event else {
+                panic!("expected a document event");
+            };
+            assert!(stored.command.ops.iter().any(|op| match op {
+                crate::data::command::Operation::Create { doc } => doc.id == doc_id,
+                _ => false,
+            }));
+        })
+        .await;
+}
+
+/// Sends `request` over a new connection with `Connection: close` and returns the whole answer.
+async fn raw_request(addr: std::net::SocketAddr, request: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    conn.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
+/// A chunk whose body stops arriving half way leaves its upload session usable: the same chunk
+/// sent again is accepted. Runs over a real connection to the whole router.
+#[tokio::test]
+async fn a_chunk_cut_half_way_leaves_the_upload_session_usable() {
+    use tokio::io::AsyncWriteExt;
+    let (state, _tmp) = file_backed_state().await;
+    let gm = seed_admin(&state, "cut-chunk-admin").await;
+    let world = state
+        .repo
+        .create_world_owned("CutChunk", gm, 0)
+        .await
+        .unwrap()
+        .id;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).await;
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let login_body = r#"{"username":"cut-chunk-admin","password":"pw"}"#;
+    let login = raw_request(
+        addr,
+        &format!(
+            "POST /api/login HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{login_body}",
+            login_body.len()
+        ),
+    )
+    .await;
+    let cookie = login
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+        .and_then(|l| l.split_once(':'))
+        .and_then(|(_, v)| v.trim().split(';').next())
+        .unwrap()
+        .to_string();
+
+    let create_body =
+        r#"{"name":"cut.bin","content_type":"application/octet-stream","byte_size":10}"#;
+    let created = raw_request(
+        addr,
+        &format!(
+            "POST /api/worlds/{world}/assets/uploads HTTP/1.1\r\nHost: x\r\nConnection: close\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{create_body}",
+            create_body.len()
+        ),
+    )
+    .await;
+    let answer: serde_json::Value =
+        serde_json::from_str(created.split("\r\n\r\n").nth(1).unwrap().trim()).unwrap();
+    let upload_id = answer["upload_id"].as_str().unwrap().to_string();
+
+    // The body promises 10 bytes and delivers 4 before the connection closes.
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(
+        format!("PUT /api/assets/uploads/{upload_id}/0 HTTP/1.1\r\nHost: x\r\nCookie: {cookie}\r\nContent-Length: 10\r\n\r\n0123")
+            .as_bytes(),
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    let retry = raw_request(
+        addr,
+        &format!(
+            "PUT /api/assets/uploads/{upload_id}/0 HTTP/1.1\r\nHost: x\r\nConnection: close\r\nCookie: {cookie}\r\nContent-Length: 10\r\n\r\n0123456789"
+        ),
+    )
+    .await;
+    assert!(retry.starts_with("HTTP/1.1 204"), "retry answer: {retry}");
+}
+
+/// Logs in over a raw connection and returns the `name=value` session cookie.
+async fn raw_login_cookie(addr: std::net::SocketAddr, username: &str) -> String {
+    let login_body = format!(r#"{{"username":"{username}","password":"pw"}}"#);
+    let login = raw_request(
+        addr,
+        &format!(
+            "POST /api/login HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{login_body}",
+            login_body.len()
+        ),
+    )
+    .await;
+    login
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+        .and_then(|l| l.split_once(':'))
+        .and_then(|(_, v)| v.trim().split(';').next())
+        .unwrap()
+        .to_string()
+}
+
+/// A multipart body with one `file` part, as bytes. `closed` ends the form; otherwise the body
+/// stops right after the part's closing boundary line.
+fn file_form(filename: &str, content: &[u8], closed: bool) -> Vec<u8> {
+    let mut body = format!(
+        "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(content);
+    body.extend_from_slice(if closed {
+        b"\r\n--B--\r\n"
+    } else {
+        b"\r\n--B\r\n"
+    });
+    body
+}
+
+/// An operation that fails after its browser went away logs a reason an operator can read, even
+/// when the browser asked for a compressed answer. Fails if the detaching layer sits outside the
+/// compression layer: the logged reason is then compressed bytes.
+#[tokio::test]
+async fn a_failure_after_the_browser_left_is_logged_readable() {
+    use tokio::io::AsyncWriteExt;
+    let sink = crate::backup::tests::LogSink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let (state, _tmp) = file_backed_state().await;
+    let admin = seed_admin(&state, "gone-log-admin").await;
+    let world = state
+        .repo
+        .create_world_owned("GoneLog", admin, 0)
+        .await
+        .unwrap()
+        .id;
+    // The world still exists, so importing its own export is refused after the barrier opens.
+    let exported = login_server(&state, "gone-log-admin")
+        .await
+        .post(&format!("/api/worlds/{world}/export"))
+        .await
+        .into_bytes();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).await;
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let cookie = raw_login_cookie(addr, "gone-log-admin").await;
+
+    let body = file_form("world.tar", &exported, true);
+    let quiesce = state.write_barrier.write().await;
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(
+        format!(
+            "POST /api/worlds/import HTTP/1.1\r\nHost: x\r\nCookie: {cookie}\r\nAccept-Encoding: gzip\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .as_bytes(),
+    )
+    .await
+    .unwrap();
+    conn.write_all(&body).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    drop(conn);
+    drop(quiesce);
+
+    for _ in 0..100 {
+        let log = String::from_utf8_lossy(&sink.0.lock().unwrap()).into_owned();
+        if log.contains("a request failed after its client went away") {
+            assert!(log.contains("already exists"), "log was: {log}");
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the failure was never logged");
+}
+
+/// An upload whose body breaks off after the file part is refused, stores no asset and leaves no
+/// staged file behind. A complete upload of the same kind is stored first, so a server that
+/// refuses every upload cannot pass. Fails if the staged file is not discarded.
+#[tokio::test]
+async fn an_upload_cut_after_its_file_part_stores_nothing() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#;
+    let (state, _tmp) = file_backed_state().await;
+    let gm = seed_admin(&state, "cut-form-admin").await;
+    let world = state
+        .repo
+        .create_world_owned("CutForm", gm, 0)
+        .await
+        .unwrap()
+        .id;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).await;
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let cookie = raw_login_cookie(addr, "cut-form-admin").await;
+    let head = |length: usize| {
+        format!(
+            "POST /api/worlds/{world}/assets HTTP/1.1\r\nHost: x\r\nConnection: close\r\nCookie: {cookie}\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: {length}\r\n\r\n"
+        )
+    };
+
+    // A complete form is stored.
+    let whole = file_form("whole.svg", SVG, true);
+    let request = format!("{}{}", head(whole.len()), String::from_utf8(whole).unwrap());
+    let answer = raw_request(addr, &request).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "answer: {answer}");
+    assert!(state
+        .repo
+        .asset_id_by_name(world, "whole.svg")
+        .await
+        .unwrap()
+        .is_some());
+
+    // The form promises more bytes than arrive: the client stops sending after the file part but
+    // keeps listening for the answer.
+    let cut = file_form("cut.svg", SVG, false);
+    let mut conn = tokio::net::TcpStream::connect(addr).await.unwrap();
+    conn.write_all(head(cut.len() + 200).as_bytes())
+        .await
+        .unwrap();
+    conn.write_all(&cut).await.unwrap();
+    conn.shutdown().await.unwrap();
+    let mut answer = String::new();
+    conn.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 400"), "answer: {answer}");
+
+    assert!(state
+        .repo
+        .asset_id_by_name(world, "cut.svg")
+        .await
+        .unwrap()
+        .is_none());
+    let staged: Vec<_> = std::fs::read_dir(state.config.assets_path().join(world.to_string()))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".tmp"))
+        .collect();
+    assert!(staged.is_empty(), "staged files left: {staged:?}");
 }
 
 /// Regression coverage for `export_world` actually acquiring

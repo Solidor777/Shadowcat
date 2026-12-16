@@ -729,7 +729,7 @@ describe("parseServerMsg — exhaustive per-tag coverage", () => {
       cost: null,
       truncated: null,
     },
-    evicted: { type: "evicted", user: null },
+    evicted: { type: "evicted", user: "u", reason: "role_changed" },
     audio_error: { type: "audio_error", reason: "forbidden" },
     vfx: {
       type: "vfx",

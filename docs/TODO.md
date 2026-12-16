@@ -104,6 +104,21 @@ capability already exists — but are deferred as out-of-scope-for-now work.
   through any UI affordance. Orthogonal to the width-containment fix (`docs/CLOSED_BUGS.md`):
   giving `FakeEngine` its own menu is future work if a bespoke-fallback caller needs it.
 
+## Next body of work — MCP commands
+- TODO: Every operation a user or a GM can do can also be done through tools and interfaces, for
+  scripting, modding and MCP tools for agents. Needs a design before any build.
+- TODO: As part of that work, compile test-only code out of shipping builds, unless it is an
+  interface system and module authors use for their own tests. The tests may be able to reuse the
+  new interfaces in place of what they call today. Known items:
+  - Server, with no caller found outside tests and the test server: `TlsRuntime::disabled`,
+    `PortMapRuntime::disabled`, `RoomRegistry::with_capacity`, `WsState::with_broadcast_capacity`,
+    `SniffListener::in_flight` and `LoadedCert`'s `certified_key`. The integration tests link the
+    library without `cfg(test)`, so that attribute alone would hide these from them.
+  - Client, present in the built bundle: `DockviewEngine`'s `debugApi`, `debugPoppedOutGroupPanels`
+    and `debugPoppedOutOriginGroups`, and `badgesForTest`, which `Stage` calls to fill the
+    `data-token-badges` attribute an e2e spec reads.
+  - Client, exported but absent from the built bundle: `MockBackend` and `flushSessionState`.
+
 ## Actionable now — e2e context-seeding consistency
 - TODO: `levels.spec.ts` and `audio.spec.ts` construct their player browser context via a bare
   `browser.newContext(...)` instead of the shared `newE2EContext` helper (`fixtures.ts`), which is

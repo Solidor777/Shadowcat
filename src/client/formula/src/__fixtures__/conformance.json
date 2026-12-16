@@ -71,8 +71,23 @@
       "expect": -2
     },
     {
-      "name": "round tie negative toward +inf",
+      "name": "round tie negative away from zero",
       "source": "round(-2.5)",
+      "expect": -3
+    },
+    {
+      "name": "round tie one half",
+      "source": "round(0.5)",
+      "expect": 1
+    },
+    {
+      "name": "round tie negative one half",
+      "source": "round(-0.5)",
+      "expect": -1
+    },
+    {
+      "name": "round tie -1.5",
+      "source": "round(-1.5)",
       "expect": -2
     },
     {
@@ -83,7 +98,7 @@
     {
       "name": "round tie -3.5",
       "source": "round(-3.5)",
-      "expect": -3
+      "expect": -4
     },
     {
       "name": "round of the largest double below one half is zero",

@@ -34,7 +34,7 @@ use crate::auth::session::AdminUser;
 use crate::data::world_bundle::ImportSummary;
 use crate::http::error::AppError;
 use crate::http::AppState;
-use crate::world_bundle::{read_bundle, write_bundle, WorldBundleError};
+use crate::world_bundle::{discard_import_staging, read_bundle, write_bundle, WorldBundleError};
 
 /// Bounds the export channel's in-flight chunk count — memory usage during
 /// export is this times `write_bundle`'s internal write-call size (a few
@@ -168,9 +168,12 @@ pub async fn export_world(
         }
     });
 
-    let body_stream = futures_util::stream::unfold(rx, |mut rx| async move {
-        rx.recv().await.map(|item| (item, rx))
-    });
+    // Fused: a response layer may poll the body again after its end, and a bare `unfold` panics
+    // when polled after it has finished.
+    let body_stream =
+        futures_util::StreamExt::fuse(futures_util::stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|item| (item, rx))
+        }));
 
     Ok((
         [
@@ -446,7 +449,30 @@ pub async fn import_world(
         }
     };
 
-    let summary = state.repo.import_world(import_data, &state.trash).await?;
+    let world_dir = state
+        .config
+        .assets_path()
+        .join(import_data.manifest.world_id.to_string());
+    let created_asset_dir = import_data.created_asset_dir;
+    let staged: Vec<std::path::PathBuf> = import_data
+        .staged_assets
+        .iter()
+        .map(|(_, path)| path.clone())
+        .chain(import_data.staged_siblings.iter().map(|s| s.staged.clone()))
+        .collect();
+    let summary = match state.repo.import_world(import_data, &state.trash).await {
+        Ok(summary) => summary,
+        Err(e) => {
+            // The same rule as a refused read: staged files go, the folder only if this import
+            // made it and it is empty. Run on the blocking pool: a trash move may copy a file.
+            let trash = state.trash.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                discard_import_staging(&trash, &staged, &world_dir, created_asset_dir)
+            })
+            .await;
+            return Err(e.into());
+        }
+    };
     // A bundle may hold audio that was stored without a conversion.
     crate::data::asset::audio_upgrade::spawn_audio_upgrade(
         state.repo.clone(),

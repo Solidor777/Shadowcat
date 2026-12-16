@@ -66,13 +66,22 @@ fn parse_validates_every_parameter() {
     .unwrap();
     assert_eq!(audio.filter.kind, Some(AssetKind::Audio));
 
+    for (name, want) in [("pdf", AssetKind::Pdf), ("video", AssetKind::Video)] {
+        let parsed = parse(AssetQuery {
+            kind: Some(name.into()),
+            ..AssetQuery::default()
+        })
+        .unwrap();
+        assert_eq!(parsed.filter.kind, Some(want));
+    }
+
     for bad in [
         AssetQuery {
             folder: Some("not-a-uuid".into()),
             ..AssetQuery::default()
         },
         AssetQuery {
-            kind: Some("video".into()),
+            kind: Some("document".into()),
             ..AssetQuery::default()
         },
         AssetQuery {

@@ -8,6 +8,7 @@ import {
   ContributionRegistry,
   AssetResolver,
   type AssetChangedNotice,
+  type WireEvictionReason,
   ModuleRegistry,
   HookBus,
   KeybindingsController,
@@ -152,9 +153,14 @@ export interface WorldSessionOpts {
   modules: Module[];
   /** Diagnostics sink; defaults to the leveled console logger. */
   logger?: Logger;
-  /** Terminal eviction (this world or this account was deleted). The WsClient
-   *  has already stopped — the shell routes the user out of the world. */
-  onEvicted?: () => void;
+  /** Eviction (this world or this account was deleted, the account was signed out everywhere,
+   * or the membership or role in this world changed), or a `welcome` that seats this session
+   * with another role than it held (`reason` is then `role_changed`). The shell routes the
+   * user out of the world, or opens a new session when the role changed. For
+   * `role_changed`, `onIntentsLost` has already reported changes this session cannot carry
+   * over.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** Terminal join refusal: the server refused this session's join before its first `welcome`
    * (the world does not exist, or this user is not a member). The WsClient has already stopped
    * — the shell tells the user and routes them out of the world. */
@@ -170,6 +176,10 @@ export interface WorldSessionOpts {
    * never received them. `true` when the replay began later than asked, so the server may have
    * saved them; current state was reloaded and the user should check. */
   onIntentsLost?: (mayBeSaved: boolean) => void;
+  /** Called when a GM reset explored fog this player can see: the reset covers every user or this
+   * user, and the scene is in this player's store. Never fires for a GM. The shell tells the
+   * player; a headless caller may leave it unset. */
+  onExploredFogReset?: () => void;
   /** Called when an `audio_transport` op this connection sent was refused, with the server's
    * player-presentable reason (fire-and-forget frame — there is no correlated reply to
    * reject instead). The shell surfaces it as a toast. */
@@ -390,8 +400,8 @@ export class WorldSession {
   /** The asset metadata the engine reads each sound's loudness correction from. */
   #assetMeta = new AssetMetaCache();
   /** The audio reactivity bridge, created on the first `audio` read (one per session):
-   * `AudioEngine.subscribe` behind a `createSubscriber`, the same bridge shape
-   * `makeReactiveStore` wraps a `DocumentStore` in — every `channels`/`duck` read through
+   * `AudioEngine.subscribe` behind a `createSubscriber`, a bridge from the
+   * engine's subscribe callback to Svelte reactivity — every `channels`/`duck` read through
    * `AppContext.audio` re-runs its caller's derivation on a device-state change. */
   #audioSubscribe: ReturnType<typeof createSubscriber> | null = null;
   /** The audio-state document-store subscription driving `#audioEngine.applyState`; dropped
@@ -447,16 +457,42 @@ export class WorldSession {
    * `enter()` that is still awaiting when `leave()` runs, or that starts afterwards, builds no
    * socket, subscription or store seed. */
   #left = false;
+  /** Set once a role change has been reported (by the `evicted` frame or by a Welcome with another
+   * role) and never cleared: this session is about to be replaced, so it sends no more saved-up
+   * changes, reports nothing further about them and ignores later Welcomes. */
+  #retired = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
-  /** Intents predicted while reconnecting (transport down but the client is still
-   * `running`), queued to flush in FIFO order after the next resync completes. */
-  #offlineQueue: {
-    /** The correlated intent id, matched against the server echo/reject. */
-    intentId: string;
-    /** The operations predicted + queued as one intent. */
-    ops: WireOperation[];
-  }[] = [];
+  /** Edits and token moves waiting to be sent. An edit waits whenever the session is not synced:
+   * before the first socket opens, while the first connection attempts fail, and from a transport
+   * close until the resync that follows it has finished. A token move waits only while the socket
+   * is open and that resync is unfinished: with no connection it is refused at once, and a
+   * transport close refuses the moves already waiting. Sent in FIFO order by
+   * `#flushOfflineQueue`, which runs after that resync. */
+  #offlineQueue: (
+    | {
+        /** Marks an edit. */
+        kind: "intent";
+        /** The correlated intent id, matched against the server echo/reject. */
+        intentId: string;
+        /** The operations predicted + queued as one intent. */
+        ops: WireOperation[];
+      }
+    | {
+        /** Marks a token move request that arrived while the session was not synced. */
+        kind: "move";
+        /** Sends the move on the synced transport and settles the caller's promise. */
+        run: () => void;
+        /** Refuses the move with the given error. */
+        refuse: (e: Error) => void;
+      }
+  )[] = [];
+  /** `false` from the moment the transport closes until `#flushOfflineQueue` runs after the
+   * resync that follows it. While it is `false`, a new intent joins `#offlineQueue` even on an
+   * open socket, so it cannot overtake an older queued intent. A world reload that began on an
+   * earlier connection can finish while a newer connection is still resyncing and set it early;
+   * edits then still go out in order, behind the queue. */
+  #synced = true;
   /** Ids of the intents that were pending and already sent when the transport last closed. The
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
@@ -1030,7 +1066,9 @@ export class WorldSession {
    * observing the send has already seen the prediction, and a send that throws cannot
    * leave a transmitted-but-unpredicted op. While reconnecting (transport down but `running`), predict AND queue:
    * every offline intent queues and is sent in queue order. A flush happens after resync
-   * (the optimistic view rebases onto authoritative state first). When stopped, drop
+   * (the optimistic view rebases onto authoritative state first). An intent made on the new
+   * socket before that flush ends queues too, behind the older ones, so the server receives
+   * edits in the order they were made. When stopped, drop
    * without an orphaned pending entry.
    * @param ops The operations to predict + transmit as one intent.
    * @returns `true` when `ops` were predicted and transmitted or queued; `false` when they were
@@ -1047,15 +1085,15 @@ export class WorldSession {
    */
   dispatchIntent(ops: WireOperation[]): boolean {
     const intentId = randomUuid();
-    if (this.#ws?.connected) {
+    if (this.#ws?.connected && this.#synced && this.#offlineQueue.length === 0) {
       this.#optimistic.applyIntent(intentId, ops);
       this.#ws.send({ type: "intent", intent_id: intentId, ops });
       return true;
     }
     if (this.#ws?.running) {
-      // Reconnecting: predict now (immediate feedback) and queue for FIFO replay.
+      // Reconnecting or resyncing: predict now (immediate feedback) and queue for FIFO replay.
       this.#optimistic.applyIntent(intentId, ops);
-      this.#offlineQueue.push({ intentId, ops });
+      this.#offlineQueue.push({ kind: "intent", intentId, ops });
       return true;
     }
     // Stopped (or no socket): no reconnect is coming, so drop without predicting —
@@ -1104,7 +1142,7 @@ export class WorldSession {
    * ```
    */
   #undoLostIntents(): void {
-    if (this.#sentWhenDropped.size === 0) return;
+    if (this.#retired || this.#sentWhenDropped.size === 0) return;
     const stillPending = new Set(this.#optimistic.pendingIntents());
     let lost = false;
     for (const id of this.#sentWhenDropped) {
@@ -1116,14 +1154,32 @@ export class WorldSession {
     if (lost) this.opts.onIntentsLost?.(false);
   }
 
+  /** Reports the changes a replacement session cannot carry over, through `opts.onIntentsLost`:
+   * `false` for changes still waiting in the offline queue (never sent, so not saved), `true` for
+   * changes sent and not yet confirmed (the server may have saved them). Says nothing when there are none.
+   * Retires the session: it sends nothing more and reports nothing further about its changes.
+   * @example
+   * ```
+   * // called when this session is about to be replaced after a role change
+   * this.#reportUnsavedIntents();
+   * ```
+   */
+  #reportUnsavedIntents(): void {
+    this.#retired = true;
+    const queued = this.#queuedIntentIds();
+    const pending = this.#optimistic.pendingIntents();
+    if (pending.some((id) => queued.has(id))) this.opts.onIntentsLost?.(false);
+    if (pending.some((id) => !queued.has(id))) this.opts.onIntentsLost?.(true);
+  }
+
   /** Replaces the screen's documents with the server's current state, after a resync whose replay
    * began later than asked. Events that arrive while the snapshot loads are held, then the ones
    * newer than the snapshot are applied in order. Predictions of changes sent on the dropped
    * transport are dropped (the snapshot shows whatever the server kept) and reported through
    * `opts.onIntentsLost(true)`; offline-queued changes are then sent. When the snapshot cannot be
    * loaded nothing is dropped or reported, and the gap mark and the sent-change set stay, so the
-   * next completed resync loads again. A second gap that arrives during the load triggers
-   * another pass.
+   * next completed resync loads again. A new gap that arrives during a load, whether or not that
+   * load fails, gets its own pass; a failed load alone does not repeat.
    * @example
    * ```
    * // called from onResyncComplete; not part of the public API
@@ -1132,56 +1188,78 @@ export class WorldSession {
    */
   async #reloadWorldState(): Promise<void> {
     if (this.#heldEvents || this.world === null) return;
-    let reloaded = false;
-    let failed = false;
-    do {
-      this.#replayGap = false;
-      this.#heldEvents = [];
-      let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
-      try {
-        snapshot = await getWorldSnapshot(this.world);
-      } catch (e) {
-        this.#logger.warn("world snapshot reload failed; keeping the current view", e);
-        failed = true;
-      }
-      const held = this.#heldEvents;
-      this.#heldEvents = null;
-      if (this.#left) return;
-      if (snapshot) {
-        this.store.seedDocuments(snapshot.documents);
-        this.#optimistic.seedDocuments(snapshot.documents);
-        // Events up to the snapshot's seq are already in it; the watermark skips any still in flight.
-        this.#ws?.seedWatermark(snapshot.seq);
-        reloaded = true;
-      }
-      for (const { cmd, intentId } of held) {
-        if (snapshot && cmd.seq <= snapshot.seq) {
-          // Already in the snapshot: only its own intent's prediction is left to drop.
-          if (intentId !== null) this.#optimistic.reject(intentId);
-          continue;
+    try {
+      let reloaded = false;
+      let failed = false;
+      do {
+        failed = false;
+        this.#replayGap = false;
+        this.#heldEvents = [];
+        let snapshot: Awaited<ReturnType<typeof getWorldSnapshot>> | undefined;
+        try {
+          snapshot = await getWorldSnapshot(this.world);
+        } catch (e) {
+          this.#logger.warn("world snapshot reload failed; keeping the current view", e);
+          failed = true;
         }
-        this.#applyCommand(cmd, intentId);
+        const held = this.#heldEvents;
+        this.#heldEvents = null;
+        if (this.#left || this.#retired) return;
+        if (snapshot) {
+          this.store.seedDocuments(snapshot.documents);
+          this.#optimistic.seedDocuments(snapshot.documents);
+          // Events up to the snapshot's seq are already in it; the watermark skips any still in flight.
+          this.#ws?.seedWatermark(snapshot.seq);
+          reloaded = true;
+        }
+        for (const { cmd, intentId } of held) {
+          if (snapshot && cmd.seq <= snapshot.seq) {
+            // Already in the snapshot: only its own intent's prediction is left to drop.
+            if (intentId !== null) this.#optimistic.reject(intentId);
+            continue;
+          }
+          this.#applyCommand(cmd, intentId);
+        }
+      } while (this.#replayGap);
+      // Events were missed and the snapshot is not in hand: the next completed resync must reload.
+      if (failed) this.#replayGap = true;
+      if (reloaded) {
+        // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
+        // event may have been skipped by the replay gap, so it can never be confirmed.
+        const queued = this.#queuedIntentIds();
+        let dropped = false;
+        for (const id of this.#optimistic.pendingIntents()) {
+          if (queued.has(id)) continue;
+          this.#optimistic.reject(id);
+          if (this.#sentWhenDropped.has(id)) dropped = true;
+        }
+        if (dropped) this.opts.onIntentsLost?.(true);
       }
-    } while (this.#replayGap && !failed);
-    // Events were missed and the snapshot is not in hand: the next completed resync must reload.
-    if (failed) this.#replayGap = true;
-    if (reloaded) {
-      // The snapshot is the truth. A prediction not waiting in the offline queue was sent, and its
-      // event may have been skipped by the replay gap, so it can never be confirmed.
-      const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
-      let dropped = false;
-      for (const id of this.#optimistic.pendingIntents()) {
-        if (queued.has(id)) continue;
-        this.#optimistic.reject(id);
-        if (this.#sentWhenDropped.has(id)) dropped = true;
-      }
-      if (dropped) this.opts.onIntentsLost?.(true);
+      if (!failed) this.#sentWhenDropped.clear();
+    } finally {
+      this.#flushOfflineQueue();
     }
-    if (!failed) this.#sentWhenDropped.clear();
-    this.#flushOfflineQueue();
   }
 
-  /** Transmit intents queued while offline, in FIFO order. Called after a resync
+  /** The ids of the edits waiting in `#offlineQueue`; queued moves carry none.
+   * @returns The ids as a set.
+   * @example
+   * ```
+   * // internal helper; not part of the public API
+   * const queued = this.#queuedIntentIds();
+   * ```
+   */
+  #queuedIntentIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const q of this.#offlineQueue) if (q.kind === "intent") ids.add(q.intentId);
+    return ids;
+  }
+
+  /** Marks the session synced (when the socket is open) and sends everything in `#offlineQueue` in
+   * the order it was made: each queued edit goes out as an intent frame, each queued token move
+   * as a move request. A move's reply time limit starts when it is sent here. `dispatchIntent`
+   * sends at once only while the session is synced, so every resync path ends here, in a
+   * `finally` where a step before it can throw. Called after a resync
    * completes (authoritative state is current and the optimistic view has rebased),
    * so the already-predicted intents converge as their echoes confirm them.
    * @example
@@ -1191,12 +1269,17 @@ export class WorldSession {
    * ```
    */
   #flushOfflineQueue(): void {
-    if (!this.#ws?.connected || this.#offlineQueue.length === 0) return;
+    if (this.#retired || !this.#ws?.connected) return;
+    this.#synced = true;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
-    for (const { intentId, ops } of queued) {
+    for (const q of queued) {
+      if (q.kind === "move") {
+        q.run();
+        continue;
+      }
       // Prediction was applied at dispatch; only transmit, preserving order.
-      this.#ws.send({ type: "intent", intent_id: intentId, ops });
+      this.#ws.send({ type: "intent", intent_id: q.intentId, ops: q.ops });
     }
   }
 
@@ -1542,7 +1625,9 @@ export class WorldSession {
 
   /** Request server-authoritative move execution for `tokenId` along `path` on
    * `scene`. Resolves with the broadcast `MoveStream` when the server confirms;
-   * rejects immediately when there is no live transport. Animation is broadcast-driven
+   * rejects immediately when there is no live transport. While the transport is open but still
+   * catching up after a reconnect, the request waits and is sent after the saved edits; a close
+   * during the wait rejects it. Animation is broadcast-driven
    * via `onMoveStream` for all scene viewers; the resolve value signals success only.
    * @param scene The scene the token moves on.
    * @param tokenId The token to move.
@@ -1569,7 +1654,19 @@ export class WorldSession {
       for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: "rejected" });
       return Promise.reject(new NotConnectedError());
     }
-    const p = this.#ws.moveRequest(scene, tokenId, path);
+    const ws = this.#ws;
+    // While the transport is open but not synced, queued edits are still unsent: the move waits
+    // for them. Its reply time limit starts when it is sent, not while it waits.
+    const p: Promise<MoveStream> =
+      ws.connected && !this.#synced
+        ? new Promise<MoveStream>((resolve, reject) => {
+            this.#offlineQueue.push({
+              kind: "move",
+              run: () => ws.moveRequest(scene, tokenId, path).then(resolve, reject),
+              refuse: reject,
+            });
+          })
+        : ws.moveRequest(scene, tokenId, path);
     // An observability signal derived from THIS SAME promise without altering its
     // resolution for the caller. Derived from geometry, NOT from the frame's `truncated`
     // flag, because the two answer different questions: `stream.stop` is the mover's own
@@ -1955,20 +2052,30 @@ export class WorldSession {
             void this.#reloadWorldState();
             return;
           }
-          this.#undoLostIntents();
-          this.#flushOfflineQueue();
+          try {
+            this.#undoLostIntents();
+          } finally {
+            this.#flushOfflineQueue();
+          }
         },
         // A change sent on the closed transport may never have reached the server. The ids
         // are collected here, not at Welcome: a change sent between socket open and Welcome
         // is on the new transport and still alive. Intents queued offline are not yet sent.
         onDisconnected: () => {
-          const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
+          this.#synced = false;
+          // A queued move is refused, never kept for later; queued edits stay.
+          for (const q of this.#offlineQueue) if (q.kind === "move") q.refuse(new NotConnectedError());
+          this.#offlineQueue = this.#offlineQueue.filter((q) => q.kind === "intent");
+          const queued = this.#queuedIntentIds();
           for (const id of this.#optimistic.pendingIntents()) {
             if (!queued.has(id)) this.#sentWhenDropped.add(id);
           }
         },
         onError: (e) => this.#logger.error("world session ws error", e),
-        onEvicted: () => this.opts.onEvicted?.(),
+        onEvicted: (reason) => {
+          if (reason === "role_changed") this.#reportUnsavedIntents();
+          this.opts.onEvicted?.(reason);
+        },
         onJoinRefused: (code) => this.opts.onJoinRefused?.(code),
         onAssetChanged: (msg) => {
           // A replaced, reconverted or newly measured sound has a new loudness correction.
@@ -2039,6 +2146,14 @@ export class WorldSession {
           } else {
             this.memberProfiles.delete(p.user);
           }
+        },
+        onExploredFogReset: (msg) => {
+          // The broadcast reaches every connection; only a player whose own memory was cleared
+          // (the reset names no user, or names this user) and who can read the scene is told.
+          if (this.role !== "player") return;
+          if (msg.user !== null && msg.user !== this.opts.selfId) return;
+          if (!this.#optimistic.query("scene").some((s) => s.id === msg.scene)) return;
+          this.opts.onExploredFogReset?.();
         },
         onAudioError: (reason) => this.opts.onAudioError?.(reason),
         onConnectFailure: (n) => this.opts.onConnectFailure?.(n),
@@ -2172,6 +2287,15 @@ export class WorldSession {
    */
   async #onWelcome(w: WireWelcome): Promise<void> {
     try {
+      // A Welcome that seats this session with another role than it held (the role changed while
+      // the connection was down, or the `evicted` frame never arrived) is a role change: the
+      // screens, the modules and the documents this role may see belong to a new session.
+      if (this.#retired) return;
+      if (this.role !== null && this.role !== w.user_role) {
+        this.#reportUnsavedIntents();
+        this.opts.onEvicted?.("role_changed");
+        return;
+      }
       this.role = w.user_role;
       this.#worldGrants = w.world_default_grants;
       this.#requirements = w.capability_requirements;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, resolveSettingProvenance, type SettingPath, type WorldSettingsEngine } from "@shadowcat/core";
 import MovementSettings from "./MovementSettings.svelte";
@@ -11,26 +11,43 @@ import MovementSettings from "./MovementSettings.svelte";
  * renderCategory();
  * ```
  */
-function renderCategory() {
+function renderCategory(engine?: Parameters<typeof buildWorldSettingsDoc>[1]) {
   const documents = new DocumentStore();
-  const doc = buildWorldSettingsDoc("w1", undefined, "ws1");
+  const doc = buildWorldSettingsDoc("w1", engine, "ws1");
   documents.applyCommand({ seq: 1, world_id: "w1", author: "a", ts: 0, ops: [{ op: "create", doc }] });
   const prov = (path: SettingPath) => resolveSettingProvenance(documents, undefined, path);
+  const set = vi.fn();
+  const resetToSystem = vi.fn();
   render(MovementSettings, {
     context: setAppContextForTest({ role: "gm", world: "w1", documents }),
-    props: { ws: doc, wsys: doc.engine as WorldSettingsEngine, set: vi.fn(), prov, resetToSystem: vi.fn() },
+    props: { ws: doc, wsys: doc.engine as WorldSettingsEngine, set, prov, resetToSystem },
   });
+  return { set, resetToSystem };
 }
 
 describe("MovementSettings", () => {
   it("draws one two-column settings row per control", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(5);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(6);
     expect(screen.getByText("gameSettings.movementRestriction")).toBeTruthy();
     expect(screen.getByText("gameSettings.movementModel")).toBeTruthy();
     expect(screen.getByText("gameSettings.diagonalRule")).toBeTruthy();
     expect(screen.getByText("gameSettings.animSpeed")).toBeTruthy();
     expect(screen.getByText("gameSettings.animEasing")).toBeTruthy();
+  });
+
+  it("shows the partial cell switch on while nothing is set, and turning it off writes false", async () => {
+    const { set } = renderCategory();
+    const box = screen.getByLabelText("gameSettings.movement.partialCellLeniency") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await fireEvent.click(box);
+    expect(set).toHaveBeenCalledWith("ws1", "/engine/scene/partialCellLeniency", undefined, false);
+  });
+
+  it("resets the partial cell switch to the system value", async () => {
+    const { resetToSystem } = renderCategory({ scene: { partialCellLeniency: false } });
+    await fireEvent.click(screen.getByRole("button", { name: "Reset gameSettings.movement.partialCellLeniency" }));
+    expect(resetToSystem).toHaveBeenCalledWith("scene.partialCellLeniency", false);
   });
 
   it("explains that walls still block under the restriction row", () => {

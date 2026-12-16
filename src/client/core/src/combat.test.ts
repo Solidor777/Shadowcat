@@ -6,7 +6,7 @@ import {
   CombatClientError,
   type CombatControllerDeps,
 } from "./combat";
-import { buildCombatDoc, buildCombatantDoc, newCombatEngine } from "./scene-docs";
+import { buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine } from "./scene-docs";
 import { silentLogger } from "./logger";
 import type { CombatEngine, CombatantEngine } from "./scene-docs";
 
@@ -423,6 +423,67 @@ describe("CombatController document helpers", () => {
     expect(change.path).toBe("/engine/group");
     expect(change.old).toBeNull();
     expect(change.new).toBe("g-1");
+  });
+
+  /** Seeds the standard store plus group `g-1` holding `cc-1` and `cc-2`. */
+  function seedGrouped() {
+    const seeded = seedStore();
+    seeded.store.seedDocuments([
+      ...seeded.store.snapshot(),
+      buildCombatantGroupDoc(WORLD, seeded.combatId, "Wolves", "#112233", "g-1"),
+    ]);
+    for (const id of ["cc-1", "cc-2"]) {
+      (seeded.store.get(id)!.engine as CombatantEngine).group = "g-1";
+    }
+    return seeded;
+  }
+
+  it("deleteGroup dispatches one intent: every member's group cleared, then the group delete", () => {
+    const { store } = seedGrouped();
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    const combat = new CombatController(makeDeps(store, { dispatchIntent }));
+    combat.deleteGroup("g-1");
+    expect(dispatchIntent).toHaveBeenCalledTimes(1);
+    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
+    expect(ops.map((o) => o.op)).toEqual(["update", "update", "delete"]);
+    const change = (ops[0] as Extract<WireOperation, { op: "update" }>).changes[0];
+    expect(change.path).toBe("/engine/group");
+    expect(change.old).toBe("g-1");
+    expect(change.new).toBeNull();
+    expect((ops[2] as Extract<WireOperation, { op: "delete" }>).doc.id).toBe("g-1");
+  });
+
+  it("deleteGroup leaves a hidden member's permissions alone: only its group field changes", () => {
+    const { store } = seedGrouped();
+    const hidden = store.get("cc-2")!;
+    hidden.permissions = { ...hidden.permissions, default: "none" };
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    new CombatController(makeDeps(store, { dispatchIntent })).deleteGroup("g-1");
+    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
+    const paths = ops.flatMap((o) => (o.op === "update" ? o.changes.map((c) => c.path) : []));
+    expect(paths).toEqual(["/engine/group", "/engine/group"]);
+  });
+
+  it("renameGroup writes /engine/name from the stored name", () => {
+    const { store } = seedGrouped();
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    const combat = new CombatController(makeDeps(store, { dispatchIntent }));
+    combat.renameGroup("g-1", "Pack");
+    const ops = dispatchIntent.mock.calls[0][0] as WireOperation[];
+    expect(ops).toHaveLength(1);
+    const change = (ops[0] as Extract<WireOperation, { op: "update" }>).changes[0];
+    expect(change.path).toBe("/engine/name");
+    expect(change.old).toBe("Wolves");
+    expect(change.new).toBe("Pack");
+  });
+
+  it("deleteGroup and renameGroup do nothing for an unknown group", () => {
+    const { store } = seedGrouped();
+    const dispatchIntent = vi.fn((_ops: WireOperation[]) => true);
+    const combat = new CombatController(makeDeps(store, { dispatchIntent }));
+    combat.deleteGroup("g-nope");
+    combat.renameGroup("g-nope", "x");
+    expect(dispatchIntent).not.toHaveBeenCalled();
   });
 
   it("createGroup dispatches a combatant-group create parented to the combat and returns its id", () => {

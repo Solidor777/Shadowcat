@@ -571,3 +571,64 @@ async fn a_total_roll_with_ignored_tokens_also_sends_a_private_notice() {
         "no notice without a dropped token"
     );
 }
+
+/// A roll that counts successes ignores arithmetic; the sender gets the roll plus ONE private
+/// notice naming the ignored part, and a plain success roll gets none.
+#[tokio::test]
+async fn a_success_roll_with_arithmetic_also_sends_a_private_notice() {
+    let f = Fixture::new().await;
+    let count = || async { f.repo.events_since(f.room.world_id, 0).await.unwrap().len() };
+
+    let before = count().await;
+    f.send("/roll 5d10cs>=7+3").await.unwrap();
+    let docs = messages_since(&f, before).await;
+    assert_eq!(docs.len(), 2, "the roll and one notice");
+    let notice: MessageEngine = serde_json::from_value(docs[1].engine.clone().unwrap()).unwrap();
+    assert_eq!(notice.kind, MessageKind::System);
+    match notice.content.as_slice() {
+        [Segment::Text { text }] => assert_eq!(
+            text,
+            "This roll counts successes, so these parts were ignored: +."
+        ),
+        other => panic!("expected one Text segment, got {other:?}"),
+    }
+    let bob = resolve_access(f.bob_id, WorldRole::Player, &docs[1], docs[1].owner);
+    assert!(
+        !bob.has(cap::READ),
+        "a second player never receives the notice"
+    );
+
+    let before = count().await;
+    f.send("/roll 5d10cs>=7").await.unwrap();
+    assert_eq!(
+        messages_since(&f, before).await.len(),
+        1,
+        "no notice for a plain success roll"
+    );
+}
+
+/// One message holding a total roll that drops `e` and a success roll that drops `+` gets ONE
+/// notice with both sentences.
+#[tokio::test]
+async fn a_message_with_both_kinds_of_roll_gets_both_notice_sentences() {
+    let f = Fixture::new().await;
+    let before = f.repo.events_since(f.room.world_id, 0).await.unwrap().len();
+    f.send("[[4d6e2]] then [[5d10cs>=7+3]]").await.unwrap();
+    let docs = messages_since(&f, before).await;
+    assert_eq!(docs.len(), 2, "the roll message and one notice");
+    let notice: MessageEngine = serde_json::from_value(docs[1].engine.clone().unwrap()).unwrap();
+    assert_eq!(notice.kind, MessageKind::System);
+    match notice.content.as_slice() {
+        [Segment::Text { text }] => {
+            assert!(
+                text.contains("so these parts were ignored: e. They only count"),
+                "{text:?}"
+            );
+            assert!(
+                text.ends_with("This roll counts successes, so these parts were ignored: +."),
+                "{text:?}"
+            );
+        }
+        other => panic!("expected one Text segment, got {other:?}"),
+    }
+}

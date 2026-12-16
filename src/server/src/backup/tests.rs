@@ -827,7 +827,7 @@ async fn restore_succeeds_when_trashing_the_replaced_assets_fails() {
 
 /// A `MakeWriter` that appends every log line to one shared buffer.
 #[derive(Clone, Default)]
-struct LogSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) struct LogSink(pub(crate) std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl std::io::Write for LogSink {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {

@@ -159,15 +159,40 @@ fn evaluate_on_seed(input: &str, ctx: ParseContext) -> crate::dice::outcome::Rol
 #[test]
 fn the_guide_states_what_division_and_the_rounding_functions_do() {
     assert!(guide_examples().contains(&"ceil(7/2)"));
-    // `/` truncates toward zero, so the rounding functions have nothing left to round.
+    // Inside a rounding function `/` keeps its fraction; outside one it drops the remainder.
     for (input, total) in [
-        ("ceil(7/2)", 3),
+        ("ceil(7/2)", 4),
         ("floor(7/2)", 3),
-        ("round(7/2)", 3),
+        ("round(7/2)", 4),
+        ("round(10/3)", 3),
+        ("floor(max(7/2,1))", 3),
+        ("floor(-7/2)", -4),
+        ("round(-7/2)", -4),
+        ("ceil(1d1/2)+1", 2),
+        ("7/2", 3),
         ("7/0", 0),
     ] {
         assert_eq!(evaluate_on_seed(input, total_ctx()).total, total, "{input}");
     }
+}
+
+#[test]
+fn a_success_counting_roll_names_the_arithmetic_it_ignores() {
+    let success_ctx = ParseContext {
+        mode: ModeKind::SuccessCount,
+        direction: total_ctx().direction,
+    };
+    assert_eq!(
+        ignored_in_total("5d10cs>=7+3", total_ctx()).unwrap(),
+        vec!["+"]
+    );
+    assert_eq!(
+        ignored_in_total("max(5d10t7*2, 1d6)", success_ctx).unwrap(),
+        vec!["max", "*"]
+    );
+    assert!(ignored_in_total("5d10cs>=7", total_ctx())
+        .unwrap()
+        .is_empty());
 }
 
 #[test]

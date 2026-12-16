@@ -978,6 +978,33 @@ fn silent_wav() -> Vec<u8> {
     wav
 }
 
+/// A `containers` field after the file part of a complete upload selects the audio derivatives:
+/// `ogg` makes the Ogg sibling and no WebM one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn upload_with_a_containers_field_after_the_file_uses_the_choice() {
+    let h = spawn().await;
+    let part = reqwest::multipart::Part::bytes(silent_wav())
+        .file_name("tone.wav")
+        .mime_str("audio/wav")
+        .unwrap();
+    let form = reqwest::multipart::Form::new()
+        .part("file", part)
+        .text("containers", "ogg");
+    let res = h
+        .client
+        .post(format!("http://{}/api/worlds/{}/assets", h.addr, h.world))
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "body: {:?}", res.text().await);
+    let asset: serde_json::Value = res.json().await.unwrap();
+    let id = asset["id"].as_str().unwrap();
+    let dir = h.assets_dir.join(h.world.to_string());
+    assert!(dir.join(format!("{id}.opus.ogg")).exists());
+    assert!(!dir.join(format!("{id}.opus.webm")).exists());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn delete_removes_canonical_and_siblings() {
     let h = spawn().await;

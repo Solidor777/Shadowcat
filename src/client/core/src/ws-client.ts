@@ -17,6 +17,7 @@ import {
   type WireMergeOutcome,
   type WireMergeErrorKind,
   type WirePathErrorReason,
+  type WireEvictionReason,
 } from "./wire";
 import type { AssetChangedNotice } from "./assets";
 import type { VfxPlayRequest } from "./vfx";
@@ -614,9 +615,12 @@ export interface WsClientHandlers {
    * (for example a self-signed certificate a browser refuses for `wss:`).
    * @param consecutive Failed attempts so far, starting at 1. */
   onConnectFailure?(consecutive: number): void;
-  /** Terminal eviction (world/account deleted). The client has already
-   * stopped (no reconnect) when this fires; route the user out of the world. */
-  onEvicted?: () => void;
+  /** Eviction (world or account deleted, account signed out everywhere, or this world's
+   * membership or role changed). The client has already stopped (it does not reconnect this
+   * connection) when this fires. The owner leaves the world, or, for `role_changed`, opens a new
+   * session so the server seats the user with the new role.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** The server refused this connection's join before its `welcome`: the world does not exist,
    * or the user is not a member. Terminal: the client has already stopped (no reconnect) when
    * this fires. A refusal of any other kind (`internal`) is transient and is not reported here.
@@ -667,11 +671,16 @@ const defaultSleep = (ms: number): Promise<void> =>
  * (5s) so a slow-but-successful send never resolves ahead of a would-be error. */
 const CHAT_ERROR_WINDOW_MS = 15_000;
 
+/** A `time_pong` sample with a round trip at or under this, ms, is always accepted. The rule
+ * "ignore a sample slower than twice the best" would otherwise discard nearly every sample once
+ * the best round trip is 0 or 1 ms, as on a local network. */
+const TIME_SAMPLE_ALWAYS_OK_MS = 20;
+
 /**
  * Client-side WebSocket connection to one world: owns the transport lifecycle (connect,
  * Welcome watchdog, exponential-backoff reconnect), the ordered application watermark
- * (`nextExpected`) with gap-triggered resync, correlated one-shot requests (search/pathfind/
- * moveRequest/scene-subscribe), the asymmetric chat-op reply protocol, and broadcast
+ * (`nextExpected`) with gap-triggered resync, correlated one-shot requests (pathfind/
+ * moveRequest/scene-subscribe, and the first result of a live search), the asymmetric chat-op reply protocol, and broadcast
  * `MoveStream`/`onScenePing`/`onAssetChanged` fan-out. One instance per world connection;
  * `start()`/`stop()` bracket its lifetime.
  * @example
@@ -704,9 +713,10 @@ export class WsClient {
    * accepted `time_pong` sample. */
   private serverOffsetMs = 0;
   /** Smallest round trip, ms, among this connection's accepted `time_pong` samples; `null` until
-   * the first sample. A sample slower than twice this carries queueing delay and is ignored. */
+   * the first sample. A sample slower than twice this, and slower than `TIME_SAMPLE_ALWAYS_OK_MS`,
+   * carries queueing delay and is ignored. */
   #bestRttMs: number | null = null;
-  /** In-flight correlated requests (search, pathfind, moveRequest), keyed by request_id. */
+  /** In-flight correlated requests (a live search's first result, pathfind, moveRequest), keyed by request_id. */
   private pending = new Map<
     string,
     {
@@ -802,7 +812,7 @@ export class WsClient {
   /** In-flight merge intents (`MergePull`/`MergePush`/`MergeRevert`), keyed by request_id. Unlike
    * `combatPending`/`chatPending`, a merge intent's reply IS a correlated frame carrying real
    * payload (`ServerMsg::MergeResult`'s `outcome`) — the same one-shot request/reply shape as
-   * `pending` (search/pathfind/moveRequest), kept in its own map only because its reject value is
+   * `pending` (pathfind/moveRequest), kept in its own map only because its reject value is
    * a structured `MergeIntentError`, not a plain `Error`. */
   private mergePending = new Map<
     string,
@@ -1380,7 +1390,7 @@ export class WsClient {
         // NTP-style estimate: the server stamped `server_t` about midway through the round trip.
         const t1 = this.now();
         const rtt = t1 - msg.client_t0;
-        if (this.#bestRttMs !== null && rtt > 2 * this.#bestRttMs) break;
+        if (this.#bestRttMs !== null && rtt > TIME_SAMPLE_ALWAYS_OK_MS && rtt > 2 * this.#bestRttMs) break;
         this.#bestRttMs = this.#bestRttMs === null ? rtt : Math.min(this.#bestRttMs, rtt);
         this.serverOffsetMs = msg.server_t - (msg.client_t0 + t1) / 2;
         break;
@@ -1406,11 +1416,12 @@ export class WsClient {
         }
         break;
       case "evicted":
-        // Terminal: the server is deleting this world or account. Stop first
-        // (running=false → the onClose path will not schedule a reconnect),
-        // then let the shell route away.
+        // The server ended this connection on purpose (a deleted world or account, a sign-out
+        // everywhere, or a membership or role change). Stop first (running=false → the onClose
+        // path will not schedule a reconnect), then let the owner decide: leave the world, or
+        // open a new session after a role change.
         this.stop();
-        this.safeEmit(() => this.opts.handlers.onEvicted?.());
+        this.safeEmit(() => this.opts.handlers.onEvicted?.(msg.reason));
         break;
       case "search_result": {
         const p = this.pending.get(msg.request_id);
@@ -2510,7 +2521,7 @@ export class WsClient {
    * Send one of the three merge intent frames (`merge_pull`/`merge_push`/`merge_revert`).
    * Resolves with the correlated `merge_result`'s `WireMergeOutcome`; rejects with a
    * `MergeIntentError` on a correlated `merge_error`, or a `RequestTimeoutError` on timeout / `NotConnectedError` on disconnect.
-   * A one-shot correlated request/reply, the same shape as `pathfind`/`search` — unlike
+   * A one-shot correlated request/reply, the same shape as `pathfind` — unlike
    * `combat`/chat ops, the reply carries the actual computed outcome rather than confirming via
    * the broadcast `event` echo.
    * @param msg The merge frame to send, already carrying its own `request_id`.

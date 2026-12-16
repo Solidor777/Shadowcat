@@ -49,7 +49,7 @@ Other modules request an asset with `AppContext.pickAsset(opts)` — the browser
 opens as a modal (any member, not just the GM), filtered per the request, and
 resolves with the chosen id(s); ordered multi-pick shows pick-order badges.
 The scene-tools placement picker and the actor visual editor pick through this
-seam.
+seam. A pick of a PDF or a video is locked to that kind and hides the Kind control.
 
 ## Contribution
 

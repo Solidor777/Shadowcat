@@ -11,7 +11,7 @@
 #![deny(clippy::missing_docs_in_private_items)]
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use thiserror::Error;
@@ -205,6 +205,73 @@ pub fn write_bundle<W: std::io::Write>(
     builder.into_inner().map_err(WorldBundleError::Io)
 }
 
+/// The error for a read that fails inside the archive: the upload is damaged or cut short.
+fn damaged(_: std::io::Error) -> WorldBundleError {
+    WorldBundleError::Malformed("the file is damaged or cut short".into())
+}
+
+/// Writes one archive entry to the new file `staged`. The path is recorded in `staged_files`
+/// before the copy starts, so a copy that fails part way leaves a file the caller still cleans up.
+/// A failed read is the archive's fault (`Malformed`); a failed write is the server's (`Io`),
+/// which `std::io::copy` would not tell apart.
+fn stage_entry(
+    entry: &mut impl Read,
+    staged: &Path,
+    staged_files: &mut Vec<std::path::PathBuf>,
+) -> Result<(), WorldBundleError> {
+    staged_files.push(staged.to_path_buf());
+    let mut out = std::fs::File::create(staged)?;
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = entry.read(&mut buf).map_err(damaged)?;
+        if n == 0 {
+            return Ok(());
+        }
+        out.write_all(&buf[..n])?;
+    }
+}
+
+/// Removes what an import staged and did not keep: the staged files go to `trash`, then
+/// `world_asset_dir` goes too, only when this import created it (`created_asset_dir`) and it is
+/// now empty. A folder that already existed, or one another user has put a file into since, stays.
+/// Both `read_bundle` and a refused `http::world_bundle::import_world` use this one rule.
+///
+/// # Examples
+///
+/// ```no_run
+/// use shadowcat::trash::{Trash, TrashRetention};
+/// use shadowcat::world_bundle::discard_import_staging;
+///
+/// // `no_run`: moves real files into a trash directory.
+/// let trash = Trash::new(std::path::PathBuf::from("trash"), TrashRetention::Disabled);
+/// discard_import_staging(
+///     &trash,
+///     &[std::path::PathBuf::from("assets/w/a.import-tmp")],
+///     std::path::Path::new("assets/w"),
+///     true,
+/// );
+/// ```
+pub fn discard_import_staging(
+    trash: &Trash,
+    staged: &[std::path::PathBuf],
+    world_asset_dir: &Path,
+    created_asset_dir: bool,
+) {
+    for path in staged {
+        if let Err(e) = trash.discard_sync(path) {
+            tracing::warn!(error = %e, "a staged import file could not be moved to the trash");
+        }
+    }
+    let now_empty = std::fs::read_dir(world_asset_dir)
+        .map(|mut entries| entries.next().is_none())
+        .unwrap_or(false);
+    if created_asset_dir && now_empty {
+        if let Err(e) = trash.discard_sync(world_asset_dir) {
+            tracing::warn!(error = %e, "the import's asset folder could not be moved to the trash");
+        }
+    }
+}
+
 /// Extract `tar_path` (a bundle the caller has already staged to disk — see
 /// `http::world_bundle::import_world`) into a `WorldImportData`.
 /// `assets_dir` is the server's asset root (`Config::assets_path()`); each
@@ -244,20 +311,28 @@ pub fn read_bundle(
 ) -> Result<WorldImportData, WorldBundleError> {
     let file = std::fs::File::open(tar_path)?;
     let mut archive = tar::Archive::new(file);
-    let mut entries = archive.entries()?;
+    // The tar reader reports a file that is not a tar archive (bad header checksum, short read)
+    // as an I/O error; that is the uploader's mistake, not a server fault.
+    let not_an_archive =
+        |_: std::io::Error| WorldBundleError::Malformed("the file is not a world archive".into());
+    let mut entries = archive.entries().map_err(not_an_archive)?;
 
     let Some(first) = entries.next() else {
         return Err(WorldBundleError::Malformed("empty archive".into()));
     };
-    let mut first = first?;
-    let first_path = first.path()?.to_string_lossy().replace('\\', "/");
+    let mut first = first.map_err(not_an_archive)?;
+    let first_path = first
+        .path()
+        .map_err(damaged)?
+        .to_string_lossy()
+        .replace('\\', "/");
     if first_path != "manifest.json" {
         return Err(WorldBundleError::Malformed(
             "manifest.json must be the first archive entry".into(),
         ));
     }
     let mut manifest_bytes = Vec::new();
-    first.read_to_end(&mut manifest_bytes)?;
+    first.read_to_end(&mut manifest_bytes).map_err(damaged)?;
     let manifest: BundleManifest = serde_json::from_slice(&manifest_bytes)?;
     if manifest.schema_version != BUNDLE_SCHEMA_VERSION {
         return Err(WorldBundleError::UnsupportedSchemaVersion(
@@ -267,6 +342,9 @@ pub fn read_bundle(
     drop(first);
 
     let world_asset_dir = assets_dir.join(manifest.world_id.to_string());
+    // A folder this call creates is trashed again when the read fails, but only while it is empty;
+    // a folder that already exists stays, whether or not a live world owns it.
+    let created_asset_dir = !world_asset_dir.exists();
     std::fs::create_dir_all(&world_asset_dir)?;
 
     let mut rows: HashMap<&'static str, Vec<u8>> = HashMap::new();
@@ -278,6 +356,8 @@ pub fn read_bundle(
     // up on the success path either).
     let mut staged_ids: std::collections::HashSet<uuid::Uuid> = std::collections::HashSet::new();
     let mut staged_siblings: Vec<crate::data::world_bundle::StagedSibling> = Vec::new();
+    // Every staged file created, including one whose copy failed part way.
+    let mut staged_files: Vec<std::path::PathBuf> = Vec::new();
     let mut staged_sibling_keys: std::collections::HashSet<(uuid::Uuid, String)> =
         std::collections::HashSet::new();
 
@@ -285,13 +365,17 @@ pub fn read_bundle(
     // return inside it — not just the duplicate-asset-id rejection, but also
     // a malformed tar entry, a non-UUID asset name, an unrecognized
     // `rows/*.jsonl` path, or any I/O error from `entry?`/`read_to_end`/
-    // `std::io::copy` — reaches the SAME cleanup below. A rejected/failed
+    // `stage_entry` copy — reaches the SAME cleanup below. A rejected/failed
     // import must leave no orphan temp files behind, regardless of which
     // check inside the loop is what actually failed.
     let loop_result: Result<(), WorldBundleError> = (|| {
         for entry in entries {
-            let mut entry = entry?;
-            let path = entry.path()?.to_string_lossy().replace('\\', "/");
+            let mut entry = entry.map_err(damaged)?;
+            let path = entry
+                .path()
+                .map_err(damaged)?
+                .to_string_lossy()
+                .replace('\\', "/");
             if let Some(name) = path.strip_prefix("assets/") {
                 // `<uuid>` is the canonical; `<uuid><suffix>` (suffix from
                 // `SIBLING_SUFFIXES`) is a sibling. A uuid contains no `.`,
@@ -316,8 +400,7 @@ pub fn read_bundle(
                     }
                     let staged = world_asset_dir
                         .join(format!("{id}{suffix}.{}.import-tmp", uuid::Uuid::new_v4()));
-                    let mut out = std::fs::File::create(&staged)?;
-                    std::io::copy(&mut entry, &mut out)?;
+                    stage_entry(&mut entry, &staged, &mut staged_files)?;
                     staged_siblings.push(crate::data::world_bundle::StagedSibling {
                         asset_id: id,
                         suffix,
@@ -332,8 +415,7 @@ pub fn read_bundle(
                 }
                 let staged =
                     world_asset_dir.join(format!("{id}.{}.import-tmp", uuid::Uuid::new_v4()));
-                let mut out = std::fs::File::create(&staged)?;
-                std::io::copy(&mut entry, &mut out)?;
+                stage_entry(&mut entry, &staged, &mut staged_files)?;
                 staged_assets.push((id, staged));
                 continue;
             }
@@ -352,18 +434,17 @@ pub fn read_bundle(
                 }
             };
             let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes)?;
+            entry.read_to_end(&mut bytes).map_err(damaged)?;
             rows.insert(table, bytes);
         }
         Ok(())
     })();
+    // Every failure from here to the end of the function leaves no staged file behind.
+    let discard_staged = |trash: &Trash| {
+        discard_import_staging(trash, &staged_files, &world_asset_dir, created_asset_dir);
+    };
     if let Err(e) = loop_result {
-        for (_, staged) in &staged_assets {
-            let _ = trash.discard_sync(staged);
-        }
-        for sibling in &staged_siblings {
-            let _ = trash.discard_sync(&sibling.staged);
-        }
+        discard_staged(trash);
         return Err(e);
     }
 
@@ -386,47 +467,62 @@ pub fn read_bundle(
             .ok_or_else(|| WorldBundleError::Malformed(format!("missing rows/{table}.jsonl")))
     }
 
-    let documents: Vec<ExportedDocumentRow> = from_jsonl(take(&rows, "documents")?)?;
-    let events: Vec<ExportedEventRow> = from_jsonl(take(&rows, "world_events")?)?;
-    let members: Vec<ExportedMemberRow> = from_jsonl(take(&rows, "world_members")?)?;
-    let invites: Vec<ExportedInviteRow> = from_jsonl(take(&rows, "world_invites")?)?;
-    let assets: Vec<ExportedAssetRow> = from_jsonl(take(&rows, "assets")?)?;
-    let fog: Vec<ExportedFogRow> = from_jsonl(take(&rows, "explored_fog")?)?;
-    let settings: Vec<ExportedSettingRow> = from_jsonl(take(&rows, "settings")?)?;
+    let parsed = (|| -> Result<WorldImportData, WorldBundleError> {
+        let documents: Vec<ExportedDocumentRow> = from_jsonl(take(&rows, "documents")?)?;
+        let events: Vec<ExportedEventRow> = from_jsonl(take(&rows, "world_events")?)?;
+        let members: Vec<ExportedMemberRow> = from_jsonl(take(&rows, "world_members")?)?;
+        let invites: Vec<ExportedInviteRow> = from_jsonl(take(&rows, "world_invites")?)?;
+        let assets: Vec<ExportedAssetRow> = from_jsonl(take(&rows, "assets")?)?;
+        let fog: Vec<ExportedFogRow> = from_jsonl(take(&rows, "explored_fog")?)?;
+        let settings: Vec<ExportedSettingRow> = from_jsonl(take(&rows, "settings")?)?;
 
-    for (table, actual) in [
-        ("documents", documents.len()),
-        ("world_events", events.len()),
-        ("world_members", members.len()),
-        ("world_invites", invites.len()),
-        ("assets", assets.len()),
-        ("explored_fog", fog.len()),
-        ("settings", settings.len()),
-    ] {
-        let expected = *manifest.row_counts.get(table).ok_or_else(|| {
-            WorldBundleError::Malformed(format!("manifest missing row_counts['{table}']"))
-        })?;
-        if expected != actual {
-            return Err(WorldBundleError::RowCountMismatch {
-                table: table.to_string(),
-                expected,
-                actual,
-            });
+        for (table, actual) in [
+            ("documents", documents.len()),
+            ("world_events", events.len()),
+            ("world_members", members.len()),
+            ("world_invites", invites.len()),
+            ("assets", assets.len()),
+            ("explored_fog", fog.len()),
+            ("settings", settings.len()),
+        ] {
+            let expected = *manifest.row_counts.get(table).ok_or_else(|| {
+                WorldBundleError::Malformed(format!("manifest missing row_counts['{table}']"))
+            })?;
+            if expected != actual {
+                return Err(WorldBundleError::RowCountMismatch {
+                    table: table.to_string(),
+                    expected,
+                    actual,
+                });
+            }
+        }
+
+        Ok(WorldImportData {
+            manifest,
+            documents,
+            events,
+            members,
+            invites,
+            assets,
+            fog,
+            settings,
+            staged_assets: Vec::new(),
+            staged_siblings: Vec::new(),
+            created_asset_dir: false,
+        })
+    })();
+    match parsed {
+        Ok(mut data) => {
+            data.created_asset_dir = created_asset_dir;
+            data.staged_assets = staged_assets;
+            data.staged_siblings = staged_siblings;
+            Ok(data)
+        }
+        Err(e) => {
+            discard_staged(trash);
+            Err(e)
         }
     }
-
-    Ok(WorldImportData {
-        manifest,
-        documents,
-        events,
-        members,
-        invites,
-        assets,
-        fog,
-        settings,
-        staged_assets,
-        staged_siblings,
-    })
 }
 
 #[cfg(test)]

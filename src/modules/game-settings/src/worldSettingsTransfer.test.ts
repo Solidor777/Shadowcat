@@ -46,7 +46,7 @@ interface Change {
  * chatEngine();
  */
 function chatEngine(): ChatSettingsEngine {
-  return { markdown: null, html: null, images: null, hyperlinks: true, emails: null, link_previews: false, blind_visible_to_players: null, blind_visible_to_actor_owner: null };
+  return { markdown: true, html: false, images: null, hyperlinks: true, emails: true, link_previews: false, blind_visible_to_players: null, blind_visible_to_actor_owner: null };
 }
 
 /** The manifest of an enabled module.
@@ -75,7 +75,7 @@ function setup() {
   const worldSettings = buildWorldSettingsDoc(
     "w1",
     {
-      scene: { movementRestriction: "revealed", fog: true },
+      scene: { movementRestriction: "revealed", fog: true, partialCellLeniency: false },
       pathfinding: { diagonalRule: "alternating" },
       animation: { easing: "linear" },
       ownerTokenControls: { vision: true },
@@ -168,6 +168,7 @@ describe("world settings export", () => {
     expect(file.scope).toBe("world");
     expect(file.core["scene.movementRestriction"]).toBe("revealed");
     expect(file.core["scene.fog"]).toBe(true);
+    expect(file.core["scene.partialCellLeniency"]).toBe(false);
     expect(file.core["pathfinding.diagonalRule"]).toBe("alternating");
     expect(file.core["animation.easing"]).toBe("linear");
     expect(file.core["ownerTokenControls.vision"]).toBe(true);
@@ -410,7 +411,18 @@ describe("world settings reset", () => {
     const { transfer, dispatchIntent } = setup();
     await transfer.resetSection("chat");
     expect([...new Set(updatesOf(dispatchIntent).map((op) => op.doc_id))]).toEqual(["chat1"]);
-    expect(changesTo(dispatchIntent, "chat1")).toEqual(expect.arrayContaining([{ path: "/engine/hyperlinks", old: true, new: null }]));
+    expect(changesTo(dispatchIntent, "chat1")).toEqual(expect.arrayContaining([
+      { path: "/engine/hyperlinks", old: true, new: null },
+      { path: "/engine/markdown", old: true, new: null },
+      { path: "/engine/html", old: false, new: null },
+      { path: "/engine/emails", old: true, new: null },
+    ]));
+  });
+
+  it("resetSection on the movement page clears the partial cell switch", async () => {
+    const { transfer, dispatchIntent } = setup();
+    await transfer.resetSection("movement");
+    expect(changesTo(dispatchIntent, "ws1")).toEqual(expect.arrayContaining([{ path: "/engine/scene/partialCellLeniency", old: false, new: null }]));
   });
 
   it("canResetSection is true for a built-in page and for a module page holding a world row", () => {

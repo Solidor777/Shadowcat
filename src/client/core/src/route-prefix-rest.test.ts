@@ -21,6 +21,7 @@ import {
   pruneBackups,
   restoreBackup,
 } from "./backup-rest";
+import { exportWorld, importWorld } from "./world-bundle-rest";
 import { getEnabledModules, listInstalledModules, setEnabledModules } from "./module-rest";
 import { getPortMapStatus, setPortForward } from "./portmap-rest";
 import { deleteTrashEntry, emptyTrash, listTrash } from "./trash-rest";
@@ -35,7 +36,10 @@ import {
   listUsers,
   listWorldInvites,
   listWorldMembers,
+  removeWorldMember,
+  resetUserPassword,
   revokeWorldInvite,
+  setWorldMemberRole,
   updateProfile,
   uploadAvatar,
 } from "./user-rest";
@@ -111,6 +115,8 @@ describe("every same-origin REST wrapper applies the route prefix", () => {
     ["restoreBackup", () => restoreBackup("b1")],
     ["dismissRestoreFailed", () => dismissRestoreFailed()],
     ["pruneBackups", () => pruneBackups()],
+    ["exportWorld", () => exportWorld(WORLD)],
+    ["importWorld", () => importWorld(file)],
     ["listInstalledModules", () => listInstalledModules()],
     ["getEnabledModules", () => getEnabledModules(WORLD)],
     ["setEnabledModules", () => setEnabledModules(WORLD, [])],
@@ -130,6 +136,9 @@ describe("every same-origin REST wrapper applies the route prefix", () => {
     ["createWorldInvite", () => createWorldInvite(WORLD, "player")],
     ["listWorldInvites", () => listWorldInvites(WORLD)],
     ["revokeWorldInvite", () => revokeWorldInvite(WORLD, "c1")],
+    ["setWorldMemberRole", () => setWorldMemberRole(WORLD, "u1", "gm")],
+    ["removeWorldMember", () => removeWorldMember(WORLD, "u1")],
+    ["resetUserPassword", () => resetUserPassword("u1", "pw")],
     ["getUiState", () => getUiState()],
   ];
 

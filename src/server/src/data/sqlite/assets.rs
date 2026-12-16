@@ -1104,6 +1104,12 @@ impl SqliteRepository {
             Some(AssetKind::Audio) => {
                 qb.push(" AND a.content_type LIKE 'audio/%'");
             }
+            Some(AssetKind::Pdf) => {
+                qb.push(" AND a.content_type = 'application/pdf'");
+            }
+            Some(AssetKind::Video) => {
+                qb.push(" AND a.content_type LIKE 'video/%'");
+            }
             Some(AssetKind::Other) => {
                 qb.push(
                     " AND a.content_type NOT LIKE 'image/%' AND a.content_type NOT LIKE 'audio/%'",

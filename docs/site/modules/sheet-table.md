@@ -5,7 +5,10 @@
 The sheet for the `table` doc_type, registered at priority 0. Edits the
 rollable table's name, description, draw rule (weighted or formula), and
 rows (each row's label/weight/range and result entries), and offers a Draw
-affordance that posts a chat draw over the world's first channel.
+affordance that posts a chat draw over the world's first channel. An
+Audience select (Everyone, GM only or Blind) picks who may read the draw; it
+is not stored on the table, and the list's quick draw and chat table links
+stay public.
 
 ## Contributions
 
@@ -17,7 +20,8 @@ affordance that posts a chat draw over the world's first channel.
 
 - `TableSheet.svelte` — name/description/draw-rule/rows fields; Draw is
   gated by `channel === null` (a missing channel-registry), independently of
-  `readOnly` (the write gate).
+  `readOnly` (the write gate). The audience select feeds `drawTable`'s
+  `audience` (`public`, `gm_only` or `blind`).
 - `RowEditor.svelte` — one row's label/weight/range and its `results` list.
 - `EntryEditor.svelte` — one result entry (`text`/`doc`/`image`/`draw`), with
   a live document/table picker mirroring the composer's document-link picker.

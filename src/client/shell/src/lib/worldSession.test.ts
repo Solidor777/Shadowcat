@@ -289,6 +289,27 @@ test("evicted frame surfaces through onEvicted", async () => {
   await session.enter("w1");
   push({ type: "evicted", user: null });
   await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledOnce());
+  expect(onEvicted).toHaveBeenCalledWith(undefined);
+});
+
+test("an evicted frame's reason reaches onEvicted", async () => {
+  let push!: (frame: unknown) => void;
+  const connect: Connect = (handlers) => {
+    push = (frame) => handlers.onMessage(JSON.stringify(frame));
+    queueMicrotask(() => handlers.onMessage(JSON.stringify(welcomeFrame)));
+    return Promise.resolve({ send: () => {}, close: () => handlers.onClose() });
+  };
+  const onEvicted = vi.fn();
+  const session = new WorldSession({
+    selfId: "u1",
+    connect,
+    modules: [coreUiStub],
+    logger: silentLogger,
+    onEvicted,
+  });
+  await session.enter("w1");
+  push({ type: "evicted", user: "u1", reason: "role_changed" });
+  await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledWith("role_changed"));
 });
 
 test("a reject frame calls onReject with the reason AND rolls back the optimistic prediction", async () => {
@@ -817,7 +838,8 @@ async function reconnectHarness() {
     return Promise.resolve({ send: (d) => sent.push(JSON.parse(d)), close: () => h.onClose() });
   };
   const onIntentsLost = vi.fn();
-  const session = new WorldSession({ selfId: "u1", connect, modules: [stub], logger: silentLogger, onIntentsLost });
+  const onEvicted = vi.fn();
+  const session = new WorldSession({ selfId: "u1", connect, modules: [stub], logger: silentLogger, onIntentsLost, onEvicted });
   await session.enter("w1");
   handlers.onMessage(JSON.stringify(welcomeFrame));
   await vi.waitFor(() => expect(client).toBeDefined());
@@ -825,6 +847,7 @@ async function reconnectHarness() {
     session,
     sent,
     onIntentsLost,
+    onEvicted,
     get client() { return client; },
     get handlers() { return handlers; },
     get connectCount() { return connectCount; },
@@ -847,6 +870,72 @@ test("a change lost with the connection is undone after the resync", async () =>
   await vi.waitFor(() => expect(h.client.get("tok-lost")).toBeUndefined());
   expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
   expect(h.onIntentsLost).toHaveBeenCalledWith(false);
+});
+
+/** Finds the first `move_request` frame in `sent`.
+ * @param sent The frames sent so far.
+ * @returns The index of the first `move_request` frame, or -1 when none was sent.
+ * @example
+ * ```
+ * const at = firstMoveIndex([{ type: "intent" }, { type: "move_request" }]); // 1
+ * ```
+ */
+function firstMoveIndex(sent: Array<Record<string, unknown>>): number {
+  return sent.findIndex((m) => m.type === "move_request");
+}
+
+test("a move requested while catching up after a reconnect is sent after the saved edits", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  const doc = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-saved");
+  h.session.dispatchIntent([{ op: "create", doc }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+
+  // The transport is open but the resync has not finished: the move waits.
+  const moved = h.session.moveRequest("s1", "tok-saved", [[0, 0], [100, 0]]);
+  moved.catch(() => {});
+  expect(firstMoveIndex(h.sent)).toBe(-1);
+  // An edit made after the move waits too and leaves after it.
+  const later = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-later");
+  h.session.dispatchIntent([{ op: "create", doc: later }]);
+
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await vi.waitFor(() => expect(firstMoveIndex(h.sent)).toBeGreaterThan(-1));
+  const editIndex = (id: string) => h.sent.findIndex((m) => m.type === "intent" && JSON.stringify(m.ops).includes(id));
+  expect(editIndex("tok-saved")).toBeGreaterThan(-1);
+  expect(editIndex("tok-saved")).toBeLessThan(firstMoveIndex(h.sent));
+  expect(editIndex("tok-later")).toBeGreaterThan(firstMoveIndex(h.sent));
+});
+
+test("a move requested with no connection is refused at once and never sent later", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await expect(h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]])).rejects.toThrow("not connected");
+
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await Promise.resolve();
+  expect(firstMoveIndex(h.sent)).toBe(-1);
+});
+
+test("a waiting move is refused when the connection drops again and never sent later", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  const moved = h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const refused = expect(moved).rejects.toThrow("not connected");
+
+  h.handlers.onClose();
+  await refused;
+
+  await vi.waitFor(() => expect(h.connectCount).toBe(3), { timeout: 4000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await Promise.resolve();
+  expect(firstMoveIndex(h.sent)).toBe(-1);
 });
 
 test("a change confirmed by the replay, and one queued offline, are kept", async () => {
@@ -877,6 +966,80 @@ test("a change confirmed by the replay, and one queued offline, are kept", async
   expect(h.onIntentsLost).not.toHaveBeenCalled();
   expect(h.client.get("tok-confirmed")).toBeTruthy();
   expect(h.client.get("tok-queued")).toBeTruthy();
+});
+
+test("a reconnect Welcome that seats the session with another role reports a role change", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  // The session that held the old role is not re-seated: a new session takes the new role.
+  expect(h.session.role).toBe("player");
+});
+
+test("a reconnect Welcome with the same role reports nothing", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify(welcomeFrame));
+  await new Promise((r) => setTimeout(r, 20));
+
+  expect(h.onEvicted).not.toHaveBeenCalled();
+});
+
+test("a role change evicts a session whose sent change is unconfirmed and says it may be saved", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent") }]);
+
+  h.handlers.onMessage(JSON.stringify({ type: "evicted", user: "u1", reason: "role_changed" }));
+
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
+  expect(h.onEvicted).toHaveBeenCalledWith("role_changed");
+});
+
+test("a role change Welcome says a change still queued offline was not saved", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-queued-offline") }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  const framesBefore = h.sent.length;
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(false);
+  // The change is reported as not saved, so it must not be sent afterwards.
+  expect(h.sent.slice(framesBefore).filter((m) => m.type === "intent")).toEqual([]);
+});
+
+test("a role change Welcome reports a change sent before the drop once, as maybe saved", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent-before-drop") }]);
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
+});
+
+test("a removal reports no lost changes", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-removed") }]);
+
+  h.handlers.onMessage(JSON.stringify({ type: "evicted", user: "u1", reason: "removed" }));
+
+  expect(h.onEvicted).toHaveBeenCalledWith("removed");
+  expect(h.onIntentsLost).not.toHaveBeenCalled();
 });
 
 /** A token document with synthetic geometry, for the replay-gap tests. */
@@ -937,6 +1100,82 @@ test("a reload after a replay gap drops deleted documents, keeps events that arr
   expect(h.client.get("tok-kept")).toBeTruthy();
   expect(h.client.get("tok-queued")).toBeTruthy();
   expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-queued"))).toHaveLength(1);
+});
+
+test("an edit made after the socket reopens, before the resync ends, is sent after the older queued edit", async () => {
+  const h = await reconnectHarness();
+  const sentFor = (id: string) => h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes(id));
+  const order = () => h.sent.filter((m) => m.type === "intent").map((m) => (JSON.stringify(m.ops).includes("tok-first") ? "first" : "second"));
+
+  h.handlers.onClose();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-first") }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+
+  // The socket is open but the resync has not ended: the newer edit waits behind the older one.
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-second") }]);
+  expect(sentFor("tok-second")).toHaveLength(0);
+  expect(h.client.get("tok-second")).toBeTruthy();
+
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await vi.waitFor(() => expect(sentFor("tok-second")).toHaveLength(1));
+  expect(order()).toEqual(["first", "second"]);
+
+  // After the flush, edits go out at once again.
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-third") }]);
+  expect(sentFor("tok-third")).toHaveLength(1);
+});
+
+test("an edit made while the snapshot loads after a gap waits, though the queue is empty", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 3 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 4 }));
+  let release!: (v: { documents: WireDocument[]; seq: number }) => void;
+  vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((r) => (release = r)));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 3 }));
+
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-during-load") }]);
+  const sent = () => h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-during-load"));
+  expect(sent()).toHaveLength(0);
+
+  release({ documents: [], seq: 3 });
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+});
+
+test("a throw while a resync finishes does not leave later edits unsent", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent-before-drop") }]);
+  h.onIntentsLost.mockImplementation(() => {
+    throw new Error("callback failed");
+  });
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+
+  expect(h.onIntentsLost).toHaveBeenCalled();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-after-throw") }]);
+  expect(h.sent.filter((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-after-throw"))).toHaveLength(1);
+});
+
+test("a gap that arrives while a failing snapshot loads gets its own pass", async () => {
+  const h = await reconnectHarness();
+  let fail!: (e: Error) => void;
+  vi.mocked(getWorldSnapshot).mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+  vi.mocked(getWorldSnapshot).mockResolvedValueOnce({ documents: [gapToken("tok-second-pass")], seq: 5 });
+  const calls = vi.mocked(getWorldSnapshot).mock.calls.length;
+  await reconnectWithGap(h, 3, 2);
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 3 }));
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 1));
+
+  // A new gap during the load, then the load fails.
+  h.handlers.onMessage(JSON.stringify({ type: "resync_begin", from_seq: 9 }));
+  fail(new Error("offline"));
+
+  await vi.waitFor(() => expect(vi.mocked(getWorldSnapshot)).toHaveBeenCalledTimes(calls + 2));
+  await vi.waitFor(() => expect(h.client.get("tok-second-pass")).toBeTruthy());
 });
 
 test("when the snapshot cannot be loaded after a replay gap, nothing is undone or reported, and the next resync loads it", async () => {
@@ -1863,7 +2102,7 @@ test("sendPing targets the viewed scene", async () => {
   expect(ping.scene).toBe("sB");
 });
 
-test("role demotion mid-session excludes a stale gmViewedScene the instant role flips", async () => {
+test("a viewed scene read excludes a stale gmViewedScene the instant the role is no longer gm", async () => {
   const sent: Array<Record<string, unknown>> = [];
   const { connect, push } = pushConnect(sent);
   const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
@@ -1875,9 +2114,9 @@ test("role demotion mid-session excludes a stale gmViewedScene the instant role 
   session.setGmViewedScene("sB");
   expect(session.viewedSceneId).toBe("sB"); // roaming as GM
 
-  // A second Welcome demotes the caller to player (e.g. GM role revoked mid-session).
-  push({ ...welcomeFrame, user_role: "player" });
-  await vi.waitFor(() => expect(session.role).toBe("player"));
+  // The role field flips to player. A Welcome with another role replaces the session instead of
+  // flipping the field, so the field is set directly.
+  session.role = "player";
   // The stale roam value must be excluded the instant role flips — no activeScene is set,
   // so the player follows the first scene, not the GM's abandoned roam target.
   expect(session.viewedSceneId).toBe(first);
@@ -3399,4 +3638,49 @@ test("connection failures before the first Welcome are forwarded with their runn
   await session.enter("w1");
   await vi.waitFor(() => expect(counts.slice(0, 2)).toEqual([1, 2]), { timeout: 5000 });
   session.leave();
+});
+
+describe("onExploredFogReset", () => {
+  /** Enters a world as `role`, seeds scene "s0" into the optimistic view, and returns the session, the frame pusher and the callback spy. */
+  async function fogHarness(role: "gm" | "player") {
+    const { connect, push } = pushConnect([]);
+    const onExploredFogReset = vi.fn();
+    const session = new WorldSession({ selfId: "MOCK_USER_A", connect, modules: [coreUiStub], logger: silentLogger, onExploredFogReset });
+    await session.enter("w1");
+    push({ ...welcomeFrame, user_role: role });
+    await vi.waitFor(() => expect(session.role).toBe(role));
+    session.dispatchIntent([{ op: "create", doc: buildSceneDoc("w1", {}, "s0") }]);
+    const frame = (scene: string, user: string | null) =>
+      push({ type: "explored_fog_reset", scene, user, level: null });
+    return { frame, onExploredFogReset };
+  }
+
+  test("a player is told when the reset covers everyone or themselves", async () => {
+    const h = await fogHarness("player");
+    h.frame("s0", null);
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+    h.frame("s0", "MOCK_USER_A");
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(2));
+  });
+
+  test("a player is not told about another user's reset", async () => {
+    const h = await fogHarness("player");
+    h.frame("s0", "MOCK_USER_B");
+    h.frame("s0", null); // sentinel: processed after the ignored frame
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+  });
+
+  test("a player is not told about a scene they cannot read", async () => {
+    const h = await fogHarness("player");
+    h.frame("unknown-scene", null);
+    h.frame("s0", null); // sentinel
+    await vi.waitFor(() => expect(h.onExploredFogReset).toHaveBeenCalledTimes(1));
+  });
+
+  test("a GM is not told", async () => {
+    const h = await fogHarness("gm");
+    h.frame("s0", null);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.onExploredFogReset).not.toHaveBeenCalled();
+  });
 });

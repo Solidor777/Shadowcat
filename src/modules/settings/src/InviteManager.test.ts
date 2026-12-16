@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-kit/test";
 import InviteManager from "./InviteManager.svelte";
-import { copyText } from "@shadowcat/ui-kit";
+import { copyText, confirmDialog } from "@shadowcat/ui-kit";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();
-  return { ...actual, copyText: vi.fn().mockResolvedValue(true) };
+  return { ...actual, copyText: vi.fn().mockResolvedValue(true), confirmDialog: vi.fn() };
 });
 
 const CODE = "0123456789abcdef0123456789abcdef.fedcba9876543210fedcba9876543210";
@@ -24,6 +24,9 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
     listWorldInvites: vi.fn().mockResolvedValue([]),
     revokeWorldInvite: vi.fn().mockResolvedValue(undefined),
     listWorldMembers: vi.fn().mockResolvedValue([]),
+    setWorldMemberRole: vi.fn().mockResolvedValue(undefined),
+    removeWorldMember: vi.fn().mockResolvedValue(undefined),
+    listUsers: vi.fn().mockResolvedValue([]),
   };
 });
 
@@ -57,7 +60,7 @@ describe("InviteManager", () => {
     const { createWorldInvite } = await import("@shadowcat/core");
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
 
-    await pickOption(screen.getByLabelText(/^settings\.invites\.role(: .*)?$/), "spectator");
+    await pickOption(screen.getByLabelText(/^settings\.invites\.role(: .*)?$/), { value: "spectator" });
     await fireEvent.click(screen.getByText("settings.invites.mint"));
 
     await vi.waitFor(() =>
@@ -158,10 +161,10 @@ describe("InviteManager", () => {
     render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1" }) });
     const select = screen.getByLabelText(/^settings\.invites\.role(: .*)?$/);
     expect(select.getAttribute("aria-haspopup")).toBe("listbox");
-    expect(selectedLabel(select)).toBe("player");
+    expect(selectedLabel(select)).toBe("role.player");
     await fireEvent.click(select);
     const values = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
-    expect(values).toEqual(["player", "spectator", "gm"]);
+    expect(values).toEqual(["role.player", "role.spectator", "role.gm"]);
     expect(values).not.toContain("admin");
     expect(values).not.toContain("user");
   });
@@ -289,6 +292,164 @@ describe("InviteManager", () => {
     expect(container.querySelectorAll(".sc-empty-state button")).toHaveLength(1);
     await fireEvent.click(screen.getByRole("button", { name: "settings.invites.emptyAction" }));
     await vi.waitFor(() => expect(vi.mocked(createWorldInvite)).toHaveBeenCalledWith("w1", "player"));
+  });
+});
+
+describe("InviteManager members", () => {
+  /** A translator that appends the `name` and `message` params, so a joined or dropped param shows in a label. */
+  const tp = (key: string, params?: Record<string, unknown>): string =>
+    params?.name !== undefined
+      ? `${key}:${String(params.name)}`
+      : params?.message === undefined
+        ? key
+        : `${key}:${String(params.message)}`;
+  const ROSTER = [
+    { user: "u-gm", username: "the-gm", role: "gm" },
+    { user: "u-2", username: "plain-player", role: "player" },
+  ];
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.listWorldMembers).mockResolvedValue(ROSTER as never);
+    vi.mocked(core.listWorldInvites).mockResolvedValue([]);
+  });
+
+  /** @param name The member's username. @returns That member's role control. */
+  function roleSelect(name: string): HTMLElement {
+    return screen.getByLabelText(new RegExp(`^settings\\.invites\\.memberRole:${name}(: .*)?$`));
+  }
+
+  it("changing a role sends it and reads the list again", async () => {
+    const core = await import("@shadowcat/core");
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    const before = vi.mocked(core.listWorldMembers).mock.calls.length;
+    await pickOption(roleSelect("plain-player"), { value: "spectator" });
+    await vi.waitFor(() =>
+      expect(vi.mocked(core.setWorldMemberRole)).toHaveBeenCalledWith("w1", "u-2", "spectator"),
+    );
+    await vi.waitFor(() => expect(vi.mocked(core.listWorldMembers).mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("shows the server's refusal and returns the role field to the true role (last GM demoting themselves)", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.setWorldMemberRole).mockRejectedValueOnce(new Error("a world needs a GM"));
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("the-gm");
+    await pickOption(roleSelect("the-gm"), { value: "player" });
+    expect(await screen.findByText("settings.invites.error:a world needs a GM", { selector: "p" })).toBeTruthy();
+    await vi.waitFor(() => expect(selectedLabel(roleSelect("the-gm"))).toBe("role.gm"));
+  });
+
+  it("asks before removing, and removes after a yes", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    await fireEvent.click(screen.getAllByRole("button", { name: "settings.invites.remove" })[1]);
+    expect(confirmDialog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        messageKey: "settings.invites.removeConfirm",
+        messageParams: { name: "plain-player" },
+        danger: true,
+      }),
+    );
+    await vi.waitFor(() => expect(vi.mocked(core.removeWorldMember)).toHaveBeenCalledWith("w1", "u-2"));
+  });
+
+  it("a refused removal leaves the row and shows the message", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    vi.mocked(core.removeWorldMember).mockRejectedValueOnce(new Error("a world needs a GM"));
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("the-gm");
+    await fireEvent.click(screen.getAllByRole("button", { name: "settings.invites.remove" })[0]);
+    expect(await screen.findByText("settings.invites.error:a world needs a GM", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText("the-gm")).toBeTruthy();
+  });
+
+  it("a declined confirm removes nothing", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    await fireEvent.click(screen.getAllByRole("button", { name: "settings.invites.remove" })[1]);
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(vi.mocked(core.removeWorldMember)).not.toHaveBeenCalled();
+  });
+
+  it("an admin adds a non-member account with a role", async () => {
+    const core = await import("@shadowcat/core");
+    vi.mocked(core.listUsers).mockResolvedValue([
+      { id: "u-gm", username: "the-gm", server_role: "admin" },
+      { id: "u-2", username: "plain-player", server_role: "user" },
+      { id: "u-9", username: "outsider", server_role: "user" },
+    ]);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", serverRole: "admin", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    const account = await screen.findByLabelText(/^settings\.invites\.account(: .*)?$/);
+    await fireEvent.click(account);
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(names).toEqual(["outsider"]);
+    await fireEvent.click(screen.getAllByRole("option")[0]);
+    await pickOption(screen.getByLabelText(/^settings\.invites\.addRole(: .*)?$/), { value: "spectator" });
+    await fireEvent.click(screen.getByRole("button", { name: "settings.invites.addMember" }));
+    await vi.waitFor(() =>
+      expect(vi.mocked(core.setWorldMemberRole)).toHaveBeenCalledWith("w1", "u-9", "spectator"),
+    );
+  });
+
+  it("a GM who is not an admin sees no Add member and makes no listUsers request", async () => {
+    const core = await import("@shadowcat/core");
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", serverRole: "user", world: "w1" }) });
+    await screen.findByText("plain-player");
+    expect(screen.queryByRole("button", { name: "settings.invites.addMember" })).toBeNull();
+    expect(vi.mocked(core.listUsers)).not.toHaveBeenCalled();
+  });
+
+  it("shows role choices as translated names and names the role field with the member", async () => {
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    const field = roleSelect("plain-player");
+    expect(selectedLabel(field)).toBe("role.player");
+    await fireEvent.click(field);
+    const labels = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(labels).toEqual(["role.player", "role.spectator", "role.gm"]);
+  });
+
+  it("adds only the account the admin picked, once, and picks nothing for them afterwards", async () => {
+    const core = await import("@shadowcat/core");
+    const accounts = [
+      { id: "u-gm", username: "the-gm", server_role: "admin" },
+      { id: "u-2", username: "plain-player", server_role: "user" },
+      { id: "u-8", username: "other-outsider", server_role: "user" },
+      { id: "u-9", username: "outsider", server_role: "user" },
+    ];
+    vi.mocked(core.listUsers).mockResolvedValue(accounts as never);
+    render(InviteManager, { context: setAppContextForTest({ role: "gm", serverRole: "admin", world: "w1", t: tp }) });
+    await screen.findByText("plain-player");
+    const add = screen.getByRole("button", { name: "settings.invites.addMember" }) as HTMLButtonElement;
+    // Nothing is picked yet, so nothing can be added.
+    await vi.waitFor(() => expect(add.disabled).toBe(true));
+    await fireEvent.click(add);
+    expect(vi.mocked(core.setWorldMemberRole)).not.toHaveBeenCalled();
+
+    await fireEvent.click(await screen.findByLabelText(/^settings\.invites\.account(: .*)?$/));
+    await fireEvent.click(await screen.findByRole("option", { name: "outsider" }));
+    vi.mocked(core.listWorldMembers).mockResolvedValue([...ROSTER, { user: "u-9", username: "outsider", role: "player" }] as never);
+    // A double click sends one request.
+    void fireEvent.click(add);
+    void fireEvent.click(add);
+    await vi.waitFor(() => expect(vi.mocked(core.setWorldMemberRole)).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(core.setWorldMemberRole)).toHaveBeenCalledWith("w1", "u-9", "player");
+    // After the add the picker holds no account, so a further click adds nobody.
+    await vi.waitFor(() => expect(add.disabled).toBe(true));
+    await fireEvent.click(add);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(vi.mocked(core.setWorldMemberRole)).toHaveBeenCalledTimes(1);
   });
 });
 

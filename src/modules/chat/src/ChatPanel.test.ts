@@ -1,4 +1,33 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+
+/** Parse calls made while `deriveVisibleDocs` runs; calls from other consumers (the unread counter) are not counted. */
+const derive = vi.hoisted(() => ({ active: false, parseCalls: 0 }));
+
+vi.mock("@shadowcat/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shadowcat/core")>();
+  return {
+    ...actual,
+    parseMessageEngine: ((...args: Parameters<typeof actual.parseMessageEngine>) => {
+      if (derive.active) derive.parseCalls++;
+      return actual.parseMessageEngine(...args);
+    }) as typeof actual.parseMessageEngine,
+  };
+});
+
+vi.mock("./channels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./channels")>();
+  return {
+    ...actual,
+    deriveVisibleDocs: ((...args: Parameters<typeof actual.deriveVisibleDocs>) => {
+      derive.active = true;
+      try {
+        return actual.deriveVisibleDocs(...args);
+      } finally {
+        derive.active = false;
+      }
+    }) as typeof actual.deriveVisibleDocs,
+  };
+});
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { ContributionRegistry } from "@shadowcat/core";
@@ -6,7 +35,6 @@ import { DocumentStore, buildChannelRegistryDoc, type WireDocument, type WireOpe
 import ChatPanel from "./ChatPanel.svelte";
 import Probe from "./__fixtures__/CardProbe.svelte";
 import ComposerProbe from "./__fixtures__/ComposerProbe.svelte";
-import { getParseCallCount, resetParseCallCount } from "./channels";
 import { chatUnreadBadge } from "./unreadBadge";
 
 const cmd = (ops: WireOperation[]) => ({ seq: 1, world_id: "w1", author: "a", ts: 0, ops });
@@ -275,11 +303,11 @@ function mockScrollMetrics(el: HTMLElement, m: { scrollTop: number; clientHeight
 
 describe("ChatPanel — virtualization + narrowed re-derivation", () => {
   it("editing a message outside the current render window does not re-parse the full history", async () => {
-    resetParseCallCount();
+    derive.parseCalls = 0;
     const docs = Array.from({ length: 5000 }, (_, i) => publicMsg(`m${i}`, i));
     const store = storeWith(...docs);
     render(ChatPanel, { context: setAppContextForTest({ role: "player", world: "w1", documents: store, store, contributions: registryWithCard() }) });
-    const countAfterMount = getParseCallCount();
+    const countAfterMount = derive.parseCalls;
     expect(countAfterMount).toBeGreaterThan(0); // the initial build does parse every message once
 
     // m10 is well outside the last-RENDER_CAP window (m4800..m4999).
@@ -287,7 +315,7 @@ describe("ChatPanel — virtualization + narrowed re-derivation", () => {
     store.applyCommand(cmd([{ op: "update", doc_id: "m10", changes: [{ path: "/engine/content", old: oldContent, new: [{ kind: "text", text: "edited" }] }] }]));
     await Promise.resolve();
 
-    expect(getParseCallCount()).toBe(countAfterMount); // no re-parse of any already-known message
+    expect(derive.parseCalls).toBe(countAfterMount); // no re-parse of any already-known message
   });
 
   it("the message list only mounts the measured scroll window plus overscan, not the full render-cap slice", () => {

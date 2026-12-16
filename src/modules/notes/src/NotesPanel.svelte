@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext } from "@shadowcat/ui-kit";
-  import { NOTE_DOC_TYPE, buildNoteDoc, appendNoteSortKey, type WireDocument, type WireSearchHit, type SubscriptionHandle } from "@shadowcat/core";
+  import { getAppContext, Select } from "@shadowcat/ui-kit";
+  import { NOTE_DOC_TYPE, buildNoteDoc, appendNoteSortKey, type NotePageKind, type WireDocument, type WireSearchHit, type SubscriptionHandle } from "@shadowcat/core";
   import NoteTree from "./NoteTree.svelte";
   import { buildNoteTree, type NoteTreeNode } from "./tree";
 
@@ -43,19 +43,35 @@
   );
 
   let name = $state("");
+  /** The page kind the create form makes. */
+  let pageType = $state<NotePageKind["kind"]>("text");
 
-  /** Creates a private note owned by the caller and opens it.
+  const kindOptions = $derived([
+    { value: "text", label: t("notes.kindText") },
+    { value: "image", label: t("notes.kindImage") },
+    { value: "pdf", label: t("notes.kindPdf") },
+    { value: "video", label: t("notes.kindVideo") },
+  ]);
+
+  /** Creates a private note owned by the caller and opens it. A media kind first asks the asset
+   * picker for the page's asset (each media kind filters to its own files: images, PDFs or videos); closing the picker without a choice creates nothing and keeps the typed name.
    * @example
    * ```
    * // private function; wired to the create form's onsubmit
-   * create();
+   * void create();
    * ```
    */
-  function create(): void {
+  async function create(): Promise<void> {
     const trimmed = name.trim();
     if (!trimmed) return;
+    let kind: NotePageKind = { kind: "text" };
+    if (pageType !== "text") {
+      const picked = await ctx.pickAsset({ kind: pageType });
+      if (!picked) return;
+      kind = { kind: pageType, asset_id: picked };
+    }
     const sort = appendNoteSortKey(allNotes, null);
-    const doc = buildNoteDoc(ctx.world, trimmed, "", { owner: ctx.selfId, sort });
+    const doc = buildNoteDoc(ctx.world, trimmed, "", { owner: ctx.selfId, sort, kind });
     ctx.dispatchIntent([{ op: "create", doc }]);
     ctx.openDocument({ docId: doc.id });
     name = "";
@@ -79,7 +95,14 @@
     <NoteTree nodes={tree} allNotes={allNotes} reorderable={!query.trim()} />
   {/if}
   {#if ctx.canCreate(NOTE_DOC_TYPE)}
-    <form onsubmit={(e) => { e.preventDefault(); create(); }}>
+    <form onsubmit={(e) => { e.preventDefault(); void create(); }}>
+      <Select
+        label={t("notes.kind")}
+        options={kindOptions}
+        value={pageType}
+        onchange={(picked) => (pageType = picked as NotePageKind["kind"])}
+        testid="notes-kind"
+      />
       <input
         data-testid="notes-name"
         placeholder={t("notes.name")}

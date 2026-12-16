@@ -734,8 +734,9 @@ pub(crate) fn execute_roll_with_seed(
     Ok((formula.to_owned(), outcome, spec, raws))
 }
 
-/// The success-only notation tokens a Total-mode roll of `formula` drops (`e`, `rs`, `xs`,
-/// `xf`; see `notation::ignored_in_total`), resolved against `host` exactly as `execute_roll`
+/// The parts of `formula` its roll's mode drops: the success-only tokens of a Total-mode roll
+/// (`e`, `rs`, `xs`, `xf`) or the arithmetic of a success roll (see
+/// `notation::ignored_in_total`), resolved against `host` exactly as `execute_roll`
 /// resolves it. Called after `execute_roll` succeeded on the same arguments, so it does not
 /// fail in practice.
 pub(crate) fn ignored_tokens(
@@ -747,18 +748,26 @@ pub(crate) fn ignored_tokens(
     notation::ignored_in_total(&notation, ctx).map_err(RollError::Parse)
 }
 
-/// Adds `more` to `into` without repeats, keeping the order `notation::ignored_in_total`
-/// reports (`e`, `rs`, `xs`, `xf`), so one message holding several rolls names each ignored
-/// token once.
+/// The roll-level tokens a total-mode roll drops, in the order `notation::ignored_in_total`
+/// reports them. Every other name it reports is an operator or function a success roll drops.
+pub(crate) const IGNORED_TOKENS: [&str; 4] = ["e", "rs", "xs", "xf"];
+
+/// Adds `more` to `into` without repeats, so one message holding several rolls names each
+/// ignored part once. The tokens come first in their canonical order (`IGNORED_TOKENS`); the
+/// arithmetic names keep the order they were first reported in.
 pub(crate) fn merge_ignored(into: &mut Vec<&'static str>, more: Vec<&'static str>) {
-    /// The canonical report order.
-    const ORDER: [&str; 4] = ["e", "rs", "xs", "xf"];
     for name in more {
         if !into.contains(&name) {
             into.push(name);
         }
     }
-    into.sort_by_key(|name| ORDER.iter().position(|o| o == name));
+    // A stable sort, so names outside the token list (all sharing one key) keep their order.
+    into.sort_by_key(|name| {
+        IGNORED_TOKENS
+            .iter()
+            .position(|o| o == name)
+            .unwrap_or(IGNORED_TOKENS.len())
+    });
 }
 
 /// Resolve references -> parse -> cap-validate -> roll -> evaluate. The ONLY

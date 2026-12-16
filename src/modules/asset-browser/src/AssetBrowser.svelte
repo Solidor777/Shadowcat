@@ -46,6 +46,10 @@
     tags: presets?.tags ?? [],
     kind: presets?.kind,
   });
+  /** The kind a PDF or video pick is fixed to: such a pick lists and returns only that kind, so the
+   * Kind filter is not offered and no filter change or reset can drop it. */
+  const lockedKind =
+    untrack(() => mode) === "pick" && (presets?.kind === "pdf" || presets?.kind === "video") ? presets.kind : undefined;
   let items = $state<Asset[]>([]);
   /** The account's favorite asset ids. */
   let favorites = $state<string[]>([]);
@@ -222,8 +226,9 @@
    * ```
    */
   function onFilterChange(next: FilterState): void {
-    const refetch = changesListing(filter, next);
-    filter = next;
+    const applied = lockedKind ? { ...next, kind: lockedKind } : next;
+    const refetch = changesListing(filter, applied);
+    filter = applied;
     if (!refetch) return;
     if (cooldown) {
       trailing = true;
@@ -341,6 +346,7 @@
 {#snippet controls()}
   <FilterBar
     {filter}
+    {lockedKind}
     onChange={onFilterChange}
     {viewMode}
     onViewModeChange={(mode) => void chooseViewMode(mode)}
@@ -486,7 +492,7 @@
           getDropTargets={() => tree?.dropTargets() ?? []}
           onDropAssets={(ids: string[], targetId: string) => void fileAssets(ids, targetId)}
           onDragHover={(result: DropResult | null) => (assetDropHover = result)}
-          onClearSearch={filter.query !== "" || countActiveFilters(filter) > 0 ? clearSearch : undefined}
+          onClearSearch={filter.query !== "" || countActiveFilters(filter, lockedKind) > 0 ? clearSearch : undefined}
         />
       {/if}
       {#if mutable && selected.length > 1}

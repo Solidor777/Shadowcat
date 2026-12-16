@@ -23,6 +23,7 @@ export type { AudioOp } from "./generated/AudioOp";
 export type { RejectReason } from "./generated/RejectReason";
 export type { PathErrorReason } from "./generated/PathErrorReason";
 export type { WsErrorCode } from "./generated/WsErrorCode";
+export type { EvictionReason } from "./generated/EvictionReason";
 export type { Audience } from "./generated/Audience";
 export type { PortalOfferOption } from "./generated/PortalOfferOption";
 

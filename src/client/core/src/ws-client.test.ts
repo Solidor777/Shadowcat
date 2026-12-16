@@ -183,16 +183,16 @@ describe("WsClient", () => {
       push = (frame) => handlers.onMessage(JSON.stringify(frame));
       return Promise.resolve({ send: () => {}, close: () => {} });
     };
-    let evictions = 0;
+    const reasons: Array<string | undefined> = [];
     const client = new WsClient({
       world: "w1",
       connect,
-      handlers: { onCommand: () => {}, onEvicted: () => evictions++ },
+      handlers: { onCommand: () => {}, onEvicted: (reason) => reasons.push(reason) },
     });
     await client.start();
-    push({ type: "evicted", user: null });
+    push({ type: "evicted", user: "u1", reason: "removed" });
     await flush();
-    expect(evictions).toBe(1);
+    expect(reasons).toEqual(["removed"]);
     expect(client.running).toBe(false);
     await flush();
     expect(opens).toBe(1); // no reconnect attempt followed
@@ -2434,6 +2434,17 @@ describe("WsClient clock alignment", () => {
     clock.t = 1200;
     pump({ type: "time_pong", client_t0: 1000, server_t: 9000 });
     expect(client.serverNow()).toBe(9100);
+  });
+
+  it("accepts a sample of 20 ms or less however small the best round trip is", async () => {
+    const clock = { t: 1000 };
+    const { client, pump } = await clockClient(clock);
+    pump(welcomeFrame());
+    pump({ type: "time_pong", client_t0: 1000, server_t: 5000 }); // best round trip 0 ms
+    expect(client.serverNow()).toBe(5000);
+    clock.t = 1005;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 6000 }); // 5 ms, over twice the best
+    expect(client.serverNow()).toBe(6002.5);
   });
 
   it("accepts the first sample of a new connection whatever its delay", async () => {

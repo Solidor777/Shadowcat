@@ -238,8 +238,8 @@ export interface AppContext {
    * the notice takes the default spot inside the stage canvas's bottom-right corner, stacking upward; on
    * the compact (phone) layout it takes the top-left spot under the top bar (`defaultCardPlacement`).
    * @param action An optional call-to-action button (`{ label, run, key? }`, label already resolved). A notice
-   * with an action stays up until the user presses the button or dismisses it, and pressing the button runs
-   * `run` and closes the notice. With a `key` (a superseding offer) the notice also closes by itself after
+   * with an action stays up until the user presses the button or dismisses it, or until the world session
+   * ends, and pressing the button runs `run` and closes the notice. With a `key` (a superseding offer) the notice also closes by itself after
    * 15 seconds, and a newer notice with the same key and placement replaces it.
    * @returns A handle whose `dismiss` closes the notice if it is still showing. */
   notify: (message: string, level?: NotificationLevel, placement?: CardPlacement, action?: NonNullable<Notification["action"]>) => NoticeHandle;

@@ -398,6 +398,22 @@ fn neg_over_i64_min_folding_subexpression_saturates_without_panic() {
 }
 
 #[test]
+fn a_rounding_function_saturates_and_keeps_the_sign_of_extreme_fractions() {
+    // The numerators and denominators here pass i64 inside the exact fold; reaching a result
+    // at all proves no overflow panic, and the sign of a vanishing fraction still reaches
+    // `floor` and `ceil`.
+    let big = "2000000000*2000000000";
+    let total = |input: &str| {
+        let spec = notation::parse(input, total_ctx()).unwrap();
+        let raws = roll(&spec, &mut NoiseRng::from_seed(1));
+        evaluate(&spec, &raws).total
+    };
+    assert_eq!(total(&format!("floor({big}*-3/-1)")), i64::MAX);
+    assert_eq!(total(&format!("floor(-1/({big})/({big}))")), -1);
+    assert_eq!(total(&format!("ceil(1/({big})/({big}))")), 1);
+}
+
+#[test]
 fn apply_fn_floor_ceil_round_are_noops_over_integer_input() {
     assert_eq!(super::apply_fn(FnName::Floor, &[7]), 7);
     assert_eq!(super::apply_fn(FnName::Ceil, &[-3]), -3);

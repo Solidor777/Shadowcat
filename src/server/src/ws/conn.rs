@@ -525,7 +525,11 @@ where
 
 /// One connection's lifetime: splits the socket into an ingress task (parses
 /// frames, applies intents through the one write path) and an egress task
-/// (owns the sink + subscription registries), joined until either ends.
+/// (owns the sink + subscription registries). A third task, `read_ahead`, takes frames off the
+/// socket into a queue limited to `INBOUND_QUEUE_BYTES`. The receive loop handles the queued frames
+/// in order; it ends when the queue is empty and the socket has closed, when a Close frame is
+/// handled, or when the user is evicted. When the send loop ends first, reading stops and the
+/// frames already queued are still handled, with their replies dropped.
 ///
 /// # Examples
 ///
@@ -571,6 +575,9 @@ async fn handle_socket(
     // Membership gate: a non-member non-admin cannot build a PermissionContext,
     // so cannot join. The context, resolved once here, authorizes writes and
     // filters every outgoing frame for the rest of the connection.
+    // Read before the role so an eviction that commits after the role read is seen as a count
+    // change, and one that committed earlier makes the role read below fail or return the new role.
+    let joined_epoch = room.eviction_epoch(user_id);
     let ctx = match repo.permission_context(world_id, user_id, user_role).await {
         Ok(c) => c,
         Err(e) => {
@@ -601,7 +608,7 @@ async fn handle_socket(
             room.restart_audio(repo.as_ref(), now).await;
         }
     }
-    let (sink, mut stream) = socket.split();
+    let (sink, stream) = socket.split();
     let (etx, erx) = mpsc::channel::<Egress>(64);
 
     // Egress task owns the sink: sends Welcome, then multiplexes broadcast +
@@ -626,6 +633,7 @@ async fn handle_socket(
             room: egress_room,
             repo: egress_repo,
             ctx,
+            joined_epoch,
             current_seq,
             modules_dir,
             module_scan_cache,
@@ -656,11 +664,51 @@ async fn handle_socket(
     let preview_client = state.ws.link_preview_client.clone();
     let preview_cache = state.ws.link_preview_cache.clone();
     let preview_rate = state.ws.preview_rate.clone();
+    // Set once the send loop has ended; replies then have nowhere to go and are dropped.
+    let mut egress_ended = false;
+    // `read_ahead` takes frames off the socket in its own task, so what the client already
+    // delivered leaves the operating system's receive buffer while a handler is still working.
+    // Bytes the operating system still holds unread when the connection resets can be lost: no
+    // code in this process can take them back.
+    let (itx, mut irx) = mpsc::unbounded_channel();
+    let reader_waiting = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reader = tokio::spawn(read_ahead(
+        stream,
+        itx,
+        Arc::new(tokio::sync::Semaphore::new(INBOUND_QUEUE_BYTES)),
+        reader_waiting.clone(),
+        room.clone(),
+        user_id,
+    ));
     loop {
         tokio::select! {
-                    _ = &mut egress => break,
-                    frame = stream.next() => {
-                        let Some(Ok(frame)) = frame else { break };
+                    biased;
+                    // The send loop ended (a dead or stalled socket, a close, a shutdown, an
+                    // eviction). Reading stops here; the frames already queued are still handled
+                    // in order, at most `INBOUND_QUEUE_BYTES` of them, so a client that keeps
+                    // sending cannot hold the connection open. An eviction is caught by the epoch
+                    // check below, which applies to every frame.
+                    _ = &mut egress, if !egress_ended => {
+                        egress_ended = true;
+                        // An eviction drops what the reader holds on purpose; any other end drops
+                        // a message the reader holds while the queue is full, and everything
+                        // behind it.
+                        log_dropped_inbound(
+                            reader_waiting.load(Ordering::Acquire),
+                            room.eviction_epoch(user_id) != joined_epoch,
+                            world_id,
+                            user_id,
+                        );
+                        reader.abort();
+                    }
+                    frame = irx.recv() => {
+                        // `_queued` returns the frame's bytes to the queue limit once it is handled.
+                        let Some((frame, _queued)) = frame else { break };
+                        // A revoked role applies no further frame, whether or not egress has
+                        // read the `Evicted` frame yet.
+                        if room.eviction_epoch(user_id) != joined_epoch {
+                            break;
+                        }
                         // Liveness stamp: ANY inbound frame counts, not only a recognized
                         // `ClientMsg::Pong` -- a client that is merely quiet on the heartbeat
                         // reply but actively sending other traffic (intents, search, etc.) is
@@ -682,9 +730,7 @@ async fn handle_socket(
                                     if let Some(f) =
                                         crate::ws::session_pause::msg_refusal(&room, &ctx, m).await
                                     {
-                                        if etx.send(Egress::Frame(f)).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(f)).await;
                                         continue;
                                     }
                                 }
@@ -765,18 +811,12 @@ async fn handle_socket(
                                     }
                                 }
                                 Ok(ClientMsg::TimePing { client_t0 }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::TimePong { client_t0, server_t: now_millis() })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::ResyncRequest { from_seq }) => {
-                                    if etx.send(Egress::Resync(from_seq)).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Resync(from_seq)).await;
                                 }
                                 Ok(ClientMsg::Search { request_id, query, limit, doc_types }) => {
                                     if doc_types.len() > crate::data::search::MAX_SEARCH_DOC_TYPES {
@@ -784,21 +824,15 @@ async fn handle_socket(
                                         // same constant as the repository's own refusal (data::sqlite::SqliteRepository::search)
                                         // stays as defense in depth rather than the only gate.
                                         let f = ServerMsg::SearchError { request_id, message: "too many doc types".into() };
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     } else {
                                         // Subscriptions are owned by the egress task (it has
                                         // the registry, the broadcast, and the sink).
-                                        if etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
                                     }
                                 }
                                 Ok(ClientMsg::Unsubscribe { request_id }) => {
-                                    if etx.send(Egress::Unsubscribe { request_id }).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Unsubscribe { request_id }).await;
                                 }
                                 Ok(ClientMsg::Hello { last_seq, .. }) => {
                                     // `world` is redundant here: the connection's own
@@ -814,22 +848,14 @@ async fn handle_socket(
                                 }
                                 Ok(ClientMsg::Pong) => {}
                                 Ok(ClientMsg::SceneSubscribe { request_id, channel, as_user, level }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::SceneSubscribe { request_id, channel, as_user, level })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::SceneUnsubscribe { request_id }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::SceneUnsubscribe { request_id })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::ScenePing { scene, x, y }) => {
                                     // Out-of-band relay to the world room, stamped with the sender.
@@ -920,9 +946,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::AudioTransport { op }) => {
@@ -1019,9 +1043,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ToggleDoor { request_id, scene_id, wall_id, to }) => {
@@ -1045,9 +1067,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::PlaceEffect { request_id, module, placement, scene_id, shape, caster }) => {
@@ -1076,9 +1096,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ChoosePortal { request_id, offer_id, choice }) => {
@@ -1101,9 +1119,7 @@ async fn handle_socket(
                                         Err(e) => Err(e),
                                     };
                                     if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::OpenPortal { request_id, token }) => {
@@ -1116,9 +1132,7 @@ async fn handle_socket(
                                         Err(e) => Err(e),
                                     };
                                     if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::SendMessage { request_id, channel, content, actor_owner, audience, system }) => {
@@ -1177,12 +1191,10 @@ async fn handle_socket(
                                         Ok(None) => {}
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "message rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1231,12 +1243,10 @@ async fn handle_socket(
                                         }
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "edit rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1255,12 +1265,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "delete rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::RecalcRoll {
@@ -1291,12 +1299,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "recalc rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ReviseAudience {
@@ -1322,12 +1328,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "revise audience rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::DrawTable {
@@ -1387,12 +1391,10 @@ async fn handle_socket(
                                         }
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "draw_table rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1412,12 +1414,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "present_note rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(
@@ -1450,9 +1450,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
                                 Ok(
@@ -1476,9 +1474,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
                                 Ok(ClientMsg::Pathfind { request_id, scene, start, waypoints, footprint_radius, token }) => {
@@ -1487,9 +1483,7 @@ async fn handle_socket(
                                     // INVARIANT (one-shot-to-requester): reply goes to etx only, never broadcast.
                                     let req = PathfindRequest { request_id, scene, start, waypoints, footprint_radius, token };
                                     let frame = handle_pathfind(req, &ctx, &room, repo.as_ref()).await;
-                                    if etx.send(Egress::Frame(Arc::new(frame))).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Frame(Arc::new(frame))).await;
                                 }
                                 Err(_) => {
                                     let _ = etx
@@ -1509,6 +1503,7 @@ async fn handle_socket(
     }
 
     egress.abort();
+    reader.abort();
     room.stats.connections.fetch_sub(1, Ordering::AcqRel);
     if room.presence_disconnect(user_id) {
         room.broadcast_aux(ServerMsg::Presence {
@@ -1519,6 +1514,97 @@ async fn handle_socket(
     }
     state.ws.rooms.reap_if_empty(world_id);
     tracing::info!(world = %world_id, user = %user_id, "ws disconnected");
+}
+
+/// Bytes of received client frames the receive loop may have queued and not yet handled. It is one
+/// maximum-size message, so a message of any admitted size fits. It bounds what is queued, not
+/// everything a client that closes can still cause: while the send loop runs, a paused reader
+/// resumes as the queue empties and takes what the system still holds. After the send loop ended
+/// reading stops, and this bounds the work that remains.
+const INBOUND_QUEUE_BYTES: usize = WS_MAX_MESSAGE_BYTES;
+
+/// The least a queued frame is charged against `INBOUND_QUEUE_BYTES`, so a stream of empty frames
+/// cannot queue without bound.
+const INBOUND_FRAME_MIN_COST: usize = 256;
+
+/// Reads `stream` to its end, queueing each frame with a hold on its cost in `budget`; the receive
+/// loop releases the hold when it has handled the frame. When the queue is full the read waits for
+/// the receive loop, which is the usual back-pressure on the client, and the first time that
+/// happens on a connection is logged. `waiting` is true while a frame is held and waits for room.
+/// A Close frame, a read error and the end of the stream each end the task; the queued frames stay
+/// for the receive loop.
+///
+/// # Examples
+///
+/// ```text
+/// // Spawned once per connection by handle_socket.
+/// ```
+async fn read_ahead<R>(
+    mut stream: R,
+    queue: mpsc::UnboundedSender<(Message, tokio::sync::OwnedSemaphorePermit)>,
+    budget: Arc<tokio::sync::Semaphore>,
+    waiting: Arc<std::sync::atomic::AtomicBool>,
+    room: Arc<Room>,
+    user_id: Uuid,
+) where
+    R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
+{
+    let mut full_logged = false;
+    while let Some(Ok(frame)) = stream.next().await {
+        #[cfg(test)]
+        room.frames_read.fetch_add(1, Ordering::AcqRel);
+        let bytes = match &frame {
+            Message::Text(t) => t.len(),
+            Message::Binary(b) | Message::Ping(b) | Message::Pong(b) => b.len(),
+            Message::Close(_) => 0,
+        };
+        let cost = u32::try_from(bytes.max(INBOUND_FRAME_MIN_COST)).unwrap_or(u32::MAX);
+        let hold = match budget.clone().try_acquire_many_owned(cost) {
+            Ok(hold) => hold,
+            Err(_) => {
+                if !full_logged {
+                    full_logged = true;
+                    tracing::warn!(
+                        world = %room.world_id,
+                        user = %user_id,
+                        limit_bytes = INBOUND_QUEUE_BYTES,
+                        "inbound queue full; reading paused until queued messages are handled"
+                    );
+                }
+                waiting.store(true, Ordering::Release);
+                let hold = budget.clone().acquire_many_owned(cost).await;
+                waiting.store(false, Ordering::Release);
+                match hold {
+                    Ok(hold) => hold,
+                    Err(_) => break,
+                }
+            }
+        };
+        let closing = matches!(frame, Message::Close(_));
+        if queue.send((frame, hold)).is_err() || closing {
+            break;
+        }
+    }
+}
+
+/// Writes the log line for messages the server process holds and drops when a connection's send
+/// loop ends: `reader_waiting` is true while `read_ahead` holds a message that waits for room in a
+/// full queue, and the reader's abort then drops it and every message behind it. Says nothing for
+/// an eviction (`evicted`), which drops them on purpose, or when no message is held.
+///
+/// # Examples
+///
+/// ```text
+/// log_dropped_inbound(reader_waiting.load(Ordering::Acquire), evicted, world_id, user_id);
+/// ```
+fn log_dropped_inbound(reader_waiting: bool, evicted: bool, world_id: Uuid, user_id: Uuid) {
+    if reader_waiting && !evicted {
+        tracing::warn!(
+            world = %world_id,
+            user = %user_id,
+            "connection ended with a received message waiting for room in the inbound queue; it and the messages behind it are dropped"
+        );
+    }
 }
 
 /// Whether `ctx` may send `ClientMsg::AudioListenAs`: a GM-only preview seam (see that type's
@@ -2579,6 +2665,10 @@ struct EgressConnState {
     /// The caller's authenticated identity and world role, resolved once at
     /// connect time and reused for every outgoing frame's per-recipient filter.
     ctx: PermissionContext,
+    /// The user's `Room::eviction_epoch`, read before `ctx` was resolved. Both halves of the
+    /// connection end once the room's count differs, so a role revoked after `ctx` was read is
+    /// never used again whether or not the `ServerMsg::Evicted` frame arrives.
+    joined_epoch: u64,
     /// The resync watermark `egress_loop` starts delivering from.
     current_seq: i64,
     /// The installed-modules directory scanned for the Welcome frame's
@@ -2628,6 +2718,7 @@ async fn egress_loop<S>(
         room,
         repo,
         ctx,
+        joined_epoch,
         current_seq,
         modules_dir,
         module_scan_cache,
@@ -2714,6 +2805,13 @@ async fn egress_loop<S>(
     ping_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ping_timer.tick().await;
     loop {
+        // An eviction ends the connection here, before anything more is read or sent with the
+        // role it held, even when the `Evicted` frame was dropped by a lag or sent before this
+        // connection subscribed.
+        if room.eviction_epoch(ctx.user_id) != joined_epoch {
+            let _ = send_close(&mut sink).await;
+            break;
+        }
         // `biased` — `erx` (this connection's own direct replies, incl. `Reject`) MUST be
         // drained ahead of `rx` (the room broadcast, incl. this same connection's own
         // self-authored `Event` echoes) whenever both are ready. `Room::publish` serializes
@@ -3061,7 +3159,7 @@ async fn egress_loop<S>(
                                     false
                                 }
                             }
-                            ServerMsg::Evicted { user } => {
+                            ServerMsg::Evicted { user, .. } => {
                                 // Targeted eviction. Delivery of the frame is
                                 // best-effort; the Close and the `break` are the
                                 // point — the ingress loop tears the connection

@@ -10,7 +10,7 @@
 
 **Spec:** `~/.claude/projects/C--Dev-Shadowcat/campaign/unused-features-audit/corrected-list.md` (the accepted list). Evidence for each item is in the slice files beside it.
 
-**Execution method:** subagent-driven-development, one task at a time in number order. `shadowcat-codebase:shadowcat-coder` writes the code; `shadowcat-codebase:shadowcat-spec-reviewer` and `shadowcat-codebase:shadowcat-code-reviewer` review it. The `## Lanes` section says which tasks may overlap if the method is changed to parallel.
+**Execution method:** parallel-subagent-development from Task 15 on, by the user's instruction: builders run in batches, related tasks are reviewed as a group, and the full test suite runs once, after every fix is in. Until then a task runs only the tests related to its own change. `shadowcat-codebase:shadowcat-coder` writes the code; `shadowcat-codebase:shadowcat-spec-reviewer` and `shadowcat-codebase:shadowcat-code-reviewer` review it. The `## Lanes` section says which tasks may overlap if the method is changed to parallel.
 
 **Not in this plan:** middleware pipelines (part of item 24; they go with the document hooks), sandboxed validators and `examples/validator-rust`, items 19 to 23, 25, 26, 27 and 35, the caller-following check, and all document hook work.
 
@@ -587,6 +587,43 @@ The server makes each of these documents itself and allows one per world, so a m
 - [ ] **Step 5: Run** `pnpm -r test`, `pnpm -r typecheck`, `pnpm lint`, `pnpm lint:docs`, `pnpm docs:check-examples` and `pnpm build:all`. The number of tests is the same as before. Search the built client under `dist/` for `buildChatSettingsDoc`: no hit. Commit `refactor: move config document builders to test code`.
 
 ---
+
+### Task 32: Run the timing tests apart, when the PC is idle
+
+The user's request. After every fix has landed (26 included), before the one full run in Task 27. Server tests only.
+
+- Bucket, named timed_: every server test whose result depends on real elapsed time. That is (a) tests that measure or compare real time and (b), by the user's decision, tests that give up after a real-clock deadline (a timeout of about 5 seconds and the like), also when the deadline sits in a shared helper. Tests on tokio's paused clock stay out. Seed lists: the Instant/elapsed and timeout( survey of src/server; confirm each by reading.
+- A new test that uses a real-clock deadline without the mark must not slip through unnoticed: propose the simplest check, do not build a tool without saying so.
+- Everything else runs first, doc examples included, with test threads from cpuBudget() and no cap of 4. Check what .cargo/config.toml sets, since it also caps hand runs.
+- The bucket runs last and alone. It starts once the PC is at least 80% idle for 10 seconds. After 10 minutes without that it stops, says the tests did not run, and the push gate stays red. The bucket can be rerun by itself. CI: same split, no wait.
+- The gates that already run named timing tests (asset_open_handle, the egress_stall line, h2_send_buf_gate) join the bucket's place in the order; no test runs twice.
+- Every test is in exactly one of the two runs: prove it with --list counts against the whole.
+- Run the wide group several times; a test that fails only when crowded is fixed or marked.
+- gates.toml and ci.yml must agree (pnpm lint:gate-manifest). The project CLAUDE.md gate table names cargo test --all: update it.
+
+### Task 33: Default and current volume, a player's own volume and mute, and a recently played menu
+
+The user's design, users-words.md items 11, 12 and 13 (approved). Skills: `shadowcat-codebase:shadowcat-codebase-core`, the audio parts of `shadowcat-codebase:shadowcat-codebase-realtime-sync`. Builds on Task 19 (lane b, commit 95ebb3f6).
+
+Wanted results:
+1. **GM, per playing sound, two sliders.** "Default" saves the volume to the playlist track the sound came from (`PlaylistTrack.gain`, the same field the playlist sheet edits) and the playing sound follows at once. "Now" changes this playback only (`set_gain`, the slider Task 19 added). A sound with no playlist (a direct play) shows no Default slider.
+2. **Every user, per sound: own volume and mute.** A user's own volume replaces the GM's volume for that user only; later GM changes do not move it. A reset puts the user back on the GM's volume. A mute silences the sound for that user without changing its volume; the speaker icon beside the slider toggles it, as the channel rows already do (`channel-mute-*`). Both are kept per sound (asset) on this device, with the other device audio settings, and apply whenever that sound plays again. Channel volume, channel mute and master still multiply on top. The GM's own volume and mute are local too and do not change what players hear.
+3. **Recently played menu, every user.** The last sounds this device played, newest first, no duplicates: playlist tracks and short effects (`playOneShot` from a VFX or dice). Not listed: token and place sounds, and previews from the asset browser or the playlist sheet. Each entry has the own-volume slider with its mute and reset, and Replay, which plays it on this device only. Size is a user setting from 0 to 10, default 5, in the audio settings; at 0 the menu is not shown.
+4. Short effects have no GM default; they play at full volume times the effects channel, as today, and a user's own volume and mute apply to them.
+
+Constraints: the channel rows keep working as now. Plain HTTP LAN rule applies. New text goes in en.ts, short labels.
+
+### Task 34: Even loudness, account-wide channel volumes, and a starting volume per channel
+
+The user's design, users-words.md items 14, 15 and 16. Skills: `shadowcat-codebase:shadowcat-codebase-assets` (the audio pipeline), `shadowcat-codebase:shadowcat-codebase-realtime-sync` (account settings), `shadowcat-codebase:shadowcat-codebase-core`. Needs the server build.
+
+Wanted results:
+1. **Even loudness.** On import, each sound's loudness is measured once by EBU R128 (integrated loudness) and a correction is stored with the asset; the audio file is not changed. Every sound plays with its correction applied before any slider, so sounds of different source loudness play at the same loudness. Sounds already uploaded are measured by the existing background audio upgrade pass. A sound that cannot be measured (silence, too short) plays with no correction. The correction must not make a quiet sound clip: cap the boost so the sound's peak stays under full scale. Cite the standard in the code.
+2. **Channel volumes follow the account.** A user's channel volumes and mutes (master, music, ambience, effects, interface) are stored with the user's account on the server and apply on any device they sign in from. A user who has never set them starts at 50% on each channel. A value already saved on the device is taken over into the account once.
+3. **A starting volume per channel.** The GM sets, per channel, the volume a newly added playlist track starts at (percent, default 100%). After a track is added, its own default is what counts; changing the starting volume later does not change existing tracks.
+4. All volumes are shown in percent.
+
+Constraints: the owner's choices above are fixed. The target loudness, the boost cap and where the per-channel starting volumes live are the builder's choices; state each in the report with the reason. Plain HTTP LAN rule applies. No new dependency without asking: say what is needed for the measurement and stop if a crate is required.
 
 ### Task 27: Check the whole, then update the records
 

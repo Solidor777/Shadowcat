@@ -34,6 +34,7 @@ use crate::data::repository::Repository;
 use crate::health::HealthStatus;
 use crate::http::error::AppError;
 use crate::http::AppState;
+use crate::ws::protocol::EvictionReason;
 use crate::ws::room::RoomStatsSnapshot;
 
 /// Liveness + DB connectivity probe.
@@ -1234,6 +1235,10 @@ pub(crate) async fn write_ops(
         .get_or_create(state.repo.as_ref(), world)
         .await?
         .ok_or(AppError::NotFound)?;
+    // The session pause refuses these writes exactly as it refuses the same intent over the socket.
+    if crate::ws::session_pause::writes_refused(&room, state.repo.as_ref(), &ctx, &ops).await {
+        return Err(AppError::Conflict("the game is paused".into()));
+    }
     let cmd = room
         .publish(
             state.repo.as_ref(),
@@ -1260,6 +1265,16 @@ pub(crate) async fn write_ops(
         )
     };
     Ok(Json(filtered))
+}
+
+/// Whether `user` holds the server admin role, which acts as GM in every world whatever the
+/// member rows say (`permission_context`). An unknown user is not an admin.
+async fn is_server_admin(state: &AppState, user: Uuid) -> Result<bool, AppError> {
+    Ok(state
+        .repo
+        .user_by_id(user)
+        .await?
+        .is_some_and(|u| u.server_role == ServerRole::Admin))
 }
 
 /// Resolve the caller's context and require world-GM authority (server admins
@@ -1513,7 +1528,7 @@ pub async fn delete_world(
     require_gm(&state, &user, world).await?;
     let room = state.ws.rooms.begin_delete(world);
     if let Some(room) = &room {
-        room.broadcast_aux(crate::ws::protocol::ServerMsg::Evicted { user: None });
+        room.evict_all();
     }
     // Everything below must lift the tombstone on the way out.
     let result = async {
@@ -2052,10 +2067,24 @@ pub async fn add_member(
     Json(body): Json<AddMemberRequest>,
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
+    let before = state.repo.member_role(world, body.user).await?;
+    let acts_as_admin = is_server_admin(&state, body.user).await?;
     state
         .repo
         .upsert_member(world, body.user, body.role)
         .await?;
+    // An open connection keeps the role it connected with, so a changed role closes it; saving
+    // the role a member already has changes nothing and leaves them connected. A server admin
+    // acts as GM in every world whatever their member row says (`permission_context`), so editing
+    // the row changes nothing for them and leaves them connected too. Every read that can fail
+    // happens before the save: nothing that can fail or wait stands between the saved role and
+    // the cut-off.
+    if !acts_as_admin && before != Some(body.role) {
+        state
+            .ws
+            .rooms
+            .evict_member(world, body.user, EvictionReason::RoleChanged);
+    }
     // The seat is committed; a failed announcement must not report the seating as failed. The
     // member then appears for connected clients at their next `Welcome`.
     if let Err(e) = state
@@ -2577,7 +2606,16 @@ pub async fn remove_member(
     Path((world, target)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
+    let acts_as_admin = is_server_admin(&state, target).await?;
     state.repo.remove_member(world, target).await?;
+    // A server admin acts as GM in every world whatever their member row says, so removing the
+    // row changes nothing for them: no message and no cut-off.
+    if !acts_as_admin {
+        state
+            .ws
+            .rooms
+            .evict_member(world, target, EvictionReason::Removed);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2762,8 +2800,8 @@ pub async fn list_documents(
 }
 
 /// `GET /api/worlds/{id}/snapshot` response: every document the caller can currently see,
-/// per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` at read
-/// time — the client uses this to initialize its own sequence watermark
+/// per-recipient filtered exactly like `list_documents`, plus the room's `current_seq` read
+/// just before the documents — the client uses this to initialize its own sequence watermark
 /// (`next_expected = seq + 1`) without replaying history it does not need.
 ///
 /// # Examples
@@ -2780,14 +2818,15 @@ pub async fn list_documents(
 pub struct WorldSnapshot {
     /// Every visible document, per-recipient filtered.
     pub documents: Vec<Document>,
-    /// The room's `current_seq` this snapshot was read as-of.
+    /// A floor: every event up to and including this seq is in `documents`; a later event may
+    /// also be reflected, and the client applies it again with the same values.
     pub seq: i64,
 }
 
 /// Every document the caller can currently see in `world`, per-recipient filtered exactly
 /// like `list_documents` (READ-gated per doc, properties redacted via `filter_properties`,
 /// tokens joined to their effective owner) but across EVERY `doc_type` in one call, plus the
-/// seq this snapshot was read as-of. This is the client's cold-start bootstrap source — it
+/// seq read just before the documents (a floor, see `WorldSnapshot::seq`). This is the client's cold-start bootstrap source — it
 /// replaces full event replay from seq 1 for a fresh session.
 ///
 /// # Examples
@@ -2836,6 +2875,16 @@ pub async fn world_snapshot(
         .permission_context(world, user.id, user.role)
         .await?;
     let world_defaults = state.repo.world_cap_defaults(world).await?;
+    let room = state
+        .ws
+        .rooms
+        .get_or_create(state.repo.as_ref(), world)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // The seq is read BEFORE the documents: a change committed between the two reads is then in
+    // the documents but newer than `seq`, so the client applies it again with the same values.
+    // Reading the seq last would count that change as included while the documents lack it.
+    let seq = room.current_seq();
     let docs = state.repo.query_all_documents(world).await?;
     // `docs` already contains every type, including "actor", so the owner-join map is built
     // from the already-fetched result — no separate `query_documents(world, "actor")` call,
@@ -2874,16 +2923,7 @@ pub async fn world_snapshot(
             }
         })
         .collect();
-    let room = state
-        .ws
-        .rooms
-        .get_or_create(state.repo.as_ref(), world)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    Ok(Json(WorldSnapshot {
-        documents,
-        seq: room.current_seq(),
-    }))
+    Ok(Json(WorldSnapshot { documents, seq }))
 }
 
 /// On by-id document routes a non-member's `Forbidden` is remapped to `NotFound`:

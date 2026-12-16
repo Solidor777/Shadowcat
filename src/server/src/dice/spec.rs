@@ -350,7 +350,8 @@ pub enum BinOp {
     Sub,
     /// `lhs * rhs`.
     Mul,
-    /// `lhs / rhs` — integer division; a zero divisor evaluates to 0
+    /// `lhs / rhs` — integer division (the remainder is dropped) except inside
+    /// `floor`/`ceil`/`round`, where the fraction is kept; a zero divisor evaluates to 0
     /// (`eval::sum`'s `Div` arm — the parser does NOT reject `/0`).
     Div,
 }
@@ -374,10 +375,9 @@ pub enum FnName {
     Floor,
     /// Round toward positive infinity.
     Ceil,
-    /// Round to nearest. The notation grammar's value domain is `i64`, so
-    /// `floor`/`ceil`/`round` are identity here; the fractional-domain tie rule
-    /// (`crate::formula` rounds ties toward +∞, matching JavaScript) does not
-    /// apply and the two implementations share no code.
+    /// Round to nearest, a half going away from zero. `/` keeps its fraction inside
+    /// `floor`/`ceil`/`round` (and is exact, not a float). `crate::formula` takes a half
+    /// away from zero too; the two implementations share no code.
     Round,
     /// Absolute value.
     Abs,

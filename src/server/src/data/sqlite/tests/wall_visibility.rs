@@ -766,6 +766,7 @@ async fn an_imported_world_has_the_rule_applied_to_its_walls() {
         settings: export.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     target
         .import_world(import_data, &test_trash())

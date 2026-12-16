@@ -65,6 +65,20 @@
 </SettingsRow>
 
 <SettingsRow
+  label={ctx.t("gameSettings.movement.partialCellLeniency")}
+  description={ctx.t("gameSettings.movement.partialCellLeniencyHint")}
+  changed={changed("scene.partialCellLeniency")}
+  onreset={() => resetToSystem("scene.partialCellLeniency", wsys.scene?.partialCellLeniency)}
+>
+  <input
+    type="checkbox"
+    aria-label={ctx.t("gameSettings.movement.partialCellLeniency")}
+    checked={prov("scene.partialCellLeniency").value === true}
+    onchange={(e) => set(ws.id, "/engine/scene/partialCellLeniency", wsys.scene?.partialCellLeniency, (e.currentTarget as HTMLInputElement).checked)}
+  />
+</SettingsRow>
+
+<SettingsRow
   label={ctx.t("gameSettings.animSpeed")}
   changed={changed("animation.speedCellsPerSec")}
   onreset={() => resetToSystem("animation.speedCellsPerSec", wsys.animation?.speedCellsPerSec)}

@@ -34,7 +34,11 @@ system or community module contributing its own `shadowcat.panel`.
 - `IconButton.svelte` — a 44px icon button with a long-press name.
 - `CombatantRow.svelte` — one combatant or event row: name/conditions,
   initiative, per-resource cells (tracked stepper, mirror read-only, error
-  glyph), and GM-only hide/remove/drag controls.
+  glyph), and GM-only hide/remove/drag controls. The row menu's Group entry (GM, only while the
+  combat has a group) opens a picker with "No group" and every group.
+- `GroupList.svelte` — the GM's group list above `AddCombatants`: one line per group with
+  its colour, a name field (saved on Enter or leaving the field; an empty name restores
+  the old one) and a confirmed Delete. Deleting a group keeps its members in the combat.
 - `AddCombatants.svelte` — adds the current token selection and authors
   one-off events (name, lifespan, message, hidden).
 - `model.ts` — pure helpers: `rowsFor`, `moveInOrder`, `rollTargets`,
@@ -46,7 +50,7 @@ system or community module contributing its own `shadowcat.panel`.
 - **Requires** `shadowcat.panel`; depends on `core-ui ^0.1.0`.
 - Reads/writes through `AppContext.combat` (`CombatApi`) — every clock/roll/
   resource action dispatches a server-authorized intent; document-helper
-  methods (create/add/remove/setHidden/reorder/setInitiative) write directly.
+  methods (create/add/remove/setHidden/reorder/setInitiative/setGroup/renameGroup/deleteGroup) write directly.
 - Listens to `combat:turn-start`/`combat:turn-end`/`combat:end` hooks to
   drive the launcher badge.
 

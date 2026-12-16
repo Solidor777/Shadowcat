@@ -98,6 +98,7 @@ async fn running_with(
         rx,
         erx,
         EgressConnState {
+            joined_epoch: 0,
             room: room.clone(),
             repo: repo.clone(),
             ctx,

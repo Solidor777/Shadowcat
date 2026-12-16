@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore } from "@shadowcat/core";
 import ChatSettings from "./ChatSettings.svelte";
+import { en } from "../../../client/ui-kit/src/locales/en";
 import { buildChatSettingsDoc, type ChatSettingsEngine } from "@shadowcat/core";
 
 /** Renders the category over a chat document.
@@ -24,10 +25,28 @@ function renderCategory(over: Partial<ChatSettingsEngine> = {}) {
   return set;
 }
 
+describe("ChatSettings hints", () => {
+  it("the Markdown hint shows no literal markup characters", () => {
+    expect(en["gameSettings.chat.markdownHint"]).not.toContain("*");
+  });
+
+  it("the Email links hint says it needs Links and Markdown or HTML", () => {
+    const hint = en["gameSettings.chat.emailsHint"];
+    expect(hint).toContain("Links");
+    expect(hint).toContain("Markdown or HTML");
+  });
+});
+
 describe("ChatSettings", () => {
+  it.each([["markdown", "Markdown"], ["html", "HTML"], ["emails", "Email links"]])("the %s switch writes true at its engine field", async (field) => {
+    const set = renderCategory();
+    await fireEvent.click(screen.getByLabelText("gameSettings.chat." + field));
+    expect(set).toHaveBeenCalledWith("chat1", "/engine/" + field, null, true);
+  });
+
   it("draws one settings row per control, with no reset arrow or source line while nothing is set", () => {
     renderCategory();
-    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(5);
+    expect(document.querySelectorAll(".sc-settings-row")).toHaveLength(8);
     expect(document.querySelector(".sc-settings-row-reset")).toBeNull();
     expect(document.querySelector('[data-testid^="provenance:"]')).toBeNull();
   });

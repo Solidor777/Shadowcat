@@ -1958,6 +1958,12 @@ async fn stored_initiative(h: &Harness, id: Uuid) -> Option<f64> {
         .initiative
 }
 
+/// The stored `/engine/group` of a combatant: its group id, or null when ungrouped.
+async fn stored_group(h: &Harness, id: Uuid) -> serde_json::Value {
+    let doc = h.repo.get_document(id).await.unwrap().unwrap();
+    doc.engine.unwrap()["group"].clone()
+}
+
 /// A GM rolling a group id stamps one result on every member and posts one message.
 #[tokio::test]
 async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
@@ -1995,6 +2001,80 @@ async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
         DocRole::None,
         "a hidden member makes the group's message GM-only"
     );
+}
+
+/// Deleting a group in one batch (members' `/engine/group` set to null, then the group delete)
+/// is accepted, and the former members then roll as individuals, each with its own result.
+#[tokio::test]
+async fn a_deleted_group_leaves_its_members_rollable() {
+    let h = combat_harness().await;
+    let group = make_group(&h, &[h.player_combatant, h.hidden_npc]).await;
+    let group_doc = h.repo.get_document(group).await.unwrap().unwrap();
+    let hidden_permissions = serde_json::to_value(
+        h.repo
+            .get_document(h.hidden_npc)
+            .await
+            .unwrap()
+            .unwrap()
+            .permissions,
+    )
+    .unwrap();
+    for member in [h.player_combatant, h.hidden_npc] {
+        assert_eq!(stored_group(&h, member).await, serde_json::json!(group));
+    }
+    let mut ops: Vec<crate::data::command::Operation> = [h.player_combatant, h.hidden_npc]
+        .iter()
+        .map(|member| crate::data::command::Operation::Update {
+            doc_id: *member,
+            changes: vec![crate::data::command::FieldChange {
+                remove: false,
+                path: "/engine/group".into(),
+                old: serde_json::json!(group),
+                new: serde_json::Value::Null,
+            }],
+        })
+        .collect();
+    ops.push(crate::data::command::Operation::Delete { doc: group_doc });
+    h.room
+        .publish(h.repo.as_ref(), &h.gm, ops, 0, WriteOrigin::Client)
+        .await
+        .expect("the server accepts a group deletion intent");
+    assert!(h.repo.get_document(group).await.unwrap().is_none());
+    for member in [h.player_combatant, h.hidden_npc] {
+        assert_eq!(stored_group(&h, member).await, serde_json::Value::Null);
+    }
+    let hidden_after = h.repo.get_document(h.hidden_npc).await.unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(hidden_after.permissions).unwrap(),
+        hidden_permissions,
+        "deleting the group leaves the hidden member's permissions unchanged"
+    );
+    let ok = handle_combat_intent(
+        &h.room,
+        h.repo.as_ref(),
+        &h.gm,
+        ClientMsg::CombatRoll {
+            request_id: Uuid::nil(),
+            combat_id: h.combat,
+            channel: "table".into(),
+            rolls: vec![
+                CombatRollEntry {
+                    combatant_id: h.player_combatant,
+                    notation: "1d20".into(),
+                },
+                CombatRollEntry {
+                    combatant_id: h.hidden_npc,
+                    notation: "1d20".into(),
+                },
+            ],
+        },
+        0,
+        &h.rate,
+    )
+    .await;
+    assert!(ok.succeeded());
+    assert!(stored_initiative(&h, h.player_combatant).await.is_some());
+    assert!(stored_initiative(&h, h.hidden_npc).await.is_some());
 }
 
 /// A player may not roll a group holding a combatant they do not own: the refusal is whole, so

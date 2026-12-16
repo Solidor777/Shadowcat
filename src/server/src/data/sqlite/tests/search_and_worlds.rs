@@ -1,6 +1,6 @@
 //! These tests cover search, worlds and accounts in the SQLite repository.
 //!
-//! They check FTS index sync and search-result redaction/pagination, world capability requirements
+//! They check FTS index sync and search-result ranking, redaction, limits and doc-type filters, world capability requirements
 //! and enabled-module sets, admin/user-account setup, world creation/membership/permission-context
 //! resolution, and world export/import, including a round trip through a tar bundle.
 
@@ -746,11 +746,9 @@ async fn search_limit_holds_under_a_doc_types_filter() {
     };
 
     // 3 matching actors and 3 matching notes, all readable; a doc_types
-    // filter of ["actor"] must page over the actors alone without
-    // skipping any (the cursor is a raw-rank offset into the FILTERED
-    // SQL, not a post-filter Rust-side skip). An odd actor count means the
-    // final page is genuinely exhausted (fewer rows than the fetch batch),
-    // the same shape `search_limit_fills_with_readable_hits_despite_hidden_ranking_above` pins.
+    // filter of ["actor"] with a limit of 2 must return two actors and no
+    // note: the filter applies in the query before the limit, not as a
+    // Rust-side filter over an already-limited result.
     for i in 0..3 {
         let mut d = tests_doc(
             PermissionSet {
@@ -1387,6 +1385,7 @@ async fn import_world_nulls_owner_when_username_unresolvable() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let summary = target
         .import_world(import_data, &test_trash())
@@ -1433,6 +1432,7 @@ async fn import_world_rejects_world_id_collision_before_writing_any_row() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = r
@@ -1502,6 +1502,7 @@ async fn import_world_rejects_duplicate_singleton_document_before_writing_any_ro
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -1559,6 +1560,7 @@ async fn import_world_drops_fog_row_when_username_unresolvable() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let summary = target
         .import_world(import_data, &test_trash())
@@ -1655,6 +1657,7 @@ async fn import_world_inserts_world_invites_row() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     target
         .import_world(import_data, &test_trash())
@@ -1729,6 +1732,7 @@ async fn import_world_rejects_document_with_unclassifiable_property_override() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -1808,6 +1812,7 @@ async fn import_world_rejects_a_document_with_a_non_v4_v7_id() {
         settings: export_data.settings.clone(),
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
 
     let err = target
@@ -2044,6 +2049,7 @@ fn placement_import_data(
         settings: vec![],
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     }
 }
 
@@ -2445,6 +2451,7 @@ fn import_data_with_settings(
         settings,
         staged_assets: Vec::new(),
         staged_siblings: vec![],
+        created_asset_dir: false,
     }
 }
 
@@ -2837,6 +2844,7 @@ async fn import_world_trashes_finalized_and_staged_files_when_a_rename_fails() {
             (last_id, last_staged.clone()),
         ],
         staged_siblings: vec![],
+        created_asset_dir: false,
     };
     let trash_dir = tempfile::tempdir().unwrap();
     let trash = crate::trash::Trash::new(

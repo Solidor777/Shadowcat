@@ -18,10 +18,12 @@ const hoisted = vi.hoisted(() => ({
   sessions: [] as unknown[],
   /** The options each session was constructed with, parallel to `sessions`. */
   options: [] as Array<{
-    onEvicted?: () => void;
+    onEvicted?: (reason?: "role_changed" | "removed") => void;
     onJoinRefused?: (code: "world_not_found" | "forbidden") => void;
   }>,
   eagerRole: false,
+  /** When set, a new socket delivers its `welcome` only once this promise settles. */
+  welcomeGate: null as Promise<void> | null,
 }));
 
 vi.mock("@shadowcat/module-entry", async () => {
@@ -75,7 +77,7 @@ class WelcomingSocket {
   private readonly listeners = new Map<string, Array<(e: unknown) => void>>();
   constructor(url: string) {
     const world = new URL(url, "http://localhost").searchParams.get("world");
-    setTimeout(() => {
+    const deliver = () => {
       this.fire("open", {});
       this.fire("message", {
         data: JSON.stringify({
@@ -92,7 +94,9 @@ class WelcomingSocket {
           online_users: [],
         }),
       });
-    }, 0);
+    };
+    if (hoisted.welcomeGate) void hoisted.welcomeGate.then(deliver);
+    else setTimeout(deliver, 0);
   }
   private fire(type: string, event: unknown) {
     for (const fn of this.listeners.get(type) ?? []) fn(event);
@@ -110,6 +114,8 @@ afterEach(() => {
   hoisted.options.splice(0);
   captured.onEnterWorld = undefined;
   hoisted.eagerRole = false;
+  hoisted.welcomeGate = null;
+  notifications.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   location.hash = "";
@@ -315,6 +321,8 @@ test.each([
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
   expect(location.hash).toBe("#/worlds");
   expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  // The world list draws the message.
+  expect(await screen.findByText(text)).toBeTruthy();
 });
 
 test("an eviction returns to the worlds list and leaves the session", async () => {
@@ -323,9 +331,96 @@ test("an eviction returns to the worlds list and leaves the session", async () =
   await vi.waitFor(() => expect(first.ctx()).toBeDefined());
   const session = hoisted.sessions.at(-1) as WorldSession;
   const leave = vi.spyOn(session, "leave");
+  const push = vi.spyOn(notifications, "push");
 
   hoisted.options.at(-1)!.onEvicted!();
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
   expect(location.hash).toBe("#/worlds");
   expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  // A deleted world shows neither the role-change nor the removal message.
+  expect(push).not.toHaveBeenCalled();
+});
+
+test("a removal returns to the worlds list and the list shows why", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  const session = hoisted.sessions.at(-1) as WorldSession;
+  const leave = vi.spyOn(session, "leave");
+
+  hoisted.options.at(-1)!.onEvicted!("removed");
+
+  await vi.waitFor(() => expect(leave).toHaveBeenCalled());
+  expect(location.hash).toBe("#/worlds");
+  expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  expect(await screen.findByText("You were removed from this world.")).toBeTruthy();
+});
+
+test("a role change opens a new session for the same world and shows its message once that session is up", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  const old = hoisted.sessions.at(-1) as WorldSession;
+  const leave = vi.spyOn(old, "leave");
+  const opened = hoisted.sessions.length;
+
+  // The new session's Welcome is held back, so the page can redraw while it is still loading.
+  let releaseWelcome!: () => void;
+  hoisted.welcomeGate = new Promise<void>((resolve) => (releaseWelcome = resolve));
+  hoisted.options.at(-1)!.onEvicted!("role_changed");
+
+  await vi.waitFor(() => expect(hoisted.sessions.length).toBe(opened + 1));
+  expect(leave).toHaveBeenCalled();
+  expect(hoisted.sessions.at(-1)).not.toBe(old);
+  expect(location.hash).toBe("#/world/w1");
+  // The message waits for the new session's Welcome: a message shown now would run its short
+  // timer while the new session is still loading.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText("Your role changed.")).toBeNull();
+  releaseWelcome();
+  expect(await screen.findByText("Your role changed.")).toBeTruthy();
+});
+
+test.each([
+  ["a removal", (o: (typeof hoisted.options)[number]) => o.onEvicted!("removed"), "You were removed from this world."],
+  ["a refused join", (o: (typeof hoisted.options)[number]) => o.onJoinRefused!("forbidden"), "You are not a member of that world."],
+])("the notice of %s is gone once the user enters a world", async (_name, trigger, text) => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  trigger(hoisted.options.at(-1)!);
+  expect(await screen.findByText(text)).toBeTruthy();
+
+  const second = await enter("w2");
+  await vi.waitFor(() => expect(second.ctx()).toBeDefined());
+
+  expect(screen.queryByText(text)).toBeNull();
+});
+
+test("a notice with a button is gone once the world is left, because its button works only inside the world", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  notifications.push("info", "Windows can be reopened.", { label: "Reopen", run: () => {} });
+  notifications.push("warning", "Plain warning.");
+
+  first.ctx()!.leaveWorld();
+
+  expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  await vi.waitFor(() => expect(screen.queryByText("Windows can be reopened.")).toBeNull());
+  expect(screen.getByText("Plain warning.")).toBeTruthy();
+});
+
+test("signing out leaves no notice on the sign-in screen", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  vi.spyOn(api, "logout").mockResolvedValue();
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  notifications.push("warning", "A warning from MOCK_USER_A's game.");
+  expect(await screen.findByText("A warning from MOCK_USER_A's game.")).toBeTruthy();
+
+  await first.ctx()!.logout();
+
+  expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  await vi.waitFor(() => expect(screen.queryByText("A warning from MOCK_USER_A's game.")).toBeNull());
 });

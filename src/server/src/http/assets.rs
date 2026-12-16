@@ -334,6 +334,9 @@ async fn store_streamed(
         }
     }
     file.flush().await.map_err(|_| AppError::Internal)?;
+    // The form reader serves one field at a time: the file field must be gone before the next
+    // field is requested.
+    drop(field);
     // The handle must be closed before any later failure arm moves `dest` (Windows refuses to
     // move a file with an open handle).
     drop(file);
@@ -343,7 +346,15 @@ async fn store_streamed(
     // always first, so anything after it that is not this field is ignored. The read is
     // bounded (a form field naming a 4-byte enum never needs more than 64 bytes).
     let mut containers: Option<String> = None;
-    while let Ok(Some(field)) = multipart.next_field().await {
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(e) => {
+                let _ = trash.discard(dest).await;
+                return Err(AppError::BadRequest(format!("multipart error: {e}")));
+            }
+        };
         if field.name() == Some("containers") {
             let mut text = String::new();
             let mut field = field;

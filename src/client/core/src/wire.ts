@@ -60,6 +60,9 @@ export const RejectReasonSchema = z.enum([
 export const PathErrorReasonSchema = z.enum(["unreachable", "invalid", "exceeded"]);
 /** Why a pathfind failed, as the server reports it on a `path_error` frame. */
 export type WirePathErrorReason = z.infer<typeof PathErrorReasonSchema>;
+export const EvictionReasonSchema = z.enum(["role_changed", "removed"]);
+/** Why a member's connection to a world was ended by a membership change. */
+export type WireEvictionReason = z.infer<typeof EvictionReasonSchema>;
 export const WsErrorCodeSchema = z.enum([
   "world_not_found",
   "bad_message",
@@ -1332,15 +1335,20 @@ export type ServerMsg =
       truncated: boolean | null;
     }
   | {
-      /** Terminal eviction notice: the recipient's world or account is being deleted.
+      /** Eviction notice: the recipient's world is being deleted, their account is being
+       * deleted or signed out everywhere, or their membership or role in this world changed.
        * `user: null` addresses every connection in the room (world deletion); a set id
-       * addresses only that user's connections (account deletion — broadcast to every room,
-       * non-targets skip it silently). The egress loop delivers this frame, sends a
-       * protocol Close, and terminates the connection; the client must treat it as terminal
-       * (no reconnect). */
+       * addresses only that user's connections (account eviction goes to every room, a
+       * membership or role change to that world's room only; non-targets skip it silently).
+       * The egress loop delivers this frame, sends a protocol Close, and terminates the
+       * connection; the client does not reconnect that connection on its own. A client that
+       * receives `role_changed` opens a new session, which the server seats with the new role;
+       * for `removed` and for no reason it leaves the world. */
       type: "evicted";
       /** `null` = every connection in the room; set = that user only. */
       user: string | null;
+      /** Set only for a membership or role change in this world; absent for every other cause. */
+      reason?: WireEvictionReason;
     }
   | {
       /** An `audio_transport` op was refused. Addressed to the originating connection only;
@@ -1640,7 +1648,11 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     request_id: z.string(),
     reason: mergeErrorKindSchemaImpl,
   }),
-  z.object({ type: z.literal("evicted"), user: z.string().nullable() }),
+  z.object({
+    type: z.literal("evicted"),
+    user: z.string().nullable(),
+    reason: EvictionReasonSchema.optional(),
+  }),
   z.object({ type: z.literal("audio_error"), reason: z.string() }),
   z.object({
     type: z.literal("vfx"),

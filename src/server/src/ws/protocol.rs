@@ -830,6 +830,26 @@ pub enum WsErrorCode {
     Internal,
 }
 
+/// Why a member's connection to a world was ended by a membership change.
+///
+/// # Examples
+///
+/// ```
+/// use shadowcat::ws::protocol::EvictionReason;
+///
+/// let json = serde_json::to_value(EvictionReason::RoleChanged).unwrap();
+/// assert_eq!(json, serde_json::json!("role_changed"));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../types/generated/")]
+#[serde(rename_all = "snake_case")]
+pub enum EvictionReason {
+    /// The member's role in this world changed; reconnecting seats them with the new role.
+    RoleChanged,
+    /// The member was removed from this world.
+    Removed,
+}
+
 /// Why an `Intent` was rejected. Mirrors the write-path `DataError` categories
 /// the client can act on: re-auth, re-read+retry, or fix the payload.
 ///
@@ -1402,15 +1422,24 @@ pub enum ServerMsg {
         /// Player-presentable text (never internal details).
         message: String,
     },
-    /// Terminal eviction notice: the recipient's world or account is being
-    /// deleted. `user: None` addresses every connection in the room (world
-    /// deletion); `Some(id)` addresses only that user's connections (account
-    /// deletion — broadcast to every room, non-targets skip it silently). The
-    /// egress loop delivers this frame, sends a protocol Close, and terminates
-    /// the connection; the client must treat it as terminal (no reconnect).
+    /// Eviction notice: the recipient's world is being deleted, their
+    /// account is being deleted or signed out everywhere, or their membership or
+    /// role in this world changed. `user: None` addresses every connection in the
+    /// room (world deletion); `Some(id)` addresses only that user's connections
+    /// (account eviction goes to every room, a membership or role change to that
+    /// world's room only; non-targets skip it silently). The egress loop delivers
+    /// this frame, sends a protocol Close, and terminates the connection; the
+    /// client does not reconnect that connection on its own. `reason` is set only for a
+    /// membership or role change in this world; every other cause leaves it absent. A client
+    /// that receives `role_changed` opens a new session, which the server seats with the new
+    /// role; for `removed` and for no reason it leaves the world.
     Evicted {
         /// `None` = every connection in the room; `Some(id)` = that user only.
         user: Option<Uuid>,
+        /// Why a member's connection ended, when the client should say so.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        reason: Option<EvictionReason>,
     },
     /// Results for the `Search` with this `request_id`. Documents are already
     /// filtered for the recipient.

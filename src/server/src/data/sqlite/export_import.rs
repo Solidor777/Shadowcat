@@ -371,6 +371,7 @@ impl SqliteRepository {
     ///     settings: vec![],
     ///     staged_assets: vec![],
     ///     staged_siblings: vec![],
+    ///     created_asset_dir: false,
     /// };
     /// let trash = shadowcat::trash::Trash::new(
     ///     std::path::PathBuf::from("trash"),

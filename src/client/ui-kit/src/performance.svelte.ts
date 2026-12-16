@@ -1,10 +1,8 @@
-// The PerformanceController singleton and its Svelte adapter, mirroring `theme.svelte.ts`'s
-// shape exactly: a `$state`-backed controller with subscribe/snapshot reactivity, plus a
-// `createSubscriber`-backed reactive read for components. The controller never touches
+// The PerformanceController singleton, mirroring `theme.svelte.ts`'s shape: a
+// `$state`-backed controller with subscribe/snapshot reactivity. The controller never touches
 // `Storage` — the shell persists through `onChange` (`writePerformanceMirror`), per-device only:
 // never the server `ui_state`. The singleton is named `performanceController`, never
 // `performance`, so no importer shadows the ambient `Performance` global (`performance.now()`).
-import { createSubscriber } from "svelte/reactivity";
 import {
   effectiveSettings,
   type DeviceSignals,
@@ -28,8 +26,7 @@ export type PerformanceListener = () => void;
 
 /** Owns the effective performance settings, the active preset, live frame stats, and the
  * statusbar stats-readout toggle. Framework-neutral consumers use `subscribe`; Svelte consumers
- * read `current`/`preset`/`stats`/`showStats` directly (each backed by `$state`) or through the
- * module-level `activePerformance()` adapter. */
+ * read `current`/`preset`/`stats`/`showStats` directly (each backed by `$state`). */
 export class PerformanceController {
   /** Backing store for {@link PerformanceController.preset}. */
   #preset = $state<PerformancePreset>("auto");
@@ -229,15 +226,3 @@ export class PerformanceController {
 /** The app's single performance controller instance (mirrors the `theme` singleton; named
  * `performanceController` so no importer shadows the ambient `Performance` global). */
 export const performanceController = new PerformanceController();
-
-const subscribe = createSubscriber((update) => performanceController.subscribe(update));
-
-/** The resolved effective performance settings, read reactively: reading it in a rune context
- * (`$derived`, `$effect`, a component's template) re-runs on any `set`/`setPreset`/`load` change.
- * @returns The current effective `PerformanceSettings`.
- * @example activePerformance().fpsCap; // 60
- */
-export function activePerformance(): PerformanceSettings {
-  subscribe();
-  return performanceController.current;
-}

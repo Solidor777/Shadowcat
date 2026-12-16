@@ -229,6 +229,26 @@ describe("NotificationCenter progress", () => {
     expect(center.items.filter((n) => n.action?.key === "k").map((n) => n.message)).toEqual(["Active: D"]);
   });
 
+  it("clear removes every visible and queued notification and notifies once", () => {
+    const center = new NotificationCenter();
+    for (let i = 0; i < MAX_VISIBLE_NOTIFICATIONS + 2; i++) center.push("info", `n${i}`);
+    const listener = vi.fn();
+    center.subscribe(listener);
+    center.clear();
+    expect(center.items).toEqual([]);
+    center.push("info", "after");
+    expect(center.items.map((n) => n.message)).toEqual(["after"]);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("clear with nothing to remove notifies nobody", () => {
+    const center = new NotificationCenter();
+    const listener = vi.fn();
+    center.subscribe(listener);
+    center.clear();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("actions with different keys, or with no key, do not replace each other", () => {
     const center = new NotificationCenter();
     center.push("info", "One", { label: "Undo", run: () => {}, key: "a" });

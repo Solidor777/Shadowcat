@@ -18,8 +18,11 @@
    * `false` for `null`, and its reset arrow writes `null` back. The OCC pre-image is the raw stored
    * value. */
   const TOGGLES = [
+    ["markdown", "gameSettings.chat.markdown", "gameSettings.chat.markdownHint"],
+    ["html", "gameSettings.chat.html", "gameSettings.chat.htmlHint"],
     ["hyperlinks", "gameSettings.chat.hyperlinks", null],
     ["images", "gameSettings.chat.images", null],
+    ["emails", "gameSettings.chat.emails", "gameSettings.chat.emailsHint"],
     ["blind_visible_to_players", "gameSettings.chat.blindVisibleToPlayers", "gameSettings.chat.blindVisibleToPlayersHint"],
     ["blind_visible_to_actor_owner", "gameSettings.chat.blindVisibleToActorOwner", "gameSettings.chat.blindVisibleToActorOwnerHint"],
   ] as const;

@@ -21,6 +21,7 @@ vi.mock("@shadowcat/core", async (importOriginal) => {
       .fn()
       .mockResolvedValue({ id: "u-3", username: "new-player", server_role: "user" }),
     deleteUser: vi.fn().mockResolvedValue(undefined),
+    resetUserPassword: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -225,6 +226,76 @@ describe("UserManager", () => {
     await screen.findByText("root-admin");
     expect(screen.queryByText("settings.users.backupNow")).toBeNull();
     expect(screen.queryByText("settings.backups.backupNow")).toBeNull();
+  });
+});
+
+describe("UserManager password reset", () => {
+  /** A translator that appends the `username` and `message` params, so a missing or joined param shows in a label. */
+  const tu = (key: string, params?: Record<string, unknown>): string =>
+    params?.username !== undefined
+      ? `${key}:${String(params.username)}`
+      : params?.message === undefined
+        ? key
+        : `${key}:${String(params.message)}`;
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("offers Reset password on other rows only, never on your own", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1" }) });
+    const buttons = await screen.findAllByRole("button", { name: "settings.users.resetPassword" });
+    expect(buttons).toHaveLength(1);
+  });
+
+  it("opens the field in the row of the account it changes, labelled with that account", async () => {
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-0", t: tu }) });
+    const buttons = await screen.findAllByRole("button", { name: "settings.users.resetPassword" });
+    await fireEvent.click(buttons[1]);
+    const field = screen.getByLabelText("settings.users.newPasswordFor:plain-player");
+    const row = field.closest("li");
+    expect(row?.textContent).toContain("plain-player");
+    expect(row?.textContent).not.toContain("root-admin");
+  });
+
+  it("deleting an account closes its open reset field", async () => {
+    const { listUsers } = await import("@shadowcat/core");
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1", t: tu }) });
+    await fireEvent.click(await screen.findByRole("button", { name: "settings.users.resetPassword" }));
+    expect(screen.getByLabelText("settings.users.newPasswordFor:plain-player")).toBeTruthy();
+    vi.mocked(listUsers).mockResolvedValueOnce([{ id: "u-1", username: "root-admin", server_role: "admin" }]);
+    await fireEvent.click(screen.getByRole("button", { name: "settings.users.delete" }));
+    await vi.waitFor(() => expect(screen.queryByLabelText("settings.users.newPasswordFor:plain-player")).toBeNull());
+  });
+
+  it("opens one password field, saves it, then empties it and says the account must sign in again", async () => {
+    const { resetUserPassword } = await import("@shadowcat/core");
+        render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1", t: tu }) });
+    await fireEvent.click(await screen.findByRole("button", { name: "settings.users.resetPassword" }));
+    const field = screen.getByLabelText("settings.users.newPasswordFor:plain-player") as HTMLInputElement;
+    expect(field.type).toBe("password");
+    await fireEvent.input(field, { target: { value: "pw-reset-me" } });
+    await fireEvent.click(screen.getByRole("button", { name: "settings.users.savePassword" }));
+    await vi.waitFor(() => expect(vi.mocked(resetUserPassword)).toHaveBeenCalledWith("u-2", "pw-reset-me"));
+    const done = await screen.findByText("settings.users.passwordChanged:plain-player", { selector: "p" });
+    // The notice sits in the row of the account it names.
+    expect(done.closest("li")?.textContent).toContain("plain-player");
+    expect((screen.getByLabelText("settings.users.newPasswordFor:plain-player") as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows the server's rule text for a refused password and keeps the field", async () => {
+    const { resetUserPassword } = await import("@shadowcat/core");
+    vi.mocked(resetUserPassword).mockRejectedValueOnce(new Error("password must be at least 8 characters"));
+        render(UserManager, { context: setAppContextForTest({ serverRole: "admin", selfId: "u-1", t: tu }) });
+    await fireEvent.click(await screen.findByRole("button", { name: "settings.users.resetPassword" }));
+    await fireEvent.input(screen.getByLabelText("settings.users.newPasswordFor:plain-player"), { target: { value: "short" } });
+    await fireEvent.click(screen.getByRole("button", { name: "settings.users.savePassword" }));
+    const refusal = await screen.findByText("settings.users.resetError:password must be at least 8 characters", {
+      selector: "p",
+    });
+    // The refusal sits in the row of the account it belongs to.
+    expect(refusal.closest("li")?.textContent).toContain("plain-player");
+    expect((screen.getByLabelText("settings.users.newPasswordFor:plain-player") as HTMLInputElement).value).toBe("short");
   });
 });
 

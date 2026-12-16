@@ -157,7 +157,24 @@ describe("TableSheet header", () => {
     const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
     await fireEvent.change(getByTestId("table-draw-count"), { target: { value: "3" } });
     await fireEvent.click(getByTestId("table-draw"));
-    expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "general", count: 3 });
+    expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "general", count: 3, audience: { kind: "public" } });
+  });
+
+  it.each([
+    ["gm_only", { kind: "gm_only" }],
+    ["blind", { kind: "blind" }],
+  ])("draws with the %s audience when it is picked", async (value, audience) => {
+    const drawTable = vi.fn().mockResolvedValue(undefined);
+    const doc = buildTableDoc("w1", "Loot", engine(), { id: "t1" });
+    const documents = storeWith(doc, buildChannelRegistryDoc("w1", { general: { name: "General" } }));
+    const context = setAppContextForTest({
+      documents, canEdit: () => true,
+      chat: { send: () => Promise.resolve(), edit: () => Promise.resolve(), delete: () => Promise.resolve(), recalc: () => Promise.resolve(), reviseAudience: () => Promise.resolve(), drawTable },
+    });
+    const { getByTestId } = render(TableSheet, { props: { docId: "t1", systemPrefix: "/system" }, context });
+    await pickOption(getByTestId("table-audience"), { value });
+    await fireEvent.click(getByTestId("table-draw"));
+    expect(drawTable).toHaveBeenCalledWith({ tableId: "t1", channel: "general", count: 1, audience });
   });
 
   it("disables Draw and shows the no-channel notice when no channel-registry doc exists", async () => {
