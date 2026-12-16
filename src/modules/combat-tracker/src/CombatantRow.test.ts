@@ -3,10 +3,11 @@ import { tick } from "svelte";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { ContextMenuRequest } from "@shadowcat/ui-kit";
-import { DocumentStore, buildFactionRegistryDoc, buildCombatantDoc, buildChannelRegistryDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, buildConditionRegistryDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
+import { DocumentStore, buildCombatantDoc, buildActorDoc, buildEffectDoc, buildTokenDoc, type CombatantEngine, type ActorEngine, type TokenEngine, type CombatAffordances, type Resource } from "@shadowcat/core";
 import CombatantRow from "./CombatantRow.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import { rowsFor, type Row } from "./model";
+import { buildFactionRegistryDoc, buildChannelRegistryDoc, buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 afterEach(() => cleanup());
 

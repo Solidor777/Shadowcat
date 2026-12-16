@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore } from "@shadowcat/core";
 import DiceSettings from "./DiceSettings.svelte";
-import { buildDiceSettingsDoc, type DiceSettingsEngine } from "@shadowcat/core";
+import { type DiceSettingsEngine } from "@shadowcat/core";
+import { buildDiceSettingsDoc } from "@shadowcat/core/test";
 
 /** Renders the category over a dice document.
  * @returns The `set` spy.

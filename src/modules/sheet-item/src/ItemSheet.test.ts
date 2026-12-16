@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
-import { ContributionRegistry, sheetContract, DocumentStore, envelope, buildChannelRegistryDoc } from "@shadowcat/core";
+import { ContributionRegistry, sheetContract, DocumentStore, envelope } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ItemSheet from "./ItemSheet.svelte";
 import { sheetItem } from "./index";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 /** Builds an item doc on the three-band shape: `name` is pulled out onto the envelope
  * (matching `buildItemDoc`'s contract), the rest stays in the opaque `system` tree. A

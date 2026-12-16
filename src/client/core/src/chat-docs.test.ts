@@ -2,9 +2,6 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 import {
   parseMessageEngine,
-  buildChannelRegistryDoc,
-  buildDiceSettingsDoc,
-  buildChatSettingsDoc,
   isKnownSegment,
   MESSAGE_DOC_TYPE,
   dieRecordSchemaImpl,
@@ -25,7 +22,7 @@ import {
 } from "./chat-docs";
 import type { WireDocument } from "./wire";
 import { DocumentStore } from "./store";
-import { buildFactionRegistryDoc } from "./scene-docs";
+import { buildChannelRegistryDoc, buildDiceSettingsDoc, buildChatSettingsDoc, buildFactionRegistryDoc } from "./__fixtures__";
 
 // Non-vacuous schema/type guard: asserting against the unannotated `xImpl` const, not
 // `z.infer<typeof XSchema>`, is what makes a dropped union arm or a narrowed field fail this

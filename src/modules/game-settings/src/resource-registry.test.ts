@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import { i18n } from "@shadowcat/ui-kit";
-import { DocumentStore, buildResourceRegistryDoc, type Resource, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type Resource, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildResourceRegistryDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.

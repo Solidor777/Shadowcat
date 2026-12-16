@@ -3,12 +3,17 @@ import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import {
-  ContributionRegistry, DocumentStore, SETTINGS_SECTION_CONTRACT, SYSTEM_CONTRACT, buildWorldSettingsDoc,
-  type ModuleManifest, type WireDocument,
+  ContributionRegistry,
+  DocumentStore,
+  SETTINGS_SECTION_CONTRACT,
+  SYSTEM_CONTRACT,
+  type ModuleManifest,
+  type WireDocument,
 } from "@shadowcat/core";
 import { SettingsNav } from "@shadowcat/ui-kit";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 import MockSection from "./__fixtures__/MockSection.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 vi.mock("@shadowcat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/core")>();

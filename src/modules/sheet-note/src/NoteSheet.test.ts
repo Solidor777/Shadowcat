@@ -5,7 +5,6 @@ import {
   AssetResolver,
   DocumentStore,
   buildNoteDoc,
-  buildChannelRegistryDoc,
   resolveCaps,
   canWritePath,
   type WireDocument,
@@ -13,6 +12,7 @@ import {
 import { plural } from "@shadowcat/ui-kit";
 import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
 import NoteSheet from "./NoteSheet.svelte";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 const SELF = "u-self";
 

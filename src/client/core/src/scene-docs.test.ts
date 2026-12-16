@@ -1,27 +1,54 @@
 import { test, expect, describe, it } from "vitest";
-import { buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, setNameHidden, buildFactionRegistryDoc, buildConditionRegistryDoc, buildItemDoc, ITEM_DOC_TYPE, deterministicId, type TokenEngine, type ActorEngine, type Faction, type Condition, type SceneEngine, type SceneDimensions, type TokenVisual, type FaceVisual, type AnimatedSource } from "./scene-docs";
+import { buildSceneDoc, buildTokenDoc, buildActorDoc, buildTokenFromActor, setNameHidden, buildItemDoc, ITEM_DOC_TYPE, deterministicId, type TokenEngine, type ActorEngine, type Faction, type Condition, type SceneEngine, type SceneDimensions, type TokenVisual, type FaceVisual, type AnimatedSource } from "./scene-docs";
 import {
-  buildWorldSettingsDoc, resolveSessionPause, sessionFreezes, resolveSceneSettings, resolveViewedScene, queryScenesInCreationOrder, DEFAULT_WORLD_SETTINGS, DEFAULT_SCENE_BOUNDS, MAX_SCENE_PADDING_CELLS, boundsForPicture, boundsEditForPicture, drawnPictureBounds,
-  type WireDocument, type WorldSettingsEngine,
+  resolveSessionPause,
+  sessionFreezes,
+  resolveSceneSettings,
+  resolveViewedScene,
+  queryScenesInCreationOrder,
+  DEFAULT_WORLD_SETTINGS,
+  DEFAULT_SCENE_BOUNDS,
+  MAX_SCENE_PADDING_CELLS,
+  boundsForPicture,
+  boundsEditForPicture,
+  drawnPictureBounds,
+  type WireDocument,
+  type WorldSettingsEngine,
 } from "./scene-docs";
-import { buildLightGradationDoc, resolveGradation, DEFAULT_GRADATION, buildVisionModesDoc, resolveVisionModes, SEED_VISION_MODES, buildLightDoc, type LightEngine } from "./scene-docs";
+import { resolveGradation, DEFAULT_GRADATION, resolveVisionModes, SEED_VISION_MODES, buildLightDoc, type LightEngine } from "./scene-docs";
 import { buildRegionDoc, setRegionVisibility, type RegionEngine, type AmbientLightMode, type AmbientLightOverride } from "./scene-docs";
 import {
-  buildCombatDoc, buildCombatantDoc, buildResourceRegistryDoc, buildEffectDoc, buildCombatHistoryDoc,
-  COMBAT_DOC_TYPE, COMBATANT_DOC_TYPE, RESOURCE_REGISTRY_DOC_TYPE, EFFECT_DOC_TYPE, COMBAT_HISTORY_DOC_TYPE,
-  newCombatEngine, ENGINE_COMBAT_DEFAULTS,
-  type CombatEngine, type CombatantEngine, type ResourceRegistryEngine, type Resource, type EffectEngine, type EffectOrigin,
+  buildCombatDoc,
+  buildCombatantDoc,
+  buildEffectDoc,
+  COMBAT_DOC_TYPE,
+  COMBATANT_DOC_TYPE,
+  RESOURCE_REGISTRY_DOC_TYPE,
+  EFFECT_DOC_TYPE,
+  COMBAT_HISTORY_DOC_TYPE,
+  newCombatEngine,
+  ENGINE_COMBAT_DEFAULTS,
+  type CombatEngine,
+  type CombatantEngine,
+  type ResourceRegistryEngine,
+  type Resource,
+  type EffectEngine,
+  type EffectOrigin,
 } from "./scene-docs";
 import { readFileSync } from "node:fs";
 import {
-  buildSystemDefaultsDoc, resolveSettingProvenance,
-  type SystemDefaultsEngine, type CombatDefaults, type SettingPath, type SettingSource,
+  resolveSettingProvenance,
+  type SystemDefaultsEngine,
+  type CombatDefaults,
+  type SettingPath,
+  type SettingSource,
 } from "./scene-docs";
 import { DocumentStore } from "./store";
 import { resolveTokenActor, resolveTokenBox } from "./actor";
 import { EMPTY_FOOTPRINTS, type FootprintLookup } from "./footprints";
 import { AUTHOR_CAPS, grantAuthor, envelope, isDoorWall } from "./scene-docs";
 import type { DoorState } from "@shadowcat/types";
+import { buildFactionRegistryDoc, buildConditionRegistryDoc, buildWorldSettingsDoc, buildLightGradationDoc, buildVisionModesDoc, buildResourceRegistryDoc, buildCombatHistoryDoc, buildSystemDefaultsDoc } from "./__fixtures__";
 
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();

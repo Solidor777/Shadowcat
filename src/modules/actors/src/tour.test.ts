@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/svelte";
-import { ContributionRegistry, DocumentStore, TOUR_CONTRACT, buildActorDoc, buildConditionRegistryDoc, buildTokenFromActor, type WireDocument } from "@shadowcat/core";
+import { ContributionRegistry, DocumentStore, TOUR_CONTRACT, buildActorDoc, buildTokenFromActor, type WireDocument } from "@shadowcat/core";
 import { TokenSelection, findTourAnchor, t } from "@shadowcat/ui-kit";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ActorsPanel from "./ActorsPanel.svelte";
 import TokenQuickEdit from "./TokenQuickEdit.svelte";
 import { actors } from "./index";
 import { actorsTour } from "./tour";
+import { buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 // The panel's emission editor lists assets on mount; jsdom has no server to answer.
 vi.mock("@shadowcat/core", async (importOriginal) => {

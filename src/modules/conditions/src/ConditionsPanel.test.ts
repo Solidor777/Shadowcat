@@ -3,8 +3,9 @@ import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { TokenSelection } from "@shadowcat/ui-kit";
-import { DocumentStore, buildActorDoc, buildTokenFromActor, buildConditionRegistryDoc, type WireDocument, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildTokenFromActor, type WireDocument, type WireOperation } from "@shadowcat/core";
 import ConditionsPanel from "./ConditionsPanel.svelte";
+import { buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 const cmd = (ops: WireOperation[]) => ({ seq: 1, world_id: "w1", author: "a", ts: 0, ops });
 function storeWith(...docs: WireDocument[]): DocumentStore {

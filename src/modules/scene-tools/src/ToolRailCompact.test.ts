@@ -1,8 +1,9 @@
 import { test, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
-import { DocumentStore, buildWorldSettingsDoc } from "@shadowcat/core";
+import { DocumentStore } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import ToolRail from "./ToolRail.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // `sizeClass()` reads `matchMedia` once at module load, so the compact stub must exist first.
 vi.hoisted(() => {

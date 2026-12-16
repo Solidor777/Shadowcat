@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/svelte";
-import { DocumentStore, buildTableDoc, buildTableFolderDoc, buildChannelRegistryDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
+import { DocumentStore, buildTableDoc, buildTableFolderDoc, type WireDocument, type WireSearchHit } from "@shadowcat/core";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import TablesPanel from "./TablesPanel.svelte";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 const SELF = "u-self";
 

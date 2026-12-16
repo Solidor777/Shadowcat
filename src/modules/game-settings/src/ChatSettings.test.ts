@@ -4,7 +4,8 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore } from "@shadowcat/core";
 import ChatSettings from "./ChatSettings.svelte";
 import { en } from "../../../client/ui-kit/src/locales/en";
-import { buildChatSettingsDoc, type ChatSettingsEngine } from "@shadowcat/core";
+import { type ChatSettingsEngine } from "@shadowcat/core";
+import { buildChatSettingsDoc } from "@shadowcat/core/test";
 
 /** Renders the category over a chat document.
  * @returns The `set` spy.

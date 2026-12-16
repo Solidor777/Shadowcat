@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, type WorldSettingsEngine } from "@shadowcat/core";
+import { DocumentStore, type WorldSettingsEngine } from "@shadowcat/core";
 import AudioSettings from "./AudioSettings.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 /** Renders the category over a world-settings document.
  * @returns The `setAudio` spy.

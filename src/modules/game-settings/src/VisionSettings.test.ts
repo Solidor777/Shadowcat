@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildVisionModesDoc, buildWorldSettingsDoc, resolveSettingProvenance, type SettingPath, type WorldSettingsEngine } from "@shadowcat/core";
+import { DocumentStore, resolveSettingProvenance, type SettingPath, type WorldSettingsEngine } from "@shadowcat/core";
 import VisionSettings from "./VisionSettings.svelte";
+import { buildVisionModesDoc, buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 /** Renders the category over a world with no authored leaves.
  * @returns The seeded store's world-settings document.

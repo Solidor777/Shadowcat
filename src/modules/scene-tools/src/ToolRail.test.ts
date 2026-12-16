@@ -3,11 +3,12 @@ import { test, expect, vi, afterEach } from "vitest";
 import type { SceneTool } from "@shadowcat/render";
 import { SceneInteractionBridge, PanelsBridge, type AppContext, TokenSelection, SnapModePreference, ShareRulerPreference } from "@shadowcat/ui-kit";
 import { fakeSceneHost, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, silentLogger, buildWorldSettingsDoc, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, silentLogger, buildSceneDoc, buildTokenDoc, buildRegionDoc, ContributionRegistry, SCENE_TOOL_CONTRACT, type WireOperation } from "@shadowcat/core";
 import ToolRail from "./ToolRail.svelte";
 import toolRailSource from "./ToolRail.svelte?raw";
 import { captureScene, sceneStore } from "./__fixtures__/railStores";
 import { toolLabelsPreference } from "./toolLabels.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 test("a GM sees tool buttons; selecting toggles the active tool on the scene", async () => {
   const { scene, tools } = captureScene();

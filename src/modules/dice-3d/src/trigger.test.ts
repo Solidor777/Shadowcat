@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { DocumentStore, buildChannelRegistryDoc, type RollOutcome, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type RollOutcome, type WireDocument } from "@shadowcat/core";
 import {
   createTriggerState,
   seedFromSnapshot,
@@ -13,6 +13,7 @@ import {
   MAX_DICE_PER_ROLL,
   type RollPlay,
 } from "./trigger";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 function outcome(recordCount = 1): RollOutcome {
   return {

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { tick } from "svelte";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildFactionRegistryDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import FactionsPanel from "./FactionsPanel.svelte";
+import { buildFactionRegistryDoc } from "@shadowcat/core/test";
 
 function gmStoreWith(...docs: WireDocument[]) {
   const s = new DocumentStore();

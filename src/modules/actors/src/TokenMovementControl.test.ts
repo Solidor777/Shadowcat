@@ -4,7 +4,6 @@ import { setAppContextForTest, pickOption, selectedLabel } from "@shadowcat/ui-k
 import {
   DocumentStore,
   buildActorDoc,
-  buildFactionRegistryDoc,
   buildTokenDoc,
   buildTokenFromActor,
   type TokenEngine,
@@ -12,6 +11,7 @@ import {
   type WireOperation,
 } from "@shadowcat/core";
 import TokenMovementControl from "./TokenMovementControl.svelte";
+import { buildFactionRegistryDoc } from "@shadowcat/core/test";
 
 const actorEngine = {
   displayName: "G", visual: { kind: "image" as const, asset: "a1" }, size: { w: 1, h: 1 },

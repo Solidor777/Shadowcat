@@ -2,8 +2,9 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { TokenSelection, DialogHost, SpeakAsToken } from "@shadowcat/ui-kit";
-import { DocumentStore, buildActorDoc, buildConditionRegistryDoc, buildTokenFromActor, buildWorldSettingsDoc, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildTokenFromActor, type WireDocument, type WorldSettingsEngine } from "@shadowcat/core";
 import TokenInspectorSection from "./TokenInspectorSection.svelte";
+import { buildConditionRegistryDoc, buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // EmissionEditor-backed controls fetch the asset list; keep jsdom off the network.
 vi.mock("@shadowcat/core", async (importOriginal) => {

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/svelte";
 import { setAppContextForTest, readOptions } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildSceneDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, buildSceneDoc, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
 import enSource from "../../../client/ui-kit/src/locales/en.ts?raw";
 import { en } from "../../../client/ui-kit/src/locales/en";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The dice-sound picker lists assets in an effect, which would hit the network in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {

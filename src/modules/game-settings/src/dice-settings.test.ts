@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption, readOptions } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildDiceSettingsDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildDiceSettingsDoc } from "@shadowcat/core/test";
 
 vi.mock("@shadowcat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/core")>();

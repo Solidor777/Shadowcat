@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The panel's dice-sound picker fetches the asset list in an effect; jsdom has no server for it.
 vi.mock("@shadowcat/core", async (importOriginal) => {

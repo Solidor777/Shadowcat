@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, type WireDocument } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: GameSettingsPanel's dice-sound-picker $effect calls listAssets
 // unconditionally on mount, which hits /api/... in jsdom (EmissionEditor.test.ts precedent).

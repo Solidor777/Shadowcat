@@ -6,13 +6,7 @@ import {
   ContributionRegistry,
   DocumentStore,
   SETTINGS_SECTION_CONTRACT,
-  buildChatSettingsDoc,
-  buildDiceSettingsDoc,
-  buildLightGradationDoc,
-  buildResourceRegistryDoc,
   buildSceneDoc,
-  buildVisionModesDoc,
-  buildWorldSettingsDoc,
   envelope,
   type ChatSettingsEngine,
   type ModuleManifest,
@@ -22,6 +16,7 @@ import {
 import { createWorldSettingsTransfer } from "./worldSettingsTransfer";
 import MockSection from "./__fixtures__/MockSection.svelte";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildChatSettingsDoc, buildDiceSettingsDoc, buildLightGradationDoc, buildResourceRegistryDoc, buildVisionModesDoc, buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The panel's dice-sound picker lists assets in an effect, which would hit the network in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {

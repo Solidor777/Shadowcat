@@ -6,18 +6,14 @@ import {
   DocumentStore,
   ContributionRegistry,
   VISION_TREATMENT_CONTRACT,
-  buildLightGradationDoc,
-  buildVisionModesDoc,
-  buildWorldSettingsDoc,
   buildSceneDoc,
-  buildDiceSettingsDoc,
-  buildChatSettingsDoc,
   type LightGradationEngine,
   type VisionModesEngine,
   type WireDocument,
   type WireOperation,
 } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildLightGradationDoc, buildVisionModesDoc, buildWorldSettingsDoc, buildDiceSettingsDoc, buildChatSettingsDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: the panel's dice-sound picker calls listAssets in an $effect
 // which hits /api/... in jsdom.

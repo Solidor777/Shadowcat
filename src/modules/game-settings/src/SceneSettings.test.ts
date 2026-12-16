@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest, pickOption } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildSceneDoc, buildWorldSettingsDoc, listAssets, boundsForPicture, type SceneEngine } from "@shadowcat/core";
+import { DocumentStore, buildSceneDoc, listAssets, boundsForPicture, type SceneEngine } from "@shadowcat/core";
 import { SceneInteractionBridge } from "@shadowcat/ui-kit";
 import SceneSettings from "./SceneSettings.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The grid edits read the background picture's pixel size from the asset list.
 vi.mock("@shadowcat/core", async (importOriginal) => {

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { OptimisticClient } from "./optimistic";
 import { WsClient } from "./ws-client";
 import { MockServer } from "./mock-server";
-import { buildFactionRegistryDoc, deterministicId } from "./scene-docs";
+import { deterministicId } from "./scene-docs";
 import type { ClientMsg, WireDocument, WireOperation } from "./wire";
+import { buildFactionRegistryDoc } from "./__fixtures__";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 

@@ -5,13 +5,13 @@ import { TokenSelection } from "@shadowcat/ui-kit";
 import {
   DocumentStore,
   buildActorDoc,
-  buildConditionRegistryDoc,
   buildTokenFromActor,
   parseBars,
   type BarAttribute,
   type WireDocument,
 } from "@shadowcat/core";
 import TokenQuickEdit from "./TokenQuickEdit.svelte";
+import { buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 const leafBar: BarAttribute = { label: "HP", current: "hp.value", max: "hp.max", color: "#cc2222", mode: "always" };
 const computedBar: BarAttribute = { label: "Temp", current: "hp.value + 2", max: 10, color: "#2222cc", mode: "always" };

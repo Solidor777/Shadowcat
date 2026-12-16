@@ -3,7 +3,7 @@ import { DocumentStore } from "./store";
 import { HookBus } from "./hooks";
 import { silentLogger } from "./logger";
 import type { WireDocument, WireCommand, WireOperation, WireFieldChange } from "./wire";
-import { buildCombatDoc, buildCombatantDoc, buildCombatHistoryDoc, envelope } from "./scene-docs";
+import { buildCombatDoc, buildCombatantDoc, envelope } from "./scene-docs";
 import type { CombatEngine, CombatantEngine, CombatHistoryEngine, TurnRecord } from "./scene-docs";
 import {
   deriveCombatHookEvents,
@@ -12,6 +12,7 @@ import {
   CombatHookEmitter,
   type CombatHookEvent,
 } from "./combat-hooks";
+import { buildCombatHistoryDoc } from "./__fixtures__";
 
 const WORLD = "world-1";
 

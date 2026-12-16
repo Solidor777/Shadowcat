@@ -2,11 +2,12 @@ import { test, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { promptDialog, ICONS, t, type PromptOptions } from "@shadowcat/ui-kit";
-import { DocumentStore, buildWorldSettingsDoc, type KeybindingOptions, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, type KeybindingOptions, type WireOperation } from "@shadowcat/core";
 import TopBar from "./TopBar.svelte";
 import SessionPauseBanner from "./SessionPauseBanner.svelte";
 import { topBar } from "./index";
 import { ContributionRegistry, STAGE_OVERLAY_CONTRACT } from "@shadowcat/core";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The prompt is a shared modal host that needs a mounted DialogHost; the test drives the answer.
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => ({

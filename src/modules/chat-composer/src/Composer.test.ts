@@ -3,12 +3,13 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/sv
 import { pickOption, readOptions, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import type { AppContext } from "@shadowcat/ui-kit";
 import { SpeakAsToken, TokenSelection } from "@shadowcat/ui-kit";
-import { DocumentStore, buildActorDoc, buildChatSettingsDoc, buildSceneDoc, buildTokenDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildSceneDoc, buildTokenDoc, MAX_MESSAGE_CHARS, pushChatHistory, type WireAudience, type WireCommand, type WireDocument, type ChatComposerSendPayload } from "@shadowcat/core";
 import type { WorldRole } from "@shadowcat/types";
 import Composer from "./Composer.svelte";
 import composerSource from "./Composer.svelte?raw";
 import { COMPOSER_COMPACT_MAX_HEIGHT_PX, COMPOSER_COMPACT_MAX_PX, COMPOSER_HORIZONTAL_MIN_PX, composerLayoutPreference } from "./layout.svelte";
 import { emoteOverTokenPreference } from "./emotePreference.svelte";
+import { buildChatSettingsDoc } from "@shadowcat/core/test";
 
 /** The size callback of the stubbed `ResizeObserver` the composer registered, or `null` before one exists. */
 let reportSize: ((width: number) => void) | null = null;

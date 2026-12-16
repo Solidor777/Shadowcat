@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/svelte";
-import { DocumentStore, buildActorDoc, buildTokenFromActor, buildConditionRegistryDoc, type WireDocument, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildTokenFromActor, type WireDocument, type WireOperation } from "@shadowcat/core";
 import ConditionTogglePalette from "./ConditionTogglePalette.svelte";
 import { TokenSelection } from "./tokenSelection.svelte";
 import { setAppContextForTest } from "./__fixtures__/appContextTest";
+import { buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();

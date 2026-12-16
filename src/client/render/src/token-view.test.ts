@@ -1,8 +1,9 @@
 import { test, expect, describe, it, vi } from "vitest";
-import { DocumentStore, AssetResolver, buildActorDoc, buildTokenFromActor, buildFactionRegistryDoc, buildConditionRegistryDoc, buildSceneDoc, buildTokenDoc, EMPTY_FOOTPRINTS } from "@shadowcat/core";
+import { DocumentStore, AssetResolver, buildActorDoc, buildTokenFromActor, buildSceneDoc, buildTokenDoc, EMPTY_FOOTPRINTS } from "@shadowcat/core";
 import { MockBackend, TokenView } from "./index";
 import type { WireDocument, WireOperation, FootprintLookup, TokenVisual, TokenEngine, ActorEngine } from "@shadowcat/core";
 import type { TokenNodeSpec } from "./types";
+import { buildFactionRegistryDoc, buildConditionRegistryDoc } from "@shadowcat/core/test";
 
 function tokenDoc(id: string, x: number, y: number, asset: string): WireDocument {
   return {

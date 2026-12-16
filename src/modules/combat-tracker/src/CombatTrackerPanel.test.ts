@@ -3,10 +3,11 @@ import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
 import { confirmDialog, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type WireDocument, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
+import { DocumentStore, buildActorDoc, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type WireDocument, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
 import { TurnBadge } from "./turnBadge";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();

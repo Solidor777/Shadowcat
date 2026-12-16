@@ -11,13 +11,13 @@ import {
   buildSceneEntityDoc,
   buildTableDoc,
   buildTokenFromActor,
-  buildWorldSettingsDoc,
 } from "@shadowcat/core";
 import type { ActorEngine, WireDocument } from "@shadowcat/core";
 import { E2E_SERVER_ENV } from "../server-process";
 import { buildSilentWav } from "../wav";
 import { GRID_PX, KEEP_WALLS, MAP_HEIGHT, MAP_WIDTH, syntheticMapPng, syntheticTokenPng } from "./synthetic-art";
 import type { Credentials } from "./steps";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 /** The accounts the seeded world holds: the GM is a server admin (the host GM), both players are plain users. */
 export const SEED_ACCOUNTS: {

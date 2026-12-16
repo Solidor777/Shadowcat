@@ -634,32 +634,6 @@ export function buildSceneDoc(worldId: string, engine: Partial<SceneEngine> = {}
   return envelope(worldId, "scene", null, {}, id, full, null);
 }
 
-/** A top-level (world-scoped, parentless) world-settings config document.
- * The engine body is an `Option`-lifted OVERLAY: the empty default authors no
- * leaf, and every absent leaf falls through the resolution chain
- * (system-defaults, then the engine literals `DEFAULT_WORLD_SETTINGS`
- * mirrors). Single-field edits patch leaves in place via set_pointer.
- * @param worldId The owning world's id.
- * @param engine The `WorldSettingsEngine` overlay; defaults to the empty
- * overlay when omitted.
- * @param id An explicit id, or `undefined` to generate one.
- * @returns A `WireDocument` with `doc_type: "world-settings"`.
- * @example
- * ```ts
- * import { buildWorldSettingsDoc } from "@shadowcat/core";
- *
- * const settings = buildWorldSettingsDoc("world-1");
- * settings.doc_type; // "world-settings"
- * ```
- */
-export function buildWorldSettingsDoc(
-  worldId: string,
-  engine: WorldSettingsEngine = {},
-  id?: string,
-): WireDocument {
-  return envelope(worldId, "world-settings", null, {}, id, engine, null);
-}
-
 /** Fail-closed bounds resolve: a present-but-malformed bounds (non-finite or ≤ 0 on either
  * axis) falls back to the finite default rather than yielding a degenerate navmesh rectangle.
  * Internal helper — not exported from the package.
@@ -1174,48 +1148,6 @@ export function buildTokenDoc(worldId: string, sceneId: string, engine: TokenEng
   return envelope(worldId, "token", sceneId, {}, id, engine, null);
 }
 
-/** A top-level (world-scoped, parentless) faction-registry document.
- * `doc_type: "faction-registry"` is engine-defined.
- * @param worldId The owning world's id.
- * @param factions The id-keyed faction map.
- * @param id An explicit id, or `undefined` to generate one; use `deterministicId` for a
- * singleton seed so racing GMs converge on one id.
- * @returns A `WireDocument` with `doc_type: "faction-registry"`.
- * @example
- * ```ts
- * import { buildFactionRegistryDoc } from "@shadowcat/core";
- *
- * const doc = buildFactionRegistryDoc("world-1", {
- *   goblins: { name: "Goblins", color: "#00ff00", stance: "hostile", movement: [] },
- * });
- * doc.doc_type; // "faction-registry"
- * ```
- */
-export function buildFactionRegistryDoc(worldId: string, factions: Record<string, Faction>, id?: string): WireDocument {
-  return envelope(worldId, "faction-registry", null, {}, id, { factions } satisfies FactionRegistryEngine, null);
-}
-
-/** A top-level (world-scoped, parentless) condition-registry document.
- * `doc_type: "condition-registry"` is engine-defined.
- * @param worldId The owning world's id.
- * @param conditions The id-keyed condition map.
- * @param id An explicit id, or `undefined` to generate one; use `deterministicId` for a
- * singleton seed so racing GMs converge on one id.
- * @returns A `WireDocument` with `doc_type: "condition-registry"`.
- * @example
- * ```ts
- * import { buildConditionRegistryDoc } from "@shadowcat/core";
- *
- * const doc = buildConditionRegistryDoc("world-1", {
- *   prone: { name: "Prone", icon: "🔻", overlay: false },
- * });
- * doc.doc_type; // "condition-registry"
- * ```
- */
-export function buildConditionRegistryDoc(worldId: string, conditions: Record<string, Condition>, id?: string): WireDocument {
-  return envelope(worldId, "condition-registry", null, {}, id, { conditions } satisfies ConditionRegistryEngine, null);
-}
-
 /** A generic scene-entity document (wall/drawing/template/…) parented to `sceneId`; every
  * doc_type this builder is used for (`wall`, `drawing`, `template` — see the call sites in
  * `makeWallTool`, `makeDrawTool`, and `makeTemplateTool`) is engine-defined, so the caller's shape
@@ -1259,26 +1191,6 @@ export const DEFAULT_GRADATION: LightGradationEngine = deepFreeze({
   ],
 });
 
-/** A top-level (world-scoped, parentless) light-gradation config document.
- * Default param is a fresh deep clone — the returned doc's `.engine` must not alias
- * DEFAULT_GRADATION (value-independence-at-construction invariant).
- * @param worldId The owning world's id.
- * @param engine The full `LightGradationEngine`; defaults to a deep clone of
- * `DEFAULT_GRADATION` when omitted.
- * @param id An explicit id, or `undefined` to generate one.
- * @returns A `WireDocument` with `doc_type: "light-gradation"`.
- * @example
- * ```ts
- * import { buildLightGradationDoc } from "@shadowcat/core";
- *
- * const doc = buildLightGradationDoc("world-1");
- * doc.doc_type; // "light-gradation"
- * ```
- */
-export function buildLightGradationDoc(worldId: string, engine: LightGradationEngine = structuredClone(DEFAULT_GRADATION), id?: string): WireDocument {
-  return envelope(worldId, "light-gradation", null, {}, id, engine, null);
-}
-
 /** Returns bands sorted brightest-first (descending `minIllumination`) so a consumer
  * can walk the array and pick the first band whose floor a cell's illumination meets.
  * Fail-closed: absent or malformed doc falls back to DEFAULT_GRADATION; never throws.
@@ -1311,26 +1223,6 @@ export const SEED_VISION_MODES: Record<string, VisionMode> = deepFreeze({
   darkvision: { id: "darkvision", name: "Darkvision", illuminationFloor: "dark", defaultRange: 12, perceives: "terrain", requiresLos: true, renderHint: { kind: "desaturate" } },
   tremorsense: { id: "tremorsense", name: "Tremorsense", illuminationFloor: "dark", defaultRange: 12, perceives: "creatures", requiresLos: false, renderHint: null },
 });
-
-/** A top-level (world-scoped, parentless) vision-modes config document.
- * Default param is a fresh deep clone — the returned doc's `.engine.modes` must not alias
- * SEED_VISION_MODES (value-independence-at-construction invariant).
- * @param worldId The owning world's id.
- * @param engine The full `VisionModesEngine`; defaults to a deep clone of the `modes` map
- * built from `SEED_VISION_MODES` when omitted.
- * @param id An explicit id, or `undefined` to generate one.
- * @returns A `WireDocument` with `doc_type: "vision-modes"`.
- * @example
- * ```ts
- * import { buildVisionModesDoc } from "@shadowcat/core";
- *
- * const doc = buildVisionModesDoc("world-1");
- * doc.doc_type; // "vision-modes"
- * ```
- */
-export function buildVisionModesDoc(worldId: string, engine: VisionModesEngine = { modes: structuredClone(SEED_VISION_MODES) }, id?: string): WireDocument {
-  return envelope(worldId, "vision-modes", null, {}, id, engine, null);
-}
 
 /** Returns the effective vision-mode map.
  * Fail-closed: absent or malformed doc falls back to SEED_VISION_MODES; never throws.
@@ -2024,27 +1916,6 @@ export function buildCombatantGroupDoc(worldId: string, combatId: string, name: 
   return envelope(worldId, COMBATANT_GROUP_DOC_TYPE, combatId, {}, id, engine, null);
 }
 
-/** A top-level (world-scoped, parentless) resource-registry document.
- * @param worldId The owning world's id.
- * @param resources The id-keyed resource map.
- * @param id An explicit id, or `undefined` to generate one; use `deterministicId` for a
- * singleton seed so racing GMs converge on one id.
- * @returns A `WireDocument` with `doc_type: "resource-registry"`.
- * @example
- * ```ts
- * import { buildResourceRegistryDoc } from "@shadowcat/core";
- *
- * const doc = buildResourceRegistryDoc("world-1", {
- *   actions: { name: "Actions", order: 1, binding: { kind: "tracked", max: 1,
- *     recover: { turn_start: 1, turn_end: 0, round_start: 0, round_end: 0 } } },
- * });
- * doc.doc_type; // "resource-registry"
- * ```
- */
-export function buildResourceRegistryDoc(worldId: string, resources: Record<string, Resource>, id?: string): WireDocument {
-  return envelope(worldId, RESOURCE_REGISTRY_DOC_TYPE, null, {}, id, { resources } satisfies ResourceRegistryEngine, null);
-}
-
 /** An effect document: engine band (activation, transfer, clock-bound duration) plus the
  * system's opaque body (modifiers). Parentless; embed it under an actor or item via the
  * `embedded.effect` collection when it should apply to a host.
@@ -2065,50 +1936,7 @@ export function buildEffectDoc(worldId: string, engine: EffectEngine, system: un
   return envelope(worldId, EFFECT_DOC_TYPE, null, system, id, engine, name);
 }
 
-/** A `combat-history` document parented to `combatId`, holding the empty turn-snapshot log.
- * GM-only (`permissions.default: "none"`): the log is server-side bookkeeping for restore, never
- * a player-readable view.
- * @param worldId The owning world's id.
- * @param combatId The parent combat document's id.
- * @param id An explicit id, or `undefined` to generate one.
- * @returns A `WireDocument` with `doc_type: "combat-history"` and `parent_id: combatId`.
- * @example
- * ```ts
- * import { buildCombatHistoryDoc } from "@shadowcat/core";
- *
- * const doc = buildCombatHistoryDoc("world-1", "combat-1");
- * doc.doc_type; // "combat-history"
- * doc.permissions.default; // "none"
- * ```
- */
-export function buildCombatHistoryDoc(worldId: string, combatId: string, id?: string): WireDocument {
-  const doc = envelope(worldId, COMBAT_HISTORY_DOC_TYPE, combatId, {}, id, { records: [], cursor: 0, dropped: 0 } satisfies CombatHistoryEngine, null);
-  doc.permissions = { ...doc.permissions, default: "none" };
-  return doc;
-}
-
 // --- System-defaults document ---
-
-/**
- * Build a `system-defaults` document, for test fixtures and previews. The
- * LIVE singleton is server-written from the installed system package's
- * manifest declaration (the world-config seed path); no client origin may
- * author it.
- * @param worldId Owning world.
- * @param engine The overlay body (every leaf optional).
- * @param id Explicit id — pass `deterministicId(worldId, SYSTEM_DEFAULTS_DOC_TYPE)` for the
- * singleton.
- * @returns A `WireDocument` with `doc_type: "system-defaults"`.
- * @example
- * ```ts
- * import { buildSystemDefaultsDoc } from "@shadowcat/core";
- *
- * buildSystemDefaultsDoc("world-1", { scene: { fog: false } }).doc_type; // "system-defaults"
- * ```
- */
-export function buildSystemDefaultsDoc(worldId: string, engine: SystemDefaultsEngine, id?: string): WireDocument {
-  return envelope(worldId, SYSTEM_DEFAULTS_DOC_TYPE, null, {}, id, engine, null);
-}
 
 // --- Per-setting provenance ---
 

@@ -2,10 +2,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { confirmDialog } from "@shadowcat/ui-kit";
-import { DocumentStore, buildCombatDoc, newCombatEngine, buildChannelRegistryDoc, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, buildCombatDoc, newCombatEngine, type WireDocument } from "@shadowcat/core";
 import CombatHeader from "./CombatHeader.svelte";
 import { fakeCombatApi } from "./__fixtures__/fakeCombatApi";
 import type { Row } from "./model";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 vi.mock("@shadowcat/ui-kit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shadowcat/ui-kit")>();

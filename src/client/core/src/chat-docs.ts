@@ -14,7 +14,6 @@ import {
   type WireAudience,
   type WireDocument,
 } from "./wire";
-import { envelope } from "./scene-docs";
 import type { ReadableDocuments } from "./store";
 import type { ChannelRegistryEngine, ChatSettingsEngine, DiceSettingsEngine } from "@shadowcat/types";
 export type { ChannelRegistryEngine, ChatSettingsEngine, DiceSettingsEngine };
@@ -830,28 +829,6 @@ export function parseMessageEngine(doc: WireDocument): ChatMessageEngine | null 
   return r.success ? r.data : null;
 }
 
-/** Singleton config doc (doc_type "channel-registry"): id→channel MAP, so
- * add/rename/remove are single-key field Updates (set_pointer cannot grow arrays).
- * `doc_type: "channel-registry"` is engine-defined — the map lands in `engine`.
- * @param worldId The owning world's id.
- * @param channels The channel-id → `Channel` map.
- * @param id Optional explicit document id; a fresh uuid is generated when omitted.
- * @returns The unsaved `WireDocument`, ready to `Create`.
- * @example
- * ```ts
- * import { buildChannelRegistryDoc } from "@shadowcat/core";
- *
- * buildChannelRegistryDoc("00000000-0000-0000-0000-000000000001", { general: { name: "General" } });
- * ```
- */
-export function buildChannelRegistryDoc(
-  worldId: string,
-  channels: ChannelRegistryEngine["channels"],
-  id?: string,
-): WireDocument {
-  return envelope(worldId, CHANNEL_REGISTRY_DOC_TYPE, null, {}, id, { channels } satisfies ChannelRegistryEngine, null);
-}
-
 /** Shape of `ChannelRegistryEngine`'s `channels` field, narrowed for `firstChannel`. */
 type ChannelRegistryShape = {
   /** The registered channel keys, in map insertion order. */
@@ -886,27 +863,6 @@ export function firstChannel(documents: ReadableDocuments): string | null {
  * channel absent from the map resolves against the world-default `mode`/`direction` above it. */
 export const DICE_SETTINGS_DOC_TYPE = "dice-settings";
 
-/** Builds the singleton per-world `dice-settings` config document.
- * @param worldId The owning world's id.
- * @param engine The dice-settings body (world-default mode + win direction, plus any
- * per-channel overrides).
- * @param id Optional explicit document id; a fresh uuid is generated when omitted.
- * @returns The unsaved `WireDocument`, ready to `Create`.
- * @example
- * ```ts
- * import { buildDiceSettingsDoc } from "@shadowcat/core";
- *
- * buildDiceSettingsDoc("00000000-0000-0000-0000-000000000001", { mode: "total", direction: "high_wins", channel_overrides: {} });
- * ```
- */
-export function buildDiceSettingsDoc(
-  worldId: string,
-  engine: DiceSettingsEngine,
-  id?: string,
-): WireDocument {
-  return envelope(worldId, DICE_SETTINGS_DOC_TYPE, null, {}, id, engine satisfies DiceSettingsEngine, null);
-}
-
 /** Doc_type for the single per-world chat-settings config `Document`
  * (server: `chat::settings::CHAT_SETTINGS_DOC_TYPE`). `doc_type: "chat-settings"` is
  * engine-defined — the body lands in `engine`, `ChatSettingsEngine` mirrors
@@ -919,31 +875,3 @@ export function buildDiceSettingsDoc(
  * JSON-pointer update, never the whole doc. */
 export const CHAT_SETTINGS_DOC_TYPE = "chat-settings";
 
-/** Builds the singleton per-world `chat-settings` config document.
- * @param worldId The owning world's id.
- * @param engine The chat content-policy body (markdown/html/images/hyperlinks/emails/link_previews toggles).
- * @param id Optional explicit document id; a fresh uuid is generated when omitted.
- * @returns The unsaved `WireDocument`, ready to `Create`.
- * @example
- * ```ts
- * import { buildChatSettingsDoc } from "@shadowcat/core";
- *
- * buildChatSettingsDoc("00000000-0000-0000-0000-000000000001", {
- *   markdown: true,
- *   html: null,
- *   images: null,
- *   hyperlinks: true,
- *   emails: null,
- *   link_previews: null,
- *   blind_visible_to_players: null,
- *   blind_visible_to_actor_owner: null,
- * });
- * ```
- */
-export function buildChatSettingsDoc(
-  worldId: string,
-  engine: ChatSettingsEngine,
-  id?: string,
-): WireDocument {
-  return envelope(worldId, CHAT_SETTINGS_DOC_TYPE, null, {}, id, engine satisfies ChatSettingsEngine, null);
-}

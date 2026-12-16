@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, within } from "@testing-library/svelte";
 import SceneBrowserPanel from "./SceneBrowserPanel.svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
-import { DocumentStore, type WireDocument, buildSceneDoc, buildWorldSettingsDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
+import { DocumentStore, type WireDocument, buildSceneDoc, DEFAULT_WORLD_SETTINGS, listAssets } from "@shadowcat/core";
 import { SceneInteractionBridge, SceneSelection, SettingsNav } from "@shadowcat/ui-kit";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: the panel calls listAssets in an $effect which hits /api/... in jsdom.
 vi.mock("@shadowcat/core", async (importOriginal) => {

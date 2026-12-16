@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, buildWorldSettingsDoc, type TokenEngine, type WireDocument } from "@shadowcat/core";
+import { DocumentStore, AssetResolver, buildSceneDoc, buildTokenDoc, type TokenEngine, type WireDocument } from "@shadowcat/core";
 import { MockBackend, TokenView } from "./index";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 function storeWith(...docs: WireDocument[]): DocumentStore {
   const s = new DocumentStore();

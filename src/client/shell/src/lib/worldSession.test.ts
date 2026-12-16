@@ -7,7 +7,6 @@ import {
   silentLogger,
   buildTokenDoc,
   buildActorDoc,
-  buildWorldSettingsDoc,
   buildSceneDoc,
   DEFAULT_WORLD_SETTINGS,
   SYSTEM_CONTRACT,
@@ -28,6 +27,7 @@ import { shareRulerStorageKey } from "@shadowcat/ui-kit";
 import { getWorldSnapshot, listWorlds } from "./api";
 import { getAudioChannels, getSessionState, getViewedLevel, resetSessionState, setAudioChannels } from "./sessionState.svelte";
 import { reactiveRead } from "./__testHelpers__/reactivityProbe.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // The snapshot-bootstrap fetch hits the network on every enter(); stub it (safe default: no
 // documents, seq 0) so the 25+ existing Welcome-flow tests below are unaffected, alongside the

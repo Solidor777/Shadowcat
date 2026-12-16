@@ -3,7 +3,6 @@ import { render, fireEvent } from "@testing-library/svelte";
 import {
   DocumentStore,
   buildPlaylistDoc,
-  buildWorldSettingsDoc,
   type AudioApi,
   type PlaylistEngine,
   type WireDocument,
@@ -11,6 +10,7 @@ import {
 } from "@shadowcat/core";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import PlaylistSheet from "./PlaylistSheet.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 function engine(tracks: PlaylistEngine["tracks"] = []): PlaylistEngine {
   return { tracks, mode: "sequential", channel: "music", fadeMs: 0 };

@@ -4,13 +4,13 @@ import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import {
   DocumentStore,
   buildSceneDoc,
-  buildWorldSettingsDoc,
   type WireDocument,
   type WireOperation,
   type WireSearchHit,
 } from "@shadowcat/core";
 import { listAssets } from "@shadowcat/core";
 import GameSettingsPanel from "./GameSettingsPanel.svelte";
+import { buildWorldSettingsDoc } from "@shadowcat/core/test";
 
 // Suppress listAssets fetch: GameSettingsPanel's dice-sound-picker $effect calls listAssets
 // unconditionally on mount, which hits /api/... in jsdom (EmissionEditor.test.ts precedent).

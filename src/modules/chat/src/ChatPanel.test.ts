@@ -31,11 +31,12 @@ vi.mock("./channels", async (importOriginal) => {
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { ContributionRegistry } from "@shadowcat/core";
-import { DocumentStore, buildChannelRegistryDoc, type WireDocument, type WireOperation } from "@shadowcat/core";
+import { DocumentStore, type WireDocument, type WireOperation } from "@shadowcat/core";
 import ChatPanel from "./ChatPanel.svelte";
 import Probe from "./__fixtures__/CardProbe.svelte";
 import ComposerProbe from "./__fixtures__/ComposerProbe.svelte";
 import { chatUnreadBadge } from "./unreadBadge";
+import { buildChannelRegistryDoc } from "@shadowcat/core/test";
 
 const cmd = (ops: WireOperation[]) => ({ seq: 1, world_id: "w1", author: "a", ts: 0, ops });
 function storeWith(...docs: WireDocument[]): DocumentStore {

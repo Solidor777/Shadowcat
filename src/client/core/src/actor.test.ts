@@ -1,10 +1,11 @@
 import { describe, it, expect, test } from "vitest";
 import { DocumentStore, type ReadableDocuments } from "./store";
 import type { WireDocument } from "./wire";
-import { buildActorDoc, buildSceneDoc, buildTokenDoc, buildTokenFromActor, buildConditionRegistryDoc, buildFactionRegistryDoc, type ActorEngine, type TokenEngine } from "./scene-docs";
+import { buildActorDoc, buildSceneDoc, buildTokenDoc, buildTokenFromActor, type ActorEngine, type TokenEngine } from "./scene-docs";
 import { resolveTokenActor, resolveTokenFacingVision, effectiveOwner, ownerFloorApplies, actorDisplayName, resolveConditions, conditionTarget, resolveTokenBox, resolveTokenVisual, selectedFaceNamesFor } from "./actor";
 import { EMPTY_FOOTPRINTS, type FootprintLookup } from "./footprints";
 import type { RenderVisual, TokenVisual } from "./scene-docs";
+import { buildConditionRegistryDoc, buildFactionRegistryDoc } from "./__fixtures__";
 
 const NAME = "Goblin";
 const eng: ActorEngine = {
