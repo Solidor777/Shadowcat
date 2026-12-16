@@ -701,11 +701,11 @@ describe("CombatTrackerPanel groups", () => {
     return store;
   }
 
-  function mount(store: DocumentStore, role: "gm" | "player" = "gm") {
+  function mount(store: DocumentStore, role: "gm" | "player" = "gm", t?: (key: string, params?: Record<string, unknown>) => string) {
     const combat = fakeCombatApi(store, { role });
     const view = render(CombatTrackerPanel, {
       props: { badge: new TurnBadge() },
-      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role }),
+      context: setAppContextForTest({ store, documents: store, combat, viewedSceneId: "scene-1", role, ...(t ? { t } : {}) }),
     });
     return { ...view, combat };
   }
@@ -745,6 +745,38 @@ describe("CombatTrackerPanel groups", () => {
     await fireEvent.change(input, { target: { value: "  " } });
     expect(combat.calls.renameGroup).toHaveLength(1);
     expect(input.value).toBe("Wolves");
+  });
+
+  it("the group picker closes on Escape, on a press outside, and when the last group is deleted", async () => {
+    const store = grouped({ withGroup: true });
+    const { getByLabelText, getByTestId, queryByTestId } = mount(store);
+    const open = async () => {
+      await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+      await fireEvent.click(getByTestId("context-menu-item-group"));
+      expect(getByTestId("combat-tracker:group-select-a")).toBeTruthy();
+    };
+    await open();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await open();
+    await fireEvent.pointerDown(document.body);
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+    await open();
+    const group = store.get("g1") as WireDocument;
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "delete", doc: group }] });
+    await vi.waitFor(() => expect(queryByTestId("combat-tracker:group-select-a")).toBeNull());
+  });
+
+  it("each group's name field and Delete button name their group", () => {
+    const store = grouped({ withGroup: true });
+    store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "create", doc: buildCombatantGroupDoc("w1", "c1", "Rats", undefined, "g2") }] });
+    const { getByTestId } = mount(store, "gm", (key, params) => (params ? key + ":" + String(params.name) : key));
+    const names = ["g1", "g2"].map((id) => getByTestId("combat-tracker:group-" + id).querySelector("input")?.getAttribute("aria-label"));
+    const deletes = ["g1", "g2"].map((id) => getByTestId("combat-tracker:group-delete-" + id).getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(2);
+    expect(new Set(deletes).size).toBe(2);
+    expect(names[0]).toContain("Wolves");
+    expect(deletes[1]).toContain("Rats");
   });
 
   it("shows no group list to a player who may not edit the combat", () => {

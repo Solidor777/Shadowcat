@@ -65,8 +65,8 @@
       {@const engine = group.engine as CombatantGroupEngine}
       <li data-testid={"combat-tracker:group-" + group.id}>
         <span class="swatch" style:background={engine.color ?? "var(--text-primary)"} aria-hidden="true"></span>
-        <input type="text" aria-label={ctx.t("combatTracker.groupName")} value={engine.name} disabled={frozen} onchange={(e) => rename(group, e.currentTarget)} />
-        <button type="button" data-testid={"combat-tracker:group-delete-" + group.id} disabled={frozen} onclick={() => void remove(group)}>{ctx.t("combatTracker.groupDelete")}</button>
+        <input type="text" aria-label={ctx.t("combatTracker.groupNameOf", { name: engine.name })} value={engine.name} disabled={frozen} onchange={(e) => rename(group, e.currentTarget)} />
+        <button type="button" aria-label={ctx.t("combatTracker.groupDeleteOf", { name: engine.name })} data-testid={"combat-tracker:group-delete-" + group.id} disabled={frozen} onclick={() => void remove(group)}>{ctx.t("combatTracker.groupDelete")}</button>
       </li>
     {/each}
   </ul>

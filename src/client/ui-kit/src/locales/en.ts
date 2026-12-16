@@ -667,6 +667,8 @@ export const en: Messages = {
   "combatTracker.groupName": "Group name",
   "combatTracker.groupColor": "Group color",
   "combatTracker.groupDelete": "Delete",
+  "combatTracker.groupNameOf": "Name of group {name}",
+  "combatTracker.groupDeleteOf": "Delete group {name}",
   "combatTracker.groupDeleteTitle": "Delete group?",
   "combatTracker.groupDeleteBody": "Delete group {name}? Its members stay in the combat.",
   "tools.title": "Tools",

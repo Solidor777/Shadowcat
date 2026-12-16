@@ -1958,6 +1958,12 @@ async fn stored_initiative(h: &Harness, id: Uuid) -> Option<f64> {
         .initiative
 }
 
+/// The stored `/engine/group` of a combatant: its group id, or null when ungrouped.
+async fn stored_group(h: &Harness, id: Uuid) -> serde_json::Value {
+    let doc = h.repo.get_document(id).await.unwrap().unwrap();
+    doc.engine.unwrap()["group"].clone()
+}
+
 /// A GM rolling a group id stamps one result on every member and posts one message.
 #[tokio::test]
 async fn a_gm_group_roll_stamps_every_member_and_posts_one_message() {
@@ -2004,6 +2010,18 @@ async fn a_deleted_group_leaves_its_members_rollable() {
     let h = combat_harness().await;
     let group = make_group(&h, &[h.player_combatant, h.hidden_npc]).await;
     let group_doc = h.repo.get_document(group).await.unwrap().unwrap();
+    let hidden_permissions = serde_json::to_value(
+        h.repo
+            .get_document(h.hidden_npc)
+            .await
+            .unwrap()
+            .unwrap()
+            .permissions,
+    )
+    .unwrap();
+    for member in [h.player_combatant, h.hidden_npc] {
+        assert_eq!(stored_group(&h, member).await, serde_json::json!(group));
+    }
     let mut ops: Vec<crate::data::command::Operation> = [h.player_combatant, h.hidden_npc]
         .iter()
         .map(|member| crate::data::command::Operation::Update {
@@ -2022,6 +2040,15 @@ async fn a_deleted_group_leaves_its_members_rollable() {
         .await
         .expect("the server accepts a group deletion intent");
     assert!(h.repo.get_document(group).await.unwrap().is_none());
+    for member in [h.player_combatant, h.hidden_npc] {
+        assert_eq!(stored_group(&h, member).await, serde_json::Value::Null);
+    }
+    let hidden_after = h.repo.get_document(h.hidden_npc).await.unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(hidden_after.permissions).unwrap(),
+        hidden_permissions,
+        "deleting the group leaves the hidden member's permissions unchanged"
+    );
     let ok = handle_combat_intent(
         &h.room,
         h.repo.as_ref(),
