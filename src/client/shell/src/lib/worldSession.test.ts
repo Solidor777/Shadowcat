@@ -814,6 +814,61 @@ test("a change lost with the connection is undone after the resync", async () =>
   expect(h.onIntentsLost).toHaveBeenCalledWith(false);
 });
 
+/** Counts the `move_request` frames in `sent` and returns the index of the first, or -1. */
+function firstMoveIndex(sent: Array<Record<string, unknown>>): number {
+  return sent.findIndex((m) => m.type === "move_request");
+}
+
+test("a move requested while catching up after a reconnect is sent after the saved edits", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  const doc = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-saved");
+  h.session.dispatchIntent([{ op: "create", doc }]);
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+
+  // The transport is open but the resync has not finished: the move waits.
+  const moved = h.session.moveRequest("s1", "tok-saved", [[0, 0], [100, 0]]);
+  moved.catch(() => {});
+  expect(firstMoveIndex(h.sent)).toBe(-1);
+
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await vi.waitFor(() => expect(firstMoveIndex(h.sent)).toBeGreaterThan(-1));
+  const editIndex = h.sent.findIndex((m) => m.type === "intent" && JSON.stringify(m.ops).includes("tok-saved"));
+  expect(editIndex).toBeGreaterThan(-1);
+  expect(editIndex).toBeLessThan(firstMoveIndex(h.sent));
+});
+
+test("a move requested with no connection is refused at once and never sent later", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await expect(h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]])).rejects.toThrow("not connected");
+
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await Promise.resolve();
+  expect(firstMoveIndex(h.sent)).toBe(-1);
+});
+
+test("a waiting move is refused when the connection drops again and never sent later", async () => {
+  const h = await reconnectHarness();
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  const moved = h.session.moveRequest("s1", "tok1", [[0, 0], [100, 0]]);
+  const refused = expect(moved).rejects.toThrow("not connected");
+
+  h.handlers.onClose();
+  await refused;
+
+  await vi.waitFor(() => expect(h.connectCount).toBe(3), { timeout: 4000 });
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, current_seq: 1 }));
+  h.handlers.onMessage(JSON.stringify({ type: "resync_end", current_seq: 1 }));
+  await Promise.resolve();
+  expect(firstMoveIndex(h.sent)).toBe(-1);
+});
+
 test("a change confirmed by the replay, and one queued offline, are kept", async () => {
   const h = await reconnectHarness();
   const confirmed = buildTokenDoc("w1", "s1", { x: 0, y: 0, w: 100, h: 100, rotation: 0, visual: { kind: "image", asset: "a" }, actor_id: null, overrides: null, face: null, elevation: null, lock_rotation: false, identity_hidden: false }, "tok-confirmed");

@@ -466,6 +466,15 @@ export class WorldSession {
    * earlier connection can finish while a newer connection is still resyncing and set it early;
    * edits then still go out in order, behind the queue. */
   #synced = true;
+  /** Move requests that arrived while the transport was open but not yet synced. Each runs after
+   * `#flushOfflineQueue` has sent the queued edits, so a move never overtakes an earlier edit;
+   * a transport close rejects every one. */
+  #waitingMoves: {
+    /** Sends the move on the synced transport and settles the caller's promise. */
+    run: () => void;
+    /** Refuses the move with the given error. */
+    refuse: (e: Error) => void;
+  }[] = [];
   /** Ids of the intents that were pending and already sent when the transport last closed. The
    * next resync either confirms them (their event names the id) or leaves them in the set, and
    * `onResyncComplete` then undoes the ones still pending. */
@@ -1161,13 +1170,16 @@ export class WorldSession {
   #flushOfflineQueue(): void {
     if (!this.#ws?.connected) return;
     this.#synced = true;
-    if (this.#offlineQueue.length === 0) return;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
     for (const { intentId, ops } of queued) {
       // Prediction was applied at dispatch; only transmit, preserving order.
       this.#ws.send({ type: "intent", intent_id: intentId, ops });
     }
+    // Waiting moves go out behind the edits, in the order they were requested.
+    const moves = this.#waitingMoves;
+    this.#waitingMoves = [];
+    for (const m of moves) m.run();
   }
 
   /** Subscribe to asset replace/delete notices; returns an unsubscribe.
@@ -1512,7 +1524,9 @@ export class WorldSession {
 
   /** Request server-authoritative move execution for `tokenId` along `path` on
    * `scene`. Resolves with the broadcast `MoveStream` when the server confirms;
-   * rejects immediately when there is no live transport. Animation is broadcast-driven
+   * rejects immediately when there is no live transport. While the transport is open but still
+   * catching up after a reconnect, the request waits and is sent after the saved edits; a close
+   * during the wait rejects it. Animation is broadcast-driven
    * via `onMoveStream` for all scene viewers; the resolve value signals success only.
    * @param scene The scene the token moves on.
    * @param tokenId The token to move.
@@ -1539,7 +1553,18 @@ export class WorldSession {
       for (const cb of this.#moveOutcomeListeners) cb({ tokenId, gesture, outcome: "rejected" });
       return Promise.reject(new NotConnectedError());
     }
-    const p = this.#ws.moveRequest(scene, tokenId, path);
+    const ws = this.#ws;
+    // While the transport is open but not synced, queued edits are still unsent: the move waits
+    // for them. Its reply time limit starts when it is sent, not while it waits.
+    const p: Promise<MoveStream> =
+      ws.connected && !this.#synced
+        ? new Promise<MoveStream>((resolve, reject) => {
+            this.#waitingMoves.push({
+              run: () => ws.moveRequest(scene, tokenId, path).then(resolve, reject),
+              refuse: reject,
+            });
+          })
+        : ws.moveRequest(scene, tokenId, path);
     // An observability signal derived from THIS SAME promise without altering its
     // resolution for the caller. Derived from geometry, NOT from the frame's `truncated`
     // flag, because the two answer different questions: `stream.stop` is the mover's own
@@ -1936,6 +1961,9 @@ export class WorldSession {
         // is on the new transport and still alive. Intents queued offline are not yet sent.
         onDisconnected: () => {
           this.#synced = false;
+          const waiting = this.#waitingMoves;
+          this.#waitingMoves = [];
+          for (const m of waiting) m.refuse(new NotConnectedError());
           const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
           for (const id of this.#optimistic.pendingIntents()) {
             if (!queued.has(id)) this.#sentWhenDropped.add(id);
