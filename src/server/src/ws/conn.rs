@@ -525,9 +525,11 @@ where
 
 /// One connection's lifetime: splits the socket into an ingress task (parses
 /// frames, applies intents through the one write path) and an egress task
-/// (owns the sink + subscription registries). The receive loop ends when the socket closes or
-/// the user is evicted; when the send loop ends first, it still handles the frames already read
-/// from the socket.
+/// (owns the sink + subscription registries). A third task, `read_ahead`, takes frames off the
+/// socket into a queue limited to `INBOUND_QUEUE_BYTES`. The receive loop handles the queued frames
+/// in order; it ends when the queue is empty and the socket has closed, when a Close frame is
+/// handled, or when the user is evicted. When the send loop ends first, reading stops and the
+/// frames already queued are still handled, with their replies dropped.
 ///
 /// # Examples
 ///
@@ -601,7 +603,7 @@ async fn handle_socket(
             online: true,
         });
     }
-    let (sink, mut stream) = socket.split();
+    let (sink, stream) = socket.split();
     let (etx, erx) = mpsc::channel::<Egress>(64);
 
     // Egress task owns the sink: sends Welcome, then multiplexes broadcast +
@@ -659,22 +661,32 @@ async fn handle_socket(
     let preview_rate = state.ws.preview_rate.clone();
     // Set once the send loop has ended; replies then have nowhere to go and are dropped.
     let mut egress_ended = false;
-    // Frames read from the socket after the send loop ended, not yet handled.
-    let mut backlog = std::collections::VecDeque::new();
+    // `read_ahead` takes frames off the socket in its own task, so what the client already
+    // delivered leaves the operating system's receive buffer while a handler is still working,
+    // and a reset of the connection cannot discard it.
+    let (itx, mut irx) = mpsc::unbounded_channel();
+    let reader = tokio::spawn(read_ahead(
+        stream,
+        itx,
+        Arc::new(tokio::sync::Semaphore::new(INBOUND_QUEUE_BYTES)),
+        world_id,
+        user_id,
+    ));
     loop {
         tokio::select! {
                     biased;
                     // The send loop ended (a dead or stalled socket, a close, a shutdown, an
-                    // eviction). Frames the socket already delivered are still applied in
-                    // order; nothing more is read from the socket, so a client that keeps
-                    // sending cannot hold the connection open. An eviction is caught by the
-                    // epoch check below, which applies to every frame.
+                    // eviction). Reading stops here; the frames already queued are still handled
+                    // in order, at most `INBOUND_QUEUE_BYTES` of them, so a client that keeps
+                    // sending cannot hold the connection open. An eviction is caught by the epoch
+                    // check below, which applies to every frame.
                     _ = &mut egress, if !egress_ended => {
                         egress_ended = true;
-                        backlog = take_ready_frames(&mut stream);
+                        reader.abort();
                     }
-                    frame = next_frame(&mut stream, &mut backlog, egress_ended) => {
-                        let Some(Ok(frame)) = frame else { break };
+                    frame = irx.recv() => {
+                        // `_queued` returns the frame's bytes to the queue limit once it is handled.
+                        let Some((frame, _queued)) = frame else { break };
                         // A revoked role applies no further frame, whether or not egress has
                         // read the `Evicted` frame yet.
                         if room.eviction_epoch(user_id) != joined_epoch {
@@ -1474,6 +1486,7 @@ async fn handle_socket(
     }
 
     egress.abort();
+    reader.abort();
     room.stats.connections.fetch_sub(1, Ordering::AcqRel);
     if room.presence_disconnect(user_id) {
         room.broadcast_aux(ServerMsg::Presence {
@@ -1485,53 +1498,67 @@ async fn handle_socket(
     tracing::info!(world = %world_id, user = %user_id, "ws disconnected");
 }
 
-/// The next client frame: a frame held over from the end of the send loop first, then, while the
-/// send loop runs, the socket's next frame. Once the send loop has ended and the held frames are
-/// used, there is no next frame.
-///
-/// # Examples
-///
-/// ```text
-/// // Called by handle_socket's receive loop on every pass.
-/// ```
-async fn next_frame<R>(
-    stream: &mut R,
-    backlog: &mut std::collections::VecDeque<Message>,
-    egress_ended: bool,
-) -> Option<Result<Message, axum::Error>>
-where
-    R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
-{
-    if let Some(frame) = backlog.pop_front() {
-        return Some(Ok(frame));
-    }
-    if egress_ended {
-        return None;
-    }
-    stream.next().await
-}
+/// Bytes of received client frames the receive loop may have queued and not yet handled. It is one
+/// maximum-size message, so a message of any admitted size fits. It is also the most work a
+/// connection can still cause after it ended, and the most a client that closes can have
+/// delivered and still have applied.
+const INBOUND_QUEUE_BYTES: usize = WS_MAX_MESSAGE_BYTES;
 
-/// Takes the frames the socket can hand over without waiting, up to and including a Close frame.
-/// This reads what the server already received and never waits on a socket that has gone quiet.
+/// The least a queued frame is charged against `INBOUND_QUEUE_BYTES`, so a stream of empty frames
+/// cannot queue without bound.
+const INBOUND_FRAME_MIN_COST: usize = 256;
+
+/// Reads `stream` to its end, queueing each frame with a hold on its cost in `budget`; the receive
+/// loop releases the hold when it has handled the frame. When the queue is full the read waits for
+/// the receive loop, which is the usual back-pressure on the client, and the first time that
+/// happens on a connection is logged. A Close frame, a read error and the end of the stream each
+/// end the task; the queued frames stay for the receive loop.
 ///
 /// # Examples
 ///
 /// ```text
-/// // Called once by handle_socket when the send loop ends.
+/// // Spawned once per connection by handle_socket.
 /// ```
-fn take_ready_frames<R>(stream: &mut R) -> std::collections::VecDeque<Message>
-where
+async fn read_ahead<R>(
+    mut stream: R,
+    queue: mpsc::UnboundedSender<(Message, tokio::sync::OwnedSemaphorePermit)>,
+    budget: Arc<tokio::sync::Semaphore>,
+    world_id: Uuid,
+    user_id: Uuid,
+) where
     R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
 {
-    let mut ready = std::collections::VecDeque::new();
-    while let Some(Some(Ok(frame))) = futures_util::FutureExt::now_or_never(stream.next()) {
+    let mut full_logged = false;
+    while let Some(Ok(frame)) = stream.next().await {
+        let bytes = match &frame {
+            Message::Text(t) => t.len(),
+            Message::Binary(b) | Message::Ping(b) | Message::Pong(b) => b.len(),
+            Message::Close(_) => 0,
+        };
+        let cost = u32::try_from(bytes.max(INBOUND_FRAME_MIN_COST)).unwrap_or(u32::MAX);
+        let hold = match budget.clone().try_acquire_many_owned(cost) {
+            Ok(hold) => hold,
+            Err(_) => {
+                if !full_logged {
+                    full_logged = true;
+                    tracing::warn!(
+                        world = %world_id,
+                        user = %user_id,
+                        limit_bytes = INBOUND_QUEUE_BYTES,
+                        "inbound queue full; reading paused until queued messages are handled"
+                    );
+                }
+                match budget.clone().acquire_many_owned(cost).await {
+                    Ok(hold) => hold,
+                    Err(_) => break,
+                }
+            }
+        };
         let closing = matches!(frame, Message::Close(_));
-        ready.push_back(frame);
-        if closing {
+        if queue.send((frame, hold)).is_err() || closing {
             break;
         }
     }
-    ready
 }
 
 /// Whether `ctx` may send `ClientMsg::AudioListenAs`: a GM-only preview seam (see that type's

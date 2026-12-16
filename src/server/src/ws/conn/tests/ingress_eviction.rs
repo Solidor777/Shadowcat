@@ -33,11 +33,11 @@ pub(super) fn note_intent(world: Uuid, n: u128) -> String {
 }
 
 /// The client end of a test connection.
-pub(super) type Client =
+type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// The next frame from the server, or a failure after five seconds.
-pub(super) async fn next(
+async fn next(
     ws: &mut Client,
 ) -> Option<Result<ClientMessage, tokio_tungstenite::tungstenite::Error>> {
     tokio::time::timeout(Duration::from_secs(5), ws.next())

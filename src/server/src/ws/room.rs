@@ -772,6 +772,10 @@ pub struct Room {
     /// lagging egress task can miss and a connection that has not yet subscribed never receives.
     /// A `std::sync::Mutex` because the guard is never held across an `.await`.
     eviction_epochs: std::sync::Mutex<HashMap<Uuid, u64>>,
+    /// Count of evictions of every connection to this room at once (`evict_all`). `eviction_epoch`
+    /// adds it to the user's own count, so every connection that joined earlier ends at its next
+    /// count check.
+    all_evictions: AtomicU64,
     /// Whether an explicit `ClientMsg::ResyncRequest` is clamped against `resync_floor`
     /// (`ws::conn`'s `Egress::Resync` handler reads this via `Room::resync_floor_enforced`
     /// — the internal `Lagged`-driven auto-resync deliberately does NOT consult it, since
@@ -988,6 +992,7 @@ impl Room {
             session_floors: Mutex::new(HashMap::new()),
             presence: std::sync::Mutex::new(HashMap::new()),
             eviction_epochs: std::sync::Mutex::new(HashMap::new()),
+            all_evictions: AtomicU64::new(0),
             resync_floor_enforced_flag: resync_floor_enforced,
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),
@@ -4071,7 +4076,7 @@ impl Room {
             .eviction_epochs
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        epochs.get(&user).copied().unwrap_or(0)
+        epochs.get(&user).copied().unwrap_or(0) + self.all_evictions.load(Ordering::Acquire)
     }
 
     /// Raises `user`'s eviction count by one and sends no frame: every connection of the user that
@@ -4125,6 +4130,42 @@ impl Room {
         self.broadcast_aux(ServerMsg::Evicted {
             user: Some(user),
             reason,
+        });
+    }
+
+    /// Ends every connection to this room that joined before now, whoever the user is, and sends
+    /// them the `ServerMsg::Evicted` frame with no user. Used when the world is deleted. Like
+    /// `revoke`, the count alone ends a connection that never reads the frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::data::repository::Repository;
+    /// use shadowcat::data::sqlite::SqliteRepository;
+    /// use shadowcat::auth::role::ServerRole;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() {
+    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
+    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
+    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
+    /// let registry = RoomRegistry::new();
+    /// let room = registry
+    ///     .get_or_create(&repo, world.id)
+    ///     .await
+    ///     .unwrap()
+    ///     .unwrap();
+    ///
+    /// room.evict_all();
+    /// assert_eq!(room.eviction_epoch(gm), 1);
+    /// # }
+    /// ```
+    pub fn evict_all(&self) {
+        self.all_evictions.fetch_add(1, Ordering::AcqRel);
+        self.broadcast_aux(ServerMsg::Evicted {
+            user: None,
+            reason: None,
         });
     }
 

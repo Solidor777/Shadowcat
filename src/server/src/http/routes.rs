@@ -1528,10 +1528,7 @@ pub async fn delete_world(
     require_gm(&state, &user, world).await?;
     let room = state.ws.rooms.begin_delete(world);
     if let Some(room) = &room {
-        room.broadcast_aux(crate::ws::protocol::ServerMsg::Evicted {
-            user: None,
-            reason: None,
-        });
+        room.evict_all();
     }
     // Everything below must lift the tombstone on the way out.
     let result = async {
