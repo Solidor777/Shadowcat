@@ -2436,6 +2436,17 @@ describe("WsClient clock alignment", () => {
     expect(client.serverNow()).toBe(9100);
   });
 
+  it("accepts a sample of 20 ms or less however small the best round trip is", async () => {
+    const clock = { t: 1000 };
+    const { client, pump } = await clockClient(clock);
+    pump(welcomeFrame());
+    pump({ type: "time_pong", client_t0: 1000, server_t: 5000 }); // best round trip 0 ms
+    expect(client.serverNow()).toBe(5000);
+    clock.t = 1005;
+    pump({ type: "time_pong", client_t0: 1000, server_t: 6000 }); // 5 ms, over twice the best
+    expect(client.serverNow()).toBe(6002.5);
+  });
+
   it("accepts the first sample of a new connection whatever its delay", async () => {
     const clock = { t: 1000 };
     const { client, pump, restart } = await clockClient(clock);

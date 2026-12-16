@@ -450,9 +450,10 @@ export class WorldSession {
   #left = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
-  /** Intents predicted from a transport close until the resync that follows it has finished
-   * (the transport down, or open but not yet synced; the client is still `running`). Sent in
-   * FIFO order by `#flushOfflineQueue`, which runs after that resync. */
+  /** Intents predicted while the transport is not synced: before the first socket opens, while
+   * the first connection attempts fail, and from a transport close until the resync that follows
+   * it has finished (the transport down, or open but not yet synced; the client is still
+   * `running`). Sent in FIFO order by `#flushOfflineQueue`, which runs after that resync. */
   #offlineQueue: {
     /** The correlated intent id, matched against the server echo/reject. */
     intentId: string;

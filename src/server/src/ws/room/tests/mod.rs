@@ -1605,6 +1605,8 @@ async fn resync_hot_then_cold_tiers() {
             .collect::<Vec<_>>(),
         vec![2, 3]
     );
+    assert_eq!(room.stats.resyncs_hot.load(Ordering::Relaxed), 1);
+    assert_eq!(room.stats.resyncs_cold.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]
