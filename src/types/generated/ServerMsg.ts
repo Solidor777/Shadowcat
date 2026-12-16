@@ -4,6 +4,7 @@ import type { CapabilityGrants } from "./CapabilityGrants";
 import type { CapabilityRequirement } from "./CapabilityRequirement";
 import type { Command } from "./Command";
 import type { ContractDeclaration } from "./ContractDeclaration";
+import type { EvictionReason } from "./EvictionReason";
 import type { LightSample } from "./LightSample";
 import type { MergeErrorKind } from "./MergeErrorKind";
 import type { MergeOutcome } from "./MergeOutcome";
@@ -141,7 +142,11 @@ message: string, } | { "type": "evicted",
 /**
  * `None` = every connection in the room; `Some(id)` = that user only.
  */
-user: string | null, } | { "type": "search_result", 
+user: string | null, 
+/**
+ * Why a member's connection ended, when the client should say so.
+ */
+reason?: EvictionReason, } | { "type": "search_result", 
 /**
  * The originating search's correlation token.
  */

@@ -277,7 +277,9 @@ describe("UserManager password reset", () => {
     await fireEvent.input(field, { target: { value: "pw-reset-me" } });
     await fireEvent.click(screen.getByRole("button", { name: "settings.users.savePassword" }));
     await vi.waitFor(() => expect(vi.mocked(resetUserPassword)).toHaveBeenCalledWith("u-2", "pw-reset-me"));
-    expect(await screen.findByText("settings.users.passwordChanged:plain-player", { selector: "p" })).toBeTruthy();
+    const done = await screen.findByText("settings.users.passwordChanged:plain-player", { selector: "p" });
+    // The notice sits in the row of the account it names.
+    expect(done.closest("li")?.textContent).toContain("plain-player");
     expect((screen.getByLabelText("settings.users.newPasswordFor:plain-player") as HTMLInputElement).value).toBe("");
   });
 
@@ -288,9 +290,11 @@ describe("UserManager password reset", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "settings.users.resetPassword" }));
     await fireEvent.input(screen.getByLabelText("settings.users.newPasswordFor:plain-player"), { target: { value: "short" } });
     await fireEvent.click(screen.getByRole("button", { name: "settings.users.savePassword" }));
-    expect(
-      await screen.findByText("settings.users.resetError:password must be at least 8 characters", { selector: "p" }),
-    ).toBeTruthy();
+    const refusal = await screen.findByText("settings.users.resetError:password must be at least 8 characters", {
+      selector: "p",
+    });
+    // The refusal sits in the row of the account it belongs to.
+    expect(refusal.closest("li")?.textContent).toContain("plain-player");
     expect((screen.getByLabelText("settings.users.newPasswordFor:plain-player") as HTMLInputElement).value).toBe("short");
   });
 });

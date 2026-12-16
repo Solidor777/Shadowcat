@@ -18,7 +18,7 @@ const hoisted = vi.hoisted(() => ({
   sessions: [] as unknown[],
   /** The options each session was constructed with, parallel to `sessions`. */
   options: [] as Array<{
-    onEvicted?: () => void;
+    onEvicted?: (reason?: "role_changed" | "removed") => void;
     onJoinRefused?: (code: "world_not_found" | "forbidden") => void;
   }>,
   eagerRole: false,
@@ -323,9 +323,46 @@ test("an eviction returns to the worlds list and leaves the session", async () =
   await vi.waitFor(() => expect(first.ctx()).toBeDefined());
   const session = hoisted.sessions.at(-1) as WorldSession;
   const leave = vi.spyOn(session, "leave");
+  const push = vi.spyOn(notifications, "push");
 
   hoisted.options.at(-1)!.onEvicted!();
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
   expect(location.hash).toBe("#/worlds");
   expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+  // A deleted world shows neither the role-change nor the removal message.
+  expect(push).not.toHaveBeenCalled();
+});
+
+test("a removal names the reason and returns to the worlds list", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  const session = hoisted.sessions.at(-1) as WorldSession;
+  const leave = vi.spyOn(session, "leave");
+  const push = vi.spyOn(notifications, "push");
+
+  hoisted.options.at(-1)!.onEvicted!("removed");
+
+  expect(push).toHaveBeenCalledWith("warning", "You were removed from this world.");
+  await vi.waitFor(() => expect(leave).toHaveBeenCalled());
+  expect(location.hash).toBe("#/worlds");
+  expect(await screen.findByTestId("entry-stub")).toBeTruthy();
+});
+
+test("a role change shows its message and opens a new session for the same world", async () => {
+  await bootToEntry(async () => SELF_SIGNED);
+  const first = await enter("w1");
+  await vi.waitFor(() => expect(first.ctx()).toBeDefined());
+  const old = hoisted.sessions.at(-1) as WorldSession;
+  const leave = vi.spyOn(old, "leave");
+  const push = vi.spyOn(notifications, "push");
+  const opened = hoisted.sessions.length;
+
+  hoisted.options.at(-1)!.onEvicted!("role_changed");
+
+  expect(push).toHaveBeenCalledWith("info", "Your role changed.");
+  await vi.waitFor(() => expect(hoisted.sessions.length).toBe(opened + 1));
+  expect(leave).toHaveBeenCalled();
+  expect(hoisted.sessions.at(-1)).not.toBe(old);
+  expect(location.hash).toBe("#/world/w1");
 });

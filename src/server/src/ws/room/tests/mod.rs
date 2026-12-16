@@ -3,6 +3,7 @@ use crate::auth::role::ServerRole;
 use crate::data::document::{WorldCapDefaults, WorldRole};
 use crate::data::membership::PermissionContext;
 use crate::data::sqlite::SqliteRepository;
+use crate::ws::protocol::EvictionReason;
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
@@ -300,7 +301,10 @@ async fn evict_user_reaches_every_room() {
     for rx in [&mut rx1, &mut rx2] {
         match rx.recv().await.unwrap() {
             RoomEvent::Other(msg) => match msg.as_ref() {
-                ServerMsg::Evicted { user } => assert_eq!(*user, Some(target)),
+                ServerMsg::Evicted { user, reason } => {
+                    assert_eq!(*user, Some(target));
+                    assert_eq!(*reason, None);
+                }
                 other => panic!("expected Evicted, got {other:?}"),
             },
             RoomEvent::Event(_) => panic!("expected a non-Event broadcast (Evicted)"),
@@ -325,11 +329,14 @@ async fn evict_member_touches_only_its_world_and_user() {
 
     let target = Uuid::new_v4();
     let other = Uuid::new_v4();
-    reg.evict_member(w1, target);
+    reg.evict_member(w1, target, EvictionReason::Removed);
 
     match rx1.recv().await.unwrap() {
         RoomEvent::Other(msg) => match msg.as_ref() {
-            ServerMsg::Evicted { user } => assert_eq!(*user, Some(target)),
+            ServerMsg::Evicted { user, reason } => {
+                assert_eq!(*user, Some(target));
+                assert_eq!(*reason, Some(EvictionReason::Removed));
+            }
             other => panic!("expected Evicted, got {other:?}"),
         },
         RoomEvent::Event(_) => panic!("expected a non-Event broadcast (Evicted)"),

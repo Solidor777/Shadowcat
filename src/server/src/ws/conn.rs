@@ -3065,7 +3065,7 @@ async fn egress_loop<S>(
                                     false
                                 }
                             }
-                            ServerMsg::Evicted { user } => {
+                            ServerMsg::Evicted { user, .. } => {
                                 // Targeted eviction. Delivery of the frame is
                                 // best-effort; the Close and the `break` are the
                                 // point — the ingress loop tears the connection

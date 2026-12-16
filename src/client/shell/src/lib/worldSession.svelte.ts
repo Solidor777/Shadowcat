@@ -8,6 +8,7 @@ import {
   ContributionRegistry,
   AssetResolver,
   type AssetChangedNotice,
+  type WireEvictionReason,
   ModuleRegistry,
   HookBus,
   KeybindingsController,
@@ -153,8 +154,10 @@ export interface WorldSessionOpts {
   logger?: Logger;
   /** Terminal eviction (this world or this account was deleted, the account was signed out
    * everywhere, or the membership or role in this world changed). The WsClient
-   *  has already stopped — the shell routes the user out of the world. */
-  onEvicted?: () => void;
+   *  has already stopped — the shell routes the user out of the world, or reconnects when
+   *  the role changed.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** Terminal join refusal: the server refused this session's join before its first `welcome`
    * (the world does not exist, or this user is not a member). The WsClient has already stopped
    * — the shell tells the user and routes them out of the world. */
@@ -1917,7 +1920,7 @@ export class WorldSession {
           }
         },
         onError: (e) => this.#logger.error("world session ws error", e),
-        onEvicted: () => this.opts.onEvicted?.(),
+        onEvicted: (reason) => this.opts.onEvicted?.(reason),
         onJoinRefused: (code) => this.opts.onJoinRefused?.(code),
         onAssetChanged: (msg) => {
           // Bump the resolver first so a notified panel re-resolves the new URL.

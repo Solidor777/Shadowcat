@@ -48,6 +48,10 @@ async fn world_delete_removes_asset_dir_and_room() {
     // The live socket received the world-wide eviction, then closed.
     let evicted = drain_until_type(&mut ws, "evicted").await;
     assert!(evicted["user"].is_null());
+    assert!(
+        evicted.get("reason").is_none(),
+        "a deleted world names no reason: {evicted}"
+    );
     let next = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
         .await
         .expect("socket should close promptly after the evicted frame");
@@ -177,6 +181,10 @@ async fn user_delete_revokes_sessions_and_kicks() {
         evicted["user"].as_str(),
         Some(player_id.to_string().as_str())
     );
+    assert!(
+        evicted.get("reason").is_none(),
+        "a deleted account names no reason: {evicted}"
+    );
     let next = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
         .await
         .expect("socket should close promptly after the evicted frame");
@@ -198,9 +206,13 @@ async fn evicted_frame_targets_and_closes() {
     // this connection.
     room.broadcast_aux(ServerMsg::Evicted {
         user: Some(Uuid::new_v4()),
+        reason: None,
     });
     // Targeted at nobody (world deletion): delivered to everyone, then closed.
-    room.broadcast_aux(ServerMsg::Evicted { user: None });
+    room.broadcast_aux(ServerMsg::Evicted {
+        user: None,
+        reason: None,
+    });
 
     // The next evicted frame this connection sees must be the world-wide one —
     // a delivered targeted-at-other frame would surface here with a non-null
@@ -222,8 +234,9 @@ async fn evicted_frame_targets_and_closes() {
 }
 
 /// Drives one GM-side membership change against a connected player and asserts the player's open
-/// socket receives a targeted eviction and closes, so it cannot keep acting on the old role.
-async fn assert_membership_change_closes_player_socket(change: &str) {
+/// socket receives a targeted eviction naming `reason` and closes, so it cannot keep acting on
+/// the old role.
+async fn assert_membership_change_closes_player_socket(change: &str, reason: &str) {
     let h = common::spawn().await;
     let (player_id, player_cookie) = h.add_player("MOCK_USER_A").await;
     let mut ws = h.connect_as(&player_cookie).await;
@@ -251,6 +264,7 @@ async fn assert_membership_change_closes_player_socket(change: &str) {
         evicted["user"].as_str(),
         Some(player_id.to_string().as_str())
     );
+    assert_eq!(evicted["reason"].as_str(), Some(reason));
     let next = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
         .await
         .expect("socket should close promptly after the evicted frame");
@@ -262,12 +276,12 @@ async fn assert_membership_change_closes_player_socket(change: &str) {
 
 #[tokio::test]
 async fn removing_a_member_closes_their_open_socket() {
-    assert_membership_change_closes_player_socket("remove").await;
+    assert_membership_change_closes_player_socket("remove", "removed").await;
 }
 
 #[tokio::test]
 async fn changing_a_members_role_closes_their_open_socket() {
-    assert_membership_change_closes_player_socket("role").await;
+    assert_membership_change_closes_player_socket("role", "role_changed").await;
 }
 
 /// The second connected player's socket stays open, and receives no eviction, while another
@@ -361,12 +375,23 @@ fn note_intent(world: Uuid, n: u128) -> String {
     .to_string()
 }
 
-/// An eviction the connection's egress task has not read still stops the incoming half from
-/// applying the next write: it checks the room's eviction count itself.
+/// A write sent right after a role change is never applied: the connection checks the room's
+/// eviction count itself before applying a frame.
 #[tokio::test]
 async fn an_unread_eviction_still_stops_the_next_write() {
     let h = common::spawn().await;
-    let mut ws = h.connect().await;
+    // A second GM, so the first can be demoted: the last GM cannot be.
+    let (member, cookie) = h.add_player("MOCK_USER_A").await;
+    let members = format!("http://{}/api/worlds/{}/members", h.addr, h.world);
+    let res = h
+        .client
+        .post(&members)
+        .json(&serde_json::json!({ "user": member, "role": "gm" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+    let mut ws = h.connect_as(&cookie).await;
     drain_until_type(&mut ws, "welcome").await;
     let room = h.ws.rooms.get(h.world).expect("room exists after join");
 
@@ -394,8 +419,15 @@ async fn an_unread_eviction_still_stops_the_next_write() {
         "the control write was not applied"
     );
 
-    // The count rises without the `Evicted` frame, as when egress is stalled and has not read it.
-    room.bump_eviction_epoch(h.user);
+    // A real role change: the count rises before the request returns, so the next write meets it.
+    let res = h
+        .client
+        .post(format!("http://{}/api/worlds/{}/members", h.addr, h.world))
+        .json(&serde_json::json!({ "user": member, "role": "player" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
     ws.send(Message::text(note_intent(h.world, 2)))
         .await
         .unwrap();

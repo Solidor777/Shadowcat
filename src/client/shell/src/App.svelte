@@ -214,7 +214,17 @@
       selfId,
       connect: webSocketConnect(`${wsUrl()}?world=${worldId}`),
       modules: [panels, coreUi, topBar, statusBar, stage, settings, gameSettings, sceneBrowser, assetBrowser, actors, factions, conditions, combatTracker, chat, sceneTools, chatComposer, chatCard, chatBubbles, notes, tables, sheetFallback, sheetActor, sheetItem, sheetNote, sheetTable, dice3d, audio, sheetPlaylist, vfx, ducking, onboarding],
-      onEvicted: () => navigate({ name: "worlds" }),
+      // A changed role reconnects at once, so the new Welcome seats the user with the new role;
+      // a removal and every other cause leave the world.
+      onEvicted: (reason) => {
+        if (reason === "role_changed") {
+          notifications.push("info", t("session.roleChanged"));
+          reconnectCount += 1;
+          return;
+        }
+        if (reason === "removed") notifications.push("warning", t("session.removed"));
+        navigate({ name: "worlds" });
+      },
       // A refused join (the world is gone, or this user is not a member) is terminal: say why,
       // then leave the world route so the session effect tears the session down.
       onJoinRefused: (code) => {
@@ -279,6 +289,10 @@
     navigate({ name: "worlds" });
   }
 
+  /** Raised once per role-change eviction so the session effect below opens a fresh session for
+   * the same world. */
+  let reconnectCount = $state(0);
+
   const route = $derived(currentRoute());
   /** The world the route names, `null` for every other route. A string, so the session effect
    * below re-runs only when the world changes: `navigate` and the `hashchange` it triggers each
@@ -294,6 +308,9 @@
   // session down and clears `lastWorld`, and the next run sets it again for the new world.
   $effect(() => {
     const worldId = routeWorldId;
+    // A role-change eviction bumps the count, which re-runs this effect: the cleanup closes the
+    // old session and a new one opens for the same world.
+    void reconnectCount;
     if (!booted || !me || worldId === null) return;
     const selfId = me.id;
     // Everything below reads or writes reactive state other than the three dependencies above

@@ -60,6 +60,9 @@ export const RejectReasonSchema = z.enum([
 export const PathErrorReasonSchema = z.enum(["unreachable", "invalid", "exceeded"]);
 /** Why a pathfind failed, as the server reports it on a `path_error` frame. */
 export type WirePathErrorReason = z.infer<typeof PathErrorReasonSchema>;
+export const EvictionReasonSchema = z.enum(["role_changed", "removed"]);
+/** Why a member's connection to a world was ended by a membership change. */
+export type WireEvictionReason = z.infer<typeof EvictionReasonSchema>;
 export const WsErrorCodeSchema = z.enum([
   "world_not_found",
   "bad_message",
@@ -1342,6 +1345,8 @@ export type ServerMsg =
       type: "evicted";
       /** `null` = every connection in the room; set = that user only. */
       user: string | null;
+      /** Set only for a membership or role change in this world; absent for every other cause. */
+      reason?: WireEvictionReason;
     }
   | {
       /** An `audio_transport` op was refused. Addressed to the originating connection only;
@@ -1641,7 +1646,11 @@ export const serverMsgSchemaImpl = z.discriminatedUnion("type", [
     request_id: z.string(),
     reason: mergeErrorKindSchemaImpl,
   }),
-  z.object({ type: z.literal("evicted"), user: z.string().nullable() }),
+  z.object({
+    type: z.literal("evicted"),
+    user: z.string().nullable(),
+    reason: EvictionReasonSchema.optional(),
+  }),
   z.object({ type: z.literal("audio_error"), reason: z.string() }),
   z.object({
     type: z.literal("vfx"),

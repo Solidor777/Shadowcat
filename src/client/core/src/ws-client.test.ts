@@ -183,16 +183,16 @@ describe("WsClient", () => {
       push = (frame) => handlers.onMessage(JSON.stringify(frame));
       return Promise.resolve({ send: () => {}, close: () => {} });
     };
-    let evictions = 0;
+    const reasons: Array<string | undefined> = [];
     const client = new WsClient({
       world: "w1",
       connect,
-      handlers: { onCommand: () => {}, onEvicted: () => evictions++ },
+      handlers: { onCommand: () => {}, onEvicted: (reason) => reasons.push(reason) },
     });
     await client.start();
-    push({ type: "evicted", user: null });
+    push({ type: "evicted", user: "u1", reason: "removed" });
     await flush();
-    expect(evictions).toBe(1);
+    expect(reasons).toEqual(["removed"]);
     expect(client.running).toBe(false);
     await flush();
     expect(opens).toBe(1); // no reconnect attempt followed

@@ -53,7 +53,7 @@ async fn start(capacity: usize, revoke_before_subscribe: bool) -> Started {
         world_role: WorldRole::Player,
     };
     if revoke_before_subscribe {
-        room.revoke(user);
+        room.revoke(user, None);
     }
     let (rx, current_seq) = room.subscribe();
     let credits = Arc::new(Semaphore::new(1));
@@ -103,7 +103,7 @@ async fn a_dropped_eviction_frame_still_ends_the_connection() {
     // The first frame parks the egress on its send (no credit left).
     s.room.broadcast_aux(ServerMsg::Ping);
     tokio::time::sleep(Duration::from_millis(200)).await;
-    s.room.revoke(s.user);
+    s.room.revoke(s.user, None);
     // Far more frames than the ring holds: the eviction frame is overwritten before it is read.
     for _ in 0..30 {
         s.room.broadcast_aux(ServerMsg::Ping);
@@ -130,7 +130,7 @@ async fn an_eviction_sent_before_the_subscribe_still_ends_the_connection() {
 #[tokio::test]
 async fn an_eviction_of_another_user_leaves_the_connection_open() {
     let s = start(8, false).await;
-    s.room.revoke(Uuid::new_v4());
+    s.room.revoke(Uuid::new_v4(), None);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!s.egress.is_finished(), "another user's eviction ended it");
     s.egress.abort();

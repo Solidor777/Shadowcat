@@ -107,7 +107,7 @@ Every `ServerMsg` variant:
 | `portal_offer` | Out-of-band: a portal region fired for a token (`offer_id`, `scene`, `token`, optional `prompt`, `options`, `gm_only`, `owner`); delivered to GM connections and, unless `gm_only`, to the token's effective owner |
 | `portal_choice_error` | A `choose_portal` or `open_portal` request was refused; carries `request_id`, a `message` that is one uniform wording for a non-GM caller, and `reason` (`paused` when the session pause refused it) |
 | `present_note` | Out-of-band: the GM presented a note (`note_id`, `presented_by`); carries no note content, so a recipient who cannot read the note cannot open it |
-| `evicted` | Terminal: your seat or the world is gone; the server closes the socket — do not reconnect |
+| `evicted` | Terminal: your seat or the world is gone, or your role changed; the server closes the socket. `reason` is present only for a membership change in this world: `role_changed` (reconnect to get the new role) or `removed` (do not reconnect). With no `reason`, do not reconnect |
 
 ## Frame catalog — client → server
 

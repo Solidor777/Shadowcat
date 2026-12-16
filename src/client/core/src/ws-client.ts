@@ -17,6 +17,7 @@ import {
   type WireMergeOutcome,
   type WireMergeErrorKind,
   type WirePathErrorReason,
+  type WireEvictionReason,
 } from "./wire";
 import type { AssetChangedNotice } from "./assets";
 import type { VfxPlayRequest } from "./vfx";
@@ -616,8 +617,9 @@ export interface WsClientHandlers {
   onConnectFailure?(consecutive: number): void;
   /** Terminal eviction (world or account deleted, account signed out everywhere, or this
    * world's membership or role changed). The client has already
-   * stopped (no reconnect) when this fires; route the user out of the world. */
-  onEvicted?: () => void;
+   * stopped (no reconnect) when this fires; route the user out of the world.
+   * @param reason Set only when the membership or role in this world changed. */
+  onEvicted?: (reason?: WireEvictionReason) => void;
   /** The server refused this connection's join before its `welcome`: the world does not exist,
    * or the user is not a member. Terminal: the client has already stopped (no reconnect) when
    * this fires. A refusal of any other kind (`internal`) is transient and is not reported here.
@@ -1411,7 +1413,7 @@ export class WsClient {
         // (running=false → the onClose path will not schedule a reconnect),
         // then let the shell route away.
         this.stop();
-        this.safeEmit(() => this.opts.handlers.onEvicted?.());
+        this.safeEmit(() => this.opts.handlers.onEvicted?.(msg.reason));
         break;
       case "search_result": {
         const p = this.pending.get(msg.request_id);

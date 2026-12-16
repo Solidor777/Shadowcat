@@ -25,7 +25,7 @@ use crate::data::snapshot::StoredCommand;
 use crate::data::sqlite::SqliteRepository;
 use crate::data::DataError;
 use crate::scene::SceneEcs;
-use crate::ws::protocol::ServerMsg;
+use crate::ws::protocol::{EvictionReason, ServerMsg};
 use crate::ws::PingRateLimiter;
 
 mod placement;
@@ -4075,9 +4075,9 @@ impl Room {
     }
 
     /// Ends every connection of `user` to this room that read its role before now, and sends them
-    /// the targeted `ServerMsg::Evicted` frame so an idle connection closes at once. The count
-    /// alone ends a connection that never reads the frame. The one eviction decision behind
-    /// `RoomRegistry::evict_user` and `RoomRegistry::evict_member`.
+    /// the targeted `ServerMsg::Evicted` frame (carrying `reason`) so an idle connection closes at
+    /// once. The count alone ends a connection that never reads the frame. The one eviction
+    /// decision behind `RoomRegistry::evict_user` and `RoomRegistry::evict_member`.
     ///
     /// # Examples
     ///
@@ -4099,48 +4099,22 @@ impl Room {
     ///     .unwrap()
     ///     .unwrap();
     ///
-    /// room.revoke(gm);
+    /// room.revoke(gm, None);
     /// assert_eq!(room.eviction_epoch(gm), 1);
     /// # }
     /// ```
-    pub fn revoke(&self, user: Uuid) {
-        self.bump_eviction_epoch(user);
-        self.broadcast_aux(ServerMsg::Evicted { user: Some(user) });
-    }
-
-    /// Raises `user`'s eviction count without sending a frame: the part of `revoke` a connection
-    /// reads for itself.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use shadowcat::ws::room::RoomRegistry;
-    /// use shadowcat::data::repository::Repository;
-    /// use shadowcat::data::sqlite::SqliteRepository;
-    /// use shadowcat::auth::role::ServerRole;
-    ///
-    /// # #[tokio::main]
-    /// # async fn main() {
-    /// let repo = SqliteRepository::connect("sqlite::memory:").await.unwrap();
-    /// let gm = repo.create_user("gm", None, ServerRole::User, 0).await.unwrap();
-    /// let world = repo.create_world_owned("w", gm, 0).await.unwrap();
-    /// let registry = RoomRegistry::new();
-    /// let room = registry
-    ///     .get_or_create(&repo, world.id)
-    ///     .await
-    ///     .unwrap()
-    ///     .unwrap();
-    ///
-    /// room.bump_eviction_epoch(gm);
-    /// assert_eq!(room.eviction_epoch(gm), 1);
-    /// # }
-    /// ```
-    pub fn bump_eviction_epoch(&self, user: Uuid) {
-        let mut epochs = self
-            .eviction_epochs
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        *epochs.entry(user).or_insert(0) += 1;
+    pub fn revoke(&self, user: Uuid, reason: Option<EvictionReason>) {
+        {
+            let mut epochs = self
+                .eviction_epochs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            *epochs.entry(user).or_insert(0) += 1;
+        }
+        self.broadcast_aux(ServerMsg::Evicted {
+            user: Some(user),
+            reason,
+        });
     }
 
     /// Drops one live connection for `user`; `true` iff the count reached zero (the 1->0
@@ -4817,12 +4791,12 @@ impl RoomRegistry {
     /// ```
     pub fn evict_user(&self, user: Uuid) {
         for entry in self.rooms.iter() {
-            entry.value().revoke(user);
+            entry.value().revoke(user, None);
         }
     }
 
     /// Closes `user`'s live connections to `world` only, with the same targeted `Evicted` frame
-    /// `evict_user` sends. Called when the user's membership or role in that world changes, so no
+    /// `evict_user` sends, carrying `reason` so the client can say why. Called when the user's membership or role in that world changes, so no
     /// open connection keeps acting on the role it connected with; their connections to other
     /// worlds are untouched. A world with no live room is a no-op.
     ///
@@ -4830,6 +4804,7 @@ impl RoomRegistry {
     ///
     /// ```
     /// use shadowcat::ws::room::RoomRegistry;
+    /// use shadowcat::ws::protocol::EvictionReason;
     /// use shadowcat::data::repository::Repository;
     /// use shadowcat::data::sqlite::SqliteRepository;
     /// use shadowcat::auth::role::ServerRole;
@@ -4847,13 +4822,13 @@ impl RoomRegistry {
     ///     .unwrap();
     ///
     /// // Out-of-band, like `broadcast_aux`: never bumps `current_seq`.
-    /// registry.evict_member(world.id, gm);
+    /// registry.evict_member(world.id, gm, EvictionReason::RoleChanged);
     /// assert_eq!(room.current_seq(), 0);
     /// # }
     /// ```
-    pub fn evict_member(&self, world: Uuid, user: Uuid) {
+    pub fn evict_member(&self, world: Uuid, user: Uuid, reason: EvictionReason) {
         if let Some(room) = self.get(world) {
-            room.revoke(user);
+            room.revoke(user, Some(reason));
         }
     }
 }

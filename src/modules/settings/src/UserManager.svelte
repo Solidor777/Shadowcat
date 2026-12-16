@@ -282,16 +282,16 @@
                 <p class="rule" id="user-manager-reset-rule">{t("common.passwordRule", { min: resetMinLength })}</p>
                 <button type="submit" class="btn-primary" disabled={busy}>{t("settings.users.savePassword")}</button>
               </form>
+              {#if resetError}
+                <p class="error">{t("settings.users.resetError", { message: resetError })}</p>
+              {/if}
+              {#if resetDone}
+                <p class="ok">{t("settings.users.passwordChanged", { username: resetDone })}</p>
+              {/if}
             {/if}
           </li>
         {/each}
       </ul>
-      {#if resetError}
-        <p class="error">{t("settings.users.resetError", { message: resetError })}</p>
-      {/if}
-      {#if resetDone}
-        <p class="ok">{t("settings.users.passwordChanged", { username: resetDone })}</p>
-      {/if}
     {/if}
   </section>
 {/if}

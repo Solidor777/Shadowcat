@@ -34,6 +34,7 @@ use crate::data::repository::Repository;
 use crate::health::HealthStatus;
 use crate::http::error::AppError;
 use crate::http::AppState;
+use crate::ws::protocol::EvictionReason;
 use crate::ws::room::RoomStatsSnapshot;
 
 /// Liveness + DB connectivity probe.
@@ -1517,7 +1518,10 @@ pub async fn delete_world(
     require_gm(&state, &user, world).await?;
     let room = state.ws.rooms.begin_delete(world);
     if let Some(room) = &room {
-        room.broadcast_aux(crate::ws::protocol::ServerMsg::Evicted { user: None });
+        room.broadcast_aux(crate::ws::protocol::ServerMsg::Evicted {
+            user: None,
+            reason: None,
+        });
     }
     // Everything below must lift the tombstone on the way out.
     let result = async {
@@ -2064,7 +2068,10 @@ pub async fn add_member(
     // An open connection keeps the role it connected with, so a changed role closes it; saving
     // the role a member already has changes nothing and leaves them connected.
     if before != Some(body.role) {
-        state.ws.rooms.evict_member(world, body.user);
+        state
+            .ws
+            .rooms
+            .evict_member(world, body.user, EvictionReason::RoleChanged);
     }
     // The seat is committed; a failed announcement must not report the seating as failed. The
     // member then appears for connected clients at their next `Welcome`.
@@ -2588,7 +2595,10 @@ pub async fn remove_member(
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
     state.repo.remove_member(world, target).await?;
-    state.ws.rooms.evict_member(world, target);
+    state
+        .ws
+        .rooms
+        .evict_member(world, target, EvictionReason::Removed);
     Ok(StatusCode::NO_CONTENT)
 }
 

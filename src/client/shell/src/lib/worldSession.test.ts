@@ -254,6 +254,27 @@ test("evicted frame surfaces through onEvicted", async () => {
   await session.enter("w1");
   push({ type: "evicted", user: null });
   await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledOnce());
+  expect(onEvicted).toHaveBeenCalledWith(undefined);
+});
+
+test("an evicted frame's reason reaches onEvicted", async () => {
+  let push!: (frame: unknown) => void;
+  const connect: Connect = (handlers) => {
+    push = (frame) => handlers.onMessage(JSON.stringify(frame));
+    queueMicrotask(() => handlers.onMessage(JSON.stringify(welcomeFrame)));
+    return Promise.resolve({ send: () => {}, close: () => handlers.onClose() });
+  };
+  const onEvicted = vi.fn();
+  const session = new WorldSession({
+    selfId: "u1",
+    connect,
+    modules: [coreUiStub],
+    logger: silentLogger,
+    onEvicted,
+  });
+  await session.enter("w1");
+  push({ type: "evicted", user: "u1", reason: "role_changed" });
+  await vi.waitFor(() => expect(onEvicted).toHaveBeenCalledWith("role_changed"));
 });
 
 test("a reject frame calls onReject with the reason AND rolls back the optimistic prediction", async () => {
