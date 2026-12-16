@@ -7,6 +7,7 @@
     "AnimatedSource.__type.type",
     "Audience.__type.kind",
     "AudioOp.__type.type",
+    "BackgroundAudioItem.__type.kind",
     "ClientMsg.__type.type",
     "CombatantKind.__type.type",
     "MergeErrorKind.__type.stale_resolutions",
