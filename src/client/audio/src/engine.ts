@@ -209,8 +209,8 @@ export class AudioEngine implements AudioApi {
   #oneShot: OneShotPlayer | null = null;
   /** Live track players, by `PlayingTrack.id`. */
   #trackPlayers = new Map<string, TrackPlayer>();
-  /** What the engine saw when each entry first appeared, by `PlayingTrack.id`, until the entry's
-   * player exists or its removal has been settled. */
+  /** What the engine saw when each entry first appeared, by `PlayingTrack.id`. A record is kept
+   * until its entry has left `playing` and its removal has been settled. */
   #sightings = new Map<string, EntrySighting>();
   /** Players whose entry was removed as their sound ended by itself: they play out the rest of
    * the sound and leave this set when done; `dispose()` stops them. */

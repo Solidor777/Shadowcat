@@ -318,6 +318,9 @@ export class TrackPlayer {
   #decodeStarted = false;
   /** The live buffered source, when started (null in streaming mode and while paused). */
   #bufferSource: BufferSourceNodeLike | null = null;
+  /** Whether the live buffered source has played to its end (Loop was cleared, so it did not
+   * repeat); a source that has ended cannot be restarted by setting its loop flag. */
+  #sourceEnded = false;
   /** The decoded loop buffer (buffered mode, once decoded). */
   #buffer: AudioBufferLike | null = null;
   /** The buffered position anchor (buffered mode, while playing). */
@@ -427,8 +430,12 @@ export class TrackPlayer {
     source.loopEnd = buffer.duration;
     source.playbackRate.value = rate;
     source.connect(this.#gain);
+    source.onended = () => {
+      if (this.#bufferSource === source) this.#sourceEnded = true;
+    };
     source.start(0, target % buffer.duration);
     this.#bufferSource = source;
+    this.#sourceEnded = false;
     this.#anchor = { offset: target, ctxTime: this.#context.currentTime, rate };
   }
 
@@ -510,6 +517,12 @@ export class TrackPlayer {
       if (!playing) {
         this.#startBufferedAt(this.#frozen ?? targetSecs, 1);
         this.#frozen = null;
+        return;
+      }
+      if (this.#sourceEnded && entry.loop) {
+        // Loop was cleared and ticked again after the source ended: the server still holds the
+        // entry as a loop, so a new source starts at the shared position.
+        this.#startBufferedAt(targetSecs, 1);
         return;
       }
       const position = this.#positionAt();

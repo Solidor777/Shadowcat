@@ -289,6 +289,23 @@ describe("TrackPlayer — buffered loop mode", () => {
     player.dispose();
   });
 
+  it("starts a new source when Loop is ticked again after the cleared sound already ended", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
+    const ctx = stubAudioContext();
+    const looping = entry({ loop: true });
+    const player = new TrackPlayer(ctx, new AssetResolver(), oneShotFor(ctx), looping, dest(), () => {}, quietGate());
+    player.sync(looping, 100);
+    await flush();
+    const source = ctx.sources[0];
+    player.sync(entry({ loop: false }), 200);
+    source.onended?.(new Event("ended"));
+    player.sync(looping, 300);
+    expect(ctx.sources).toHaveLength(2);
+    expect(ctx.sources[1].loop).toBe(true);
+    expect(ctx.sources[1].start).toHaveBeenCalled();
+    player.dispose();
+  });
+
   it("a mid-fade sync re-targets the fade's automation rather than snapping the gain directly", () => {
     const ctx = stubAudioContext();
     const e = entry({ id: "e-fade", gain: 0.8 });
