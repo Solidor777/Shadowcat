@@ -232,6 +232,8 @@
   $effect(() => {
     void backgroundAudio.length;
     const asked = new Set(backgroundAudio.flatMap((i) => (i.kind === "sound" ? [i.asset] : [])));
+    // With no sound on the list there is no name to show, so the asset list is not fetched.
+    if (asked.size === 0) return;
     void listAssets(ctx.world).then(
       (all) => {
         assetNames = Object.fromEntries(all.map((a) => [a.id, a.original_name]));
