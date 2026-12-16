@@ -780,6 +780,9 @@ pub struct Room {
     /// tab-close tests, which close a client once the server process holds every frame it sent.
     #[cfg(test)]
     pub(crate) frames_read: AtomicU64,
+    /// The frames each live connection has read and handled; a new connection of a user waits on
+    /// it before it starts (`InboundBacklogs::settle`).
+    pub(crate) inbound: Arc<crate::ws::inbound::InboundBacklogs>,
     /// Whether an explicit `ClientMsg::ResyncRequest` is clamped against `resync_floor`
     /// (`ws::conn`'s `Egress::Resync` handler reads this via `Room::resync_floor_enforced`
     /// — the internal `Lagged`-driven auto-resync deliberately does NOT consult it, since
@@ -999,6 +1002,7 @@ impl Room {
             all_evictions: AtomicU64::new(0),
             #[cfg(test)]
             frames_read: AtomicU64::new(0),
+            inbound: Arc::default(),
             resync_floor_enforced_flag: resync_floor_enforced,
             vfx_rate,
             turn_round_dedup: Mutex::new(HashMap::new()),

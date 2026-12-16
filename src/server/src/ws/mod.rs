@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 pub mod bounded_sink;
 pub mod conn;
+pub(crate) mod inbound;
 pub(crate) mod move_clip;
 pub mod protocol;
 pub mod room;

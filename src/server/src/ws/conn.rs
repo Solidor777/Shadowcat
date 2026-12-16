@@ -593,6 +593,15 @@ async fn handle_socket(
         tracing::warn!(world = %world_id, error = %e, "world-config reseed failed; continuing join");
     }
 
+    // Entered before the wait so the wait skips this connection's own counts. Everything the
+    // user's other connections had read by now is handled or dropped before this connection
+    // reads the room's state, so its Welcome and catch-up hold those edits and its own first
+    // edit is applied after them. Held until this task ends.
+    let inbound = room.inbound.register(user_id);
+    room.inbound
+        .settle(user_id, &inbound, &mut state.ws.shutdown.clone())
+        .await;
+
     room.stats.connections.fetch_add(1, Ordering::AcqRel);
     tracing::info!(world = %world_id, user = %user_id, "ws connected");
     let (rx, current_seq) = room.subscribe();
@@ -674,6 +683,7 @@ async fn handle_socket(
         reader_waiting.clone(),
         room.clone(),
         user_id,
+        inbound.conn.clone(),
     ));
     loop {
         tokio::select! {
@@ -1526,7 +1536,7 @@ const INBOUND_FRAME_MIN_COST: usize = 256;
 /// the receive loop, which is the usual back-pressure on the client, and the first time that
 /// happens on a connection is logged. `waiting` is true while a frame is held and waits for room.
 /// A Close frame, a read error and the end of the stream each end the task; the queued frames stay
-/// for the receive loop.
+/// for the receive loop. Each frame is counted in `inbound` when taken and when handled.
 ///
 /// # Examples
 ///
@@ -1535,11 +1545,12 @@ const INBOUND_FRAME_MIN_COST: usize = 256;
 /// ```
 async fn read_ahead<R>(
     mut stream: R,
-    queue: mpsc::UnboundedSender<(Message, tokio::sync::OwnedSemaphorePermit)>,
+    queue: mpsc::UnboundedSender<(Message, crate::ws::inbound::QueuedHold)>,
     budget: Arc<tokio::sync::Semaphore>,
     waiting: Arc<std::sync::atomic::AtomicBool>,
     room: Arc<Room>,
     user_id: Uuid,
+    inbound: Arc<crate::ws::inbound::ConnInbound>,
 ) where
     R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
 {
@@ -1547,6 +1558,7 @@ async fn read_ahead<R>(
     while let Some(Ok(frame)) = stream.next().await {
         #[cfg(test)]
         room.frames_read.fetch_add(1, Ordering::AcqRel);
+        inbound.note_read();
         let bytes = match &frame {
             Message::Text(t) => t.len(),
             Message::Binary(b) | Message::Ping(b) | Message::Pong(b) => b.len(),
@@ -1575,7 +1587,7 @@ async fn read_ahead<R>(
             }
         };
         let closing = matches!(frame, Message::Close(_));
-        if queue.send((frame, hold)).is_err() || closing {
+        if queue.send((frame, inbound.hold(hold))).is_err() || closing {
             break;
         }
     }

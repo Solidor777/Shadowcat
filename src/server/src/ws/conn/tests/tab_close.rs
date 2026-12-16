@@ -28,6 +28,10 @@ struct Joined {
     world: Uuid,
     /// The joining user.
     user: Uuid,
+    /// Where the server listens.
+    addr: std::net::SocketAddr,
+    /// How a client trusts the server's certificate.
+    tls: Arc<rustls::ClientConfig>,
     /// The serve loop; each test aborts it when it ends.
     server: tokio::task::JoinHandle<crate::http::conn_serve::ServeOutcome>,
     /// The directory holding the server's certificate.
@@ -107,33 +111,53 @@ async fn join() -> (Joined, TlsClient) {
         || {},
     ));
 
-    let io = tokio::net::TcpStream::connect(addr).await.unwrap();
-    // Without this the client's system may hold the end of a burst back until the server answers,
-    // and an abrupt close then loses bytes the server never received.
-    io.set_nodelay(true).unwrap();
-    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
-    let tls = tokio_rustls::TlsConnector::from(Arc::new(tls_config))
-        .connect(name, io)
-        .await
-        .unwrap();
-    let (mut ws, _) = tokio_tungstenite::client_async("wss://localhost/ws", tls)
-        .await
-        .unwrap();
-    loop {
-        let m = next(&mut ws).await.unwrap().unwrap();
-        if m.to_text().unwrap_or("").contains("\"welcome\"") {
-            break;
-        }
-    }
     let joined = Joined {
         state,
         room,
         world,
         user,
+        addr,
+        tls: Arc::new(tls_config),
         server,
         _tls_dir: tls_dir,
     };
+    let mut ws = open(&joined).await;
+    until_welcome(&mut ws).await;
     (joined, ws)
+}
+
+/// Opens a client connection to the server of `j` and returns it without waiting for the Welcome.
+async fn open(j: &Joined) -> TlsClient {
+    let io = tokio::net::TcpStream::connect(j.addr).await.unwrap();
+    // Without this the client's system may hold the end of a burst back until the server answers,
+    // and an abrupt close then loses bytes the server never received.
+    io.set_nodelay(true).unwrap();
+    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let tls = tokio_rustls::TlsConnector::from(j.tls.clone())
+        .connect(name, io)
+        .await
+        .unwrap();
+    let (ws, _) = tokio_tungstenite::client_async("wss://localhost/ws", tls)
+        .await
+        .unwrap();
+    ws
+}
+
+/// Reads until the Welcome frame and returns its `current_seq`. A Welcome can wait for the edits an
+/// earlier connection of the user still has queued, so each frame gets 20 seconds.
+async fn until_welcome(ws: &mut TlsClient) -> i64 {
+    loop {
+        let m = tokio::time::timeout(Duration::from_secs(20), ws.next())
+            .await
+            .expect("no frame from the server")
+            .unwrap()
+            .unwrap();
+        let text = m.to_text().unwrap_or("");
+        if text.contains("\"welcome\"") {
+            let v: serde_json::Value = serde_json::from_str(text).unwrap();
+            return v["current_seq"].as_i64().unwrap();
+        }
+    }
 }
 
 /// The next frame from the server, or a failure after five seconds.
@@ -319,7 +343,16 @@ async fn the_reader_holds_no_more_than_its_budget() {
     let budget = Arc::new(tokio::sync::Semaphore::new(2 * INBOUND_FRAME_MIN_COST));
     let waiting = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let reader = tokio::spawn(read_ahead(frames, tx, budget, waiting.clone(), room, user));
+    let inbound = room.inbound.register(user);
+    let reader = tokio::spawn(read_ahead(
+        frames,
+        tx,
+        budget,
+        waiting.clone(),
+        room,
+        user,
+        inbound.conn.clone(),
+    ));
     let first = rx.recv().await.unwrap();
     let _second = rx.recv().await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -360,4 +393,73 @@ fn a_dropped_message_is_logged_unless_an_eviction_dropped_it() {
     assert!(logged(true, false), "a dropped message was not logged");
     assert!(!logged(true, true), "an eviction logged a drop");
     assert!(!logged(false, false), "a drop was logged with nothing held");
+}
+
+/// A user whose old connection ended with edits still queued and who reconnects at once: the new
+/// connection's Welcome is sent only after every one of those edits is applied, so its starting
+/// state already holds them.
+#[tokio::test]
+async fn a_new_connection_starts_after_the_ended_one_s_edits_are_applied() {
+    let (j, mut old) = join().await;
+    let before = j.room.current_seq();
+    send_burst_and_wait_for_first_event(&j, &mut old).await;
+    until_taken(&j.room, before).await;
+    drop(old);
+    let mut new = open(&j).await;
+    let started_at = until_welcome(&mut new).await;
+    let applied = j.room.current_seq() - before;
+    j.server.abort();
+    assert_eq!(
+        applied, BURST as i64,
+        "the new connection started while edits of the ended one were still queued"
+    );
+    assert_eq!(
+        started_at - before,
+        BURST as i64,
+        "the starting state does not hold every edit of the ended connection"
+    );
+}
+
+/// A second connection of the same user that keeps sending does not hold up a new connection: it
+/// waits only for what that connection had read before the new one arrived.
+#[tokio::test]
+async fn a_busy_second_connection_does_not_hold_up_a_new_one() {
+    let (j, mut busy) = join().await;
+    let world = j.world;
+    let flood = tokio::spawn(async move {
+        let mut n = 0;
+        while busy
+            .send(ClientMessage::text(note_intent(world, n)))
+            .await
+            .is_ok()
+        {
+            n += 1;
+            tokio::task::yield_now().await;
+        }
+    });
+    // The flood is under way and the server is handling it.
+    let at_start = j.room.current_seq();
+    while j.room.current_seq() < at_start + 5 {
+        tokio::task::yield_now().await;
+    }
+    let mut new = open(&j).await;
+    until_welcome(&mut new).await;
+    flood.abort();
+    j.server.abort();
+}
+
+/// An eviction ends the wait: a new connection that waits for an old one's queue ends too, and
+/// neither is left in the room.
+#[tokio::test]
+async fn an_eviction_ends_the_wait_for_an_old_connection() {
+    let (j, mut old) = join().await;
+    let before = j.room.current_seq();
+    send_burst_and_wait_for_first_event(&j, &mut old).await;
+    until_taken(&j.room, before).await;
+    drop(old);
+    let mut new = open(&j).await;
+    j.room.raise_eviction_epoch(j.user);
+    until_closed(&mut new).await;
+    until_left(&j.room).await;
+    j.server.abort();
 }
