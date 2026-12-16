@@ -907,11 +907,28 @@ test("a role change Welcome says a change still queued offline was not saved", a
   h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-queued-offline") }]);
   await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
 
+  const framesBefore = h.sent.length;
+
   h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
 
   await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
   expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
   expect(h.onIntentsLost).toHaveBeenCalledWith(false);
+  // The change is reported as not saved, so it must not be sent afterwards.
+  expect(h.sent.slice(framesBefore).filter((m) => m.type === "intent")).toEqual([]);
+});
+
+test("a role change Welcome reports a change sent before the drop once, as maybe saved", async () => {
+  const h = await reconnectHarness();
+  h.session.dispatchIntent([{ op: "create", doc: gapToken("tok-sent-before-drop") }]);
+  h.handlers.onClose();
+  await vi.waitFor(() => expect(h.connectCount).toBe(2), { timeout: 2000 });
+
+  h.handlers.onMessage(JSON.stringify({ ...welcomeFrame, user_role: "gm" }));
+
+  await vi.waitFor(() => expect(h.onEvicted).toHaveBeenCalledWith("role_changed"));
+  expect(h.onIntentsLost).toHaveBeenCalledTimes(1);
+  expect(h.onIntentsLost).toHaveBeenCalledWith(true);
 });
 
 test("a removal reports no lost changes", async () => {
@@ -1920,8 +1937,8 @@ test("a viewed scene read excludes a stale gmViewedScene the instant the role is
   session.setGmViewedScene("sB");
   expect(session.viewedSceneId).toBe("sB"); // roaming as GM
 
-  // The role field flips to player; a Welcome with another role no longer does this, because it
-  // replaces the session, so the field is set directly.
+  // The role field flips to player. A Welcome with another role replaces the session instead of
+  // flipping the field, so the field is set directly.
   session.role = "player";
   // The stale roam value must be excluded the instant role flips — no activeScene is set,
   // so the player follows the first scene, not the GM's abandoned roam target.

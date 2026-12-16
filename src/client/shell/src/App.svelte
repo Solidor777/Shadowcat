@@ -222,13 +222,13 @@
           reconnectCount += 1;
           return;
         }
-        if (reason === "removed") notifications.push("warning", t("session.removed"));
+        if (reason === "removed") pushEntryNotice(t("session.removed"));
         navigate({ name: "worlds" });
       },
       // A refused join (the world is gone, or this user is not a member) is terminal: say why,
       // then leave the world route so the session effect tears the session down.
       onJoinRefused: (code) => {
-        notifications.push("warning", t(`session.joinRefused.${code}`));
+        pushEntryNotice(t(`session.joinRefused.${code}`));
         navigate({ name: "worlds" });
       },
       onReject: (reason, detail) =>
@@ -295,6 +295,35 @@
     navigate({ name: "worlds" });
   }
 
+  /** The ids of the notices that explain why the user was sent back to the world list (a removal,
+   * a refused join). Not reactive: only session callbacks and the session effect read it. */
+  let entryNoticeIds: string[] = [];
+
+  /** Shows a warning that explains why the user is on the world list; it stays until the user
+   * enters a world.
+   * @param message - The translated text.
+   * @example
+   * ```
+   * pushEntryNotice("You were removed from this world.");
+   * ```
+   */
+  function pushEntryNotice(message: string): void {
+    entryNoticeIds.push(notifications.push("warning", message));
+  }
+
+  /** Dismisses every visible notice that carries a button. Such a button acts on the world's
+   * panel manager, which is gone once the session ends, so the notice cannot outlive it.
+   * @example
+   * ```
+   * dismissNoticesWithButtons();
+   * ```
+   */
+  function dismissNoticesWithButtons(): void {
+    for (let n = notifications.items.find((i) => i.action); n; n = notifications.items.find((i) => i.action)) {
+      notifications.dismiss(n.id);
+    }
+  }
+
   /** Raised once per role change so the session effect below opens a fresh session for the same
    * world. */
   let reconnectCount = $state(0);
@@ -308,6 +337,11 @@
    * below re-runs only when the world changes: `navigate` and the `hashchange` it triggers each
    * assign an equal-but-distinct route object. */
   const routeWorldId = $derived(route.name === "world" ? route.id : null);
+
+  // A notice from one account must not greet the next user of the sign-in screen.
+  $effect(() => {
+    if (route.name === "login") notifications.clear();
+  });
 
   // The route is the single source of truth for the session: a session exists exactly while the
   // route names a world, the app has booted and an identity is known, and it is the session OF
@@ -329,6 +363,8 @@
     // Everything below reads or writes reactive state other than the dependencies above
     // (`session`, the persisted UI state); none of it may re-run this effect.
     const s = untrack(() => {
+      for (const id of entryNoticeIds) notifications.dismiss(id);
+      entryNoticeIds = [];
       const opened = openSession(worldId, selfId);
       session = opened;
       setLastWorld(worldId);
@@ -338,6 +374,7 @@
       s.leave();
       if (session === s) session = null;
       setLastWorld(null);
+      dismissNoticesWithButtons();
     };
   });
 </script>
@@ -355,7 +392,8 @@
 {/if}
 <!-- Outside every branch above, so a message pushed while leaving a world (a removal, a refused
      join) shows on the screens outside a world, and one pushed while a session is replaced stays
-     up across the swap. -->
+     up across the swap. App clears the ones that no longer apply: the entry notices when a world
+     is entered, notices with buttons when a session ends, every notice at sign-in. -->
 <NotificationHost />
 
 <style>

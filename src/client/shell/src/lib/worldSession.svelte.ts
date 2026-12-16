@@ -450,6 +450,10 @@ export class WorldSession {
    * `enter()` that is still awaiting when `leave()` runs, or that starts afterwards, builds no
    * socket, subscription or store seed. */
   #left = false;
+  /** Set once a role change has been reported (by the `evicted` frame or by a Welcome with another
+   * role) and never cleared: this session is about to be replaced, so it sends no more saved-up
+   * changes, reports nothing further about them and ignores later Welcomes. */
+  #retired = false;
   /** The optimistic (predicted) document view backing `documents`. */
   #optimistic: OptimisticClient;
   /** Intents predicted while reconnecting (transport down but the client is still
@@ -1058,7 +1062,7 @@ export class WorldSession {
    * ```
    */
   #undoLostIntents(): void {
-    if (this.#sentWhenDropped.size === 0) return;
+    if (this.#retired || this.#sentWhenDropped.size === 0) return;
     const stillPending = new Set(this.#optimistic.pendingIntents());
     let lost = false;
     for (const id of this.#sentWhenDropped) {
@@ -1073,6 +1077,7 @@ export class WorldSession {
   /** Reports the changes a replacement session cannot carry over, through `opts.onIntentsLost`:
    * `false` for changes still waiting in the offline queue (never sent, so not saved), `true` for
    * changes sent and not yet confirmed (the server may have saved them). Says nothing when there are none.
+   * Retires the session: it sends nothing more and reports nothing further about its changes.
    * @example
    * ```
    * // called when this session is about to be replaced after a role change
@@ -1080,6 +1085,7 @@ export class WorldSession {
    * ```
    */
   #reportUnsavedIntents(): void {
+    this.#retired = true;
     const queued = new Set(this.#offlineQueue.map((q) => q.intentId));
     const pending = this.#optimistic.pendingIntents();
     if (pending.some((id) => queued.has(id))) this.opts.onIntentsLost?.(false);
@@ -1116,7 +1122,7 @@ export class WorldSession {
       }
       const held = this.#heldEvents;
       this.#heldEvents = null;
-      if (this.#left) return;
+      if (this.#left || this.#retired) return;
       if (snapshot) {
         this.store.seedDocuments(snapshot.documents);
         this.#optimistic.seedDocuments(snapshot.documents);
@@ -1161,7 +1167,7 @@ export class WorldSession {
    * ```
    */
   #flushOfflineQueue(): void {
-    if (!this.#ws?.connected || this.#offlineQueue.length === 0) return;
+    if (this.#retired || !this.#ws?.connected || this.#offlineQueue.length === 0) return;
     const queued = this.#offlineQueue;
     this.#offlineQueue = [];
     for (const { intentId, ops } of queued) {
@@ -2142,6 +2148,7 @@ export class WorldSession {
       // A Welcome that seats this session with another role than it held (the role changed while
       // the connection was down, or the `evicted` frame never arrived) is a role change: the
       // screens, the modules and the documents this role may see belong to a new session.
+      if (this.#retired) return;
       if (this.role !== null && this.role !== w.user_role) {
         this.#reportUnsavedIntents();
         this.opts.onEvicted?.("role_changed");

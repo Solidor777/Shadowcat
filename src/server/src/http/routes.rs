@@ -1267,6 +1267,16 @@ pub(crate) async fn write_ops(
     Ok(Json(filtered))
 }
 
+/// Whether `user` holds the server admin role, which acts as GM in every world whatever the
+/// member rows say (`permission_context`). An unknown user is not an admin.
+async fn is_server_admin(state: &AppState, user: Uuid) -> Result<bool, AppError> {
+    Ok(state
+        .repo
+        .user_by_id(user)
+        .await?
+        .is_some_and(|u| u.server_role == ServerRole::Admin))
+}
+
 /// Resolve the caller's context and require world-GM authority (server admins
 /// resolve to GM). Used to gate membership management and asset mutation.
 pub(crate) async fn require_gm(
@@ -2061,6 +2071,7 @@ pub async fn add_member(
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
     let before = state.repo.member_role(world, body.user).await?;
+    let acts_as_admin = is_server_admin(&state, body.user).await?;
     state
         .repo
         .upsert_member(world, body.user, body.role)
@@ -2068,12 +2079,9 @@ pub async fn add_member(
     // An open connection keeps the role it connected with, so a changed role closes it; saving
     // the role a member already has changes nothing and leaves them connected. A server admin
     // acts as GM in every world whatever their member row says (`permission_context`), so editing
-    // the row changes nothing for them and leaves them connected too.
-    let acts_as_admin = state
-        .repo
-        .user_by_id(body.user)
-        .await?
-        .is_some_and(|u| u.server_role == ServerRole::Admin);
+    // the row changes nothing for them and leaves them connected too. Every read that can fail
+    // happens before the save: nothing that can fail or wait stands between the saved role and
+    // the cut-off.
     if !acts_as_admin && before != Some(body.role) {
         state
             .ws
@@ -2601,11 +2609,16 @@ pub async fn remove_member(
     Path((world, target)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, AppError> {
     require_gm(&state, &user, world).await?;
+    let acts_as_admin = is_server_admin(&state, target).await?;
     state.repo.remove_member(world, target).await?;
-    state
-        .ws
-        .rooms
-        .evict_member(world, target, EvictionReason::Removed);
+    // A server admin acts as GM in every world whatever their member row says, so removing the
+    // row changes nothing for them: no message and no cut-off.
+    if !acts_as_admin {
+        state
+            .ws
+            .rooms
+            .evict_member(world, target, EvictionReason::Removed);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

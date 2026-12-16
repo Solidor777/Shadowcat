@@ -218,6 +218,24 @@ export class NotificationCenter {
     if (this.#queue.length !== beforeQueued) this.#emit();
   }
 
+  /** Removes every notification, visible and queued, and notifies subscribers once; a no-op (no
+   * emit) when there are none.
+   * @example
+   * ```ts
+   * import { NotificationCenter } from "@shadowcat/core";
+   *
+   * const center = new NotificationCenter();
+   * center.push("info", "Saved.");
+   * center.clear();
+   * ```
+   */
+  clear(): void {
+    if (this.#items.length === 0 && this.#queue.length === 0) return;
+    this.#items = [];
+    this.#queue = [];
+    this.#emit();
+  }
+
   /** Notifies `listener` on every push/dismiss.
    * @param listener Called with no arguments after a change.
    * @returns An unsubscribe function.
