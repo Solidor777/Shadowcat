@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message as ClientMessage;
 use super::*;
 
 /// An intent creating one note, with intent id `n`.
-fn note_intent(world: Uuid, n: u128) -> String {
+pub(super) fn note_intent(world: Uuid, n: u128) -> String {
     serde_json::json!({
         "type": "intent",
         "intent_id": Uuid::from_u128(n),
@@ -33,11 +33,11 @@ fn note_intent(world: Uuid, n: u128) -> String {
 }
 
 /// The client end of a test connection.
-type Client =
+pub(super) type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// The next frame from the server, or a failure after five seconds.
-async fn next(
+pub(super) async fn next(
     ws: &mut Client,
 ) -> Option<Result<ClientMessage, tokio_tungstenite::tungstenite::Error>> {
     tokio::time::timeout(Duration::from_secs(5), ws.next())
@@ -47,17 +47,17 @@ async fn next(
 
 /// The user and world a test socket joins, handed to the upgrade route.
 #[derive(Clone)]
-struct Seat {
+pub(super) struct Seat {
     /// Server state the connection runs against.
-    state: AppState,
+    pub(super) state: AppState,
     /// The joining user.
-    user: Uuid,
+    pub(super) user: Uuid,
     /// The world joined.
-    world: Uuid,
+    pub(super) world: Uuid,
 }
 
 /// The upgrade route: seats the connection as `Seat::user` with no login step.
-async fn upgrade(
+pub(super) async fn upgrade(
     ws: axum::extract::WebSocketUpgrade,
     axum::extract::State(seat): axum::extract::State<Seat>,
 ) -> axum::response::Response {

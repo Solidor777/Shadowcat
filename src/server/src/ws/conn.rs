@@ -525,7 +525,9 @@ where
 
 /// One connection's lifetime: splits the socket into an ingress task (parses
 /// frames, applies intents through the one write path) and an egress task
-/// (owns the sink + subscription registries), joined until either ends.
+/// (owns the sink + subscription registries). The receive loop ends when the socket closes or
+/// the user is evicted; when the send loop ends first, it still handles the frames already read
+/// from the socket.
 ///
 /// # Examples
 ///
@@ -655,10 +657,23 @@ async fn handle_socket(
     let preview_client = state.ws.link_preview_client.clone();
     let preview_cache = state.ws.link_preview_cache.clone();
     let preview_rate = state.ws.preview_rate.clone();
+    // Set once the send loop has ended; replies then have nowhere to go and are dropped.
+    let mut egress_ended = false;
+    // Frames read from the socket after the send loop ended, not yet handled.
+    let mut backlog = std::collections::VecDeque::new();
     loop {
         tokio::select! {
-                    _ = &mut egress => break,
-                    frame = stream.next() => {
+                    biased;
+                    // The send loop ended (a dead or stalled socket, a close, a shutdown, an
+                    // eviction). Frames the socket already delivered are still applied in
+                    // order; nothing more is read from the socket, so a client that keeps
+                    // sending cannot hold the connection open. An eviction is caught by the
+                    // epoch check below, which applies to every frame.
+                    _ = &mut egress, if !egress_ended => {
+                        egress_ended = true;
+                        backlog = take_ready_frames(&mut stream);
+                    }
+                    frame = next_frame(&mut stream, &mut backlog, egress_ended) => {
                         let Some(Ok(frame)) = frame else { break };
                         // A revoked role applies no further frame, whether or not egress has
                         // read the `Evicted` frame yet.
@@ -686,9 +701,7 @@ async fn handle_socket(
                                     if let Some(f) =
                                         crate::ws::session_pause::msg_refusal(&room, &ctx, m).await
                                     {
-                                        if etx.send(Egress::Frame(f)).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(f)).await;
                                         continue;
                                     }
                                 }
@@ -769,18 +782,12 @@ async fn handle_socket(
                                     }
                                 }
                                 Ok(ClientMsg::TimePing { client_t0 }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::TimePong { client_t0, server_t: now_millis() })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::ResyncRequest { from_seq }) => {
-                                    if etx.send(Egress::Resync(from_seq)).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Resync(from_seq)).await;
                                 }
                                 Ok(ClientMsg::Search { request_id, query, limit, doc_types }) => {
                                     if doc_types.len() > crate::data::search::MAX_SEARCH_DOC_TYPES {
@@ -788,21 +795,15 @@ async fn handle_socket(
                                         // same constant as the repository's own refusal (data::sqlite::SqliteRepository::search)
                                         // stays as defense in depth rather than the only gate.
                                         let f = ServerMsg::SearchError { request_id, message: "too many doc types".into() };
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     } else {
                                         // Subscriptions are owned by the egress task (it has
                                         // the registry, the broadcast, and the sink).
-                                        if etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Subscribe { request_id, query, limit, doc_types }).await;
                                     }
                                 }
                                 Ok(ClientMsg::Unsubscribe { request_id }) => {
-                                    if etx.send(Egress::Unsubscribe { request_id }).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Unsubscribe { request_id }).await;
                                 }
                                 Ok(ClientMsg::Hello { last_seq, .. }) => {
                                     // `world` is redundant here: the connection's own
@@ -818,22 +819,14 @@ async fn handle_socket(
                                 }
                                 Ok(ClientMsg::Pong) => {}
                                 Ok(ClientMsg::SceneSubscribe { request_id, channel, as_user, level }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::SceneSubscribe { request_id, channel, as_user, level })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::SceneUnsubscribe { request_id }) => {
-                                    if etx
+                                    let _ = etx
                                         .send(Egress::SceneUnsubscribe { request_id })
-                                        .await
-                                        .is_err()
-                                    {
-                                        break;
-                                    }
+                                        .await;
                                 }
                                 Ok(ClientMsg::ScenePing { scene, x, y }) => {
                                     // Out-of-band relay to the world room, stamped with the sender.
@@ -924,9 +917,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::AudioTransport { op }) => {
@@ -1023,9 +1014,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ToggleDoor { request_id, scene_id, wall_id, to }) => {
@@ -1049,9 +1038,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::PlaceEffect { request_id, module, placement, scene_id, shape, caster }) => {
@@ -1080,9 +1067,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ChoosePortal { request_id, offer_id, choice }) => {
@@ -1105,9 +1090,7 @@ async fn handle_socket(
                                         Err(e) => Err(e),
                                     };
                                     if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::OpenPortal { request_id, token }) => {
@@ -1120,9 +1103,7 @@ async fn handle_socket(
                                         Err(e) => Err(e),
                                     };
                                     if let Some(err_frame) = portal_error_frame(request_id, outcome, &ctx) {
-                                        if etx.send(Egress::Frame(Arc::new(err_frame))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(err_frame))).await;
                                     }
                                 }
                                 Ok(ClientMsg::SendMessage { request_id, channel, content, actor_owner, audience, system }) => {
@@ -1181,12 +1162,10 @@ async fn handle_socket(
                                         Ok(None) => {}
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "message rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1235,12 +1214,10 @@ async fn handle_socket(
                                         }
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "edit rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1259,12 +1236,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "delete rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::RecalcRoll {
@@ -1295,12 +1270,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "recalc rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::ReviseAudience {
@@ -1326,12 +1299,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "revise audience rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(ClientMsg::DrawTable {
@@ -1391,12 +1362,10 @@ async fn handle_socket(
                                         }
                                         Err(e) => {
                                             tracing::debug!(world = %world_id, user = %user_id, ?e, "draw_table rejected");
-                                            if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                            let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                                 request_id,
                                                 message: e.to_string(),
-                                            }))).await.is_err() {
-                                                break;
-                                            }
+                                            }))).await;
                                         }
                                     }
                                 }
@@ -1416,12 +1385,10 @@ async fn handle_socket(
                                     .await
                                     {
                                         tracing::debug!(world = %world_id, user = %user_id, ?e, "present_note rejected");
-                                        if etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
+                                        let _ = etx.send(Egress::Frame(Arc::new(ServerMsg::ChatError {
                                             request_id,
                                             message: e.to_string(),
-                                        }))).await.is_err() {
-                                            break;
-                                        }
+                                        }))).await;
                                     }
                                 }
                                 Ok(
@@ -1454,9 +1421,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
                                 Ok(
@@ -1480,9 +1445,7 @@ async fn handle_socket(
                                     )
                                     .await
                                     {
-                                        if etx.send(Egress::Frame(Arc::new(f))).await.is_err() {
-                                            break;
-                                        }
+                                        let _ = etx.send(Egress::Frame(Arc::new(f))).await;
                                     }
                                 }
                                 Ok(ClientMsg::Pathfind { request_id, scene, start, waypoints, footprint_radius, token }) => {
@@ -1491,9 +1454,7 @@ async fn handle_socket(
                                     // INVARIANT (one-shot-to-requester): reply goes to etx only, never broadcast.
                                     let req = PathfindRequest { request_id, scene, start, waypoints, footprint_radius, token };
                                     let frame = handle_pathfind(req, &ctx, &room, repo.as_ref()).await;
-                                    if etx.send(Egress::Frame(Arc::new(frame))).await.is_err() {
-                                        break;
-                                    }
+                                    let _ = etx.send(Egress::Frame(Arc::new(frame))).await;
                                 }
                                 Err(_) => {
                                     let _ = etx
@@ -1522,6 +1483,55 @@ async fn handle_socket(
     }
     state.ws.rooms.reap_if_empty(world_id);
     tracing::info!(world = %world_id, user = %user_id, "ws disconnected");
+}
+
+/// The next client frame: a frame held over from the end of the send loop first, then, while the
+/// send loop runs, the socket's next frame. Once the send loop has ended and the held frames are
+/// used, there is no next frame.
+///
+/// # Examples
+///
+/// ```text
+/// // Called by handle_socket's receive loop on every pass.
+/// ```
+async fn next_frame<R>(
+    stream: &mut R,
+    backlog: &mut std::collections::VecDeque<Message>,
+    egress_ended: bool,
+) -> Option<Result<Message, axum::Error>>
+where
+    R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
+{
+    if let Some(frame) = backlog.pop_front() {
+        return Some(Ok(frame));
+    }
+    if egress_ended {
+        return None;
+    }
+    stream.next().await
+}
+
+/// Takes the frames the socket can hand over without waiting, up to and including a Close frame.
+/// This reads what the server already received and never waits on a socket that has gone quiet.
+///
+/// # Examples
+///
+/// ```text
+/// // Called once by handle_socket when the send loop ends.
+/// ```
+fn take_ready_frames<R>(stream: &mut R) -> std::collections::VecDeque<Message>
+where
+    R: futures_util::Stream<Item = Result<Message, axum::Error>> + Unpin,
+{
+    let mut ready = std::collections::VecDeque::new();
+    while let Some(Some(Ok(frame))) = futures_util::FutureExt::now_or_never(stream.next()) {
+        let closing = matches!(frame, Message::Close(_));
+        ready.push_back(frame);
+        if closing {
+            break;
+        }
+    }
+    ready
 }
 
 /// Whether `ctx` may send `ClientMsg::AudioListenAs`: a GM-only preview seam (see that type's

@@ -24,6 +24,7 @@ mod ruler;
 mod senses;
 mod shared_fog;
 mod shutdown_bound;
+mod tab_close;
 mod wall_visibility;
 
 mod merge_intents;
