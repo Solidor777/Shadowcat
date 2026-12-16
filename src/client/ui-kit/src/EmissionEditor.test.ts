@@ -72,6 +72,16 @@ describe("EmissionEditor", () => {
     expect(onSound).toHaveBeenCalledWith({ ...sound, volume: 0.2 });
   });
 
+  it("shows the sound volume with a percent unit", () => {
+    const sound: SoundEmission = { asset: "", radius: 5, volume: 0.8, loop: true, enabled: true };
+    render(EmissionEditor, {
+      context: setAppContextForTest({}),
+      props: { aura: null, sound, vfx: null, onAura: vi.fn(), onSound: vi.fn(), onVfx: vi.fn() },
+    });
+    expect((screen.getByLabelText("actors.emissionVolume") as HTMLInputElement).value).toBe("80");
+    expect(screen.getByTestId("emission-volume-unit").textContent).toBe("%");
+  });
+
   it("edits a field on an already-toggled-on vfx emission", async () => {
     const onVfx = vi.fn();
     const vfx: VfxEmission = { asset: "", anchor: "token", loop: true, enabled: true };

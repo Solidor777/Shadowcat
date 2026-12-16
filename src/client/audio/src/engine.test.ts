@@ -4,7 +4,7 @@ import { AssetResolver, type AudioStateEngine, type PlayingTrack, type SceneAudi
 import { AudioEngine, type AudioEngineOpts } from "./engine";
 import { setMediaElementFactory } from "./track-player";
 import { timerHarness, visibilityHarness } from "./__fixtures__/engineHarness";
-import { stubAudioContext, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { stubAudioContext, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 function entry(id: string, over: Partial<PlayingTrack> = {}): PlayingTrack {
   return {
@@ -417,6 +417,7 @@ describe("AudioEngine", () => {
   it("the local spatial() override composes with payload.spatial via AND, never touching gain", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(wavBytes()));
     const ctx = stubAudioContext();
+    ctx.decodeAudioData = async () => stubBuffer(1, 48_000, 2);
     const engine = new AudioEngine(makeOpts({ createContext: () => ctx, spatial: () => false }));
     await engine.unlock();
     engine.applyAudibility({

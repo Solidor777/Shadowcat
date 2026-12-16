@@ -97,4 +97,24 @@ describe("AssetMetaCache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(cache.get(ID)).toEqual(asset);
   });
+
+  it("a fetch already under way when the entry is invalidated cannot put its old value back", async () => {
+    const oldAsset = fakeAsset(ID);
+    const newAsset = { id: ID, name: "NEW" } as unknown as Asset;
+    const resolvers: ((r: Response) => void)[] = [];
+    const fetchMock = vi.fn().mockImplementation(
+      () => new Promise<Response>((resolve) => resolvers.push(resolve)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const cache = new AssetMetaCache();
+    const first = cache.warm(ID);
+    cache.invalidate(ID);
+    const second = cache.warm(ID);
+    expect(fetchMock, "the request after the invalidation is a new one").toHaveBeenCalledTimes(2);
+    resolvers[1](okResponse(newAsset));
+    await second;
+    resolvers[0](okResponse(oldAsset));
+    await first;
+    expect(cache.get(ID)).toEqual(newAsset);
+  });
 });

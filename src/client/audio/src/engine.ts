@@ -406,7 +406,10 @@ export class AudioEngine implements AudioApi {
     const pending = this.#loudnessLoads.get(asset);
     if (pending) return pending;
     const disposals = this.#disposals;
-    const load = this.#opts.loudness!.warm(asset).then(() => {
+    const load: Promise<void> = this.#opts.loudness!.warm(asset).then(() => {
+      // A request that `forgetLoudness` replaced ends without recording anything: the newer
+      // request decides when the sound's correction is known.
+      if (this.#loudnessLoads.get(asset) !== load) return;
       this.#loudnessSettled.add(asset);
       if (disposals !== this.#disposals) return;
       if (this.#latestState) this.applyState(this.#latestState);
@@ -770,7 +773,11 @@ export class AudioEngine implements AudioApi {
     if (opts?.recent) this.#remember({ asset, channel, gain: arrived });
     // A one-shot cannot be corrected after it started, so it waits for the asset's metadata.
     if (this.#correction(asset) === null) {
-      void this.#loadCorrection(asset).then(() => this.playOneShot(asset, { ...opts, recent: false }));
+      const disposals = this.#disposals;
+      void this.#loadCorrection(asset).then(() => {
+        // A world left while the effect waited must not start it.
+        if (disposals === this.#disposals) this.playOneShot(asset, { ...opts, recent: false });
+      });
       return;
     }
     const played = { ...opts, gain: this.#soundGain(asset, arrived, opts?.preview) };
@@ -848,6 +855,10 @@ export class AudioEngine implements AudioApi {
         const replacement = state.playing.find(
           (e) => e.playlist !== null && e.playlist === player.playlistId,
         );
+        // A replacement still waiting for its correction has not started; the old track keeps
+        // playing until it does, so the crossfade pairs the two as it would with the correction
+        // known and no gap opens between them.
+        if (replacement && this.#correction(replacement.asset) === null) continue;
         const fadeMs = replacement ? (this.#opts.fadeMsFor?.(replacement.playlist) ?? 0) : 0;
         if (replacement && fadeMs > 0) {
           player.fadeOut(fadeMs);

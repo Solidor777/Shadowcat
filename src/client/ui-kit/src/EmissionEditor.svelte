@@ -163,6 +163,7 @@
       </label>
       <label>{t("actors.emissionVolume")}
         <input type="number" min="0" max="100" step="5" aria-label={t("actors.emissionVolume")} value={Math.round(sound.volume * 100)} {disabled} onchange={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} oninput={(e) => onSound({ ...sound, volume: Number(e.currentTarget.value) / 100 })} />
+        <output data-testid="emission-volume-unit">%</output>
       </label>
       <label><input type="checkbox" aria-label={t("actors.animLoop")} checked={sound.loop} {disabled} onchange={(e) => onSound({ ...sound, loop: e.currentTarget.checked })} /> {t("actors.animLoop")}</label>
       <label><input type="checkbox" aria-label={t("actors.soundEnabled")} checked={sound.enabled} {disabled} onchange={(e) => onSound({ ...sound, enabled: e.currentTarget.checked })} /> {t("actors.emissionEnabled")}</label>

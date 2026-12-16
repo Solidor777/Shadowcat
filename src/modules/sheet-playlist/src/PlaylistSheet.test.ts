@@ -53,6 +53,14 @@ describe("PlaylistSheet landmarks", () => {
 });
 
 describe("PlaylistSheet", () => {
+  it("shows each track's volume with a percent unit", () => {
+    const doc = buildPlaylistDoc("w1", "Tavern", engine([TRACK_A, TRACK_B]));
+    const context = setAppContextForTest({ documents: storeWith(doc), canEdit: () => true });
+    const { getAllByTestId } = render(PlaylistSheet, { props: { docId: doc.id, systemPrefix: "/system" }, context });
+    expect(getAllByTestId("track-gain").map((el) => (el as HTMLInputElement).value)).toEqual(["100", "50"]);
+    expect(getAllByTestId("track-gain-unit").map((el) => el.textContent)).toEqual(["%", "%"]);
+  });
+
   it("edits scalar fields with the real pre-image", async () => {
     const calls: unknown[] = [];
     const doc = buildPlaylistDoc("w1", "Tavern", engine());

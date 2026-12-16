@@ -1971,11 +1971,14 @@ export class WorldSession {
         onEvicted: () => this.opts.onEvicted?.(),
         onJoinRefused: (code) => this.opts.onJoinRefused?.(code),
         onAssetChanged: (msg) => {
-          // Bump the resolver first so a notified panel re-resolves the new URL.
-          this.assets.onAssetChanged(msg);
-          // A replaced or reconverted sound has a new loudness correction.
+          // A replaced, reconverted or newly measured sound has a new loudness correction.
           this.#assetMeta.invalidate(msg.uuid);
           this.#audioEngine.forgetLoudness(msg.uuid);
+          // A stored correction changes nothing else a client shows, so listings and the stage
+          // are not told.
+          if (msg.op === "measured") return;
+          // Bump the resolver first so a notified panel re-resolves the new URL.
+          this.assets.onAssetChanged(msg);
           for (const cb of this.#assetListeners) cb(msg);
         },
         onScenePing: (msg) => {

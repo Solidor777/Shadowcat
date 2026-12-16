@@ -303,7 +303,7 @@ describe("AudioPanel", () => {
     expect(audio.transport).toHaveBeenCalledWith({ type: "set_gain", id: "t1", gain: sliderPositionToGain(0.5) });
   });
 
-  it("the Default slider disappears when the playlist was reordered so the track at the index holds another sound", () => {
+  it("the Default slider stays on the playing sound when its track moved within the playlist, and acts on it at its new place", async () => {
     const playlist = buildPlaylistDoc(
       "w1",
       "Weather",
@@ -316,6 +316,24 @@ describe("AudioPanel", () => {
         channel: "music",
         fadeMs: 0,
       },
+      { id: "pl1" },
+    );
+    const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));
+    const ops: unknown[] = [];
+    render(AudioPanel, { context: setAppContextForTest({ role: "gm", documents, audio: audioFixture(), dispatchIntent: (o: unknown[]) => ops.push(...o) }) });
+    const slider = screen.getByTestId("playing-default-gain") as HTMLInputElement;
+    expect(Number(slider.value)).toBeCloseTo(gainToSliderPosition(0.6));
+    await fireEvent.change(slider, { target: { value: "0.5" } });
+    expect(ops).toEqual([
+      expect.objectContaining({ op: "update", doc_id: "pl1", changes: [{ path: "/engine/tracks/1/gain", old: 0.6, new: sliderPositionToGain(0.5) }] }),
+    ]);
+  });
+
+  it("the Default slider is gone when the playing sound is no longer in its playlist", () => {
+    const playlist = buildPlaylistDoc(
+      "w1",
+      "Weather",
+      { tracks: [{ asset: "asset-2", name: "Wind", gain: 0.4, loop: false }], mode: "sequential", channel: "music", fadeMs: 0 },
       { id: "pl1" },
     );
     const documents = storeWith(playlist, audioStateDoc([track("t1", { gain: 0.6, trackIndex: 0, asset: "asset-1" })]));

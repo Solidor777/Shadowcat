@@ -958,9 +958,12 @@ pub enum AssetOp {
     Created,
     /// The asset's bytes were replaced (version bumped; re-fetch).
     Replaced,
-    /// Name, folder or tags changed, or the sound's loudness correction was stored (version
-    /// unchanged); listings are stale, no URL changes, and cached metadata is stale.
+    /// Name, folder or tags changed (version unchanged); listings are stale, no URL changes, and
+    /// cached metadata is stale.
     Moved,
+    /// The sound's loudness correction was stored (version unchanged). Only a client's cached
+    /// correction for the asset is stale: no listing, URL or stage content changes.
+    Measured,
     /// The asset row was removed.
     Deleted,
 }

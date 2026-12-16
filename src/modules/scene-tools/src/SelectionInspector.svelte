@@ -470,6 +470,7 @@
             value={tier.soundGain ?? 1}
             onchange={(e) => editProximity({ ...tier, soundGain: Number(e.currentTarget.value) })}
           />
+          <output data-testid="wall-proximity-gain-value">{Math.round((tier.soundGain ?? 1) * 100)}%</output>
         </label>
       {/if}
     {/if}

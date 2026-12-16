@@ -314,11 +314,13 @@ test("the wall editor's proximity controls write the whole /engine/proximity tie
   const withSound = { ...tier, senses: ["sight", "sound"] };
   expect(dispatched.at(-1)![0]).toEqual({ op: "update", doc_id: wallId, changes: [{ path, old: tier, new: withSound }] });
   await store(tier, withSound);
+  expect(screen.getByTestId("wall-proximity-gain-value").textContent, "an unset volume reads as full").toBe("100%");
   await fireEvent.change(screen.getByTestId("wall-proximity-gain"), { target: { value: "0.4" } });
   expect(dispatched.at(-1)![0]).toEqual({
     op: "update", doc_id: wallId, changes: [{ path, old: withSound, new: { ...withSound, soundGain: 0.4 } }],
   });
   await store(withSound, { ...withSound, soundGain: 0.4 });
+  expect(screen.getByTestId("wall-proximity-gain-value").textContent).toBe("40%");
 
   // Removing sound clears the gain in the same write (the server rejects a gain without sound).
   await fireEvent.click(screen.getByTestId("wall-proximity-sound"));

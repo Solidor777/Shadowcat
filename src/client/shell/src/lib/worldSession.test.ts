@@ -252,6 +252,25 @@ test("asset_changed makes the audio engine forget the asset's loudness correctio
   forget.mockRestore();
 });
 
+test("a measured notice makes the audio engine forget the correction and leaves listings and URLs alone", async () => {
+  const { AudioEngine } = await import("@shadowcat/audio");
+  const forget = vi.spyOn(AudioEngine.prototype, "forgetLoudness");
+  let push!: (frame: unknown) => void;
+  const connect: Connect = (handlers) => {
+    push = (frame) => handlers.onMessage(JSON.stringify(frame));
+    queueMicrotask(() => handlers.onMessage(JSON.stringify(welcomeFrame)));
+    return Promise.resolve({ send: () => {}, close: () => handlers.onClose() });
+  };
+  const session = new WorldSession({ selfId: "u1", connect, modules: [coreUiStub], logger: silentLogger });
+  const got: string[] = [];
+  session.onAssetChanged((m) => got.push(m.op));
+  await session.enter("w1");
+  push({ type: "asset_changed", uuid: "a1", op: "measured", version: 2 });
+  await vi.waitFor(() => expect(forget).toHaveBeenCalledWith("a1"));
+  expect(got, "listing and stage listeners are not told").toEqual([]);
+  forget.mockRestore();
+});
+
 test("evicted frame surfaces through onEvicted", async () => {
   let push!: (frame: unknown) => void;
   const connect: Connect = (handlers) => {

@@ -12,4 +12,4 @@
  * assert_eq!(json, serde_json::json!("replaced"));
  * ```
  */
-export type AssetOp = "created" | "replaced" | "moved" | "deleted";
+export type AssetOp = "created" | "replaced" | "moved" | "measured" | "deleted";

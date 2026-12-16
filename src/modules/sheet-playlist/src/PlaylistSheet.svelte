@@ -246,6 +246,7 @@
           value={Math.round(track.gain * 100)}
           onchange={(e) => patchTrack(i, { gain: Math.min(1, Math.max(0, Number((e.currentTarget as HTMLInputElement).value) / 100)) })}
         />
+        <output data-testid="track-gain-unit">%</output>
         <input
           type="checkbox"
           data-testid="track-loop"

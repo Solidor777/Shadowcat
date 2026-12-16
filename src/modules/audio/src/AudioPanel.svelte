@@ -204,12 +204,16 @@
     doc: WireDocument;
     /** The track the playing entry came from. */
     track: PlaylistTrack;
+    /** The track's current index in the playlist. */
+    index: number;
   }
 
-  /** The playlist track a playing entry came from, with its document.
+  /** The playlist track a playing entry came from, with its document. The entry remembers the
+   * index the track had when it started; a track moved within the playlist since is found again by
+   * its asset, the nearest one when several tracks share it.
    * @param p The playing entry.
-   * @returns The document and track, or `undefined` for a direct play, a deleted playlist, or a
-   *   playlist whose track at that index no longer holds the playing asset.
+   * @returns The document, track and current index, or `undefined` for a direct play, a deleted
+   *   playlist, or a playlist that no longer holds the playing asset.
    * @example
    * ```
    * // private helper; rendered as the Default slider's presence and value
@@ -219,8 +223,12 @@
     subscribe();
     if (p.playlist == null) return undefined;
     const doc = ctx.documents.get(p.playlist);
-    const track = (doc?.engine as PlaylistEngine | undefined)?.tracks?.[p.trackIndex ?? -1];
-    return doc && track && track.asset === p.asset ? { doc, track } : undefined;
+    const tracks = (doc?.engine as PlaylistEngine | undefined)?.tracks ?? [];
+    let index = -1;
+    tracks.forEach((track, i) => {
+      if (track.asset === p.asset && (index < 0 || Math.abs(i - p.trackIndex) < Math.abs(index - p.trackIndex))) index = i;
+    });
+    return doc && index >= 0 ? { doc, track: tracks[index], index } : undefined;
   }
 
   /** Save a volume to the playlist track a playing sound came from, and move the playing sound to
@@ -235,7 +243,7 @@
   function setDefaultGain(p: PlayingTrack, gain: number): void {
     const source = sourceTrack(p);
     if (!source) return;
-    setField(ctx, source.doc.id, `/engine/tracks/${p.trackIndex}/gain`, source.track.gain, gain);
+    setField(ctx, source.doc.id, `/engine/tracks/${source.index}/gain`, source.track.gain, gain);
     playOp({ type: "set_gain", id: p.id, gain });
   }
 

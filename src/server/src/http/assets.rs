@@ -242,9 +242,9 @@ use tokio::io::AsyncWriteExt;
 use crate::trash::Trash;
 
 /// The notice the audio upgrade sweep calls when it stores a sound's loudness correction: an
-/// `AssetChanged` with `AssetOp::Moved` to the asset's world (no URL changes, listings refresh), on
-/// which every client drops the metadata it cached for the asset and reads the correction on the
-/// next play.
+/// `AssetChanged` with `AssetOp::Measured` to the asset's world, on which every client drops the
+/// metadata it cached for that asset and reads the correction on the next play. Nothing else a
+/// client shows changes, so no listing or stage content reloads.
 ///
 /// # Examples
 ///
@@ -258,7 +258,7 @@ pub fn loudness_notice(state: &AppState) -> crate::data::asset::audio_upgrade::L
         if let Some(room) = rooms.get(world) {
             room.broadcast_aux(ServerMsg::AssetChanged {
                 uuid,
-                op: AssetOp::Moved,
+                op: AssetOp::Measured,
                 version,
             });
         }

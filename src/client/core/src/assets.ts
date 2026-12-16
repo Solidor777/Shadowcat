@@ -3,8 +3,9 @@ import { apiPath } from "./base-path";
 
 /** Op carried by an out-of-band AssetChanged frame. `created` and `moved` (name / folder /
  * tags) change what a LISTING shows, never what a URL serves; `replaced` and `deleted` change
- * the bytes behind a URL. */
-export type AssetOp = "created" | "replaced" | "moved" | "deleted";
+ * the bytes behind a URL; `measured` (a sound's loudness correction was stored) changes only the
+ * correction a client cached for the asset. */
+export type AssetOp = "created" | "replaced" | "moved" | "measured" | "deleted";
 
 /** A derivative servable via `?variant=`: `thumb` (≤128px) or `preview` (≤512px) size classes,
  * `sheet` (the server-derived grid sheet, present only for an animated source whose
@@ -38,7 +39,7 @@ export interface AssetChangedNotice {
   /** The asset's authoritative version at the time of the mutation: the bumped version for
    * `op: "replaced"`, the version the row held immediately before removal for
    * `op: "deleted"`, `1` for `op: "created"`, and the unchanged current version for
-   * `op: "moved"` — a real ordering token in every case. */
+   * `op: "moved"` or `op: "measured"` — a real ordering token in every case. */
   version: number;
 }
 

@@ -24,6 +24,15 @@ fn asset_changed_is_out_of_band_and_serializes_snake_case() {
     let s = serde_json::to_string(&d).unwrap();
     assert!(s.contains("\"op\":\"deleted\""), "got {s}");
     assert!(s.contains("\"version\":5"), "got {s}");
+
+    // A stored loudness correction has its own op, so clients do not treat it as a listing change.
+    let m = ServerMsg::AssetChanged {
+        uuid: Uuid::from_u128(7),
+        op: AssetOp::Measured,
+        version: 5,
+    };
+    let s = serde_json::to_string(&m).unwrap();
+    assert!(s.contains("\"op\":\"measured\""), "got {s}");
 }
 
 #[test]

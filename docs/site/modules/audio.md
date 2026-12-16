@@ -37,8 +37,12 @@ Create/Delete, and open-sheet.
   plays on both speakers. The volumes people set stay between 0 and 100%; the correction is applied on top of
   them, so a boosted sound plays above its slider's full position (tracks, placed sounds, short effects,
   previews and replays alike). Without Web Audio a browser element cannot play above full volume, so only cuts
-  apply there. A sound starts once its correction is known, and plays uncorrected when it cannot be loaded. When
-  the upgrade pass stores a correction, connected clients read it from the next play.
+  apply there. A sound starts once its correction is known, and plays uncorrected when it cannot be loaded; when the
+  next track of a playlist waits for its correction, the playing one keeps playing until it can crossfade. A placed
+  mono sound is raised by 3 dB, the loss of a centred mono input through the stereo panner (Web Audio API,
+  StereoPannerNode), so it plays as loud as a stereo file of the same measured loudness. When the upgrade pass
+  stores a correction, connected clients forget their cached correction for that sound (`asset_changed` with op
+  `measured`) and read it from the next play; listings and the stage do not reload.
 - The GM sets, per channel (music, ambience, effects), the volume a newly added playlist track starts at, in
   percent (default 100%), under Game settings, Audio. Changing it later does not change existing tracks.
   All volumes are shown in percent.

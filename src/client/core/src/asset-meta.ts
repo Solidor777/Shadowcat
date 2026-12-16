@@ -40,8 +40,10 @@ export class AssetMetaCache {
 
   /**
    * Drops any cached metadata for `id` (a replaced/reconverted asset derives a NEW sheet —
-   * the stale `SheetMeta` would slice the new image with the old geometry). Wired to the
-   * asset-changed notice at the consumption site; a later `warm` refetches.
+   * the stale `SheetMeta` would slice the new image with the old geometry), and abandons a fetch
+   * already under way: its result is returned to its caller but never cached, so it cannot put
+   * the old value back. Wired to the asset-changed notice at the consumption site; a later
+   * `warm` refetches.
    * @param id The asset id to invalidate.
    * @example
    * ```ts
@@ -51,6 +53,7 @@ export class AssetMetaCache {
    */
   invalidate(id: string): void {
     this.#entries.delete(id);
+    this.#pending.delete(id);
   }
 
   /**
@@ -70,13 +73,15 @@ export class AssetMetaCache {
     if (cached) return cached;
     const pending = this.#pending.get(id);
     if (pending) return pending;
-    const p = getAssetMeta(id)
+    const p: Promise<Asset | null> = getAssetMeta(id)
       .then((a) => {
-        this.#entries.set(id, a);
+        if (this.#pending.get(id) === p) this.#entries.set(id, a);
         return a;
       })
       .catch(() => null)
-      .finally(() => this.#pending.delete(id));
+      .finally(() => {
+        if (this.#pending.get(id) === p) this.#pending.delete(id);
+      });
     this.#pending.set(id, p);
     return p;
   }

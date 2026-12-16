@@ -17,6 +17,14 @@ export const AUDIBILITY_RAMP_TAU_SECS = 0.15;
  * leaving bass audible, the usual cue for sound heard through a wall or door. */
 export const MUFFLED_LOWPASS_HZ = 800;
 
+/** The gain that makes a mono source play as loud as a stereo one through the stereo panner.
+ * Source: Web Audio API specification, StereoPannerNode panning algorithm. A mono input is
+ * panned with equal-power gains, cos(x * pi / 2) and sin(x * pi / 2) for x = (pan + 1) / 2, which
+ * is cos(45 degrees) = 1 / sqrt(2) per speaker when centred; a stereo input passes through the
+ * centred panner at unity. The loudness measurement counts a mono file as two equal channels, so
+ * a mono source is raised by sqrt(2) to match a stereo file of the same measured loudness. */
+export const MONO_PANNER_COMPENSATION = Math.SQRT2;
+
 /** One carried `SoundEmission`'s live playback: a looping (or one-shot, per the emission's own
  * `loop` flag) `AudioBufferSourceNode` through a per-emitter gain → stereo-pan pair into the
  * `"sfx"` channel (through a lowpass stage while the emitter is `muffled`). Carried emitters
@@ -56,6 +64,9 @@ export class EmitterPlayer {
    * `TrackPlayer#decodeStarted`/`#pending`'s latest-sync-wins discipline, generalized for a
    * player whose asset can change many times over its lifetime rather than exactly once. */
   #decodeToken = 0;
+  /** Gain factor of the live source's channel layout: `MONO_PANNER_COMPENSATION` for a mono
+   * buffer, `1` otherwise. */
+  #layoutGain = 1;
 
   /** Construct a player routed `gain → panner → dest` (the lowpass is created
    * unconnected; no source yet — the first `sync` decodes and starts it).
@@ -108,6 +119,7 @@ export class EmitterPlayer {
       this.#source?.stop();
       const source = this.#context.createBufferSource();
       source.buffer = buffer;
+      this.#layoutGain = buffer.numberOfChannels === 1 ? MONO_PANNER_COMPENSATION : 1;
       source.loop = emitter.loop;
       source.connect(this.#gain);
       source.start();
@@ -127,7 +139,7 @@ export class EmitterPlayer {
     const now = this.#context.currentTime;
     // Held at 0 or above: a negative value THROWS against a real `AudioParam`. The engine has
     // already held the volume to 0..1 and applied the loudness correction on top.
-    const gain = Math.max(0, emitter.gain);
+    const gain = Math.max(0, emitter.gain) * this.#layoutGain;
     this.#gain.gain.setTargetAtTime(gain, now, AUDIBILITY_RAMP_TAU_SECS);
     this.#panner.pan.setTargetAtTime(spatialOverride ? emitter.pan : 0, now, AUDIBILITY_RAMP_TAU_SECS);
   }

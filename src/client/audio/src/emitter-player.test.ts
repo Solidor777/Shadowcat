@@ -5,13 +5,15 @@ import { EmitterPlayer, AUDIBILITY_RAMP_TAU_SECS, MUFFLED_LOWPASS_HZ } from "./e
 import { OneShotPlayer } from "./one-shot-player";
 import { setMediaElementFactory } from "./track-player";
 import type { GainNodeLike } from "./context";
-import { stubAudioContext, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
+import { stubAudioContext, stubBuffer, stubMediaElement, stubWasmDecoder, wavBytes } from "./__fixtures__/stubContext";
 
 function dest(): GainNodeLike {
   return { gain: { value: 1, setTargetAtTime: () => {} }, connect: () => {}, disconnect: () => {} };
 }
 
+/** An emitter player's decode source; a stereo file unless a case sets `ctx.decodeAudioData` itself. */
 function oneShotFor(ctx: ReturnType<typeof stubAudioContext>): OneShotPlayer {
+  ctx.decodeAudioData = async () => stubBuffer(1, 48_000, 2);
   return new OneShotPlayer(
     ctx,
     new AssetResolver(),
@@ -198,5 +200,19 @@ describe("EmitterPlayer", () => {
     const player = new EmitterPlayer(ctx, oneShotFor(ctx), dest());
     await player.sync(emitter({ gain: 1.7 }), true);
     expect(ctx.gains[0].gain.value).toBe(1.7);
+  });
+
+  it("a centred mono sound plays as loud as a stereo one: the panner's centre loss is made up", async () => {
+    const mono = stubAudioContext();
+    const monoPlayer = new EmitterPlayer(mono, oneShotFor(mono), dest());
+    mono.decodeAudioData = async () => stubBuffer(1, 48_000, 1);
+    await monoPlayer.sync(emitter({ gain: 0.5, pan: 0 }), true);
+    const stereo = stubAudioContext();
+    const stereoPlayer = new EmitterPlayer(stereo, oneShotFor(stereo), dest());
+    await stereoPlayer.sync(emitter({ gain: 0.5, pan: 0 }), true);
+    // The Web Audio stereo panner plays a centred mono input at cos(45 degrees) per speaker and a
+    // stereo input at unity, so the mono sound is raised by 1 / cos(45 degrees).
+    expect(mono.gains[0].gain.value / stereo.gains[0].gain.value).toBeCloseTo(Math.SQRT2, 6);
+    expect(mono.gains[0].gain.value * Math.cos(Math.PI / 4)).toBeCloseTo(stereo.gains[0].gain.value, 6);
   });
 });

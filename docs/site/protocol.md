@@ -82,7 +82,7 @@ Every `ServerMsg` variant:
 | `search_error` | Search request failed |
 | `scene_derived` | One update on a subscribed scene channel (`channel`, `computed_at_seq`, opaque payload) |
 | `scene_error` | Scene subscription failed |
-| `asset_changed` | Out-of-band notice: an asset was `created`, `replaced` (cache-bust signal), `moved` (name/folder/tags; version unchanged) or `deleted` |
+| `asset_changed` | Out-of-band notice: an asset was `created`, `replaced` (cache-bust signal), `moved` (name/folder/tags; version unchanged), `measured` (a sound's loudness correction was stored; clients only forget their cached correction) or `deleted` |
 | `scene_ping` | A user's transient location ping on a scene (includes your own echo) |
 | `emote` | A user's transient emote glyph over a token (includes your own echo) |
 | `ruler` | A member's shared live ruler: the route they are measuring, relayed unclipped to every connection in the room, the sender's own included. Recipients always see the canonical form: a stop (`active: false`) carries no points and an active frame carries at least one. `from` is stamped by the server; `origin` is the sending connection's token, relayed as given and not verified, and the originating client drops its own frame by it |
