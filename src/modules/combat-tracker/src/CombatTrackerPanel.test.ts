@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/svelte";
 import { afterEach } from "vitest";
-import { confirmDialog } from "@shadowcat/ui-kit";
+import { confirmDialog, escapeCoordinator, ESCAPE_PRIORITY } from "@shadowcat/ui-kit";
 import { pickOption, setAppContextForTest } from "@shadowcat/ui-kit/test";
 import { DocumentStore, buildWorldSettingsDoc, buildActorDoc, buildCombatDoc, buildCombatantDoc, buildCombatantGroupDoc, newCombatEngine, type WireDocument, type CombatantEngine, type ActorEngine } from "@shadowcat/core";
 import CombatTrackerPanel from "./CombatTrackerPanel.svelte";
@@ -765,6 +765,32 @@ describe("CombatTrackerPanel groups", () => {
     const group = store.get("g1") as WireDocument;
     store.applyCommand({ seq: 2, world_id: "w1", author: "x", ts: 0, ops: [{ op: "delete", doc: group }] });
     await vi.waitFor(() => expect(queryByTestId("combat-tracker:group-select-a")).toBeNull());
+  });
+
+  it("Escape closes only the group picker, not a floating panel's handler", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    const panelEscape = vi.fn(() => true);
+    const dispose = escapeCoordinator.register(ESCAPE_PRIORITY.FLOATING_PANEL, panelEscape);
+    try {
+      await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+      await fireEvent.click(getByTestId("context-menu-item-group"));
+      await fireEvent.keyDown(window, { key: "Escape" });
+      expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
+      expect(panelEscape).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
+  it("the group picker closes when focus leaves it", async () => {
+    const { getByLabelText, getByTestId, queryByTestId } = mount(grouped({ withGroup: true }));
+    await fireEvent.click(getByLabelText("combatTracker.rowActions"));
+    await fireEvent.click(getByTestId("context-menu-item-group"));
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    await fireEvent.focusOut(getByTestId("combat-tracker:group-select-a"), { relatedTarget: outside });
+    outside.remove();
+    expect(queryByTestId("combat-tracker:group-select-a")).toBeNull();
   });
 
   it("each group's name field and Delete button name their group", () => {

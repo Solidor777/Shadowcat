@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSubscriber } from "svelte/reactivity";
-  import { getAppContext, escapeCoordinator, ESCAPE_PRIORITY, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Select, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
+  import { getAppContext, EffectsList, Icon, ICONS, RowMenuButton, createContextMenuTrigger, confirmDialog, Popover, Select, CONTEXT_MENU_SLOP_PX, type ContextMenuItem, type ContextMenuRequest } from "@shadowcat/ui-kit";
   import { resolveConditions, resolveTokenActor, resolveTokenVisual, firstChannel, type CombatAffordances, type CombatantEngine, type CombatantGroupEngine, type FactionStance, type Resource, type TokenVisual } from "@shadowcat/core";
   import { formatResource, type Row } from "./model";
   import { combatMenuItems } from "./combatMenu";
@@ -101,55 +101,14 @@
   });
   /** Whether the group picker shows under the row. */
   let groupOpen = $state(false);
-  /** The picker's wrapper, for the outside-press and focus-out checks. */
-  let groupPick = $state<HTMLElement | null>(null);
+  /** The row element the group picker's popover anchors to. */
+  let rowEl = $state<HTMLElement | null>(null);
 
-  // The picker closes with Escape, on a press outside it and its listbox, and when the combat's last
-  // group is deleted. The listbox is a popover under the document body, so it counts as inside.
+  // The picker closes when the combat's last group is deleted; Escape, an outside press and Tab out
+  // close it through the shared Popover.
   $effect(() => {
-    if (!groupOpen) return;
-    if (groupDocs.length === 0) {
-      groupOpen = false;
-      return;
-    }
-    const disposeEscape = escapeCoordinator.register(ESCAPE_PRIORITY.MENU, () => (groupOpen = false));
-    /**
-     * Closes the picker on a press outside its wrapper and the listbox.
-     * @param e The pointerdown event.
-     * @example
-     * ```
-     * // private function; installed as a capture listener while the picker is open
-     * declare const e: PointerEvent;
-     * declare function onPress(e: PointerEvent): void;
-     * onPress(e);
-     * ```
-     */
-    function onPress(e: PointerEvent): void {
-      const target = e.target as Element | null;
-      if (target && (groupPick?.contains(target) || target.closest(".sc-popover"))) return;
-      groupOpen = false;
-    }
-    document.addEventListener("pointerdown", onPress, true);
-    return () => {
-      disposeEscape();
-      document.removeEventListener("pointerdown", onPress, true);
-    };
+    if (groupOpen && groupDocs.length === 0) groupOpen = false;
   });
-
-  /**
-   * Closes the picker when focus moves to an element outside its wrapper and the listbox (Tab out).
-   * @param e The focusout event; `relatedTarget` is the element gaining focus.
-   * @example
-   * ```
-   * // private function; wired to the picker wrapper's onfocusout
-   * declare const e: FocusEvent;
-   * onGroupFocusOut(e);
-   * ```
-   */
-  function onGroupFocusOut(e: FocusEvent): void {
-    const next = e.relatedTarget as Element | null;
-    if (next && !groupPick?.contains(next) && !next.closest(".sc-popover")) groupOpen = false;
-  }
 
   /**
    * Moves this row's combatant into the chosen group, or out of every group for the empty value,
@@ -394,7 +353,7 @@
   }
 </script>
 
-<div class="row" class:turn={isTurn} class:defeated={engine.defeated} class:greyed={isHidden} class:compact class:grouped={row.group !== null} style:--group-color={row.group?.color ?? undefined} title={row.group?.name} aria-current={isTurn ? "true" : undefined} data-testid={"combat-tracker:row-" + row.doc.id} {...rowHandlers}>
+<div class="row" bind:this={rowEl} class:turn={isTurn} class:defeated={engine.defeated} class:greyed={isHidden} class:compact class:grouped={row.group !== null} style:--group-color={row.group?.color ?? undefined} title={row.group?.name} aria-current={isTurn ? "true" : undefined} data-testid={"combat-tracker:row-" + row.doc.id} {...rowHandlers}>
   {#if can.edit}
     <button type="button" class="drag-handle" disabled={frozen} aria-label={ctx.t("combatTracker.dragHandle")} onpointerdown={(e) => onDragStart(index, e)}><Icon svg={ICONS.grip} /></button>
   {/if}
@@ -473,17 +432,16 @@
     <RowMenuButton getItems={() => menuItems} label={ctx.t("combatTracker.rowActions")} onOpen={(request) => onMenu(request)} />
   {/if}
 
-  {#if groupOpen && can.edit}
-    <div class="group-pick" bind:this={groupPick} onfocusout={onGroupFocusOut}>
-      <Select
-        label={ctx.t("combatTracker.group")}
-        options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groupDocs.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name }))]}
-        value={engine.group ?? ""}
-        onchange={pickGroup}
-        testid={"combat-tracker:group-select-" + row.doc.id}
-      />
-    </div>
-  {/if}
+  <Popover anchor={rowEl} open={groupOpen && can.edit} onClose={() => (groupOpen = false)} label={ctx.t("combatTracker.group")}>
+    <Select
+      label={ctx.t("combatTracker.group")}
+      options={[{ value: "", label: ctx.t("combatTracker.groupNone") }, ...groupDocs.map((g) => ({ value: g.id, label: (g.engine as CombatantGroupEngine).name }))]}
+      value={engine.group ?? ""}
+      onchange={pickGroup}
+      testid={"combat-tracker:group-select-" + row.doc.id}
+    />
+  </Popover>
+
 </div>
 
 <style lang="scss">
@@ -502,11 +460,6 @@
     input {
       -webkit-user-select: text;
       user-select: text;
-    }
-
-    // The group picker takes the line under the row's controls.
-    .group-pick {
-      flex: 1 1 100%;
     }
 
     // The identity column (name over the toggles) claims the first line's free width; the numbers and menu wrap beneath it instead of widening the row past its panel.
