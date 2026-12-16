@@ -281,6 +281,53 @@ describe("AudioEngine loudness correction", () => {
     expect(newGain.targets.at(-1), "the new track fades in over the same time").toEqual([1, 0.3]);
   });
 
+  it("a placed sound still waiting for its first correction starts when an asset notice arrives before the answer", async () => {
+    const releases: (() => void)[] = [];
+    const stored = new Map<string, { loudness_gain_db: number | null }>();
+    const loudness = {
+      get: (id: string) => stored.get(id) ?? null,
+      warm: vi.fn(
+        (id: string) =>
+          new Promise<void>((resolve) => {
+            releases.push(() => {
+              stored.set(id, { loudness_gain_db: -6.0206 });
+              resolve();
+            });
+          }),
+      ),
+    };
+    const { engine, ctx } = rig({ loudness });
+    ctx.decodeAudioData = async () => stubBuffer(100, 48_000, 2);
+    await engine.unlock();
+    const gainsBefore = ctx.gains.length;
+    engine.applyAudibility({
+      scene: "s1",
+      listener: "tok-listener",
+      spatial: true,
+      emitters: [{ token: "tok-1", asset: "a1", gain: 1, pan: 0, muffled: false, loop: true }],
+    });
+    engine.forgetLoudness("a1");
+    // The request made before the notice ends without recording anything.
+    releases[0]();
+    await settle();
+    releases[1]();
+    await settle();
+    expect(ctx.gains).toHaveLength(gainsBefore + 1);
+    expect(ctx.gains.at(-1)!.gain.value).toBeCloseTo(0.5, 2);
+  });
+
+  it("a pause while the next playlist track waits for its correction silences the old track at once", async () => {
+    const loudness = { get: (id: string) => (id === "a1" ? { loudness_gain_db: 0 } : null), warm: vi.fn(() => new Promise<void>(() => {})) };
+    const { engine, elements } = rig({ loudness, fadeMsFor: () => 900 });
+    await engine.unlock();
+    engine.applyState(state(entry("e1", { playlist: "p1", asset: "a1" })));
+    const paused = vi.spyOn(elements[0], "pause");
+    engine.applyState(state(entry("e2", { playlist: "p1", asset: "a2" })));
+    expect(paused).not.toHaveBeenCalled();
+    engine.applyState(state(entry("e2", { playlist: "p1", asset: "a2", pausedAt: 5 })));
+    expect(paused).toHaveBeenCalled();
+  });
+
   it("starts every channel at half volume", () => {
     const { engine } = rig({}, false);
     for (const id of ["master", "music", "ambience", "sfx", "ui"] as const) {

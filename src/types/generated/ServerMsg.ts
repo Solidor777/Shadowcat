@@ -203,8 +203,8 @@ op: AssetOp,
  * bumped version for `Replaced` (the value a receiver's cache-bust
  * key must converge to), the version the row held immediately
  * before removal for `Deleted`, `1` for `Created`, and the
- * unchanged current version for `Moved` — a real ordering token in
- * every case, letting a receiver compare it against any listing
+ * unchanged current version for `Moved` and for `Measured` — a real
+ * ordering token in every case, letting a receiver compare it against any listing
  * snapshot straddling the mutation.
  */
 version: bigint, } | { "type": "scene_ping", 

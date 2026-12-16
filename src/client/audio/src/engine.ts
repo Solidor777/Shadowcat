@@ -366,6 +366,7 @@ export class AudioEngine implements AudioApi {
     this.#loudnessLoads.delete(asset);
     this.#loudnessSettled.delete(asset);
     if (this.#latestState) this.applyState(this.#latestState);
+    if (this.#latestAudibility) this.applyAudibility(this.#latestAudibility);
   }
 
   /** The linear multiplier that brings a sound to the shared playback loudness: the correction
@@ -857,10 +858,12 @@ export class AudioEngine implements AudioApi {
         );
         // A replacement still waiting for its correction has not started; the old track keeps
         // playing until it does, so the crossfade pairs the two as it would with the correction
-        // known and no gap opens between them.
-        if (replacement && this.#correction(replacement.asset) === null) continue;
+        // known and no gap opens between them. A paused replacement is not waited for: the
+        // pause silences the old track at once.
+        const waiting = replacement !== undefined && this.#correction(replacement.asset) === null;
+        if (waiting && replacement.pausedAt === null) continue;
         const fadeMs = replacement ? (this.#opts.fadeMsFor?.(replacement.playlist) ?? 0) : 0;
-        if (replacement && fadeMs > 0) {
+        if (replacement && fadeMs > 0 && !waiting) {
           player.fadeOut(fadeMs);
         } else {
           player.dispose();

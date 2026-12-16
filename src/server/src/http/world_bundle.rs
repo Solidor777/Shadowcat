@@ -453,7 +453,7 @@ pub async fn import_world(
         state.config.assets_path(),
         state.write_barrier.clone(),
         state.trash.clone(),
-        crate::http::assets::loudness_notice(&state),
+        crate::http::assets::loudness_notice(&state.ws),
     );
     Ok(Json(summary))
 }

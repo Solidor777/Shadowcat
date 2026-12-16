@@ -249,11 +249,13 @@ use crate::trash::Trash;
 /// # Examples
 ///
 /// ```text
-/// // Passed to `spawn_audio_upgrade` by `main` and by the world import handler; needs a live
-/// // `AppState`, so it is not callable in a doctest.
+/// // Passed to `spawn_audio_upgrade` by `main` and by the world import handler as
+/// // `loudness_notice(&state.ws)`; needs a live `WsState`, so it is not callable in a doctest.
 /// ```
-pub fn loudness_notice(state: &AppState) -> crate::data::asset::audio_upgrade::LoudnessNotice {
-    let rooms = state.ws.rooms.clone();
+pub fn loudness_notice(
+    ws: &crate::ws::WsState,
+) -> crate::data::asset::audio_upgrade::LoudnessNotice {
+    let rooms = ws.rooms.clone();
     std::sync::Arc::new(move |world, uuid, version| {
         if let Some(room) = rooms.get(world) {
             room.broadcast_aux(ServerMsg::AssetChanged {

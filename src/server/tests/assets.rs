@@ -274,6 +274,22 @@ async fn serve_denies_non_member() {
     assert_eq!(res.status(), 403);
 }
 
+/// The notice the audio upgrade sweep calls reaches the world's sockets as `measured`, never as
+/// a `moved` or `replaced` that would make clients reload listings or the stage.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_loudness_notice_broadcasts_a_measured_frame() {
+    use common::drain_until_type;
+    let h = spawn().await;
+    let mut ws = h.connect().await;
+    let _ = ws.next().await; // Welcome
+    let asset = uuid::Uuid::from_u128(0xa11d);
+    shadowcat::http::assets::loudness_notice(&h.ws)(h.world, asset, 3);
+    let frame = drain_until_type(&mut ws, "asset_changed").await;
+    assert_eq!(frame["uuid"], asset.to_string());
+    assert_eq!(frame["op"], "measured");
+    assert_eq!(frame["version"], 3);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn replace_swaps_bytes_bumps_version_and_broadcasts() {
     use common::drain_until_type;
